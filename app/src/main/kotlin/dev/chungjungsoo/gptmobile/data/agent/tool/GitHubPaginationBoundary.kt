@@ -19,6 +19,7 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         val receiptGeneration: GitHubComparisonPage.Generation,
         val pages: MutableMap<Int, Page> = linkedMapOf(),
         val pending: MutableMap<Long, Pending> = linkedMapOf(),
+        val cursors: MutableMap<String, Int> = linkedMapOf(),
         var total: Int? = null,
         var changed: Boolean = false,
         var inconsistent: Boolean = false
@@ -133,9 +134,32 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         return end.page.takeIf { page(args) > it }
     }
 
+    private fun cursor(operation: String, args: JsonObject): String? {
+        val token = (args["after"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return null
+        val raw = if (operation == "github_issue" && args["action"] == JsonPrimitive("list_issues")) token.split(':', limit = 3).getOrNull(2) ?: token else token
+        return dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(raw)
+    }
+
     /** The completion guard and generation ownership must be one atomic dispatch decision. */
     @Synchronized fun preparePage(operation: String, args: JsonObject): Dispatch {
         val completed = completedPage(operation, args)
+        if (completed == null && numberedRemotePage(operation, args)) {
+            val identity = key(operation, args)
+            var state = traversals[identity]
+            // Expired observations cannot block a resumed read before the
+            // normal assessment has a chance to start a new coverage epoch.
+            if (state?.pages?.values?.any { now() - it.at !in 0..300_000_000_000L } == true) {
+                reset(identity)
+                state = null
+            }
+            state?.pending?.entries?.removeAll { now() - it.value.at !in 0..300_000_000_000L }
+            val number = page(args)
+            val repeatedCursor = cursor(operation, args)?.let { state?.cursors?.get(it) }?.let { it != number } == true
+            val observed = state?.pages?.keys.orEmpty() + state?.pending?.values.orEmpty().map { it.page }
+            if (repeatedCursor || number !in observed && observed.size >= GitHubComparisonPage.MAX_COVERAGE_PAGES) {
+                return Dispatch(completedPage = state?.pages?.keys?.maxOrNull() ?: number, errorCode = if (repeatedCursor) "GITHUB_PAGINATION_STALLED" else "GITHUB_PAGINATION_LIMIT")
+            }
+        }
         return if (completed != null) Dispatch(completedPage = completed, errorCode = completionError(operation, args)) else Dispatch(observation = beginPage(operation, args))
     }
 
@@ -375,12 +399,16 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         val comparisonLimited = operation == "github_context" && args["action"] == JsonPrimitive("changed_since") && GitHubComparisonPage.exceedsCoverageLimit(result)
         if (state.pages.values.any { now() - it.at !in 0..300_000_000_000L }) {
             state.pages.clear()
+            state.cursors.clear()
             state.total = null
             state.changed = false
             state.inconsistent = false
         }
         state.pending.entries.removeAll { now() - it.value.at !in 0..300_000_000_000L }
         val number = page(args)
+        val cursor = cursor(operation, args)
+        val repeatedCursor = cursor?.let { state.cursors[it] }?.let { it != number } == true
+        if (cursor != null && !repeatedCursor) state.cursors[cursor] = number
         val branchList = operation == "github_context" && args["action"] == JsonPrimitive("list_branches")
         val rowIds = collections.mapValues { (collection, values) -> values.map { identity(collection, it, branchList) } }
         val identities = rowIds.values.flatMapTo(mutableSetOf()) { it }
@@ -414,7 +442,7 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         }
         val repeated = identities.isNotEmpty() && overlap == identities.size
         val emptyRemotePage = identities.isEmpty() && result["has_more"] == JsonPrimitive(true) && ((result["upstream_returned"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0) == 0
-        val stalled = repeated || emptyRemotePage
+        val stalled = repeated || emptyRemotePage || repeatedCursor
         val terminal = state.pages.filterValues { it.terminal }.keys.minOrNull()
         val boundary = terminal ?: state.pages.keys.maxOrNull() ?: number
         val missing = if (boundary in 1..1000) (1..boundary).filter { it !in state.pages } else emptyList()
@@ -445,6 +473,8 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         val progress = buildJsonObject {
             put("schema", "github.pagination-progress.v1")
             put("remote_page", number)
+            put("maximum_pages", GitHubComparisonPage.MAX_COVERAGE_PAGES)
+            put("cursor_repeated", repeatedCursor)
             terminal?.let { put("terminal_page", it) }
             put("remote_pages_observed", JsonArray(state.pages.keys.sorted().map(::JsonPrimitive)))
             put("upstream_rows_returned", collections.values.sumOf { it.size })
@@ -499,7 +529,9 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
                     output.filterKeys { it !in setOf("continuation", "continuation_call", "remote_continuations", "next_page") } + buildJsonObject {
                         put(
                             "reason",
-                            if (repeated) {
+                            if (repeatedCursor) {
+                                "REPEATED_REMOTE_CURSOR"
+                            } else if (repeated) {
                                 "REPEATED_REMOTE_PAGE"
                             } else if (emptyRemotePage) {
                                 "EMPTY_REMOTE_PAGE_WITH_CONTINUATION"

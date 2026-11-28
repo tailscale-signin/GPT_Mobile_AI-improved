@@ -12,11 +12,15 @@ from pathlib import Path
 import subprocess
 import time
 import uuid
+import sys
 
 import requests
 
 
 def main():
+    if '--capabilities' in sys.argv[1:]:
+        from github_capability_acceptance import main as capability_main
+        return capability_main([argument for argument in sys.argv[1:] if argument != '--capabilities'])
     parser = argparse.ArgumentParser()
     parser.add_argument('--repository', required=True, help='Dedicated private acceptance owner/repository')
     parser.add_argument('--source-sha', required=True)
@@ -59,7 +63,7 @@ def main():
             account_verified = status == 200 and bool(account.get('id'))
             record('authenticated_account', 'PASSED' if status == 200 and account.get('id') else 'FAILED', http_status=status, account_id=account.get('id'))
             status, repository = request(root)
-            writable = status == 200 and repository.get('private') is True and repository.get('permissions', {}).get('push') is True
+            writable = status == 200 and repository.get('private') is True and repository.get('permissions', {}).get('push') is True and 'gpt-mobile-integration-fixtures' in repository.get('topics', [])
             record('private_repository', 'PASSED' if status == 200 and repository.get('private') is True else 'FAILED', http_status=status, repository=args.repository)
             if rotated:
                 status, next_account = request('/user', rotated)
@@ -107,7 +111,7 @@ def main():
                         except Exception as error:
                             record('owned_fixture_cleanup', 'BLOCKED', branch=branch, error_type=type(error).__name__, reason='Read reconciliation is required before any cleanup retry')
             else:
-                record('lost_response_rotation_reconciliation', 'BLOCKED', reason='Requires explicit fixture-write flag, private repository push access and a same-account rotated credential')
+                record('lost_response_rotation_reconciliation', 'BLOCKED', reason='Requires explicit fixture-write flag, dedicated private repository with gpt-mobile-integration-fixtures topic, push access and a same-account rotated credential')
         except Exception as error:
             record('live_api_execution', 'FAILED', error_type=type(error).__name__)
     else:

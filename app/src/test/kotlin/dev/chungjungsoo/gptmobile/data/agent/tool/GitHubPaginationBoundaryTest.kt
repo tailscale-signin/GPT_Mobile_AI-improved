@@ -19,6 +19,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubPaginationBoundaryTest {
+    @Test fun repeatedOpaqueCursorStopsBeforeAnotherRequestAndCancelledReadsCanResume() {
+        var now = 0L
+        val boundary = GitHubPaginationBoundary { now }
+        fun args(page: Int, cursor: String) = json("""{"action":"list_issues","owner":"o","repo":"r","page":$page,"per_page":1,"after":"scope:$page:$cursor"}""")
+        fun result(id: Int) = json("""{"items":[{"id":$id}],"has_more":true}""")
+        val second = args(2, "cursor-a")
+        val cancelled = boundary.preparePage("github_issue", second)
+        boundary.cancelPage(cancelled.observation)
+        assertEquals(null, boundary.preparePage("github_issue", second).errorCode)
+        boundary.assessPage("github_issue", second, result(2))
+        boundary.assessPage("github_issue", args(3, "cursor-b"), result(3))
+        val repeated = boundary.preparePage("github_issue", args(4, "cursor-a"))
+        assertEquals("GITHUB_PAGINATION_STALLED", repeated.errorCode)
+        assertEquals(null, repeated.observation)
+        now = 300_000_000_001L
+        val resumed = boundary.preparePage("github_issue", args(4, "cursor-a"))
+        assertEquals(null, resumed.errorCode)
+        assertTrue(resumed.observation != null)
+    }
+
+    @Test fun traversalPageLimitStopsBeforeDispatchAndRetainsIncompleteCoverage() {
+        val boundary = GitHubPaginationBoundary()
+        fun args(page: Int) = json("""{"action":"list_branches","page":$page,"per_page":1}""")
+        for (page in 1..dev.chungjungsoo.gptmobile.data.github.GitHubComparisonPage.MAX_COVERAGE_PAGES) {
+            boundary.assessPage("github_context", args(page), json("""{"items":[{"name":"branch-$page"}],"has_more":true}"""))
+        }
+        val stopped = boundary.preparePage("github_context", args(513))
+        assertEquals("GITHUB_PAGINATION_LIMIT", stopped.errorCode)
+        assertEquals(512, stopped.completedPage)
+        assertEquals(null, stopped.observation)
+        assertEquals(null, boundary.preparePage("github_context", args(512)).errorCode)
+    }
+
     @Test fun partialUpstreamSearchCannotBecomeCompleteWhenTheReturnedCountMatches() {
         for ((tool, action) in listOf("github_context" to "search_commits", "github_context" to "search_repositories", "github_search" to "search_issues")) {
             val boundary = GitHubPaginationBoundary()

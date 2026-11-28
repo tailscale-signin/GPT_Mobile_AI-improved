@@ -251,7 +251,7 @@
         "Compare playback only under the current controlled protocol, independent fixture coverage and observed provider execution.",
         "Benchmark/Auto ranking requires same-run CPU-reference duration, token timing and signal consistency, not perceptual-equivalence claims.",
         "Compact HTP keeps at most five exact shapes with 4 GiB free, a 2 GiB estimate ceiling and 512 MiB reserve. Unknown memory allows only the active shape; other provider bounds remain.",
-        "One quiet limiter spans each playback’s callbacks/phrases. Validate raw PCM first; queue frames and cues count retained audio only.",
+        "One quiet limiter spans each playback\u2019s callbacks/phrases. Validate raw PCM first; queue frames and cues count retained audio only.",
         "Observed cue prefixes may extend. Trimmed endings clear only the presented word during refill; never advance clocks, consume later onsets or bypass focus pause.",
         "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits. Keep one active/eight completed maxima and distinct phrase/word costs. Preserve queue/caption/pause/cancel bounds; host tests prove no acoustic continuity.",
         "Keep source identity and heard onsets. Apply original/correction/dependent cues in order through tempo/pause transforms. Expire intervals, freeze pauses; never reopen words or restart same-word emphasis.",
@@ -1219,7 +1219,7 @@
     },
     {
       "id": "github-integration-evidence",
-      "title": "Qualified GitHub smoke reads and persisted integration evidence",
+      "title": "GitHub capability qualification at an immutable revision",
       "terms": [
         "fresh PR head",
         "persisted search paths",
@@ -1229,7 +1229,12 @@
         "legacy unheaded PR context recovery",
         "source delivery",
         "omitted source ranges",
-        "routing yield"
+        "routing yield",
+        "capability conformance",
+        "integration test matrix",
+        "isolated fixture repository",
+        "safe mutation retries",
+        "complete integration pagination"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPullReads.kt",
@@ -1246,7 +1251,23 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLink.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceRecoveryEvidence.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistBudget.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationRunContext.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationContextJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureRepositoryPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestFixtures.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPagination.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphRevisionAssertion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistReadProgress.kt",
+        "scripts/github_live_acceptance.py",
+        "scripts/github_capability_acceptance.py",
+        "scripts/github_conformance_core.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPullReadsTest.kt",
@@ -1261,11 +1282,24 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLinkTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicyTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQualificationSummaryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceRecoveryEvidenceTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceRecoveryEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformanceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureRepositoryPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationIntentProvenanceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiContractTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPaginationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScopeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphRevisionAssertionTest.kt",
+        "scripts/tests/test_github_capability_acceptance.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistReadProgressTest.kt"
       ],
-      "commands": [],
+      "commands": [
+        "bash scripts/validate-local.sh fast",
+        "python3 -m unittest discover -s scripts/tests -p test_github_capability_acceptance.py"
+      ],
       "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/architecture/github-capability-conformance.md"
       ],
       "invariants": [
         "Refresh only the same authorized repository, pull request and connection; retain bounded read retries and never replay mutations.",
@@ -1273,16 +1307,21 @@
         "Saved page recipes, test execution receipts and remaining verification reserve are independent observations.",
         "Fixture-specific accepted task approval remains authoritative through continuation.",
         "Recover a legacy context head change through one fresh scoped LIVE header and one exact pinned read; cached observations, explicit or malformed pins, restored duplicate attempts and a second head change cannot expand the allowance.",
-        "Expired accepted task budgets disable acquisition and ready reads; expose expiry through the existing public deadline vocabulary without granting renewal or inventing prerequisite readiness."
+        "Expired accepted task budgets disable acquisition and ready reads; expose expiry through the existing public deadline vocabulary without granting renewal or inventing prerequisite readiness.",
+        "The first verified live suite status fixes repository, branch, SHA, authentication and tool/API context. Later drift invalidates acquisition while retaining owned cleanup.",
+        "Every requested operation retains its own terminal status and receipt links. Catalog completeness, executed coverage and passing coverage remain distinct.",
+        "Full integration requests follow issued pages within the accepted budget; cycles, partial traversal and explicit historical sample contracts remain visible.",
+        "New fixture creation requires a private dedicated fixture repository, current authorization and durable cleanup ownership. Unknown mutation outcomes never authorize duplicate dispatch.",
+        "Task-context revision assertions must match the selected workspace and returned source; graph node selectors cannot silently select another revision."
       ],
       "routing": {
         "role": "evidence",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparation.kt",
-        "proof": "Current repo revision, actual reads and applicable result receipts",
+        "proof": "Immutable execution context, per-operation terminal results, request receipts and verified owned cleanup",
         "admission": "Selected repository, fixture and approved operations",
         "decline": "Leave missing fixture or stale-head criteria open",
-        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAcceptanceTest.kt#fourExplicitCriteriaEarnIndependentEvidenceCredits",
-        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAcceptanceTest.kt#graphIndexReceiptNeverSuppliesOwnedFixtureMutationEvidence",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformanceTest.kt#everyRequestedCapabilityGetsItsOwnTerminalResultAndTraceableReceipt",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformanceTest.kt#changedHeadInvalidatesInsteadOfRebindingEvenIfItLaterReturns",
         "plugins": [],
         "tools": [],
         "decline_terms": []
@@ -1813,7 +1852,7 @@
       "invariants": [
         "Use one incremental reply stream with exact source mapping, bounded text/PCM, backpressure and cancellation; retire before lease release.",
         "Apply token buckets through the SDK without truncation; resident identity includes model, backend, bucket and input mode.",
-        "Reuse immutable weights for supported voice changes; snapshot each utterance’s voice. Model-variant changes retire the old store owner.",
+        "Reuse immutable weights for supported voice changes; snapshot each utterance\u2019s voice. Model-variant changes retire the old store owner.",
         "Failed native close retains ownership and blocks replacement; cancellation or UI return proves no retirement.",
         "Auto CPU scheduling follows the shared governor; explicit/benchmark thread counts stay fixed. Hint only app-owned worker IDs.",
         "SDK chunks retain separators and source/UTF-8 ranges in playback/benchmarks. Synthetic replacements cannot consume adjacent text or exceed chunk bounds.",
@@ -3710,7 +3749,7 @@
         "GPU/Qualcomm NPU LM/vocoder requests forbid whole-model CPU fallback; Mimi transformer explicitly uses CPU. Requests/API success prove no hardware placement.",
         "Validate raw PCM before delivery; cancellation suppresses late output. Unconfirmed retirement retains the parent environment/model lease.",
         "Compiled graphs provide no native word alignment; timing needs separate evidence, never invented boundaries.",
-        "Rate/CPU-transformer thread changes retire incompatible warm engines. Compiled English choices preserve other engines’ saved voices.",
+        "Rate/CPU-transformer thread changes retire incompatible warm engines. Compiled English choices preserve other engines\u2019 saved voices.",
         "Pocket captions own bounded source phrases. Missing or rejected acoustic alignment uses whole-phrase post-tempo PCM cues; captions off keep incremental input.",
         "Universal CTC supports all seven languages in playback and benchmarks; the legacy attention pack stays English-only. Setup preserves voice packs; removal awaits install ownership."
       ],

@@ -83,6 +83,7 @@ class GitHubWorkspaceClient(
     private var authenticationRejected = authenticationRejected ?: if (sharedCredentialAdmission) GitHubSessionCaches.authenticationForCredential(token, apiOrigins.hostIdentity) else java.util.concurrent.atomic.AtomicBoolean()
     private var refAvailability = refAvailability ?: if (sharedCredentialAdmission) GitHubSessionCaches.refsForCredential(token, apiOrigins.hostIdentity) else GitHubRefAvailability()
     private val pullFileInventory = GitHubPullFileInventory()
+    private val restPagination = GitHubRestPagination()
     private val credentialLock = Any()
     private fun requestCredential() = synchronized(credentialLock) { GitHubRequestCredential(token, authenticationRejected, refAvailability) }
 
@@ -215,8 +216,23 @@ class GitHubWorkspaceClient(
             .read("/repos/$repository/actions/artifacts/$artifactId/zip", immutable = true, archiveEntry = "result.json", archiveDigest = digest).text
     }
     internal fun transportRetryAfterMillis(scopeHint: String? = null): Long = scheduler.transportRetryAfterMillis(scopeHint)
-    internal suspend fun prepareFixtureCreation(arguments: JsonObject) =
-        ownedFixtures.prepareCreation("/repos/${segment(arguments.getValue("owner").jsonPrimitive.content)}/${segment(arguments.getValue("repo").jsonPrimitive.content)}", arguments)
+    internal suspend fun prepareFixtureCreation(arguments: JsonObject) {
+        val owner = arguments.getValue("owner").jsonPrimitive.content
+        val repo = arguments.getValue("repo").jsonPrimitive.content
+        val root = "/repos/${segment(owner)}/${segment(repo)}"
+        val branch = (arguments["branch"] as? JsonPrimitive)?.content.orEmpty()
+        val selfTest = arguments["fixture_plan"] == JsonPrimitive(GitHubOwnedFixtures.PLAN) || branch.matches(Regex("codex-self-test/[a-f0-9]{20}"))
+        if (selfTest) {
+            // The task's initial status may be stale by mutation admission.
+            // Refresh this exact repository with the current credential before
+            // recording ownership or allowing the first fixture mutation.
+            val repository = requestUntracked(root, HttpMethod.Get, null, authenticated = true, forceLiveRead = true).jsonObject
+            check(GitHubFixtureRepositoryPolicy.metadataAllowed(repository, "$owner/$repo")) {
+                "ISOLATED_FIXTURE_REPOSITORY_REQUIRED: select a dedicated private test repository carrying the ${GitHubFixtureRepositoryPolicy.TOPIC} topic before creating self-test fixtures."
+            }
+        }
+        ownedFixtures.prepareCreation(root, arguments)
+    }
     internal suspend fun retainFixtureCreation(arguments: JsonObject, receipt: JsonObject): JsonObject =
         ownedFixtures.register("/repos/${segment(arguments.getValue("owner").jsonPrimitive.content)}/${segment(arguments.getValue("repo").jsonPrimitive.content)}", arguments, receipt)
     internal suspend fun trackExecution(action: String, arguments: JsonObject, reconcile: (suspend () -> JsonElement?)? = null, block: suspend () -> JsonElement): JsonObject {
@@ -466,7 +482,7 @@ class GitHubWorkspaceClient(
         }
         if (action in GitHubInspection.actions) {
             val inspectionQuery: (suspend (String, JsonObject) -> JsonObject)? = if (action in setOf("list_issues", "branch_context") && requestCredential().token.isNotBlank()) ::graphQlInspection else null
-            return GitHubInspection { request(it) }.execute(action, root, args, page, inspectionQuery)
+            return GitHubInspection(pageMetadata = restPagination::fields) { request(it) }.execute(action, root, args, page, inspectionQuery)
         }
         val refQuery = ref.takeIf { it.isNotBlank() }?.let { "?ref=${segment(it)}" }.orEmpty()
 
@@ -820,7 +836,7 @@ class GitHubWorkspaceClient(
         val issueQuery = segment("repo:$owner/$repo is:issue is:open")
         val issues = runCatching { request("/search/issues?q=$issueQuery&per_page=1").jsonObject }.getOrNull()
         return buildJsonObject {
-            put("repository", selectedRepository(project(metadata, "full_name", "default_branch", "private", "visibility", "pushed_at", "html_url")))
+            put("repository", selectedRepository(project(metadata, "full_name", "default_branch", "private", "visibility", "pushed_at", "html_url", "topics")))
             put("branch", selectedRef)
             put("status_availability", availability)
             selectedSha?.let { put("commit_sha", it) }
@@ -839,6 +855,7 @@ class GitHubWorkspaceClient(
                 nameWithOwner
                 url
                 isPrivate
+                repositoryTopics(first: 100) { nodes { topic { name } } }
                 defaultBranchRef {
                   name
                   target {
@@ -887,6 +904,8 @@ class GitHubWorkspaceClient(
                     put("full_name", repository["nameWithOwner"] ?: JsonPrimitive("$owner/$repo"))
                     put("url", repository["url"] ?: JsonNull)
                     put("private", repository["isPrivate"] ?: JsonNull)
+                    val topics = (repository["repositoryTopics"] as? JsonObject)?.get("nodes") as? JsonArray
+                    if (topics != null) put("topics", JsonArray(topics.mapNotNull { ((it as? JsonObject)?.get("topic") as? JsonObject)?.get("name") }))
                     put("default_branch", defaultRef?.get("name") ?: JsonNull)
                     put(
                         "head",
@@ -2218,8 +2237,10 @@ class GitHubWorkspaceClient(
         put("page", page)
         put("returned", items.size)
         put("per_page", perPage)
+        val link = restPagination.fields(value, page, perPage)
         put("has_more", items.size == perPage)
-        if (items.size == perPage) put("next_page", page + 1)
+        if (link == null && items.size == perPage) put("next_page", page + 1)
+        link?.forEach { (key, field) -> put(key, field) }
     }
 
     private fun compactRelease(value: JsonObject): JsonObject = buildJsonObject {
@@ -2516,8 +2537,10 @@ class GitHubWorkspaceClient(
         put("page", page)
         put("returned", items.size)
         put("per_page", perPage)
+        val link = restPagination.fields(value, page, perPage)
         put("has_more", items.size == perPage)
-        if (items.size == perPage) put("next_page", page + 1)
+        if (link == null && items.size == perPage) put("next_page", page + 1)
+        link?.forEach { (key, field) -> put(key, field) }
     }
 
     private suspend fun graphQlInspection(query: String, variables: JsonObject): JsonObject = graphQl(query, variables)
@@ -2564,7 +2587,7 @@ class GitHubWorkspaceClient(
             }
             scheduler.recordRequest()
             if (!readOnlyQuery) GitHubMutationAttempts.dispatched()
-            val observationId = GitHubDispatchAccounting.started(!readOnlyQuery)
+            val observationId = GitHubDispatchAccounting.started(!readOnlyQuery, "/graphql")
             val response = accountedRequest(apiOrigins.graphQl, observationId, !readOnlyQuery) {
                 method = HttpMethod.Post
                 header(HttpHeaders.Accept, "application/vnd.github+json")
@@ -2579,7 +2602,7 @@ class GitHubWorkspaceClient(
                     }.toString()
                 )
             }
-            GitHubDispatchAccounting.responded(!readOnlyQuery, response.status.value, observationId, response.headers["X-GitHub-Request-Id"])
+            GitHubDispatchAccounting.responded(!readOnlyQuery, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "GRAPHQL", response.headers::get))
             if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
             rateLimits.record(response.headers, response.status.value)
             val text = response.bodyAsText()
@@ -2607,7 +2630,8 @@ class GitHubWorkspaceClient(
                 )
             }
             scheduler.recordBytes(text.encodeToByteArray().size.toLong())
-            json.parseToJsonElement(text).jsonObject.also { payload ->
+            val parsed = parseContractResponse("/graphql", response.status.value, text, observationId, "GRAPHQL")
+            parsed.jsonObject.also { payload ->
                 // GraphQL may return HTTP 200 with partial mutation data and errors.
                 // Preserve the publication fence; neither a parse failure nor partial data
                 // authorizes replaying a mutation after its response was observed.
@@ -3051,7 +3075,7 @@ class GitHubWorkspaceClient(
                 }
                 scheduler.recordRequest()
                 if (method != HttpMethod.Get) GitHubMutationAttempts.dispatched()
-                val observationId = GitHubDispatchAccounting.started(method != HttpMethod.Get, path)
+                var observationId = GitHubDispatchAccounting.started(method != HttpMethod.Get, path)
                 var response = accountedRequest("${apiOrigins.rest}$path", observationId, method != HttpMethod.Get) {
                     this.method = method
                     header(HttpHeaders.Accept, "application/vnd.github+json")
@@ -3064,7 +3088,7 @@ class GitHubWorkspaceClient(
                         setBody(body.toString())
                     }
                 }
-                GitHubDispatchAccounting.responded(method != HttpMethod.Get, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], expectedAbsence = expectedOwnedRefAbsence)
+                GitHubDispatchAccounting.responded(method != HttpMethod.Get, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], expectedAbsence = expectedOwnedRefAbsence, apiObservation = GitHubApiContract.headers(API_VERSION, "REST", response.headers::get))
                 var responseObservedAtMillis = System.currentTimeMillis()
                 rateLimits.record(response.headers, response.status.value, responseObservedAtMillis)
                 if (response.status.value == 304 && cached == null && method == HttpMethod.Get) {
@@ -3079,7 +3103,8 @@ class GitHubWorkspaceClient(
                         header("X-GitHub-Api-Version", API_VERSION)
                         if (credential.token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer ${credential.token}")
                     }
-                    GitHubDispatchAccounting.responded(false, response.status.value, recoveryObservationId, response.headers["X-GitHub-Request-Id"])
+                    GitHubDispatchAccounting.responded(false, response.status.value, recoveryObservationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "REST", response.headers::get))
+                    observationId = recoveryObservationId
                     responseObservedAtMillis = System.currentTimeMillis()
                     rateLimits.record(response.headers, response.status.value, responseObservedAtMillis)
                     check(response.status.value != 304) { "GITHUB_CACHE_BODY_MISSING: unconditional revalidation returned no body." }
@@ -3115,7 +3140,7 @@ class GitHubWorkspaceClient(
                         response.headers["X-OAuth-Scopes"]?.takeIf { it.isNotBlank() }?.let { add("oauthScopes=$it") }
                         response.headers["X-Accepted-OAuth-Scopes"]?.takeIf { it.isNotBlank() }?.let { add("acceptedOAuthScopes=$it") }
                         response.headers["X-Accepted-GitHub-Permissions"]?.takeIf { it.isNotBlank() }?.let { add("acceptedGitHubPermissions=$it") }
-                        response.headers["X-GitHub-SSO"]?.takeIf { it.isNotBlank() }?.let { add("sso=$it") }
+                        response.headers["X-GitHub-SSO"]?.substringBefore(';')?.trim()?.takeIf { it in setOf("required", "partial-results") }?.let { add("sso=$it") }
                     }.joinToString(" · ")
                     throw GitHubRequestRejected.observedResponse(
                         "$category · GitHub HTTP ${response.status.value}" +
@@ -3152,7 +3177,8 @@ class GitHubWorkspaceClient(
                         response = response
                     )
                 }
-                val parsed = if (text.isBlank()) JsonObject(emptyMap()) else json.parseToJsonElement(text)
+                val parsed = parseContractResponse(path, response.status.value, text, observationId, method = method.value)
+                if (method == HttpMethod.Get) restPagination.observe(parsed, apiOrigins.rest, path, response.headers["Link"])
                 if (method == HttpMethod.Get) GitHubRepositoryIndex.checkPinnedTreeResponse(path, parsed)
                 if (method == HttpMethod.Get &&
                     cached != null &&
@@ -3168,6 +3194,26 @@ class GitHubWorkspaceClient(
                 parsed
             }
         }
+    }
+
+    private suspend fun parseContractResponse(path: String, status: Int, text: String, observationId: String?, transport: String = "REST", method: String = "GET"): JsonElement {
+        val parsed = try {
+            if (text.isBlank() && status == 204) JsonObject(emptyMap()) else json.parseToJsonElement(text)
+        } catch (_: kotlinx.serialization.SerializationException) {
+            val failure = buildJsonObject {
+                put("schema", "github.api-contract.v1")
+                put("status", "FAILED")
+                put("scope", "JSON_DECODING")
+                put("breaking_change_cause", "UNDETERMINED")
+                put("missing_or_invalid_fields", JsonArray(listOf(JsonPrimitive("$:valid_json"))))
+            }
+            GitHubDispatchAccounting.contract(observationId, failure)
+            throw GitHubApiContractFailure(failure)
+        }
+        val assessment = GitHubApiContract.assess(path, status, parsed, transport, method)
+        GitHubDispatchAccounting.contract(observationId, assessment)
+        if (assessment["status"] == JsonPrimitive("FAILED")) throw GitHubApiContractFailure(assessment)
+        return parsed
     }
 
     private suspend fun accountedRequest(url: String, observationId: String?, mutation: Boolean, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse = try {

@@ -1,0 +1,278 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GitHubCapabilityConformanceTest {
+    private val sha = "a".repeat(40)
+    private val nextSha = "b".repeat(40)
+    private val task = "Test all GitHub integration tools."
+    private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
+    private fun source(id: String = "source", revision: String = sha, branch: String = "main") = buildJsonObject {
+        put("receipt_id", id)
+        put("binding", "bound-account-task")
+        put("repository", "owner/fixtures")
+        put("branch", branch)
+        put("workspace_branch", "main")
+        put("tool", "github_context")
+        put("trusted", true)
+        put("success", true)
+        put("dispatched", true)
+        put("evidence_origin", "LIVE")
+        put("observed_at_ms", 1000)
+        put("api_version", "2026-03-10")
+        put("tool_schema_sha256", "d".repeat(64))
+        put(GitHubPolicyReadRecovery.AUTHORITY, "e".repeat(64))
+        put("arguments", json("""{"action":"status"}"""))
+        put("result", json("""{"branch":"$branch","commit_sha":"$revision","repository":{"full_name":"owner/fixtures","default_branch":"main","private":true,"topics":["gpt-mobile-integration-fixtures"]}}"""))
+    }
+
+    private fun row(id: String, state: String = "PASSED", receiptId: String = "source", required: Boolean = true, read: Boolean = true) = buildJsonObject {
+        put("id", id)
+        put("required", required)
+        put("status", state)
+        put("acceptance_state", if (state == "PASSED") "PASS" else "BLOCKED")
+        put("fixture_state", if (read) "NOT_APPLICABLE" else "REQUIRES_SEPARATE_VERIFICATION")
+        put("receipt_ids", JsonArray(listOfNotNull(receiptId.takeIf(String::isNotBlank)?.let(::JsonPrimitive))))
+        put("successful_receipt_ids", if (state == "PASSED") JsonArray(listOf(JsonPrimitive(receiptId))) else JsonArray(emptyList()))
+        put("next_action", "Read the exact missing prerequisite before retrying.")
+    }
+
+    private fun report(records: Map<String, JsonObject>, rows: List<JsonObject>, fixtures: JsonArray = JsonArray(emptyList()), finalCatalog: Boolean = true) =
+        GitHubCapabilityConformance.snapshot(task, JsonArray(rows), records, fixtures, buildJsonObject { put("denominator_final", finalCatalog) })
+
+    @Test fun firstLiveStatusLocksRepositoryRevisionAndIdentity() {
+        val record = source()
+        val original = record.toString()
+        val context = GitHubIntegrationRunContext.capture(record, "2026-03-10")!!
+        assertTrue(GitHubIntegrationRunContext.valid(context))
+        assertEquals(JsonPrimitive(sha), context["commit_sha"])
+        assertEquals(JsonPrimitive("owner"), context["owner"])
+        assertEquals(JsonPrimitive("fixtures"), context["repository_name"])
+        assertEquals(JsonPrimitive("LOCKED"), GitHubIntegrationRunContext.snapshot(mapOf("source" to record))["state"])
+        assertEquals(original, record.toString())
+    }
+
+    @Test fun changedHeadInvalidatesInsteadOfRebindingEvenIfItLaterReturns() {
+        val records = linkedMapOf("source" to source(), "moved" to source("moved", nextSha), "returned" to source("returned"))
+        val state = GitHubIntegrationRunContext.snapshot(records)
+        assertEquals(JsonPrimitive("INVALIDATED"), state["state"])
+        assertEquals(JsonPrimitive(sha), state.getValue("context").jsonObject["commit_sha"])
+        assertEquals(JsonPrimitive(false), state["acquisition_allowed"])
+        assertTrue(state.toString().contains("BRANCH_REVISION_CHANGED"))
+    }
+
+    @Test fun ownedFixtureAndExplicitReadSourceDoNotRebaseSelectedHead() {
+        val fixture = JsonObject(source("fixture", nextSha, "codex-self-test/run") + ("arguments" to json("""{"action":"status","branch":"codex-self-test/run"}""")))
+        val foreign = JsonObject(source("foreign", nextSha) + mapOf("repository" to JsonPrimitive("other/source"), "repository_role" to JsonPrimitive("READ_SOURCE")))
+        val state = GitHubIntegrationRunContext.snapshot(linkedMapOf("source" to source(), "fixture" to fixture, "foreign" to foreign))
+        assertEquals(JsonPrimitive("LOCKED"), state["state"])
+        assertEquals(JsonPrimitive(sha), state.getValue("context").jsonObject["commit_sha"])
+    }
+
+    @Test fun authorizationChangeInvalidatesTheOriginalRun() {
+        val changed = JsonObject(source("changed") + (GitHubPolicyReadRecovery.AUTHORITY to JsonPrimitive("f".repeat(64))))
+        val state = GitHubIntegrationRunContext.snapshot(linkedMapOf("source" to source(), "changed" to changed))
+        assertEquals(JsonPrimitive("INVALIDATED"), state["state"])
+        assertTrue(state.toString().contains("AUTHORIZATION_IDENTITY_CHANGED"))
+    }
+
+    @Test fun initialStatusFromAnotherBranchCannotLockTheRequestedTarget() {
+        val mismatched = JsonObject(source() + ("workspace_branch" to JsonPrimitive("feature/requested")))
+        assertEquals(null, GitHubIntegrationRunContext.capture(mismatched, "2026-03-10"))
+        val state = GitHubIntegrationRunContext.snapshot(mapOf("source" to mismatched))
+        assertEquals(JsonPrimitive("INCOMPLETE"), state["state"])
+        assertTrue(state.toString().contains("SELECTED_BRANCH_STATUS_MISMATCH"))
+    }
+
+    @Test fun missingMetadataRemainsUnknownAndCannotQualifyLegacySuccess() {
+        val legacy = JsonObject(source() - setOf("observed_at_ms", "tool_schema_sha256", GitHubPolicyReadRecovery.AUTHORITY, "api_version"))
+        val report = report(mapOf("source" to legacy), listOf(row("github_context:status")))
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive(1), report.getValue("counts").jsonObject["INCONCLUSIVE"])
+        assertEquals(JsonNull, report["started_at_ms"])
+        assertTrue(report.toString().contains("AUTHENTICATION_IDENTITY"))
+    }
+
+    @Test fun cachedStatusCannotCreateLiveExecutionContext() {
+        val cached = JsonObject(source() + ("evidence_origin" to JsonPrimitive("CACHED")))
+        assertEquals(null, GitHubIntegrationRunContext.capture(cached, "2026-03-10"))
+        assertEquals(JsonPrimitive("INCOMPLETE"), GitHubIntegrationRunContext.snapshot(mapOf("cached" to cached))["state"])
+    }
+
+    @Test fun nestedGraphRequestAtDifferentRevisionCannotQualifyReferenceOnlyResult() {
+        val graph = JsonObject(
+            source("graph") + mapOf(
+                "tool" to JsonPrimitive("repository_graph"),
+                "arguments" to json("""{"action":"task_context_bundle","options":{"source":"$nextSha","target":"feature/work"}}"""),
+                "result" to json("""{"source_sha":"$sha","branch":"main","coverage":"REFERENCES_ONLY"}""")
+            )
+        )
+        assertEquals(listOf("REQUESTED_GRAPH_REVISION_NOT_OBSERVED", "REQUESTED_GRAPH_BRANCH_NOT_OBSERVED"), GitHubIntegrationRunContext.resourceConflicts(graph))
+        val state = GitHubIntegrationRunContext.snapshot(linkedMapOf("source" to source(), "graph" to graph))
+        assertEquals(JsonPrimitive("INVALIDATED"), state["state"])
+        val conflicting = JsonObject(graph + ("result" to json("""{"source_sha":"$nextSha","commit_sha":"$sha","branch":"feature/work"}""")))
+        assertEquals(listOf("REQUESTED_GRAPH_REVISION_NOT_OBSERVED", "GRAPH_REVISION_FIELDS_DISAGREE"), GitHubIntegrationRunContext.resourceConflicts(conflicting))
+        val unasserted = JsonObject(graph + mapOf("arguments" to json("""{"action":"task_context_bundle"}"""), "result" to json("""{"source_sha":"$nextSha","commit_sha":"$nextSha","branch":"main"}""")))
+        assertEquals(JsonPrimitive("INVALIDATED"), GitHubIntegrationRunContext.snapshot(linkedMapOf("source" to source(), "graph" to unasserted))["state"])
+    }
+
+    @Test fun schemaUnknownFieldsDoNotChangeCapturedContextIntegrity() {
+        val context = GitHubIntegrationRunContext.capture(source(), "2026-03-10")!!
+        val tampered = JsonObject(context + ("commit_sha" to JsonPrimitive(nextSha)))
+        assertFalse(GitHubIntegrationRunContext.valid(tampered))
+        val receipt = JsonObject(source("changed") + ("execution_context" to tampered))
+        assertEquals(JsonPrimitive("INVALIDATED"), GitHubIntegrationRunContext.snapshot(linkedMapOf("source" to source(), "changed" to receipt))["state"])
+    }
+
+    @Test fun everyRequestedCapabilityGetsItsOwnTerminalResultAndTraceableReceipt() {
+        val records = mapOf("source" to source())
+        val rows = listOf(row("github_context:status"), row("github_issue:get", "UNTESTED", ""), row("github_release:publish", "NOT_REQUESTED", "", required = false, read = false))
+        val report = report(records, rows)
+        assertEquals(JsonPrimitive(2), report["requested_count"])
+        assertEquals(JsonPrimitive(1), report["excluded_count"])
+        assertEquals(JsonPrimitive(1), report.getValue("counts").jsonObject["PASSED"])
+        assertEquals(JsonPrimitive(1), report.getValue("counts").jsonObject["BLOCKED_PREREQUISITE"])
+        assertEquals(JsonPrimitive(true), report["all_requested_capabilities_have_terminal_result"])
+        assertEquals(JsonPrimitive(false), report["all_requested_capabilities_tested"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        val operations = report.getValue("per_operation_results").jsonArray.map { it.jsonObject }
+        assertEquals(JsonArray(listOf(JsonPrimitive("source"))), operations.first()["evidence_receipt_ids"])
+        assertEquals(JsonPrimitive("SKIPPED_UNSAFE"), operations.last()["status"])
+        assertTrue(operations.all { it["terminal"] == JsonPrimitive(true) && it["prerequisite"] != null && it["next_transition"] != null })
+    }
+
+    @Test fun repeatedCallsDoNotInflateTheCapabilityDenominator() {
+        val records = linkedMapOf("source" to source(), "again" to source("again"))
+        val capability = JsonObject(row("github_context:status") + ("receipt_ids" to JsonArray(listOf(JsonPrimitive("source"), JsonPrimitive("again")))))
+        val report = report(records, listOf(capability))
+        assertEquals(JsonPrimitive(1), report["requested_count"])
+        assertEquals(JsonPrimitive(1), report.getValue("counts").jsonObject["PASSED"])
+        assertEquals(2, report.getValue("per_operation_results").jsonArray.single().jsonObject.getValue("request_receipts").jsonArray.size)
+    }
+
+    @Test fun boundedPreviewsRetainEveryReceiptIdAndNeverChangeTheOperationCount() {
+        val records = (0 until 40).associate { index -> "read$index" to source("read$index") }
+        val ids = JsonArray(records.keys.map(::JsonPrimitive))
+        val capability = JsonObject(row("github_context:status", receiptId = "read0") + ("receipt_ids" to ids))
+        val report = report(records, listOf(capability))
+        val operation = report.getValue("per_operation_results").jsonArray.single().jsonObject
+        assertEquals(ids, operation["evidence_receipt_ids"])
+        assertEquals(4, operation.getValue("request_receipts").jsonArray.size)
+        assertEquals(JsonPrimitive(36), operation["omitted_request_receipt_preview_count"])
+        assertEquals(JsonPrimitive(1), report["requested_count"])
+        assertEquals(JsonPrimitive(1), report.getValue("counts").jsonObject["PASSED"])
+    }
+
+    @Test fun partialTraversalAndCatalogOmissionsNeverReportAllTested() {
+        val capability = JsonObject(row("github_context:status") + ("inventory_status" to JsonPrimitive("PARTIAL")))
+        val report = report(mapOf("source" to source()), listOf(capability), finalCatalog = false)
+        assertEquals(JsonPrimitive(1), report.getValue("counts").jsonObject["PARTIAL"])
+        assertEquals(JsonPrimitive(false), report["all_requested_capabilities_have_terminal_result"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+    }
+
+    @Test fun successfulPageWithRetainedNextPageHasPartialTerminalStatus() {
+        val pending = JsonArray(listOf(json("""{"tool":"github_context","arguments":{"action":"status","page":2}}""")))
+        val report = GitHubCapabilityConformance.snapshot(task, JsonArray(listOf(row("github_context:status"))), mapOf("source" to source()), JsonArray(emptyList()), json("""{"denominator_final":true}"""), pending)
+        assertEquals(JsonPrimitive(1), report.getValue("counts").jsonObject["PARTIAL"])
+        assertEquals(JsonPrimitive(false), report["all_requested_capabilities_tested"])
+        assertTrue(report.toString().contains("retained continuation recipes"))
+    }
+
+    @Test fun unknownMutationAndUnverifiedCleanupRemainSeparateFromSuccess() {
+        val write = JsonObject(source("write") + mapOf("tool" to JsonPrimitive("github_commit"), "arguments" to json("""{"action":"commit"}"""), "remote_mutation" to JsonPrimitive(true), "execution" to json("""{"unknown_mutations":1}""")))
+        val fixture = json("""{"branch":"codex-self-test/owned","creation_receipt":"write","ownership_verified":true,"final_state_verified":false}""")
+        val report = report(linkedMapOf("source" to source(), "write" to write), listOf(row("github_commit:branch", receiptId = "write", read = false)), JsonArray(listOf(fixture)))
+        assertEquals(JsonPrimitive("POSSIBLY_APPLIED"), report["source_changes_made"])
+        assertEquals(JsonPrimitive("CLEANUP_FAILED"), report["cleanup_status"])
+        assertEquals(JsonPrimitive(1), report.getValue("counts").jsonObject["CLEANUP_FAILED"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+    }
+
+    @Test fun privateSourceAndCredentialsNeverAppearInSanitizedRequests() {
+        val args = json("""{"action":"comment","issue_number":12,"body":"private source","authorization":"Bearer leaked","query":"token contents","branch":"ghp_secretValue"}""")
+        val sanitized = GitHubCapabilityConformance.redactArguments(args)
+        assertEquals(JsonPrimitive(12), sanitized["issue_number"])
+        assertEquals(JsonPrimitive("comment"), sanitized["action"])
+        assertFalse(sanitized.toString().contains("private source"))
+        assertFalse(sanitized.toString().contains("Bearer leaked"))
+        assertFalse(sanitized.toString().contains("token contents"))
+        assertFalse(sanitized.toString().contains("ghp_secretValue"))
+    }
+
+    @Test fun productionRepositoryCannotProduceNewFixturePasses() {
+        val prod = JsonObject(source() + ("result" to json("""{"branch":"main","commit_sha":"$sha","repository":{"full_name":"owner/fixtures","private":true,"topics":[]}}""")))
+        val report = report(mapOf("source" to prod), listOf(row("github_issue:create", "UNTESTED", "", read = false)))
+        val operation = report.getValue("per_operation_results").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("BLOCKED_PREREQUISITE"), operation["status"])
+        assertTrue(operation.getValue("prerequisite").toString().contains("dedicated private test repository"))
+        val rejected = JsonObject(source("rejected") + mapOf("tool" to JsonPrimitive("github_commit"), "success" to JsonPrimitive(false), "error_code" to JsonPrimitive("ISOLATED_FIXTURE_REPOSITORY_REQUIRED")))
+        val fresh = report(linkedMapOf("source" to source(), "rejected" to rejected), listOf(row("github_commit:branch", "PREFLIGHT_REJECTED", "rejected", read = false)))
+        assertEquals(JsonPrimitive(1), fresh.getValue("counts").jsonObject["BLOCKED_PREREQUISITE"])
+        assertEquals(JsonPrimitive(0), fresh.getValue("counts").jsonObject["FAILED"])
+    }
+
+    @Test fun evidenceJournalKeepsTheOriginalContextAcrossRestartAndBranchAdvance() = runBlocking {
+        val saved = linkedMapOf<String, JsonObject>()
+        fun journal() = GitHubIntegrationContextJournal(
+            "bound-account-task",
+            "owner/fixtures",
+            load = { saved[it]?.let { value -> json(value.toString()) } },
+            save = { id, value -> saved[id] = value },
+            exists = { it in saved }
+        )
+        val first = journal().contextualize(source("first"), "2026-03-10", null)
+        val original = saved.entries.single { it.key.startsWith("integration_context_") }.value
+        assertNotNull(original)
+        val resumed = journal()
+        resumed.restore()
+        val second = resumed.contextualize(source("second", nextSha), "2026-03-10", null)
+        val receipts = linkedMapOf("first" to first, "second" to second)
+        assertTrue(receipts.values.all { it["execution_context"] == original })
+        assertEquals(JsonPrimitive(sha), original["commit_sha"])
+        assertEquals(JsonPrimitive("INVALIDATED"), GitHubIntegrationRunContext.snapshot(receipts)["state"])
+        assertEquals(original, saved.entries.single { it.key.startsWith("integration_context_") }.value)
+    }
+
+    @Test fun corruptOrUnreadableJournalCannotBeReplacedByNewContext() = runBlocking {
+        val saved = linkedMapOf<String, JsonObject>()
+        val first = GitHubIntegrationContextJournal("bound-account-task", "owner/fixtures", { saved[it] }, { id, value -> saved[id] = value })
+        first.contextualize(source(), "2026-03-10", null)
+        val key = saved.keys.single()
+        saved[key] = JsonObject(saved.getValue(key) + ("commit_sha" to JsonPrimitive(nextSha)))
+        var writes = 0
+        val corrupt = GitHubIntegrationContextJournal("bound-account-task", "owner/fixtures", { saved[it] }, { _, _ -> writes++ }, { true })
+        assertTrue(runCatching { corrupt.contextualize(source("new"), "2026-03-10", null) }.isFailure)
+        val unreadable = GitHubIntegrationContextJournal("bound-account-task", "owner/fixtures", { null }, { _, _ -> writes++ }, { true })
+        assertTrue(runCatching { unreadable.contextualize(source("new"), "2026-03-10", null) }.isFailure)
+        assertEquals(0, writes)
+    }
+
+    @Test fun uncertainContextSaveIsReconciledBeforeAnyReplacement() = runBlocking {
+        val saved = linkedMapOf<String, JsonObject>()
+        var writes = 0
+        val journal = GitHubIntegrationContextJournal("bound-account-task", "owner/fixtures", { saved[it] }, { id, value ->
+            writes++
+            saved[id] = value
+            error("Lost local acknowledgement")
+        })
+        assertTrue(runCatching { journal.contextualize(source(), "2026-03-10", null) }.isFailure)
+        val later = journal.contextualize(source("moved", nextSha), "2026-03-10", null)
+        assertEquals(1, writes)
+        assertEquals(JsonPrimitive(sha), later.getValue("execution_context").jsonObject["commit_sha"])
+    }
+}

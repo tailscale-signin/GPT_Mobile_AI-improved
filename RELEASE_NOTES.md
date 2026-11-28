@@ -1,5 +1,15 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## GitHub capability conformance and diagnostic repair
+
+- Freeze repository, branch, exact SHA, account/authorization binding and tool/API versions for integration qualification. Invalidate changed targets while preserving owned cleanup.
+- Follow full integration pagination within the original budget, reject cursor cycles, retain partial coverage and recognize explicit GitHub integration test wording from the diagnostic.
+- Emit one operation-level conformance report with distinct terminal states, exact prerequisites, resource/cleanup proof and bounded secret-redacted HTTP observations.
+- Require a dedicated private fixture repository for new self-test resources. Add durable host issue, PR, comment, label, commit, release/tag and workflow fixtures through the existing live acceptance entry point, including interruption reconciliation and safe duplicate handling.
+- Reject wrong-revision repository context bundles before preparation and verify returned source identity; use observed branch/SHA provenance in coverage rows.
+
+GitHub conformance host and scoped Kotlin regressions do not establish live fixture-account permissions, full Android execution or physical-device behavior. No live fixture repository was mutated during implementation; full current-revision Android and required CI qualification remain necessary.
+
 ## Intelligent execution and diagnostic ownership
 
 - Separate observed physical HTTP attempts from logical invocations and correlated incidents. Count explicit acceptance dependencies by the latest retained task snapshot; partial or missing evidence stays unknown.

@@ -39,8 +39,24 @@ internal object GitHubTaskCoverage {
                 }
             }
             val root = (receipt["result"] as? JsonObject)?.let { (it["data"] as? JsonObject) ?: it }
-            val resourceBranch = receipt.text("resource_branch").ifBlank { (root?.get("head_branch") as? JsonPrimitive)?.contentOrNull.orEmpty() }
-            val identifiedResource = tool == "github_ci" && (args?.containsKey("run_id") == true || args?.containsKey("job_id") == true)
+            val sourceBranch = if (tool in setOf("repository_graph", "github_context", "github_read", "github_search")) {
+                root?.text("branch").orEmpty().ifBlank { root?.text("ref").orEmpty() }.takeUnless { it.matches(Regex("[a-fA-F0-9]{40}")) }.orEmpty()
+            } else {
+                ""
+            }
+            val sourceShas = listOf("commit_sha", "source_sha").map { root?.text(it).orEmpty() }.filter(String::isNotBlank)
+            val sourceBranchBound = sourceBranch.isNotBlank() &&
+                sourceShas.isNotEmpty() &&
+                sourceShas.all {
+                    it.matches(Regex("[a-fA-F0-9]{40}")) && it.equals(receipt.text("source_head_sha"), ignoreCase = true)
+                }
+            val resourceBranch = receipt.text("resource_branch")
+                .ifBlank { root?.text("head_branch").orEmpty() }
+                .ifBlank { sourceBranch.takeIf { sourceBranchBound }.orEmpty() }
+            // A task-context bundle can return a PR branch while the saved UI
+            // selection is still main. Pair its branch with the same observed SHA,
+            // and never borrow a workspace label for conflicting source evidence.
+            val identifiedResource = sourceBranch.isNotBlank() || tool == "github_ci" && (args?.containsKey("run_id") == true || args?.containsKey("job_id") == true)
             listOf(tool, action, resourceBranch.ifBlank { if (identifiedResource) "Resource branch not recorded" else receipt.text("branch") }, receipt.text("source_head_sha"), args?.text("pull_number").orEmpty()) +
                 listOf("run_id", "job_id", "workflow_id", "issue_number", "artifact_id").map { args?.text(it).orEmpty() }
         }.map { (key, observations) ->

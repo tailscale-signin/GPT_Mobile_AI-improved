@@ -22,6 +22,7 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
     private var alternateReadReplanUsed = false
     private val ciProgress = GitHubCiReadProgress(acceptedTask)
     private val checklistDiscovery = GitHubChecklistDiscoveryProgress(acceptedTask)
+    private val checklistReads = GitHubChecklistReadProgress(acceptedTask)
     private val partialReads = GitHubPartialReadProgress()
     var partialPageAdvanced = false
         private set
@@ -57,6 +58,10 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
             // query or cursor alone must not restart the useful-source progress budget.
             val raw = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject
             val data = raw?.let(GitHubSemanticSummary::data)
+            // A first native response or strictly advancing remote page is
+            // useful checklist progress, independently of source/test evidence.
+            // Replayed pages, schema prose and merely changed timestamps do not qualify.
+            if (checklistReads.advances(call, result)) acquired = true
             val ciAdvanced = ciProgress.observe(call, result)
             if (ciAdvanced != null) {
                 if (ciAdvanced) acquired = true

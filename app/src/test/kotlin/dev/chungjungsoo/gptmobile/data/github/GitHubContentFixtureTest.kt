@@ -63,7 +63,15 @@ class GitHubContentFixtureTest {
             buildJsonObject {
                 put("branch", sourceBranch)
                 put("commit_sha", sourceSha)
-                put("repository", buildJsonObject { put("default_branch", "main") })
+                put(
+                    "repository",
+                    buildJsonObject {
+                        put("default_branch", "main")
+                        put("full_name", "owner/repo")
+                        put("private", true)
+                        put("topics", JsonArray(listOf(JsonPrimitive(GitHubFixtureRepositoryPolicy.TOPIC))))
+                    }
+                )
             }
         )
     )
@@ -275,7 +283,15 @@ class GitHubContentFixtureTest {
                             buildJsonObject {
                                 put("branch", "main")
                                 put("commit_sha", origin)
-                                put("repository", buildJsonObject { put("default_branch", "main") })
+                                put(
+                                    "repository",
+                                    buildJsonObject {
+                                        put("default_branch", "main")
+                                        put("full_name", "owner/repo")
+                                        put("private", true)
+                                        put("topics", JsonArray(listOf(JsonPrimitive(GitHubFixtureRepositoryPolicy.TOPIC))))
+                                    }
+                                )
                             }
                         } else {
                             result(call, ownedBranch)

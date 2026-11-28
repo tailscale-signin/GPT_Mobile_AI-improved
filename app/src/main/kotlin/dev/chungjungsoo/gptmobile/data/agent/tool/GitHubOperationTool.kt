@@ -510,7 +510,30 @@ internal class GitHubOperationTool(
                     buildJsonObject {
                         put("pagination_complete", error == null)
                         put("last_remote_page", lastPage)
-                        put("message", if (error != null) "Remote pagination stopped with incomplete coverage. Use retained results or deliberately refresh page 1 with verify_live=true." else "The retained response ended remote pagination. Read its saved view_cursor for local fragments, or refresh page 1 with verify_live=true for a new remote observation.")
+                        put("complete", error == null)
+                        put(
+                            "traversal_state",
+                            if (error == "GITHUB_PAGINATION_LIMIT") {
+                                "PAGE_LIMIT_REACHED"
+                            } else if (error == "GITHUB_PAGINATION_STALLED") {
+                                "STALLED"
+                            } else if (error != null) {
+                                "INCOMPLETE"
+                            } else {
+                                "COMPLETE"
+                            }
+                        )
+                        put("maximum_pages", dev.chungjungsoo.gptmobile.data.github.GitHubComparisonPage.MAX_COVERAGE_PAGES)
+                        put(
+                            "message",
+                            if (error == "GITHUB_PAGINATION_LIMIT") {
+                                "Remote traversal reached its page bound. Retain the observed records and explicit partial status; an intentional larger page size can start a new traversal within the accepted task budget."
+                            } else if (error != null) {
+                                "Remote pagination stopped with incomplete coverage. Use retained results or deliberately refresh page 1 with verify_live=true."
+                            } else {
+                                "The retained response ended remote pagination. Read its saved view_cursor for local fragments, or refresh page 1 with verify_live=true for a new remote observation."
+                            }
+                        )
                     }
                 ),
                 error != null,

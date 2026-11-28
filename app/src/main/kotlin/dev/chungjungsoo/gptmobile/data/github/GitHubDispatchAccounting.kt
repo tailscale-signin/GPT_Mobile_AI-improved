@@ -30,10 +30,9 @@ internal class GitHubDispatchAccounting(
             val context = currentCoroutineContext()
             return context[Key]?.start(mutation, path, context[GitHubReadRetry.Scope])
         }
-        suspend fun responded(mutation: Boolean, status: Int, requestId: String? = null, serverRequestId: String? = null) =
-            currentCoroutineContext()[Key]?.response(mutation, status, requestId, serverRequestId, false)
-        suspend fun responded(mutation: Boolean, status: Int, requestId: String?, serverRequestId: String?, expectedAbsence: Boolean) =
-            currentCoroutineContext()[Key]?.response(mutation, status, requestId, serverRequestId, expectedAbsence)
+        suspend fun responded(mutation: Boolean, status: Int, requestId: String? = null, serverRequestId: String? = null, expectedAbsence: Boolean = false, apiObservation: JsonObject? = null) =
+            currentCoroutineContext()[Key]?.response(mutation, status, requestId, serverRequestId, expectedAbsence, apiObservation)
+        suspend fun contract(requestId: String?, assessment: JsonObject) = currentCoroutineContext()[Key]?.recordContract(requestId, assessment)
         suspend fun locallyRejected(requestId: String?) = currentCoroutineContext()[Key]?.localRejection(requestId)
         suspend fun cached(observedAt: Long?, immutable: Boolean = false) = currentCoroutineContext()[Key]?.cache(observedAt, immutable)
         suspend fun freshness(path: String, reason: GitHubReadFreshness, observedAt: Long? = null) =
@@ -73,6 +72,13 @@ internal class GitHubDispatchAccounting(
     private var terminalRecorded = false
     private val freshnessObservations = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
     private var omittedFreshnessObservations = 0
+    private val apiObservations = linkedMapOf<String, JsonObject>()
+    private var omittedApiObservations = 0
+
+    @Synchronized private fun recordContract(requestId: String?, assessment: JsonObject) {
+        val previous = apiObservations[requestId] ?: return
+        apiObservations[requireNotNull(requestId)] = JsonObject(previous + ("response_contract" to assessment))
+    }
 
     @Synchronized private fun recordFreshness(path: String, reason: GitHubReadFreshness, observedAt: Long?) {
         val target = GitHubEvidenceBook.digest(path)
@@ -154,7 +160,7 @@ internal class GitHubDispatchAccounting(
         emit("REQUEST_EXECUTION_STATE · state=NOT_DISPATCHED · invocationId=$invocationId · requestId=$requestId · mutation=${request.mutation} · cause=LOCAL_POLICY_REJECTION")
     }
 
-    @Synchronized private fun response(mutation: Boolean, status: Int, requestId: String?, serverRequestId: String?, expectedAbsence: Boolean) {
+    @Synchronized private fun response(mutation: Boolean, status: Int, requestId: String?, serverRequestId: String?, expectedAbsence: Boolean, apiObservation: JsonObject?) {
         // The optional legacy path matches only an outstanding request. Explicit IDs make
         // concurrent, reordered and duplicated callbacks safe without decrementing twice.
         val id = requestId ?: pending.entries.firstOrNull { it.value.mutation == mutation }?.key
@@ -224,6 +230,24 @@ internal class GitHubDispatchAccounting(
             }
         }
         val server = serverRequestId?.takeIf { it.matches(Regex("[a-zA-Z0-9:._-]{1,160}")) } ?: "not_recorded"
+        if (apiObservation != null) {
+            if (apiObservations.size < 128) {
+                apiObservations[id] = buildJsonObject {
+                    apiObservation.forEach { (key, value) -> put(key, value) }
+                    put("request_id", id)
+                    if (server != "not_recorded") put("github_request_id", server)
+                    put("endpoint_class", request.endpoint)
+                    request.targetDigest?.let { put("target_sha256", it) }
+                    request.requestDigest?.let { put("request_sha256", it) }
+                    put("http_status", status)
+                    put("elapsed_ms", (now() - request.startedAt).coerceAtLeast(0))
+                    put("retry_count", ((request.readAttempt ?: 1) - 1).coerceAtLeast(0))
+                    put("mutation", mutation)
+                }
+            } else {
+                omittedApiObservations++
+            }
+        }
         emit("REQUEST_EXECUTION_STATE · state=HTTP_RESPONSE_OBSERVED · invocationId=$invocationId · requestId=$id · mutation=$mutation · httpStatus=$status · requestOutcome=$outcome · elapsedMs=${(now() - request.startedAt).coerceAtLeast(0)} · serverRequestId=$server · taskCompletion=NOT_MEASURED")
     }
 
@@ -318,6 +342,8 @@ internal class GitHubDispatchAccounting(
                 put("read_http_failures", readHttpFailures)
                 put("failed_requests", kotlinx.serialization.json.JsonArray(failures))
                 put("omitted_failed_requests", omittedFailures)
+                put("api_observations", JsonArray(apiObservations.values.toList()))
+                put("omitted_api_observations", omittedApiObservations)
                 put("parent_result_successful", !result.isError)
                 put(
                     "operation_outcome",

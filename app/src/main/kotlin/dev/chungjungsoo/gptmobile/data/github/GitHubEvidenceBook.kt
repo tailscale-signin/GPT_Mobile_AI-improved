@@ -67,6 +67,7 @@ internal class GitHubEvidenceBook(
     private val fixturePreflightId = "fixture_preflight_" + digest(binding).take(24)
     private val fixtureKnownPreflightId = "fixture_preflight_known_" + digest(binding).take(24)
     private val fixtureClassificationId = "fixture_classification_current_" + digest(binding).take(24)
+    private val integrationContext = GitHubIntegrationContextJournal(binding, repository, load, save, retainedRecordExists)
 
     /** Freeze the effective approval mode before an integration recipe may create a fixture. */
     suspend fun fixtureApprovalPreflight(): JsonObject = mutex.withLock {
@@ -186,6 +187,7 @@ internal class GitHubEvidenceBook(
 
     /** Explicit restoration never refreshes historical observations or borrows another task's proof. */
     suspend fun restore() = mutex.withLock {
+        integrationContext.restore()
         val ids = retainedIds().distinct()
         if (ids.size > retentionLimitRecords) overflow = true
         for (id in ids.take(retentionLimitRecords)) {
@@ -327,6 +329,8 @@ internal class GitHubEvidenceBook(
             put("call_id", call.callId)
             put("original_invocation_fingerprint", call.originalInvocationFingerprint ?: digest("${call.callId}:${call.name}:${call.arguments}"))
             put("tool", call.name)
+            put("api_version", GitHubWorkspaceClient.API_VERSION)
+            currentToolContracts[call.name]?.let { put("tool_schema_sha256", digest(it.toString())) }
             sourceRunId?.let { put("source_run_id", it) }
             put("repository", evidenceRepository)
             if (trustedTarget) toolWebOrigins[call.name]?.let { put("web_origin", it) }
@@ -439,7 +443,15 @@ internal class GitHubEvidenceBook(
         }
         // The bounded review projection must not discard the durable receipt of an
         // already executed mutation. Persist first; capacity only blocks verification.
-        val classified = JsonObject(receipt + ("operation_outcome" to GitHubOperationOutcome.snapshot(receipt)))
+        val contextual = try {
+            integrationContext.contextualize(receipt, GitHubWorkspaceClient.API_VERSION, currentToolContracts[call.name])
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            overflow = true
+            // The operation already ran. A context-journal fault must not discard its mutation or cleanup receipt.
+            JsonObject(receipt + ("execution_context_error" to JsonPrimitive("IMMUTABLE_CONTEXT_UNAVAILABLE")))
+        }
+        val classified = JsonObject(contextual + ("operation_outcome" to GitHubOperationOutcome.snapshot(contextual)))
         val observed = trustFailure?.let { withTrustObservation(classified, it) } ?: classified
         try {
             saveReceipt(id, observed)

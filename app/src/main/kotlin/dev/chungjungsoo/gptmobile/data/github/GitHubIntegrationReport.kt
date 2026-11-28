@@ -34,8 +34,13 @@ internal object GitHubIntegrationReport {
         val discoverySelected = admissions.any { it["discovery_selected"] == JsonPrimitive(true) }
         val admissionReasons = admissions.filter { it.text("admission") != "READY" }.groupingBy { it.text("admission") }.eachCount()
         val deadlineReached = (checklist["stage_budget"] as? JsonObject)?.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED"
+        val conformance = checklist["conformance_report"] as? JsonObject
+        val revision = conformance?.get("revision_state") as? JsonObject
         val reason = when {
-            integration && requirements.isNotEmpty() && requirements.all { it.text("acceptance_state") == "PASS" } -> "ACCEPTANCE_COMPLETE" to "Every requested criterion has qualifying evidence."
+            integration && revision?.get("state") == JsonPrimitive("INVALIDATED") -> "REVISION_CONTEXT_INVALIDATED" to revision.text("reason")
+            integration && requirements.isNotEmpty() && requirements.all { it.text("acceptance_state") == "PASS" } && conformance?.get("completion_verified") != JsonPrimitive(true) ->
+                "CAPABILITY_CONFORMANCE_INCOMPLETE" to (revision?.text("reason").takeUnless { revision?.get("qualification_eligible") == JsonPrimitive(true) } ?: "The authoritative matrix still contains unverified operation results, incomplete traversal or a provisional catalog denominator.")
+            integration && requirements.isNotEmpty() && requirements.all { it.text("acceptance_state") == "PASS" } -> "ACCEPTANCE_COMPLETE" to "Every requested criterion and capability has qualifying evidence at the immutable suite revision."
             GitHubPendingApproval.snapshot(receipts).isNotEmpty() -> "WAITING_FOR_APPROVAL" to "The existing native Approve & Commit card must be resolved. Its exact patch, task identity and fixture are retained; another Continue does not approve the commit."
             deadlineReached -> "ACCEPTED_TASK_DEADLINE_REACHED" to "The accepted time window expired. Completed checks and the latest pagination receipt are saved."
             receipts.values.lastOrNull()?.get("error_code") == JsonPrimitive("COMBINED_BUDGET_EXHAUSTED") ->
@@ -77,6 +82,8 @@ internal object GitHubIntegrationReport {
             put(
                 "recovery_action",
                 when (reason.first) {
+                    "REVISION_CONTEXT_INVALIDATED" -> "CLEANUP_THEN_START_NEW_REVISION_LOCKED_SUITE"
+                    "CAPABILITY_CONFORMANCE_INCOMPLETE" -> "RESOLVE_AUTHORITATIVE_CONFORMANCE_GAPS"
                     "ADMISSIBLE_WORK_REMAINING" -> "EXECUTE_ADMITTED_INDEPENDENT_LANES"
                     "CANDIDATE_ADMISSION_BLOCKED" -> "RESTORE_CANDIDATE_TOOL_ADMISSION"
                     "AUTHORIZED_CATALOG_INCOMPLETE" -> if (catalog.text("blocker") == "CATALOG_CONTRACT_CHANGED") {
@@ -130,9 +137,12 @@ internal object GitHubIntegrationReport {
         val catalog = checkpoint["authorized_catalog"] as JsonObject
         val requiredCriteria = criteria.filter { it["required"] != JsonPrimitive(false) }
         val requiredCapabilities = capabilities.filter { it["required"] == JsonPrimitive(true) }
-        val passedCapabilities = requiredCapabilities.filter { it.text("acceptance_state") == "PASS" }
+        val statuses = terminalStatuses(checkpoint)
+        fun status(row: JsonObject) = statuses[row.text("id")] ?: row.text("status")
+        val passedCapabilities = requiredCapabilities.filter { status(it) in setOf("PASSED", "RECOVERED") }
         val accepted = requiredCriteria.count { it.text("acceptance_state") == "PASS" }
-        val complete = requiredCriteria.isNotEmpty() && accepted == requiredCriteria.size
+        val conformance = checkpoint["conformance_report"] as? JsonObject
+        val complete = requiredCriteria.isNotEmpty() && accepted == requiredCriteria.size && conformance?.get("completion_verified") == JsonPrimitive(true)
         val activeNames = tools.filter { it.modelVisible && (it.name.substringBefore("__").startsWith("github_") || it.name.isGatewayRepositoryTool()) }.map { it.name }.toSet()
         val activeFamilies = activeNames.map { it.githubOperationFamily() }.toSet()
         val observations = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
@@ -140,10 +150,10 @@ internal object GitHubIntegrationReport {
         val exercisedFamilies = exercisedNames.map { it.githubOperationFamily() }.toSet()
         val outcomes = capabilities.filter { it.text("id").substringBefore(':') in activeFamilies }.groupBy { it.text("id").substringBefore(':') }.mapValues { (_, rows) ->
             when {
-                rows.all { it.text("status") in setOf("OUT_OF_SCOPE", "NOT_REQUESTED") } -> "OUT_OF_SCOPE"
-                rows.any { it.text("status") == "FAILED" } -> "FAILED"
-                rows.all { it.text("status") in setOf("PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED") } -> "PASSED"
-                rows.any { it.text("status") in setOf("PASSED", "RECOVERED") } -> "PARTIAL"
+                rows.all { status(it) in setOf("OUT_OF_SCOPE", "NOT_REQUESTED", "SKIPPED_UNSAFE") } -> "OUT_OF_SCOPE"
+                rows.any { status(it) in setOf("FAILED", "CLEANUP_FAILED") } -> "FAILED"
+                rows.all { status(it) in setOf("PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED", "SKIPPED_UNSAFE") } -> "PASSED"
+                rows.any { status(it) in setOf("PASSED", "RECOVERED") } -> "PARTIAL"
                 else -> "BLOCKED"
             }
         }
@@ -155,12 +165,13 @@ internal object GitHubIntegrationReport {
         }
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** $accepted/${requiredCriteria.size} required task criteria verified. ")
         append("${passedCapabilities.size}/${requiredCapabilities.size} required API capabilities verified; ${capabilities.size - requiredCapabilities.size} capability rows are excluded from that denominator. Task criteria and API capabilities are independent counts.\n\n")
+        appendConformance(checkpoint)
         val qualification = GitHubQualificationSummary.snapshot(task, JsonArray(capabilities))
         append("**Qualification scope: ${qualification.text("scope_label")}.** ")
-        append("${qualification.text("passed")} passed · ${qualification.text("blocked")} blocked by prerequisites · ${qualification.text("untested")} untested · ${qualification.text("failed")} failed · ${qualification.text("excluded")} excluded. ")
-        append("The ${qualification.text("remaining")} remaining required capabilities retain their exact prerequisites below. Scope does not grant additional permissions or prove current device execution.\n\n")
+        append("${passedCapabilities.size} required capabilities qualify under the authoritative result above; ${requiredCapabilities.size - passedCapabilities.size} remain unqualified, and ${qualification.text("excluded")} are excluded. ")
+        append("Remaining capabilities retain their exact prerequisites below. Scope does not grant additional permissions or prove current device execution.\n\n")
         if (!complete) {
-            val failed = requiredCapabilities.filter { it.text("status") == "FAILED" }
+            val failed = requiredCapabilities.filter { status(it) in setOf("FAILED", "CLEANUP_FAILED") }
             if (failed.isNotEmpty()) append("**Failed operations** · ").append(failed.joinToString(", ") { safe(it.text("id")) }).append(".\n\n")
             append("**${stop.text("code")}**: ${safe(stop.text("detail"))}\n\n")
         }
@@ -208,12 +219,13 @@ internal object GitHubIntegrationReport {
             if (operations.size > 12) append("\nShowing 12 of ${operations.size} observed operation groups, with failures first; ${operations.size - 12} additional groups remain in the retained evidence.\n")
             append("\nFile reads establish source inspection. Existing CI observations do not establish a newly executed app or device test.\n\n")
         }
-        val problems = capabilities.filter { it.text("status") !in setOf("PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED") }
+        val terminalRows = conformance?.array("per_operation_results").orEmpty().associateBy { it.text("operation") }
+        val problems = capabilities.filter { status(it) !in setOf("PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED", "SKIPPED_UNSAFE") }
         if (problems.isEmpty()) {
             append("No unresolved capability errors are recorded. Independent acceptance and inventory coverage still apply.\n")
         } else {
             append("| Capability | Outcome | Receipt / prerequisite |\n| --- | --- | --- |\n")
-            problems.take(12).forEach { row -> append("| ${safe(row.text("id"))} | ${row.text("status")} | ${ids(row["receipt_ids"] as? JsonArray)} ${safe(row.text("next_action"))} |\n") }
+            problems.take(12).forEach { row -> append("| ${safe(row.text("id"))} | ${status(row)} | ${ids(row["receipt_ids"] as? JsonArray)} ${safe(terminalRows[row.text("id")]?.text("prerequisite") ?: row.text("next_action"))} |\n") }
             if (problems.size > 12) append("\nShowing 12 of ${problems.size} unresolved capability rows; all ${problems.size} are included in the prerequisite groups above and the retained checklist.\n")
         }
         val failed = observations.filter { it["success"] != JsonPrimitive(true) }
@@ -268,7 +280,8 @@ internal object GitHubIntegrationReport {
         "ACCEPTANCE_COMPLETE" -> "COMPLETED"
         "WAITING_FOR_APPROVAL" -> "WAITING_FOR_APPROVAL"
         "CANDIDATE_ADMISSION_BLOCKED", "AUTHORIZED_CATALOG_INCOMPLETE", "INVENTORY_CONTINUATION_BLOCKED",
-        "CAPABILITY_PREREQUISITES_MISSING", "FIXTURE_CLEANUP_UNVERIFIED", "RECORDED_OPERATION_BLOCKERS" -> "BLOCKED"
+        "CAPABILITY_PREREQUISITES_MISSING", "FIXTURE_CLEANUP_UNVERIFIED", "RECORDED_OPERATION_BLOCKERS", "CAPABILITY_CONFORMANCE_INCOMPLETE" -> "BLOCKED"
+        "REVISION_CONTEXT_INVALIDATED" -> "INCONCLUSIVE"
         else -> "PARTIAL"
     }
 
@@ -278,10 +291,13 @@ internal object GitHubIntegrationReport {
         "COMPLETED" -> "acceptance verified"
         "WAITING_FOR_APPROVAL" -> "waiting for approval; partial coverage retained"
         "BLOCKED" -> "blocked; partial coverage retained"
+        "INCONCLUSIVE" -> "inconclusive; suite revision invalidated"
         else -> "partial verification"
     }
 
     private fun nextAction(checkpoint: JsonObject, stop: JsonObject): String = when (stop.text("recovery_action")) {
+        "CLEANUP_THEN_START_NEW_REVISION_LOCKED_SUITE" -> "Reconcile and clean existing owned fixtures. Start a new suite after resolving the branch to one exact SHA; the invalidated run cannot acquire further coverage."
+        "RESOLVE_AUTHORITATIVE_CONFORMANCE_GAPS" -> "Use the authoritative per-operation results to acquire the named identity, pagination, permission or cleanup evidence. Missing historical metadata requires a new revision-locked run."
         "AUTHORIZE_NEW_TIME_WINDOW" -> buildString {
             append("Send “${GitHubExecutionLimits.RENEWAL_EXAMPLE}” to authorize more time.")
             val read = (checkpoint["pagination_resume"] as? JsonObject)?.get("next_call") as? JsonObject
@@ -327,17 +343,21 @@ internal object GitHubIntegrationReport {
         val capabilities = checkpoint.array("capabilities")
         val required = capabilities.filter { it["required"] == JsonPrimitive(true) }
         val criteria = checkpoint.array("requirements").filter { it["required"] != JsonPrimitive(false) }
-        val passed = required.count { it.text("acceptance_state") == "PASS" }
+        val statuses = terminalStatuses(checkpoint)
+        val passed = required.count { (statuses[it.text("id")] ?: it.text("status")) in setOf("PASSED", "RECOVERED") }
         val observations = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
         val budget = checkpoint["stage_budget"] as JsonObject
         val catalog = checkpoint["authorized_catalog"] as JsonObject
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** ${criteria.count { it.text("acceptance_state") == "PASS" }}/${criteria.size} required task criteria verified. ")
         append("$passed/${required.size} required API capabilities verified; ${capabilities.size - required.size} capability rows are excluded from that denominator.\n\n")
+        appendConformance(checkpoint)
         append("**${stop.text("code")}**: ${safe(stop.text("detail").take(1000))}\n\n")
         append("**Next action** · ${safe(nextAction(checkpoint, stop))}\n\n")
         append("### Verification details\n\n")
         val counts = required.groupingBy { row ->
+            val terminal = statuses[row.text("id")]
             when {
+                terminal != null -> terminal
                 row.text("acceptance_state") == "PASS" -> "Passed"
                 row.text("status") in setOf("FAILED", "PREFLIGHT_REJECTED") -> "Failed or rejected"
                 row.text("status") in setOf("BLOCKED", "CONDITIONAL", "WAITING_FOR_APPROVAL") -> "Prerequisites or approval pending"
@@ -345,7 +365,8 @@ internal object GitHubIntegrationReport {
             }
         }.eachCount()
         append("| Required capability outcome | Count |\n| --- | ---: |\n")
-        listOf("Passed", "Prerequisites or approval pending", "Untested", "Failed or rejected").forEach { append("| $it | ${counts.getOrDefault(it, 0)} |\n") }
+        val states = if (statuses.isNotEmpty()) listOf("PASSED", "FAILED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "SKIPPED_UNSAFE", "INCONCLUSIVE", "PARTIAL", "CLEANUP_FAILED") else listOf("Passed", "Prerequisites or approval pending", "Untested", "Failed or rejected")
+        states.forEach { append("| $it | ${counts.getOrDefault(it, 0)} |\n") }
         val requests = observations.mapNotNull { it["execution"] as? JsonObject }
         fun requestCount(key: String) = requests.mapNotNull { it.number(key) }.takeIf { it.isNotEmpty() }?.sum()?.toString() ?: "unknown"
         append("\nRecorded tool receipts: ${observations.size}; dispatched tool calls: ${observations.count { it["dispatched"] == JsonPrimitive(true) }}; recorded HTTP reads: ${requestCount("read_requests")}; mutation requests: ${requestCount("mutation_requests")}.\n")
@@ -383,6 +404,23 @@ internal object GitHubIntegrationReport {
         append("Fixture approval and verified cleanup remain required where applicable. Existing reads do not authorize writes.\n\n")
         append("The complete ${capabilities.size}-capability matrix, ${criteria.size} required task criteria, exact prerequisites and receipt IDs remain in the saved checklist and diagnostics. Request a detailed report to display them.\n\n")
         append("**Overall integration health: Not measured.** API coverage does not establish newly executed CI, current-device tests or Gateway execution.\n")
+    }
+
+    private fun terminalStatuses(checkpoint: JsonObject): Map<String, String> = (checkpoint["conformance_report"] as? JsonObject)?.array("per_operation_results").orEmpty().associate { it.text("operation") to it.text("status") }
+
+    private fun StringBuilder.appendConformance(checkpoint: JsonObject) {
+        val report = checkpoint["conformance_report"] as? JsonObject ?: return
+        val revision = report["revision_state"] as? JsonObject
+        val counts = report["counts"] as? JsonObject ?: return
+        val context = report["execution_context"] as? JsonObject
+        append("**Authoritative suite result** · ${counts.text("PASSED")} passed, ${counts.text("FAILED")} failed, ${counts.text("BLOCKED_PREREQUISITE")} blocked, ${counts.text("NOT_AUTHORIZED")} unauthorized, ${counts.text("SKIPPED_UNSAFE")} skipped, ${counts.text("INCONCLUSIVE")} inconclusive, ${counts.text("PARTIAL")} partial, ${counts.text("CLEANUP_FAILED")} cleanup failed. These terminal operation results determine suite qualification; response observations alone do not.\n\n")
+        append("Repository `${safe(report.text("tested_repository").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`, branch `${safe(context?.text("branch").orEmpty().ifBlank { "not observed" })}`, exact SHA `${safe(report.text("exact_revision").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`. ")
+        append("Suite ${safe(report.text("suite_version"))}; revision ${safe(revision?.text("state").orEmpty())}; cleanup ${safe(report.text("cleanup_status"))}; source changes ${safe(report.text("source_changes_made"))}.\n\n")
+        append("Observation interval (UTC epoch milliseconds): ${safe(report.text("started_at_ms").ifBlank { "unknown" })}–${safe(report.text("ended_at_ms").ifBlank { "unknown" })}. ")
+        append(if (report["catalog_denominator_final"] == JsonPrimitive(true)) "The requested capability denominator is final. " else "The requested capability denominator is provisional until catalog traversal completes. ")
+        append(if (report["all_requested_capabilities_tested"] == JsonPrimitive(true)) "Every requested capability has execution evidence and a terminal test result.\n\n" else "Some requested capabilities remain untested or unqualified; the report does not claim all capabilities were tested.\n\n")
+        if (revision?.get("qualification_eligible") != JsonPrimitive(true)) append("${safe(revision?.text("reason").orEmpty())}\n\n")
+        append("Report `${safe(report.text("report_id"))}` retains every operation's category, prerequisites, sanitized request, expected response, resource, cleanup action, terminal status and linked receipt IDs.\n\n")
     }
 
     private fun StringBuilder.appendPendingReads(checkpoint: JsonObject) {

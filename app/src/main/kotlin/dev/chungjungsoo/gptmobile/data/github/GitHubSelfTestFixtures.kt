@@ -50,6 +50,9 @@ internal object GitHubSelfTestFixtures {
         if (branch.isBlank() || !sha.matches(Regex("[a-fA-F0-9]{40}"))) return null
         val fixture = "codex-self-test/" + GitHubEvidenceBook.digest(source.text("binding") + source.text("receipt_id")).take(20)
         val creation = observed.lastOrNull { it.text("tool").githubOperationFamily() == "github_commit" && args(it)?.text("action") == "branch" && args(it)?.text("branch") == fixture }
+        // A full-test request never selects a production repository as its disposable sandbox.
+        // Retained lifecycles must still reconcile and clean up after this policy changes.
+        if (creation == null && GitHubFixtureRepositoryPolicy.snapshot(source)["allow_create"] != JsonPrimitive(true)) return null
         if (creation?.let(GitHubContentFixture::isCreation) == true || creation == null && GitHubContentFixture.available(tools, fixture, branch, sha)) {
             return GitHubContentFixture.next(source, creation, tools, receipts, allowCreate, cleanupOnly, abortIncomplete)
         }

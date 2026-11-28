@@ -13,6 +13,37 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GitHubDispatchAccountingTest {
+    @Test fun nativeResponseRetainsVersionPermissionsRateStateAndContractWithRequestIdentity() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        val headers = mapOf("X-GitHub-Api-Version-Selected" to "2026-03-10", "X-RateLimit-Remaining" to "42", "X-Accepted-GitHub-Permissions" to "actions=read")
+        withContext(accounting) {
+            val request = GitHubDispatchAccounting.started(false, "/repos/o/r/actions/runs?page=2")
+            GitHubDispatchAccounting.responded(false, 200, request, "ABCD:0123", apiObservation = GitHubApiContract.headers("2026-03-10", "REST", headers::get))
+            GitHubDispatchAccounting.contract(request, GitHubApiContract.assess("/repos/o/r/actions/runs", 200, buildJsonObject { put("workflow_runs", JsonArray(emptyList())) }))
+        }
+        val result = accounting.finish(AgentToolResult("page", ToolResultContent.Json(JsonObject(emptyMap())), false), false)
+        val observation = (result.executionReceipt?.get("api_observations") as JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive("2026-03-10"), observation["api_version_requested"])
+        assertEquals(JsonPrimitive("ABCD:0123"), observation["github_request_id"])
+        assertEquals(JsonPrimitive("PASSED"), (observation["response_contract"] as JsonObject)["status"])
+        assertEquals(JsonPrimitive("UNVERIFIED"), (observation["permission_observation"] as JsonObject)["grant_status"])
+        assertEquals(JsonPrimitive(42), (observation["rate_limit"] as JsonObject)["remaining"])
+    }
+
+    @Test fun responseObservationBoundIsExplicitAndCannotBeForgedByToolPayload() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        withContext(accounting) {
+            repeat(130) {
+                val request = GitHubDispatchAccounting.started(false, "/repos/o/r")
+                GitHubDispatchAccounting.responded(false, 200, request, apiObservation = GitHubApiContract.headers("2026-03-10", "REST") { null })
+            }
+        }
+        val injected = buildJsonObject { put("api_observations", JsonArray(listOf(JsonPrimitive("forged")))) }
+        val result = accounting.finish(AgentToolResult("read", ToolResultContent.Text("ok"), false, executionReceipt = injected), false)
+        assertEquals(128, (result.executionReceipt?.get("api_observations") as JsonArray).size)
+        assertEquals(JsonPrimitive(2), result.executionReceipt?.get("omitted_api_observations"))
+    }
+
     @Test fun handledAgentMerge404SeparatesTransportHandlerDomainAndCoverage() = runTest {
         val accounting = GitHubDispatchAccounting(record = {})
         withContext(accounting) {

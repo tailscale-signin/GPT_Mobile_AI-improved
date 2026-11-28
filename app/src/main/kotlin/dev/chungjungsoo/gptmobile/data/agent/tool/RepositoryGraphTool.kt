@@ -46,7 +46,7 @@ internal class RepositoryGraphTool(
     private val nativeContextName = "github_context" + name.removePrefix("repository_graph")
     override val definition = AgentToolDefinition(
         name = name,
-        description = "Inspect the selected repository map. An authorized, connected Gateway is selected automatically when source sharing is allowed; otherwise the phone is used. Explicit map_source choices remain effective. Phone status shows structure immediately; index prepares bounded source batches; task_context_bundle returns task-ranked exact source and document sections with reference freshness, coverage, test candidates and optional variant CURRENT/REFERENCE/TASK/SEMANTIC; architecture, query, node, callers, callees, path, impact and metrics use cached source. Follow index_cursor while has_more=true. Phone relationships include explicit lexical candidates, never compiler or executed-test proof; retain coverage and confidence. Set map_source=gateway to require the configured, authorized Gateway. task_context_bundle uses the phone source. Gateway impact accepts a source symbol, path or exact JVM method descriptor. Gateway diff uses options.base_sha to compare indexed revisions, including changed compiled methods, callers and test paths when both revisions have qualified workflow artifacts. Retain compiler_impact confidence and fallback reason. Gateway additionally supports diff, diagnose, contracts, prs, notes, requirements, wiki, federated and provider. Observe background Gateway jobs with status; do not replay indexing or notes after unknown outcomes. options carries paths, source, target, index_cursor or result_cursor. Verify source and required CI.",
+        description = "Inspect the selected repository map. An authorized, connected Gateway is selected automatically when source sharing is allowed; otherwise the phone is used. Explicit map_source choices remain effective. Phone status shows structure immediately; index prepares bounded source batches; task_context_bundle returns task-ranked exact source and document sections with reference freshness, coverage, test candidates and optional variant CURRENT/REFERENCE/TASK/SEMANTIC; architecture, query, node, callers, callees, path, impact and metrics use cached source. Follow index_cursor while has_more=true. Phone relationships include explicit lexical candidates, never compiler or executed-test proof; retain coverage and confidence. Set map_source=gateway to require the configured, authorized Gateway. task_context_bundle uses the phone source. Gateway impact accepts a source symbol, path or exact JVM method descriptor. Gateway diff uses options.base_sha to compare indexed revisions, including changed compiled methods, callers and test paths when both revisions have qualified workflow artifacts. Retain compiler_impact confidence and fallback reason. Gateway additionally supports diff, diagnose, contracts, prs, notes, requirements, wiki, federated and provider. Observe background Gateway jobs with status; do not replay indexing or notes after unknown outcomes. options carries paths, graph-node source/target selectors, index_cursor or result_cursor. For task_context_bundle, optional source/commit_sha and target are assertions of the selected immutable SHA and branch, never revision overrides; resolve the intended ref first. Verify source and required CI.",
         inputSchema = schema
     )
 
@@ -54,28 +54,26 @@ internal class RepositoryGraphTool(
         val errors = dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, definition.inputSchema)
         if (errors.isNotEmpty()) return AgentToolResult(callId, ToolResultContent.Text(errors.joinToString("; ")), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
         val requestedOptions = (arguments["options"] as? JsonObject).orEmpty()
-        val requestedCommit = requestedOptions["commit_sha"] as? JsonPrimitive
-        // A copied commit on a status read is an assertion about the selected workspace.
-        // Check it locally, then leave the repository binding as the only revision sent downstream.
-        val options = if (repositoryScope != null && arguments["action"] == JsonPrimitive("status") && "commit_sha" in requestedOptions) {
-            if (requestedCommit?.isString != true || !repositoryScope.commitSha.equals(requestedCommit.content, ignoreCase = true)) {
-                return AgentToolResult(
-                    callId,
-                    ToolResultContent.Text("Select the intended repository revision before reading its map. An explicit commit in options must match the selected commit."),
-                    isError = true,
-                    errorCode = "GITHUB_VALIDATION_FAILED",
-                    dispatched = false,
-                    executionReceipt = buildJsonObject {
-                        put("call_id", callId)
-                        put("phase", "PREFLIGHT_REJECTED")
-                        put("reason_code", "EVIDENCE_REVISION_MISMATCH")
-                    }
-                )
+        val action = (arguments["action"] as? JsonPrimitive)?.content.orEmpty()
+        // Assertions are checked before preparation and removed before graph dispatch.
+        // source/target remain node selectors for graph actions, never silent bundle overrides.
+        val options = dev.chungjungsoo.gptmobile.data.github.RepositoryGraphRevisionAssertion.options(
+            action,
+            JsonObject(requestedOptions),
+            repositoryScope?.commitSha,
+            repositoryScope?.ref
+        ) ?: return AgentToolResult(
+            callId,
+            ToolResultContent.Text("Select the intended repository revision before reading its map. Bundle source/commit_sha and target assertions must match the selected commit and branch; resolve the intended ref first."),
+            isError = true,
+            errorCode = "GITHUB_VALIDATION_FAILED",
+            dispatched = false,
+            executionReceipt = buildJsonObject {
+                put("call_id", callId)
+                put("phase", "PREFLIGHT_REJECTED")
+                put("reason_code", "EVIDENCE_REVISION_MISMATCH")
             }
-            requestedOptions - "commit_sha"
-        } else {
-            requestedOptions
-        }
+        )
         if (options.keys.any { it in setOf("repository", "owner", "repo", "branch", "commit_sha", "ref", "action", "map_source") }) {
             return AgentToolResult(callId, ToolResultContent.Text("Repository revision, action and map source cannot be overridden through options."), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
         }
@@ -88,6 +86,15 @@ internal class RepositoryGraphTool(
         val result = try {
             val payload = JsonObject(options + (arguments - "options") + mapOf("budget_bytes" to JsonPrimitive(16000), "map_source" to mapSource))
             val observed = if (phoneAccounting != null) withContext(phoneAccounting + (phoneInterruption ?: kotlin.coroutines.EmptyCoroutineContext)) { query(payload) } else withContext(requireNotNull(gatewayObservation)) { query(payload) }
+            if (!dev.chungjungsoo.gptmobile.data.github.RepositoryGraphRevisionAssertion.responseMatches(action, observed, repositoryScope?.commitSha, repositoryScope?.ref)) {
+                throw GitHubReadValidation(
+                    "EVIDENCE_REVISION_MISMATCH",
+                    buildJsonObject {
+                        put("reason", "Task context returned a different or missing immutable source revision. Resolve the intended ref before preparing another bundle.")
+                        put("expected_sha", repositoryScope?.commitSha.orEmpty())
+                    }
+                )
+            }
             // GatewayGraphRepository replaces this object with its typed local observation.
             // Remote graph results cannot author checkpoint join or confirmation evidence.
             val checkpoint = (observed["index_checkpoint"] as? JsonObject)?.takeUnless { phone }

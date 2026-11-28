@@ -25,6 +25,139 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubWorkspaceClientTest {
+    @Test fun fixtureAdmissionRechecksTopicAndLeavesOrdinaryBranchesIndependent() = runTest {
+        var marked = true
+        var reads = 0
+        val http = HttpClient(
+            MockEngine { request ->
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals("/repos/o/r", request.url.encodedPath)
+                reads++
+                respond(
+                    """{"full_name":"o/r","private":true,"topics":${if (marked) "[\"${GitHubFixtureRepositoryPolicy.TOPIC}\"]" else "[]"}}""",
+                    headers = io.ktor.http.headersOf("ETag", "\"metadata\"")
+                )
+            }
+        )
+        try {
+            val client = GitHubWorkspaceClient("token", http)
+            val fixture = buildJsonObject {
+                put("owner", "o")
+                put("repo", "r")
+                put("branch", "codex-self-test/" + "d".repeat(20))
+            }
+            client.prepareFixtureCreation(fixture)
+            marked = false
+            val failure = runCatching { client.prepareFixtureCreation(fixture) }.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().startsWith("ISOLATED_FIXTURE_REPOSITORY_REQUIRED:"))
+            assertEquals(2, reads)
+            client.prepareFixtureCreation(JsonObject(fixture + ("branch" to JsonPrimitive("feature/ordinary"))))
+            assertEquals(2, reads)
+        } finally {
+            http.close()
+        }
+    }
+
+    @Test fun selfTestBranchCreationRefreshesIsolationBeforeAnyRemoteMutation() = runTest {
+        val head = "a".repeat(40)
+        val branch = "codex-self-test/" + "d".repeat(20)
+        var mutations = 0
+        var metadataReads = 0
+        val http = HttpClient(
+            MockEngine { request ->
+                if (request.method != HttpMethod.Get) mutations++
+                when (request.url.encodedPath) {
+                    "/repos/o/r/git/ref/heads/main" -> respond("""{"object":{"sha":"$head"}}""")
+                    "/repos/o/r/git/ref/heads/codex-self-test%2F${"d".repeat(20)}" -> respond("""{"message":"Not Found"}""", HttpStatusCode.NotFound)
+                    "/repos/o/r" -> {
+                        metadataReads++
+                        respond("""{"full_name":"o/r","private":true,"default_branch":"main","topics":[]}""")
+                    }
+                    else -> error("Unexpected fixture request ${request.method} ${request.url}")
+                }
+            }
+        )
+        try {
+            val tool = GitHubTool("token", http, persistentState = false)
+            val result = tool.execute(
+                "create-fixture",
+                buildJsonObject {
+                    put("action", "create_branch")
+                    put("owner", "o")
+                    put("repo", "r")
+                    put("branch", branch)
+                    put("base", "main")
+                    put("expected_head_sha", head)
+                    put("fixture_plan", GitHubOwnedFixtures.PLAN)
+                    put("select_created_branch", false)
+                }
+            )
+            assertTrue(result.toString(), result.isError)
+            assertEquals("ISOLATED_FIXTURE_REPOSITORY_REQUIRED", result.errorCode)
+            assertEquals(1, metadataReads)
+            assertEquals(0, mutations)
+        } finally {
+            http.close()
+        }
+    }
+
+    @Test fun listReadsUseSameQueryNextLinksAndRetainApiVersionObservations() = runTest {
+        val http = HttpClient(
+            MockEngine { request ->
+                assertEquals(GitHubWorkspaceClient.API_VERSION, request.headers["X-GitHub-Api-Version"])
+                assertEquals("/repos/o/r/tags", request.url.encodedPath)
+                respond(
+                    """[{"name":"v1","commit":{"sha":"${"a".repeat(40)}"}}]""",
+                    headers = io.ktor.http.headersOf(
+                        "Link" to listOf("<https://api.github.com/repos/o/r/tags?per_page=30&page=2>; rel=\"next\""),
+                        "X-GitHub-Request-Id" to listOf("NATIVE:123"),
+                        "X-GitHub-Api-Version-Selected" to listOf(GitHubWorkspaceClient.API_VERSION)
+                    )
+                )
+            }
+        )
+        try {
+            val accounting = GitHubDispatchAccounting(record = {})
+            val result = kotlinx.coroutines.withContext(accounting) {
+                GitHubWorkspaceClient("token", http, conditionalReads = false).execute(
+                    "list_tags",
+                    buildJsonObject {
+                        put("owner", "o")
+                        put("repo", "r")
+                    }
+                ).jsonObject
+            }
+            assertEquals(JsonPrimitive(true), result["has_more"])
+            assertEquals(JsonPrimitive(2), result["next_page"])
+            assertEquals(JsonPrimitive("GITHUB_LINK_HEADER"), result["pagination_source"])
+            val observed = accounting.finish(dev.chungjungsoo.gptmobile.data.agent.AgentToolResult("tags", ToolResultContent.Json(result), false), false).executionReceipt!!
+            val api = observed.getValue("api_observations").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive("NATIVE:123"), api["github_request_id"])
+            assertEquals(JsonPrimitive("PASSED"), api.getValue("response_contract").jsonObject["status"])
+        } finally {
+            http.close()
+        }
+    }
+
+    @Test fun malformedSuccessfulListIsAContractFailureNotAnEmptyList() = runTest {
+        val http = HttpClient(MockEngine { respond("""{"items":[],"new_field":true}""") })
+        try {
+            val failure = runCatching {
+                GitHubWorkspaceClient("token", http, conditionalReads = false).execute(
+                    "list_tags",
+                    buildJsonObject {
+                        put("owner", "o")
+                        put("repo", "r")
+                    }
+                )
+            }.exceptionOrNull()
+            assertTrue(failure is GitHubApiContractFailure)
+            assertEquals(JsonPrimitive("FAILED"), (failure as GitHubApiContractFailure).evidence["status"])
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun failureDiscoveryPinsTheSelectedBranchBeforeLookingForFailedRuns() = runTest {
         val head = "a".repeat(40)
         val requests = mutableListOf<String>()

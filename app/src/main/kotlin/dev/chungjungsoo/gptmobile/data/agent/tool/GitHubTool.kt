@@ -2206,6 +2206,9 @@ class GitHubTool(
         if (throwable is dev.chungjungsoo.gptmobile.data.github.GitHubResponseTooLarge) {
             return AgentToolResult(callId, ToolResultContent.Text(detail), true, errorCode = "GITHUB_RESPONSE_TOO_LARGE")
         }
+        if (throwable is dev.chungjungsoo.gptmobile.data.github.GitHubApiContractFailure) {
+            return AgentToolResult(callId, ToolResultContent.Json(throwable.evidence), true, errorCode = "GITHUB_API_CONTRACT_VIOLATION", dispatched = true)
+        }
         if (throwable is kotlinx.serialization.SerializationException) {
             return AgentToolResult(callId, ToolResultContent.Text("GitHub returned a response that could not be decoded. Retain the resource and HTTP receipt; an accepted write must be reconciled before another mutation."), true, errorCode = "GITHUB_UNEXPECTED_RESPONSE")
         }
@@ -2528,7 +2531,7 @@ class GitHubTool(
             }
             scheduler.recordRequest()
             dev.chungjungsoo.gptmobile.data.github.GitHubMutationAttempts.dispatched()
-            val observationId = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.started(true)
+            val observationId = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.started(true, url.removePrefix(BASE_URL))
             httpClient.githubRequest(url) {
                 this.method = method
                 contentType(ContentType.Application.Json)
@@ -2539,7 +2542,7 @@ class GitHubTool(
                 setBody(body.toString())
             }.also {
                 if (it.status.value in 400..499 && it.status.value != 408) dev.chungjungsoo.gptmobile.data.github.GitHubMutationAttempts.rejected()
-                dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(true, it.status.value, observationId, it.headers["X-GitHub-Request-Id"])
+                dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(true, it.status.value, observationId, it.headers["X-GitHub-Request-Id"], apiObservation = dev.chungjungsoo.gptmobile.data.github.GitHubApiContract.headers(GitHubWorkspaceClient.API_VERSION, "REST", it.headers::get))
                 rateLimits.record(it.headers, it.status.value)
                 if (it.status.value == 401) credential.authenticationRejected.set(true)
             }
@@ -2566,7 +2569,7 @@ class GitHubTool(
                 header("X-GitHub-Api-Version", GitHubWorkspaceClient.API_VERSION)
                 if (credential.token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer ${credential.token}")
             }.also {
-                dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(false, it.status.value, observationId, it.headers["X-GitHub-Request-Id"])
+                dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(false, it.status.value, observationId, it.headers["X-GitHub-Request-Id"], apiObservation = dev.chungjungsoo.gptmobile.data.github.GitHubApiContract.headers(GitHubWorkspaceClient.API_VERSION, "REST", it.headers::get))
                 rateLimits.record(it.headers, it.status.value)
                 if (it.status.value == 401) credential.authenticationRejected.set(true)
                 // Read the body within the retry boundary, including an interrupted HTTP/2 body.

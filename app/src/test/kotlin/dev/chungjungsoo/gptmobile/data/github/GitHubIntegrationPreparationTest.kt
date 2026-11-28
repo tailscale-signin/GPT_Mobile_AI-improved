@@ -27,6 +27,7 @@ class GitHubIntegrationPreparationTest {
         val discovery = AgentToolDefinition("discover_available_tools", "Discover", json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}"""))
         val authorized = listOf(repository, discovery)
         val receipts = linkedMapOf(
+            "source" to source(),
             "catalog-failed" to json("""{"trusted":true,"success":false,"tool":"discover_available_tools","arguments":{},"error_code":"CATALOG_CONTRACT_CHANGED"}"""),
             "earlier-read" to json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"resolve"},"result":{}}""")
         )
@@ -73,7 +74,7 @@ class GitHubIntegrationPreparationTest {
         put("arguments", json(args))
         put("result", json(result))
     }
-    private fun source() = receipt("source", "github_context", """{"action":"status"}""", """{"branch":"main","commit_sha":"$sha","repository":{"default_branch":"main"}}""")
+    private fun source() = receipt("source", "github_context", """{"action":"status"}""", """{"branch":"main","commit_sha":"$sha","repository":{"full_name":"owner/repo","default_branch":"main","private":true,"topics":["gpt-mobile-integration-fixtures"]}}""")
     private fun active() = linkedMapOf(
         "source" to source(),
         "creation" to receipt(

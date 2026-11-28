@@ -1118,7 +1118,20 @@ interface AgentPersistenceDao :
                 val original = requireNotNull(rawRecoveryMessage(descriptor.sourceMessageId)) { "The queued continuation's original task is unavailable." }
                 val github = pending.details().tools.github
                 val typedContinuationMatches = if (ciContinuation == null) {
-                    dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation.matches(pending.text)
+                    val handoff = pending.details().gatewayHandoff
+                    if (handoff == null) {
+                        dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation.matches(pending.text)
+                    } else {
+                        val owner = recoveryRun(handoff.runId)
+                        owner != null &&
+                            owner.chatId == pending.chatId &&
+                            owner.gatewayJobId == handoff.jobId &&
+                            owner.profileUid == handoff.profileUid &&
+                            owner.modelSnapshot == handoff.model &&
+                            owner.status != "CANCELED" &&
+                            request.runs.singleOrNull()?.let { it.profileUid == handoff.profileUid && it.modelSnapshot == handoff.model && it.providerSnapshot == owner.providerSnapshot } == true &&
+                            handoff.matchesRecovery(pending.text, descriptor)
+                    }
                 } else {
                     val watch = dev.chungjungsoo.gptmobile.data.github.GitHubCiWatchContinuation.decode(queuedGitHubCheckWatch(ciContinuation.watchId))
                     val prior = recoveryRun(descriptor.generationId)
@@ -1142,6 +1155,7 @@ interface AgentPersistenceDao :
                 ) { "The queued approval continuation no longer matches its original task." }
                 queuedRecovery = descriptor
                 if (ciContinuation != null) queuedRecoveryNotice = "Continuing the saved GitHub diagnosis after its watched checks finished."
+                if (pending.details().gatewayHandoff != null) queuedRecoveryNotice = "Returning the original Gateway task's saved tool results before starting the queued instruction."
             }
         }
         val pinnedRequestRoom = request.chatRoom.let { original ->

@@ -46,6 +46,40 @@ internal object LocalContextPlanner {
         explicitlyRequiredTools: Set<String> = emptySet(),
         githubMode: Boolean = false
     ): LocalContextPlan {
+        fun attempt(selected: List<AgentToolDefinition>) = planAttempt(
+            priorTurns, currentUserPrompt, systemPrompt, selected, contextTokens, outputLimit, imageCount,
+            historyImageCount, renderToolPrompt, renderCapabilityPrompt, explicitlyRequiredTools, githubMode
+        )
+        return try {
+            attempt(tools)
+        } catch (rejected: IllegalArgumentException) {
+            if (!githubMode ||
+                contextTokens < 4096 ||
+                rejected !is GitHubToolContextBudgetException &&
+                rejected.message?.startsWith("LOCAL_CONTEXT_EXHAUSTED:") != true
+            ) {
+                throw rejected
+            }
+            val compacted = tools.map { it.copy(inputSchema = ToolSchemaDocumentation.compact(it.inputSchema)) }
+            if (compacted == tools) throw rejected
+            attempt(compacted)
+        }
+    }
+
+    private fun planAttempt(
+        priorTurns: List<ConversationTurn>,
+        currentUserPrompt: String,
+        systemPrompt: String?,
+        tools: List<AgentToolDefinition>,
+        contextTokens: Int,
+        outputLimit: Int?,
+        imageCount: Int,
+        historyImageCount: (ConversationTurn) -> Int,
+        renderToolPrompt: ((List<AgentToolDefinition>) -> String)?,
+        renderCapabilityPrompt: ((List<AgentToolDefinition>) -> String)?,
+        explicitlyRequiredTools: Set<String>,
+        githubMode: Boolean
+    ): LocalContextPlan {
         require(contextTokens > 0)
         val githubRequiredNames = githubToolNames(tools, githubMode)
         val currentRequiredNames = requiredToolNames(currentUserPrompt, tools, githubMode) + explicitlyRequiredTools.intersect(tools.map { it.name }.toSet())
@@ -93,6 +127,7 @@ internal object LocalContextPlanner {
         // schema space or the 512-byte minimum result envelope needed to dispatch.
         val minimumReply = if (
             requiredTools.isNotEmpty() &&
+            (!githubMode || contextTokens < 4096) &&
             requiredPrompt + requiredSafety + 256 + preferredMinimumReply >= contextTokens
         ) {
             minOf(preferredMinimumReply, 128)

@@ -55,6 +55,9 @@ data class GitHubChatDecision(
     val expectedHeadSha: String? = null,
     val selectedOption: Int? = null
 ) {
+    val requiresAnswer: Boolean get() = answer == null && !delivered && !cancelled
+    val awaitingDelivery: Boolean get() = answer != null && !delivered && !cancelled
+
     init {
         require(chatId > 0 && sourceMessageId > 0 && profileUid.isNotBlank() && workspace.isNotBlank())
         require(question.isNotBlank() && question.length <= 400 && context.length <= 1200)

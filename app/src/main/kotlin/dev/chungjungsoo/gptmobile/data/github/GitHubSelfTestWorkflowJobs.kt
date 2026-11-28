@@ -64,13 +64,15 @@ internal object GitHubSelfTestWorkflowJobs {
         val observations = trusted.filter {
             source == null || it["binding"] == source["binding"] && it["repository"] == source["repository"]
         }
-        val runs = GitHubObservedWorkflowRuns.current(observations, commitSha).sortedBy {
-            when {
-                it.text("status") == "completed" && executed(it) -> 0
-                it.text("status") != "completed" -> 1
-                else -> 2
+        val runs = GitHubObservedWorkflowRuns.current(observations, commitSha).sortedWith(
+            compareBy<JsonObject> { dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it) }.thenBy {
+                when {
+                    it.text("status") == "completed" && executed(it) -> 0
+                    it.text("status") != "completed" -> 1
+                    else -> 2
+                }
             }
-        }
+        )
         val byRun = runs.associateBy { it["id"] }
         val jobReads = observations.filter {
             it.text("tool").githubOperationFamily() == "github_ci" &&

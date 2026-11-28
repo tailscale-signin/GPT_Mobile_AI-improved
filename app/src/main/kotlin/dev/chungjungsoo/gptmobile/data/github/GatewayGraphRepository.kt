@@ -230,6 +230,13 @@ class GatewayGraphRepository @Inject constructor(
                 previousStatus = saved
                 verifyResult(context, saved)
                 verifyAdmission(context, expectedGatewayProfileUid, admitted)
+                if (background && arguments["retry_failed"] != JsonPrimitive(true) && RepositoryMapReadiness.activeJob(saved)) {
+                    // The account/repository/revision already owns a saved job.
+                    // A second caller observes that job instead of issuing a new
+                    // indexing command or replacing its acknowledgement fence.
+                    requireSharing()
+                    return@withLock GatewayGraphResponse(saved, "status", admitted.gateway.uid, admitted.gateway.name, durableIndexJobs = durableJobs, modelAccess = modelAccess)
+                }
                 if (saved["has_more"] == JsonPrimitive(false) && arguments["retry_failed"] != JsonPrimitive(true)) {
                     verifyAdmission(context, expectedGatewayProfileUid, admitted)
                     requireSharing()

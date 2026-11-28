@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubAuthorizedCatalog
 import dev.chungjungsoo.gptmobile.data.github.GitHubDecisionMode
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
+import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContractJournal
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
@@ -133,6 +134,43 @@ class ProtectedSynthesisCheckpointTest {
         assertFalse(failure.event().failureDetails.toString().contains("Changed evidence"))
         assertEquals(original, store.protectedSynthesisCheckpoint("private-record-identity"))
         assertEquals(references, secrets.keys)
+    }
+
+    @Test fun taskRefinementsKeepEncryptedAcceptedContractImmutableAndPublishOnlyVersionPointers() = runBlocking {
+        val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Task refinements")).toInt()
+        val store = WorkspaceRepository(database, vault)
+        val binding = "b".repeat(64)
+        val prefix = "github-evidence:$binding:"
+        val original = buildJsonObject {
+            put("binding", binding)
+            put("repository", "owner/repo")
+            put("requested_actions", "Review the implementation")
+            put("deadline_at_ms", 601000)
+            put("tool_call_limit", 17)
+            put("acceptance_criteria", JsonArray(listOf(JsonPrimitive("Review the implementation"))))
+        }
+        store.saveProtectedSynthesisCheckpoint(prefix + "task_contract", chat, "run", original, appendOnly = true)
+        val metadata = store.dao.get(prefix + "task_contract")
+        val originalChunks = secrets.mapValues { it.value.toList() }
+        fun journal() = GitHubTaskContractJournal(
+            binding,
+            "owner/repo",
+            load = { store.protectedSynthesisCheckpoint(prefix + it) },
+            save = { key, value ->
+                check(store.saveProtectedSynthesisCheckpoint(prefix + key, chat, "run", value, appendOnly = !GitHubEvidenceBook.currentSnapshot(key)))
+            }
+        )
+        val updated = JsonObject(original + ("acceptance_contract" to buildJsonObject { put("original_request", original.getValue("requested_actions")) }))
+        journal().retain(updated)
+        assertEquals(updated, journal().read())
+        assertEquals(original, store.protectedSynthesisCheckpoint(prefix + "task_contract"))
+        assertEquals(metadata, store.dao.get(prefix + "task_contract"))
+        originalChunks.forEach { (key, bytes) -> assertEquals(bytes, secrets[key]?.toList()) }
+        val pointerKey = "task_refinement_current_" + GitHubEvidenceBook.digest(binding).take(24)
+        val pointer = requireNotNull(store.protectedSynthesisCheckpoint(prefix + pointerKey))
+        val version = (pointer.getValue("version_id") as JsonPrimitive).content
+        assertEquals("github_evidence", store.dao.get(prefix + version)?.kind)
+        assertEquals("synthesis_checkpoint", store.dao.get(prefix + pointerKey)?.kind)
     }
 
     @Test fun identicalConcurrentAppendKeepsFirstChunksAndDiscardsUnpublishedDuplicate() = runBlocking {

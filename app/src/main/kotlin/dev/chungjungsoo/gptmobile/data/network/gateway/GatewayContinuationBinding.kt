@@ -15,6 +15,9 @@ class GatewayContinuationBinding private constructor(
     private val model: String,
     private val pending: Map<String, Pair<String, JsonObject>>
 ) {
+    fun matchesIdentity(profileUid: String, baseUrl: String?, model: String, jobId: String?): Boolean =
+        this.profileUid == profileUid && this.model == model && this.jobId == jobId && baseUrl != null && sameEndpoint(this.baseUrl, baseUrl)
+
     fun requireRoute(profileUid: String, baseUrl: String, model: String) {
         check(this.profileUid == profileUid && sameEndpoint(this.baseUrl, baseUrl) && this.model == model) {
             "GATEWAY_JOB_UNAVAILABLE: The saved handoff belongs to another profile, endpoint or model. No replacement job was dispatched."
@@ -104,6 +107,9 @@ class GatewayContinuationBinding private constructor(
                 "GATEWAY_JOB_UNAVAILABLE: The saved result does not match the prior task and selected model."
             }
             val status = saved.status.lowercase(java.util.Locale.ROOT)
+            check(saved.terminal != false || status !in setOf("completed", "failed", "cancelled", "canceled", "interrupted")) {
+                "GATEWAY_JOB_UNAVAILABLE: The saved job has conflicting terminal evidence. No replacement request was sent."
+            }
             if (status in setOf("completed", "failed", "cancelled", "canceled", "interrupted")) return null
             check(status == "waiting_for_client_tool") { "GATEWAY_JOB_IN_PROGRESS: The saved gateway job is still active. Read its result before dispatching another request." }
             return verified(profileUid, baseUrl, model, expectedJobId, saved)
@@ -113,7 +119,7 @@ class GatewayContinuationBinding private constructor(
             check(expectedJobId.matches(Regex("[A-Za-z0-9_-]{1,128}")) && saved.jobId == expectedJobId && saved.job?.jobId == expectedJobId && saved.matchesRequestedModel(model)) {
                 "GATEWAY_JOB_UNAVAILABLE: The saved handoff identity or selected model could not be verified. No replacement job was dispatched."
             }
-            check(saved.status.equals("waiting_for_client_tool", true) && saved.error == null && saved.structuredError == null && saved.result?.error == null) {
+            check(saved.status.equals("waiting_for_client_tool", true) && saved.terminal != true && saved.continuationAllowed != false && saved.error == null && saved.structuredError == null && saved.result?.error == null) {
                 "TERMINAL_JOB_NOT_RESUMABLE: Only an exact waiting client-tool handoff can receive retained results."
             }
             val ids = requireNotNull(saved.job).pendingClientToolCallIds

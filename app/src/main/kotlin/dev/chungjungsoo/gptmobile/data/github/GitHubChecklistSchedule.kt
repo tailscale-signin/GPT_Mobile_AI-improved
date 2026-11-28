@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Authorized candidates and currently executable schemas are different inventories. */
@@ -58,7 +59,17 @@ internal object GitHubChecklistSchedule {
             return call.copy(name = facade.name)
         }
         val admittedPlanned = planned?.let(::advertisedRead)
-        val unique = (listOfNotNull(planned) + candidates).map(::advertisedRead).distinctBy { it.name to it.arguments }
+        val needsJob = GitHubSelfTestWorkflowJobs.needsJobDependency(authorized, receipts.values.toList())
+        fun jobPrerequisite(call: ProviderEvent.ToolCall): Boolean {
+            if (!needsJob || call.name.githubOperationFamily() != "github_ci" || !call.arguments.text("expected_head_sha").matches(Regex("[a-fA-F0-9]{40}"))) return false
+            val selector = when (call.arguments.text("action")) {
+                "jobs" -> "run_id"
+                "job", "logs" -> "job_id"
+                else -> return false
+            }
+            return (call.arguments[selector] as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true
+        }
+        val unique = (listOfNotNull(planned) + candidates).map(::advertisedRead).distinctBy { it.name to it.arguments }.sortedBy { !jobPrerequisite(it) }
         val discovery = advertised.firstOrNull { it.name == GitHubAuthorizedCatalog.TOOL && it.modelVisible }
         val attempts = receipts.filterValues {
             it.text("tool") == GitHubAuthorizedCatalog.TOOL &&
@@ -134,7 +145,12 @@ internal object GitHubChecklistSchedule {
         }
         // A soft-window exclusion is not a permission denial. Retry only this
         // exact action once, so a large family cannot starve every ready read.
-        val scoped = unique.firstOrNull { reasons[it] in setOf("SCHEMA_BUDGET_RECOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED") }
+        val scoped = unique.firstOrNull {
+            reasons[it] in setOf("SCHEMA_BUDGET_RECOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED") ||
+                jobPrerequisite(it) &&
+                reasons[it] == "EXACT_SCHEMA_DISCOVERY_REQUIRED" &&
+                supportsAction
+        }
         val names = scoped?.let { listOf(it.name) } ?: unique.filter { reasons[it] == "EXACT_SCHEMA_DISCOVERY_REQUIRED" }.map { it.name }.distinct().take(12)
         val arguments = scoped?.let(scopedArguments::getValue) ?: buildJsonObject { put("names", JsonArray(names.map(::JsonPrimitive))) }
         val discoveryAllowed = discovery != null && names.isNotEmpty() && ToolArgumentValidator.errors(arguments, discovery.inputSchema).isEmpty()
@@ -174,6 +190,7 @@ internal object GitHubChecklistSchedule {
                     (args.text("action").isBlank() || args["action"] == call.arguments["action"])
             }
         }
+        val jobRead = ready.firstOrNull(::jobPrerequisite)
         // A pending action retains its targeted schema. Otherwise give hidden families
         // a turn after two reads, and establish the catalog denominator after the first
         // observed read. At most two directory pages may precede another ready read.
@@ -182,6 +199,7 @@ internal object GitHubChecklistSchedule {
             cleanup != null -> cleanup to "FIXTURE_CLEANUP"
             cleanupPrerequisite != null -> cleanupPrerequisite to "FIXTURE_CLEANUP_PREREQUISITE"
             acquiredRead != null -> acquiredRead to "ACQUIRED_SCHEMA_READ"
+            jobRead != null -> jobRead to "WORKFLOW_JOB_PREREQUISITE"
             discover != null && scoped != null -> discover to "PENDING_ACTION_SCHEMA"
             discover != null && (ready.isEmpty() || readsSinceSchema >= 2) -> discover to "BOUNDED_SCHEMA_ACQUISITION"
             catalogReady != null && catalogBurst < 2 && observations.any { it["success"] == JsonPrimitive(true) && authorizedRead(it) } -> catalogReady to "BOUNDED_CATALOG_TRAVERSAL"

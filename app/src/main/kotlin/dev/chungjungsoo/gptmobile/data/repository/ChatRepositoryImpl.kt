@@ -2342,11 +2342,20 @@ class ChatRepositoryImpl(
                 val savedHistory = if (user.chatId > 0) agentPersistenceDao.getMessages(user.chatId) else emptyList()
                 val priorRuns = if (user.chatId > 0) agentRunDao.getByChatId(user.chatId) else emptyList()
                 try {
+                    // Reconcile the original handoff before any resumed planning or
+                    // inference. A verified waiting job permits returning its saved
+                    // results, while unrelated unknown operations remain fenced.
+                    val waitingHandoff = if (taskRecovery != null && taskRecovery.action != dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RESUME_VERIFICATION && stage == null) {
+                        restoreGatewayHandoff(platform, runId, user.chatId, acceptedSourceMessageId ?: user.id, dispatchAuthority)?.waiting
+                    } else {
+                        null
+                    }
                     dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requireTaskReconciled(
                         user.chatId,
                         acceptedSourceMessageId ?: user.id,
                         savedHistory + acceptedAssistantMessages.flatten(),
-                        priorRuns
+                        priorRuns,
+                        waitingHandoff
                     )
                 } catch (rejected: dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.UnreconciledTask) {
                     // Complete the producer normally so already queued privacy notices
@@ -3122,6 +3131,17 @@ class ChatRepositoryImpl(
                 "provider_kind" to kotlinx.serialization.json.JsonPrimitive(platform.compatibleType.name)
             )
         )
+        val persistence = generateSequence(error) { it.cause?.takeUnless { cause -> cause === it } }.take(16)
+            .filterIsInstance<dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict>().firstOrNull()
+        if (persistence != null) {
+            val failure = persistence.event()
+            val captured = dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule.exceptionFields(
+                error,
+                dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule.ExceptionCaptureSite.CHAT_REPOSITORY_TERMINAL_CATCH
+            )
+            emit(ApiState.Error(failure.message, errorCode = failure.errorCode, taskOutcome = failure.taskOutcome, failureDetails = failureContext(kotlinx.serialization.json.JsonObject(failure.failureDetails.orEmpty() + captured))))
+            return@catch
+        }
         val readiness = generateSequence(error) { it.cause?.takeUnless { cause -> cause === it } }.take(16)
             .filterIsInstance<dev.chungjungsoo.gptmobile.data.agent.RequiredToolReadinessFailure>().firstOrNull()
         if (readiness != null) {
@@ -4746,7 +4766,27 @@ class ChatRepositoryImpl(
                     else -> if (failure.code == "model_load_failed") "SELECTED_MODEL_NOT_AVAILABLE" else "PROVIDER_INVOCATION_FAILED"
                 }
             }
-            emit(localAdmissionError(code, message, "provider_admission"))
+            val blocked = localAdmissionError(code, message, "provider_admission")
+            emit(
+                if (quotaPause) {
+                    blocked.copy(
+                        failureDetails = kotlinx.serialization.json.JsonObject(
+                            blocked.failureDetails.orEmpty() + kotlinx.serialization.json.buildJsonObject {
+                                put("code", "BILLING_UNAVAILABLE")
+                                put("provider_failure_kind", "BUDGET")
+                                put("provider_budget_kind", "PROVIDER_QUOTA")
+                                put("provider_budget_retry", "AFTER_CONFIGURATION_CHANGE")
+                                put("original_http_status", failure.status)
+                                put("request_replay_allowed", false)
+                                put("remote_acceptance", "NO")
+                                put("next_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
+                            }
+                        )
+                    )
+                } else {
+                    blocked
+                }
+            )
             return null
         }
         var contextTurns = measurePreparation(runId, PreparationPhase.NORMALIZATION) {
@@ -5562,12 +5602,18 @@ class ChatRepositoryImpl(
         val taskMessages = agentPersistenceDao.getMessages(chatId).filter { message ->
             message.platformType == platform.uid && (message.linkedMessageId == sourceMessageId || message.timeline.any { it.recovery?.rootWorkId == rootWorkId } || message.revisions.any { revision -> revision.timeline.any { it.recovery?.rootWorkId == rootWorkId } })
         }.map { it.id }.toSet()
-        val current = if (includeCurrent) agentRunDao.getById(runId)?.takeIf { it.chatId == chatId && it.profileUid == platform.uid && it.gatewayJobId != null } else null
-        val prior = current ?: agentRunDao.getByChatId(chatId)
-            .filter { it.runId != runId && it.profileUid == platform.uid && (it.userMessageId == sourceMessageId || it.assistantMessageId in taskMessages) }
-            .maxWithOrNull(compareBy<AgentRun> { it.createdAt }.thenBy { it.userMessageId }.thenBy { it.ownershipFence }) ?: return null
-        if (prior.status == AgentRunStatus.CANCELED) return null
-        val jobId = prior.gatewayJobId ?: return null
+        val taskRuns = agentRunDao.getByChatId(chatId)
+        val selected = dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffSelection.forTask(
+            taskRuns.map { dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffSelection.Owner(it.runId, it.chatId, it.profileUid, it.userMessageId, it.assistantMessageId, it.gatewayJobId, it.createdAt, it.ownershipFence) },
+            chatId,
+            platform.uid,
+            sourceMessageId,
+            taskMessages,
+            runId,
+            includeCurrent
+        ) ?: return null
+        val prior = taskRuns.single { it.runId == selected.runId }
+        val jobId = requireNotNull(prior.gatewayJobId)
         check(prior.modelSnapshot == platform.model && prior.providerSnapshot == ClientType.LLAMA.name && prior.gatewayBaseUrl?.let { dev.chungjungsoo.gptmobile.data.agent.sameGatewayEndpoint(platform.apiUrl, it) } == true) {
             "GATEWAY_JOB_UNAVAILABLE: The saved task belongs to another gateway route. Restore that route before continuing its handoff."
         }
@@ -5581,8 +5627,10 @@ class ChatRepositoryImpl(
             validateAuthority = authority.validate,
             load = { api.getJobResult(jobId, dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig(platform.apiUrl, key, profileUid = platform.uid)) }
         ) ?: return RestoredGatewayHandoff(verifiedTerminal = true) // Explicit continuation may start a new unfinished stage; never reuse the terminal job.
+        check(prior.status != AgentRunStatus.CANCELED) { "GATEWAY_JOB_CANCELLATION_PENDING: The original job was stopped locally. Reconcile its remote cancellation before continuing." }
         check(agentRunDao.bindGatewayJob(runId, jobId, platform.apiUrl) == 1) { "GATEWAY_JOB_UNAVAILABLE: The resumed run no longer owns its saved handoff." }
         agentRunDao.advanceGatewayJobSequence(runId, jobId, prior.gatewayLastSequence)
+        AppLogRecorder.record("Gateway", "CLIENT_HANDOFF_RESTORED · runId=$runId · originalRunId=${prior.runId} · jobId=$jobId · completedToolsReplayed=false")
         return RestoredGatewayHandoff(waiting = binding)
     }
 
@@ -6866,7 +6914,8 @@ class ChatRepositoryImpl(
                     expectedCheckpoint,
                     savedProviderCheckpoint,
                     persistent = agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false,
-                    handoffTaskBinding = handoffTask
+                    handoffTaskBinding = handoffTask,
+                    verifiedGatewayHandoff = requestConstraints.restoredGatewayJob
                 )
                 dispatchAuthority.validate()
                 check(validateSavedEvidence())
@@ -6935,7 +6984,14 @@ class ChatRepositoryImpl(
                         fitProviderBudget = true,
                         retainedTaskContext = workingBrief,
                         protocolExchanges = protocolExchanges,
-                        adaptToolSchemas = true
+                        adaptToolSchemas = true,
+                        minimumOutputTokens = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(
+                            role,
+                            allowance.output.toLong(),
+                            null,
+                            selected.isNotEmpty(),
+                            requestConstraints.allowReasoning && requestConstraints.reasoningModeOverride != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+                        ).toInt()
                     )
                     val reopened = openPrimarySession(continuation.turns, role, textOnly = continuation.tools.isEmpty(), passOutputTokens = continuation.outputTokens, continuationPrefixDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(draft), gatewayHandoff = gatewayHandoff, preparedContext = continuation, preparedProtocol = protocolExchanges, preparedPlatform = continuationPlatform)
                     catalog?.recordSelection(selected, continuation.tools)

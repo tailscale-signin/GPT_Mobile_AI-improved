@@ -190,11 +190,18 @@ internal object GitHubNextActionPolicy {
             .groupingBy { it }.eachCount()
         val waitingForCi = report["observation_state"] == JsonPrimitive("WAITING_FOR_CI")
         var unavailable = 0
+        var blockedCount = 0
         val deferred = rows.count(GitHubAcceptanceWork::deferred)
         val candidates = rows.filterNot(GitHubAcceptanceWork::deferred).mapNotNull { row ->
             val focus = GitHubRequirementToolFocus.fromRows(listOf(row)) ?: return@mapNotNull null
             val linked = (row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0
             val reuse = linked > 0 && row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED", "UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
+            val phase = (row["issue_phases"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { it.text("stage") == focus.stage }
+            val blocked = listOfNotNull(row, phase).any { it.text("state").ifBlank { it.text("acceptance_state").ifBlank { it.text("status") } } == "BLOCKED" }
+            if (blocked && !reuse && focus.stage != "PREREQUISITE") {
+                blockedCount++
+                return@mapNotNull null
+            }
             val independentRead = focus.stage == "DIAGNOSIS" ||
                 focus.operations.isNotEmpty() &&
                 focus.operations.all { it in setOf("github_search", "github_read") } ||
@@ -214,13 +221,11 @@ internal object GitHubNextActionPolicy {
             val unlocks = dependencies[focus.criterion] ?: 0
             val rank = when {
                 reuse -> 0
-                focus.stage == "ISSUE_INVENTORY" || unlocks > 0 -> 1
+                focus.stage in setOf("ISSUE_INVENTORY", "PREREQUISITE") || unlocks > 0 -> 1
                 focus.stage in setOf("DIAGNOSIS", "CHANGE", "TEST", "CLOSURE") -> 2
                 focus.actions.any { (tool, action) -> GitHubAuthorizationBoundary.isReplayableRead(tool, buildJsonObject { put("action", action) }) } -> 3
                 else -> 4
             }
-            val phase = (row["issue_phases"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { it.text("stage") == focus.stage }
-            val blocked = listOfNotNull(row, phase).any { it.text("state").ifBlank { it.text("acceptance_state").ifBlank { it.text("status") } } == "BLOCKED" }
             val selected = if (reuse) {
                 focus.copy(identity = GitHubEvidenceBook.digest(focus.identity + "|reuse"), query = "Verify the observations already linked to this criterion.", operations = emptyList(), actions = emptyMap(), stage = "LINKED_EVIDENCE")
             } else {
@@ -228,7 +233,7 @@ internal object GitHubNextActionPolicy {
             }
             val exact = selected.actions.entries.singleOrNull()
             val measuredRoute = exact?.let { measured(it.key, it.value) }?.takeIf { it.samples >= 3 }
-            Candidate(selected, rank, unlocks, blocked, reuse, measuredRoute)
+            Candidate(selected, rank, unlocks, blocked && focus.stage != "PREREQUISITE", reuse, measuredRoute)
         }
         val next = candidates.minWithOrNull(
             compareBy<Candidate> { it.blocked }.thenBy { it.rank }.thenByDescending { it.unlocks }
@@ -247,7 +252,7 @@ internal object GitHubNextActionPolicy {
                 reserveOnly -> Decision(Action.VERIFY, "PRESERVE_VERIFICATION_RESERVE", deferredCount = deferred, unavailableCount = unavailable)
                 waitingForCi -> Decision(Action.WAIT, "WAIT_FOR_BOUND_CI_RUN", deferredCount = deferred, unavailableCount = unavailable)
                 unavailable > 0 -> Decision(Action.DISCOVER, "AUTHORIZED_CAPABILITY_NOT_LOADED", deferredCount = deferred, unavailableCount = unavailable)
-                recovery == "WAITING_FOR_APPROVAL" || deferred > 0 -> Decision(Action.WAIT, "AWAIT_CRITERION_PREREQUISITE", deferredCount = deferred)
+                recovery == "WAITING_FOR_APPROVAL" || deferred + blockedCount > 0 -> Decision(Action.WAIT, "AWAIT_CRITERION_PREREQUISITE", deferredCount = deferred + blockedCount)
                 else -> Decision(Action.VERIFY, "CHECK_RETAINED_EVIDENCE")
             }
         val action = when {
@@ -262,7 +267,7 @@ internal object GitHubNextActionPolicy {
             next.unlocks > 0 -> "UNBLOCKS_DEPENDENTS"
             else -> next.focus.stage.substringBefore(':')
         }
-        return Decision(action, reason, next.focus, next.unlocks, deferred, unavailable, next.measurement, verificationOnly = reserveOnly)
+        return Decision(action, reason, next.focus, next.unlocks, deferred + blockedCount, unavailable, next.measurement, verificationOnly = reserveOnly)
     }
 
     private fun JsonObject?.text(key: String) = (this?.get(key) as? JsonPrimitive)?.content.orEmpty()

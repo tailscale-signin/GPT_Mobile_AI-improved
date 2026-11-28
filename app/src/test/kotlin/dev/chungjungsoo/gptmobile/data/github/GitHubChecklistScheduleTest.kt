@@ -28,6 +28,30 @@ class GitHubChecklistScheduleTest {
         acquire: Boolean = true
     ) = GitHubChecklistSchedule.select(authorized, advertised, receipts, candidates, planned, null, acquire)
 
+    @Test fun anObservedJobPrerequisitePrecedesAnotherWorkflowHistoryPage() {
+        val ci = GitHubOperationTool.definition("github_ci")
+        val history = ProviderEvent.ToolCall("history", ci.name, json("""{"action":"runs","page":9,"commit_sha":"${"a".repeat(40)}"}"""))
+        val jobs = ProviderEvent.ToolCall("jobs", ci.name, json("""{"action":"jobs","run_id":17,"run_attempt":2,"expected_head_sha":"${"a".repeat(40)}"}"""))
+        val plan = select(listOf(jobs), listOf(ci), listOf(ci), planned = history)
+        assertEquals(jobs, plan.next)
+        assertEquals(JsonPrimitive("WORKFLOW_JOB_PREREQUISITE"), plan.snapshot["selection_reason"])
+    }
+
+    @Test fun aHiddenJobPrerequisiteAcquiresOnlyItsExactActionAndDoesNotRepeatUnchangedDiscovery() {
+        val ci = GitHubOperationTool.definition("github_ci")
+        val directory = discovery.copy(inputSchema = json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}},"action":{"type":"string"}},"additionalProperties":false}"""))
+        val jobs = ProviderEvent.ToolCall("jobs", ci.name, json("""{"action":"jobs","run_id":17,"run_attempt":2,"expected_head_sha":"${"a".repeat(40)}"}"""))
+        val runsOnly = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(ci, "runs"))
+        val first = select(listOf(jobs), listOf(directory, runsOnly), listOf(directory, ci))
+        assertEquals(json("""{"names":["github_ci"],"action":"jobs"}"""), first.next?.arguments)
+        val receipt = json("""{"trusted":true,"success":true,"tool":"discover_available_tools","arguments":${first.next?.arguments},"result":{"catalog_unchanged":true}}""")
+        val blocked = select(listOf(jobs), listOf(directory, runsOnly), listOf(directory, ci), mapOf("discovery" to receipt))
+        assertNull(blocked.next)
+        val admitted = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(ci, "jobs"))
+        val ready = select(listOf(jobs), listOf(directory, admitted), listOf(directory, ci), mapOf("discovery" to receipt))
+        assertEquals(jobs, ready.next)
+    }
+
     @Test fun pendingActionSchemaDiscoveryPrecedesUnrelatedInventoryContinuation() {
         val directory = discovery.copy(inputSchema = json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}},"action":{"type":"string"}},"additionalProperties":false}"""))
         val pullRequest = GitHubOperationTool.definition("github_pr")

@@ -33,6 +33,7 @@ class ProgressiveToolCatalog(
     internal val scopedGitHubStatus = githubMode && !integrationPreset && dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.matches(task)
     private val lookup = if (githubMode && !integrationPreset) GitHubLookupRoute.from(task) else null
     private val scopedRead = scopedGitHubStatus || lookup != null
+    private val ciDiagnosis = githubMode && dev.chungjungsoo.gptmobile.data.github.GitHubCiObservationReport.matches(task)
     private val requestIntent = IntelligenceIntent.from(task, selectedRepository = githubMode)
     private val githubUpfront = githubMode && requestIntent.repository && !scopedRead || integrationPreset
     private val conversational = !githubUpfront && CurrentRequestContract.from(task).conversational
@@ -122,6 +123,8 @@ class ProgressiveToolCatalog(
             val action = when {
                 lookup != null && operation == lookup.operation -> lookup.action
                 scopedGitHubStatus && operation == "github_ci" -> "runs"
+                ciDiagnosis && operation == "github_context" -> "status"
+                ciDiagnosis && operation == "github_ci" -> "runs"
                 else -> continue
             }
             if (GitHubActionSchema.project(tool, action) != null) actionSelections[tool.name] = contractFingerprint(tool) to action
@@ -394,8 +397,32 @@ class ProgressiveToolCatalog(
             val candidate = candidates[name] ?: return@firstOrNull false
             name in definitions && completedStagedContracts[name] != contractFingerprint(candidate)
         }
-        val ordered = if (next == null) active + NAME else listOf(next) + active.filterNot { it in stagedRequiredOperations } + NAME
+        val pending = pendingDiscovery?.takeIf { selection ->
+            candidates[selection.name]?.let(::contractFingerprint) == selection.contract && selection.name in definitions
+        }?.name
+        val ordered = listOfNotNull(pending, next) + active.filterNot { next != null && it in stagedRequiredOperations } + NAME
         return ordered.distinct().mapNotNull(definitions::get).map(::presented)
+    }
+
+    /** Choose an existing authorized read contract before fitting its next provider request. */
+    @Synchronized
+    internal fun admitRecoveryAction(definition: AgentToolDefinition, action: String): AgentToolDefinition? {
+        val candidate = candidates[definition.name] ?: return null
+        if (!definition.modelVisible || contractFingerprint(candidate) != contractFingerprint(definition)) return null
+        val native = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.nativeArguments(
+            definition.name,
+            JsonObject(mapOf("action" to JsonPrimitive(action)))
+        ) ?: return null
+        if (!dev.chungjungsoo.gptmobile.data.github.GitHubTargetPolicy.isReadAction((native["action"] as? JsonPrimitive)?.content.orEmpty())) return null
+        val projected = GitHubActionSchema.project(candidate, action) ?: return null
+        actionSelections[candidate.name] = contractFingerprint(candidate) to action
+        pendingDiscovery = PendingDiscovery(candidate.name, contractFingerprint(candidate), action)
+        val selected = window(listOf(candidate) + active.mapNotNull(candidates::get))
+        active.clear()
+        active.addAll(selected.map { it.name })
+        if (candidate.name !in active) return null
+        discovered.add(candidate.name)
+        return projected
     }
 
     /** Select only from registered contracts. Discovery of a missing family has no side effects here. */

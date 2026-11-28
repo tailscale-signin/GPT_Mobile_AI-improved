@@ -190,6 +190,33 @@ class GatewayGraphRepositoryTest {
         }
     }
 
+    @Test fun concurrentPreparationReusesTheExistingRevisionBoundBackgroundJob() = runTest {
+        var indexRequests = 0
+        var statusRequests = 0
+        val capability = ready.replace("\"schema_version\":1,\"enabled\":true", "\"schema_version\":1,\"enabled\":true,\"durable_index_jobs\":true")
+        HttpClient(
+            MockEngine { request ->
+                if (request.url.encodedPath.endsWith("capabilities")) {
+                    respond(capability, HttpStatusCode.OK, headers)
+                } else {
+                    val body = Json.parseToJsonElement((request.body as TextContent).text) as JsonObject
+                    if (body["action"] == JsonPrimitive("index")) indexRequests++ else statusRequests++
+                    respond("""{"status":"INDEX_JOB_ACCEPTED","repository":"owner/repo","commit_sha":"${context.commitSha}","index_job":{"id":"shared-original","generation":1,"state":"RUNNING"}}""", HttpStatusCode.OK, headers)
+                }
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val repo = repository(http)
+            val request = buildJsonObject {
+                put("action", "index")
+                put("background", true)
+            }
+            val results = listOf(async { repo.executeForMap(context, request, host.uid) }, async { repo.executeForMap(context, request, host.uid) }).map { it.await() }
+            assertTrue(results.all { it.result.getValue("index_job").jsonObject["id"] == JsonPrimitive("shared-original") })
+            assertEquals(0, indexRequests)
+            assertEquals(2, statusRequests)
+        }
+    }
+
     @Test fun modelIndexUsesAdvertisedSavedJobsWhileExplicitAndLegacyBatchesStaySynchronous() = runTest {
         authorizeGraphSharing()
         for ((durable, explicitSync) in listOf(true to false, true to true, false to false)) {

@@ -62,6 +62,7 @@ internal class GitHubEvidenceBook(
     private var observedHead: String? = null
     private var overflow = false
     private val authorizationDigest = authorizationRevision?.takeIf(String::isNotBlank)?.let(::digest)
+    private val taskJournal = GitHubTaskContractJournal(binding, repository, load, save)
     private val fixturePreflightId = "fixture_preflight_" + digest(binding).take(24)
     private val fixtureKnownPreflightId = "fixture_preflight_known_" + digest(binding).take(24)
     private val fixtureClassificationId = "fixture_classification_current_" + digest(binding).take(24)
@@ -770,13 +771,13 @@ internal class GitHubEvidenceBook(
     /** Freeze task identity and ceilings before the first provider round, in either chat surface. */
     suspend fun retainTaskContract(task: String, sourceMessageId: Int, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, callLimit: Int, executionCallLimit: Int = callLimit, acceptedHeadSha: String? = null) = mutex.withLock {
         val key = "task_contract"
-        val previous = taskContract ?: load(key)
+        val previous = taskContract ?: taskJournal.read()
         if (previous != null) {
             check(previous["binding"] == JsonPrimitive(binding) && previous["repository"] == JsonPrimitive(repository) && previous["source_message_id"] == JsonPrimitive(sourceMessageId)) {
                 "GITHUB_TASK_IDENTITY_CHANGED: The retained task belongs to a different accepted request. No operation was dispatched."
             }
             val refined = GitHubAcceptanceContract.refineRetained(previous)
-            if (refined != previous) save(key, refined)
+            if (refined != previous) taskJournal.retain(refined)
             taskContract = refined
             deadlineGrant = latestDeadlineGrant()?.takeIf { validDeadlineGrant(it, previous) } ?: deadlineGrant?.takeIf { validDeadlineGrant(it, previous) }
             return@withLock
@@ -813,6 +814,7 @@ internal class GitHubEvidenceBook(
             put("completion_policy", "Invocation, response delivery and task acceptance are independent. Only verified criteria complete the task.")
         }
         save(key, accepted)
+        taskJournal.rememberAccepted(accepted)
         // Temporary chats intentionally omit persistent workspace rows. They still
         // obey this invocation's accepted deadline and cannot silently renew it.
         taskContract = accepted
@@ -895,7 +897,7 @@ internal class GitHubEvidenceBook(
 
     /** Retain local decision timing with its original task; this cannot grant a new allowance. */
     suspend fun retainDecisionWaits(decisions: List<GitHubChatDecision>, chatId: Int, context: GitHubConversationContext) = mutex.withLock {
-        val contract = taskContract ?: load("task_contract") ?: return@withLock
+        val contract = taskContract ?: taskJournal.read() ?: return@withLock
         val source = (contract["source_message_id"] as? JsonPrimitive)?.intOrNull ?: return@withLock
         val expectedWorkspace = GitHubChatDecisions.workspaceKey(context)
         val retained = (contract["decision_waits"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
@@ -917,13 +919,13 @@ internal class GitHubEvidenceBook(
         }
         if (retained.isNotEmpty()) {
             val updated = JsonObject(contract + ("decision_waits" to JsonObject(retained)))
-            if (updated != contract) save("task_contract", updated)
+            if (updated != contract) taskJournal.retain(updated)
             taskContract = updated
         }
     }
 
     suspend fun executionAdmission(): GitHubExecutionLimits.Admission {
-        val contract = (taskContract ?: load("task_contract"))?.takeIf { it["binding"] == JsonPrimitive(binding) && it["repository"] == JsonPrimitive(repository) }
+        val contract = (taskContract ?: taskJournal.read())?.takeIf { it["binding"] == JsonPrimitive(binding) && it["repository"] == JsonPrimitive(repository) }
         val grant = deadlineGrant?.takeIf { contract != null && validDeadlineGrant(it, contract) }
         val effective = grant ?: contract
         val observed = now()
@@ -960,7 +962,7 @@ internal class GitHubEvidenceBook(
 
     /** The first complete intake survives refreshed inventories and process restart. */
     suspend fun issueRemediation(task: String): GitHubIssueRemediation.Context? = mutex.withLock {
-        val accepted = ((taskContract ?: load("task_contract"))?.get("requested_actions") as? JsonPrimitive)?.contentOrNull ?: task
+        val accepted = ((taskContract ?: taskJournal.read())?.get("requested_actions") as? JsonPrimitive)?.contentOrNull ?: task
         if (!GitHubIssueRemediation.requested(accepted)) return@withLock null
         val key = "issue_cohort_" + digest(binding).take(24)
         val saved = issueCohort ?: load(key)
@@ -983,7 +985,7 @@ internal class GitHubEvidenceBook(
     fun semanticSteps(): JsonObject? = taskContract?.get("semantic_criteria") as? JsonObject
 
     suspend fun retainSemanticSteps(task: String, plan: JsonObject) = mutex.withLock {
-        val current = taskContract ?: load("task_contract") ?: return@withLock
+        val current = taskContract ?: taskJournal.read() ?: return@withLock
         val accepted = (current["requested_actions"] as? JsonPrimitive)?.contentOrNull ?: return@withLock
         if (current["binding"] != JsonPrimitive(binding) ||
             current["request_digest"] != JsonPrimitive(digest(accepted)) ||
@@ -1001,13 +1003,13 @@ internal class GitHubEvidenceBook(
                 "acceptance_contract" to GitHubAcceptanceContract.json(accepted, requirements)
             )
         )
-        save("task_contract", updated)
+        taskJournal.retain(updated)
         taskContract = updated
     }
 
-    suspend fun acceptedTaskRequest(): String? = ((taskContract ?: load("task_contract"))?.get("requested_actions") as? JsonPrimitive)?.contentOrNull
+    suspend fun acceptedTaskRequest(): String? = ((taskContract ?: taskJournal.read())?.get("requested_actions") as? JsonPrimitive)?.contentOrNull
 
-    suspend fun acceptedPromptContract(): JsonObject? = (taskContract ?: load("task_contract"))?.let { contract ->
+    suspend fun acceptedPromptContract(): JsonObject? = (taskContract ?: taskJournal.read())?.let { contract ->
         JsonObject(contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source") })
     }
 
@@ -1028,7 +1030,7 @@ internal class GitHubEvidenceBook(
 
     /** Report the same accepted ceiling and execution counter across process restart. */
     suspend fun stageBudget(receipts: Map<String, JsonObject>, current: Int?, fixtureCalls: Int, verificationReport: JsonObject? = null): JsonObject {
-        val contract = (taskContract ?: load("task_contract"))?.takeIf { it["binding"] == JsonPrimitive(binding) && it["repository"] == JsonPrimitive(repository) }
+        val contract = (taskContract ?: taskJournal.read())?.takeIf { it["binding"] == JsonPrimitive(binding) && it["repository"] == JsonPrimitive(repository) }
         val retained = if (current == null) {
             val previous = load("verification_current_" + digest(binding).take(24))
             val checklist = previous?.get("test_checklist") as? JsonObject
@@ -1363,7 +1365,7 @@ internal class GitHubEvidenceBook(
                 sourceRecovery?.let { put("source_read_recovery", it) }
             }
         )
-        val explained = JsonObject(durable + (GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(durable, taskContract ?: load("task_contract"))))
+        val explained = JsonObject(durable + (GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(durable, taskContract ?: taskJournal.read())))
         saveCurrent("verification", explained)
         // A terminal page can land after the last planning checkpoint. Mirror the
         // receipt-fenced final cursor so reopening the checklist uses that same page.
@@ -1390,7 +1392,7 @@ internal class GitHubEvidenceBook(
             JsonObject(
                 snapshot + mapOf(
                     "work_measurement" to GitHubWorkMeasurement.from(snapshot).json(),
-                    GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(snapshot, taskContract ?: load("task_contract"))
+                    GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(snapshot, taskContract ?: taskJournal.read())
                 )
             )
         } else {
@@ -1457,7 +1459,7 @@ internal class GitHubEvidenceBook(
         private const val SIMPLE_RECEIPT_MAX_BYTES = 1_400_000
         private const val ORIGINAL_RECEIPT_MAX_BYTES = 8 * 1024 * 1024
 
-        fun currentSnapshot(id: String): Boolean = id.matches(Regex("(?:verification|checklist|answer|answer_useful|claim_extraction|fixture_classification)_current_[a-f0-9]{24}"))
+        fun currentSnapshot(id: String): Boolean = id.matches(Regex("(?:verification|checklist|answer|answer_useful|claim_extraction|fixture_classification|task_refinement)_current_[a-f0-9]{24}"))
 
         /** Preparing a verdict does not prove that its visible delivery completed. */
         fun publishedChecklistDigest(checkpoint: JsonObject?): JsonPrimitive? =

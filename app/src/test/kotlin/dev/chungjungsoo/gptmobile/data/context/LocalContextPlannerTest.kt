@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.GitHubToolContextBudgetException
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -13,6 +14,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalContextPlannerTest {
+    @Test fun requiredGithubSchemaDocumentationCanYieldToAUsefulReplyWithoutDroppingItsContract() {
+        val tool = AgentToolDefinition(
+            "github_context",
+            "Read the authorized repository; no mutation permission is implied.",
+            buildJsonObject {
+                put("type", "object")
+                put("description", "Optional documentation ".repeat(500))
+                put("properties", buildJsonObject { put("description", buildJsonObject { put("type", "string") }) })
+                put("additionalProperties", false)
+            }
+        )
+        val plan = LocalContextPlanner.plan(
+            emptyList(),
+            "Inspect issue 2836 on owner/repo at sha:abc. Keep receipt-1 as evidence.",
+            "Respect accepted read-only authority.",
+            listOf(tool),
+            5632,
+            1310,
+            githubMode = true
+        )
+        assertEquals(listOf(tool.name), plan.tools.map { it.name })
+        assertEquals(tool.description, plan.tools.single().description)
+        assertEquals(ToolSchemaDocumentation.compact(tool.inputSchema), plan.tools.single().inputSchema)
+        assertTrue(plan.outputReserveTokens >= 512)
+        assertTrue(plan.toolResultBytes >= 512)
+        assertTrue(plan.estimatedPromptTokens + RequestAdmission.estimateSafety(plan.estimatedPromptTokens) + plan.outputReserveTokens + plan.toolResultBytes / 2 < 5632)
+    }
+
     @Test fun localContextPlanningReservesPhysicalAdmissionUncertaintyBeforeHistory() {
         assertEquals(256, LocalContextPlanner.preflightSafetyReserve(1024))
         assertEquals(1024, LocalContextPlanner.preflightSafetyReserve(4096))

@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -100,6 +101,46 @@ class GitHubContinuationStateTest {
             )
         }
     )
+
+    @Test fun pressuredContinuationReplansReplyReserveAndKeepsTaskChoicesFindingAndExactProtocol() {
+        val call = ProviderEvent.ToolCall("pending-budget", "github_read", buildJsonObject { put("evidence_id", "exact-source-at-sha-abc") })
+        val pending = AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Text("Original receipt-1 source at sha:abc."), false)))
+        val tools = listOf(
+            AgentToolDefinition("github_read", "Read the retained source; preserve exact identity.", buildJsonObject { put("type", "object") }),
+            AgentToolDefinition(ProgressiveToolCatalog.NAME, "Discover an authorized action.", buildJsonObject { put("type", "object") })
+        )
+        val system = "Respect accepted authority and exact evidence. " + "s".repeat(6800)
+        fun plan(minimum: Int) = planResponseContinuation(
+            current(), system, TokenBudgetSettings(contextTokens = 5632, outputTokens = 1310), "", "Finish the next outstanding requirement.",
+            listOf(decision(), rejected(), pending), advertisedTools = tools, fitProviderBudget = true,
+            retainedTaskContext = brief, protocolExchanges = listOf(pending), adaptToolSchemas = true, minimumOutputTokens = minimum
+        )
+        assertThrows(IllegalArgumentException::class.java) { plan(1310) }
+        val continued = plan(1024)
+        assertEquals(1024, continued.outputTokens)
+        val sent = continued.turns.single().userMessage.content
+        assertTrue(sent.startsWith(task))
+        assertTrue(sent.contains("Fix the runtime blockers first."))
+        // The exact pending read succeeds with evidence_id, resolving that older
+        // rejected selector. Compaction must not resurrect its repair request.
+        assertFalse(sent.contains("Supply ranges or evidence_id"))
+        assertTrue(sent.contains("issue-2705") && sent.contains("loses its original call identity"))
+        assertFalse(sent.contains("Original receipt-1 source"))
+        assertTrue(continued.tools.any { it.name == call.name })
+        assertEquals(system, continued.system)
+        assertEquals("exact-source-at-sha-abc", (pending.calls.single().arguments["evidence_id"] as JsonPrimitive).content)
+        assertEquals("Original receipt-1 source at sha:abc.", (pending.results.single().content as ToolResultContent.Text).text)
+        assertEquals(ContextBudgetService.breakdown(continued.turns, system, continued.tools).total + ToolExchangeCompactor.estimateTokens(listOf(pending)), continued.promptTokens)
+        assertTrue(continued.promptTokens + RequestAdmission.estimateSafety(continued.promptTokens.toLong()) + requireNotNull(continued.outputTokens) + continued.toolResultBytes / 3 <= 5632)
+    }
+
+    @Test fun stagedContinuationCannotDropTheExactPendingToolForACheaperOptionalSchema() {
+        val directory = AgentToolDefinition(ProgressiveToolCatalog.NAME, "Discover", buildJsonObject { put("type", "object") })
+        val pending = AgentToolDefinition("github_read", "Pending source reader", buildJsonObject { put("type", "object") })
+        val optional = AgentToolDefinition("github_context", "Status", buildJsonObject { put("type", "object") })
+        val selected = GitHubContinuationTools.select(listOf(directory, optional, pending), emptyList(), setOf(pending.name)) { it.size <= 2 }
+        assertEquals(setOf(directory.name, pending.name), selected.map { it.name }.toSet())
+    }
 
     @Test fun fiveThousandTokenContinuationRetainsChoicesCorrectionFindingAndOriginalTaskByProjectingActions() {
         val selected = ProviderEvent.ToolCall("issues", "github_issue", buildJsonObject { put("action", "list") })

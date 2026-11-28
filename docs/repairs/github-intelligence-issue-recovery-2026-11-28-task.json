@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "startingHead": "78c717167212226d8a1903518a24625a95b0b843",
+  "intent": "Implement the diagnostic intelligence and reliability audit, fix GitHub Choice answer/resume/dismissal, and action all currently open issues on the latest PR branch while preserving concurrent changes.",
+  "status": "implemented_and_host_validated",
+  "issueSnapshot": [
+    2832,
+    2833,
+    2834,
+    2835,
+    2836,
+    2837,
+    2838,
+    2839,
+    2840,
+    2841,
+    2842,
+    2843,
+    2844,
+    2845,
+    2846,
+    2847
+  ],
+  "acceptance": [
+    "Preserve useful local output capacity after final request serialization and bounded context compaction.",
+    "Resume the original Gateway handoff without replaying completed tools or losing pending results.",
+    "Select required tool contracts from the authorized inventory and distinguish task progress from traversal.",
+    "Recover incomplete read pagination and changed PR revisions with explicit source identity.",
+    "Persist each GitHub Choice once, resume its owning task after the runner parks, and remove answered prompts from the pending choice queue.",
+    "Keep the original accepted task immutable while saving derived criteria and Choice wait timing as digest-bound versions; report any remaining workspace conflict with its typed persistence cause.",
+    "Bound diagnostic hydration and provide observable low-memory capture recovery.",
+    "Preserve provider billing, voice service and device qualification limits in issue action notes.",
+    "Validate changed behavior, refresh generated reference metadata, and push safely to the existing PR branch.",
+    "Close actioned issues with exact implementation and validation evidence under the user's action-based closure policy."
+  ],
+  "validation": {
+    "productionAndroidCompile": "Not started: canonical memory preflight returned UNKNOWN because cgroup headroom is unavailable, with available RAM below its required 8960 MiB. The gate is unchanged.",
+    "portableJvm": {
+      "compiler": "Kotlin 2.4.20, checksum-verified against repository Gradle verification metadata",
+      "runtime": "JDK 21",
+      "suites": [
+        {
+          "name": "request admission and continuation",
+          "passed": 26
+        },
+        {
+          "name": "choice queue, map readiness, diagnostic memory and recognition start gate",
+          "passed": 16
+        },
+        {
+          "name": "original Gateway selection and queue policy",
+          "passed": 9
+        },
+        {
+          "name": "tool/planner production slice",
+          "passed": 13
+        },
+        {
+          "name": "complete durable Choice and state store tests with real disk persistence",
+          "passed": 12
+        },
+        {
+          "name": "complete immutable task contract journal",
+          "passed": 7
+        }
+      ],
+      "qualification": "Selected production implementations and recorded boundary adapters only; not full Android/Compose/Room/AgentRunner/live-provider qualification."
+    },
+    "canonicalHost": {
+      "command": "bash scripts/validate-local.sh fast",
+      "status": "passed",
+      "integratedParent": "bd44c96d19aa81a94fbff3413c460b2a31745d6f",
+      "testsRun": 892,
+      "passed": 885,
+      "skipped": 7,
+      "logSha256": "7c5802cf7cceb2f903f143607e62dd6cc628899155c926bbc95cae99bdb0215e",
+      "otherChecks": "CI policy, all generated metadata, diagnostic schema, dependency catalog, Gateway package manifest, secret scan, Android regex and XML/icon resources passed."
+    },
+    "currentHeadCI": "pending",
+    "physicalDevice": "not available",
+    "kotlinFormatting": {
+      "status": "passed",
+      "filesChecked": 86,
+      "tool": "ktlint 1.3.1"
+    },
+    "sourceReceiptRecheck": "All 62 repository source-hash entries in the six focused JVM receipts match the integrated working tree.",
+    "referenceCatalog": {
+      "productionPaths": 631,
+      "testPaths": 533,
+      "routingContracts": 60,
+      "maximumBytesUnchanged": 524288,
+      "maximumEntriesPerFeatureFieldUnchanged": 32,
+      "historicalDocumentsArchivedWithOriginalIdentity": 87
+    }
+  },
+  "limits": [
+    "No paid model requests or billing changes are authorized or initiated.",
+    "Portable tests do not qualify the full Android application or physical recognition service.",
+    "Issue closure records completed engineering actions and does not invent provider, network or device recovery evidence."
+  ],
+  "integratedHead": "bd44c96d19aa81a94fbff3413c460b2a31745d6f",
+  "preservedConcurrentCommits": [
+    "a232354f5",
+    "bd44c96d1"
+  ]
+}

@@ -39,7 +39,39 @@ internal fun planResponseContinuation(
     fitProviderBudget: Boolean = false,
     retainedTaskContext: String = "",
     protocolExchanges: List<AgentToolExchange> = emptyList(),
-    adaptToolSchemas: Boolean = false
+    adaptToolSchemas: Boolean = false,
+    minimumOutputTokens: Int = 512
+): ContextPlan {
+    fun attempt(candidate: TokenBudgetSettings) = planResponseContinuationAttempt(
+        turns, system, candidate, draft, instruction, exchanges, preserveFullInput, advertisedTools,
+        fitProviderBudget, retainedTaskContext, protocolExchanges, adaptToolSchemas
+    )
+    return try {
+        attempt(settings)
+    } catch (rejected: IllegalArgumentException) {
+        if (!adaptToolSchemas || !fitProviderBudget || preserveFullInput || rejected.message?.startsWith("CONTINUATION_CONTEXT_CAPACITY:") != true) throw rejected
+        val requested = responseOutputAllowance(settings, settings.outputTokens.takeIf { it > 0 } ?: 4096)
+        val minimum = minOf(requested, minimumOutputTokens.coerceAtLeast(1))
+        if (minimum >= requested) throw rejected
+        // A bounded second plan shares optional reply/replay space. It never clips
+        // the accepted goal, mandatory notes, source identity or exact tool protocol.
+        attempt(settings.copy(outputTokens = minimum))
+    }
+}
+
+private fun planResponseContinuationAttempt(
+    turns: List<ConversationTurn>,
+    system: String,
+    settings: TokenBudgetSettings,
+    draft: String,
+    instruction: String,
+    exchanges: List<AgentToolExchange>,
+    preserveFullInput: Boolean,
+    advertisedTools: List<AgentToolDefinition>,
+    fitProviderBudget: Boolean,
+    retainedTaskContext: String,
+    protocolExchanges: List<AgentToolExchange>,
+    adaptToolSchemas: Boolean
 ): ContextPlan {
     val limits = settings.normalized().let {
         it.copy(outputTokens = responseOutputAllowance(it, it.outputTokens.takeIf { output -> output > 0 } ?: 4096))
@@ -71,7 +103,7 @@ internal fun planResponseContinuation(
     fun required(source: List<ConversationTurn>) = if (preserveFullInput) source else source.filter { it.isCurrentTurn }
     val minimumBrief = GitHubEngineeringMemoryPolicy.minimumWorkingBrief(retainedTaskContext)
     val selectedTools = if (adaptToolSchemas && fitProviderBudget && !preserveFullInput && limits.contextTokens != Int.MAX_VALUE) {
-        GitHubContinuationTools.select(advertisedTools, exchanges + protocolExchanges) { candidate ->
+        GitHubContinuationTools.select(advertisedTools, exchanges + protocolExchanges, protocolExchanges.flatMap { it.calls }.mapTo(hashSetOf()) { it.name }) { candidate ->
             val input = appendResponseContinuationContext(turns, instruction, "", emptyList(), minimumBrief, mandatoryReading)
             val inputCost = ContextBudgetService.breakdown(required(input), system, candidate).total.toLong() + protocolTokens
             val resultReserve = if (candidate.isEmpty()) 0 else minOf(512, limits.contextTokens / 8)

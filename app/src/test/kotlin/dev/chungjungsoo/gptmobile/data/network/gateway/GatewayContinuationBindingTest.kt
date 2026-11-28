@@ -186,7 +186,8 @@ class GatewayContinuationBindingTest {
             assertNull(GatewayContinuationBinding.read("profile", "https://gateway.test/v1", "selected", "saved", {}, { saved.copy(status = status) }))
         }
         assertTrue(runCatching { GatewayContinuationBinding.read("profile", "https://gateway.test/v1", "selected", "saved", {}, { saved.copy(status = "running") }) }.exceptionOrNull()?.message.orEmpty().contains("GATEWAY_JOB_IN_PROGRESS"))
-        for (invalid in listOf(saved.copy(jobId = "other"), saved.copy(job = saved.job!!.copy(model = "other")), saved.copy(job = saved.job!!.copy(pendingClientToolCallIds = listOf("other"))), saved.copy(job = saved.job!!.copy(pendingClientToolCallIds = emptyList())))) {
+        assertTrue(runCatching { GatewayContinuationBinding.read("profile", "https://gateway.test/v1", "selected", "saved", {}, { saved.copy(status = "completed", terminal = false) }) }.isFailure)
+        for (invalid in listOf(saved.copy(terminal = true), saved.copy(continuationAllowed = false), saved.copy(jobId = "other"), saved.copy(job = saved.job!!.copy(model = "other")), saved.copy(job = saved.job!!.copy(pendingClientToolCallIds = listOf("other"))), saved.copy(job = saved.job!!.copy(pendingClientToolCallIds = emptyList())))) {
             assertTrue(runCatching { GatewayContinuationBinding.verified("profile", "https://gateway.test/v1", "selected", "saved", invalid) }.isFailure)
         }
         val binding = GatewayContinuationBinding.verified("profile", "https://gateway.test/v1", "selected", "saved", saved)

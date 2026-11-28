@@ -20,16 +20,28 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
     private val recentPageFailures = ArrayDeque<Boolean>()
     private var staleRounds = 0
     private var alternateReadReplanUsed = false
-    private val ciProgress = GitHubCiReadProgress()
+    private val ciProgress = GitHubCiReadProgress(acceptedTask)
     private val checklistDiscovery = GitHubChecklistDiscoveryProgress(acceptedTask)
+    private val partialCoverage = linkedMapOf<String, Int>()
+    var partialPageAdvanced = false
+        private set
 
     fun observe(exchange: AgentToolExchange): String? {
         var acquired = false
+        partialPageAdvanced = false
         var requiredCoverageAdvanced = false
         val calls = exchange.calls.associateBy { it.callId }
         for (result in exchange.results) {
             val call = calls[result.callId] ?: continue
             val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject
+            GitHubRemotePageRecovery.coverage(call, result)?.let { (query, count) ->
+                if (count > (partialCoverage[query] ?: 0)) {
+                    partialCoverage[query] = count
+                    partialPageAdvanced = true
+                    acquired = true
+                }
+                while (partialCoverage.size > 32) partialCoverage.remove(partialCoverage.keys.first())
+            }
             if (result.isError || payload?.get("schema") == JsonPrimitive("github.repeat.v1")) continue
             // Required checklist pages/schema handoffs may finish their bounded work,
             // but neither they nor answered questions reset source-acquisition staleness.
@@ -116,7 +128,11 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
     }
 
     /** Give unused read actions one bounded correction; the original guard still ends another stall. */
-    fun replan(exchanges: List<AgentToolExchange>, tools: Collection<AgentToolDefinition>): String? {
+    fun replan(
+        exchanges: List<AgentToolExchange>,
+        tools: Collection<AgentToolDefinition>,
+        admit: (AgentToolDefinition, String) -> Boolean = { _, _ -> true }
+    ): String? {
         if (alternateReadReplanUsed) return null
         fun surface(name: String) = name.githubOperationFamily() + "__" + name.substringAfter("__", "")
         val attempted = exchanges.flatMap { it.calls }.mapTo(hashSetOf()) { surface(it.name) to (it.arguments["action"] as? JsonPrimitive)?.contentOrNull.orEmpty() }
@@ -128,12 +144,16 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
                     surface(tool.name) to action !in attempted &&
                         GitHubOperationTool.nativeArguments(tool.name, JsonObject(mapOf("action" to JsonPrimitive(action))))
                             ?.get("action")?.let { (it as? JsonPrimitive)?.contentOrNull }?.let(GitHubTargetPolicy::isReadAction) == true
-                }.map { "${tool.name} action=$it" }
-            }.take(8)
-        if (alternatives.isEmpty()) return null
+                }.map { tool to it }
+            }.sortedBy { (_, action) ->
+                listOf("runs", "status", "ranges", "context", "search", "checks", "jobs", "logs").indexOf(action).takeIf { it >= 0 } ?: Int.MAX_VALUE
+            }
+        val selected = alternatives.firstOrNull { (tool, action) -> admit(tool, action) } ?: return null
         alternateReadReplanUsed = true
         resume()
-        return "The last investigation steps added no new evidence. Replan once using an unread action required by the accepted task, such as ${alternatives.joinToString()}. " +
+        val otherReads = alternatives.filterNot { it == selected }.take(7).joinToString { (tool, action) -> "${tool.name} action=$action" }
+        return "The last investigation steps added no new evidence. Replan once using the selected unread action ${selected.first.name} action=${selected.second} for the accepted task. " +
+            (if (otherReads.isBlank()) "" else "Other authorized reads remain discoverable when required: $otherReads. ") +
             "Retain successful receipts and scoped failures. Do not repeat failed or suppressed arguments, invent identifiers, renew the budget, or repeat a write. " +
             "An unavailable source does not block independent authorized reads. If no remaining requirement has a usable read, report the exact unresolved requirements."
     }

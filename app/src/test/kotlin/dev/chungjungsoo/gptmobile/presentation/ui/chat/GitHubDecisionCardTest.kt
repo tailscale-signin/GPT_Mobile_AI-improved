@@ -39,6 +39,26 @@ class GitHubDecisionCardTest {
     @get:Rule val compose = createComposeRule()
     private val question = GitHubChatDecision("test", 1, 2, "profile", "repo", "Which layout?", "Choose how to present repository activity.", listOf(GitHubDecisionOption("Compact", "More results on screen"), GitHubDecisionOption("Spacious", "Larger previews")), 0)
 
+    @Test fun acceptedChoiceRemovesTheQuestionAndRetainsAnExplicitRecoveryAction() {
+        val decision = androidx.compose.runtime.mutableStateOf(question)
+        var resumes = 0
+        compose.setContent {
+            MaterialTheme {
+                Column {
+                    GitHubDecisionQueue(listOf(decision.value).filter { it.requiresAnswer }) { offered ->
+                        GitHubDecisionCard(offered, false, { option, _ -> decision.value = offered.copy(answer = offered.options[requireNotNull(option)].label) }, {}, {})
+                    }
+                    GitHubSavedDecisionActions(listOf(decision.value).filter { it.awaitingDelivery }, false, { resumes++ }, {})
+                }
+            }
+        }
+        compose.onNodeWithTag("github_decision_option_0").performClick()
+        compose.onNodeWithTag("github_decision_queue").assertDoesNotExist()
+        compose.onNodeWithText("Which layout?").assertDoesNotExist()
+        compose.onNodeWithText("Continue").performClick()
+        compose.runOnIdle { assertEquals(1, resumes) }
+    }
+
     @Test fun suggestedChoiceDoesNotPreselectAndButtonsReturnTheSelectedOption() {
         var selected: Int? = null
         compose.setContent { MaterialTheme { Column(Modifier.verticalScroll(rememberScrollState())) { GitHubDecisionCard(question, true, { option, _ -> selected = option }, {}, {}) } } }

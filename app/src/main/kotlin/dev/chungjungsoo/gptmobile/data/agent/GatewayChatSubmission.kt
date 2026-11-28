@@ -63,6 +63,18 @@ class GatewayChatSubmission @Inject constructor(
             }
         }
         val features = settings.getFeatureSettings()
+        if (request.chatId !in features.conversationGateway && request.platform.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA && tools?.combined == null && request.stage == null) {
+            conversations.pendingClientHandoff(request.chatId, request.platform.uid, request.platform.apiUrl, request.platform.model)?.let { handoff ->
+                val descriptor = request.assistantMessage.timeline.mapNotNull { it.recovery }.lastOrNull { it.generationId == request.runId }
+                val recovery = if (descriptor == null) resolveTaskRecovery(request.userMessages) else resolveTaskRecovery(request.userMessages, descriptor)
+                check(handoff.canReturnResults && recovery?.sourceMessageId == handoff.sourceMessageId) {
+                    "GATEWAY_CLIENT_HANDOFF_PENDING: The original Gateway job must receive its saved results before this new instruction can start. Its task and results remain saved."
+                }
+                // This is an ordinary generation handoff even if the source prompt
+                // requested implementation. Never convert it into a new host job.
+                return null
+            }
+        }
         // Explicit Gateway chats use their own frozen inference destination. A GitHub
         // engineering override cannot turn their queued ordinary turn into another job.
         if (request.chatId in features.conversationGateway) {
@@ -154,6 +166,8 @@ class GatewayChatSubmission @Inject constructor(
     suspend fun ownsConversation(chatId: Int): Boolean = engineering.ownsConversation(chatId)
 
     suspend fun conversationWriteBlocker(chatId: Int): String? = engineering.conversationWriteBlocker(chatId)
+
+    suspend fun pendingClientHandoff(chatId: Int, profileUid: String, endpoint: String, model: String) = conversations.pendingClientHandoff(chatId, profileUid, endpoint, model)
 
     suspend fun ordinaryCancellationConfig(run: AgentRun): ProviderRequestConfig? = conversations.ordinaryCancellationConfig(run)
 

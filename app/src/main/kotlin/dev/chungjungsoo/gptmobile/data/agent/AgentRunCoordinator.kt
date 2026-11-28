@@ -552,6 +552,8 @@ class AgentRunCoordinator @Inject constructor(
 
     suspend fun gatewayConversationWriteBlocker(chatId: Int): String? = gatewayChatSubmission?.conversationWriteBlocker(chatId)
 
+    suspend fun pendingGatewayClientHandoff(chatId: Int, profileUid: String, endpoint: String, model: String) = gatewayChatSubmission?.pendingClientHandoff(chatId, profileUid, endpoint, model)
+
     suspend fun gatewayOwnsRequest(runId: String): Boolean = try {
         gatewayChatSubmission?.ownsRequest(runId) == true
     } catch (cancelled: CancellationException) {

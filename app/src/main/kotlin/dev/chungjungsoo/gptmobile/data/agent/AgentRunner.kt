@@ -335,9 +335,28 @@ class AgentRunner(
                 val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceIn(1, 1024) else limits.maxObservedToolCalls.coerceAtLeast(0)
                 val automaticRecovery = if (limits.githubTask && !session.handlesToolResultRecovery) savedResultRecovery else null
                 val pendingSavedPages = automaticRecovery?.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).orEmpty()
+                if (ciInvestigation.isActive &&
+                    pendingSavedPages.isEmpty() &&
+                    pendingInvestigationSchema == null &&
+                    !session.handlesToolsInternally &&
+                    !retainedUnknownOutcome &&
+                    unknownOutcomes.isEmpty() &&
+                    limits.combined?.requested?.singlePass != true &&
+                    !finalResponseRequested
+                ) {
+                    val authorized = investigationTools(state, dynamicTools())
+                    ciInvestigation.nextCall(authorized.map { it.definition })?.let { call ->
+                        authorized.firstOrNull { it.definition.name == call.name }?.let { tool ->
+                            admitInvestigationAction(state, tool, (call.arguments["action"] as? JsonPrimitive)?.content.orEmpty())
+                        }
+                    }
+                }
                 val authorizedPageTools = if (pendingSavedPages.isEmpty()) emptyList() else exposedDefinitions.filter { it.name in executableToolByName }
                 val owedSchema = automaticRecovery?.owedPageSchema(pendingSavedPages, authorizedPageTools, exchanges, replayRenderCache)
-                val selected = selectedForRound(exposedDefinitions, selectDefinitions)
+                val offered = selectedForRound(exposedDefinitions, selectDefinitions)
+                val selected = pendingInvestigationSchema?.takeIf { it.name in executableToolByName }?.let { required ->
+                    listOf(required) + offered.filterNot { it.name == required.name }
+                } ?: offered
                 var roundDefinitions = fitRoundDefinitions(state, selected, initialSchemaTokens, completedOperations, owedSchema) ?: return
                 reconcileDiscoveryExchange(exchanges, roundDefinitions)
                 val restoringBatch = restoredCalls.isNotEmpty()
@@ -591,7 +610,7 @@ class AgentRunner(
                 replayTokens + SavedPageReading.reservation(savedPageReading, false),
                 discoveryPaused = unproductiveDiscoveryRounds >= 2 && retrySchemaNames == null,
                 completedOperations = completedOperations.toList(),
-                focusedOperation = healthCatalog?.focusedOperation(candidates),
+                focusedOperation = pendingInvestigationSchema?.name?.takeIf { name -> candidates.any { it.name == name } } ?: healthCatalog?.focusedOperation(candidates),
                 owedOperation = owedSchema?.name
             )
         } catch (capacity: GitHubToolContextBudgetException) {
@@ -658,6 +677,18 @@ class AgentRunner(
             exchanges.lastOrNull()?.let { recordCompletedGitHubOperations(it, completedOperations) }
             executableToolByName = completed.tools
             exposedDefinitions = completed.definitions
+            pendingInvestigationSchema?.let { required ->
+                val latest = exchanges.lastOrNull()
+                if (latest?.calls.orEmpty().any { call ->
+                        call.name == required.name &&
+                            call.arguments["action"] != null &&
+                            ToolArgumentValidator.errors(call.arguments, required.inputSchema).isEmpty() &&
+                            latest?.results.orEmpty().any { it.callId == call.callId && it.dispatched }
+                    }
+                ) {
+                    pendingInvestigationSchema = null
+                }
+            }
             toolCallCount = completed.toolCallCount
             restoredDispatched = emptySet()
             restoredRetained = emptySet()
@@ -668,7 +699,7 @@ class AgentRunner(
             unproductiveDiscoveryRounds = completed.batch.discoveryRounds
             finalResponseRequested = completed.batch.finalResponseRequested
             finalResponseReason = finalResponseReason ?: completed.batch.finalResponseReason
-            unsuccessfulGitHubRounds = if (limits.githubTask && !completed.batch.hasSuccessfulResult) unsuccessfulGitHubRounds + 1 else 0
+            unsuccessfulGitHubRounds = if (limits.githubTask && !completed.batch.hasSuccessfulResult && !investigation.partialPageAdvanced) unsuccessfulGitHubRounds + 1 else 0
             if (completed.executedAny && exchanges.lastOrNull()?.results?.any { !it.isError && !it.sharedResult } == true) {
                 // Transport recovery is consecutive-outage state. A new successful
                 // operation is a progress boundary, not another retry of that outage.
@@ -677,7 +708,10 @@ class AgentRunner(
             val stalled = completed.batch.investigationStall
             if ((unsuccessfulGitHubRounds >= 3 || stalled != null) && !finalResponseRequested && limits.combined?.requested?.singlePass != true) {
                 val replan = if (automaticRecovery != null && !session.handlesToolsInternally && !retainedUnknownOutcome && unknownOutcomes.isEmpty()) {
-                    resumeGitHubInvestigation(investigation, ciInvestigation, exposedDefinitions.filter { it.name in executableToolByName }, exchanges, consumedCallIds)
+                    val authorized = investigationTools(state, dynamicTools())
+                    resumeGitHubInvestigation(investigation, ciInvestigation, authorized.map { it.definition }, exchanges, consumedCallIds) { definition, action ->
+                        authorized.firstOrNull { it.definition.name == definition.name }?.let { admitInvestigationAction(state, it, action) } == true
+                    }
                 } else {
                     null
                 }
@@ -860,18 +894,47 @@ class AgentRunner(
         }
     )
 
+    /** Catalog visibility is a context choice; it is not the inventory of authorized executable reads. */
+    private fun investigationTools(state: LoopState, dynamic: List<AgentTool>): List<AgentTool> =
+        (state.executableToolByName.values + dynamic).groupBy { it.definition.name }.values.mapNotNull { aliases ->
+            val first = aliases.first()
+            first.takeIf {
+                it.definition.modelVisible &&
+                    aliases.all { alias -> alias.definition == first.definition } &&
+                    (state.consecutiveToolFailures[it.definition.name] ?: 0) < 2
+            }
+        }
+
+    private fun admitInvestigationAction(state: LoopState, tool: AgentTool, action: String): Boolean {
+        val projected = if (healthCatalog != null) {
+            healthCatalog.admitRecoveryAction(tool.definition, action)
+        } else {
+            GitHubActionSchema.project(tool.definition, action)
+        } ?: return false
+        // Hard provider-context fitting still occurs before either a model turn or
+        // automatic dispatch. This preserves the chosen contract, never a grant.
+        state.executableToolByName = state.executableToolByName + (tool.definition.name to tool)
+        state.exposedDefinitions = (state.exposedDefinitions + tool.definition).distinctBy { it.name }
+        state.pendingInvestigationSchema = projected
+        return true
+    }
+
     private fun resumeGitHubInvestigation(
         progress: GitHubInvestigationProgress,
         ci: GitHubCiInvestigationRecovery,
         tools: List<AgentToolDefinition>,
         exchanges: MutableList<AgentToolExchange>,
-        consumedCallIds: MutableSet<String>
+        consumedCallIds: MutableSet<String>,
+        admit: (AgentToolDefinition, String) -> Boolean
     ): String? {
-        val instruction = if (ci.activate(tools)) {
+        val instruction = if (ci.activate(tools) { call ->
+                tools.firstOrNull { it.name == call.name }?.let { admit(it, (call.arguments["action"] as? JsonPrimitive)?.content.orEmpty()) } == true
+            }
+        ) {
             progress.resume()
             "Repeated workflow discovery did not inspect executed CI. Continue the accepted diagnosis with bounded, revision-pinned runs, observed run attempts, failed jobs and log ranges. Existing authorization and task budgets still apply. Retain unavailable observations and do not claim unexecuted tests passed."
         } else {
-            progress.replan(exchanges, tools) ?: return null
+            progress.replan(exchanges, tools, admit) ?: return null
         }
         val last = exchanges.lastOrNull() ?: return null
         val result = last.results.lastOrNull() ?: return null
@@ -923,9 +986,17 @@ class AgentRunner(
                 }
             }
             val exhaustiveSearch = limits.githubTask && dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.requiresExhaustiveSearch(limits.githubTaskRequest.orEmpty())
-            if (remoteAllowed && definitions.any { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) == "github_ci" || exhaustiveSearch && dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) == "github_search" }) {
-                GitHubReplayRecovery.nextRemoteRead(exchanges, definitions, savedResultRecovery, allowSearchContinuation = exhaustiveSearch, searchTask = limits.githubTaskRequest)?.let {
-                    return AutomaticRead(it, "Reading the next workflow page from the issued continuation.")
+            // A relevant job/log probe takes precedence over traversing more
+            // workflow definitions. Saved page delivery above remains first.
+            if (remoteAllowed && ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0) {
+                ciInvestigation.nextCall(definitions.filter { it.name in executableToolByName })?.let {
+                    return AutomaticRead(it, "Continuing CI diagnosis with the next revision-bound run, job or log observation.")
+                }
+            }
+            if (remoteAllowed && definitions.any { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) in setOf("github_ci", "github_pr", "github_context") || exhaustiveSearch && dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) == "github_search" }) {
+                val repairPages = !dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(limits.githubTaskRequest.orEmpty())
+                GitHubReplayRecovery.nextRemoteRead(exchanges, definitions, savedResultRecovery, allowSearchContinuation = exhaustiveSearch, searchTask = limits.githubTaskRequest, allowPageRecovery = repairPages)?.let {
+                    return AutomaticRead(it, "Reading the exact next or missing source page from its retained continuation.")
                 }
             }
             if (remoteAllowed &&
@@ -940,11 +1011,6 @@ class AgentRunner(
             if (remoteAllowed && !limits.githubTaskRequest.isNullOrBlank() && ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0) {
                 PhoneIndexContinuation.next(exchanges, definitions.filter { it.name in executableToolByName })?.let {
                     return AutomaticRead(it, "Checking retained phone index progress at the selected revision.")
-                }
-            }
-            if (remoteAllowed && ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0) {
-                ciInvestigation.nextCall(definitions.filter { it.name in executableToolByName })?.let {
-                    return AutomaticRead(it, "Continuing CI diagnosis with the next revision-bound run, job or log observation.")
                 }
             }
             null
@@ -967,6 +1033,7 @@ class AgentRunner(
     ) {
         var executableToolByName = initialExecutableToolByName
         var exposedDefinitions = initialExposedDefinitions
+        var pendingInvestigationSchema: AgentToolDefinition? = null
         var rounds = initialRounds
         var toolCallCount = initialToolCallCount
         var toolMayHaveExecuted = initialToolMayHaveExecuted

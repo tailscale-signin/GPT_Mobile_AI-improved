@@ -41,8 +41,9 @@ internal object GitHubAcceptanceWork {
     }
 
     private fun gated(row: JsonObject): Boolean = row.text("acceptance_mismatch") == "UNRESOLVED_USER_DECISION" ||
-        row.text("blocker_code") in setOf("AUTHORIZATION_REQUIRED", "USER_DECISION_REQUIRED", "APPROVAL_REQUIRED", "USER_INPUT_REQUIRED", "OUT_OF_SCOPE", "REPOSITORY_SCOPE_EXCLUDED") ||
-        (row["readiness"] as? JsonObject)?.text("authorization") in setOf("DENIED", "NOT_AUTHORIZED")
+        row.text("blocker_code") in setOf("AUTHORIZATION_REQUIRED", "USER_DECISION_REQUIRED", "APPROVAL_REQUIRED", "USER_INPUT_REQUIRED", "OUT_OF_SCOPE", "REPOSITORY_SCOPE_EXCLUDED", "FIXTURE_APPROVAL_STATE_UNKNOWN", "FIXTURE_APPROVAL_MODE_REQUIRED") ||
+        row["waiting_for_approval"] == JsonPrimitive(true) ||
+        (row["readiness"] as? JsonObject)?.text("authorization") in setOf("DENIED", "NOT_AUTHORIZED", "REVALIDATION_REQUIRED")
 
     fun deferred(row: JsonObject): Boolean = gated(row) || (row["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()
 

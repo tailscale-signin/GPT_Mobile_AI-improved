@@ -421,7 +421,7 @@ internal object GitHubReplayRecovery {
     }
 
     /** Advance only native-issued reads; exhaustive search is an explicit task policy. */
-    fun nextRemoteRead(exchanges: List<AgentToolExchange>, tools: Collection<AgentToolDefinition>, state: State? = null, allowSearchContinuation: Boolean = false, searchTask: String? = null): ProviderEvent.ToolCall? {
+    fun nextRemoteRead(exchanges: List<AgentToolExchange>, tools: Collection<AgentToolDefinition>, state: State? = null, allowSearchContinuation: Boolean = false, searchTask: String? = null, allowPageRecovery: Boolean = true): ProviderEvent.ToolCall? {
         if (state?.exhausted() == true) return null
         val calls = exchanges.flatMap { it.calls }
         if (calls.count { it.callId.startsWith("remote-result-consume-") } >= 32) return null
@@ -436,8 +436,20 @@ internal object GitHubReplayRecovery {
         }
         for (exchange in exchanges.asReversed()) {
             for (result in exchange.results.asReversed()) {
-                if (result.isError) continue
                 val issuer = exchange.calls.firstOrNull { it.callId == result.callId } ?: continue
+                if (result.isError) {
+                    val recipe = if (allowPageRecovery) GitHubRemotePageRecovery.correction(issuer, result) else null
+                    val args = recipe?.get("arguments") as? JsonObject ?: continue
+                    val tool = tools.firstOrNull { it.name == issuer.name && it.modelVisible } ?: continue
+                    if (ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty() ||
+                        state?.hasRemoteRead(issuer.name, args) == true ||
+                        calls.any { it.name == issuer.name && remoteReadKey(it.name, it.arguments) == remoteReadKey(issuer.name, args) }
+                    ) {
+                        continue
+                    }
+                    val key = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(remoteReadKey(issuer.name, args)).take(24)
+                    return ProviderEvent.ToolCall("remote-result-consume-$key", issuer.name, args)
+                }
                 val original = canonical(issuer.name, issuer.arguments)
                 if (allowSearchContinuation && GitHubOperationTool.operationName(issuer.name) == "github_search") {
                     if (searchTask != null && !dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.requiresExhaustiveSearch(searchTask, original)) continue

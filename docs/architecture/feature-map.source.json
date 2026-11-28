@@ -86,13 +86,8 @@
       ],
       "documents": [
         "docs/architecture/repository-guide.md",
-        "docs/repairs/phone-repository-map-2026-11-22.md",
-        "docs/repairs/diagnostic-93d824fd-graph-integration-task.json",
-        "docs/repairs/benchmark-feature-integration-2026-11-24-task.json",
-        "docs/repairs/github-mode-intelligence-2026-11-26.md",
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json",
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Bind source ranges to the selected repository commit and blob.",
@@ -207,11 +202,7 @@
       ],
       "documents": [
         "docs/architecture/repository-guide.md",
-        "docs/repairs/privacy-receiving-accounting-2026-11-23-task.json",
-        "docs/repairs/privacy-paired-comparison-2026-11-23-task.json",
-        "docs/repairs/privacy-comparison-authority-cancellation-2026-11-23-task.json",
-        "docs/repairs/privacy-comparison-ui-expectations-2026-11-24-task.json",
-        "docs/repairs/privacy-final-request-refusal-2026-11-23-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Saved private-chat authority follows its conversation and queued work independently of global availability.",
@@ -334,8 +325,8 @@
       ],
       "documents": [
         "docs/architecture/repository-guide.md",
-        "docs/repairs/speech-playback-reliability-2026-11-23.md",
-        "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md"
+        "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Presented audio and reply identity own caption position.",
@@ -424,8 +415,8 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/voice-pronunciation-vocabulary-2026-11-23-task.json",
-        "docs/architecture/voice-streaming-quality-2026-11-27.md"
+        "docs/architecture/voice-streaming-quality-2026-11-27.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Projection preserves readable content and append-stable replay; hide reasoning and encoded source addresses.",
@@ -544,7 +535,8 @@
         "docs/architecture/repository-guide.md",
         "docs/architecture/pocket-streaming-capabilities-2026-11-27.md",
         "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md",
-        "docs/licenses/pocket-compiled.md"
+        "docs/licenses/pocket-compiled.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Bound PCM backpressure; retire native handles before releasing model leases.",
@@ -688,7 +680,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/voice-microphone-turn-cycle-2026-11-27.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Idle microphones stay neutral; only accepted capture animates. Pending generation/speech shows a static highlighted Stop.",
@@ -846,17 +838,9 @@
         "docs/architecture/repository-guide.md",
         ".github/instructions/ai-engineering.md",
         "docs/ci-cd/modernization.md",
-        "docs/repairs/retrospective-session-audit-routing-2026-11-24-task.json",
-        "docs/repairs/secret-history-integrity-ci-2026-11-24-task.json",
-        "docs/repairs/secret-history-finding-evidence-2026-11-24-task.json",
-        "docs/repairs/checksum-history-recovery-2026-11-24-task.json",
-        "docs/repairs/heap-worker-observability-2026-11-24-task.json",
-        "docs/repairs/benchmark-feature-integration-2026-11-24-task.json",
-        "docs/repairs/github-mode-intelligence-2026-11-26.md",
-        "docs/repairs/open-issue-sweep-2026-11-27.md",
-        "docs/repairs/open-issue-sweep-2026-11-27-task.json",
-        "docs/repairs/intelligence-conversation-repair-2026-11-28.md",
-        "docs/repairs/pocket-history-declaration-provenance-2026-11-28.json"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28-task.json",
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Reconcile uncertain writes before replaying a mutation.",
@@ -973,12 +957,9 @@
       "documents": [
         "docs/architecture/repository-guide.md",
         "gateway/benchmarks/PHONE_ACTIONS.md",
-        "docs/repairs/github-context-benchmark-2026-11-23.md",
-        "docs/repairs/benchmark-feature-integration-2026-11-24-task.json",
         "docs/engineering/github-routing-replay.md",
         "gateway/benchmarks/NATIVE_CAMPAIGNS.md",
-        "docs/repairs/windows-native-campaign-integration-2026-11-26-task.json",
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Freeze source, profile, task, budget and environment before comparison.",
@@ -1074,8 +1055,7 @@
         "docs/architecture/repository-guide.md",
         "docs/engineering/github-agent-context-workers-2026-11-22.md",
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json",
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "The existing job owns source, execution, authority and publication.",
@@ -1129,9 +1109,8 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/windows-owner-presentation-2026-11-24-task.json",
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "The fixture presents its empty owner before production window construction; production controls remain subject to strict screen hit tests.",
@@ -1193,9 +1172,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/github-evidence-progress-2026-11-23-task.json",
-        "docs/repairs/diagnostic-93d824fd-implementation-2026-11-23-task.json",
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Keep privacy-sensitive content out of the shared parsed-document cache.",
@@ -1241,7 +1218,6 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRedactionReuse.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/HttpAttemptEvidence.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/StartupDatabasePreparation.kt",
-        "authentication/incident_report_contract.py",
         "authentication/issue_report_diagnostics.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/VoiceExecutionDiagnostics.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
@@ -1262,7 +1238,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IssueReportHost.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IssueReportViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidents.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySession.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureMemoryPolicy.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameTimingWindowTest.kt",
@@ -1270,7 +1247,6 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnosticsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/VoiceExecutionDiagnosticsTest.kt",
         "authentication/test_app.py",
-        "authentication/test_incident_report_contract.py",
         "scripts/tests/test_issue_reporting_configuration.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportIncidentProjectionTest.kt",
         "authentication/test_failure_details.py",
@@ -1296,27 +1272,16 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceFailureReportingTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceCompactionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportWorkerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureMemoryPolicyTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
         "docs/contracts/repository-operation-report-v1.json",
-        "docs/repairs/voice-streaming-report-compatibility-2026-11-23-task.json",
-        "docs/repairs/github-evidence-progress-2026-11-23-task.json",
-        "docs/repairs/acceptance-diagnostic-retention-2026-11-23-task.json",
-        "docs/repairs/diagnostic-93d824fd-implementation-2026-11-23-task.json",
-        "docs/repairs/diagnostic-deployment-probe-2026-11-24-task.json",
-        "docs/repairs/privacy-final-request-refusal-2026-11-23-task.json",
-        "docs/repairs/diagnostic-readiness-selection-2026-11-24-task.json",
-        "docs/repairs/incident-policy-vocabulary-parity-2026-11-24-task.json",
-        "docs/repairs/ci-watch-catalog-negotiation-2026-11-24-task.json",
-        "docs/repairs/benchmark-feature-integration-2026-11-24-task.json",
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md",
-        "docs/repairs/diagnostics-2794-2827-2026-11-28.md",
-        "docs/repairs/diagnostics-2794-2827-2026-11-28-task.json",
-        "docs/repairs/intelligence-conversation-repair-2026-11-28.md"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Keep diagnostic values within the shared closed vocabulary and exclude raw source/provider text.",
@@ -1337,7 +1302,8 @@
         "Report dialogs use standard Compose modal ownership. Every close event advances ownership immediately; late outbox completions cannot reopen dismissed controls or replace a later selection. Newly delivered submissions close to the conversation, while deliberately opened historical receipts remain inspectable.",
         "Only the complete application-owned unknown-append recovery tuple maps to REMOTE_OUTCOME_UNKNOWN; preserve the original code hash and review/no-replay boundaries without inventing transport evidence.",
         "Known explicitly undispatched tool admission failures retain their exact code and application-verification domain without borrowing earlier provider usage; uncertain remote outcomes and private payload boundaries remain intact.",
-        "New application failure causes and required-tool provider-code projections require APPLICATION_FAILURE_CAUSES_V1 from extended readiness before exact approved bytes are submitted; legacy code positions do not gain an unnecessary capability requirement."
+        "New application failure causes and required-tool provider-code projections require APPLICATION_FAILURE_CAUSES_V1 from extended readiness before exact approved bytes are submitted; legacy code positions do not gain an unnecessary capability requirement.",
+        "Small heaps hydrate capture records cooperatively; frozen log snapshots retain content-mode identity, hashes, redaction and guard enforcement without repeated payload parsing."
       ],
       "routing": {
         "role": "user_control",
@@ -1380,8 +1346,8 @@
         "scripts/tests/test_changed_behavior_coverage.py"
       ],
       "documents": [
-        "docs/repairs/emulator-early-input-readiness-2026-11-23-task.json",
-        ".github/workflows/README.md"
+        ".github/workflows/README.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast",
@@ -1458,10 +1424,7 @@
         "bash scripts/validate-local.sh full"
       ],
       "documents": [
-        "docs/repairs/diagnostic-93d824fd-github-2026-11-23-task.json",
-        "docs/repairs/diagnostic-93d824fd-graph-integration-task.json",
-        "docs/repairs/github-unheaded-context-recovery-2026-11-24-task.json",
-        "docs/repairs/github-mode-intelligence-2026-11-26.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Refresh only the same authorized repository, pull request and connection; retain bounded read retries and never replay mutations.",
@@ -1539,15 +1502,10 @@
         "bash scripts/validate-local.sh full"
       ],
       "documents": [
-        "docs/repairs/diagnostic-93d824fd-provider-2026-11-23-task.json",
-        "docs/repairs/openai-recovery-header-compile-2026-11-24-task.json",
         "docs/ci-cd/provider-http-remote-evidence-2026-11-24-task.md",
         "docs/ci-cd/provider-acceptance-2026-11-24-task.md",
         "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md",
-        "docs/repairs/responses-retained-backend-work-2026-11-24-task.json",
-        "docs/repairs/responses-retained-http400-2026-11-24-task.json",
-        "docs/repairs/benchmark-feature-integration-2026-11-24-task.json",
-        "docs/repairs/intelligence-conversation-repair-2026-11-28.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Only the actual dispatched remote command or job creates Gateway uncertainty; a saved local conversation key alone does not.",
@@ -1649,12 +1607,8 @@
         "python3 -m unittest discover -s local-kokoro-runtime/src/testHost -p test_kokoro_reference_comparison.py"
       ],
       "documents": [
-        "docs/repairs/speech-benchmark-1795470489503-task.json",
-        "docs/repairs/speech-benchmark-control-2026-11-23-task.json",
         "docs/architecture/repository-guide.md",
-        "docs/repairs/diagnostic-93d824fd-native-preparation-task.json",
-        "docs/repairs/speech-sdk-deadline-record-2026-11-24-task.json",
-        "docs/repairs/speech-sdk-call-display-2026-11-24-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Unmeasured PCM stays unknown; measured silence is explicit. Signed duration sums cannot wrap or become invented zeros.",
@@ -1751,10 +1705,8 @@
         "python3 -m unittest discover -s local-kokoro-runtime/src/testHost -p test_kokoro_reference_comparison.py"
       ],
       "documents": [
-        "docs/repairs/voice-cpu-gpu-npu-enhancements-2026-11-23.md",
-        "docs/repairs/evidence/voice-cpu-gpu-npu-enhancements/qnn-context-cache-investigation.json",
-        "docs/repairs/intelligence-diagnostic-completion-2026-11-27.md",
-        "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md"
+        "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Optional silent fixed-phrase CPU preparation binds one resident model/speaker/rate and known cool thermals. Live speech cancels it before queueing; its late deadline cannot cancel later work.",
@@ -1823,11 +1775,11 @@
         "docs/audits/kokoro-model-workbench.md",
         "docs/audits/qnn-runtime-candidate.json",
         "docs/audits/kokoro-workbench-python.json",
-        "docs/repairs/voice-runtime-rebuild-2026-11-24-task.json",
         "docs/audits/qnn-runtime-promotion-2.52.json",
         "docs/audits/qnn-dispatch-build-2.52.json",
         "docs/audits/qnn-host-context-2.8-ort-1.28.json",
-        "docs/audits/qnn-host-probe-publisher-2.8.json"
+        "docs/audits/qnn-host-probe-publisher-2.8.json",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "FP32 and INT8 installs keep distinct model/cache/CPU-comparison identities; preserve default INT8 behavior.",
@@ -1900,18 +1852,16 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMcpRepositoryToolTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubCopilotToolTest.kt",
         "gateway/tests/test_gateway_copilot_tasks.py",
-        "gateway/tests/test_gateway_agent_adapters.py"
+        "gateway/tests/test_gateway_agent_adapters.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionCardTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/diagnostic-2a97f916-progress-previews-2026-11-23.md",
-        "docs/repairs/diagnostic-2a97f916-progress-previews-2026-11-23-task.json",
-        "docs/repairs/github-progress-source-identity-2026-11-24-task.json",
-        "docs/repairs/github-consecutive-source-preview-2026-11-24-task.json",
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Primary preview instructions remain outside the bounded repository snapshot and leave tool-free finalization; no extra remote narration call is added.",
@@ -1984,9 +1934,8 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/voice-accelerator-rebuild-2026-11-24.md",
         "docs/audits/qnn-host-context-2.8-ort-1.28.json",
-        "docs/repairs/voice-accelerator-rebuild-2026-11-24-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Publish caches after PCM, timing and observed-provider validation; contexts grant no execution or CPU-reference playback admission.",
@@ -2060,7 +2009,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/voice-accelerator-rebuild-2026-11-24.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Use one incremental reply stream with exact source mapping, bounded text/PCM, backpressure and cancellation; retire before lease release.",
@@ -2122,8 +2071,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/voice-accelerator-rebuild-2026-11-24.md",
-        "docs/repairs/voice-accelerator-rebuild-2026-11-24-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Stream bounded JSON off the UI thread into validated private artifacts. Saved state holds a small receipt ID, never JSON.",
@@ -2170,7 +2118,7 @@
       ],
       "documents": [
         "docs/audits/qnn-runtime-candidate.json",
-        "docs/repairs/qnn-candidate-rate-limit-2026-11-24-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Candidate artifact downloads retry only an opening HTTP429 within three attempts and two bounded waits; unusable server cooldowns retain the failure, and every publisher checksum and native qualification gate remains required.",
@@ -2209,8 +2157,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/pronunciation-complete-exponents-2026-11-24-task.json",
-        "docs/repairs/voice-pronunciation-vocabulary-2026-11-23-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Integer/squared-unit tokens cannot consume prefixes of decimal, scientific or longer integer exponents. Complete fallback preserves amount and caption ranges.",
@@ -2309,19 +2256,15 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubToolInventoryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubStatusCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQualificationSummaryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibilityCacheTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibilityCacheTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerInvestigationCatalogTest.kt"
       ],
       "documents": [
         "docs/architecture/repository-guide.md",
         "gateway/benchmarks/README.md",
-        "docs/repairs/github-comparison-context-2026-11-24-task.json",
-        "docs/repairs/github-chat-continuation-intent-checkpoint.json",
-        "docs/repairs/windows-sqlite-fixture-lifecycle-2026-11-24-task.json",
-        "docs/repairs/voice-ci-fixtures-litert-closure-2026-11-24-task.json",
-        "docs/repairs/github-selected-read-report-finality-2026-11-24-task.json",
-        "docs/repairs/github-mode-intelligence-2026-11-26.md",
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast",
@@ -2338,7 +2281,8 @@
         "Qualification scope follows the accepted task; required capability outcomes and independent task criteria retain separate denominators and never expand permissions.",
         "Evidence-capacity failure pauses under the original job lease, retains earlier checkpoints and physical operation receipts, and cannot replay an uncertain mutation or resurrect cancellation.",
         "New Gateway admissions default to evidence-guided next actions while retained requests, conversation policy, post-merge recovery and rejected command identities keep their accepted meaning.",
-        "Rate limits after a physical mutation preserve original response and dispatch evidence, reconcile by readback and cannot become permission for timed replay."
+        "Rate limits after a physical mutation preserve original response and dispatch evidence, reconcile by readback and cannot become permission for timed replay.",
+        "Recovery selects an exact action from the full authorized inventory, prioritizes relevant pinned validation evidence, and keeps pagination coverage distinct from acceptance progress."
       ],
       "routing": {
         "role": "executor",
@@ -2375,8 +2319,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/publication-attestation-retention-2026-11-24-task.json",
-        "docs/repairs/benchmark-feature-integration-2026-11-24-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Each existing package attestation retains its exact bundle-path output as a separate source/run/attempt artifact for 14 days.",
@@ -2430,8 +2373,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/ci-watch-catalog-negotiation-2026-11-24-task.json",
-        "docs/repairs/benchmark-feature-integration-2026-11-24-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Whole-commit monitoring preserves distinct or unknown check suites and waits for all observed checks and commit statuses on the bound revision.",
@@ -2469,7 +2411,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/intelligence-conversation-repair-2026-11-28.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Blocked and missing-evidence stages settle as distinct non-success outcomes; approval waits retain pending work and its protected reserve without granting retries."
@@ -2767,8 +2709,7 @@
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md",
-        "docs/repairs/intelligence-conversation-repair-2026-11-28.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "A research follow-up reuses a bounded projection of the existing same-conversation research session only when captured source versions, passages and exact quotes still verify.",
@@ -3168,8 +3109,8 @@
       "documents": [
         "docs/architecture/repository-guide.md",
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json",
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -3223,7 +3164,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/benchmark-admission-reporting-2026-11-27.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Only a validated room with matching repository, connection, profile and privacy can mount the composer.",
@@ -3271,7 +3212,10 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudget.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaAdmissionEvidence.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/UsefulOutputBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt",
@@ -3285,21 +3229,25 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveToolCatalogContextTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/UsefulOutputBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaDocumentationAdmissionTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/github-mode-intelligence-2026-11-26.md",
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Planning, replay, continuation and final serialization retain one effective ceiling and its provenance; a smaller current route requires replanning.",
         "Fresh exact model metadata may establish capabilities. An adaptive target, stale cache or alias spelling guess cannot establish provider capacity.",
         "Supported AUTO visible-delivery reasoning effort is a preference, never proof of a numerical reasoning-token reserve. Explicit fixed settings retain their requested behavior.",
-        "Optional memory capture precedes source preparation, while its admitted rendering is bounded to at most one quarter of the residual allowance; unused space returns to pinned source."
+        "Optional memory capture precedes source preparation, while its admitted rendering is bounded to at most one quarter of the residual allowance; unused space returns to pinned source.",
+        "Final serialized request admission reserves useful output and permits at most one schema-annotation compaction; validation keywords, required tool protocols, user content and execution authority remain exact."
       ],
       "routing": {
         "role": "executor",
@@ -3359,7 +3307,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageInstruction.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GatewayTaskMetadataBinding.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayDeliveryScope.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GatewaySessionJobIdentity.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GatewaySessionJobIdentity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionResumeQueue.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryProgressTest.kt",
@@ -3383,15 +3333,17 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubContinuationStateTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayDeliveryRunnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayDeliveryScopeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GatewaySessionJobIdentityTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GatewaySessionJobIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractPersistenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionResumeQueueTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/github-mode-intelligence-2026-11-26.md",
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md",
-        "docs/repairs/intelligence-diagnostic-completion-2026-11-27.md"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Provider cooldown, tool handoff, transport recovery, output length and no-progress retain separate durable state.",
@@ -3402,7 +3354,9 @@
         "Only explicit relative task allowances exclude durable user-choice waiting intervals. Absolute user deadlines remain wall-clock deadlines.",
         "An interrupted persisted run exposes Resume even without a terminal error string. Resume retains original job and task identity; checkpoint continuation does not claim exact provider stream resumption.",
         "An identity-bound undispatched choice receipt projects a quiet waiting state, never success or tool failure. Retain the original no-effect receipt for recovery; only a compare-and-set against its exact saved bytes can finish the original call, and late waiting observations cannot replace an answered result.",
-        "Session audits subtract legacy failed choice rows only after exact original receipt validation; candidate identities are paged under one transaction, archived receipts remain readable, and real failure groups stay visible."
+        "Session audits subtract legacy failed choice rows only after exact original receipt validation; candidate identities are paged under one transaction, archived receipts remain readable, and real failure groups stay visible.",
+        "Accepted task contracts remain immutable; derived criteria and decision wait timing use content-addressed versions whose current pointer verifies the original and version digests without changing source, deadlines or tool authority.",
+        "A durable answer immediately leaves the unanswered choice queue; continuation preserves its original profile and task and waits for the active runner to park."
       ],
       "routing": {
         "role": "executor",
@@ -3445,7 +3399,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimWindows.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistDiscoveryProgress.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecovery.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptCompletionPipelineTest.kt",
@@ -3464,15 +3419,15 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistFairnessTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistDiscoveryProgressTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubFreshProgressRunnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskTrustTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskTrustTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecoveryTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/github-mode-intelligence-2026-11-26.md",
-        "docs/repairs/intelligence-diagnostic-completion-2026-11-27.md",
-        "docs/repairs/intelligence-conversation-repair-2026-11-28.md"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Complete trusted bounded lookups from native receipts before provider replay admission, while retaining the normal publication proof and current authority checks.",
@@ -3525,8 +3480,7 @@
       ],
       "documents": [
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json",
-        "docs/repairs/intelligence-diagnostic-completion-2026-11-27.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Required content and output/replay reservations precede optional memory and repository source.",
@@ -3571,7 +3525,10 @@
         "gateway/v14/activity.py",
         "gateway/desktop/control_store.py",
         "gateway/gateway_v13_transport.py",
-        "gateway/v14/generation_outcomes.py"
+        "gateway/v14/generation_outcomes.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffQueueBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffQueuePolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffSelection.kt"
       ],
       "tests": [
         "gateway/tests/test_gateway_checkpoint_capacity.py",
@@ -3586,7 +3543,9 @@
         "gateway/tests/test_gateway_queue_controls.py",
         "gateway/tests/test_gateway_incremental_delivery.py",
         "gateway/tests/test_gateway_message_contract.py",
-        "gateway/tests/test_gateway_generation_outcomes.py"
+        "gateway/tests/test_gateway_generation_outcomes.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffQueuePolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffSelectionTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast",
@@ -3594,14 +3553,15 @@
       ],
       "documents": [
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json",
-        "docs/repairs/intelligence-diagnostic-completion-2026-11-27.md"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "New admissions use ACTIVE next actions; accepted policy and original request/rejection identities are retained.",
         "Evidence-capacity refusal preserves the prior checkpoint and independent mutation receipts under the current lease.",
         "Cancellation is original-owner/revision/generation bound; a local stop does not establish remote mutation or tool cancellation.",
-        "Queue replacement, admission and active-capacity accounting are transactional; failed callbacks release only their own scheduler resources."
+        "Queue replacement, admission and active-capacity accounting are transactional; failed callbacks release only their own scheduler resources.",
+        "A saved client-tool handoff resumes only its original account, conversation, job and root task; new instructions wait for terminal remote proof, and duplicate Continue actions reuse the original recovery queue row."
       ],
       "routing": {
         "role": "executor",
@@ -3661,7 +3621,7 @@
       ],
       "documents": [
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/repairs/github-out-of-box-intelligence-2026-11-26-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Versioned default migration runs once; explicit later off and exact conversation/workspace binding remain effective.",
@@ -3711,7 +3671,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Only a complete canonical fixture manifest and matching executed observations can publish a comparable Standard overall score.",
@@ -3747,27 +3707,30 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt",
         "gateway/v14/code_graph/maintenance.py",
         "gateway/v14/code_graph/sync.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibility.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibility.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadiness.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirrorTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryTreeDiscoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriorityTest.kt",
         "gateway/tests/test_gateway_repository_index_sync.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibilityTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibilityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadinessTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast",
         "python3 gateway/check_gateway.py"
       ],
       "documents": [
-        "docs/repairs/unified-intelligence-interface-2026-11-27.md",
-        "docs/repairs/intelligence-conversation-repair-2026-11-28.md"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Keep the previous verified snapshot until all compressed pages and the complete target generation validate under current authority.",
         "Retain a bounded subtree frontier and immutable source identities across restart; partial coverage stays explicit.",
-        "Background Gateway mirror scheduling skips unconfigured or disabled profiles using current local settings; it never grants access, and every read still rechecks live authority."
+        "Background Gateway mirror scheduling skips unconfigured or disabled profiles using current local settings; it never grants access, and every read still rechecks live authority.",
+        "Repository map readiness requires the selected source revision, and an identified active background index job is reused instead of starting duplicate work."
       ],
       "routing": {
         "role": "evidence",
@@ -3811,7 +3774,7 @@
       ],
       "documents": [
         "docs/architecture/voice-streaming-quality-2026-11-27.md",
-        "docs/repairs/voice-streaming-quality-2026-11-27-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Questions, commands, cancellation and language-change wording remain source data; the selected UI policy sets the destination.",
@@ -3886,10 +3849,8 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/bidirectional-voice-translation-2026-11-28.md",
-        "docs/repairs/bidirectional-voice-translation-2026-11-28-task.json",
         "docs/audits/voice-translation-language-model-2026-11-28.json",
-        "docs/repairs/voice-session-readiness-restoration-2026-11-28-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Resolve the opposite language/voice from explicit source, confident exact-text capture evidence or text prediction. Keep unknown/outside-pair drafts reviewable.",
@@ -3952,7 +3913,7 @@
       "documents": [
         "docs/architecture/voice-streaming-quality-2026-11-27.md",
         "docs/audits/voice-sonic-source.json",
-        "docs/repairs/voice-streaming-quality-2026-11-27-task.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Nondefault speed applies per-stream pitch-preserving tempo to normal-rate SDK PCM. Map cues through input/output frame anchors; claim no acoustic alignment.",
@@ -4034,10 +3995,8 @@
         "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md",
         "docs/licenses/pocket-compiled.md",
         "docs/audits/pocket-compiled-runtime.json",
-        "docs/repairs/pocket-default-and-voice-benchmark-2026-11-28-task.json",
         "docs/audits/pocket-caption-alignment.json",
-        "docs/repairs/pocket-accelerator-options-2026-11-28-validation.json",
-        "docs/repairs/pocket-compiled-public-options-2026-11-28.json"
+        "docs/architecture/feature-map-history.json"
       ],
       "invariants": [
         "Fresh English defaults to Pocket CPU; honor valid saved engines and explicit install cancellation.",

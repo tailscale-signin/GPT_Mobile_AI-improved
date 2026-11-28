@@ -445,11 +445,16 @@ internal class GitHubVerifiedSession(
             }
         }
         if (!GitHubTestChecklist.integration(task) && remainingToolCalls()?.let { it > 0 } != false) {
-            val recorded = evidence.snapshot().first.values.toList()
+            val retained = evidence.snapshot().first
+            val recorded = retained.values.toList()
             if (recorded.any { it["error_code"] == JsonPrimitive("GITHUB_PR_HEAD_CHANGED") }) {
-                val recovery = GitHubSelfTestPullReads.recoverReview(tools, recorded)
+                val authorized = authorizedTools.ifEmpty { tools }
+                val proposed = GitHubSelfTestPullReads.recoverReview(authorized, recorded)
+                val recovery = proposed?.let {
+                    GitHubChecklistSchedule.select(authorized, tools, retained, listOf(it), it, null, acquisitionAllowed = true).next
+                }
                 if (recovery != null) {
-                    progress("Refreshing the changed pull request revision before continuing the read")
+                    progress(if (recovery.name == GitHubAuthorizedCatalog.TOOL) "Loading the authorized pull request read needed to refresh its changed revision" else "Refreshing the changed pull request revision before continuing the read")
                     emit(recovery)
                     emit(ProviderEvent.Completed)
                     return@flow

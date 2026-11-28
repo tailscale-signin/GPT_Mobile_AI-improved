@@ -1,0 +1,91 @@
+package dev.chungjungsoo.gptmobile.data.network
+
+import dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot
+import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+internal data class ModelOutputPreparation(
+    val root: JsonObject,
+    val allowance: dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.Decision,
+    val schemaDocumentationCompacted: Boolean
+)
+
+/** One changed-input replan, followed by admission against the actual capped bytes. No content is clipped. */
+internal fun prepareModelOutput(
+    root: JsonObject,
+    provider: String?,
+    requested: Long?,
+    capacity: CapacitySnapshot,
+    observation: dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation,
+    minimumTokens: Long
+): ModelOutputPreparation {
+    fun prepare(candidate: JsonObject, compacted: Boolean): ModelOutputPreparation {
+        val allowance = resolveOutputAllowance(candidate.toString(), requested, capacity, observation, minimumTokens)
+        var bounded = applyOutputAllowance(candidate, provider, allowance.tokens)
+        // Adding a cap changes the serialized estimate. A smaller positive cap cannot add bytes.
+        val final = resolveOutputAllowance(bounded.toString(), allowance.tokens, capacity, observation, minimumTokens)
+        if (final.tokens != allowance.tokens) bounded = applyOutputAllowance(bounded, provider, final.tokens)
+        return ModelOutputPreparation(bounded, final, compacted)
+    }
+    return try {
+        prepare(root, false)
+    } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
+        if (rejected.code != "CONTEXT_CAPACITY_EXCEEDED") throw rejected
+        val compacted = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.wire(root)
+        if (compacted == root) throw rejected
+        prepare(compacted, true)
+    }
+}
+
+internal fun resolveOutputAllowance(payload: String, requested: Long?, capacity: CapacitySnapshot, observation: dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation = dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation(capacity), minimumTokens: Long = 1): dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.Decision {
+    require(observation.capacity == capacity) { "CAPACITY_OBSERVATION_IDENTITY_CHANGED" }
+    val measurement = RequestAdmission.estimate(payload)
+    return try {
+        dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.resolve(requested, capacity.outputTokens, capacity.contextTokens, measurement, minimumTokens)
+    } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
+        val budget = dev.chungjungsoo.gptmobile.data.context.PromptBudgets.capture(payload, measurement, rejected.outputTokens, capacity.contextTokens, capacity.fingerprint.templateRevision)
+        throw dev.chungjungsoo.gptmobile.data.context.RequestCapacityException(
+            rejected.code,
+            "Reduce the dominant input component or choose a verified larger context; no inference was sent.",
+            measurement.promptTokens,
+            measurement.uncertaintyTokens,
+            rejected.outputTokens,
+            capacity.contextTokens,
+            measurement.kind,
+            budget,
+            observation
+        )
+    }
+}
+
+/** Names from the final serialized request, including Gemini's grouped declarations. */
+internal fun wireToolNames(root: JsonObject): List<String> = (root["tools"] as? kotlinx.serialization.json.JsonArray).orEmpty().flatMap { entry ->
+    val tool = entry as? JsonObject ?: return@flatMap emptyList()
+    val declarations = tool["functionDeclarations"] as? kotlinx.serialization.json.JsonArray
+    if (declarations != null) {
+        declarations.mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.content }
+    } else {
+        listOfNotNull(((tool["function"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content ?: (tool["name"] as? JsonPrimitive)?.content ?: (tool["type"] as? JsonPrimitive)?.content)
+    }
+}
+
+internal fun applyOutputAllowance(root: JsonObject, provider: String?, tokens: Long): JsonObject {
+    require(tokens > 0)
+    val value = JsonPrimitive(tokens)
+    val existing = listOf("max_completion_tokens", "max_output_tokens", "max_tokens").filter(root::containsKey)
+    if (provider == "GOOGLE" || root.containsKey("generationConfig")) {
+        val config = root["generationConfig"] as? JsonObject ?: JsonObject(emptyMap())
+        return JsonObject(root + ("generationConfig" to JsonObject(config + ("maxOutputTokens" to value))))
+    }
+    val keys = existing.ifEmpty {
+        listOf(
+            when {
+                root.containsKey("input") -> "max_output_tokens"
+                provider == "OPENAI" -> "max_completion_tokens"
+                else -> "max_tokens"
+            }
+        )
+    }
+    return JsonObject(root + keys.associateWith { value })
+}

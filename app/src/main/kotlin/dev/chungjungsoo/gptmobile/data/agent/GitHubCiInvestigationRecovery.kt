@@ -15,10 +15,12 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/** A small read plan for a stalled CI diagnosis, using only admitted tools and observed identities. */
+/** A small read plan for a stalled CI diagnosis, using authorized contracts and observed identities. */
 internal class GitHubCiInvestigationRecovery(task: String?) {
-    private val enabled = task != null && GitHubCiObservationReport.matches(task)
+    private val diagnosisOnly = task != null && GitHubCiObservationReport.matches(task)
+    private val enabled = diagnosisOnly || task != null && GitHubCiReadProgress.requiresValidation(task)
     private var active = false
+    val isActive get() = active
     private val observations = linkedMapOf<String, Observation>()
     private val automaticCalls = linkedSetOf<String>()
 
@@ -47,13 +49,13 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 if (arguments.text("action") in setOf("logs", "failure")) {
                     (summary?.get("apk_size_failure") as? JsonObject ?: dev.chungjungsoo.gptmobile.data.github.GitHubCiSizeGate.observation(arguments, JsonObject(data)))?.let { put("apk_size_failure", it) }
                 }
-                for (collection in listOf("workflow_runs", "jobs")) {
+                for (collection in listOf("workflow_runs", "jobs", "workflows")) {
                     (data[collection] as? JsonArray)?.let { rows ->
                         put(
                             collection,
                             JsonArray(
                                 rows.take(100).filterIsInstance<JsonObject>().map { row ->
-                                    JsonObject(row.filterKeys { it in setOf("id", "head_sha", "run_id", "run_attempt", "status", "conclusion") })
+                                    JsonObject(row.filterKeys { it in setOf("id", "head_sha", "run_id", "run_attempt", "status", "conclusion", "name", "path", "workflow_name") })
                                 }
                             )
                         )
@@ -78,8 +80,10 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         }
     }
 
-    fun activate(tools: Collection<AgentToolDefinition>): Boolean {
-        if (!enabled || next(tools) == null) return false
+    fun activate(tools: Collection<AgentToolDefinition>, admit: (ProviderEvent.ToolCall) -> Boolean = { true }): Boolean {
+        if (tools.none { it.modelVisible && operationIdentity(it.name)?.substringBefore("__") == "github_ci" }) return false
+        val proposed = if (enabled) next(tools) else null
+        if (proposed == null || !admit(proposed)) return false
         active = true
         return true
     }
@@ -99,7 +103,6 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     } == true
             } ?: return null
         val ciName = seed.call.name
-        if (tools.none { it.name == ciName && it.modelVisible }) return null
         val contextName = "github_context" + ciName.removePrefix("github_ci")
         // A failed ID lookup is enough to start bounded discovery, but never supplies
         // a run/job identity. An explicitly requested commit remains the target.
@@ -181,12 +184,55 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 put("page", 1)
             }
         )?.let { return it }
-        val runs = scoped.filter { it.successful && it.call.name == ciName && it.call.arguments.text("action") == "runs" }
+        val observedRuns = scoped.filter { it.successful && it.call.name == ciName && it.call.arguments.text("action") == "runs" }
             .flatMap { (it.data["workflow_runs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
             .filter { it.text("head_sha").equals(head, ignoreCase = true) && it.positiveLong("id") != null && it.positiveInt("run_attempt") != null }
             .groupBy { it.positiveLong("id") }
             .values.mapNotNull { attempts -> attempts.maxByOrNull { requireNotNull(it.positiveInt("run_attempt")) } }
-            .filter { it.text("status") == "completed" && it.text("conclusion") in FAILED_CONCLUSIONS }
+        val runs = observedRuns.filter { !GitHubCiReadProgress.utility(it) && it.text("status") == "completed" && (!diagnosisOnly || it.text("conclusion") in FAILED_CONCLUSIONS) }
+            .sortedBy { it.text("conclusion") !in FAILED_CONCLUSIONS }
+        if (runs.isEmpty() && observedRuns.any(GitHubCiReadProgress::utility)) {
+            // High-volume notification history can hide the relevant validation.
+            // Use exact-head filters and observed workflow IDs before traversing
+            // further history. These probes never establish complete inventory.
+            call(
+                ciName,
+                buildJsonObject {
+                    put("action", "runs")
+                    put("commit_sha", head)
+                    put("status", "failure")
+                    put("per_page", 100)
+                    put("page", 1)
+                }
+            )?.let { return it }
+            val workflows = scoped.filter { it.successful && it.call.name == ciName && it.call.arguments.text("action") == "workflows" }
+                .flatMap { (it.data["workflows"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+                .filter { it.positiveLong("id") != null && !GitHubCiReadProgress.utility(it) }
+                .distinctBy { it["id"] }
+                .sortedBy { !Regex("(?i)verification|validation|test|build|\\bci\\b").containsMatchIn(it.text("name") + " " + it.text("path")) }
+            for (workflow in workflows.take(2)) {
+                call(
+                    ciName,
+                    buildJsonObject {
+                        put("action", "runs")
+                        put("commit_sha", head)
+                        put("workflow_id", requireNotNull(workflow.positiveLong("id")))
+                        put("per_page", 100)
+                        put("page", 1)
+                    }
+                )?.let { return it }
+            }
+            if (workflows.isEmpty()) {
+                call(ciName, buildJsonObject { put("action", "workflows") })?.let { return it }
+            }
+            return call(
+                contextName,
+                buildJsonObject {
+                    put("action", "checks")
+                    put("commit_sha", head)
+                }
+            )
+        }
         for (run in runs.take(2)) {
             val runId = requireNotNull(run.positiveLong("id"))
             val attempt = requireNotNull(run.positiveInt("run_attempt"))

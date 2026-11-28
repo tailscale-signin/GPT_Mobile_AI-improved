@@ -71,6 +71,49 @@ class GitHubCiInvestigationRecoveryTest {
         put("conclusion", conclusion)
     }
 
+    @Test fun utilityHeavyHistoryYieldsToPinnedFailureAndValidationReads() {
+        val plan = pinned()
+        val initial = requireNotNull(plan.nextCall(tools))
+        observe(
+            plan,
+            initial,
+            buildJsonObject {
+                put("workflow_runs", JsonArray((1L..100L).map { id -> JsonObject(run(id) + ("name" to JsonPrimitive("CI status notification"))) }))
+            }
+        )
+        val failures = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("failure"), failures.arguments["status"])
+        assertEquals(JsonPrimitive(head), failures.arguments["commit_sha"])
+        observe(
+            plan,
+            failures,
+            buildJsonObject {
+                put("workflow_runs", JsonArray(listOf(JsonObject(run(700) + ("name" to JsonPrimitive("Required verification"))))))
+            }
+        )
+        val jobs = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("jobs"), jobs.arguments["action"])
+        assertEquals(JsonPrimitive(700L), jobs.arguments["run_id"])
+        assertEquals(JsonPrimitive(head), jobs.arguments["expected_head_sha"])
+    }
+
+    @Test fun recoveryActivatesOnlyAfterItsChosenContractIsAdmitted() {
+        val plan = seeded()
+        assertFalse(plan.activate(tools) { false })
+        assertFalse(plan.isActive)
+        assertNull(plan.nextCall(tools))
+        var admitted: ProviderEvent.ToolCall? = null
+        assertTrue(
+            plan.activate(tools) {
+                admitted = it
+                true
+            }
+        )
+        val selected = requireNotNull(admitted)
+        val exact = requireNotNull(GitHubActionSchema.project(tools.single { it.name == selected.name }, "status"))
+        assertEquals(selected, plan.nextCall(listOf(exact)))
+    }
+
     @Test fun failedUnobservedLogSelectorStartsPinnedDiscoveryWithoutReusingTheFailedIds() {
         val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
         observe(

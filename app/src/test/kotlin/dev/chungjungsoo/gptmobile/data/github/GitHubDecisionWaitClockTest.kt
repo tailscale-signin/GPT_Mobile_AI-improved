@@ -27,13 +27,27 @@ class GitHubDecisionWaitClockTest {
     @Test fun savedTaskRetainsOnlyItsOwnPauseAndReopensWithTheRemainingActiveBudget() = runBlocking {
         var clock = 1_000L
         val durable = mutableMapOf<String, JsonObject>()
-        fun book() = GitHubEvidenceBook("task", "owner/repo", "main", emptySet(), now = { clock }, load = { durable[it] }, save = { key, value -> durable[key] = value })
+        fun book() = GitHubEvidenceBook(
+            "task",
+            "owner/repo",
+            "main",
+            emptySet(),
+            now = { clock },
+            load = { durable[it] },
+            save = { key, value ->
+                check(GitHubEvidenceBook.currentSnapshot(key) || durable[key] == null || durable[key] == value) { "Immutable task or evidence was overwritten" }
+                durable[key] = value
+            }
+        )
         val context = GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "profile")
         val original = book()
         original.retainTaskContract("Implement the change. Budget: 10 minutes and 17 tool calls.", 2, emptyList(), 17)
+        val acceptedContract = durable.getValue("task_contract")
         val choice = GitHubChatDecision("choice", 1, 2, "profile", GitHubChatDecisions.workspaceKey(context), "Which layout?", "", listOf(GitHubDecisionOption("Compact"), GitHubDecisionOption("Spacious")), persistent = true, offeredAtMillis = 11_000L, answeredAtMillis = 86_411_000L)
         clock = 86_411_000L
         original.retainDecisionWaits(listOf(choice, choice.copy(id = "wrong-task", sourceMessageId = 9, offeredAtMillis = 1_000L)), 1, context)
+        assertEquals(acceptedContract, durable["task_contract"])
+        assertFalse(GitHubEvidenceBook.currentSnapshot("task_contract"))
         assertEquals(590_000L, original.executionAdmission().remainingMillis)
         val restored = book()
         assertEquals(590_000L, restored.executionAdmission().remainingMillis)

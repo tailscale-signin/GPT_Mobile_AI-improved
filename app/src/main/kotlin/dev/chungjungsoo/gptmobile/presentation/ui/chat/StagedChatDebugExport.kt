@@ -50,12 +50,7 @@ internal fun diagnosticCaptureIdentity(
 
 /** UI snapshots are small references; history comes from bounded database/file producers. */
 /** Select the existing bounded mode before history allocation on constrained ART heaps. */
-internal fun diagnosticCaptureUsesReducedMemory(requested: Boolean, memory: DiagnosticExportMemory): Boolean {
-    if (requested) return true
-    val mib = 1024L * 1024
-    val reserve = minOf(64L * mib, maxOf(32L * mib, memory.javaMaxBytes / 8))
-    return memory.javaHeadroomBytes < reserve
-}
+internal fun diagnosticCaptureUsesReducedMemory(requested: Boolean, memory: DiagnosticExportMemory): Boolean = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureMemoryPolicy.reduced(requested, memory)
 
 internal suspend fun writeStagedChatDiagnostics(
     context: Context,
@@ -91,7 +86,8 @@ internal suspend fun writeStagedChatDiagnostics(
         val includeHistory = resumed?.third ?: fullHistory
         val identity = resumed?.second ?: diagnosticCaptureIdentity(room.id, includeHistory, contentMode)
         var sessionDirectory: File? = null
-        val useReducedMemory = diagnosticCaptureUsesReducedMemory(reducedMemory, AndroidDiagnosticExportMemory.sample())
+        val initialMemory = AndroidDiagnosticExportMemory.sample()
+        val useReducedMemory = diagnosticCaptureUsesReducedMemory(reducedMemory, initialMemory)
         val automaticReducedMemory = useReducedMemory && !reducedMemory
         var releaseRedactionReuse: () -> Unit = {}
         val options = DiagnosticCaptureOptions(
@@ -110,7 +106,7 @@ internal suspend fun writeStagedChatDiagnostics(
             },
             resumable = !room.isTemporary,
             deferArchiveHandoff = !room.isTemporary,
-            cooperativeHeapRecovery = useReducedMemory,
+            cooperativeHeapRecovery = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureMemoryPolicy.cooperative(initialMemory, useReducedMemory),
             releaseOptionalCaches = {
                 clearChatRenderingCaches()
                 releaseRedactionReuse()
@@ -215,11 +211,16 @@ internal suspend fun writeStagedChatDiagnostics(
                     authorized()
                     sink.checkBudget()
                 }) { line, next ->
-                    sink.emit(
+                    // The immutable snapshot is already bounded, content-redacted
+                    // and checksum-verified under this capture's consent identity.
+                    // Re-redacting its JSON wrapper reparses every retained line.
+                    authorized()
+                    sink.redactedRecord(
                         buildJsonObject {
                             put("source", source.name)
                             put("line", line)
-                        }
+                        },
+                        maximumCharacters
                     )
                     if (++batch >= sink.sourcePageSize) {
                         sink.checkpoint(boundary(index, next))

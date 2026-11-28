@@ -14,6 +14,49 @@ import org.junit.Test
 
 class GitHubCiReadProgressTest {
     private val head = "a".repeat(40)
+
+    @Test fun notificationHistoryDoesNotRenewValidationProgressButExecutedJobsDo() {
+        fun page(index: Int, name: String = "CI status notification", sha: String = head): AgentToolExchange {
+            val call = ProviderEvent.ToolCall(
+                "page-$index",
+                "github_ci",
+                buildJsonObject {
+                    put("action", "runs")
+                    put("owner", "owner")
+                    put("repo", "repo")
+                    put("commit_sha", head)
+                    put("page", index)
+                }
+            )
+            val data = buildJsonObject {
+                put(
+                    "workflow_runs",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", index)
+                                put("name", name)
+                                put("head_sha", sha)
+                                put("run_attempt", 1)
+                                put("status", "completed")
+                                put("conclusion", "success")
+                            }
+                        )
+                    )
+                )
+            }
+            return AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Json(data), false)))
+        }
+        val progress = GitHubInvestigationProgress("Test the GitHub integration and verify executed CI jobs")
+        repeat(3) { assertNull(progress.observe(page(it + 1))) }
+        assertNotNull(progress.observe(page(4, "Community scoreboard")))
+        assertNotNull(progress.observe(page(5, "Required verification", "b".repeat(40))))
+        assertNull(progress.observe(page(6, "Required verification")))
+        repeat(3) { assertNull(progress.observe(page(it + 7, "CI observability"))) }
+        assertNull(progress.observe(logs("executed-job", 1, 3)))
+        val inventory = GitHubCiReadProgress("List workflow history")
+        assertEquals(true, page(30).let { inventory.observe(it.calls.single(), it.results.single()) })
+    }
     private fun logs(id: String, start: Int, end: Int, attempt: Int = 1, connection: String = "selected"): AgentToolExchange {
         val call = ProviderEvent.ToolCall(
             id,

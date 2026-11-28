@@ -27,6 +27,8 @@ internal fun LocalAssistDiagnosticsCard(tasks: List<AssistTaskState>, invocation
     var tab by remember { mutableStateOf("Overview") }
     val expected = tasks.firstOrNull { it.taskId.startsWith("expected:") }
     val physical = invocations.filter { it.kind == "assist" }.distinctBy { it.id }
+    val measured = physical.count { (it.observedInputTokens ?: 0) > 0 || (it.observedOutputTokens ?: 0) > 0 || it.firstTokenMs != null }
+    val selectedTasks = tasks.filterNot { it.taskId.startsWith("expected:") }
     val included = invocations.filter { it.assistInclusionVerified }.flatMap { invocation ->
         runCatching { kotlinx.serialization.json.Json.decodeFromString<List<String>>(invocation.consumedAssistInvocationIds ?: "[]") }.getOrDefault(emptyList())
     }.toSet()
@@ -39,8 +41,18 @@ internal fun LocalAssistDiagnosticsCard(tasks: List<AssistTaskState>, invocation
         }
         when (tab) {
             "Overview" -> {
+                val configured = expected?.policySnapshot?.effective?.profileUid ?: expected?.profileUid
+                val readiness = when (expected?.admission) {
+                    dev.chungjungsoo.gptmobile.data.assist.AssistAdmission.OFF -> "Off"
+                    dev.chungjungsoo.gptmobile.data.assist.AssistAdmission.INELIGIBLE -> "Blocked"
+                    dev.chungjungsoo.gptmobile.data.assist.AssistAdmission.ELIGIBLE -> if (tasks.any { it.profileUid == configured && it.modelLoaded == true }) "Model readiness recorded" else "Eligible; model readiness unrecorded"
+                    dev.chungjungsoo.gptmobile.data.assist.AssistAdmission.CHECKING -> "Checking"
+                    else -> "Unrecorded"
+                }
+                Text("Configured: ${if (configured == null) "No helper selected" else "Helper selected"} · Ready: $readiness", style = MaterialTheme.typography.bodySmall)
+                Text("Selected: ${selectedTasks.size} tasks · Executed: $measured with measured activity", style = MaterialTheme.typography.bodySmall)
                 Text("${physical.size} recorded local invocations. ${tasks.count { it.delivery == dev.chungjungsoo.gptmobile.data.assist.AssistDelivery.VALIDATED }} validated task artifacts.")
-                Text("${physical.count { it.id in included }} local invocations have evidence confirmed in a serialized primary request.", style = MaterialTheme.typography.bodySmall)
+                Text("Verified inclusion: ${physical.count { it.id in included }} local invocations have evidence confirmed in a serialized primary request.", style = MaterialTheme.typography.bodySmall)
                 Text("Generation, validation and request inclusion are separate. A completed wrapper does not prove local inference ran.", style = MaterialTheme.typography.bodySmall)
                 expected?.policySnapshot?.let { Text("Requested ${it.requested.preparation} · effective ${it.effective.preparation} · ${it.effective.maxAttempts} attempts · ${it.effective.taskTimeoutSeconds}s per task", style = MaterialTheme.typography.bodySmall) }
                 expected?.let { Text(it.reason.replace('_', ' '), style = MaterialTheme.typography.bodySmall) }

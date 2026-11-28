@@ -11,6 +11,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubChatDecisionsTest {
+    @Test fun savingAnswerDismissesThePromptBeforeTheOriginalTaskConsumesIt() = runBlocking {
+        val directory = kotlin.io.path.createTempDirectory("github-choice-presentation").toFile()
+        try {
+            val decisions = GitHubChatDecisions(GitHubRepositoryStateStore(directory))
+            decisions.request(question(persistent = true), waitForAnswer = false)
+            assertTrue(decisions.decisions.value.single().requiresAnswer)
+            assertTrue(decisions.respond("choice", 1, "workspace", 0).accepted)
+            val saved = decisions.decisions.value.single()
+            assertFalse(saved.requiresAnswer)
+            assertTrue(saved.awaitingDelivery)
+            assertFalse(saved.delivered)
+            val restored = GitHubChatDecisions(GitHubRepositoryStateStore(directory))
+            restored.load()
+            assertTrue(restored.decisions.value.single().awaitingDelivery)
+            restored.delivered("choice")
+            assertFalse(restored.decisions.value.single().awaitingDelivery)
+            assertFalse(restored.decisions.value.single().requiresAnswer)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun parkedQuestionAndDuplicateAnswerSurviveRestartWithoutAWaitingWorker() = runBlocking {
         val directory = kotlin.io.path.createTempDirectory("parked-github-choice").toFile()
         try {

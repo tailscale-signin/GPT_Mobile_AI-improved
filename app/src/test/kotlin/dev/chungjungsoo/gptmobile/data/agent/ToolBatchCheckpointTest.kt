@@ -28,6 +28,75 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
 class ToolBatchCheckpointTest {
+    @Test fun verifiedWaitingGatewayRetainsOriginalJournalAfterCapacityCheckpointReplacesHandoff() = runBlocking {
+        val directory = kotlin.io.path.createTempDirectory("gateway-capacity-checkpoint").toFile()
+        try {
+            val scope = "7:1:profile"
+            val originalBinding = "$scope:original-authority"
+            val call = ProviderEvent.ToolCall("original-call", "github_read", JsonObject(emptyMap())).captureProviderInvocation()
+            val journal = ToolBatchCheckpoint.forTurn(directory, 7, originalBinding, persistent = true)
+            journal.enqueue(listOf(call))
+            journal.execute(call) { AgentToolResult(call.callId, ToolResultContent.Text("Saved result"), false) }
+            val receipts = GitHubProviderReplayEvidence.receipts(journal.recoverySnapshot().completedExchanges)
+            val checkpoint = buildJsonObject {
+                put("state", "BLOCKED_CONTEXT_CAPACITY")
+                put("completed_results", JsonArray(receipts.map { it.json() }))
+                put(
+                    "context",
+                    buildJsonObject {
+                        put("task_binding", "task")
+                        put("tool_checkpoint_binding", originalBinding)
+                    }
+                )
+            }
+            val saved = Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobResult>(
+                """{"job_id":"job","status":"waiting_for_client_tool","job":{"job_id":"job","model":"model","pending_client_tool_call_ids":["original-call"]},"result":{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"original-call","type":"function","function":{"name":"github_read","arguments":"{}"}}]}}]}}"""
+            )
+            val binding = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayContinuationBinding.verified("profile", "https://gateway.invalid/v1", "model", "job", saved)
+            val resolved = GitHubProviderToolCheckpoint.resolve(directory, 7, scope, "current-authority", null, checkpoint, persistent = true, handoffTaskBinding = "task", verifiedGatewayHandoff = binding)
+            assertEquals(originalBinding, resolved.binding)
+            assertEquals(GitHubProviderReplayEvidence.journalDigest(receipts), resolved.journalDigest)
+            val withoutProof = GitHubProviderToolCheckpoint.resolve(directory, 7, scope, "current-authority", null, checkpoint, persistent = true, handoffTaskBinding = "task")
+            assertEquals("$scope:current-authority", withoutProof.binding)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun killAfterToolCompletionBeforeGatewayAckRestoresExactResultsWithoutExecutingAgain() = runBlocking {
+        val file = File.createTempFile("gateway-before-ack", ".json").apply { delete() }
+        try {
+            val call = ProviderEvent.ToolCall("original-call", "github_read", JsonObject(emptyMap())).captureProviderInvocation()
+            var executions = 0
+            val journal = ToolBatchCheckpoint(file, "original-task-and-authority")
+            journal.enqueue(listOf(call))
+            journal.execute(call) {
+                executions++
+                AgentToolResult(call.callId, ToolResultContent.Text("Saved result bytes"), false)
+            }
+            val saved = Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobResult>(
+                """{"job_id":"job","status":"waiting_for_client_tool","job":{"job_id":"job","model":"model","pending_client_tool_call_ids":["original-call"]},"result":{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"original-call","type":"function","function":{"name":"github_read","arguments":"{}"}}]}}]}}"""
+            )
+            val binding = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayContinuationBinding.verified("profile", "https://gateway.invalid/v1", "model", "job", saved)
+            repeat(2) {
+                val restarted = ToolBatchCheckpoint(file, "original-task-and-authority")
+                val retained = binding.pendingReplay(restarted.recoverySnapshot().completedExchanges)
+                binding.requireResults(retained)
+                assertEquals("original-call", retained.single().results.single().callId)
+                assertEquals("Saved result bytes", (retained.single().results.single().content as ToolResultContent.Text).text)
+                assertTrue(
+                    restarted.execute(call) {
+                        executions++
+                        error("Completed operation must not execute again")
+                    }.sharedResult
+                )
+            }
+            assertEquals(1, executions)
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun providerRecoveryRetainsCompletedReadAndItsDigestMismatchWithoutRedispatch() = runBlocking {
         val file = File.createTempFile("provider-boundary", ".json").apply { delete() }
         try {

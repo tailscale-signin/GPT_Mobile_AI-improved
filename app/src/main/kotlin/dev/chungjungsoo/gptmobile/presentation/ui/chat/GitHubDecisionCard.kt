@@ -90,6 +90,20 @@ internal fun GitHubDecisionQueue(decisions: List<GitHubChatDecision>, content: @
     }
 }
 
+/** An acknowledged choice is a receipt, not another unanswered form. */
+@Composable
+internal fun GitHubSavedDecisionActions(decisions: List<GitHubChatDecision>, busy: Boolean, onContinue: (String) -> Unit, onStop: (String) -> Unit) {
+    decisions.forEach { decision ->
+        key(decision.id) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("github_saved_decision_${decision.id}"), verticalAlignment = Alignment.CenterVertically) {
+                Text("Choice saved", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                TextButton(onClick = { onContinue(decision.id) }, enabled = !busy) { Text("Continue") }
+                TextButton(onClick = { onStop(decision.id) }) { Text("Stop task") }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, onAnswer: (Int?, String?) -> Unit, onResume: () -> Unit, onStop: () -> Unit, runStartedMs: Long? = null, observedWorkMs: Long? = null, compact: Boolean = false) {

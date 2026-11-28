@@ -56,6 +56,7 @@ class GatewayChatSubmissionTest {
     )
 
     private fun supported() {
+        coEvery { conversations.pendingClientHandoff(any(), any(), any(), any()) } returns null
         coEvery { engineering.conversationWriteBlocker(4) } returns null
         coEvery { chats.researchPersistenceAllowed(4) } returns true
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf("profile" to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway")))
@@ -63,6 +64,25 @@ class GatewayChatSubmissionTest {
         coEvery { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns null
         coEvery { engineering.bindings(4) } returns emptyList()
         coEvery { workspace.defaultBranch(context) } returns "trunk"
+    }
+
+    @Test fun freshInstructionCannotBypassTheOriginalOrdinaryClientHandoff() = runTest {
+        supported()
+        val saved = GatewayHandoffQueueBinding(4, "profile", request.platform.apiUrl, request.platform.model, "gateway", "owner", "conversation", 2, "original-job", "original-run", 1, 2)
+        coEvery { conversations.pendingClientHandoff(4, "profile", request.platform.apiUrl, request.platform.model) } returns saved
+        assertTrue(runCatching { service.submitIfSupported(request) }.exceptionOrNull()?.message.orEmpty().contains("GATEWAY_CLIENT_HANDOFF_PENDING"))
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun exactContinuationReturnsToTheOrdinaryProviderWithoutCreatingEngineeringWork() = runTest {
+        supported()
+        val saved = GatewayHandoffQueueBinding(4, "profile", request.platform.apiUrl, request.platform.model, "gateway", "owner", "conversation", 2, "original-job", "original-run", 8, 9)
+        coEvery { conversations.pendingClientHandoff(4, "profile", request.platform.apiUrl, request.platform.model) } returns saved
+        val control = request.userMessages.single().copy(id = 10, content = "Continue")
+        assertNull(service.submitIfSupported(request.copy(userMessages = request.userMessages + control)))
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test fun dictatedCommandsInTranslationModeStayOnTheInferenceRoute() = runTest {

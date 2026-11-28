@@ -24,6 +24,18 @@ internal object GitHubRequirementToolFocus {
     internal fun fromRows(rows: List<JsonObject>): Focus? {
         val intake = rows.firstOrNull { it.text("id") == GitHubRequestCompletion.id(GitHubIssueRemediation.INVENTORY_REQUIREMENT) }
         if (intake != null) return focus(intake, "ISSUE_INVENTORY", "List the complete open issue inventory", listOf("github_issue"), mapOf("github_issue" to "list"))
+        for (row in rows) {
+            val prerequisite = when (row.text("blocker_code")) {
+                "ISSUE_ID_REQUIRED" -> Triple("github_issue", "list", "Read the issue inventory to obtain the missing observed issue identity.")
+                "PULL_REQUEST_ID_REQUIRED" -> Triple("github_pr", "list", "Read the pull request inventory to obtain the missing observed pull request identity.")
+                "WORKFLOW_RUN_OR_JOB_REQUIRED" -> Triple("github_ci", "runs", "Read workflow runs at the accepted revision before choosing an observed run and job.")
+                "RELEASE_OR_TAG_REQUIRED" -> Triple("github_release", "list", "Read the release inventory before selecting the observed release or tag.")
+                "REPOSITORY_INPUT_REQUIRED" -> Triple("github_context", "status", "Observe the accepted repository revision before preparing dependent evidence.")
+                "GRAPH_INDEX_REQUIRED", "GRAPH_INDEX_UNCONFIRMED" -> Triple("repository_graph", "status", "Read the existing graph status at the accepted revision before preparing or resuming an index.")
+                else -> null
+            }
+            if (prerequisite != null) return focus(row, "PREREQUISITE", prerequisite.third, listOf(prerequisite.first), mapOf(prerequisite.first to prerequisite.second))
+        }
         // Specific unfinished issue phases are actionable before the encompassing
         // bulk objective. An independently blocked group does not hide another group.
         val phases = rows.mapNotNull { row ->

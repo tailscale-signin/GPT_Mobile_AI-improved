@@ -62,6 +62,10 @@ class GatewayQueueStore @Inject constructor(
 
     internal fun turn(lease: GatewaySubmissionRecord): GatewayQueuedTurn = json.decodeFromString(lease.payload)
 
+    internal suspend fun pendingClientHandoff(chatId: Int, profileUid: String, endpoint: String, model: String) = conversations.pendingClientHandoff(chatId, profileUid, endpoint, model)
+
+    internal suspend fun handoffSettled(binding: dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding): Boolean = conversations.handoffSettled(binding)
+
     private var lastCaptureNanos: Long? = null
     private var lastCaptureBlocker: String? = null
 

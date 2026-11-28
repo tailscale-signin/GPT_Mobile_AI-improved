@@ -37,7 +37,7 @@ internal object GatewayOutcomeRecovery {
             message.contains(LEGACY_CATEGORY, ignoreCase = true)
 
     /** Read persisted task identity and receipts; a Resume/Retry descriptor cannot grant replay permission. */
-    fun requireTaskReconciled(chatId: Int, sourceMessageId: Int, messages: List<MessageV2>, runs: List<AgentRun>) {
+    fun requireTaskReconciled(chatId: Int, sourceMessageId: Int, messages: List<MessageV2>, runs: List<AgentRun>, waitingHandoff: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayContinuationBinding? = null) {
         val rootWorkId = "$chatId:$sourceMessageId"
         fun List<AssistantTimelineItem>.belongsToTask(): Boolean = any { it.recovery?.rootWorkId == rootWorkId }
         fun List<AssistantTimelineItem>.hasUnknownOutcome(): Boolean = any { requiresReconciliation(it.runError.orEmpty(), it.profileFailure?.category) }
@@ -50,21 +50,25 @@ internal object GatewayOutcomeRecovery {
         }
         val taskMessageIds = taskMessages.map { it.id }.toSet()
         val taskRuns = runs.filter { it.chatId == chatId && (it.userMessageId == sourceMessageId || it.assistantMessageId in taskMessageIds) }
+        fun verifiedHandoff(run: AgentRun): Boolean = run.status != AgentRunStatus.CANCELED &&
+            run.providerSnapshot == "LLAMA" &&
+            waitingHandoff?.matchesIdentity(run.profileUid, run.gatewayBaseUrl, run.modelSnapshot, run.gatewayJobId) == true
         fun reconciled(runId: String?, assistantMessageId: Int): Boolean = taskRuns.any { run ->
-            run.runId == runId &&
-                run.assistantMessageId == assistantMessageId &&
-                (
-                    run.status == AgentRunStatus.COMPLETED &&
-                        run.terminalError.isNullOrBlank() ||
-                        run.status == AgentRunStatus.EVIDENCE_MISSING &&
-                        run.terminalError?.startsWith(ISOLATED_RESULT_PREFIX) == true ||
-                        run.status == AgentRunStatus.BLOCKED &&
-                        run.terminalError?.startsWith(REJECTED_COMMAND_PREFIX) == true
-                    ) &&
+            val terminalReceipt = (
+                run.status == AgentRunStatus.COMPLETED &&
+                    run.terminalError.isNullOrBlank() ||
+                    run.status == AgentRunStatus.EVIDENCE_MISSING &&
+                    run.terminalError?.startsWith(ISOLATED_RESULT_PREFIX) == true ||
+                    run.status == AgentRunStatus.BLOCKED &&
+                    run.terminalError?.startsWith(REJECTED_COMMAND_PREFIX) == true
+                ) &&
                 run.completedAt != null &&
                 (run.terminalError?.startsWith(REJECTED_COMMAND_PREFIX) == true || !run.gatewayJobId.isNullOrBlank() && !run.gatewayBaseUrl.isNullOrBlank())
+            run.runId == runId &&
+                run.assistantMessageId == assistantMessageId &&
+                (verifiedHandoff(run) || terminalReceipt)
         }
-        val unknownRun = taskRuns.any { requiresReconciliation(it.terminalError.orEmpty()) }
+        val unknownRun = taskRuns.any { requiresReconciliation(it.terminalError.orEmpty()) && !verifiedHandoff(it) }
         val unknownMessage = taskMessages.any { message ->
             message.timeline.hasUnknownOutcome() &&
                 !reconciled(message.currentRunId, message.id) ||

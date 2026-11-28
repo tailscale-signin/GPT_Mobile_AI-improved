@@ -183,6 +183,9 @@ fun RepositoryGraphPanel(context: GitHubConversationContext, profile: PlatformV2
                         if (result["truncated"] == JsonPrimitive(true)) Text("Showing a bounded selection. Search for a narrower symbol or subsystem.")
                         if (metadata != null) Text("${metadata.text("commit_sha").take(12)} · ${metadata.text("processed_files")} / ${metadata.text("expected_files")} source files · ${metadata.text("nodes", "—")} ${if (state.onPhone) "sources and symbols" else "symbols"} · ${metadata.text("unresolved_references", "—")} unresolved", style = MaterialTheme.typography.bodySmall)
                         if (result.text("status") == "NOT_INDEXED") Text("Index this revision to build its local repository map.")
+                        (result["map_readiness"] as? JsonObject)?.let { readiness ->
+                            Text("Map ${readiness.text("state").lowercase().replace('_', ' ')} · ${readiness.text("expected_commit_sha").take(12)}", style = MaterialTheme.typography.bodySmall)
+                        }
                         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                     item {

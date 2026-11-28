@@ -1,11 +1,32 @@
 package dev.chungjungsoo.gptmobile.data.context
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EffectiveOutputAllowanceTest {
     private val measurement = RequestMeasurement(100, 256, TokenMeasurementKind.UTF8_ESTIMATE)
+
+    @Test fun capturedTaskResumeCannotDispatchThe192TokenRemainderAsAUsefulTaskTurn() {
+        val captured = RequestMeasurement(4352, 1088, TokenMeasurementKind.UTF8_ESTIMATE)
+        assertEquals(192L, EffectiveOutputAllowance.resolve(1310, null, 5632, captured).tokens)
+        for (minimum in listOf(512L, 1024L)) {
+            val failure = assertThrows(RequestCapacityException::class.java) {
+                EffectiveOutputAllowance.resolve(1310, null, 5632, captured, minimum)
+            }
+            assertEquals("CONTEXT_CAPACITY_EXCEEDED", failure.code)
+            assertEquals(minimum, failure.outputTokens)
+            assertEquals(4352L, failure.promptTokens)
+            assertEquals(1088L, failure.safetyTokens)
+        }
+    }
+
+    @Test fun usefulMinimumHonorsDeliberateUserAndProviderCeilings() {
+        assertEquals(128L, EffectiveOutputAllowance.resolve(128, null, 5632, measurement, 1024).tokens)
+        assertEquals(256L, EffectiveOutputAllowance.resolve(1310, 256, 5632, measurement, 1024).tokens)
+        assertEquals(1024L, EffectiveOutputAllowance.resolve(1310, null, 1380, measurement, 1024).tokens)
+    }
 
     @Test fun absentAndUnlimitedCapsGetPositiveAdaptiveDefaults() {
         for (requested in listOf(null, 0L, -1L)) {

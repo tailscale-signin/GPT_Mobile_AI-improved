@@ -22,6 +22,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRequirementToolFocusTest {
+    @Test fun missingResourcePrerequisitesChooseTheirReadBeforeTheBlockedOperation() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_issue", "github_pr"), "Verify integration", githubMode = true)
+        fun blocked(id: String, code: String) = JsonObject(row(id, state = "BLOCKED") + ("blocker_code" to JsonPrimitive(code)))
+        val plan = catalog.nextAction(checkpoint(blocked("github_ci:logs", "WORKFLOW_RUN_OR_JOB_REQUIRED")))
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, plan.action)
+        assertEquals(mapOf("github_ci" to "runs"), plan.focus?.actions)
+        assertEquals("PREREQUISITE", plan.focus?.stage)
+        val gated = JsonObject(row("github_issue:update") + ("readiness" to buildJsonObject { put("authorization", "REVALIDATION_REQUIRED") }))
+        val independent = catalog.nextAction(checkpoint(gated, blocked("github_ci:logs", "OPERATION_FAILED"), row("github_pr:list")))
+        assertEquals("github_pr:list", independent.focus?.criterion)
+        assertEquals(2, independent.deferredCount)
+        val waiting = catalog.nextAction(checkpoint(gated, blocked("github_ci:logs", "OPERATION_FAILED")))
+        assertEquals(GitHubNextActionPolicy.Action.WAIT, waiting.action)
+        assertNull(waiting.focus)
+    }
+
+    @Test fun recoveryContractSurvivesAnUnrelatedFocusAndCannotAddAnUnauthorizedTool() {
+        val definitions = definitions("github_ci", "github_issue", "github_context")
+        val catalog = ProgressiveToolCatalog(definitions, "Review the repository", githubMode = true, contextCeilingTokens = 5632)
+        val ci = definitions.single { it.name == "github_ci__native" }
+        val exact = requireNotNull(catalog.admitRecoveryAction(ci, "jobs"))
+        catalog.focusRequirement(checkpoint(row("github_issue:list")))
+        val selected = catalog.selected(definitions + catalog.definition)
+        assertEquals(exact, selected.first())
+        assertEquals(ci.name, catalog.focusedOperation(selected))
+        assertNull(catalog.admitRecoveryAction(GitHubOperationTool.definition("github_pr", "github_pr__foreign"), "list"))
+        assertNull(catalog.admitRecoveryAction(ci, "cancel"))
+        assertTrue(catalog.selected(listOf(catalog.definition)).none { it.name == ci.name })
+    }
+
+    @Test fun tightCiDiagnosisStartsWithItsRequiredReadContracts() {
+        val definitions = definitions("github_context", "github_ci", "github_pr", "github_issue")
+        val catalog = ProgressiveToolCatalog(definitions, "Diagnose CI failures", githubMode = true, contextCeilingTokens = 5632)
+        val selected = catalog.selected(definitions + catalog.definition)
+        assertEquals(GitHubActionSchema.project(definitions[0], "status"), selected.single { it.name == definitions[0].name })
+        assertEquals(GitHubActionSchema.project(definitions[1], "runs"), selected.single { it.name == definitions[1].name })
+    }
+
     @Test fun nextFocusSkipsPassedOptionalAndUnauthorizedCriteria() {
         val checkpoint = checkpoint(
             row("github_issue:context", state = "PASS"),

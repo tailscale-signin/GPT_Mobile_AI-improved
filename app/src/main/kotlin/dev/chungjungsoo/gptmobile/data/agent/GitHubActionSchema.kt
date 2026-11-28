@@ -10,12 +10,13 @@ import kotlinx.serialization.json.put
 /** A presentation subset of an authorized contract; execution permissions never change. */
 internal object GitHubActionSchema {
     fun authorized(original: AgentToolDefinition, selected: AgentToolDefinition): AgentToolDefinition {
-        if (original == selected) return original
-        if (compactRead(original) == selected) return selected
+        fun matches(candidate: AgentToolDefinition): Boolean = candidate == selected ||
+            candidate.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(candidate.inputSchema)) == selected
+        if (matches(original) || matches(compactRead(original))) return selected
         val properties = selected.inputSchema["properties"] as? JsonObject
         val selector = properties?.get("action") as? JsonObject
         val action = ((selector?.get("enum") as? JsonArray)?.singleOrNull() as? JsonPrimitive)?.content
-        return if (action != null && project(original, action) == selected) selected else original
+        return if (action != null && project(original, action)?.let(::matches) == true) selected else original
     }
 
     /** Reduce documentation on a tight route while preserving every validation constraint. */

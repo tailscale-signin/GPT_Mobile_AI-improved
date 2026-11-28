@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "78c717167212226d8a1903518a24625a95b0b843",
+  "intent": "Repair the exact-head native-memory qualification failure without changing production cache/privacy behavior or weakening native, speech, signing and release gates.",
+  "status": "IMPLEMENTED_AND_HOST_VERIFIED; fresh minified Android/native runtime qualification required",
+  "observed_failure": {
+    "run": 46162123987,
+    "job": 141031619372,
+    "test": "LocalSemanticMemoryInstrumentedTest.nativeIndexSurvivesReopenAndHonorsScopeAndDeletion",
+    "message": "Native search failed during close/reopen cycle 2",
+    "executed_cases": 2,
+    "failed_cases": 1,
+    "artifact": 15272121167,
+    "artifact_sha256": "356fdb9532c9af807de2c0ef18b49af990e5e16783bb91ab6f807cf297614794",
+    "instrumentation_sha256": "7e613c88854d5ac25146385046441a53f7859b0257f29440c9000b4c57d8bfd8",
+    "logcat_sha256": "243f1b7c3878c5dc13e3d43d73965922466701177740d674439464161521112f"
+  },
+  "constraints": [
+    "Preserve concurrent branch changes with pinned reads and expected-head non-force publication.",
+    "Do not retry away an assertion failure or treat skipped dependent speech jobs as qualification.",
+    "Preserve disposable fact cache clearing, canonical hydration, document scope, deletion, pressure cooldown and full native assertions.",
+    "Keep the PR draft; no physical GPU/NPU, microphone/acoustic, thermal or battery qualification is inferred."
+  ],
+  "diagnosis": "The test launched twelve concurrent search/release/synchronize triplets. releaseWhenIdle(0) intentionally discards the protected in-memory fact cache. A different caller can search after that clear and before canonical hydration, so the prior unconditional presence assertion rejects a valid lifecycle ordering. The observed test failure alone does not establish an ObjectBox or encoder fault.",
+  "changes": [
+    "Run twelve close/reopen cycles, each preceded by a joined batch of twelve reads distributed across IO and Default callers.",
+    "After each explicit release, assert the fact cache is empty and the reopened engine remains available, then hydrate canonical facts and require the full indexed count.",
+    "Create the document before the cycles and exercise persisted ObjectBox nearest-neighbor queries, finite scores and forbidden-chat scope checks through every cycle and reopen.",
+    "Retain all earlier encrypted-cache reuse, account partition, fact/document separation, scope changes, deletion, clear and memory-pressure cooldown assertions.",
+    "Change only the instrumented fixture, this source-bound record and exact release-scope entries; production runtime, native flags, keep rules, model payloads, deadlines, assertions required by the gate, package budgets and release requirements remain."
+  ],
+  "validation": {
+    "canonical_host": {
+      "command": "KOKORO_TEST_CMAKE=<verified CMake 3.22.1>/bin/cmake bash scripts/validate-local.sh fast",
+      "exit": 0,
+      "cases": 892,
+      "passed": 891,
+      "expected_skips": 1,
+      "actual_cmake_configuration_cases": 6,
+      "log_sha256": "e941a4ad11223547fae4f9256ec2535ff3a4f29a89accc3fd4ce4153bacf199d"
+    },
+    "ktlint": {
+      "version": "1.3.1",
+      "changed_kotlin_files": 1,
+      "exit": 0,
+      "log_sha256": "a1220f5515a07d0fdc7fb9592186449e5c520a08d97b6b3d595db90bac062fd2"
+    },
+    "bounded_host_contract": {
+      "cases": 3,
+      "passed": 3,
+      "failed": 0,
+      "qualification_sha256": "7b6a87ae4099947548185f9f21af6865ad68018a85f193f8c6e8ff33c7ffc6ce",
+      "manifest_sha256": "719c024c6b2847f297acbdc2e22064bfbd28b6487beee5ea5829f5761d52c66e",
+      "junit_log_sha256": "4ef3a2fc36b306be78dade230035d5630f488dbba7b5f9d435abfcec2d41c2aa",
+      "harness_sha256": "5935eadc6d3157536775c4c8981c39a773d47accad0ed5925b33104c293b13e0",
+      "scope": "Both complete instrumented test bodies and a deterministic interleaving control compile/execute with unchanged LocalSemanticMemory, MemoryVectorCache, AES-GCM and trim sources under Robolectric. Encoder, ObjectBox and keystore edges are explicit deterministic ports. The control reproduces the old presence assertion after intentional clear while availability stays true, then verifies canonical hydration.",
+      "host_port_counters": {
+        "document_queries": 304,
+        "encoder_opens": 15,
+        "encoder_closes": 15
+      },
+      "counter_limit": "Port counters prove harness traversal only; they are not JNI, model or device execution evidence."
+    },
+    "independent_review": "A separate reviewer confirmed the cache-release contract, failure trace and preserved native assertions; no production repair was justified by this fixture failure.",
+    "full_android_or_native_runtime": "NOT_RUN_LOCALLY; the complete repaired minified memory suite and all dependent actual speech/cancellation jobs must pass on the new head."
+  },
+  "source_sha256": {
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/memory/LocalSemanticMemoryInstrumentedTest.kt": "b8782a84b775572fb0bea69787fa92f07b4992ba3e8d36884d6436ce05dc716f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/LocalSemanticMemory.kt": "1d406a646f406724906a9aa90eb58d614062c7de65fe3b95232c5e20d12c7cc8"
+  },
+  "remaining": [
+    "Fresh exact-head full Android/JVM/Compose checks, actual minified memory/ObjectBox/GGUF tests and all four real speech/cancellation matrix cases.",
+    "Physical GPU/NPU, microphone/acoustic timing, sustained thermal and battery qualification remain separate and unverified.",
+    "Keep draft and preserve the existing schedule until all requested work/current-head gates qualify and the actual merged-main signed Android0.9.66.19 build153 and Gateway18.1.6 publication is verified."
+  ]
+}

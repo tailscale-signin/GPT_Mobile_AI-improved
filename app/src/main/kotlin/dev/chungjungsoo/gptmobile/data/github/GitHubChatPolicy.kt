@@ -212,11 +212,15 @@ internal object GitHubChatPolicy {
         }
         val enabled = available.filterTo(mutableSetOf()) { request.isToolEnabled(listOf(it)) }
         val controlled = setOf(connection, "github_decide", "web_search", "read_url", "delegate_to_model", "local_assist_plan")
+        val disabled = (controlled - enabled).toMutableSet()
+        // An absent parent in an allowlist is neutral: an exact child may still
+        // be selected. Preserve that grant without enabling the whole connection.
+        if (!request.allowAllByDefault && connection in available && connection !in request.disabledToolIds) disabled.remove(connection)
         // GitHub work cannot override an explicit chat reasoning setting or force
         // an unsupported model into reasoning mode. Null delegates to capability negotiation.
         return request.copy(
             enabledToolIds = (request.enabledToolIds - controlled) + enabled,
-            disabledToolIds = (request.disabledToolIds - controlled) + (controlled - enabled),
+            disabledToolIds = (request.disabledToolIds - controlled) + disabled,
             maxTools = request.maxTools ?: 64,
             maxToolCalls = minOf(request.maxToolCalls ?: Int.MAX_VALUE, callLimit(config.engineeringMode)),
             reasoning = request.reasoning,

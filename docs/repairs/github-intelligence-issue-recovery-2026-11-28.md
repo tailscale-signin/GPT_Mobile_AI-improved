@@ -11,6 +11,9 @@ the repair's validation receipts and limits.
 Before publication, the work was integrated onto the concurrently advanced PR
 head `bd44c96d19aa81a94fbff3413c460b2a31745d6f`, preserving its first-run voice
 language setup and native-memory lifecycle changes.
+Later admission reports #2848 and #2849 came from the earlier PR merge build
+`059ba19df004d6463df16cdf30fbd5a649bc4293`; their follow-up is based on the first
+published repair commit, `72a96a85b99f7c91f98c6b5e41df06d08d3bec18`.
 
 The owner requested implementation on the latest PR branch, examination of every
 open issue, and closure after a concrete engineering action. Closure under that
@@ -95,6 +98,22 @@ active background index job. Indexing permission is not inferred from readiness.
 Local Assist diagnostics distinguish configured, ready, selected, executed and
 verified-in-request observations.
 
+## Explicit child tool selection
+
+The two late reports show zero authorized and advertised GitHub operations, with
+no discovery catalog. That is a valid pre-dispatch capability block. The reports
+do not identify the missing configuration input, so the app must not enable a
+connection or bypass a denial to continue.
+
+The source review separately reproduced an allowlist defect: selecting one
+qualified GitHub operation could cause `GitHubChatPolicy.tools()` to insert an
+unrequested denial for its parent connection. Candidate matching then rejected
+the selected child. The correction preserves the available parent's neutral
+absence without adding a parent grant. Explicit parent/tool denials, plugin and
+profile opt-outs, workspace opt-outs, all-tools-off, and unselected siblings
+continue to block execution. This is a confirmed policy repair, not proof that
+the same configuration caused either late report.
+
 ## Diagnostics and external failures
 
 Small heaps capture diagnostic rows cooperatively and choose reduced capture
@@ -134,6 +153,7 @@ normal CI lane. The task record contains the final host results and their limits
 | Tool and investigation planning | 13 |
 | Complete durable Choice and state store suite | 12 |
 | Complete immutable task contract journal | 7 |
+| Explicit child selection and denial precedence | 4 |
 
 Book, Room, full-runner and Compose integration regressions are included in the
 normal test sources. Added tests are not counted as passed unless they were

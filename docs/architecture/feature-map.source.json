@@ -3104,7 +3104,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntentTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadinessTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadinessTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicyChildSelectionTest.kt"
       ],
       "documents": [
         "docs/architecture/repository-guide.md",
@@ -3126,7 +3127,8 @@
         "GitHub chat has no persistent engineering enable/disable card; settings expose readiness and exact prerequisite repair.",
         "General and web-only requests in GitHub chat do not acquire repository scope merely because a workspace is selected. Explicit repository and mixed requests retain the existing engineering admission path.",
         "Persisted tool definitions and schema costs accelerate local preparation but never grant execution authority. Resolve enabled tools under current connection, profile, model and privacy restrictions before dispatch.",
-        "Stable complete local catalogs are separate from the bounded model-facing schema selection; configuration changes cannot expose revoked executors."
+        "Stable complete local catalogs are separate from the bounded model-facing schema selection; configuration changes cannot expose revoked executors.",
+        "An explicitly selected child operation keeps an absent parent neutral in allowlist mode; this never grants its siblings and explicit chat, workspace and plugin denials still win."
       ],
       "routing": {
         "role": "user_control",

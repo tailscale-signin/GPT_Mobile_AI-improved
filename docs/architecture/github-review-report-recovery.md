@@ -60,8 +60,8 @@ disposition and exhaustion in the existing evidence-book checkpoint. Completed
 claim batches remain saved separately. Continuing an unchanged failed batch
 cannot start a new repair allowance.
 
-A repair reservation is saved before its provider dispatch. A restart with an
-unsettled repaired attempt requires checkpoint inspection instead of replaying the
+Both schema corrections and output-limit reductions reserve their dispatch state
+before the provider opens. A restart with an unsettled repaired attempt requires checkpoint inspection instead of replaying the
 provider request. A known rejected request's bounded wait allowance is also
 retained. Unknown transport outcomes do not become local schema errors and do not
 permit automatic retry.

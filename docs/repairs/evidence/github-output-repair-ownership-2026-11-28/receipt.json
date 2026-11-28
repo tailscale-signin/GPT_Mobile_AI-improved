@@ -1,0 +1,41 @@
+{
+  "schema": "github-output-repair-ownership.v1",
+  "base_commit": "1991085651433826b9df64bed71ec140d6c566bc",
+  "base_tree": "eacf58a87faaf6da94caec4a5c7639d996f8db82",
+  "finding": "After a completed output-limit response, the one-claim repair kept schema_repairs_reserved=0. beginAttempt did not persist IN_FLIGHT for that repair. An unknown provider outcome left READY and a restored controller opened the same payload again.",
+  "change": "Reserve the dispatch disposition whenever a repair is schema-corrected or output-reduced. Original unrepaired attempts keep their existing behavior. The existing known-not-accepted rejection policy alone releases the reserved repair for its bounded retry.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepair.kt": "b6ec33b26aaec96cc5f97c3c048d39502f9fefafe3f1254e89eb2c3224fd4086",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepairTest.kt": "b28eae849ca782d5648484e9b830c5c49c3d1215b314de320218bbf8b62c170f"
+  },
+  "baseline": {
+    "tests": 69,
+    "failures": 1,
+    "scope": "Existing68 scoped repository cases plus one source-bound output-reduced unknown-outcome restart probe. The probe demonstrates a repeated provider opening with retained READY/output_reduced=true and zero reserved schema repairs."
+  },
+  "fixed": {
+    "tests": 71,
+    "failures": 0,
+    "repository_regressions_added": 3,
+    "behavior": [
+      "Original uncertain event remains the failure and restored one-claim repair does not reopen a provider.",
+      "Interruption after reservation is fenced whether the provider had opened or not.",
+      "Known-not-accepted rejection preserves READY recovery, one used wait and zero schema-repair allowance consumption."
+    ]
+  },
+  "other_checks": {
+    "ktlint": "PASS, two changed Kotlin files using pinned1.3.1",
+    "diff_check": "PASS"
+  },
+  "validation_scope": "Actual whole production ClaimExtraction, ClaimRepair, ClaimBatches and ClaimWindows with source-bound request-routing/checkpoint declaration slices and disclosed unused ports. No provider network, full VerifiedSession, full Android build, device execution or remote mutation qualification is claimed. All repository regressions remain eligible for the full Android suite.",
+  "integration_gates": [
+    "Regenerate mapped source identities and run canonical validation on integrated candidate.",
+    "Run current-head hosted full-history credential and Android validation gates."
+  ],
+  "evidence": {
+    "baseline-host-receipt.json": "f24ff55052f0c4599f9665ff1fdcccaa00e1d4d3e7c3fde8a8ce51b79429cb95",
+    "baseline-junit.log": "4cfb6cb119d2114e6c2cc30fb7902e7a7e383631ef896886992cd0e306da59de",
+    "fixed-host-receipt.json": "400d6fdde939af5e31ed567dd30adff388a463252532046892d656537c71e808",
+    "fixed-junit.log": "9f99a35cf5bf722d27e29961d68e859faab4a618b9ee9da28cd728c4c6f1e22f"
+  }
+}

@@ -78,10 +78,10 @@ internal class GitHubClaimRepair(
         return if (correction) GitHubClaimBatches.withSchemaCorrection(selected, kind, stage) else selected
     }
 
-    /** Persist before dispatch. A crash cannot replay a reserved schema correction. */
+    /** Persist before dispatch. A crash cannot replay a reserved correction or output reduction. */
     fun beginAttempt(): Boolean {
         check(attemptState == "READY" && !invalidState && !exhausted)
-        if (schemaRepairs == 0) return false
+        if (schemaRepairs == 0 && !outputReduced) return false
         attemptState = "IN_FLIGHT"
         return true
     }

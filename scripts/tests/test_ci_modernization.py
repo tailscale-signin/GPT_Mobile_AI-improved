@@ -103,6 +103,7 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest',
             'dev.chungjungsoo.gptmobile.data.agent.GitHubFreshProgressRunnerTest',
             'dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecordTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubClaimRepairTest',
             'dev.chungjungsoo.gptmobile.data.voice.PocketCompiledOptionsTest',
             'dev.chungjungsoo.gptmobile.data.workspace.ProtectedDiagnosticProjectionTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest',

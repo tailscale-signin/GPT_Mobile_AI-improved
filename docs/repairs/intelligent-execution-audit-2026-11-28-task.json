@@ -8,7 +8,7 @@
   "working_branch": "feature/windows-native-benchmark-kit",
   "implementation_parent": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
   "intent": "Implement the complete diagnostic audit and intelligent execution design; preserve concurrent changes; qualify the latest draft PR, merge only after green checks, qualify main and verify release publication.",
-  "status": "FOLLOWUP_HOST_VALIDATED_AWAITING_REMOTE_QUALIFICATION",
+  "status": "OUTPUT_REPAIR_HOST_VALIDATED_AWAITING_REMOTE_QUALIFICATION",
   "source_diagnostic_sha256": "814ec59f5c02ae697e615a1c0cb5d74f17fd3402cef3d7eac475d0200eaeb5b5",
   "authorization": {
     "implementation": true,
@@ -105,8 +105,8 @@
       "unchanged_byte_limit": 524288,
       "archived_unchanged_auxiliary_refs": 167,
       "boundary": "Archived unchanged auxiliary references retain immutable source identity; final 67-feature navigation generation preserves active changed paths, routing and positive/negative fixtures. Executed source coverage is not inferred from navigation.",
-      "previous_generated_bytes": 501557,
-      "generated_bytes": 511186,
+      "previous_generated_bytes": 511186,
+      "generated_bytes": 515688,
       "features": 67
     },
     {
@@ -264,6 +264,37 @@
       "kotlin_files": 3,
       "concurrent_parent": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
       "boundary": "Final canonical fast, generated references, changed Kotlin formatting and complete branch whitespace checks pass. The unchanged full Android memory admission guard remains enforced. Current published-head PR, history scan, native rebuild, independent main and publication gates remain required."
+    },
+    {
+      "scope": "Concurrent review-material and bounded-claim-repair reconciliation",
+      "result": "PASSED_SCOPED_WITH_CONFIRMED_REPAIR",
+      "source_parent": "1991085651433826b9df64bed71ec140d6c566bc",
+      "failure_and_terminal_tests": 57,
+      "authentication_tests": 260,
+      "canonical_fast_tests": 967,
+      "environment_skips": 7,
+      "changed_kotlin_files": 40,
+      "scanner_delta_findings": 0,
+      "boundary": "Exact concurrent source preserved; native repair and all 78 checked native-related paths are unchanged. Failure/terminal host tests and complete receiver tests pass. Full current-head Android, native and history gates remain required."
+    },
+    {
+      "scope": "Output-reduced extraction ownership across interruption",
+      "result": "PASSED_SCOPED",
+      "receipt": "docs/repairs/evidence/github-output-repair-ownership-2026-11-28/receipt.json",
+      "tests": 71,
+      "baseline_tests": 69,
+      "baseline_expected_failures": 1,
+      "source_files_verified": 49,
+      "boundary": "Actual production extraction/repair classes and source-bound supporting declarations. Restored unsettled output-reduced requests cannot reopen a provider; original failure, known-rejection recovery, single consumed wait and schema allowance remain intact. Full Android and provider-network integration remain hosted gates."
+    },
+    {
+      "scope": "Final output-repair integration validation",
+      "result": "PASSED",
+      "source_parent": "1991085651433826b9df64bed71ec140d6c566bc",
+      "canonical_fast_tests": 967,
+      "environment_skips": 7,
+      "kotlin_files": 3,
+      "boundary": "Canonical fast, regenerated references, all changed Kotlin formatting and full base-to-candidate whitespace pass. The 49-file repair and 41-file failure-contract source manifests still match after generation. Existing full Android, required native, current-head history, independent main and release publication gates remain required."
     }
   ],
   "publication": {
@@ -275,7 +306,8 @@
     "527521ef05326079b02498a1b40ac012303ee5e8",
     "0808822b653368279a587bc9bd2d167080777a81",
     "b535016b5f387005f45de56277a96a7c75bce64f",
-    "88c99eaaad141ec590bed4ec68687dd14896dc1a"
+    "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+    "1991085651433826b9df64bed71ec140d6c566bc"
   ],
   "implementation_documents": [
     "docs/architecture/intelligent-execution-2026-11-28.md",
@@ -296,7 +328,10 @@
     "docs/repairs/evidence/gateway-alignment-history-declarations-2026-11-28/receipt.json",
     "docs/repairs/gateway-alignment-history-declaration-provenance-2026-11-28.json",
     "docs/repairs/prerequisite-code-identity-2026-11-28-task.json",
-    "docs/repairs/pocket-resampling-projection-2026-11-28-task.json"
+    "docs/repairs/pocket-resampling-projection-2026-11-28-task.json",
+    "docs/repairs/evidence/github-output-repair-ownership-2026-11-28/receipt.json",
+    "docs/architecture/github-review-report-recovery.md",
+    "docs/repairs/github-review-report-recovery-2026-11-28-task.json"
   ],
   "qualification_limits": [
     "The audit latency/request-reduction targets remain proposed matched-scenario goals.",
@@ -304,6 +339,6 @@
     "Runtime metadata revalidation is not an atomic server-side compare-and-generate transaction.",
     "PR and independent main checks and actual signed release publication remain mandatory before task completion."
   ],
-  "last_observed_remote_head": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
-  "next_gate": "Finish isolated added/changed-file scanner preflight, publish with protected current-head update and finalize PR metadata/review state. Require complete current PR checks, independent main checks and verified Android/Gateway publication."
+  "last_observed_remote_head": "1991085651433826b9df64bed71ec140d6c566bc",
+  "next_gate": "Complete the final isolated delta scan, publish with an expected-head lease and finalize PR evidence. Require all applicable current PR gates, independent main checks and actual verified Android/Gateway publication."
 }

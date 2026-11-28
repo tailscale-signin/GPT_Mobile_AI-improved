@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f2af20de638ff18bb21f2765fb8444fc5f785f4b1487284df168aaa0e2aa3748",
+  "source_digest": "c18779ae29d526fe6bb92bd1ac03cd6999ecab339dadb2c25977a2a28ce1b90a",
   "file_count": 3373,
   "indexed_line_count": 580850,
   "line_coverage_available": false,
@@ -7816,7 +7816,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepair.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "f3d04207fec702d673fa4e1acb61234076b5814de14a92a28c75d49fb2613a94",
+      "sha256": "b6ec33b26aaec96cc5f97c3c048d39502f9fefafe3f1254e89eb2c3224fd4086",
       "indexed_lines": 218
     },
     {

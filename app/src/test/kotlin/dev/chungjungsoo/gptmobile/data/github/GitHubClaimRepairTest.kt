@@ -209,6 +209,84 @@ class GitHubClaimRepairTest {
         }
     }
 
+    @Test fun outputReductionUnknownOutcomeCannotDispatchAgainAfterRestart() = runBlocking {
+        val uncertain = ProviderEvent.Failed(
+            "Inspect the original reduced attempt",
+            errorCode = "GATEWAY_OUTCOME_UNKNOWN",
+            invocationId = "original-reduced-invocation",
+            failureDetails = buildJsonObject { put("requires_reconciliation", true) }
+        )
+        val outputLimit = ProviderEvent.Failed("Output ceiling", errorCode = "OUTPUT_LIMIT", transportComplete = true)
+        val harness = Harness(request())
+        val failed = failure {
+            harness.collect {
+                if (it == 1) flowOf(ProviderEvent.TextDelta("{"), outputLimit, ProviderEvent.Completed) else flowOf(uncertain, ProviderEvent.Completed)
+            }
+        }
+        assertSame(uncertain, failed.providerFailure)
+        assertEquals(listOf(8, 1), harness.limits())
+        assertFalse(failed.repairAllowed)
+        assertEquals(JsonPrimitive("IN_FLIGHT"), harness.retained?.get("attempt_state"))
+        val resumed = Harness(harness.request).also { it.retained = harness.retained }
+        val blocked = failure { resumed.collect { error("An unsettled output reduction cannot dispatch again") } }
+        assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", blocked.code)
+        assertTrue(resumed.prompts.isEmpty())
+    }
+
+    @Test fun outputReductionInterruptionAfterReservationCannotReopenTheSavedPayload() = runBlocking {
+        for (interruptBeforeProvider in listOf(true, false)) {
+            val harness = Harness(request())
+            val cancelled = CancellationException("output reduction interrupted")
+            val outputLimit = ProviderEvent.Failed("Output ceiling", errorCode = "OUTPUT_LIMIT", transportComplete = true)
+            if (interruptBeforeProvider) harness.onSaved = { if (it["attempt_state"] == JsonPrimitive("IN_FLIGHT")) throw cancelled }
+            try {
+                harness.collect {
+                    if (it == 1) flowOf(ProviderEvent.TextDelta("{"), outputLimit, ProviderEvent.Completed) else flow { throw cancelled }
+                }
+                throw AssertionError("Expected interruption")
+            } catch (actual: CancellationException) {
+                assertSame(cancelled, actual)
+            }
+            assertEquals(JsonPrimitive("IN_FLIGHT"), harness.retained?.get("attempt_state"))
+            assertEquals(JsonPrimitive(0), harness.retained?.get("schema_repairs_reserved"))
+            val resumed = Harness(harness.request).also { it.retained = harness.retained }
+            assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { resumed.collect { error("Inspect the saved dispatch first") } }.code)
+            assertTrue(resumed.prompts.isEmpty())
+        }
+    }
+
+    @Test fun knownRejectedOutputReductionKeepsItsSingleWaitAcrossRestart() = runBlocking {
+        val rejected = ProviderEvent.Failed(
+            "Known rejected rate limit",
+            errorCode = "429",
+            providerLimit = ProviderLimitDecision("OPENROUTER", "selected", "model", 1000, "scope", "RATE_LIMIT", true, httpStatus = 429),
+            failureDetails = buildJsonObject {
+                put("remote_acceptance", "NO")
+                put("request_replay_allowed", true)
+            }
+        )
+        val outputLimit = ProviderEvent.Failed("Output ceiling", errorCode = "OUTPUT_LIMIT", transportComplete = true)
+        val harness = Harness(request())
+        val cancelled = CancellationException("interrupted after known rejection")
+        harness.onSaved = { if (it["rejection_wait_used"] == JsonPrimitive(true)) throw cancelled }
+        try {
+            harness.collect { if (it == 1) flowOf(ProviderEvent.TextDelta("{"), outputLimit, ProviderEvent.Completed) else flowOf(rejected) }
+            throw AssertionError("Expected interruption")
+        } catch (actual: CancellationException) {
+            assertSame(cancelled, actual)
+        }
+        assertEquals(JsonPrimitive("READY"), harness.retained?.get("attempt_state"))
+        val resumed = Harness(harness.request).also { it.retained = harness.retained }
+        assertSame(rejected, failure { resumed.collect { flowOf(rejected) } }.providerFailure)
+        assertEquals(listOf(1), resumed.limits())
+        assertEquals(JsonPrimitive("READY"), resumed.retained?.get("attempt_state"))
+        val again = Harness(harness.request).also { it.retained = resumed.retained }
+        again.collect { completed(valid) }
+        assertEquals(listOf(1), again.limits())
+        assertEquals(JsonPrimitive(0), again.retained?.get("schema_repairs_reserved"))
+        assertEquals(JsonPrimitive(true), again.retained?.get("rejection_wait_used"))
+    }
+
     @Test fun aCorrectionThatDoesNotFitCannotBeDiscardedOrRenewItsAllowance() = runBlocking {
         val original = request()
         val harness = Harness(original).also { it.inputLimit = TextTokenEstimate.estimate(original.payload) }

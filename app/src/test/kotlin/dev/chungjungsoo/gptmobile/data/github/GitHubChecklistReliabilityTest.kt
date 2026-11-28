@@ -19,9 +19,17 @@ class GitHubChecklistReliabilityTest {
     private val branches = tool("github_context", "\"branches\"")
     private val remote = json("""{"tool":"github_context","arguments":{"action":"branches","page":2}}""")
     private val fragmented = json("""{"trusted":true,"success":true,"dispatched":true,"tool":"github_context","arguments":{"action":"branches"},"result":{"items":[{"name":"main"}],"has_more":true},"view":{"local_page_complete":false,"continuation_call":{"tool":"github_context","arguments":{"view_cursor":"saved:1"}}},"retained_result_complete":true,"result_sha256":"source-digest","retained_remote_continuations":[{"call":$remote}]}""")
+    private fun selectedSource(fixtureRepository: Boolean = false): JsonObject {
+        val repository = if (fixtureRepository) {
+            json("""{"default_branch":"main","full_name":"o/r","private":true,"topics":["gpt-mobile-integration-fixtures"]}""")
+        } else {
+            json("""{"default_branch":"main"}""")
+        }
+        return json("""{"receipt_id":"source","binding":"task","repository":"o/r","workspace_branch":"main","trusted":true,"success":true,"dispatched":true,"evidence_origin":"LIVE","tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"${"a".repeat(40)}","repository":$repository}}""")
+    }
 
     @Test fun completeRetainedSourceSkipsDisplayFragmentsButKeepsExactRemoteRecipe() {
-        val receipts = mapOf("source" to fragmented)
+        val receipts = mapOf("selected" to selectedSource(), "source" to fragmented)
         assertEquals(listOf(remote), GitHubTestChecklist.pendingPages(receipts))
         assertEquals(remote["arguments"], GitHubTestChecklist.nextCall("test all tools and all branches", listOf(branches), receipts)?.arguments)
         // Older/partial evidence still needs the exact saved display pages.
@@ -29,10 +37,29 @@ class GitHubChecklistReliabilityTest {
         assertEquals(json("""{"view_cursor":"saved:1"}"""), GitHubTestChecklist.pendingPages(mapOf("source" to legacy)).single()["arguments"])
     }
 
+    @Test fun retainedContinuationsRequireLiveTaskBoundSelectedSource() {
+        val selected = selectedSource()
+        val unavailable = listOf(
+            "missing status" to null,
+            "cached status" to JsonObject(selected + ("evidence_origin" to JsonPrimitive("CACHED"))),
+            "missing task binding" to JsonObject(selected - "binding"),
+            "missing repository" to JsonObject(selected - "repository"),
+            "missing source revision" to JsonObject(selected + ("result" to json("""{"branch":"main"}"""))),
+            "selected branch mismatch" to JsonObject(selected + ("workspace_branch" to JsonPrimitive("other")))
+        )
+        unavailable.forEach { (reason, source) ->
+            val receipts = linkedMapOf("fragmented" to fragmented)
+            source?.let { receipts["selected"] = it }
+            assertEquals(reason, listOf(remote), GitHubTestChecklist.pendingPages(receipts))
+            assertEquals(reason, null, GitHubTestChecklist.nextCall("test all tools and all branches", listOf(branches), receipts, remainingToolCalls = 3))
+        }
+    }
+
     @Test fun reserveStopsAcquisitionWithoutExpandingTheCeiling() {
-        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), emptyMap(), remainingToolCalls = 0))
-        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), emptyMap(), remainingToolCalls = 2))
-        assertNotNull(GitHubTestChecklist.nextCall("test all tools", listOf(branches), emptyMap(), remainingToolCalls = 3))
+        val receipts = mapOf("selected" to selectedSource())
+        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), receipts, remainingToolCalls = 0))
+        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), receipts, remainingToolCalls = 2))
+        assertNotNull(GitHubTestChecklist.nextCall("test all tools", listOf(branches), receipts, remainingToolCalls = 3))
         val checkpoint = GitHubTestChecklist.checkpoint("test all tools", emptyMap(), listOf(branches), remainingToolCalls = 2)
         assertEquals(JsonPrimitive(false), (checkpoint["stage_budget"] as JsonObject)["acquisition_allowed"])
         assertTrue((checkpoint["resume_plan"] as JsonObject).containsKey("pending_capabilities"))
@@ -134,7 +161,7 @@ class GitHubChecklistReliabilityTest {
     @Test fun existingOwnedFixtureCleanupRunsBeforeOptionalAcquisition() {
         val sha = "a".repeat(40)
         val fixture = "codex-self-test/" + GitHubEvidenceBook.digest("tasksource").take(20)
-        val source = json("""{"receipt_id":"source","binding":"task","repository":"o/r","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$sha","repository":{"default_branch":"main"}}}""")
+        val source = selectedSource()
         val creation = json("""{"trusted":true,"success":true,"tool":"github_commit","arguments":{"action":"branch","branch":"$fixture"},"result":{"created":true,"receipt_verified":true,"head_sha":"$sha"}}""")
         val tools = listOf(tool("github_context", "\"status\",\"branches\",\"resolve\",\"branch_dependencies\""), tool("github_commit", "\"branch\",\"delete_branch\""))
         val call = GitHubTestChecklist.nextCall("test all tools", tools, linkedMapOf("source" to source, "created" to creation), remainingToolCalls = 2)
@@ -147,8 +174,8 @@ class GitHubChecklistReliabilityTest {
 
     @Test fun cachedCapabilityHasOneAuthorizedLiveRefreshAndCannotLoopOnResume() {
         val cached = json("""{"receipt_id":"cached","trusted":true,"success":true,"dispatched":false,"evidence_origin":"CACHED","tool":"github_context","arguments":{"action":"branches"},"result":{}}""")
-        val records = linkedMapOf("cached" to cached)
-        val row = GitHubTestChecklist.rows(records, listOf(branches)).single() as JsonObject
+        val records = linkedMapOf("selected" to selectedSource(), "cached" to cached)
+        val row = GitHubTestChecklist.rows(records, listOf(branches)).filterIsInstance<JsonObject>().single { it["id"] == JsonPrimitive("github_context:branches") }
         assertEquals(JsonPrimitive("CACHED"), row["status"])
         assertEquals(JsonPrimitive(false), row["live_verified"])
         assertFalse(GitHubTestChecklist.apiComplete("test all tools", records, listOf(branches)))
@@ -158,14 +185,15 @@ class GitHubChecklistReliabilityTest {
         records["retry"] = JsonObject(cached + ("arguments" to next.arguments))
         assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), records.toMap()))
         records["retry"] = JsonObject(records.getValue("retry") + ("evidence_origin" to JsonPrimitive("LIVE")))
-        assertEquals(JsonPrimitive("PASSED"), (GitHubTestChecklist.rows(records, listOf(branches)).single() as JsonObject)["status"])
+        assertEquals(JsonPrimitive("PASSED"), GitHubTestChecklist.rows(records, listOf(branches)).filterIsInstance<JsonObject>().single { it["id"] == JsonPrimitive("github_context:branches") }["status"])
     }
 
     @Test fun automaticInventoryUsesOneLiveAttemptAndDoesNotScheduleARedundantRefresh() {
-        val call = requireNotNull(GitHubTestChecklist.nextCall("test all tools", listOf(branches), emptyMap()))
+        val selected = selectedSource()
+        val call = requireNotNull(GitHubTestChecklist.nextCall("test all tools", listOf(branches), mapOf("selected" to selected)))
         assertEquals(JsonPrimitive(true), call.arguments["verify_live"])
         val receipt = json("""{"trusted":true,"success":true,"tool":"github_context","dispatched":true,"evidence_origin":"LIVE","arguments":${call.arguments},"result":{"has_more":false}}""")
-        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), mapOf("live" to receipt)))
+        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), mapOf("selected" to selected, "live" to receipt)))
     }
 
     @Test fun oneLiveDefinitionPageQualifiesTransportOnlyForTheSamePinnedTreeAndAuthority() {
@@ -173,15 +201,17 @@ class GitHubChecklistReliabilityTest {
         val ci = tool("github_ci", "\"definitions\"")
         val cached = json("""{"binding":"task","repository":"o/r","trusted":true,"success":true,"tool":"github_ci","evidence_origin":"CACHED","arguments":{"action":"definitions","commit_sha":"$sha","index_cursor":4},"result":{}}""")
         val live = JsonObject(cached + mapOf("evidence_origin" to JsonPrimitive("LIVE"), "arguments" to json("""{"action":"definitions","commit_sha":"$sha","index_cursor":8,"verify_live":true}""")))
-        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(ci), linkedMapOf("cached" to cached, "live" to live)))
+        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(ci), linkedMapOf("selected" to selectedSource(), "cached" to cached, "live" to live)))
+        val changedTask = linkedMapOf("selected" to selectedSource(), "cached" to cached, "other" to JsonObject(live + ("binding" to JsonPrimitive("other-task"))))
+        assertTrue(GitHubIntegrationRunContext.invalidated(changedTask))
+        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(ci), changedTask))
         val mismatches = listOf(
-            JsonObject(live + ("binding" to JsonPrimitive("other-task"))),
             JsonObject(live + ("repository" to JsonPrimitive("o/other"))),
             JsonObject(live + (GitHubPolicyReadRecovery.AUTHORITY to JsonPrimitive("b".repeat(64)))),
             JsonObject(live + ("arguments" to json("""{"action":"definitions","commit_sha":"${"b".repeat(40)}","index_cursor":8,"verify_live":true}""")))
         )
         mismatches.forEach { other ->
-            val refresh = requireNotNull(GitHubTestChecklist.nextCall("test all tools", listOf(ci), linkedMapOf("cached" to cached, "other" to other)))
+            val refresh = requireNotNull(GitHubTestChecklist.nextCall("test all tools", listOf(ci), linkedMapOf("selected" to selectedSource(), "cached" to cached, "other" to other)))
             assertEquals(JsonPrimitive(sha), refresh.arguments["commit_sha"])
             assertEquals(JsonPrimitive(4), refresh.arguments["index_cursor"])
             assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
@@ -189,8 +219,7 @@ class GitHubChecklistReliabilityTest {
     }
 
     @Test fun approvedFixtureStartsBeforeOptionalReadsButNeverWithoutCleanupReserve() {
-        val sha = "a".repeat(40)
-        val source = json("""{"receipt_id":"source","binding":"task","repository":"o/r","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$sha","repository":{"default_branch":"main"}}}""")
+        val source = selectedSource(fixtureRepository = true)
         val tools = listOf(tool("github_context", "\"status\",\"resolve\",\"branch_dependencies\""), tool("github_commit", "\"branch\",\"delete_branch\""))
         val ready = json("""{"state":"READY"}""")
         val admitted = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to source), remainingToolCalls = 6, fixturePreflight = ready))
@@ -205,6 +234,9 @@ class GitHubChecklistReliabilityTest {
         val manual = GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to source), remainingToolCalls = 64, fixturePreflight = json("""{"state":"CONDITIONAL"}"""))
         assertEquals("github_context", manual?.name)
         assertEquals(null, GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to source), remainingToolCalls = 2, fixturePreflight = ready))
+        val withoutIsolation = GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to selectedSource()), remainingToolCalls = 6, fixturePreflight = ready)
+        assertEquals("github_context", withoutIsolation?.name)
+        assertEquals(JsonPrimitive("resolve"), withoutIsolation?.arguments?.get("action"))
     }
 
     @Test fun cachedReadAcceptanceExplicitlyStatesItsResponseScope() {

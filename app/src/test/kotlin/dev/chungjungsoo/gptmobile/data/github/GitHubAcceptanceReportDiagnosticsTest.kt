@@ -24,7 +24,9 @@ class GitHubAcceptanceReportDiagnosticsTest {
         data class Case(val task: String, val scope: String, val pagination: String, val completionVerified: Boolean)
         val cases = listOf(
             Case("Review the selected branch against its base.", "OBSERVED_CAPABILITIES", "BOUNDED_SMOKE_SAMPLE", false),
-            Case("Test all authorized GitHub integration tools", "FULL_CATALOG", "BOUNDED_SMOKE_SAMPLE", true),
+            Case("Smoke test all authorized GitHub integration tools", "FULL_CATALOG", "BOUNDED_SMOKE_SAMPLE", true),
+            Case("Test all authorized GitHub integration tools", "FULL_CATALOG", "COMPLETE_INVENTORY_REQUESTED", false),
+            Case("Test all authorized GitHub integration tools [github-integration-scope:v2 catalog=full pagination=sample]", "FULL_CATALOG", "BOUNDED_SMOKE_SAMPLE", true),
             Case("Test all authorized GitHub integration tools and complete pending pagination", "FULL_CATALOG", "COMPLETE_INVENTORY_REQUESTED", false)
         )
         for ((task, scope, pagination, completionVerified) in cases) {
@@ -46,7 +48,7 @@ class GitHubAcceptanceReportDiagnosticsTest {
                 put("stop_reason", GitHubIntegrationReport.stopReason(task, receipts, tools, checklist = checkpoint))
             }
             // The single authorized action satisfies bounded integration coverage;
-            // a review or explicitly exhaustive traversal still needs its own proof.
+            // a review or full traversal still needs its own proof.
             assertEquals(task, JsonPrimitive(completionVerified), verdict["completion_verified"])
             assertTrue(book.retainAnswerIfCurrent("Saved private task report", verdict, epoch, receipts.keys))
             val restored = GitHubEvidenceBook("binding", "private-owner/private-repo", "main", setOf("github_context"), load = { saved[it] }, retainedIds = { saved.keys.filter { it.startsWith("ev_") } })

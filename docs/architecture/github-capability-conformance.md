@@ -75,8 +75,8 @@ Every non-pass names its reason and next transition.
 The report distinguishes a finalized catalog, a terminal result for every
 requested capability, actual execution of every requested capability, and all
 requested capabilities passing. These are separate facts. Missing cleanup,
-missing successful receipts, unknown revision identity, partial traversal and
-unexecuted workflow operations cannot become broad integration success. Counts
+missing successful receipts, unknown revision identity, incomplete requested
+traversal and unexecuted workflow operations cannot become broad integration success. Counts
 are derived from operation rows and each row links to its own evidence.
 
 Request and transport previews are bounded. Their omitted counts remain visible
@@ -88,6 +88,18 @@ reintroduce a large repeated-context payload into the agent loop.
 New full integration requests use the full-traversal preset. A saved v2 preset or
 an explicit sampled request keeps its accepted sampling contract. Traversal does
 not enlarge the user's call, time or context budget.
+
+An explicit instruction not to complete pending pages keeps pagination bounded,
+including when a full preset is present. A restriction on an unrelated action,
+such as publishing, does not cancel an affirmative pagination request.
+
+A qualified bounded read sample can pass while optional remote pages remain. The
+report preserves those recipes and labels inventory coverage `PARTIAL`; it records
+required and optional continuation counts separately. Full-traversal requests,
+local saved fragments, write continuations and explicitly incomplete operation
+rows still require their pending work. Source, authorization, contract identity,
+completed catalog and independent acceptance evidence remain required in both
+modes.
 
 REST Link metadata is accepted only for the same API origin, endpoint and query.
 Opaque cursor cycles, including A–B–A cycles, are rejected before another request.

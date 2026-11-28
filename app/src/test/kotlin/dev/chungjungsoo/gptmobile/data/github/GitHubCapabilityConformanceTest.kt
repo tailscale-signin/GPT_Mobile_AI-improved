@@ -54,6 +54,22 @@ class GitHubCapabilityConformanceTest {
     private fun report(records: Map<String, JsonObject>, rows: List<JsonObject>, fixtures: JsonArray = JsonArray(emptyList()), finalCatalog: Boolean = true) =
         GitHubCapabilityConformance.snapshot(task, JsonArray(rows), records, fixtures, buildJsonObject { put("denominator_final", finalCatalog) })
 
+    private fun branchPage() = JsonObject(
+        source("branches") + mapOf(
+            "arguments" to json("""{"action":"branches","page":1}"""),
+            "result" to json("""{"items":[{"name":"main"}],"has_more":true}""")
+        )
+    )
+    private fun remotePage() = json("""{"tool":"github_context","arguments":{"action":"branches","page":2}}""")
+    private fun scopedReport(
+        request: String,
+        records: Map<String, JsonObject> = linkedMapOf("source" to source(), "branches" to branchPage()),
+        capability: JsonObject = row("github_context:branches", receiptId = "branches"),
+        pending: JsonArray = JsonArray(listOf(remotePage())),
+        fixtures: JsonArray = JsonArray(emptyList()),
+        finalCatalog: Boolean = true
+    ) = GitHubCapabilityConformance.snapshot(request, JsonArray(listOf(capability)), records, fixtures, buildJsonObject { put("denominator_final", finalCatalog) }, pending)
+
     @Test fun firstLiveStatusLocksRepositoryRevisionAndIdentity() {
         val record = source()
         val original = record.toString()
@@ -191,6 +207,88 @@ class GitHubCapabilityConformanceTest {
         assertEquals(JsonPrimitive(1), report.getValue("counts").jsonObject["PARTIAL"])
         assertEquals(JsonPrimitive(false), report["all_requested_capabilities_tested"])
         assertTrue(report.toString().contains("retained continuation recipes"))
+    }
+
+    @Test fun qualifiedOperationSampleKeepsOptionalRemotePagesWithoutClaimingFullTraversal() {
+        val records = linkedMapOf("source" to source(), "branches" to branchPage())
+        val before = records.toString()
+        assertEquals(JsonPrimitive(true), GitHubIntegrationRunContext.snapshot(records)["qualification_eligible"])
+        for ((request, full) in listOf(
+            "Test all GitHub integration tools as a smoke test" to false,
+            "Test all GitHub integration tools with sampled pagination" to false,
+            "Test all tools [github-integration-scope:v2 catalog=full pagination=sample]" to false,
+            "Test all tools; do not complete pending pagination" to false,
+            "Test all GitHub integration tools" to true,
+            "Test GitHub integration ${GitHubChecklistScope.PRESET_SCOPE}" to true,
+            "Test all tools as a smoke test; complete pending pagination" to true
+        )) {
+            val report = scopedReport(request, records)
+            val operation = report.getValue("per_operation_results").jsonArray.single().jsonObject
+            assertEquals(request, JsonPrimitive(!full), report["completion_verified"])
+            assertEquals(request, JsonPrimitive(if (full) "PARTIAL" else "PASSED"), operation["status"])
+            assertEquals(JsonPrimitive(1), operation["pending_continuation_count"])
+            assertEquals(JsonPrimitive(if (full) 1 else 0), operation["required_pending_continuation_count"])
+            assertEquals(JsonPrimitive(if (full) 0 else 1), operation["optional_pending_continuation_count"])
+            assertEquals(JsonPrimitive("PARTIAL"), operation["inventory_status"])
+            assertEquals(JsonPrimitive(if (full) "COMPLETE_INVENTORY_REQUESTED" else "BOUNDED_SMOKE_SAMPLE"), report["pagination_mode"])
+            if (!full) assertTrue(operation.getValue("prerequisite").toString().contains("not complete"))
+        }
+        assertEquals(before, records.toString())
+    }
+
+    @Test fun sampledScopeStillRequiresLocalFragmentsAndExplicitPartialWork() {
+        val request = "Test all tools as a smoke test"
+        val local = json("""{"tool":"github_context","arguments":{"view_cursor":"saved:1"}}""")
+        val malformed = json("""{"tool":"github_context","arguments":null}""")
+        for (continuation in listOf(local, malformed)) {
+            val report = scopedReport(request, pending = JsonArray(listOf(continuation)))
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            assertEquals(JsonPrimitive("PARTIAL"), report.getValue("per_operation_results").jsonArray.single().jsonObject["status"])
+        }
+        val graph = JsonObject(source("graph") + mapOf("tool" to JsonPrimitive("repository_graph"), "arguments" to json("""{"action":"index"}""")))
+        for (capability in listOf(
+            JsonObject(row("repository_graph:index", "BLOCKED", "graph") + ("blocker_code" to JsonPrimitive("CONTINUATION_REQUIRED"))),
+            JsonObject(row("repository_graph:index", receiptId = "graph") + ("inventory_status" to JsonPrimitive("PARTIAL")))
+        )) {
+            val report = scopedReport(request, linkedMapOf("source" to source(), "graph" to graph), capability, JsonArray(emptyList()))
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            assertEquals(JsonPrimitive("PARTIAL"), report.getValue("per_operation_results").jsonArray.single().jsonObject["status"])
+        }
+    }
+
+    @Test fun optionalRemoteRecipesCannotBypassIdentityOrAuthorizationProof() {
+        val request = "Test all tools with sampled pagination"
+        val capability = row("github_context:branches", receiptId = "branches")
+        val normal = linkedMapOf("source" to source(), "branches" to branchPage())
+        val cases = listOf(
+            Triple(normal + ("source" to JsonObject(source() + ("evidence_origin" to JsonPrimitive("CACHED")))), capability, "INCONCLUSIVE"),
+            Triple(normal + ("source" to JsonObject(source() - GitHubPolicyReadRecovery.AUTHORITY)), capability, "INCONCLUSIVE"),
+            Triple(normal + ("branches" to JsonObject(branchPage() - "tool_schema_sha256")), capability, "INCONCLUSIVE"),
+            Triple(normal + ("moved" to source("moved", nextSha)), capability, "INCONCLUSIVE"),
+            Triple(normal, JsonObject(capability + ("readiness" to json("""{"authorization_state":"DENIED"}"""))), "NOT_AUTHORIZED"),
+            Triple(normal, JsonObject(capability + ("successful_receipt_ids" to JsonArray(listOf(JsonPrimitive("missing"))))), "INCONCLUSIVE")
+        )
+        for ((records, candidate, expected) in cases) {
+            val report = scopedReport(request, records, candidate)
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            assertEquals(JsonPrimitive(expected), report.getValue("per_operation_results").jsonArray.single().jsonObject["status"])
+        }
+    }
+
+    @Test fun sampledTraversalCannotBypassCleanupOrFinalCatalogProof() {
+        val request = "Test all tools as a smoke test"
+        assertEquals(JsonPrimitive(false), scopedReport(request, finalCatalog = false)["completion_verified"])
+        val write = JsonObject(source("write") + mapOf("tool" to JsonPrimitive("github_commit"), "arguments" to json("""{"action":"commit"}""")))
+        val fixture = json("""{"branch":"codex-self-test/owned","creation_receipt":"write","ownership_verified":true,"final_state_verified":false}""")
+        val report = scopedReport(
+            request,
+            linkedMapOf("source" to source(), "write" to write),
+            row("github_commit:commit", receiptId = "write", read = false),
+            JsonArray(listOf(json("""{"tool":"github_commit","arguments":{"action":"commit","page":2}}"""))),
+            JsonArray(listOf(fixture))
+        )
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("CLEANUP_FAILED"), report.getValue("per_operation_results").jsonArray.single().jsonObject["status"])
     }
 
     @Test fun unknownMutationAndUnverifiedCleanupRemainSeparateFromSuccess() {

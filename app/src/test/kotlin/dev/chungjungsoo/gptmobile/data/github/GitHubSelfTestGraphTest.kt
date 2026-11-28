@@ -16,7 +16,7 @@ class GitHubSelfTestGraphTest {
     private val sha = "a".repeat(40)
     private val tool = AgentToolDefinition("repository_graph__selected", "Graph", json("""{"type":"object","required":["action"],"additionalProperties":false,"properties":{"action":{"enum":["status","index","architecture","query","node","callers","callees","path","impact","contracts","diff","diagnose","notes","requirements","wiki","metrics","prs","note","federated","provider"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string"},"symbol":{"type":"string"},"options":{"type":"object"}}}"""))
     private fun json(value: String) = Json.parseToJsonElement(value) as JsonObject
-    private fun status() = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_context__selected","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$sha"}}""")
+    private fun status() = json("""{"binding":"task","repository":"owner/repo","workspace_branch":"main","trusted":true,"success":true,"dispatched":true,"evidence_origin":"LIVE","tool":"github_context__selected","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$sha"}}""")
     private fun graph(action: String, root: String, options: String = "", head: String = sha, scope: String = "owner/repo") = json(
         """{"binding":"task","repository":"$scope","trusted":true,"success":true,"tool":"${tool.name}","arguments":{"action":"$action"$options},"result":{$root,"graph":{"repository":"$scope","branch":"main","commit_sha":"$head"}}}"""
     )
@@ -388,6 +388,10 @@ class GitHubSelfTestGraphTest {
         assertEquals(json("""{"action":"index","options":{"index_cursor":"next"}}"""), (row["next_call"] as? JsonObject)?.get("arguments"))
         assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 2))
         assertEquals(JsonPrimitive("index"), GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 3)?.arguments?.get("action"))
+        val withoutSelected = receipts - "selected"
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), withoutSelected, remainingToolCalls = 3))
+        val cachedSelected = JsonObject(status() + ("evidence_origin" to JsonPrimitive("CACHED")))
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), withoutSelected + ("selected" to cachedSelected), remainingToolCalls = 3))
         assertTrue(GitHubSelfTestGraph.incomplete("query", graph("query", """"status":"NOT_INDEXED"""")))
         assertFalse(GitHubSelfTestGraph.incomplete("status", missing()))
         val before = GitHubTestChecklist.rows(mapOf("selected" to status(), "graph" to missing()), listOf(tool), "test all tools").filterIsInstance<JsonObject>().single { it["id"] == JsonPrimitive("repository_graph:query") }

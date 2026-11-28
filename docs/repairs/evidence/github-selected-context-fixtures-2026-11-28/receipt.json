@@ -1,0 +1,44 @@
+{
+  "schema": "github-selected-context-fixtures.v1",
+  "intake_commit": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+  "integrated_source_commit": "461c5acb4b2c3203166c285983c73f1b09cfc889",
+  "finding": "Legacy saved-page and incident planner fixtures omitted the live selected repository context required by the concurrent source-bound execution contract.",
+  "changes": [
+    "Positive planner fixtures now provide same-task live repository, branch and full commit SHA before asserting exact recovery.",
+    "Malformed and foreign correction recipes are tested after valid context admission, preserving their original authority assertions.",
+    "Missing, cached, shared and ineligible context cannot admit a saved-page correction. Cached status cannot pin an incident read.",
+    "The complete classes are included in the existing early hosted Android selection; full-suite and timeout gates are unchanged."
+  ],
+  "baseline": {
+    "tests": 5,
+    "failures": 5,
+    "scope": "Five exact existing planner methods on immutable cc source; no new negative methods or malformed-recipe method in this initial reproduction."
+  },
+  "fixed": {
+    "tests": 8,
+    "failures": 0,
+    "source_files_verified": 99,
+    "scope": "The same five methods, two new context-negative methods and the existing malformed/foreign correction guard method.",
+    "runner_revision_argument": "HEAD",
+    "resolved_revision": "461c5acb4b2c3203166c285983c73f1b09cfc889",
+    "revision_binding": "Root HEAD was held fixed for the complete run; all recorded source SHA256 values were independently compared to the integrated checkout afterward."
+  },
+  "limits": "Exact method slices only, with whole Checklist, Report, IntegrationAcceptance, Conformance, RunContext, budget and dependency implementations. Recorded narrow ports exclude saved-view filesystem/transport execution, Android and unrelated test methods. Complete classes remain mandatory hosted gates.",
+  "artifact_normalizations": [
+    {
+      "path": "helpers.py",
+      "raw_sha256": "71b5d0d9d1fc47af34cb61683272721c5cf7928b1b58d6013a092fabb95d5130",
+      "committed_sha256": "dbe2f78a730ed4b252b8152016298ed2b07d89145c14101d2c15adb8f91a4136",
+      "change": "Normalize final whitespace and one EOF newline; production inputs unchanged."
+    }
+  ],
+  "evidence": {
+    "baseline-host-receipt.json": "e066c0fe01ee125dd27277b16a292abfd825f54cc8cbaa4fd538f68f4a27e98e",
+    "baseline-junit.log": "44535b42770737a2908b7fe45182bbdb7a0132009166db30d3c3e3f928c75402",
+    "fixed-host-receipt.json": "071444fb4b23ac9d17ed84eb702cedb98525edec6c1723ecbd88151e405c1317",
+    "fixed-junit.log": "643290537cdff5271d453f539f53608fa0cb1293ee99bc6c3b90691484be2cc5",
+    "build.py": "13b04050bfe140ecaf7adc26b93e5f7cf980828a8db71f5c8a2ae7338382735e",
+    "helpers.py": "dbe2f78a730ed4b252b8152016298ed2b07d89145c14101d2c15adb8f91a4136",
+    "wide-support.py": "f39eb9a57133d0fdc1179d034a08c2baed7e58b8f6476971597ef08e5de2d9e9"
+  }
+}

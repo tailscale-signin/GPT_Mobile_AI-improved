@@ -1,0 +1,60 @@
+{
+  "schema": "github-scoped-capability-conformance.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "upstream_intake_commit": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+  "base_commit": "6d82a56546feb89d78b7f737a2e9d05094e151d7",
+  "base_tree": "7fc77cc128fda405a35ed4a39e3ac6512ba93264",
+  "working_branch": "fix/scoped-conformance",
+  "finding": "Fully qualified bounded operation samples could satisfy the API checklist yet fail capability conformance solely because optional retained remote pages were unconditionally PARTIAL. The same unconditional pending condition masked missing operation identity as partial traversal.",
+  "change": "Apply the existing accepted pagination scope to retained operation continuations. Exhaustive remote traversal, local saved fragments, explicit partial/CONTINUATION_REQUIRED rows, write operations and malformed continuation arguments remain required. Optional sampled remote pages remain recorded with total/required/optional counts and PARTIAL inventory; operation completion does not certify complete traversal.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformance.kt": "eb23cdcbbe1cd260a65b01acabbc57990bc6e470dfaae583019c4e22fb8a6674",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformanceTest.kt": "3ff6c6c5dd975db1f4d16c33847804dbafbc0e186a9feacbc0084ff44a060761"
+  },
+  "baseline": {
+    "tests": 24,
+    "failures": 2,
+    "existing_tests_passed": 20,
+    "scope": "Whole repository GitHubCapabilityConformanceTest, including four new behavior regressions, compiled with unchanged conformance production source and the already integrated pagination opt-out fix."
+  },
+  "fixed": {
+    "tests": 24,
+    "failures": 0,
+    "repository_regressions_added": 4,
+    "controls": [
+      "A LIVE, immutable, authority-bound source plus API/schema-bound successful operation receipt is established before the sampled/full comparison.",
+      "Smoke, sampled, retained-v2 and explicit pagination opt-out requests permit bounded operation completion while keeping one optional recipe and PARTIAL inventory visible.",
+      "Unqualified comprehensive requests, the current v3 preset and affirmative pending-page completion require the same remote recipe.",
+      "Local view fragments, malformed arguments and explicit graph/continuation partial states still block completion.",
+      "Cached source, absent authority, missing operation schema, changed revision, denied authorization and absent successful receipt still refuse completion.",
+      "Unverified owned-resource cleanup and a nonfinal catalog denominator still refuse completion.",
+      "The existing complete class also preserves context restoration/corruption, per-operation identity, source observations, secret redaction and fixture-isolation assertions."
+    ]
+  },
+  "unchanged_gates": [
+    "Revision-lock invalidation",
+    "Trusted producer and successful receipt identity",
+    "Exact operation API/schema version",
+    "Repository authorization",
+    "Owned mutation reconciliation and verified cleanup",
+    "Final catalog denominator",
+    "Existing dispatch, deadline and budget admission"
+  ],
+  "validation_scope": "Whole actual Conformance, RunContext, ContextJournal, Checklist, Report and IntegrationAcceptance production files are compiled. Supporting exact source slices, explicit unexercised ports, source/blob identities, harness recipe and pinned compiler/JUnit artifact hashes are listed in the host receipts. The run invokes the whole 24-method Conformance test class only; it is not full Android, HTTP/provider transport or physical-device qualification.",
+  "independent_review": "Architecture reviewer read the exact production and test delta and confirmed optional classification preserves required fragments, explicit partial states, malformed/write behavior and original proof gates. The separate acceptance-path integration run is reported by its owning receipt.",
+  "other_checks": {
+    "ktlint": "PASS, both changed Kotlin files using pinned 1.3.1",
+    "diff_check": "PASS"
+  },
+  "integration_gates": [
+    "Regenerate mapped source identities and validate the complete integrated candidate.",
+    "Run current-head canonical/full Android and full-history credential gates."
+  ],
+  "evidence": {
+    "baseline-host-receipt.json": "0ce4b0b3c2ed91f232099ff7727949548819326925f44f9aa61b9a7cad693736",
+    "baseline-junit.log": "9e19537e9a7c80d14a1fc26ce8acdf5f5f0cbb1b3740e4fac90bd17e89602720",
+    "fixed-host-receipt.json": "717218967fbdeb86c68a595f9b06c97c6d0bf64af120d3df336835573f74ab5d",
+    "fixed-junit.log": "81ab85fea1b70c8fe078c9a0272f026fdf82da33a3c480d7fd8903796ec1206a"
+  }
+}

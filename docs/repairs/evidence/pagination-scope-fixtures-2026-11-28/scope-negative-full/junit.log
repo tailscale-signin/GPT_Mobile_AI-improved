@@ -1,0 +1,19 @@
+JUnit version 4.13.2
+.E.E........
+Time: 0.203
+There were 2 failures:
+1) interruptedGapChainResumesOnlyItsUnreadTailWithinTheExistingScopeAndBudget(dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest)
+java.lang.AssertionError: Test all GitHub tools expected:<{"tool":"github_context__selected","arguments":{"action":"commits","owner":"owner","repo":"project","ref":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","page":4,"per_page":1,"commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest.interruptedGapChainResumesOnlyItsUnreadTailWithinTheExistingScopeAndBudget(GitHubCommitPaginationRecoveryTest.kt:205)
+2) commitGapIsRetainedWithoutTurningASmokeTestIntoAFullHistoryTraversal(dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest)
+java.lang.AssertionError: Test all GitHub tools expected:<"COMPLETE_INVENTORY_REQUESTED"> but was:<"BOUNDED_SMOKE_SAMPLE">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest.commitGapIsRetainedWithoutTurningASmokeTestIntoAFullHistoryTraversal(GitHubCommitPaginationRecoveryTest.kt:138)
+
+FAILURES!!!
+Tests run: 10,  Failures: 2

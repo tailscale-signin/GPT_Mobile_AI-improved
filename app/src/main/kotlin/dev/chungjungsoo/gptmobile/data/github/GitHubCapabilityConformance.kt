@@ -19,6 +19,7 @@ internal object GitHubCapabilityConformance {
 
     fun snapshot(task: String, capabilities: JsonArray, receipts: Map<String, JsonObject>, fixtures: JsonArray, catalog: JsonObject, continuations: JsonArray = JsonArray(emptyList())): JsonObject {
         val revision = GitHubIntegrationRunContext.snapshot(receipts)
+        val exhaustive = GitHubChecklistScope.exhaustive(task)
         val context = revision["context"] as? JsonObject
         val observations = receipts.values.filter { it["trusted"] == JsonPrimitive(true) }
         val byId = observations.associateBy { it.text("receipt_id") }
@@ -35,6 +36,14 @@ internal object GitHubCapabilityConformance {
                 val arguments = continuation["arguments"] as? JsonObject
                 continuation.text("tool").githubOperationFamily() == family &&
                     (arguments?.text("action").isNullOrBlank() || arguments?.text("action") == action)
+            }
+            val explicitlyIncomplete = row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL"
+            // A bounded read sample may finish its operation proof while retaining
+            // optional remote pages. Local fragments and explicitly partial work
+            // remain required; sampling never certifies complete inventory coverage.
+            val requiredPending = pending.filter { continuation ->
+                val arguments = continuation["arguments"] as? JsonObject
+                exhaustive || !read || explicitlyIncomplete || arguments == null || arguments.containsKey("view_cursor")
             }
             val evidence = row.array("receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
             val succeeded = row.array("successful_receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
@@ -65,7 +74,7 @@ internal object GitHubCapabilityConformance {
                 cleanupMissing -> "INCONCLUSIVE"
                 successEvidenceMissing -> "INCONCLUSIVE"
                 fixtureBlocked || fixtureIsolationRejected -> "BLOCKED_PREREQUISITE"
-                pending.isNotEmpty() || row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL" -> "PARTIAL"
+                requiredPending.isNotEmpty() || explicitlyIncomplete -> "PARTIAL"
                 row.text("status") in setOf("FAILED", "PREFLIGHT_REJECTED") -> "FAILED"
                 row.text("status") in setOf("PASSED", "RECOVERED") && revision["qualification_eligible"] == JsonPrimitive(true) && !operationIdentityMissing -> "PASSED"
                 row.text("status") in setOf("PASSED", "RECOVERED", "CACHED", "MOCKED") || evidence.isNotEmpty() && revision["qualification_eligible"] != JsonPrimitive(true) -> "INCONCLUSIVE"
@@ -80,9 +89,10 @@ internal object GitHubCapabilityConformance {
                 fixtureIsolationRejected -> "The fresh mutation preflight did not verify a dedicated private fixture repository. Restore the fixture marker and access, then recheck the same repository before any new mutation."
                 fixtureBlocked -> isolation.text("reason")
                 denied -> "Restore authorization for this exact repository operation, then rerun its permission preflight."
-                pending.isNotEmpty() -> "${pending.size} retained continuation recipes still require execution for this operation; an observed page is not a completed traversal."
+                requiredPending.isNotEmpty() -> "${requiredPending.size} retained continuation recipes still require execution for this operation; an observed page is not a completed traversal."
                 status == "INCONCLUSIVE" && revision["qualification_eligible"] != JsonPrimitive(true) -> revision.text("reason")
                 status == "INCONCLUSIVE" && operationIdentityMissing -> "The operation receipt is missing its exact tool-contract version or declared API version."
+                status == "PASSED" && pending.isNotEmpty() -> "The requested bounded operation sample passed; ${pending.size} remote continuation recipes remain retained. Inventory traversal is not complete."
                 status == "PASSED" -> "Satisfied by the linked qualifying receipts."
                 else -> row.text("blocker").ifBlank { row.text("next_action") }.ifBlank { "A qualifying execution receipt for this exact operation is missing." }
             }
@@ -145,6 +155,9 @@ internal object GitHubCapabilityConformance {
                 put("omitted_request_receipt_preview_count", (evidence.size - 4).coerceAtLeast(0))
                 put("full_request_evidence", "Open the immutable originals by evidence_receipt_ids; bounded previews do not omit any operation or change its result.")
                 put("pending_continuation_count", pending.size)
+                put("required_pending_continuation_count", requiredPending.size)
+                put("optional_pending_continuation_count", pending.size - requiredPending.size)
+                put("inventory_status", if (pending.isNotEmpty() || explicitlyIncomplete) JsonPrimitive("PARTIAL") else row["inventory_status"] ?: JsonNull)
                 put(
                     "next_transition",
                     when (status) {
@@ -179,6 +192,7 @@ internal object GitHubCapabilityConformance {
         return buildJsonObject {
             put("schema", "github.capability-conformance-report.v1")
             put("suite_version", GitHubIntegrationRunContext.SUITE_VERSION)
+            put("pagination_mode", if (exhaustive) "COMPLETE_INVENTORY_REQUESTED" else "BOUNDED_SMOKE_SAMPLE")
             put("report_id", "conformance_" + GitHubEvidenceBook.digest(task + ":" + revision + ":" + catalog + ":" + JsonArray(rows)).take(24))
             put("execution_context", context ?: JsonNull)
             put("revision_state", revision)

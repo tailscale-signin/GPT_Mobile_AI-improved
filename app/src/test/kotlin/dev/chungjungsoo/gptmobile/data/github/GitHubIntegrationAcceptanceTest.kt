@@ -17,7 +17,7 @@ import org.junit.Test
 
 class GitHubIntegrationAcceptanceTest {
     private val task = """
-        Test all authorized GitHub integration tools.
+        Test all authorized GitHub integration tools with sampled pagination.
         Acceptance criteria:
         - Discover the authorized tool catalog and observe representative reads before pagination
         - Exercise permitted mutations only in an owned disposable fixture and verify cleanup

@@ -191,6 +191,18 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.ProtectedDiagnosticProjectionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScopeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubMergedBranchAuditTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPresetTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceReportDiagnosticsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationAcceptanceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistReliabilityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubSavedPageRepairTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIncidentRegressionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubSelfTestGraphTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityConformanceTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceConversationListeningTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionRoutingTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionAdmissionRecoveryTest' \

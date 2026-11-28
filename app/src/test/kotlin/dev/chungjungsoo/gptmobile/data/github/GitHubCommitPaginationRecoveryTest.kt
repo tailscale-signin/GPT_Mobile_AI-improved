@@ -120,16 +120,27 @@ class GitHubCommitPaginationRecoveryTest {
         val records = observations()
         val tools = listOf(GitHubOperationTool.definition("github_context", name))
         assertEquals(listOf(correction), GitHubTestChecklist.pendingPages(records))
-        val sampled = GitHubTestChecklist.paginationResume("Test all GitHub tools", records, tools, 100)
-        assertEquals(JsonPrimitive("BOUNDED_SMOKE_SAMPLE"), sampled["mode"])
-        assertEquals(JsonPrimitive(2), sampled["remote_samples_spent"])
-        assertEquals(JsonPrimitive(false), sampled["complete"])
-        assertEquals(JsonPrimitive(1), sampled["pending_count"])
-        assertFalse("next_call" in sampled)
+        for (task in listOf(
+            "Test all GitHub tools as a smoke test",
+            "Test all GitHub tools with sampled pagination",
+            "Test all GitHub tools [github-integration-scope:v2 catalog=full pagination=sample]"
+        )) {
+            val sampled = GitHubTestChecklist.paginationResume(task, records, tools, 100)
+            assertEquals(task, JsonPrimitive("BOUNDED_SMOKE_SAMPLE"), sampled["mode"])
+            assertEquals(JsonPrimitive(2), sampled["remote_samples_spent"])
+            assertEquals(JsonPrimitive(false), sampled["complete"])
+            assertEquals(JsonPrimitive(1), sampled["pending_count"])
+            assertFalse(task, "next_call" in sampled)
+        }
         val exhaustive = "Test all GitHub tools and complete remaining pagination"
-        assertEquals(correction, GitHubTestChecklist.paginationResume(exhaustive, records, tools, 100)["next_call"])
-        assertFalse("next_call" in GitHubTestChecklist.paginationResume(exhaustive, records, emptyList(), 100))
-        assertFalse("next_call" in GitHubTestChecklist.paginationResume(exhaustive, records, tools, 0))
+        for (task in listOf("Test all GitHub tools", exhaustive)) {
+            val completeRequest = GitHubTestChecklist.paginationResume(task, records, tools, 100)
+            assertEquals(task, JsonPrimitive("COMPLETE_INVENTORY_REQUESTED"), completeRequest["mode"])
+            assertEquals(correction, completeRequest["next_call"])
+            assertEquals(JsonPrimitive(false), completeRequest["complete"])
+            assertFalse("next_call" in GitHubTestChecklist.paginationResume(task, records, emptyList(), 100))
+            assertFalse("next_call" in GitHubTestChecklist.paginationResume(task, records, tools, 0))
+        }
         records["corrected"] = receipt(arguments, JsonObject(emptyMap()), true)
         assertTrue(GitHubTestChecklist.pendingPages(records.toMap()).isEmpty())
         assertFalse("next_call" in GitHubTestChecklist.paginationResume(exhaustive, records.toMap(), tools, 100))
@@ -189,13 +200,20 @@ class GitHubCommitPaginationRecoveryTest {
         val records = gapChain(listOf(1, 5, 2, 3))
         val tools = listOf(GitHubOperationTool.definition("github_context", name))
         val exact = records.getValue("page3").getValue("result").jsonObject.getValue("correction_call")
-        val task = "Test all GitHub tools and complete remaining pagination"
-        val resumed = GitHubTestChecklist.paginationResume(task, records.toMap(), tools, 100)
-        assertEquals(exact, resumed["next_call"])
-        assertEquals(JsonPrimitive(false), resumed["complete"])
-        assertFalse("next_call" in GitHubTestChecklist.paginationResume("Test all GitHub tools", records, tools, 100))
-        assertFalse("next_call" in GitHubTestChecklist.paginationResume(task, records, tools, 0))
-        assertFalse("next_call" in GitHubTestChecklist.paginationResume(task, records, emptyList(), 100))
+        for (task in listOf("Test all GitHub tools", "Test all GitHub tools and complete remaining pagination")) {
+            val resumed = GitHubTestChecklist.paginationResume(task, records.toMap(), tools, 100)
+            assertEquals(task, exact, resumed["next_call"])
+            assertEquals(JsonPrimitive(false), resumed["complete"])
+            assertFalse("next_call" in GitHubTestChecklist.paginationResume(task, records, tools, 0))
+            assertFalse("next_call" in GitHubTestChecklist.paginationResume(task, records, emptyList(), 100))
+        }
+        for (task in listOf(
+            "Test all GitHub tools as a smoke test",
+            "Test all GitHub tools with sampled pagination",
+            "Test all GitHub tools [github-integration-scope:v2 catalog=full pagination=sample]"
+        )) {
+            assertFalse(task, "next_call" in GitHubTestChecklist.paginationResume(task, records, tools, 100))
+        }
     }
 
     @Test fun correctionChainsCannotBorrowSuccessFromAnotherTaskRepositoryConnectionOrRevision() {

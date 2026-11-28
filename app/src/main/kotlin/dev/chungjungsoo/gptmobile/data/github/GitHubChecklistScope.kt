@@ -20,6 +20,9 @@ internal object GitHubChecklistScope {
     private val pendingReads = Regex("(?i)\\b(?:finish|complete|resume)\\s+(?:(?:all|the)\\s+)?(?:(?:pending|remaining|unread)\\s+)(?:read(?:s| pages)?|pages|pagination)\\b")
 
     fun exhaustive(task: String): Boolean {
+        // An explicit limit on finishing pending pages outranks implied full
+        // traversal and preset markers; unrelated negation does not change it.
+        if (pendingReads.findAll(task).any { negatedRequest.containsMatchIn(task.substring(0, it.range.first)) }) return false
         if (requested(pendingReads, task) || requested(Regex("(?i)\\b(?:all|entire|complete|full)\\s+(?:(?:workflow|ci|run|issue)\\s+)?(?:branches|workflows|pull requests|issues|commits|runs|tags|releases|inventor(?:y|ies)|history)\\b"), task)) return true
         // Saved v2 tasks keep their accepted sample scope. A new complete suite
         // follows issued pages within its original call/deadline/cleanup limits.

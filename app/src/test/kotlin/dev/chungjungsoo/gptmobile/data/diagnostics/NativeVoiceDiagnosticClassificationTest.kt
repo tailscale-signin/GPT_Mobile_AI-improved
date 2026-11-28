@@ -1,11 +1,50 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeVoiceDiagnosticClassificationTest {
+    @Test fun exportedPreparationOutcomesCountOnePhysicalFailureAndNoExpectedCancellation() {
+        val tracker = DiagnosticIncidentTracker()
+        val events = listOf(
+            "speech_preparation_start · operationId=preparation-1",
+            "speech_preparation_outcome · operationId=preparation-1 · outcome=FAILED · cleanupPending=false",
+            "speech_preparation_outcome · operationId=preparation-1 · outcome=FAILED · cleanupPending=false",
+            "speech_preparation_outcome · operationId=preparation-2 · outcome=CANCELLED · cleanupPending=false"
+        )
+        val exported = events.mapIndexed { index, event ->
+            val line = "2026-11-28T18:00:00Z I/VoiceEngine: $event"
+            val association = tracker.accept(line, "event-$index", null)
+            Json.parseToJsonElement(structuredDiagnosticLine(line, incidentId = association.id, incidentRoot = association.first)).jsonObject
+        }
+        assertEquals(1, exported.count { it["countAsIssue"] == JsonPrimitive(true) })
+        assertEquals(exported[1]["incidentId"], exported[2]["incidentId"])
+        assertEquals(JsonPrimitive(false), exported.last()["observedFailure"])
+        val retired = structuredDiagnosticEventMessage("recognition_capture_release_unconfirmed", mapOf("cancelled" to true, "incidentId" to "capture-1"))
+        val capture = Json.parseToJsonElement(structuredDiagnosticLine("2026-11-28T18:00:00Z I/VoiceEngine: $retired")).jsonObject
+        assertEquals(JsonPrimitive(true), capture["countAsIssue"])
+    }
+
+    @Test fun typedPreparationOutcomesSeparateExpectedCancellationFromUnconfirmedRetirement() {
+        assertFalse(classifyDiagnostic("I", "VoiceEngine", "speech_preparation_outcome · outcome=CANCELLED · cleanupPending=false").actionable)
+        assertFalse(classifyDiagnostic("I", "VoiceEngine", "speech_preparation_outcome · outcome=READY · cleanupPending=false · executionQualification=NOT_OBSERVED").actionable)
+        assertTrue(classifyDiagnostic("W", "VoiceEngine", "speech_preparation_outcome · outcome=CANCELLED · cleanupPending=true").actionable)
+        assertTrue(classifyDiagnostic("W", "VoiceEngine", "speech_preparation_outcome · outcome=FAILED · cleanupPending=false").actionable)
+        assertTrue(classifyDiagnostic("I", "VoiceEngine", "recognition_capture_release_unconfirmed · cancelled=true").actionable)
+        assertTrue(classifyDiagnostic("I", "VoiceEngine", "recognition_failure · failureCode=MICROPHONE_READ_FAILED · cancelled=false").actionable)
+    }
+
+    @Test fun optInNetworkHeadersAreSupplementalEvidenceAndDoNotCreateASecondFailureRoot() {
+        assertFalse(classifyDiagnostic("W", "NetworkHeaders", "HTTP 503 request failed").actionable)
+        assertTrue(classifyDiagnostic("W", "Network", "HTTP 503 request failed").actionable)
+        assertEquals("critical", classifyDiagnostic("F", "NetworkHeaders", "fatal exception").severity)
+    }
+
     @Test fun unavailablePronunciationAndLexiconAreActionablePlaybackFailures() {
         for (reason in listOf("pronunciation_unavailable", "lexicon_unavailable")) {
             val failure = classifyDiagnostic("I", "VoiceTiming", "kokoro_terminal · reason=$reason · knownWords=4 · unknownWords=1")

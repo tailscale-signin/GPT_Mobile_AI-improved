@@ -183,7 +183,7 @@ class SettingRepositoryImpl @Inject constructor(
             next
         }.also {
             walletLocal?.setEnabled(dev.chungjungsoo.gptmobile.data.model.SettingsHomeConfiguration.WALLET in it.settingsHome.selectedItems)
-            dev.chungjungsoo.gptmobile.data.network.NetworkClient.diagnosticsEnabled = it.diagnosticsCollection
+            dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(it.diagnosticsCollection, it.diagnosticNetworkHeaders)
         }
     }
 
@@ -243,7 +243,7 @@ class SettingRepositoryImpl @Inject constructor(
 
     override fun observeDebugMode(): Flow<Boolean> = settingDataSource.observeDebugMode().map { it.also(dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy::setEnabled) }
 
-    override suspend fun getFeatureSettings(): AppFeatureSettings = migrateAssistPermissions(settingDataSource.getFeatureSettings()).also { dev.chungjungsoo.gptmobile.data.network.NetworkClient.diagnosticsEnabled = it.diagnosticsCollection }
+    override suspend fun getFeatureSettings(): AppFeatureSettings = migrateAssistPermissions(settingDataSource.getFeatureSettings()).also { dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(it.diagnosticsCollection, it.diagnosticNetworkHeaders) }
 
     override suspend fun updateFeatureSettings(settings: AppFeatureSettings) = walletFeatureMutation.withLock {
         val previous = settingDataSource.getFeatureSettings()
@@ -254,7 +254,7 @@ class SettingRepositoryImpl @Inject constructor(
         )
         settingDataSource.updateFeatureSettings(normalized)
         walletLocal?.setEnabled(dev.chungjungsoo.gptmobile.data.model.SettingsHomeConfiguration.WALLET in normalized.settingsHome.selectedItems)
-        dev.chungjungsoo.gptmobile.data.network.NetworkClient.diagnosticsEnabled = normalized.diagnosticsCollection
+        dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(normalized.diagnosticsCollection, normalized.diagnosticNetworkHeaders)
     }
 
     override suspend fun updateResearchSettings(settings: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings) = settingDataSource.updateResearchSettings(settings)

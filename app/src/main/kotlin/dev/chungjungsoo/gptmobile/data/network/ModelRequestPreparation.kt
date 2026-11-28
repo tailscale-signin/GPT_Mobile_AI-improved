@@ -31,7 +31,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         val measurement = RequestAdmission.estimate(payload)
         val budget = dev.chungjungsoo.gptmobile.data.context.PromptBudgets.capture(payload, measurement, outputTokens?.toLong(), capacity.contextTokens, runtime.templateRevision)
         requireRequestByteBudget(budget, config, model)
-        val prepared = RequestAdmission.prepare(payload, config.requestRole, capacity, measurement, outputTokens?.toLong(), revision, config.requireKnownCapacity, "queued-native-v1", promptBudget = budget, requestDeadline = context[WorkerRequestBudget]?.preflight())
+        val prepared = RequestAdmission.prepare(payload, config.requestRole, capacity, measurement, outputTokens?.toLong(), revision, config.requireKnownCapacity, "queued-native-v1", promptBudget = budget, requestDeadline = context[WorkerRequestBudget]?.preflight(), preparedTurnPlan = context[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(config.requestRole))
         config.freeDiagnostics?.admission = prepared.receipt
         prepared.receipt.outputTokens?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()?.let { config.onSerializedOutputTokens?.invoke(it) }
         val wire = prepared.dispatchPayload(runtime, revision)
@@ -165,14 +165,21 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             hasTools,
             config.allowReasoning && (reasoning?.effective ?: config.reasoningMode) != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
         )
-        val outputPreparation = prepareModelOutput(root, config.providerType, transmitted, snapshot, capacityObservation, minimumOutput)
+        val (outputPreparation, servingTokens) = prepareMeasuredModelOutput(root, config.providerType, transmitted, snapshot, capacityObservation, minimumOutput) { candidate ->
+            llama.measureRequest(candidate, config, model, discovered) {
+                val context = kotlinx.coroutines.currentCoroutineContext()
+                context[WorkerRequestBudget]?.preflight()
+                context[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
+                validatePrivateWire(candidate, permissionRevision, context)
+            }
+        }
         val bounded = outputPreparation.root
         val finalAllowance = outputPreparation.allowance
         val finalPayload = bounded.toString()
         if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.requireOutputAllowance(finalAllowance.tokens)
         dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOutputBudget.requireCapacity(config.requestRole, finalAllowance.tokens)
         dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.validate(finalPayload, config.intentionalAssistantPrefill)
-        val measured = RequestAdmission.estimate(finalPayload)
+        val measured = servingTokens?.forRequest(finalPayload, snapshot.fingerprint) ?: RequestAdmission.estimate(finalPayload)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
             "Admission",
             "OUTPUT_ALLOWANCE · role=${config.requestRole} · tokens=${finalAllowance.tokens} · minimumUsefulTokens=$minimumOutput · source=${finalAllowance.source} · schemaDocumentationCompacted=${outputPreparation.schemaDocumentationCompacted} · providerCeiling=${discovered?.outputTokens ?: "unknown"} · effectiveCeiling=${snapshot.outputTokens ?: "unknown"} · providerConfirmed=${discovered?.provenance == CapacityProvenance.VERIFIED_ROUTE && discovered?.outputTokens != null}"
@@ -190,7 +197,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             snapshot.contextTokens,
             snapshot.fingerprint.templateRevision,
             deliberateCompactions = if (outputPreparation.schemaDocumentationCompacted) listOf("tool_schema_annotations_v1") else emptyList()
-        )
+        ).let { if (servingTokens == null) it else it.copy(tokenizerIdentity = servingTokens.tokenizerIdentity) }
         requireRequestByteBudget(budget, config, model)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordEvent(
             "Admission",
@@ -219,7 +226,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
                 "usageMeasured" to false
             )
         )
-        val prepared = RequestAdmission.prepare(finalPayload, config.requestRole, snapshot, measured, finalAllowance.tokens, permissionRevision, requireKnownCapacity = config.requireKnownCapacity, serializerRevision = if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.SERIALIZER_REVISION else "provider-json-v1", reasoning = reasoning, messageValidatorRevision = dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.VERSION, promptBudget = budget, requestDeadline = kotlinx.coroutines.currentCoroutineContext()[WorkerRequestBudget]?.preflight(), capacityObservation = capacityObservation)
+        val prepared = RequestAdmission.prepare(finalPayload, config.requestRole, snapshot, measured, finalAllowance.tokens, permissionRevision, requireKnownCapacity = config.requireKnownCapacity, serializerRevision = if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.SERIALIZER_REVISION else "provider-json-v1", reasoning = reasoning, messageValidatorRevision = dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.VERSION, promptBudget = budget, requestDeadline = kotlinx.coroutines.currentCoroutineContext()[WorkerRequestBudget]?.preflight(), capacityObservation = capacityObservation, preparedTurnPlan = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(config.requestRole), servingTokenMeasurement = servingTokens)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
             "Admission",
             "FINAL_REQUEST · role=${config.requestRole} · promptTokens=${prepared.receipt.promptTokens} · outputTokens=${prepared.receipt.outputTokens ?: "unknown"} · safety=${prepared.receipt.safetyTokens} · admittedContextTokens=${prepared.receipt.contextTokens ?: "unknown"} · routeContextTokens=${discovered?.contextTokens ?: "unknown"} · configuredContextCeiling=${declared ?: "unset"} · measurement=${prepared.receipt.measurement} · capacity=${prepared.receipt.capacityProvenance} · checked=${prepared.receipt.capacityChecked} · reasoningRequested=${reasoning?.requested} · reasoningControlMode=${reasoning?.effective} · reasoningControl=${reasoning?.transmittedControl} · reasoningObserved=unknown"

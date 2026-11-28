@@ -66,6 +66,8 @@ class GatewayAdmissionPresentationTest {
             "VALIDATION_CHECK_UNSUPPORTED" to "Validation checks need configuration",
             "ACCEPTANCE_CONTRACT_REQUIRED" to "Acceptance requirements need configuration",
             "ACCEPTANCE_PRODUCER_REQUIRED" to "Acceptance requirements need configuration",
+            "TYPED_ACCEPTANCE_PRODUCER_REQUIRED" to "Evidence producer needs configuration",
+            "VERIFICATION_PR_REQUIRED" to "Pull request selection required",
             "SOURCE_REVISION_REQUIRED" to "Source revision needs refreshing",
             "SOURCE_REVISION_CHANGED" to "Source revision needs refreshing",
             "VALIDATION_REVISION_UNAVAILABLE" to "Validation source is unavailable",

@@ -1,0 +1,336 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "branch": "feature/windows-native-benchmark-kit",
+  "startingHead": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+  "authorization": "Implement all reviewed recommendations on the existing PR, preserve concurrent fixes, then require green PR and main checks and verified publication. Integration and publication belong to the coordinating agent.",
+  "intent": "Freeze provider-facing schemas and replay before asynchronous serialization, bind final complete admitted bytes to runtime/authority/budget identity, count full chat bodies on qualified private llama.cpp runtimes, reuse exact task-directed schema projections and retire stale criterion focus.",
+  "status": "IMPLEMENTED_AWAITING_INTEGRATED_CI",
+  "scope": [
+    "Frozen normal rounds, saved-page delivery and prepared continuations",
+    "Final provider and native admission receipts",
+    "Direct private llama.cpp full-body serving-token measurement",
+    "Existing progressive task-directed schema selection and bounded reuse",
+    "Behavior regressions and retained-architecture scope map"
+  ],
+  "preserved": [
+    "Replay envelope and retained-control fixes at the starting head",
+    "Unknown remote outcome reconciliation",
+    "Independent task, immutable source and historical engineering memory",
+    "Shared local-delegate reservation and private-wire admission",
+    "Unchanged Android and native memory gates"
+  ],
+  "validation": [
+    {
+      "name": "focused-kotlin",
+      "result": "PASS",
+      "tests": 28,
+      "manifestSha256": "a25b81d7c14bb2ae78d5768ff492e3f4160a01520f448e33d4550af540f59f2b",
+      "junitSha256": "b553f2e6c31a860cff99c7085b2e0e669aa8519f8c25d25a7e34ce30db0fab90",
+      "harnessSha256": "a5340f6c560ddf9b90baec5c2cec4b999af527ab945b0502feed9545fd1e0390",
+      "scope": "Complete prepared-turn, continuation, schema cache, action schema and final admission; exact provider DTOs and replay serialization. Nullable diagnostics/device provenance and unused planning-route DTO ports. Does not compile full AgentRunner, ProgressiveToolCatalog, NetworkClient or Android."
+    },
+    {
+      "name": "actual-ktor-mockengine",
+      "result": "PASS",
+      "tests": 3,
+      "manifestSha256": "6b1fc8ee26ed7f2d58232fa6172f1be209e1fee5b95cf8a2737009c1aa133305",
+      "junitSha256": "d910e3de96ddc059d0232a3bd9478ed0e28b2271acc3275058fc697d66fdb2b0",
+      "harnessSha256": "7fbe904b229e1b3395ac3814c07ac4d8f9dce3e92a5a045c7755955ce20ddabe",
+      "scope": "Actual Ktor 3.6.0 MockEngine; whole LlamaCapacityRepository, serving counter, boundedMetadata reader, final admission, output preparation and HTTP tests. Gateway diagnostics/health/retry coordination and Android client factory are explicit ports. Tests exercise only direct private selected llama metadata/token paths, not Gateway or Android HTTP interceptors."
+    },
+    {
+      "name": "negative-control",
+      "result": "EXPECTED_FAIL",
+      "tests": 12,
+      "failures": 1,
+      "revision": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedContinuationSession.kt",
+      "behavior": "Caller clearing plannedTools after construction changes baseline stream schemas to empty; the immutable implementation passes.",
+      "manifestSha256": "41d6a82de37d9994d0aa7097ce03406fd2fbf253ff3d5af2063016aafb4016bc",
+      "junitSha256": "c3afc6aa6601b0c2eafe83aac51d665bc94dcf6dcbd5c335522d7f3a0aef9897"
+    },
+    {
+      "name": "ktlint-1.3.1",
+      "result": "PASS",
+      "scope": "All 20 changed/new Kotlin files; final tokenizer scope edits formatted again."
+    },
+    {
+      "name": "git-diff-check",
+      "result": "PASS"
+    },
+    {
+      "name": "canonical-fast",
+      "result": "BLOCKED_GENERATED_REFERENCE_STALE",
+      "command": "bash scripts/validate-local.sh fast",
+      "passed": [
+        "CI policy"
+      ],
+      "message": "Repository reference is stale: run python3 scripts/generate_repository_reference.py",
+      "integrationOwner": "Root regenerates all mapped references together after cherry-picking component commits."
+    },
+    {
+      "name": "full-android-and-device",
+      "result": "NOT_RUN",
+      "reason": "Local memory headroom gate unchanged; integrated CI and actual compatible hardware remain required."
+    }
+  ],
+  "limitations": [
+    "Full Android/native compilation, actual NetworkClient privacy/peer interception and complete ProgressiveToolCatalog regression remain integrated-head CI gates. The unchanged 8960 MiB local build headroom gate is not relaxed.",
+    "Host HTTP tests use actual Ktor MockEngine and complete production metadata/count/reader source; unrelated Android factory, Gateway diagnostics/health/retry coordination are explicit ports in the hashed harness. They are not Android transport qualification.",
+    "Serving token counts are available only for observed direct private literal/loopback llama.cpp routes supporting the exact full-body endpoint; all other routes retain truthful UTF8 estimates and safety.",
+    "Runtime metadata is observed immediately after counting and on cache reuse; this is not an atomic server-side compare-and-generate transaction or hardware performance qualification.",
+    "No source change claims to resolve the supplied phone diagnostics without current device evidence. Root owns integration, exact PR/main CI, merge, publication and the final scope manifest."
+  ],
+  "changes": [
+    {
+      "requirement": "PreparedTurn and exact final admission",
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurn.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedContinuationSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeliveryRound.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter.kt"
+      ],
+      "behavior": "Defensive immutable snapshots of schemas, calls and actually delivered result representations; normal and saved continuation paths carry a provider-neutral plan. Every final admission hashes the complete immutable serialized payload plus runtime, permission, capacity, output, safety, reasoning and deadline receipt. Advisory roles cannot inherit primary schema/replay identity. Retained bulk source remains with its existing owner and is not rescanned as omitted replay.",
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurnTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnAdmissionTest.kt"
+      ]
+    },
+    {
+      "requirement": "Actual loaded capacity and rendered serving-token measurement",
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounter.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaCapacityRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt"
+      ],
+      "behavior": "Selected private literal/loopback llama.cpp routes require observed exact reported model, build and default/tool-use template plus BOS/EOS/template-capability identity. The fixed same-origin /v1/chat/completions/input_tokens endpoint renders/tokenizes the actual complete chat body including messages, tools and options. No provider-returned URL is followed. Authorization is rechecked before POST and after fresh runtime metadata; route/header-credential/network epochs partition caches. Changed metadata rejects before inference; changed output cap or documentation is recounted. Final admission verifies exact final payload/runtime/count identity. Unsupported native, public, Gateway, private-DNS and unsupported protocol routes retain UTF8_ESTIMATE and unchanged safety.",
+      "bounds": {
+        "requestBytes": 262144,
+        "responseBytes": 16384,
+        "countDeadlineMillis": 2500,
+        "maxPreparationCandidates": 3,
+        "countCacheEntries": 64,
+        "capabilityCacheEntries": 128,
+        "positiveAndNegativeTtlMillis": 15000,
+        "maxReportedPromptTokens": 1048576
+      },
+      "privacy": "Uses the ordinary NetworkClient and its existing no-redirect, private-peer and live privacy interceptors. No new Privacy Mode or provenance exception. The live RequestAuthorizationGuard and validatePrivateWire run before count dispatch; normal physical inference admission remains unchanged.",
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounterTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenHttpTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/MeasuredModelOutputPreparationTest.kt"
+      ]
+    },
+    {
+      "requirement": "Task-directed schemas and unmet criterion selection",
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt"
+      ],
+      "behavior": "Reuse existing GitHubActionSchema projections with an owned full-definition equality key and bounded 128-entry LRU; documentation, validation, aliases, dependencies, capabilities and version changes invalidate. Cache results confer no authority. WAIT/VERIFY removes only stale requirement projection and permits the same criterion to resume; explicit discovery choices and live allowed-tool intersection remain.",
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCacheTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRequirementToolFocusTest.kt"
+      ]
+    }
+  ],
+  "retainedArchitecture": [
+    {
+      "requirement": "Shared next-action, capability and acceptance contracts",
+      "status": "SOURCE_REVIEWED_AND_REUSED",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRequirementToolFocus.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaCapacityRepository.kt"
+      ],
+      "productionCallSites": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+          "anchor": "catalog?.focusRequirement(report, book.nextActionMode)"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt",
+          "anchor": "fun decide"
+        }
+      ],
+      "invariants": [
+        "Accepted exact task and outstanding criteria select RECONCILE/REUSE_EVIDENCE/ACQUIRE/VERIFY/WAIT/DISCOVER; planner never grants execution authority.",
+        "Unknown remote outcomes have priority; verification reserve and unavailable routes constrain acquisition.",
+        "Route measurements require current authorized schema/action and sufficient samples; source or tool presence is not readiness.",
+        "RouteCapabilityCache single-flight, TTL and invalidation generation prevent stale refresh publication. Gateway typed criterion/outcome improvements are owned by the Gateway implementation scope."
+      ],
+      "existingTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRequirementToolFocusTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCacheTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaCapacityRepositoryTest.kt"
+      ],
+      "existingTestExecution": "Reviewed source only in this local scope; integrated CI required."
+    },
+    {
+      "requirement": "Three memory roles integrated into actual planning",
+      "status": "SOURCE_REVIEWED_AND_REUSED",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundle.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "roles": {
+        "workingTask": "GitHubTaskContractJournal preserves original task/authority and versioned derived checkpoints; evidence ledger tracks pending/verified requirements.",
+        "immutableSource": "GitHubTaskContextPreparation requires selected native source access, checks connection again after loading, verifies source_sha against selected commit, and uses GitHubTaskContextBundle/Projection with immutable blob/range identities.",
+        "historicalLessons": "GitHubEngineeringMemory uses repository/account/permission scope, retains source-linked checkpoints/typed failures, revalidates authority after ranking; optional typed access rejection does not abort ordinary planning."
+      },
+      "productionCallSites": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+          "anchor": "preparePrimaryDispatchRepositoryEvidence"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+          "anchor": "repositoryTaskContext.prepare"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+          "anchor": "engineeringMemory.prepare"
+        }
+      ],
+      "invariants": [
+        "PreparedContextBudget.repositorySections reserves at most a quarter of residual optional context for historical memory and at least 256 tokens for current source.",
+        "Task, project rules, authoritative evidence and output/safety admission remain outside optional historical-memory trimming.",
+        "Temporary chat and missing selected native source do not load historical engineering memory."
+      ],
+      "existingTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt"
+      ],
+      "existingTestExecution": "Reviewed source only in this local scope; integrated CI required."
+    },
+    {
+      "requirement": "Approved local delegates and advisory evidence",
+      "status": "SOURCE_REVIEWED_AND_REUSED",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationAdmissionResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistTurnBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistEngineAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "productionCallSites": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+          "anchor": "DelegationAdmissionResolver.resolve"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+          "anchor": "AssistCoordinator("
+        }
+      ],
+      "invariants": [
+        "Explicit profile/delegation policy and warm runtime readiness gate selection; cached selections require current authority and matching runtime.",
+        "Shared AssistTurnBudget charges physical generations across coordinators; failed preparation does not spend a generation and an expired cache cannot renew current-turn allowance.",
+        "Helper output selects source-linked original records/spans; invalid output or revoked authority preserves original evidence. Optional preparation cannot evict a busy or open conversation.",
+        "Primary executor retains tool and mutation authority."
+      ],
+      "existingTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistCoordinatorTest.kt"
+      ],
+      "existingTestExecution": "Reviewed source only in this local scope; integrated CI required."
+    },
+    {
+      "requirement": "Meaningful progress and no identical retries",
+      "status": "SOURCE_REVIEWED_AND_EXTENDED",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderDispatchRetryGuard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt"
+      ],
+      "invariants": [
+        "New source/revision/range coverage is progress; timestamps, response digests, repeated pages and cursor-only movement do not reset acquisition staleness.",
+        "Four stale rounds or recurrent page failure retain exact findings/frontier and permit only one unused authorized-read correction.",
+        "A dispatched unknown remote outcome cannot trigger a physical mutation retry.",
+        "413 replan consumes bounded allowance and requires strictly smaller replay or fewer schemas; irreducible measured overflow is not resent unchanged.",
+        "New full-body count preparation has at most three changed candidates and never clips protected input to fit."
+      ],
+      "existingTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgressTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/MeasuredModelOutputPreparationTest.kt"
+      ],
+      "existingTestExecution": "MeasuredModelOutputPreparationTest executed locally; existing progress test source reviewed only."
+    },
+    {
+      "requirement": "Actual loaded native runtime and protected replay budgeting",
+      "status": "SOURCE_REVIEWED_AND_REUSED",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultDeliveryProof.kt"
+      ],
+      "invariants": [
+        "Native admission binds loadedSpec.modelPath/maxTokens/runtime, exact frozen input and image/tool reserve; tokenizer and template remain explicitly unverified estimates.",
+        "Checked Long prompt+safety+output admission remains strict; prepared-plan metadata cannot supply capacity or consume safety.",
+        "Documentation-only compaction retains schema validation, protected evidence and task content.",
+        "Starting-head replay envelope/control/result-delivery fixes remain unchanged."
+      ],
+      "existingTestExecution": "New admission/output behavior executed locally; full native/device and older replay suites require integrated CI."
+    }
+  ],
+  "protocolSources": [
+    {
+      "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/tools/server/README.md",
+      "fact": "POST /v1/chat/completions/input_tokens accepts the chat completion body and returns response.input_tokens without generation. It combines actual template rendering and tokenization, avoiding a separate reconstructed apply-template payload."
+    },
+    {
+      "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/tools/server/server-context.cpp",
+      "fact": "/props exposes exact model_alias, generation allocation, default/tool-use templates, special tokens, template capabilities and build_info used for runtime binding."
+    }
+  ],
+  "sourceSha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "cdaf10eaaf6212a774f541d555e7df7832dbf4d3739b4dcb348e3e73be470cf5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedContinuationSession.kt": "de056bdc353a46e2b26bf84e74ada62cf9195c70e06428295ec3692a9c087273",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurn.kt": "a5aceba3e6c15ad28ba0a39d071711e264264559928de4ca8660d4469c6eb65a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "d457392d049292e34144e942735500d6c5d2a4b21b11433ae6349cdca8329d0f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeliveryRound.kt": "ce70bbc593c015569b9fd04cbce61974f34b0c24789c5eac7b7943a73f4cdadb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCache.kt": "5f6f1884ee9c2bb9b0db08c84a55140757754b3e91c578d75bf728549a32d98d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter.kt": "7e03b32c78b5ffcdd487cc7dbf0e86e247917e66fd5ec186a411065ffe1b0072",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaCapacityRepository.kt": "1b1bbfbc2f8ff11d33cc0a193b9737b1c0b7be3842e954c1c890cd584a2006f4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounter.kt": "5a4a5a98c0c67864563cbef7f2d5b793cb36498c7ebe9ebd009358d3a9fa8f5f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt": "63e27b1debfbe73ac4a9fb4f13518922fb6138ed36d3b7df326a175a34edba8c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt": "63547ecac3455833aeadb53eebcaacb1a32d69346ad5e721c13cd58a122b7a9a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt": "b01b7c425c9b6d02bab0b289dd6d16b8044c6b48294c4f553078c2c6b730d7bb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt": "0f885ec1333264585db60fea55101df3d67f3a114dfd9e972ac981260d571105",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRequirementToolFocusTest.kt": "5e79486d6b8f63439a708f785a59291d5740123a9db36937fd667f6b3494112c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurnTest.kt": "334fce27e720da1daefd154ade0d74c0b7337b01092e7dc712e29833ac90617f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCacheTest.kt": "cdf167c950eba6dee59489d050e28bfd4e8e94cbe7af723523c0e6e8dc256d44",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounterTest.kt": "95a64b587342a393898e28208a6c51a3d4569040d8fd2b626dea36455f00ad77",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenHttpTest.kt": "2ac8b9babf92de686fca222edc6263ea2f1fc4f2c05a2092d4709131f572d0b9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnAdmissionTest.kt": "47a2dc7005ccdc2afc0e4d146c9250d5182e910dcf2c7f6dfaebbd7193a70710",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/MeasuredModelOutputPreparationTest.kt": "fba09ab2dd6b16551acd44055e81ba4b7e568aeefb76fc35486ea77de64ddaf0"
+  }
+}

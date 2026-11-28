@@ -14,7 +14,8 @@ internal class LocalVoiceCaptureException(
     cause: Throwable? = null,
     /** Includes partial microphone buffers that have not yet become a decoder chunk. */
     val capturedSamples: Long = 0,
-    val audioFocusResult: Int? = null
+    val audioFocusResult: Int? = null,
+    val microphoneObservation: VoiceMicrophoneLease.Observation? = null
 ) : IOException(message, cause) {
     fun diagnosticFields(): Map<String, Any?> = mapOf(
         "captureErrorCode" to code,
@@ -26,7 +27,9 @@ internal class LocalVoiceCaptureException(
         "capturedSamples" to capturedSamples,
         "retryable" to retryable,
         "exceptionType" to cause?.javaClass?.simpleName
-    )
+    ) + reportFields()
+
+    fun reportFields(): Map<String, Any?> = microphoneObservation?.reportFields().orEmpty()
 }
 
 /** Never restart after accepting audio: replay could silently discard part of a spoken turn. */

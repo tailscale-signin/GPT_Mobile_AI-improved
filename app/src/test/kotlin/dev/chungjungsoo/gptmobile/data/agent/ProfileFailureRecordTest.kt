@@ -243,11 +243,14 @@ class ProfileFailureRecordTest {
     }
 
     @Test fun engineeringPreflightRetainsItsReasonAndRequiresChangedPrerequisites() {
-        val failure = ProfileFailureRecord.fromProvider("Configure the approved test mapping", "ACCEPTANCE_PRODUCER_REQUIRED")
-        assertEquals("ACCEPTANCE_PRODUCER_REQUIRED", failure.category)
-        assertEquals("admission", failure.phase)
-        assertFalse(failure.retryAllowed)
-        assertFalse(failure.isTaskVerification)
+        for (code in listOf("ACCEPTANCE_PRODUCER_REQUIRED", "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED")) {
+            val failure = ProfileFailureRecord.fromProvider("Configure the approved evidence mapping", code)
+            assertEquals(code, failure.category)
+            assertEquals("admission", failure.phase)
+            assertTrue(failure.isEngineeringSetup)
+            assertFalse(failure.retryAllowed)
+            assertFalse(failure.isTaskVerification)
+        }
     }
 
     @Test fun taskVerificationNeverCreatesProviderRetryOrCooldownEligibility() {

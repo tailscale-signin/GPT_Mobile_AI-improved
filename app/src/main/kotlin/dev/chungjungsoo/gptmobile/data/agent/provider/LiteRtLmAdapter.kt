@@ -801,7 +801,8 @@ class LiteRtLmAdapter(
                                             permissionRevision,
                                             requireKnownCapacity = true,
                                             serializerRevision = "native-config-v2",
-                                            promptBudget = promptBudget
+                                            promptBudget = promptBudget,
+                                            preparedTurnPlan = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.PreparedTurnScope]?.forRequest(constraints.requestRole ?: "primary")
                                         )
                                         admitted.dispatchPayload(identity, permissionRevision)
                                         val attemptId = dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptBoundary.dispatch(admitted.receipt)

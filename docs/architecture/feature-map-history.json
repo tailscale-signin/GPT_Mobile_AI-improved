@@ -3,7 +3,7 @@
   "purpose": "Historical repair navigation moved out of the bounded runtime feature map; all source documents remain at their original repository paths.",
   "selection": "Original archive retained repairs from 78c717167212226d8a1903518a24625a95b0b843. Completed translation/device, voice-context and incident follow-ups through 527521ef05326079b02498a1b40ac012303ee5e8 are retained here too. Current GitHub issue-recovery and stable architecture documents remain directly mapped.",
   "source_binding": "Resolve this archive at the selected commit. The recorded Git blob and SHA-256 bind each retained historical document; feature IDs preserve its previous navigation associations.",
-  "coverage": "Historical implementation and validation records are not current runtime or merge proof. Production paths, tests and routing fixtures remain in feature-map.source.json.",
+  "coverage": "Historical implementation and validation records are not current runtime or merge proof. Current production entry points, tests and routing fixtures remain in feature-map.source.json; additional unchanged auxiliary source/test navigation remains source-bound in feature-map-navigation-archive.json. All referenced files remain at their original repository paths.",
   "documents": [
     {
       "path": "docs/repairs/acceptance-diagnostic-retention-2026-11-23-task.json",

@@ -60,6 +60,18 @@ internal data class IssueReportDiagnostics(
         }
 
     internal fun requiredServiceFeatures(): Set<String> = buildSet {
+        if (listOf("causal_failure_code", "voice_chat_failure_code", "gateway_preflight_reason").any {
+                (values[it] as? JsonPrimitive)?.contentOrNull in IssueReportCodes.typedAcceptanceCodes
+            } ||
+            (values["gateway_preflight_blocker_codes"] as? JsonArray).orEmpty().any {
+                (it as? JsonPrimitive)?.contentOrNull in IssueReportCodes.typedAcceptanceCodes
+            } ||
+            (values["gateway_preflight_recovery_actions"] as? JsonArray).orEmpty().any {
+                (it as? JsonPrimitive)?.contentOrNull in IssueReportCodes.typedAcceptanceRecoveryActions
+            }
+        ) {
+            add(IssueReportCodes.TYPED_ACCEPTANCE_FEATURE)
+        }
         if (listOf("causal_failure_code", "voice_chat_failure_code").any { (values[it] as? JsonPrimitive)?.contentOrNull in IssueReportCodes.applicationFailureCauses } ||
             (values["provider_failure_code"] as? JsonPrimitive)?.contentOrNull in ProviderFailureReceipt.REQUIRED_TOOL_CODES
         ) {
@@ -189,7 +201,9 @@ internal data class IssueReportDiagnostics(
         if ("voice_install_streaming_status" in values || "voice_install_streaming_status" in omittedFields || values["voice_install_pack"] in setOf(JsonPrimitive("LITERT_KOKORO"), JsonPrimitive("POCKET"), JsonPrimitive("POCKET_MULTILINGUAL"), JsonPrimitive("POCKET_FORCED_ALIGNMENT"))) add(VOICE_STREAMING_INSTALL_FEATURE)
         if ((values.keys + omittedFields).any { it in voiceInstallEvidenceFields } || values["voice_install_failure"] == JsonPrimitive("WORK_NOT_FOUND")) add("VOICE_INSTALL_EVIDENCE_V1")
         if (listOf("voice_install_downloaded_bytes", "voice_install_total_bytes").any { ((values[it] as? JsonPrimitive)?.longOrNull ?: 0L) > 1_000_000_000L }) add(VOICE_LARGE_MODEL_INSTALL_FEATURE)
+        if (values["voice_install_pack"] == JsonPrimitive("POCKET_FORCED_ALIGNMENT")) add(VOICE_ALIGNMENT_INSTALL_FEATURE)
         if ((values.keys + omittedFields).any { it in VoiceExecutionDiagnostics.fields }) add(VoiceExecutionDiagnostics.FEATURE)
+        if ((values.keys + omittedFields).any { it in VoiceExecutionDiagnostics.recognitionLifecycleFields }) add(VoiceExecutionDiagnostics.RECOGNITION_LIFECYCLE_FEATURE)
         if ((values.keys + omittedFields).any { it in DispatchStageDiagnostics.fields }) add(DispatchStageDiagnostics.FEATURE)
         if (VoiceExecutionDiagnostics.requiresFallbackCauseSupport(values, omittedFields)) add(VoiceExecutionDiagnostics.FALLBACK_CAUSES_FEATURE)
         if (VoiceExecutionDiagnostics.requiresStreamingBackendSupport(values)) add(VoiceExecutionDiagnostics.STREAMING_BACKEND_FEATURE)
@@ -286,6 +300,7 @@ internal data class IssueReportDiagnostics(
         const val POLICY_SELECTION_FEATURE = "GITHUB_POLICY_SELECTION_FIELDS_V1"
         const val VOICE_STREAMING_INSTALL_FEATURE = "VOICE_STREAMING_INSTALL_EVIDENCE_V1"
         const val VOICE_LARGE_MODEL_INSTALL_FEATURE = "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1"
+        const val VOICE_ALIGNMENT_INSTALL_FEATURE = "VOICE_ALIGNMENT_INSTALL_V1"
         const val VOICE_FOCUS_RETRIES_FEATURE = "VOICE_FOCUS_RETRY_COUNT_V1"
         private const val LEGACY_POLICY_FIELD_LIMIT = 81
         private const val PRE_DEVICE_PRIVACY_POLICY_FIELD_LIMIT = 84
@@ -536,7 +551,7 @@ internal data class IssueReportDiagnostics(
             "reasoning_model_state" to setOf("UNKNOWN", "UNAVAILABLE", "UNLOADED", "LOADING", "LOADED", "SLEEPING"),
             "reasoning_recovery_action" to setOf("CHOOSE_AUTO_OR_QUALIFIED_MODEL"),
             "queue_blocker" to setOf("ACTIVE_LEASE", "CHAT_BUSY", "DELIVERY_PENDING", "EXTERNAL_WORK", "GATEWAY_NOT_READY", "MODEL_PREPARATION", "CONFIGURATION", "NONE"),
-            "gateway_preflight_reason" to setOf("VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED", "VALIDATION_RUNTIME_UNAVAILABLE", "VALIDATION_REVISION_UNAVAILABLE", "SOURCE_REVISION_REQUIRED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED"),
+            "gateway_preflight_reason" to setOf("VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED", "VALIDATION_RUNTIME_UNAVAILABLE", "VALIDATION_REVISION_UNAVAILABLE", "SOURCE_REVISION_REQUIRED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED", "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED"),
             "gateway_preflight_discovery_state" to setOf("REVIEW_REQUIRED", "DISCOVERY_UNAVAILABLE"),
 
             "reasoning_route_kind" to setOf("GATEWAY", "DIRECT"),
@@ -623,8 +638,8 @@ internal data class IssueReportDiagnostics(
             "acceptance_blocked_operation_families" to GitHubAcceptanceRecoveryEvidence.operationFamilies,
             "acceptance_claim_failure_reasons" to setOf("RECEIPT_NOT_FOUND", "UNTRUSTED_RECEIPT", "AUTHORIZATION_REVALIDATION_REQUIRED", "OPERATION_FAILED", "CLAIM_VALUE_MISSING", "POINTER_NOT_IN_EVIDENCE", "FIELD_SEMANTICS_MISMATCH", "OBSERVATION_TIME_UNKNOWN", "HISTORICAL_OBSERVATION", "MUTABLE_EVIDENCE_EXPIRED_OR_REVISION_CHANGED", "VALUE_MISMATCH", "EXACT_RECEIPT_MATCH"),
             "read_window_rejections" to setOf("BAD_START", "CONFLICTING_LIMITS", "BAD_MAX_LINES", "BAD_END"),
-            "gateway_preflight_blocker_codes" to setOf("VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED", "VALIDATION_RUNTIME_UNAVAILABLE", "VALIDATION_REVISION_UNAVAILABLE", "SOURCE_REVISION_REQUIRED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED"),
-            "gateway_preflight_recovery_actions" to setOf("CONFIGURE_VALIDATION_POLICY", "DEFINE_ACCEPTANCE_REQUIREMENTS", "CONFIGURE_CI_CHECK_MAPPING", "CONFIGURE_ACCEPTANCE_MAPPING", "REFRESH_SOURCE_REVISION", "PROVISION_PINNED_MIRROR", "PROVISION_VALIDATION_RUNTIME"),
+            "gateway_preflight_blocker_codes" to setOf("VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED", "VALIDATION_RUNTIME_UNAVAILABLE", "VALIDATION_REVISION_UNAVAILABLE", "SOURCE_REVISION_REQUIRED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED", "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED"),
+            "gateway_preflight_recovery_actions" to setOf("CONFIGURE_VALIDATION_POLICY", "DEFINE_ACCEPTANCE_REQUIREMENTS", "CONFIGURE_CI_CHECK_MAPPING", "CONFIGURE_ACCEPTANCE_MAPPING", "CONFIGURE_TYPED_ACCEPTANCE_PRODUCER", "SELECT_EXACT_PULL_REQUEST", "REFRESH_SOURCE_REVISION", "PROVISION_PINNED_MIRROR", "PROVISION_VALIDATION_RUNTIME"),
             "invalid_field_classes" to setOf("MISSING_REQUIRED", "WRONG_TYPE", "EMPTY_STRING", "OUT_OF_RANGE", "INVALID_ENUM", "PATTERN_MISMATCH", "UNKNOWN_FIELD", "COMPOSITE_CONSTRAINT"),
             "unmet_criterion_categories" to setOf("BUILD_REVISION_BINDING", "AUTHORIZED_CATALOG", "FIXTURE_LIFECYCLE", "TOOL_ACTION_COVERAGE", "EVIDENCE_SEPARATION", "DEVICE_EXECUTION", "REPOSITORY_GRAPH", "CI_VERIFICATION", "CI_OBSERVATION", "API_OPERATION", "REPOSITORY_LIFECYCLE", "REQUIREMENT"),
             "unmet_criterion_states" to setOf("PASS", "FAIL", "BLOCKED", "NOT_TESTED"),

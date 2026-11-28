@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityReadContext
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairedRequestSource
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySignedRequest
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySurfacePolicy
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -10,7 +13,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -24,6 +30,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayEngineeringClientTest {
+    @Test fun cachedCapabilitiesCannotCrossAnAuthorityChangeDuringAnInFlightRead() = runTest {
+        var authority = "original-session"
+        var calls = 0
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val paired = object : GatewayPairedRequestSource {
+            override suspend fun identity(config: ProviderRequestConfig) = authority
+            override suspend fun prepare(config: ProviderRequestConfig, method: String, path: String, body: String): GatewaySignedRequest? = null
+        }
+        http(
+            MockEngine {
+                calls++
+                if (calls == 1) {
+                    entered.complete(Unit)
+                    release.await()
+                }
+                respond("""{"service":"engineering-gateway","protocol_version":1,"enabled":true,"principal_id":"owner"}""")
+            }
+        ).use { http ->
+            val client = GatewayEngineeringClient(http, pairedRequests = paired)
+            val first = async { runCatching { client.capabilities(config) } }
+            entered.await()
+            authority = "replacement-session"
+            release.complete(Unit)
+            assertEquals(GatewayAdmissionReason.IDENTITY_MISMATCH, (first.await().exceptionOrNull() as GatewayAdmissionException).reason)
+            assertEquals("owner", client.capabilities(config).principalId)
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test fun passiveCapabilityReuseNeverSatisfiesOwnedAuditsOrExplicitMutationAdmission() = runTest {
+        var calls = 0
+        http(
+            MockEngine { request ->
+                assertEquals("GET", request.method.value)
+                calls++
+                respond("""{"service":"engineering-gateway","protocol_version":1,"enabled":true,"principal_id":"owner"}""")
+            }
+        ).use { http ->
+            val client = GatewayEngineeringClient(http)
+            repeat(3) { client.capabilities(config) }
+            assertEquals(1, calls)
+            withContext(GatewayCapabilityReadContext()) { client.capabilities(config) }
+            assertEquals(2, calls)
+            client.principal(config, forceRefresh = true)
+            assertEquals(3, calls)
+            client.capabilities(config.copy(profileRevision = "changed-profile"))
+            assertEquals(4, calls)
+        }
+    }
+
     @Test fun changingSavedJobAdmissionBindsTheInstallationAccountAndObservedRevision() = runTest {
         var calls = 0
         http(

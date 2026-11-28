@@ -29,6 +29,7 @@ import io.mockk.mockk
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -36,6 +37,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -82,6 +85,72 @@ class GatewayGraphRepositoryTest {
         coEvery { settings.getFeatureSettings() } coAnswers { features }
         coEvery { connections.getConnection("github") } returns connection
         return GatewayGraphRepository(settings, connections, GatewayEngineeringClient(http), state)
+    }
+
+    @Test fun cancelledSynchronizationObservesTheVerifiedMirrorWithoutPromotingTheTargetOrAcceptingTheRemoteIndex() = observeCancelledSynchronization(false)
+
+    @Test fun selectionRevokedDuringRecoveryReadCannotPublishTheRetainedCursor() = observeCancelledSynchronization(true)
+
+    private fun observeCancelledSynchronization(revokeAfterRead: Boolean) = runTest {
+        val state = GitHubRepositoryStateStore()
+        val scope = GitHubRepositoryStateStore.digest(listOf("gateway-map-mirror-v1", "installation", "account", context.connectionUid, context.repository.fullName, context.ref).joinToString("\u0000"))
+        GatewayRepositoryIndexMirror(state, scope).accept(
+            buildJsonObject {
+                put("status", "SYNCHRONIZED")
+                put(
+                    "graph",
+                    buildJsonObject {
+                        put("commit_sha", context.commitSha)
+                        put("coverage_complete", true)
+                    }
+                )
+                put("generation", GitHubRepositoryStateStore.digest(""))
+                put("access_scope", "c".repeat(32))
+                put("offset", 0)
+                put("next_offset", JsonNull)
+                put("change_count", 0)
+                put("record_count", 0)
+                put("transfer_id", "private-transfer")
+                put("delta", false)
+                put("records", JsonArray(emptyList()))
+                put("observed_branch_head", context.commitSha)
+            },
+            context.commitSha
+        )
+        val entered = CompletableDeferred<Unit>()
+        var observation: GatewayIndexSyncObservation.Recovery? = null
+        var graphRequests = 0
+        var admissionChecks = 0
+        HttpClient(
+            MockEngine { request ->
+                if (request.url.encodedPath.endsWith("capabilities")) {
+                    respond(ready.replace("\"enabled\":true", "\"enabled\":true,\"repository_sync\":1"), HttpStatusCode.OK, headers)
+                } else {
+                    graphRequests++
+                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    assertEquals(JsonPrimitive("status"), body["action"])
+                    entered.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val owner = async(Dispatchers.Default) {
+                repository(http, state).synchronize(context.copy(commitSha = "b".repeat(40)), observe = { observation = it }) {
+                    ++admissionChecks < 3 || !revokeAfterRead
+                }
+            }
+            entered.await()
+            owner.cancelAndJoin()
+        }
+        assertEquals(1, graphRequests)
+        assertEquals(3, admissionChecks)
+        if (revokeAfterRead) {
+            assertEquals(null, observation)
+        } else {
+            assertEquals(context.commitSha, observation?.mirror?.lastGoodRevision)
+            assertEquals(GatewayRepositoryIndexMirror.TransferObservation.ABSENT, observation?.mirror?.transferState)
+            assertEquals(GatewayIndexSyncObservation.RemoteAcceptance.NOT_OBSERVED, observation?.remote?.acceptance)
+        }
     }
 
     @Test fun cloudAiUsesOnlyItsExplicitHostAndReadOnlyGraphReadiness() = runTest {

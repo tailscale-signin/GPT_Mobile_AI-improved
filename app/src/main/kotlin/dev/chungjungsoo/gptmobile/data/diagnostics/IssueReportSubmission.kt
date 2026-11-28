@@ -149,6 +149,7 @@ internal class IssueReportSubmission(
             VoiceExecutionDiagnostics.STREAMING_PACK_FEATURE,
             IssueReportDiagnostics.VOICE_STREAMING_INSTALL_FEATURE,
             IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE,
+            IssueReportDiagnostics.VOICE_ALIGNMENT_INSTALL_FEATURE,
             IssueReportIncidentCapsule.CONVERSATION_RECOVERY_FEATURE,
             IssueReportIncidentCapsule.TLS_TRANSPORT_PHASE_FEATURE,
             IssueReportDiagnostics.GITHUB_READ_REVISION_FEATURE,
@@ -188,7 +189,8 @@ internal class IssueReportSubmission(
             "TOOL_PROTOCOL_FRAME_DIAGNOSTICS_V1",
             PrivacyFailureEvidence.FEATURE,
             PrivacyFinalRequestFailureEvidence.FEATURE,
-            dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence.FEATURE
+            dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence.FEATURE,
+            IssueReportCodes.TYPED_ACCEPTANCE_FEATURE
         )
         private val REVIEW_CODES = setOf("REVIEW_INPUT_REQUIRED", "GITHUB_REVIEW_COMPARISON_REQUIRED")
         private val RECOVERY_CODES = setOf(
@@ -251,6 +253,7 @@ internal class IssueReportSubmission(
                 if ("attachment" in report) add("REPORT_TEXT_ATTACHMENT_V1")
                 if (codes.any { it in REVIEW_CODES }) add("REVIEW_COMPARISON_V1")
                 if (codes.any { it in RECOVERY_CODES }) add("ISSUE_RECOVERY_CODES_V1")
+                if (codes.any { it in IssueReportCodes.typedAcceptanceCodes }) add(IssueReportCodes.TYPED_ACCEPTANCE_FEATURE)
                 if ("REPLAY_EVIDENCE_REQUIRED" in codes) add("REPLAY_BUDGET_EVIDENCE_V1")
                 if ("GITHUB_TOOL_CONTEXT_BUDGET" in codes) add("GITHUB_SCHEMA_BUDGET_EVIDENCE_V1")
                 if ("GITHUB_PROFILE_LOCKED" in codes) add("PROFILE_SELECTION_EVIDENCE_V1")

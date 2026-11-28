@@ -72,6 +72,8 @@ internal class VoiceInterruptionMonitor(
 
     @Volatile private var capture: LocalVoiceCapture? = null
 
+    @Volatile private var activeLease: String? = null
+
     fun start(outputLevel: () -> Float?, interrupted: (List<VoicePreRoll>) -> Unit) {
         if (closed.get() || retirementUnconfirmed) return
         stop()
@@ -89,7 +91,8 @@ internal class VoiceInterruptionMonitor(
                     // native cleanup. Only microphone ownership is needed by this monitor.
                     repeat(20) {
                         if (acquired || closed.get() || retirementUnconfirmed || generation.get() != ticket) return@repeat
-                        acquired = VoiceMicrophoneLease.acquire(lease)
+                        acquired = VoiceMicrophoneLease.acquire(lease, VoiceMicrophoneLease.OwnerKind.INTERRUPTION_MONITOR, ticket)
+                        if (acquired) activeLease = lease
                         if (!acquired) Thread.sleep(25)
                     }
                     if (!acquired || closed.get() || retirementUnconfirmed || generation.get() != ticket) return@execute
@@ -121,6 +124,7 @@ internal class VoiceInterruptionMonitor(
                 } catch (_: Exception) {
                     if (generation.get() == ticket) mutableState.value = VoiceInterruptionStatus.UNAVAILABLE
                 } finally {
+                    if (acquired) VoiceMicrophoneLease.requestRelease(lease)
                     val released = current?.let { recorder ->
                         runCatching { for (chunk in leadIn) recorder.recycle(chunk.samples) }
                         runCatching { recorder.close() }.isSuccess
@@ -130,11 +134,13 @@ internal class VoiceInterruptionMonitor(
                         // screen or model must not turn failed destruction into release.
                         capture = current
                         releaseUnconfirmed.set(true)
+                        VoiceMicrophoneLease.releaseUnconfirmed(lease)
                         mutableState.value = VoiceInterruptionStatus.UNAVAILABLE
                     } else if (capture === current) {
                         capture = null
                     }
                     if (acquired && released) VoiceMicrophoneLease.release(lease)
+                    if (released && activeLease == lease) activeLease = null
                     val speech = detected
                     if (speech != null && released) {
                         main.post {
@@ -155,6 +161,7 @@ internal class VoiceInterruptionMonitor(
 
     fun stop(released: (() -> Unit)? = null) {
         generation.incrementAndGet()
+        activeLease?.let(VoiceMicrophoneLease::requestRelease)
         runCatching { capture?.stop() }
         mutableState.value = if (retirementUnconfirmed) VoiceInterruptionStatus.UNAVAILABLE else VoiceInterruptionStatus.OFF
         if (released != null) {

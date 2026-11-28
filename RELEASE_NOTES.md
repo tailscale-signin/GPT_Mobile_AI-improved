@@ -1,5 +1,21 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Intelligent execution and diagnostic ownership
+
+- Separate observed physical HTTP attempts from logical invocations and correlated incidents. Count explicit acceptance dependencies by the latest retained task snapshot; partial or missing evidence stays unknown.
+
+- Freeze selected schemas and replay into a prepared turn, then bind admission to the exact final provider bytes, selected runtime and permissions. Count complete requests on verified private llama.cpp runtimes; retain explicit estimates when serving counts are unavailable.
+- Reuse identical authorized schema projections and clear stale acquisition focus when the remaining requirement moves to verification or waiting.
+- Share bounded passive Gateway identity/contract observations while keeping mutation admission fresh. Coordinate repository maps by repository/ref, preserve resumable transfers and retain typed prerequisite and coverage evidence.
+- Expose retained job heartbeat/progress ages and observation deadlines. Use bounded supported event replay with the original shared result reader; preserve cooldowns and selected authority. Report actual last-good map and pending-transfer identities.
+- Coalesce unchanged validated metadata with bounded omission counts while retaining individual transitions, unknowns and physical HTTP records.
+- Distinguish source-change, behavior-verification, remote-action, physical-device and release-publication requirements. Unchanged verified behavior can pass without an artificial edit; device and publication proof is bound to approved producers and verified packaged bytes.
+- Preserve pre-readiness recognition uncertainty and microphone lease ownership. Correlate shared speech preparation cancellation once and retain the selected backend identity.
+- Record compact network exchanges by default. Optional sanitized headers belong to the original capture lifetime; tracking, privacy and setting changes reject late observations.
+- Prepare live Markdown syntax in the bounded background queue and add a release benchmark for streaming rich text while typing and changing font/theme settings.
+
+These changes do not establish the audit's proposed discovery, passive-request or frame-latency targets. Physical-device voice, accelerator and acoustic-caption qualification still requires the matching device measurements described below.
+
 ## Multilingual acoustic word alignment
 
 - Add a separate verified 313 MiB CPU alignment pack for all seven Pocket Multilingual languages. Align known spoken text with actual generated audio, preserving accented words, repeated words, source spans, speech-rate changes and playback-clock ownership.

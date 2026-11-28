@@ -11,9 +11,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -30,11 +29,11 @@ class GatewayGraphRepository @Inject constructor(
     private val client: GatewayEngineeringClient,
     private val state: GitHubRepositoryStateStore
 ) {
-    private val operations = Mutex()
-    private val synchronization = Mutex()
+    private val operations = GatewayGraphCoordination()
+    private val synchronization = GatewayGraphCoordination()
 
     /** Refresh the shared branch mirror without changing any conversation/task's accepted SHA. */
-    internal suspend fun synchronize(context: GitHubConversationContext, admissionAllowed: suspend () -> Boolean = { true }): Boolean = synchronization.withLock {
+    internal suspend fun synchronize(context: GitHubConversationContext, observe: (GatewayIndexSyncObservation.Recovery) -> Unit = {}, admissionAllowed: suspend () -> Boolean = { true }): Boolean = synchronization.withLock(GatewayGraphCoordination.key(context)) {
         check(admissionAllowed()) { "The repository synchronization conversation changed." }
         val admitted = admission(context, null)
         val config = admitted.gateway.engineeringConfig()
@@ -43,36 +42,63 @@ class GatewayGraphRepository @Inject constructor(
         if (capability.codeGraph?.repositorySync != 1 || capability.gatewayId.isNullOrBlank()) return@withLock false
         val identity = mirrorScope(capability, principal, context)
         val mirror = GatewayRepositoryIndexMirror(state, identity)
-        val status = executeForMap(context, buildJsonObject { put("action", "status") }, admitted.gateway.uid, refreshReadiness = false).result
-        val head = status.text("observed_branch_head")?.takeIf { it.matches(Regex("[a-f0-9]{40}")) } ?: context.commitSha
-        // A newer map is useful for the next task; accepted work keeps its own
-        // immutable context. Nothing here publishes or rebases a user's branch.
-        val selected = context.copy(commitSha = head)
-        repeat(8) {
-            check(admissionAllowed()) { "The repository synchronization conversation changed." }
-            verifyAdmission(context, admitted.gateway.uid, admitted)
-            val request = mirror.request(selected.commitSha)
-            val page = try {
-                executeForMap(selected, request, admitted.gateway.uid, refreshReadiness = false).result
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: GatewayGraphOperationException) {
-                // A changing parser/index invalidates only the partial transfer.
-                // The last verified manifest remains available for inspection.
-                if (request["sync_offset"] != null && (failure.cause as? GatewayGraphHttpFailure)?.httpStatus == 409) mirror.restartTransfer()
-                throw failure
-            }
-            if (page.text("status") == "NOT_INDEXED") return@withLock false
-            verifyAdmission(context, admitted.gateway.uid, admitted)
-            if (mirror.accept(page, selected.commitSha) {
-                    verifyAdmission(context, admitted.gateway.uid, admitted)
-                    admissionAllowed()
+        var remote = GatewayIndexSyncObservation.Remote()
+        try {
+            val statusResponse = executeForMap(context, buildJsonObject { put("action", "status") }, admitted.gateway.uid, refreshReadiness = false)
+            remote = GatewayIndexSyncObservation.remote(statusResponse, context.commitSha)
+            val head = statusResponse.result.text("observed_branch_head")?.takeIf { it.matches(Regex("[a-f0-9]{40}")) } ?: context.commitSha
+            // A newer map is useful for the next task; accepted work keeps its own
+            // immutable context. Nothing here publishes or rebases a user's branch.
+            val selected = context.copy(commitSha = head)
+            repeat(8) {
+                check(admissionAllowed()) { "The repository synchronization conversation changed." }
+                verifyAdmission(context, admitted.gateway.uid, admitted)
+                val request = mirror.request(selected.commitSha)
+                val page = try {
+                    executeForMap(selected, request, admitted.gateway.uid, refreshReadiness = false).also {
+                        remote = GatewayIndexSyncObservation.remote(it, selected.commitSha)
+                    }.result
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: GatewayGraphOperationException) {
+                    // A changing parser/index invalidates only the partial transfer.
+                    // The last verified manifest remains available for inspection.
+                    if (request["sync_offset"] != null && (failure.cause as? GatewayGraphHttpFailure)?.httpStatus == 409) mirror.restartTransfer()
+                    throw failure
                 }
-            ) {
-                return@withLock true
+                if (page.text("status") == "NOT_INDEXED") return@withLock false
+                verifyAdmission(context, admitted.gateway.uid, admitted)
+                if (mirror.accept(page, selected.commitSha) {
+                        verifyAdmission(context, admitted.gateway.uid, admitted)
+                        admissionAllowed()
+                    }
+                ) {
+                    return@withLock true
+                }
+            }
+            false // The durable cursor resumes on the next connection/maintenance slice.
+        } finally {
+            // Read the retained checkpoint even after a slice timeout. No request,
+            // source body or authority is reconstructed; diagnostic work is bounded.
+            withContext(NonCancellable) {
+                withTimeoutOrNull(250) {
+                    try {
+                        if (admissionAllowed()) {
+                            verifyAdmission(context, admitted.gateway.uid, admitted)
+                            val retained = mirror.recoveryObservation()
+                            if (admissionAllowed()) {
+                                verifyAdmission(context, admitted.gateway.uid, admitted)
+                                observe(GatewayIndexSyncObservation.Recovery(retained, remote))
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Optional observation cannot replace the original outcome.
+                    }
+                }
             }
         }
-        false // The durable cursor resumes on the next connection/maintenance slice.
     }
 
     /** Read-only admission; inference and engineering connections retain separate authority. */
@@ -134,7 +160,7 @@ class GatewayGraphRepository @Inject constructor(
         expectedGatewayProfileUid: String? = null,
         refreshReadiness: Boolean = true,
         forModel: Boolean = false
-    ): GatewayGraphResponse = operations.withLock {
+    ): GatewayGraphResponse = operations.withLock(GatewayGraphCoordination.key(context)) {
         var gateway: PlatformV2? = null
         var checkpoint: GatewayGraphIndexCheckpoint? = null
         var attempt: String? = null

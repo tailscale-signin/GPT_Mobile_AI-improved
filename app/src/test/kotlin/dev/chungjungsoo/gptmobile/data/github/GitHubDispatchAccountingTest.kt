@@ -13,6 +13,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GitHubDispatchAccountingTest {
+    @Test fun handledAgentMerge404SeparatesTransportHandlerDomainAndCoverage() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        withContext(accounting) {
+            val request = GitHubDispatchAccounting.started(false)
+            GitHubDispatchAccounting.responded(false, 404, request)
+        }
+        val body = buildJsonObject {
+            put("schema", "github.agent-merge.v1")
+            put("state", "NOT_ENROLLED_OR_INACCESSIBLE")
+            put("http_status", 404)
+        }
+        val receipt = requireNotNull(accounting.finish(AgentToolResult("status", ToolResultContent.Json(body), false), false).executionReceipt)
+        val outcome = receipt["operation_outcome"] as JsonObject
+        assertEquals(JsonPrimitive(true), receipt["parent_result_successful"])
+        assertEquals(JsonPrimitive("HTTP_REJECTION_OBSERVED"), outcome["transport"])
+        assertEquals(JsonPrimitive("COMPLETED"), outcome["handler"])
+        assertEquals(JsonPrimitive("ABSENT_OR_INACCESSIBLE"), outcome["domain"])
+        assertEquals(JsonPrimitive("NOT_MEASURED"), outcome["task_completion"])
+    }
+
+    @Test fun successfulPageHandlerCannotClaimCompleteInventoryOrDomainSuccess() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        withContext(accounting) {
+            val request = GitHubDispatchAccounting.started(false)
+            GitHubDispatchAccounting.responded(false, 200, request)
+        }
+        val result = accounting.finish(AgentToolResult("page", ToolResultContent.Json(buildJsonObject { put("has_more", true) }), false), false)
+        val outcome = result.executionReceipt?.get("operation_outcome") as JsonObject
+        assertEquals(JsonPrimitive("PARTIAL"), outcome["coverage"])
+        assertEquals(JsonPrimitive("NOT_MEASURED"), outcome["domain"])
+    }
+
     @Test fun knownLocalRejectionSettlesOnlyItsOwnAttemptAndKeepsEarlierUncertainty() = runTest {
         for (earlierMutation in listOf(false, true)) {
             val accounting = GitHubDispatchAccounting(record = {})

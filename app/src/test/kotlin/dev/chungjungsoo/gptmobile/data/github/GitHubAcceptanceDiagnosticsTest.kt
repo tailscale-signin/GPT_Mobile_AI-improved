@@ -13,6 +13,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceDiagnosticsTest {
+    @Test fun explicitPendingDependenciesSurviveValidatedProjectionAndStructuredExportAsHashes() {
+        val source = JsonObject(
+            requirement("dependent", "Verify the required source", "BLOCKED") +
+                ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("private-upstream"), JsonPrimitive("private-upstream"))))
+        )
+        val projection = GitHubAcceptanceDiagnostics.snapshot(buildJsonObject { put("requirements", JsonArray(listOf(source))) })
+        assertTrue(GitHubAcceptanceDiagnostics.valid(projection))
+        val assessment = GitHubRunAcceptance.Assessment("PARTIAL", "evidence", 1, 0, 0, projection, diagnosticsComplete = true)
+        val summary = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportSummary()
+        GitHubRunAcceptance.diagnosticLines(assessment, "dependency-run").forEach { payload ->
+            assertFalse(payload.contains("private-upstream"))
+            summary.accept(dev.chungjungsoo.gptmobile.data.diagnostics.structuredDiagnosticLine("2026-11-28T19:00:00Z I/GitHubAcceptance: " + payload))
+        }
+        val counts = Json.parseToJsonElement(summary.line(0)).jsonObject
+        assertEquals(JsonPrimitive(1), counts["unresolvedDependencies"])
+        assertEquals(JsonPrimitive("COMPLETE_FOR_LATEST_RETAINED_ACCEPTANCE"), counts["dependencyCountCoverage"])
+    }
+
     @Test fun ciDiagnosisKeepsItsReadOnlyRecoveryIntent() {
         val diagnosis = GitHubWorkflowPreset.selected("diagnose_ci")
         val observations = listOf(diagnosis.objective, diagnosis.acceptance.first(), "Report recent failed workflow runs", "Inspect CI logs; do not run a new workflow", "Inspect this CI log: `run a workflow`")

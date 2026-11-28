@@ -208,7 +208,7 @@ class IncidentReportContractTest(unittest.TestCase):
             "voice_engine": {"MEDIAPIPE", "COMPILED_POCKET"},
             "voice_selected_backend": {"LITERT_KOKORO_CPU", "LITERT_KOKORO_GPU", "LITERT_KOKORO_NPU", "LITERT_KOKORO_GPU_OPTIMIZED", "LITERT_KOKORO_SM8750", "PHONON_CPU", "POCKET_CPU", "POCKET_GPU", "POCKET_NPU", "POCKET_MULTILINGUAL_CPU"},
             "voice_failure_requested_backend": {"POCKET_GPU", "POCKET_NPU"},
-            "voice_install_pack": {"POCKET", "POCKET_MULTILINGUAL", "NEMOTRON", "ZIPFORMER"},
+            "voice_install_pack": {"POCKET", "POCKET_MULTILINGUAL", "POCKET_FORCED_ALIGNMENT", "NEMOTRON", "ZIPFORMER"},
             "voice_fallback_source": {"LITERT_KOKORO", "PHONON", "POCKET"},
         }
         for field, choices in additions.items():
@@ -328,6 +328,33 @@ class IncidentReportContractTest(unittest.TestCase):
         for blocker in ("CATALOG_NOT_OBSERVED", "CATALOG_EVIDENCE_INVALID", "REPRESENTATIVE_READ_NOT_OBSERVED", "VERIFICATION_RESERVE_NOT_OBSERVED", "VERIFICATION_RESERVE_EXHAUSTED"):
             capture = self.capture("ACCEPTANCE", {"unmet_criterion_blockers": [blocker]})
             self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+
+    def test_voice_recognition_and_microphone_evidence_round_trips_without_raw_identity_or_claimed_reset(self):
+        values = {
+            "voice_recognition_platform_code": 10,
+            "voice_recognition_phase": "SUPPORT_CHECK",
+            "voice_recognition_classification": "SERVICE_START_OR_LIMIT",
+            "voice_recognition_confidence": "CAUSE_UNCONFIRMED",
+            "voice_recognition_reset_origin": "NOT_SUPPLIED",
+            "voice_microphone_owner_kind": "INTERRUPTION_MONITOR",
+            "voice_microphone_owner_hash": "a" * 64,
+            "voice_microphone_waiter_hash": "b" * 64,
+            "voice_microphone_lease_generation": 9,
+            "voice_microphone_owner_generation": 3,
+            "voice_microphone_waiter_generation": 4,
+            "voice_microphone_held_ms": 600_000,
+            "voice_microphone_release_state": "RELEASE_UNCONFIRMED",
+            "voice_microphone_prerequisite": "OWNER_RELEASE_CONFIRMED",
+        }
+        capture = self.capture("VOICE", values)
+        self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+        for field in values:
+            for invalid in (True, "private session or native detail"):
+                with self.subTest(field=field, value=invalid), self.assertRaises(ValueError):
+                    validate_diagnostics(self.capture("VOICE", {**values, field: invalid}))
+        for field, invalid in (("voice_recognition_platform_code", 256), ("voice_microphone_held_ms", 600_001), ("voice_microphone_owner_generation", -1), ("voice_recognition_reset_origin", "PROVIDER_RESET")):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("VOICE", {**values, field: invalid}))
 
     def test_voice_fallback_causes_keep_both_stages_without_arbitrary_exception_text(self):
         values = {

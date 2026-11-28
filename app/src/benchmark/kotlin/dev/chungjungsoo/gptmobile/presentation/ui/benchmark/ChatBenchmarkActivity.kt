@@ -50,6 +50,10 @@ class ChatBenchmarkActivity : ComponentActivity() {
                     SettledMarkdownBenchmarkFixture()
                     return@MaterialTheme
                 }
+                if (intent.getStringExtra("screen") == "streaming-markdown") {
+                    SettledMarkdownBenchmarkFixture(streaming = true)
+                    return@MaterialTheme
+                }
                 if (intent.getStringExtra("screen") == "saved-combined") {
                     SavedCombinedDocumentFixture(intent.getIntExtra("profiles", 10), intent.getIntExtra("characters", 100_000))
                     return@MaterialTheme

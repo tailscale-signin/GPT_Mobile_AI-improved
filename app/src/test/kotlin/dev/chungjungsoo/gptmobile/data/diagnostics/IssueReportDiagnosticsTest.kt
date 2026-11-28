@@ -433,6 +433,7 @@ class IssueReportDiagnosticsTest {
             val streaming = capture("VOICE", mapOf(observation))
             assertEquals(JsonPrimitive(observation.second), streaming.values[observation.first])
             assertTrue(IssueReportDiagnostics.VOICE_STREAMING_INSTALL_FEATURE in streaming.requiredServiceFeatures())
+            assertEquals(observation.second == "POCKET_FORCED_ALIGNMENT", IssueReportDiagnostics.VOICE_ALIGNMENT_INSTALL_FEATURE in streaming.requiredServiceFeatures())
         }
         val approved = report(IssueReportContext.fromFields("VOICE_STATE", occurredAtMillis = time).withDiagnostics(snapshot)).approvedPayload()
         assertEquals(approved, IssueReport.json.decodeFromString(IssueReport.serializer(), approved).approvedPayload())

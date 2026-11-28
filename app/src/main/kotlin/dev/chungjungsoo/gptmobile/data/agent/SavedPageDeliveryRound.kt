@@ -81,7 +81,7 @@ internal class SavedPageDeliveryRound private constructor(private val expectedPr
                 if (firstReason == null) firstReason = reason
                 failed = true
             }
-            session.streamRound(emptyList(), exchanges).flowOn(read).collect { event ->
+            PreparedTurn.freeze(emptyList(), exchanges).stream(session).flowOn(read).collect { event ->
                 when (event) {
                     is ProviderEvent.TextDelta -> {
                         if (event.lineage.origin !in setOf(OutputOrigin.MODEL_TEXT, OutputOrigin.UNKNOWN)) {

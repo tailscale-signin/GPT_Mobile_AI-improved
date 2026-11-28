@@ -122,6 +122,25 @@ class GitHubRequirementToolFocusTest {
         assertTrue(catalog.selected(definitions.filter { it.name != "github_stage_patch__native" } + catalog.definition).none { it.name == "github_stage_patch__native" })
     }
 
+    @Test fun waitingOrVerificationRetiresTheOldCriterionProjectionAndCanResumeIt() {
+        val definitions = definitions("github_ci", "github_issue")
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect the repository", githubMode = true)
+        val active = checkpoint(row("github_ci:jobs"))
+        val original = definitions.single { it.name == "github_ci__native" }
+        for (terminal in listOf(
+            JsonObject(active + ("completion_verified" to JsonPrimitive(true))),
+            JsonObject(active + ("execution_ledger" to buildJsonObject { put("recovery", "USER_INPUT_REQUIRED") }))
+        )) {
+            assertTrue(catalog.focusRequirement(active))
+            val projected = catalog.selected(definitions + catalog.definition).single { it.name == original.name }
+            assertEquals(GitHubActionSchema.project(original, "jobs"), projected)
+            assertTrue(catalog.focusRequirement(terminal))
+            assertEquals(original, catalog.selected(definitions + catalog.definition).single { it.name == original.name })
+            assertFalse(catalog.focusRequirement(terminal))
+            assertTrue(catalog.selected(listOf(catalog.definition)).none { it.name == original.name })
+        }
+    }
+
     @Test fun explicitDiscoveryActionsAndRecoveryDependenciesSurviveLaterFocus() = runTest {
         val recovery = AgentToolDefinition("read_recovery_context", "Read saved receipts", buildJsonObject { put("type", "object") })
         val decision = AgentToolDefinition("user_decision", "Request an authorized decision", buildJsonObject { put("type", "object") }, capabilities = setOf(AgentToolCapability.USER_DECISION))

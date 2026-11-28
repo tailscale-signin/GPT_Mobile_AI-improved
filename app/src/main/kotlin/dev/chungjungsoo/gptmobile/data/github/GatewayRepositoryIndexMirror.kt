@@ -160,6 +160,54 @@ internal class GatewayRepositoryIndexMirror(private val store: GitHubRepositoryS
         if (retained(it)) it else JsonObject(it + mapOf("state" to JsonPrimitive("PARTIAL_INDEX"), "source_cache_evicted" to JsonPrimitive(true)))
     }
 
+    enum class SnapshotObservation { ABSENT, VERIFIED_MANIFEST, INVALID_METADATA }
+    enum class TransferObservation { ABSENT, RETAINED, UNAVAILABLE }
+
+    /** Bounded metadata only. A previously verified manifest does not prove its source shards still exist. */
+    data class RecoveryObservation(
+        val snapshotState: SnapshotObservation,
+        val lastGoodRevision: String? = null,
+        val manifestRetained: Boolean? = null,
+        val transferState: TransferObservation,
+        val transferRevision: String? = null,
+        val transferOffset: Int? = null,
+        val transferCursorHash: String? = null
+    )
+
+    suspend fun recoveryObservation(): RecoveryObservation {
+        val current = store.read(scope, currentKey)
+        val revision = current?.text("commit_sha")?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }
+        val verified = current != null &&
+            revision != null &&
+            current.text("generation").matches(Regex("[a-f0-9]{64}")) &&
+            current["next_offset"] == JsonNull &&
+            current["entries"] is JsonObject &&
+            current.text("state") in setOf("UP_TO_DATE", "OFFLINE_SNAPSHOT", "PARTIAL_INDEX")
+        val pending = store.read(scope, pendingKey)
+        val transferRevision = pending?.text("commit_sha")?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }
+        val generation = pending?.text("generation")?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+        val offset = (pending?.get("next_offset") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it > 0 }
+        val cursor = (pending?.get("transfer_id") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotBlank() && it.length <= 4096 }
+        val transferRetained = pending != null && transferRevision != null && generation != null && offset != null && cursor != null && store.containsRetainedBody(scope, pendingKey)
+        return RecoveryObservation(
+            snapshotState = when {
+                current == null -> SnapshotObservation.ABSENT
+                verified -> SnapshotObservation.VERIFIED_MANIFEST
+                else -> SnapshotObservation.INVALID_METADATA
+            },
+            lastGoodRevision = revision.takeIf { verified },
+            manifestRetained = if (verified) store.containsRetainedBody(scope, currentKey) else null,
+            transferState = when {
+                pending == null -> TransferObservation.ABSENT
+                transferRetained -> TransferObservation.RETAINED
+                else -> TransferObservation.UNAVAILABLE
+            },
+            transferRevision = transferRevision.takeIf { transferRetained },
+            transferOffset = offset.takeIf { transferRetained },
+            transferCursorHash = if (transferRetained) GitHubRepositoryStateStore.digest(listOf("gateway-map-transfer-cursor-v1", scope, transferRevision, generation, offset, cursor).joinToString("\u0000")) else null
+        )
+    }
+
     private suspend fun retained(snapshot: JsonObject): Boolean {
         val entries = snapshot["entries"] as? JsonObject ?: return false
         val keys = entries.values.map { "phone-graph:gateway-sync:record:${it.jsonObject.text("digest")}" }.toSet()

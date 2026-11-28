@@ -1848,6 +1848,7 @@ class IssueReportSubmissionTest {
             "VOICE_INSTALL_EVIDENCE_V1" to mapOf("voice_install_failure" to "WORK_NOT_FOUND"),
             IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE to mapOf("voice_install_downloaded_bytes" to 2_454_405_120L),
             IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE to mapOf("voice_install_total_bytes" to 2_594_373_279L),
+            IssueReportDiagnostics.VOICE_ALIGNMENT_INSTALL_FEATURE to mapOf("voice_install_pack" to "POCKET_FORCED_ALIGNMENT"),
             "CAPTURE_BOUNDARY_EVIDENCE_V1" to mapOf("incident_capture_site" to "PROVIDER_ADAPTER_STREAM_CATCH", "incident_phase_provenance" to "CAPTURE_BOUNDARY_ONLY"),
             "CAPTURE_BOUNDARY_EVIDENCE_V1" to mapOf("incident_capture_site" to "CHAT_REPOSITORY_ERROR_VALUE", "incident_phase_provenance" to "CAPTURE_BOUNDARY_ONLY"),
             "CHAT_DELIVERY_EVIDENCE_V1" to mapOf("incident_capture_site" to "CHAT_FLOW_EMPTY_ANSWER"),
@@ -1856,7 +1857,7 @@ class IssueReportSubmissionTest {
             val area = when (feature) {
                 "ACCEPTANCE_SCOPE_EVIDENCE_V1", "GITHUB_PREREQUISITE_EVIDENCE_V1", "GITHUB_GRAPH_POLICY_EVIDENCE_V1", "ACCEPTANCE_RECOVERY_EVIDENCE_V1" -> "ACCEPTANCE"
                 "CLAIM_FRESHNESS_EVIDENCE_V1" -> "ACCEPTANCE"
-                "VOICE_INSTALL_EVIDENCE_V1", IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE -> "VOICE"
+                "VOICE_INSTALL_EVIDENCE_V1", IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE, IssueReportDiagnostics.VOICE_ALIGNMENT_INSTALL_FEATURE -> "VOICE"
                 "CHAT_DELIVERY_EVIDENCE_V1" -> "INCIDENT"
                 else -> "PROVIDER"
             }
@@ -1871,7 +1872,7 @@ class IssueReportSubmissionTest {
             val client = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
                 if (request.method == "GET") {
-                    if (feature == IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE) assertEquals("extended", request.url.queryParameter("capabilities"))
+                    if (feature in setOf(IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE, IssueReportDiagnostics.VOICE_ALIGNMENT_INSTALL_FEATURE)) assertEquals("extended", request.url.queryParameter("capabilities"))
                     val features = JsonArray(requiredFeatures.filter { supported || it != feature }.map(::JsonPrimitive)).toString()
                     response(request, 200, """{"service":"gpt-mobile-issue-reporter","reportContextVersions":[1,2,3,4,5,6,7],"reportDiagnosticFeatures":$features}""")
                 } else {
@@ -2075,6 +2076,7 @@ class IssueReportSubmissionTest {
             "TOOL_BUDGET_EXHAUSTED",
             "VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED",
             "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED",
+            "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED",
             "SOURCE_REVISION_REQUIRED", "SOURCE_REVISION_CHANGED",
             "VALIDATION_REVISION_UNAVAILABLE", "VALIDATION_RUNTIME_UNAVAILABLE", "ENGINEERING_REPOSITORY_ACCESS_REQUIRED"
         )
@@ -2083,6 +2085,7 @@ class IssueReportSubmissionTest {
         val legacyRateCodes = setOf("GITHUB_PRIMARY_RATE_LIMITED", "GITHUB_SECONDARY_RATE_LIMITED")
         for (code in recoveryCodes + listOf("TOOL_PROTOCOL_INVALID_FRAME", "GITHUB_PROFILE_LOCKED", "GITHUB_COOLDOWN_ACTIVE") + legacyRateCodes) {
             val feature = when (code) {
+                in IssueReportCodes.typedAcceptanceCodes -> IssueReportCodes.TYPED_ACCEPTANCE_FEATURE
                 "GITHUB_COOLDOWN_ACTIVE", in legacyRateCodes -> "GH_COOLDOWN_V1"
                 "GITHUB_PROFILE_LOCKED" -> "PROFILE_SELECTION_EVIDENCE_V1"
                 "TOOL_PROTOCOL_INVALID_FRAME" -> "COMPLETION_EVIDENCE_V1"
@@ -2154,7 +2157,7 @@ class IssueReportSubmissionTest {
                 retainedFixtures++
             }
         }
-        assertEquals(76, retainedFixtures)
+        assertEquals(86, retainedFixtures)
     }
 
     @Test fun legacyGitHubRateCodesKeepTheirExistingHostedCompatibility() {

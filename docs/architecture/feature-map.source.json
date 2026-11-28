@@ -28,26 +28,12 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextPreparation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextRanking.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryTaskContextReceipt.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryContextPackSelection.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RepositoryToolHint.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgrammerSettings.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphRepository.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexContinuation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadWorkBudget.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuard.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundRepositoryTool.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneTaskContextFailure.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextReadProgress.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapTopology.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt",
-        "gateway/v14/code_graph/jvm_impact.py",
-        "scripts/jvm/CompilerCalls.java",
-        "scripts/build_jvm_call_index.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLink.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchSourceRead.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLink.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",
@@ -62,21 +48,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryContextPackSelectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneIndexDeadlineRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneIndexCombinedLedgerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadWorkBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryProgressBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryBindingTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubGraphRevisionAuthorityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuardTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRecoveryTest.kt",
-        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundTransportInstrumentedTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneTaskContextFailureTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphLocalFailureTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubFullToolVisibilityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCacheTest.kt",
-        "gateway/tests/test_gateway_jvm_impact.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLinkTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchSourceReadTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextProjectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriorityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryTreeDiscoveryTest.kt"
@@ -87,7 +61,8 @@
       "documents": [
         "docs/architecture/repository-guide.md",
         "docs/architecture/github-out-of-box-intelligence.md",
-        "docs/architecture/feature-map-history.json"
+        "docs/architecture/feature-map-history.json",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Bind source ranges to the selected repository commit and blob.",
@@ -146,26 +121,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateTextMask.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateMarkerProtocol.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateStreamingRestorer.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateDispatchContext.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyBenchmark.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticContentPolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentReadiness.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PrivacyBenchmarkPanel.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateProviderStream.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateProviderResponse.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/MaskedProviderSession.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateInferenceSession.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateIdentityDetector.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateLocalToolSession.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationRoundAccounting.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyComparisonCorpus.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyComparisonModels.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyComparisonProviderBinding.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyComparisonRunner.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateSyntheticInput.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PrivacyComparisonPanel.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PrivacyComparisonViewModel.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateFinalRequestFailure.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationRoundAccounting.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyProfileEligibilityTest.kt",
@@ -179,26 +136,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticContentPolicyTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentReadinessTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/PrivateFinalRequestBoundaryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateStreamingRestorerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivatePlainConversationSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateInferenceStreamingTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateProviderStreamTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/MaskedProviderCallTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/MaskedProviderStreamAuthorityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StagedChatDebugExportTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateModalDispatchTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateComposedStreamBackpressureTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateReceiverGuardContractTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyComparisonProviderBindingTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyComparisonRunnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PrivacyComparisonPanelTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PrivacyComparisonViewModelTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PrivacyComparisonLifecycleTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateFinalRequestRefusalTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyModeStoreTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateStreamingRestorerTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "invariants": [
         "Saved private-chat authority follows its conversation and queued work independently of global availability.",
         "Profile selection is distinct from dispatch authorization.",
@@ -256,18 +199,14 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/QualcommVoicePhraseEngineFactory.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
         "local-kokoro-runtime/src/main/cpp/timed_kokoro.cpp",
-        "local-kokoro-runtime/src/main/cpp/kokoro_qnn_adapter.cpp",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackResult.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackProtocol.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackControl.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativeRetirement.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisFeedback.kt",
-        "local-kokoro-runtime/src/main/cpp/kokoro_progress.h",
         "local-kokoro-runtime/src/main/java/dev/melo/kokoro/TimedKokoro.java",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechAudioReference.kt",
         "local-kokoro-runtime/src/main/cpp/kokoro_shape_cache.h",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceHistory.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPcmBatches.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePcmCaptions.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamPause.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamDeliveryCadence.kt",
@@ -286,16 +225,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBenchmarkCancellationTest.kt",
         "local-kokoro-runtime/src/test/java/dev/melo/kokoro/KokoroNativeProfileLifecycleIntegration.java",
         "local-kokoro-runtime/src/testHost/kokoro_native_profile_lifecycle.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendCapabilityRuntimeIdentityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackProtocolTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackControlTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativeRetirementTest.kt",
-        "local-kokoro-runtime/src/main/cpp/kokoro_progress_test.cpp",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechAudioReferenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceHistoryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamPauseTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceQuietLimiterTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePcmCaptionsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisPerformanceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroStreamingOutputTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamDeliveryCadenceTest.kt",
@@ -306,7 +238,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionWatermarkRevisionTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "invariants": [
         "Presented audio and reply identity own caption position.",
         "Synthesis completion is not playback completion.",
@@ -317,7 +251,7 @@
         "Compare playback only under the current controlled protocol, independent fixture coverage and observed provider execution.",
         "Benchmark/Auto ranking requires same-run CPU-reference duration, token timing and signal consistency, not perceptual-equivalence claims.",
         "Compact HTP keeps at most five exact shapes with 4 GiB free, a 2 GiB estimate ceiling and 512 MiB reserve. Unknown memory allows only the active shape; other provider bounds remain.",
-        "One quiet limiter spans each playback\u2019s callbacks/phrases. Validate raw PCM first; queue frames and cues count retained audio only.",
+        "One quiet limiter spans each playback’s callbacks/phrases. Validate raw PCM first; queue frames and cues count retained audio only.",
         "Observed cue prefixes may extend. Trimmed endings clear only the presented word during refill; never advance clocks, consume later onsets or bypass focus pause.",
         "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits. Keep one active/eight completed maxima and distinct phrase/word costs. Preserve queue/caption/pause/cancel bounds; host tests prove no acoustic continuity.",
         "Keep source identity and heard onsets. Apply original/correction/dependent cues in order through tempo/pause transforms. Expire intervals, freeze pauses; never reopen words or restart same-word emphasis.",
@@ -443,23 +377,18 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePreparationPolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPhrasePlan.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoicePcmStream.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoiceTransport.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/StreamingVoiceModelCard.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
         "local-kokoro-runtime/src/main/cpp/kokoro_profile.h",
-        "gateway/v14/voice.py",
-        "gateway/v14/voice_process.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt",
         ".github/workflows/speech-engine-smoke.yml",
         ".github/workflows/native-memory-smoke.yml",
         "scripts/run_mediapipe_android_smoke.sh",
         "scripts/check_mediapipe_android_smoke.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendAudioAdmission.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseEngine.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/QualcommVoicePhraseEngineFactory.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceExport.kt",
-        "scripts/check_ci_policy.py",
         "scripts/run_release0950_acceptance.sh",
         "authentication/incident_report_contract.py"
       ],
@@ -476,16 +405,13 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoicePcmStreamTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoiceTransportTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModelTest.kt",
-        "gateway/tests/test_gateway_voice.py",
         "local-kokoro-runtime/src/main/cpp/kokoro_provider_profile_test.cpp",
-        "scripts/tests/test_mediapipe_jni.py",
         "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechNativeSmokeTest.kt",
         "scripts/smoke_mediapipe_speech.py",
         "scripts/tests/test_mediapipe_android_smoke.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/DeferredKokoroOutputTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePluginSetupTest.kt",
         "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryInstrumentedTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendAudioAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceExportTest.kt",
         "scripts/tests/test_ci_modernization.py",
         "scripts/tests/test_prepare_emulator_ui.py",
@@ -502,7 +428,9 @@
       ],
       "documents": [
         "docs/architecture/voice-streaming.md",
-        "docs/architecture/pocket-streaming-capabilities-2026-11-27.md"
+        "docs/architecture/pocket-streaming-capabilities-2026-11-27.md",
+        "docs/architecture/intelligent-execution-2026-11-28.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Bound PCM backpressure; retire native handles before releasing model leases.",
@@ -513,7 +441,8 @@
         "Numerical consistency and SDK smoke prove neither perceptual equivalence, arbitrary-utterance correctness nor phone accelerator performance.",
         "Gateway retirement binds the exact admitted Work lease. Cancellation and fixed timeout plus validated audio duration bound transport; never extend synthesis or retire a replacement request.",
         "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits. Keep one active/eight completed maxima and separate phrase-ratio/word costs. Preserve queue/caption/pause/cancel bounds; host tests prove no acoustic continuity.",
-        "Packs keep distinct voice/language identities. MediaPipe Pocket/Phonon are CPU-only; compiled Pocket GPU/NPU needs pinned English graphs and matching runtime. Requested placement stays unverified."
+        "Packs keep distinct voice/language identities. MediaPipe Pocket/Phonon are CPU-only; compiled Pocket GPU/NPU needs pinned English graphs and matching runtime. Requested placement stays unverified.",
+        "Shared speech preparation cancellation emits one correlated outcome with selected backend identity and unmeasured execution qualification."
       ],
       "routing": {
         "role": "executor",
@@ -625,7 +554,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionInput.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitor.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceConversationListeningTest.kt",
@@ -637,16 +567,20 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStoreTest.kt",
         "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButtonInstrumentedTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitorTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizerTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLeaseTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md"
+      ],
       "invariants": [
         "Idle microphones stay neutral; only accepted capture animates. Pending generation/speech shows a static highlighted Stop.",
         "One saved navigation-entry intent starts a fresh empty room only after readiness/permission; loading, restoration and recomposition cannot rearm it.",
         "Only completed speech continues an armed conversation. Stop, interruption, error, backgrounding or lost ownership forbids automatic capture, recognition retries and rejected-message replay.",
         "Each admitted capture owns one cancellable cue. Keep local PCM suppression; bounded preparation cannot sound after cancellation. Honor saved opt-outs and silent mode.",
-        "Retirement includes the interruption recorder. Unconfirmed destruction keeps its lease; cancellation and duplicate/late acknowledgements cannot admit another capture. Monitor and recognition cleanup share one asynchronous observation budget."
+        "Retirement includes the interruption recorder. Unconfirmed destruction keeps its lease; cancellation and duplicate/late acknowledgements cannot admit another capture. Monitor and recognition cleanup share one asynchronous observation budget.",
+        "Microphone retirement requires confirmed recorder closure; a stale owner cannot release a newer lease."
       ],
       "routing": {
         "role": "user_control",
@@ -752,17 +686,12 @@
         "authentication/incident_report_contract.py",
         "scripts/check_issue_reporting_configuration.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexInterruption.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceQueue.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureTestMode.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgress.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSessionAudit.kt",
-        "scripts/scan_secret_history.sh",
         ".github/workflows/pr-validation.yml",
-        "scripts/report_secret_history.py",
         ".gitleaks.toml",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt"
       ],
@@ -780,15 +709,11 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneIndexCombinedLedgerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexWitnessReuseTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewProgressTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalizationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageAdmissionRunnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureTestModeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgressTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRetrospectiveSessionAuditTest.kt",
         "scripts/test_secret_history_integrity.py",
         "scripts/test_gitleaks_model_pin.py",
-        "scripts/tests/test_secret_history_reporting.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageStatelessContinuityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubProviderCooldownContinuationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryProgressTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogNullActionTest.kt",
@@ -804,7 +729,8 @@
       "documents": [
         ".github/instructions/ai-engineering.md",
         "docs/ci-cd/modernization.md",
-        "docs/repairs/github-intelligence-issue-recovery-2026-11-28-task.json"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28-task.json",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Reconcile uncertain writes before replaying a mutation.",
@@ -869,17 +795,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkContextExperimentPanel.kt",
         "gateway/benchmarks/context_experiment.py",
         "gateway/benchmarks/context_fixture.py",
-        "gateway/benchmarks/context_semantic.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringPreparation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStore.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkContextEvidence.kt",
-        "gateway/benchmarks/preview_study.py",
-        "gateway/benchmarks/product_trials.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapReuseBenchmark.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PhoneMapBenchmarkPanel.kt",
-        "scripts/github_routing_replay.py",
-        "scripts/qualify_github_routing_replay.py",
         "gateway/benchmarks/campaign.py",
         "gateway/benchmarks/campaign_gateway.py",
         "gateway/benchmarks/campaign_synthetic.py",
@@ -901,13 +818,6 @@
         "gateway/tests/test_gateway_context_completion.py",
         "gateway/tests/test_gateway_context_semantic.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkContextIdentityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkContextEvidenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkEngineeringContextWorkspaceTest.kt",
-        "gateway/tests/test_gateway_preview_study.py",
-        "gateway/tests/test_gateway_native_product_trials.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapReuseBenchmarkTest.kt",
-        "scripts/tests/test_github_routing_replay.py",
         "gateway/tests/test_gateway_native_campaigns.py",
         "gateway/tests/test_gateway_campaign_gateway.py",
         "gateway/tests/test_gateway_benchmark_campaigns.py",
@@ -919,7 +829,8 @@
       "documents": [
         "gateway/benchmarks/PHONE_ACTIONS.md",
         "docs/engineering/github-routing-replay.md",
-        "gateway/benchmarks/NATIVE_CAMPAIGNS.md"
+        "gateway/benchmarks/NATIVE_CAMPAIGNS.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Freeze source, profile, task, budget and environment before comparison.",
@@ -970,8 +881,6 @@
         "gateway/desktop/conversation_client.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/GatewayConversationsViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/GatewayMenuMonitor.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/EngineeringGatewayConnection.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/GatewayModelPreparationRepository.kt",
         "gateway/desktop/control_store.py",
         "gateway/v14/control_settings.py",
         "gateway/v14/retained_work_control.py",
@@ -1012,7 +921,9 @@
         "python3 gateway/check_gateway.py"
       ],
       "documents": [
-        "docs/engineering/github-agent-context-workers-2026-11-22.md"
+        "docs/engineering/github-agent-context-workers-2026-11-22.md",
+        "docs/architecture/intelligent-execution-2026-11-28.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "The existing job owns source, execution, authority and publication.",
@@ -1024,7 +935,8 @@
         "A failed scheduler admission callback releases only its acquired ticket or queued waiter; terminal retained records do not consume open-work counts.",
         "Gateway branch maintenance is durable and independent of a foreground conversation. Each access scope is reauthorized and polling respects bounded work, observed activity and retry waits.",
         "Android connection reconciliation stages compressed content-verified structural deltas and publishes only a complete validated generation. A corrupt or interrupted transfer preserves the previous valid snapshot.",
-        "A synchronized structural snapshot reports actual source coverage and observed branch freshness; transport completion is not exhaustive semantic or runtime verification."
+        "A synchronized structural snapshot reports actual source coverage and observed branch freshness; transport completion is not exhaustive semantic or runtime verification.",
+        "Typed verification, remote, device and publication criteria require their own trusted evidence; merge readiness does not mark deferred post-merge evidence passed."
       ],
       "routing": {
         "role": "executor",
@@ -1121,7 +1033,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubHeaderStateTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md"
+      ],
       "invariants": [
         "Keep privacy-sensitive content out of the shared parsed-document cache.",
         "Retain current layout, font and theme inputs while reusing bounded settled parse results.",
@@ -1129,7 +1043,8 @@
         "A changed document revision clears the old rendered page while loading; reuse stays local, bounded and tied to current attribution.",
         "The saved GitHubHeaderState removes title, navigation, actions and progress from composition while collapsed, retaining one 48 dp arrow target.",
         "A manual return within 24 dp of the bottom engages following; deliberate upward scrolling uses a separate 48 dp release threshold. Header geometry changes do not start repository or generation work.",
-        "Startup resources provide supported light and dark backgrounds and immediately transition to the selected Compose theme without blocking for repository work."
+        "Startup resources provide supported light and dark backgrounds and immediately transition to the selected Compose theme without blocking for repository work.",
+        "Streaming Markdown syntax is prepared by the bounded background queue and cannot enter shared settled syntax caches."
       ],
       "routing": {
         "role": "presentation",
@@ -1171,11 +1086,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticContentPolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValue.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticPayload.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StagedChatDebugExport.kt",
         "scripts/check_issue_reporting_configuration.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PrivacyFinalRequestFailureEvidence.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReceipt.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReport.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt",
@@ -1201,19 +1114,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRedactionReuseTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportPrecheckTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/HttpAttemptEvidenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/security/StartupDatabasePreparationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportAcceptanceRetentionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureAllocationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureAdaptiveMemoryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/WorkspaceDiagnosticCaptureHeapTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PrivacyFinalRequestFailureClassificationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PrivacyFinalRequestFailureReportTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PrivacyFinalRequestSubmissionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/PrivacyFinalRequestIncidentTest.kt",
-        "authentication/test_privacy_final_request_evidence.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsuleTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ConversationRecoveryReportSubmissionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubPolicyReportSubmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionFailureTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceFailureReportingTest.kt",
@@ -1224,7 +1125,9 @@
       ],
       "commands": [],
       "documents": [
-        "docs/contracts/repository-operation-report-v1.json"
+        "docs/contracts/repository-operation-report-v1.json",
+        "docs/architecture/intelligent-execution-2026-11-28.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Keep diagnostic values within the shared closed vocabulary and exclude raw source/provider text.",
@@ -1246,7 +1149,8 @@
         "Only the complete application-owned unknown-append recovery tuple maps to REMOTE_OUTCOME_UNKNOWN; preserve the original code hash and review/no-replay boundaries without inventing transport evidence.",
         "Known explicitly undispatched tool admission failures retain their exact code and application-verification domain without borrowing earlier provider usage; uncertain remote outcomes and private payload boundaries remain intact.",
         "New application failure causes and required-tool provider-code projections require APPLICATION_FAILURE_CAUSES_V1 from extended readiness before exact approved bytes are submitted; legacy code positions do not gain an unnecessary capability requirement.",
-        "Small heaps hydrate capture records cooperatively; frozen log snapshots retain content-mode identity, hashes, redaction and guard enforcement without repeated payload parsing."
+        "Small heaps hydrate capture records cooperatively; frozen log snapshots retain content-mode identity, hashes, redaction and guard enforcement without repeated payload parsing.",
+        "Network header detail and compact exchange records retain their original capture epoch across privacy, tracking and setting transitions."
       ],
       "routing": {
         "role": "user_control",
@@ -1338,9 +1242,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRoutePolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimSourceDelivery.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLink.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceExcerpts.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQualificationSummary.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceRecoveryEvidence.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistBudget.kt"
       ],
@@ -1357,11 +1259,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLinkTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicyTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQualificationSummaryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceRecoveryEvidenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparationTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceRecoveryEvidenceTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "invariants": [
         "Refresh only the same authorized repository, pull request and connection; retain bounded read retries and never replay mutations.",
         "Validate retained path selectors against the selected repository and commit; reacquisition cannot establish complete historical coverage.",
@@ -1409,7 +1312,6 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitSchedulingResult.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReport.kt",
-        "scripts/check_chat_method_size.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseContinuationPlan.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeliveryRound.kt",
@@ -1437,7 +1339,8 @@
       "documents": [
         "docs/ci-cd/provider-http-remote-evidence-2026-11-24-task.md",
         "docs/ci-cd/provider-acceptance-2026-11-24-task.md",
-        "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md"
+        "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Only the actual dispatched remote command or job creates Gateway uncertainty; a saved local conversation key alone does not.",
@@ -1505,9 +1408,7 @@
         "local-kokoro-runtime/src/main/java/dev/melo/kokoro/TimedKokoro.java",
         "scripts/check_speech_native_contracts.sh",
         ".github/workflows/pr-validation.yml",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechBenchmarkOwnership.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechBenchmarkUiState.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativePreparationRetirement.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingComparison.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingComparisonExport.kt"
       ],
@@ -1525,8 +1426,6 @@
         "local-kokoro-runtime/src/test/java/dev/melo/kokoro/KokoroEvidenceContractTest.java",
         "local-kokoro-runtime/src/testHost/kokoro_qnn_model_qualification.py",
         "local-kokoro-runtime/src/testHost/test_kokoro_reference_comparison.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechBenchmarkOwnershipTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativePreparationRetirementTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBenchmarkTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingComparisonTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuiteTest.kt"
@@ -1535,7 +1434,9 @@
         "bash scripts/check_speech_native_contracts.sh",
         "python3 -m unittest discover -s local-kokoro-runtime/src/testHost -p test_kokoro_reference_comparison.py"
       ],
-      "documents": [],
+      "documents": [
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "invariants": [
         "Unmeasured PCM stays unknown; measured silence is explicit. Signed duration sums cannot wrap or become invented zeros.",
         "Native shape residency keeps its memory estimate ceiling/reserve; cold graph preparation remains required.",
@@ -1617,14 +1518,15 @@
         "local-kokoro-runtime/src/main/cpp/kokoro_measurement_test.cpp",
         "local-kokoro-runtime/src/main/cpp/kokoro_provider_profile_test.cpp",
         "local-kokoro-runtime/src/test/java/dev/melo/kokoro/KokoroEvidenceContractTest.java",
-        "local-kokoro-runtime/src/test/java/dev/melo/kokoro/KokoroNativeIntegration.java",
         "local-kokoro-runtime/src/testHost/test_kokoro_reference_comparison.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechSustainedSeriesTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchRecognitionSupportTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceDiagnosticTraceTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "invariants": [
         "Optional silent fixed-phrase CPU preparation binds one resident model/speaker/rate and known cool thermals. Live speech cancels it before queueing; its late deadline cannot cancel later work.",
         "Reject clipped raw native PCM and contradictory success receipts. CPU-reference v2 requires zero clipping on both sides; preserve invalid observations.",
@@ -1741,9 +1643,6 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubRichSummaryChart.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/ApiState.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/ApiStateFlowExtensions.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubActivityLines.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubTurnPresentation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/GitHubConversationApprovalHost.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCopilotProgress.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMcpRepositoryTool.kt",
@@ -1770,7 +1669,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionCardTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "invariants": [
         "Primary preview instructions remain outside the bounded repository snapshot and leave tool-free finalization; no extra remote narration call is added.",
         "Publish completed public commentary with existing output lineage; never use private reasoning as progress text.",
@@ -1819,8 +1720,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendCapabilityStore.kt",
         "local-kokoro-runtime/src/main/cpp/kokoro_cancellation.h",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCompiledContextDirectory.kt",
-        "scripts/prepare_kokoro_native_host.py",
-        "local-kokoro-runtime/src/main/cpp/kokoro_context_export.h"
+        "scripts/prepare_kokoro_native_host.py"
       ],
       "tests": [
         "local-kokoro-runtime/src/main/cpp/kokoro_context_cache_test.cpp",
@@ -1838,7 +1738,8 @@
       ],
       "commands": [],
       "documents": [
-        "docs/audits/qnn-host-context-2.8-ort-1.28.json"
+        "docs/audits/qnn-host-context-2.8-ort-1.28.json",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
         "Publish caches after PCM, timing and observed-provider validation; contexts grant no execution or CPU-reference playback admission.",
@@ -1910,7 +1811,7 @@
       "invariants": [
         "Use one incremental reply stream with exact source mapping, bounded text/PCM, backpressure and cancellation; retire before lease release.",
         "Apply token buckets through the SDK without truncation; resident identity includes model, backend, bucket and input mode.",
-        "Reuse immutable weights for supported voice changes; snapshot each utterance\u2019s voice. Model-variant changes retire the old store owner.",
+        "Reuse immutable weights for supported voice changes; snapshot each utterance’s voice. Model-variant changes retire the old store owner.",
         "Failed native close retains ownership and blocks replacement; cancellation or UI return proves no retirement.",
         "Auto CPU scheduling follows the shared governor; explicit/benchmark thread counts stay fixed. Hint only app-owned worker IDs.",
         "SDK chunks retain separators and source/UTF-8 ranges in playback/benchmarks. Synthetic replacements cannot consume adjacent text or exceed chunk bounds.",
@@ -2094,21 +1995,10 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubReasoningPolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryConsult.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReviewerPolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubQualificationPanel.kt",
-        "gateway/v14/agent_local.py",
         "gateway/benchmarks/github_intelligence.py",
-        "gateway/benchmarks/github_intelligence_targets.py",
-        "gateway/benchmarks/target_review.py",
-        "gateway/benchmarks/engineering_qualification.py",
-        "gateway/qualify_engineering.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt",
-        "gateway/grade_external_reference.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapTopology.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPrimaryPatchReview.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt"
       ],
@@ -2125,21 +2015,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRequestByteReplanTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactorTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReviewerPolicyTest.kt",
-        "gateway/tests/test_gateway_github_intelligence.py",
-        "gateway/tests/test_gateway_github_intelligence_targets.py",
-        "gateway/tests/test_gateway_intelligence_target_review.py",
         "gateway/tests/test_gateway_agent_adapters.py",
-        "gateway/tests/test_gateway_external_reference_cli.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/RequestByteBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPrimaryPatchReviewTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageCapacityTest.kt",
-        "gateway/tests/test_gateway_v14_code_graph.py",
-        "gateway/tests/test_gateway_v14_engineering_backend.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AppFeatureInventoryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubToolInventoryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubStatusCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQualificationSummaryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibilityCacheTest.kt",
@@ -2147,7 +2025,9 @@
       ],
       "documents": [
         "gateway/benchmarks/README.md",
-        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md"
+        "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
+        "docs/architecture/intelligent-execution-2026-11-28.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "commands": [
         "python3 -m unittest discover -s gateway/tests -p test_gateway_github_intelligence.py"
@@ -2163,7 +2043,8 @@
         "Evidence-capacity failure pauses under the original job lease, retains earlier checkpoints and physical operation receipts, and cannot replay an uncertain mutation or resurrect cancellation.",
         "New Gateway admissions default to evidence-guided next actions while retained requests, conversation policy, post-merge recovery and rejected command identities keep their accepted meaning.",
         "Rate limits after a physical mutation preserve original response and dispatch evidence, reconcile by readback and cannot become permission for timed replay.",
-        "Recovery selects an exact action from the full authorized inventory, prioritizes relevant pinned validation evidence, and keeps pagination coverage distinct from acceptance progress."
+        "Recovery selects an exact action from the full authorized inventory, prioritizes relevant pinned validation evidence, and keeps pagination coverage distinct from acceptance progress.",
+        "Frozen schema/replay preparation and final serialized wire have distinct bound identities; cached schema projections do not grant execution authority."
       ],
       "routing": {
         "role": "executor",
@@ -2930,15 +2811,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadReference.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupObservation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryAction.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundRepositoryTool.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/PendingPromptDao.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityRequest.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityAnswer.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubInventoryPresentation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubToolInventorySheet.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AppFeatureInventory.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubToolInventory.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskAcceptanceScope.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubConnectionSetupScreen.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubModeConnection.kt",
@@ -2963,8 +2837,6 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestedBehaviorTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundRepositoryToolTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/PendingPromptContinuationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityRequestTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubInventoryPresentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskAcceptanceScopeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubConnectionSetupTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubSetupWelcomeTest.kt",
@@ -2976,7 +2848,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadinessTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicyChildSelectionTest.kt"
       ],
-      "documents": [],
+      "documents": [
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "commands": [],
       "invariants": [
         "Use the repository and branch selected for the chat. Retain saved profile overrides and tool exclusions.",
@@ -3070,14 +2944,14 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/OpenRouterModelRepository.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudget.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaAdmissionEvidence.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/UsefulOutputBudget.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudget.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounter.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt",
@@ -3097,10 +2971,17 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaDocumentationAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRoundSchemaDocumentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounterTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenHttpTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/MeasuredModelOutputPreparationTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md",
+        "docs/architecture/feature-map-navigation-archive.json"
+      ],
       "invariants": [
         "Planning, replay, continuation and final serialization retain one effective ceiling and its provenance; a smaller current route requires replanning.",
         "Fresh exact model metadata may establish capabilities. An adaptive target, stale cache or alias spelling guess cannot establish provider capacity.",
@@ -3109,7 +2990,8 @@
         "Final serialized request admission reserves useful output and permits at most one schema-annotation compaction; validation keywords, required tool protocols, user content and execution authority remain exact.",
         "Required round schemas receive the same single annotation-only compaction opportunity before capacity rejection; the exact validation contract, output reserve, safety allowance and authorized action remain unchanged.",
         "Replay fitting measures serialized result envelopes and rebinds mandatory carried context; optional historical pairs may leave the projection, but pending calls, owed bodies and retained-priority evidence remain exact and only final projected bytes are acknowledged.",
-        "Bound wire/contract schema projections retain exact invocation identity during annotation compaction. Replay preparation measures serialized overhead before admission and preserves current required controls through private source selection."
+        "Bound wire/contract schema projections retain exact invocation identity during annotation compaction. Replay preparation measures serialized overhead before admission and preserves current required controls through private source selection.",
+        "Serving token counts qualify only the exact complete request at the selected verified private runtime; stale template, model, permission or wire identity invalidates them."
       ],
       "routing": {
         "role": "executor",
@@ -3541,7 +3423,8 @@
         "gateway/v14/code_graph/maintenance.py",
         "gateway/v14/code_graph/sync.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibility.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadiness.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadiness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordination.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirrorTest.kt",
@@ -3549,15 +3432,23 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriorityTest.kt",
         "gateway/tests/test_gateway_repository_index_sync.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibilityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadinessTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapReadinessTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordinationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncObservationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepositoryTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md",
+        "docs/repairs/map-recovery-observation-2026-11-28-task.json"
+      ],
       "invariants": [
         "Keep the previous verified snapshot until all compressed pages and the complete target generation validate under current authority.",
         "Retain a bounded subtree frontier and immutable source identities across restart; partial coverage stays explicit.",
         "Background Gateway mirror scheduling skips unconfigured or disabled profiles using current local settings; it never grants access, and every read still rechecks live authority.",
-        "Repository map readiness requires the selected source revision, and an identified active background index job is reused instead of starting duplicate work."
+        "Repository map readiness requires the selected source revision, and an identified active background index job is reused instead of starting duplicate work.",
+        "Repository/ref coordination is bounded and preserves accepted transfer checkpoints and the last verified snapshot.",
+        "Recovery distinguishes target, last verified manifest and pending transfer revisions; cursor hashes and remote acceptance require their original retained proofs and current source/privacy authority."
       ],
       "routing": {
         "role": "evidence",
@@ -3817,7 +3708,7 @@
         "GPU/Qualcomm NPU LM/vocoder requests forbid whole-model CPU fallback; Mimi transformer explicitly uses CPU. Requests/API success prove no hardware placement.",
         "Validate raw PCM before delivery; cancellation suppresses late output. Unconfirmed retirement retains the parent environment/model lease.",
         "Compiled graphs provide no native word alignment; timing needs separate evidence, never invented boundaries.",
-        "Rate/CPU-transformer thread changes retire incompatible warm engines. Compiled English choices preserve other engines\u2019 saved voices.",
+        "Rate/CPU-transformer thread changes retire incompatible warm engines. Compiled English choices preserve other engines’ saved voices.",
         "Pocket captions own bounded source phrases. Missing or rejected acoustic alignment uses whole-phrase post-tempo PCM cues; captions off keep incremental input.",
         "Universal CTC supports all seven languages in playback and benchmarks; the legacy attention pack stays English-only. Setup preserves voice packs; removal awaits install ownership."
       ],
@@ -3829,6 +3720,213 @@
         "decline": "Preserve the transcript and explicit failure when the selected runtime cannot prepare, execute or retire",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledVoicePhraseEngineTest.kt#successfulStreamingSplitsBoundedPacketsAndKeepsHardwareUnverified",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledDecoderTest.kt#wrongTensorShapeAndNonMonotonicPrefixesFailBeforeAudio",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "network-capture-ownership",
+      "title": "Network diagnostic capture ownership",
+      "terms": [
+        "network diagnostics",
+        "header capture",
+        "capture privacy boundary"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkExchangeDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCoalescer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ParsedMetadataObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaCapacityRepository.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkExchangeDiagnosticsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkClientTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogCaptureOwnershipTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCoalescerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaMetadataDiagnosticsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderTransportCaptureOwnershipTest.kt"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md",
+        "docs/repairs/validated-metadata-coalescing-2026-11-28-task.json"
+      ],
+      "invariants": [
+        "Network header detail and compact exchange records retain their original capture epoch across privacy, tracking and setting transitions.",
+        "Only parsed validated metadata coalesces; transitions, uncertainty and cancellation remain individual. Original capture epoch and bounded omission counts survive asynchronous parsing and export."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkClient.kt",
+        "proof": "Original exchange and capture lifetime with sanitized bounded metadata",
+        "admission": "Current task authority, selected runtime and diagnostic consent where applicable",
+        "decline": "Retain missing or stale evidence without claiming verification",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkExchangeDiagnosticsTest.kt#oneBoundedObservationExcludesHeadersCredentialsPathsQueriesAndBody",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkExchangeDiagnosticsTest.kt#delayedResponseHeadersRequireTheOriginalDetailedCapture",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "voice-preparation-outcomes",
+      "title": "Speech preparation outcomes and cancellation",
+      "terms": [
+        "speech preparation cancellation",
+        "voice backend identity",
+        "preparation outcome"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePreparationObservation.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPreparationDiagnosticsTest.kt"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast",
+        "python3 scripts/smoke_mediapipe_speech.py --engine phonon --output artifacts/mediapipe-phonon.json --timeout 300"
+      ],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md"
+      ],
+      "invariants": [
+        "Shared speech preparation cancellation emits one correlated outcome with selected backend identity and unmeasured execution qualification."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePreparationObservation.kt",
+        "proof": "One owned preparation outcome with explicit unmeasured execution",
+        "admission": "Current task authority, selected runtime and diagnostic consent where applicable",
+        "decline": "Retain missing or stale evidence without claiming verification",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPreparationDiagnosticsTest.kt#failedFactoryPreparationHasOneFailureAndTheSelectedBackendIdentity",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPreparationDiagnosticsTest.kt#preparedEngineDoesNotClaimInferencePlacementOrAcousticCaptionQualification",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-typed-acceptance",
+      "title": "Typed Gateway verification and publication evidence",
+      "terms": [
+        "typed acceptance",
+        "unchanged behavior verification",
+        "release publication evidence"
+      ],
+      "paths": [
+        "gateway/v14/engineering_acceptance.py"
+      ],
+      "tests": [
+        "gateway/tests/test_gateway_typed_acceptance.py",
+        "gateway/tests/test_gateway_conversations.py"
+      ],
+      "commands": [
+        "python3 gateway/check_gateway.py"
+      ],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md"
+      ],
+      "invariants": [
+        "Typed verification, remote, device and publication criteria require their own trusted evidence; merge readiness does not mark deferred post-merge evidence passed."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "gateway/v14/engineering_acceptance.py",
+        "proof": "Original operation or approved producer bound to exact source and artifact bytes",
+        "admission": "Current task authority, selected runtime and diagnostic consent where applicable",
+        "decline": "Retain missing or stale evidence without claiming verification",
+        "positive_fixture": "gateway/tests/test_gateway_typed_acceptance.py#test_unchanged_behavior_passes_while_default_source_contract_keeps_changed_path_proof",
+        "negative_fixture": "gateway/tests/test_gateway_typed_acceptance.py#test_self_reported_digest_cannot_replace_actual_verified_build_bytes",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "prepared-turn-admission",
+      "title": "Frozen provider turns and admission provenance",
+      "terms": [
+        "prepared turn",
+        "frozen replay",
+        "final wire admission"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurn.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurnTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCacheTest.kt"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast",
+        "python3 -m unittest discover -s gateway/tests -p test_gateway_github_intelligence.py",
+        "python3 gateway/check_gateway.py"
+      ],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md"
+      ],
+      "invariants": [
+        "Frozen schema/replay preparation and final serialized wire have distinct bound identities; cached schema projections do not grant execution authority."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurn.kt",
+        "proof": "Immutable selected schemas and replay with separately verified final wire",
+        "admission": "Current task authority, selected runtime and diagnostic consent where applicable",
+        "decline": "Retain missing or stale evidence without claiming verification",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurnTest.kt#identityIncludesActualSchemaDocumentationAndDeliveredControlMetadata",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurnTest.kt#mutableCallerInputsCannotChangeThePreparedProviderRound",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "diagnostic-operation-accounting",
+      "title": "Physical attempt and acceptance dependency accounting",
+      "terms": [
+        "physical retries",
+        "unresolved dependency counts",
+        "diagnostic incident counts"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticOperationCounts.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDependencies.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummaryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticOperationCountsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDependenciesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnosticsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderTransportCaptureOwnershipTest.kt"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md"
+      ],
+      "invariants": [
+        "Physical attempts require retained transport boundaries; preparation and invocation identities do not prove dispatch. Dependency counts use current retained task snapshots and explicit hashed identities, preserving unknown coverage."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummary.kt",
+        "proof": "Separate observed physical, logical incident and retained dependency populations",
+        "admission": "Retained structured transport and validated acceptance evidence with explicit identity coverage",
+        "decline": "Missing evidence remains unknown; diagnostic records do not establish independent defects",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticOperationCountsTest.kt#sharedExplicitDependenciesDeduplicateWithinTaskButNotAcrossTasks",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticOperationCountsTest.kt#newSnapshotReplacesOldBlockersAndLateOldRecordsCannotResurrectThem",
         "plugins": [],
         "tools": [],
         "decline_terms": []
@@ -3894,6 +3992,52 @@
         "plugins": [
           "voice_chat"
         ],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
+      "id": "gateway-retained-job-observation",
+      "title": "Retained Gateway job observation and stream recovery",
+      "terms": [
+        "gateway heartbeat",
+        "saved job observation",
+        "event replay fallback"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPI.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobObservation.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayCoordinatorRecoveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySavedJobObservationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinatorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayRecoveryCaptureEpochTest.kt"
+      ],
+      "commands": [
+        "bash scripts/validate-local.sh fast"
+      ],
+      "documents": [
+        "docs/architecture/intelligent-execution-2026-11-28.md",
+        "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
+        "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json"
+      ],
+      "invariants": [
+        "A heartbeat is local receipt liveness, not useful progress or completion. Bounded supported event replay falls back to the same coordinated saved-result read and cannot replay mutations or shorten Retry-After.",
+        "Delayed saved-job diagnostics retain the original capture epoch across tracking and private-session transitions; same-capture issue evidence remains available with app log tracking off."
+      ],
+      "routing": {
+        "role": "evidence",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+        "proof": "Original saved job identity, current authority, bounded replay and shared next-observation deadline",
+        "admission": "Current selected profile, endpoint, credentials and conversation privacy",
+        "decline": "Retain unknown progress and a deferred read without inventing result or completion",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySavedJobObservationTest.kt#concurrentConsumersShareOneSupportedReplayAndFallBackToTheOriginalResultAfterLoss",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySavedJobObservationTest.kt#changedAuthorityAtTheReplayResponseCannotPublishProgressOrReadTheSavedResult",
+        "plugins": [],
         "tools": [],
         "decline_terms": []
       }

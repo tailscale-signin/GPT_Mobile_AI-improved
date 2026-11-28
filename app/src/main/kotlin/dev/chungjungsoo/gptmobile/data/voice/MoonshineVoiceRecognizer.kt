@@ -53,6 +53,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
     private val observeExecution: (Map<String, String>) -> Unit = {},
     private val retirement: VoiceRecognitionRetirement = VoiceRecognitionRetirement(),
     private val interruptionMonitor: VoiceInterruptionMonitor? = null,
+    private val leaseId: () -> String = { "local-voice:${UUID.randomUUID()}" },
     private val supportsAutomaticLanguages: (List<String>) -> Boolean = { false }
 ) : LocalVoiceRecognitionInput,
     VoiceInterruptionInput {
@@ -109,10 +110,12 @@ internal class MoonshineVoiceRecognizer internal constructor(
     private var retainedStyle: VoiceListeningStyle? = null
 
     @Volatile private var retirementFailure: Throwable? = null
+
+    @Volatile private var quarantinedCapture: LocalVoiceCapture? = null
     private val modelEpoch = AtomicLong()
     private val prewarmQueued = AtomicBoolean()
     private val pendingCaptureReleases = AtomicInteger()
-    val retirementUnconfirmed: Boolean get() = retirementFailure != null || interruptionMonitor?.retirementUnconfirmed == true
+    val retirementUnconfirmed: Boolean get() = retirementFailure != null || quarantinedCapture != null || interruptionMonitor?.retirementUnconfirmed == true
     val isRetired: Boolean get() = closed && worker.isTerminated && !retirementUnconfirmed && retainedDecoder == null && interruptionMonitor?.isRetired != false
     fun awaitClosed(timeoutMs: Long): Boolean {
         if (!closed) return false
@@ -178,6 +181,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
     private data class RecognitionFailure(val code: String, val message: String, val cause: Throwable? = null) {
         val priority: Int get() = when (code) {
             "NO_SPEECH" -> 0
+            "MICROPHONE_RELEASE_UNCONFIRMED" -> 3
             "MICROPHONE_PERMISSION_CHANGED", "NATIVE_RUNTIME_LINKAGE", "NATIVE_MEMORY_PRESSURE" -> 2
             else -> 1
         }
@@ -194,9 +198,9 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val preRoll: List<VoicePreRoll>,
         val languageTag: String,
         val vocabulary: List<String>,
-        val automaticLanguages: List<String>
+        val automaticLanguages: List<String>,
+        val lease: String
     ) {
-        val lease = "local-voice:${UUID.randomUUID()}"
         val startedNanos = System.nanoTime()
         val cancelled = AtomicBoolean()
         val ending = AtomicBoolean()
@@ -210,6 +214,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val audioOrEnd = Semaphore(0)
         val captureEnding = CountDownLatch(1)
         val finalQueued = AtomicBoolean()
+        val captureReleaseUnconfirmed = AtomicBoolean()
 
         @Volatile var lastAcceptedAudioNanos = 0L
 
@@ -279,14 +284,15 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val preRoll = pendingPreRoll.getAndSet(emptyList()).takeIf { samples ->
             samples.lastOrNull()?.let { elapsedMillis(it.capturedNanos) < 2000 } == true
         }.orEmpty()
-        val run = CaptureRun(listener, diagnostics, feedback, listeningStyle, captureBatchMs, modelEpoch.get(), preRoll, languageTag, vocabulary, automatic)
-        if (!VoiceMicrophoneLease.acquire(run.lease)) {
+        val run = CaptureRun(listener, diagnostics, feedback, listeningStyle, captureBatchMs, modelEpoch.get(), preRoll, languageTag, vocabulary, automatic, leaseId())
+        val microphoneAdmission = VoiceMicrophoneLease.acquireObserved(run.lease, VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, run.modelEpoch)
+        if (!microphoneAdmission.acquired) {
             listener.failure(
                 "Another voice capture still owns the microphone. Stop it or wait for it to finish releasing, then try again.",
                 "VOICE_MICROPHONE_BUSY",
                 retryMillis = 500,
                 retryable = true,
-                cause = LocalVoiceCaptureException("Microphone ownership is already held", "MICROPHONE_LEASE_HELD", "capture_lease", retryable = true)
+                cause = LocalVoiceCaptureException("Microphone ownership is already held", "MICROPHONE_LEASE_HELD", "capture_lease", retryable = true, microphoneObservation = microphoneAdmission.blocker)
             )
             return
         }
@@ -310,6 +316,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
 
     private fun requestEnd(run: CaptureRun) {
         if (run.ending.compareAndSet(false, true)) {
+            VoiceMicrophoneLease.requestRelease(run.lease)
             run.captureEnding.countDown()
             run.audioOrEnd.release()
             run.capture?.stop()
@@ -512,7 +519,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
                 val queued = run.audio.poll() ?: break
                 queued.recycle(queued.samples)
             }
-            VoiceMicrophoneLease.release(run.lease)
+            if (!run.captureReleaseUnconfirmed.get()) VoiceMicrophoneLease.release(run.lease)
             pendingCaptureReleases.decrementAndGet()
             if (!run.finalQueued.get()) {
                 deliver(run) {
@@ -657,9 +664,10 @@ internal class MoonshineVoiceRecognizer internal constructor(
                     engineEvent(run, "capture_recreate", failure.diagnosticFields())
                     // Release ownership before giving Android time to settle the input route.
                     if (failure.code == "MICROPHONE_CAPTURE_SILENCED") {
-                        if (run.capture === capture) run.capture = null
-                        runCatching { capture?.close() }
+                        val released = closeCapture(run, capture)
+                        if (released && run.capture === capture) run.capture = null
                         capture = null
+                        if (!released) return
                         try {
                             if (run.captureEnding.await(if (run.captureAttempts.get() == 1) 200L else 800L, TimeUnit.MILLISECONDS)) return
                         } catch (_: InterruptedException) {
@@ -692,15 +700,41 @@ internal class MoonshineVoiceRecognizer internal constructor(
             } finally {
                 run.cancelSilenceDeadline?.invoke()
                 run.cancelTurnDeadline?.invoke()
-                if (run.ending.get() && !run.cancelled.get() && (run.failure.get() == null || run.failure.get()?.code == "MICROPHONE_CAPTURE_SILENCED")) {
-                    val remainder = capture?.drainPending() ?: FloatArray(0)
-                    if (remainder.isNotEmpty() && !run.offerAudio(CapturedAudio(remainder, System.nanoTime()) {})) {
-                        recordFailure(run, "AUDIO_QUEUE_OVERFLOW", "Local speech could not keep up with the microphone. Your captured text is retained; close other heavy apps and try again.")
+                try {
+                    if (run.ending.get() && !run.cancelled.get() && (run.failure.get() == null || run.failure.get()?.code == "MICROPHONE_CAPTURE_SILENCED")) {
+                        val remainder = capture?.drainPending() ?: FloatArray(0)
+                        if (remainder.isNotEmpty() && !run.offerAudio(CapturedAudio(remainder, System.nanoTime()) {})) {
+                            recordFailure(run, "AUDIO_QUEUE_OVERFLOW", "Local speech could not keep up with the microphone. Your captured text is retained; close other heavy apps and try again.")
+                        }
                     }
+                } catch (failure: Throwable) {
+                    recordFailure(run, "MICROPHONE_DRAIN_FAILED", "Local speech could not finish capturing the last audio. Your captured text is retained; tap to try again.", failure)
+                } finally {
+                    if (closeCapture(run, capture) && run.capture === capture) run.capture = null
                 }
-                if (run.capture === capture) run.capture = null
-                runCatching { capture?.close() }
             }
+        }
+    }
+
+    private fun closeCapture(run: CaptureRun, recorder: LocalVoiceCapture?): Boolean {
+        if (recorder == null) return true
+        return try {
+            recorder.close()
+            true
+        } catch (failure: Throwable) {
+            // A stop request is not evidence that AudioRecord released the microphone.
+            // Preserve the recorder, lease and retirement barrier after failed destruction.
+            quarantinedCapture = recorder
+            retirementFailure = failure
+            retirement.block()
+            run.captureReleaseUnconfirmed.set(true)
+            VoiceMicrophoneLease.releaseUnconfirmed(run.lease)
+            recordFailure(run, "MICROPHONE_RELEASE_UNCONFIRMED", "Local speech could not confirm microphone release. Restart the app before trying voice again.", failure)
+            run.ending.set(true)
+            run.captureEnding.countDown()
+            run.audioOrEnd.release()
+            engineEvent(run, "capture_release_unconfirmed")
+            false
         }
     }
 
@@ -768,6 +802,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
 
     override fun stop() {
         val run = active ?: return
+        VoiceMicrophoneLease.requestRelease(run.lease)
         run.cancelled.set(true)
         run.captureEnding.countDown()
         run.audioOrEnd.release()

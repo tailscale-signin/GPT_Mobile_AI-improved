@@ -1,10 +1,28 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayIndexSyncObservationTest {
+    @Test fun prerequisiteCoverageAndRevisionRemainSpecificWithoutDisclosingRepository() {
+        val context = GitHubConversationContext("private-connection", "private-owner", "private-repository", "private-branch", "a".repeat(40), "private-profile")
+        val failure = GatewayGraphUnavailableException("private host", listOf(GatewayGraphPrerequisite.JOURNAL_DISABLED, GatewayGraphPrerequisite.HOST_GITHUB_CONNECTION_MISSING), httpStatus = 412)
+        val first = GatewayIndexSyncObservation.deferred(failure = failure, context = context)
+        val other = GatewayIndexSyncObservation.deferred(failure = failure, context = context.copy(ref = "other"))
+        assertEquals(listOf("JOURNAL_DISABLED", "HOST_GITHUB_CONNECTION_MISSING"), first["missing_prerequisites"])
+        assertEquals(412, first["http_status"])
+        assertEquals("a".repeat(40), first["target_revision"])
+        assertEquals("NOT_ESTABLISHED", first["coverage"])
+        assertFalse(first["scope_hash"] == other["scope_hash"])
+        assertFalse(first.toString().contains("private"))
+    }
+
     @Test fun realOperationWrapperRetainsTypedFailureAndUnknownIndexSafety() {
         fun wrapped(cause: Exception, unknown: Boolean = false) = GatewayGraphOperationException(cause, "private profile", "private host", "private repair", unknown)
         val http = GatewayIndexSyncObservation.deferred(failure = wrapped(GatewayGraphHttpFailure(503)))
@@ -54,5 +72,75 @@ class GatewayIndexSyncObservationTest {
         val failed = GatewayIndexSyncObservation.deferred(failure = IllegalStateException("private path"))
         assertEquals("SYNC_FAILED", failed["reason"])
         assertFalse(failed.toString().contains("private path"))
+    }
+
+    @Test fun missingObservationNeverPromotesTheTargetToLastGoodOrAssumesRemoteAcceptance() {
+        val context = GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "profile")
+        val missing = GatewayIndexSyncObservation.deferred(context = context)
+        assertEquals(context.commitSha, missing["target_revision"])
+        assertEquals("NOT_OBSERVED", missing["snapshot_observation"])
+        assertEquals("NOT_OBSERVED", missing["transfer_observation"])
+        assertEquals("NOT_OBSERVED", missing["remote_index_acceptance"])
+        assertFalse("last_good_revision" in missing)
+        assertFalse("transfer_cursor_hash" in missing)
+        val status = GatewayGraphResponse(JsonObject(emptyMap()), "status", "profile", "host", indexAttemptHash = "b".repeat(64))
+        assertEquals(GatewayIndexSyncObservation.RemoteAcceptance.NOT_OBSERVED, GatewayIndexSyncObservation.remote(status, context.commitSha).acceptance)
+    }
+
+    @Test fun remoteAcceptanceFollowsOriginalCheckpointAcknowledgementAndUnknownSupersedesOldConfirmation() = runTest {
+        val store = GitHubRepositoryStateStore()
+        val checkpoint = GatewayGraphIndexCheckpoint(store, "private-original-source")
+        val mirror = GatewayRepositoryIndexMirror(store, "private-mirror")
+        val revision = "a".repeat(40)
+        val attempt = checkpoint.begin("private-index-cursor", requestIdentityRequired = true)
+        fun response(observed: GatewayGraphIndexCheckpoint.Observation) = GatewayGraphResponse(
+            JsonObject(emptyMap()),
+            "status",
+            "private-profile",
+            "private-host",
+            indexOutcomeUnknown = observed.unresolved,
+            indexAttemptHash = observed.attemptHash,
+            confirmedIndexAttemptHash = observed.confirmedAttemptHash
+        )
+        val pending = GatewayIndexSyncObservation.remote(response(checkpoint.observation()), revision)
+        assertEquals(GatewayIndexSyncObservation.RemoteAcceptance.UNKNOWN, pending.acceptance)
+        val unrelated = checkpoint.reconcileObserved(
+            buildJsonObject {
+                put("index_job", buildJsonObject { put("request_id", "different") })
+            }
+        )
+        assertTrue(unrelated.unresolved)
+        val acknowledged = checkpoint.reconcileObserved(
+            buildJsonObject {
+                put("index_job", buildJsonObject { put("request_id", attempt) })
+            }
+        )
+        assertFalse(acknowledged.unresolved)
+        val confirmed = GatewayIndexSyncObservation.remote(response(acknowledged), revision)
+        val recovery = GatewayIndexSyncObservation.Recovery(mirror.recoveryObservation(), confirmed)
+        val observed = GatewayIndexSyncObservation.deferred(recovery = recovery)
+        assertEquals("CONFIRMED", observed["remote_index_acceptance"])
+        assertEquals(revision, observed["remote_index_revision"])
+        assertEquals(checkpoint.attemptHash(attempt), observed["confirmed_index_attempt_hash"])
+        assertFalse(observed.toString().contains(attempt))
+        assertFalse(observed.toString().contains("private"))
+        assertFalse("last_good_revision" in observed)
+
+        val newAttempt = checkpoint.begin(null, requestIdentityRequired = true)
+        val failure = GatewayGraphOperationException(
+            java.io.IOException("private transport"),
+            "private-profile",
+            "private-host",
+            null,
+            true,
+            indexAttemptHash = checkpoint.attemptHash(newAttempt),
+            targetRevision = revision
+        )
+        val unknown = GatewayIndexSyncObservation.deferred(failure = failure, recovery = recovery)
+        assertEquals("UNKNOWN", unknown["remote_index_acceptance"])
+        assertEquals(true, unknown["index_outcome_unknown"])
+        assertEquals("CHECK_SAVED_INDEX", unknown["repair_action"])
+        assertEquals(checkpoint.attemptHash(newAttempt), unknown["index_attempt_hash"])
+        assertFalse("confirmed_index_attempt_hash" in unknown)
     }
 }

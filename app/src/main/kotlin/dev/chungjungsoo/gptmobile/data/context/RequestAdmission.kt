@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.context
 
 import dev.chungjungsoo.gptmobile.data.research.researchHash
+import java.util.Collections
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -68,7 +69,9 @@ data class RequestAdmissionReceipt(
     val physicalAttemptId: String? = null,
     val messageValidatorRevision: String = "unvalidated",
     val promptBudget: PromptBudgetReceipt? = null,
-    val requestDeadline: RequestDeadlineReceipt? = null
+    val requestDeadline: RequestDeadlineReceipt? = null,
+    val preparedTurn: PreparedTurnReceipt? = null,
+    val servingTokenMeasurement: ServingTokenMeasurement? = null
 )
 
 /** Holds the actual admitted bytes. This digest is internal and must never label a redacted export. */
@@ -103,10 +106,13 @@ object RequestAdmission {
         messageValidatorRevision: String = "unvalidated",
         promptBudget: PromptBudgetReceipt? = null,
         requestDeadline: RequestDeadlineReceipt? = null,
-        capacityObservation: CapacityAdmissionObservation? = null
+        capacityObservation: CapacityAdmissionObservation? = null,
+        preparedTurnPlan: PreparedTurnPlan? = null,
+        servingTokenMeasurement: ServingTokenMeasurement? = null
     ): PreparedModelRequest {
         require(role.isNotBlank() && permissionRevision.isNotBlank())
         require(outputTokens == null || outputTokens > 0)
+        require(servingTokenMeasurement == null || servingTokenMeasurement.forRequest(payload, capacity.fingerprint) == measurement) { "SERVING_TOKEN_MEASUREMENT_IDENTITY_CHANGED" }
         require(capacityObservation == null || capacityObservation.capacity == capacity) { "CAPACITY_OBSERVATION_IDENTITY_CHANGED" }
         require(promptBudget == null || promptBudget.promptTokens == measurement.promptTokens && promptBudget.safetyTokens == measurement.uncertaintyTokens && promptBudget.outputAllowanceTokens == outputTokens && promptBudget.contextTokens == capacity.contextTokens) { "PROMPT_BUDGET_IDENTITY_CHANGED" }
         val reservedInput = promptBudget?.toolResultReserveTokens ?: 0
@@ -122,8 +128,13 @@ object RequestAdmission {
             if (promptWithSafety >= ceiling) reject("CONTEXT_CAPACITY_EXCEEDED", "no space remains for output; the input was not truncated.")
             if (total != null && total > ceiling) reject("CONTEXT_CAPACITY_EXCEEDED", "prompt + output + safety exceed the serving context; no inference was sent.")
         }
-        val receipt = RequestAdmissionReceipt(role, serializerRevision, capacity.fingerprint, permissionRevision, measurement.promptTokens, outputTokens, safety, capacity.contextTokens, capacity.provenance, measurement.kind, total != null && capacity.contextTokens != null, reasoning, messageValidatorRevision = messageValidatorRevision, promptBudget = promptBudget, requestDeadline = requestDeadline)
-        return PreparedModelRequest(payload, receipt, researchHash(payload))
+        val frozenBudget = promptBudget?.copy(
+            components = Collections.unmodifiableList(promptBudget.components.toList()),
+            deliberateCompactions = Collections.unmodifiableList(promptBudget.deliberateCompactions.toList())
+        )
+        val receipt = RequestAdmissionReceipt(role, serializerRevision, capacity.fingerprint, permissionRevision, measurement.promptTokens, outputTokens, safety, capacity.contextTokens, capacity.provenance, measurement.kind, total != null && capacity.contextTokens != null, reasoning, messageValidatorRevision = messageValidatorRevision, promptBudget = frozenBudget, requestDeadline = requestDeadline, servingTokenMeasurement = servingTokenMeasurement)
+        val turn = PreparedTurnReceipt.capture(payload, receipt, capacity, preparedTurnPlan)
+        return PreparedModelRequest(payload, receipt.copy(preparedTurn = turn), turn.wireSha256)
     }
 
     fun estimate(payload: String): RequestMeasurement {

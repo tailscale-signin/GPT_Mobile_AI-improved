@@ -1,0 +1,89 @@
+{
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPI.kt": "34b160af9986c3f0936470d936909a3de7e050dde6cd4477c83f4c4a348b2ed3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt": "b1702ea05431e008d335026d0b2a81edd39bea1ea497d773ccac06cc5107d14d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt": "a11015c5be4ff8da32def71c050b82261db49a1e69473ebe24e5a9344760f42e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobObservation.kt": "7a7de19fb3b28ad2eb172f405038f8ce44d3b9397e8d84ec60a325056f8bea81",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayModels.kt": "3a71a960c3268a1d4c08c458ddf789f4d158382610adfeca59c1d3698517efa3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityReadContext.kt": "6ab22f8b2833cf177ebce20498b2113ce92f2b9a440afa249631fc45bdfd26f0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySurfacePolicy.kt": "77fef024f671a127c2e69c20ff8c0153f99f0214ba0fe1f65169db00aa32a6fd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayClientExchange.kt": "9c8465ed6629b8bd284b357388b579f8c78092cc7cc53518b4f9027329cca600",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRetryPolicy.kt": "fb9769b51f7006ddfadf78bd856a7ce82092112864364ddb8e97ce4478de508b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/BoundedMetadata.kt": "f1af4a992d8efa7936c083b8dfa05813cd0f2911fb4339d160e130052c96134b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/SseUtils.kt": "26ceb89af78953bcd4574e0e4a1f385a7b35b4c57571a3108119f5fed55a8f74",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKind.kt": "f1898bfee77548f2a36074132fcd1e9a3e9222e7f22fd34fa33950780d5dcd5c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt": "dfc3f13fa32200425db51d009ee0f399c6a5f1d13bd3a2a1b576d58638fd47ab",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinatorTest.kt": "f3fbaad155416a2b5312c106fbe109041fd0b02d2d776d7e628207a15d44bf5e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySavedJobObservationTest.kt": "92022c0fce37c995e5fdbc5fdd02909d83406a7d6d42eed2fc3daa6dba52589e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayResultRecovery.kt": "e558f6b11cf085c3136da72ce1b5b75219722f0d5b33aec1ed6ceab0d4b60294",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayClientDiagnostics.kt": "9aa06c4f5d7483e0440909960a47c41d4936c6e02a256ff2fc0697e10fec136c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "87b3ac13116f4b2113ec663fe7af150e38810fca1af649dbbfe5f21a914d0aa0"
+  },
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPI.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobObservation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayModels.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityReadContext.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySurfacePolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayClientExchange.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRetryPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/BoundedMetadata.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/SseUtils.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKind.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinatorTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySavedJobObservationTest.kt"
+  ],
+  "slices": [
+    {
+      "source": "GatewayResultRecovery.kt",
+      "symbols": [
+        "decodeGatewayJobResult",
+        "GatewayEpochSecondsSerializer"
+      ]
+    }
+  ],
+  "ports": [
+    "NetworkPorts.kt",
+    "GatewayDiagnosticPorts.kt",
+    "LoggingPorts.kt",
+    "DelegationPorts.kt",
+    "DtoPorts.kt",
+    "AccountingPorts.kt",
+    "EntityPorts.kt",
+    "TimeoutPort.kt",
+    "Hash.kt"
+  ],
+  "compile_exit": 0,
+  "scope": "Actual Ktor 3.6.0 MockEngine with whole production GatewayAPI/Impl, coordinator, observation, capability and JSON contracts, shared exchange wrapper, Retry-After policy, bounded readers. Android factory, global health/diagnostic emission, optional chat-result payload DTOs and timeout builder are explicit ports; no physical device or whole Android build claim.",
+  "junit_exit": 0,
+  "compiled_sha256": {
+    "GatewayJobPollCoordinator.kt": "a11015c5be4ff8da32def71c050b82261db49a1e69473ebe24e5a9344760f42e",
+    "GatewayJobPollCoordinatorTest.kt": "f3fbaad155416a2b5312c106fbe109041fd0b02d2d776d7e628207a15d44bf5e",
+    "SseUtils.kt": "26ceb89af78953bcd4574e0e4a1f385a7b35b4c57571a3108119f5fed55a8f74",
+    "Hash.kt": "32789cb19d8eb43f51848c78e59f19fa535ac15e904cce4de84fe40bdfe45366",
+    "GatewayModels.kt": "3a71a960c3268a1d4c08c458ddf789f4d158382610adfeca59c1d3698517efa3",
+    "GatewayAPIImpl.kt": "b1702ea05431e008d335026d0b2a81edd39bea1ea497d773ccac06cc5107d14d",
+    "AccountingPorts.kt": "3952195dffc808e68787c755432fe2261f022a7325368ac631b063268a9f8056",
+    "RouteCapabilityCache.kt": "dfc3f13fa32200425db51d009ee0f399c6a5f1d13bd3a2a1b576d58638fd47ab",
+    "DelegationPorts.kt": "051957bab44ea5509489871146acaa01072925922d2379d9e24415dd12d4ce62",
+    "EntityPorts.kt": "55db0ed85af95cd901bf447832379abdf2e7e9826e257bd37855ef75226321d0",
+    "BoundedMetadata.kt": "f1af4a992d8efa7936c083b8dfa05813cd0f2911fb4339d160e130052c96134b",
+    "NetworkPorts.kt": "7b3f54bd619f5244231f051bff28e5152451b3495c9034267269ca25f8fc5bd2",
+    "GatewaySurfacePolicy.kt": "77fef024f671a127c2e69c20ff8c0153f99f0214ba0fe1f65169db00aa32a6fd",
+    "LoggingPorts.kt": "2cf613082cf213e6b6081197dc0caa718d33990a4eef993d533394d4be3b3f9b",
+    "GatewayJobObservation.kt": "7a7de19fb3b28ad2eb172f405038f8ce44d3b9397e8d84ec60a325056f8bea81",
+    "GatewayDiagnosticPorts.kt": "bb89fb86b534047d776de08f10fcb3b4bbe0e04a91d810750b03caa8ef4c20c5",
+    "GatewayAPI.kt": "34b160af9986c3f0936470d936909a3de7e050dde6cd4477c83f4c4a348b2ed3",
+    "DtoPorts.kt": "a0daa56eae1aa7bcca77916aef3b0644f72e159385dd2bfcf9fa29c871affcb7",
+    "TimeoutPort.kt": "6d8b839b5d6257e249c380eadf072ceb0e76b5eab221c402ad082146aba01ae0",
+    "NetworkFailureKind.kt": "f1898bfee77548f2a36074132fcd1e9a3e9222e7f22fd34fa33950780d5dcd5c",
+    "ProviderRetryPolicy.kt": "fb9769b51f7006ddfadf78bd856a7ce82092112864364ddb8e97ce4478de508b",
+    "GatewayCapabilityReadContext.kt": "6ab22f8b2833cf177ebce20498b2113ce92f2b9a440afa249631fc45bdfd26f0",
+    "GatewayClientExchange.kt": "9c8465ed6629b8bd284b357388b579f8c78092cc7cc53518b4f9027329cca600",
+    "SavedResultDecoder.kt": "9414b1d3e3627cb6455f4cb1ee8d573a40b6e0ef09dc025c84a399f63243704f",
+    "GatewaySavedJobObservationTest.kt": "92022c0fce37c995e5fdbc5fdd02909d83406a7d6d42eed2fc3daa6dba52589e"
+  }
+}

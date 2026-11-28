@@ -46,6 +46,7 @@ data class AppFeatureSettings(
     val deviceLocationTool: Boolean = true,
     val providerModelDiscovery: Boolean = true,
     val diagnosticsCollection: Boolean = false,
+    val diagnosticNetworkHeaders: Boolean = false,
     val profileAttributionColors: Map<String, ProfileColorIdentity> = emptyMap(),
     val debugShowToolCalls: Boolean = true,
     val debugShowTotalTokens: Boolean = true,
@@ -267,8 +268,8 @@ enum class AppFeature(
         "Index models from supported remote providers for searchable profile model pickers."
     ),
     DIAGNOSTICS(
-        "Detailed Diagnostics",
-        "Collect detailed local performance, token, runtime and tool metrics for Debug Mode. Saved chats retain a small history of task steps even when this is off. Temporary chats do not retain that history."
+        "Network Diagnostics",
+        "Record compact network timing and status for debugging. Detailed headers are optional in Debug → Logs; message bodies are excluded. Saved chats retain a small history of task steps even when this is off. Temporary chats do not retain that history."
     ),
     OPENROUTER_BATCH(
         "OpenRouter Batch Processing",

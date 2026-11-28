@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "result": "PASSED",
+  "tests": 45,
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "source_parent": "8f290264bb7dad3b9a0eb65852e588bd2d215d22",
+  "scope": "Actual dependency projection, physical/dependency counters, complete export summary and structured redaction/counting path, plus existing classification/correlation regressions. The fixture uses the exact production DiagnosticRedactor object and StructuredDiagnosticExport without its unrelated free-provider adapter, as explicitly recorded in manifest.json.",
+  "not_executed_locally": [
+    "Complete Android runtime, UI and Gradle qualification",
+    "The new complete GitHubAcceptanceDiagnostics/RunAcceptance round-trip case; committed for Android CI",
+    "Whole RequestDispatchContext production transport wiring; requires full Android CI"
+  ],
+  "production_wiring_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt": "cb4ffdde37812c9789a1f35acd174626a376b3e6ba443b081846759788181f69",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnostics.kt": "cee9dd42599599e9aac2f9c1e7af45db5af5dc2cc12c31a01e143e7057e095d5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnosticsTest.kt": "a40d29aea77d9c24a9962686f74b8b9a2655405e557a7b9fa1ac40d76b331e16"
+  }
+}

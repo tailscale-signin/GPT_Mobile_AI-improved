@@ -10,7 +10,8 @@ from v14.engineering_scope import accepted_scope
 def terminal_receipt(job, state, verification):
     requirements = verification.get('requirements', [])
     required = len(requirements)
-    verified = sum(row.get('status') == 'BEHAVIOR_VERIFIED' for row in requirements if isinstance(row, dict))
+    from v14.evidence import VERIFIED_CRITERIA
+    verified = sum(row.get('status') in VERIFIED_CRITERIA for row in requirements if isinstance(row, dict))
     scope = (job.get('data') or {}).get('scope_verification') or {}
     read_scope = accepted_scope(job.get('request') or {}) in {'read', 'plan'}
     accepted = scope.get('delivered') is True and scope.get('repository_mutations') == 0 if read_scope else required > 0 and verified == required and verification.get('passed') is True

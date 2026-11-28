@@ -5,6 +5,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecognitionStartGateTest {
+    @Test fun uncertainServiceStartKeepsTheFullErrorTenPacingAcrossDeniedTaps() {
+        var time = 0L
+        val gate = RecognitionStartGate { time }
+        for (expected in listOf(15_000L, 30_000L, 60_000L, 60_000L)) {
+            assertTrue(gate.acquire("owner"))
+            gate.failed(true, "owner", serviceStartUnconfirmed = true)
+            repeat(3) {
+                assertFalse(gate.acquire("another-screen"))
+                org.junit.Assert.assertEquals(RecognitionStartGate.BlockReason.SERVICE_UNAVAILABLE, gate.blocked()?.reason)
+                org.junit.Assert.assertEquals(expected, gate.remainingMillis())
+            }
+            time += expected
+        }
+    }
+
     @Test fun blockedAdmissionKeepsItsCauseAndDoesNotExtendTheCooldown() {
         var time = 0L
         val gate = RecognitionStartGate { time }

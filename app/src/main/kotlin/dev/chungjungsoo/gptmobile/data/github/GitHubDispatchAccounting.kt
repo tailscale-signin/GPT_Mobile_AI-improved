@@ -284,6 +284,15 @@ internal class GitHubDispatchAccounting(
             else -> "LOCAL_OR_REPLAYED"
         }
         recordTerminal(phase)
+        val body = (result.content as? ToolResultContent.Json)?.value as? JsonObject
+        val agentMerge = body?.get("schema") == JsonPrimitive("github.agent-merge.v1")
+        val domain = when {
+            uncertain -> "UNKNOWN_OUTCOME"
+            result.isError -> "NOT_ESTABLISHED"
+            agentMerge && body?.get("state") == JsonPrimitive("NOT_ENROLLED_OR_INACCESSIBLE") -> "ABSENT_OR_INACCESSIBLE"
+            agentMerge && body?.get("state") == JsonPrimitive("ENROLLED") && liveObserved && readHttpFailures == 0 -> "ENROLLED"
+            else -> "NOT_MEASURED"
+        }
         return result.copy(
             errorCode = if (uncertain) "RECONCILIATION_REQUIRED" else result.errorCode,
             dispatched = if (mutation) mutations > 0 || uncertain && result.dispatched else reads > 0 || mutations > 0 || result.dispatched && !result.isError && cachedReads == 0,
@@ -310,6 +319,36 @@ internal class GitHubDispatchAccounting(
                 put("failed_requests", kotlinx.serialization.json.JsonArray(failures))
                 put("omitted_failed_requests", omittedFailures)
                 put("parent_result_successful", !result.isError)
+                put(
+                    "operation_outcome",
+                    buildJsonObject {
+                        put(
+                            "transport",
+                            if (uncertain || pending.isNotEmpty()) {
+                                "UNKNOWN"
+                            } else if (readHttpFailures > 0 || rejected > 0) {
+                                "HTTP_REJECTION_OBSERVED"
+                            } else if (readResponses > 0 || accepted > 0) {
+                                "RESPONSE_OBSERVED"
+                            } else {
+                                "NOT_OBSERVED"
+                            }
+                        )
+                        put("handler", if (result.isError) "FAILED" else "COMPLETED")
+                        put("domain", domain)
+                        put(
+                            "coverage",
+                            if (body?.get("has_more") == JsonPrimitive(true) || body?.get("complete") == JsonPrimitive(false)) {
+                                "PARTIAL"
+                            } else if (body?.get("complete") == JsonPrimitive(true)) {
+                                "COMPLETE_DECLARED"
+                            } else {
+                                "NOT_MEASURED"
+                            }
+                        )
+                        put("task_completion", "NOT_MEASURED")
+                    }
+                )
                 put("expected_absence_responses", expectedAbsenceResponses)
                 put("unobserved_read_requests", pending.values.count { !it.mutation })
                 put("observation_mismatches", observationMismatches)

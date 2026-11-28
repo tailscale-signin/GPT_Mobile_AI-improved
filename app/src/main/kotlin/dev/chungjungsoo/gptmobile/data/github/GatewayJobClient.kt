@@ -58,12 +58,12 @@ class GatewayJobClient internal constructor(
     private suspend fun metadataReadKey(config: ProviderRequestConfig): String =
         "${gatewayJobObservationIdentity(config)}|${dev.chungjungsoo.gptmobile.data.research.researchHash(pairedIdentity(config).orEmpty())}|${dev.chungjungsoo.gptmobile.data.research.researchHash(config.profileRevision.orEmpty())}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
 
-    /** Share overlapping authenticated reads; each later admission still obtains a live observation. */
-    private suspend fun capabilities(config: ProviderRequestConfig): JsonObject {
+    /** Passive observers may share a recent read; admission and explicit diagnostics remain live. */
+    private suspend fun capabilities(config: ProviderRequestConfig, passive: Boolean = false): JsonObject {
         val key = metadataReadKey(config)
         val owned = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityReadContext]?.requireOwnedFreshRead == true
         val observed = requireNotNull(
-            capabilityReads.getOrLoad(key, forceRefresh = true, isCurrent = { it?.runtime == GatewaySurfacePolicy.identity(config) }, shareConcurrentRefresh = !owned) {
+            capabilityReads.getOrLoad(key, forceRefresh = !passive || owned, isCurrent = { it?.runtime == GatewaySurfacePolicy.identity(config) }, shareConcurrentRefresh = !owned) {
                 val payload = read(config, "capabilities", 256 * 1024)
                 val document = decode(GatewayAdmissionSurface.CAPABILITIES) { json.parseToJsonElement(payload) as? JsonObject ?: error("Invalid capability") }
                 CapabilityObservation(document, GatewaySurfacePolicy.identity(config))
@@ -203,12 +203,16 @@ class GatewayJobClient internal constructor(
     }
 
     /** Canonical journal identity; the inference installation identifier may be different. */
-    internal suspend fun identity(config: ProviderRequestConfig): GatewayScopeIdentity {
+    internal suspend fun identity(config: ProviderRequestConfig): GatewayScopeIdentity = readIdentity(config, passive = false)
+
+    /** A bounded observation for polling only. It never authorizes a mutation or retires a command. */
+    internal suspend fun observeIdentity(config: ProviderRequestConfig): GatewayScopeIdentity = readIdentity(config, passive = true)
+
+    private suspend fun readIdentity(config: ProviderRequestConfig, passive: Boolean): GatewayScopeIdentity {
         val key = metadataReadKey(config)
-        // Each sequential admission still observes the server. Only overlapping
-        // reads of the same authenticated route share their in-flight response.
+        val owned = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityReadContext]?.requireOwnedFreshRead == true
         val observed = requireNotNull(
-            identityReads.getOrLoad(key, forceRefresh = true, isCurrent = { it?.runtime == GatewaySurfacePolicy.identity(config) }) {
+            identityReads.getOrLoad(key, forceRefresh = !passive || owned, isCurrent = { it?.runtime == GatewaySurfacePolicy.identity(config) }, shareConcurrentRefresh = !owned) {
                 val body = read(config, "identity")
                 val identity = decode(GatewayAdmissionSurface.IDENTITY) {
                     val document = json.parseToJsonElement(body) as? JsonObject ?: error("Invalid identity")
@@ -320,13 +324,14 @@ class GatewayJobClient internal constructor(
     }
 
     /** Identity/capability preflight, optionally followed by each history surface for explicit diagnostics. */
-    internal suspend fun verifySavedWorkContract(config: ProviderRequestConfig, expectedSourceCommit: String? = null, verifyHistorySurfaces: Boolean = true): GatewaySavedWorkContract {
+    internal suspend fun verifySavedWorkContract(config: ProviderRequestConfig, expectedSourceCommit: String? = null, verifyHistorySurfaces: Boolean = true, passive: Boolean = false): GatewaySavedWorkContract {
         require(expectedSourceCommit == null || expectedSourceCommit.matches(Regex("[a-f0-9]{40}")))
+        require(!passive || expectedSourceCommit == null && !verifyHistorySurfaces) { "Source qualification and explicit history verification require fresh reads." }
         var checkedSurface = GatewayAdmissionSurface.CAPABILITIES
         var source: GatewayAdmissionSource? = null
         return try {
             withTimeout(30_000) {
-                val document = capabilities(config)
+                val document = capabilities(config, passive)
                 val build = document["build"] as? JsonObject
                 val observedSource = GatewayAdmissionSource(
                     document.text("gatewayVersion")?.takeIf { it.matches(Regex("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}")) },
@@ -343,7 +348,7 @@ class GatewayJobClient internal constructor(
                 if (!supported) throw GatewayHistoryUnsupported(checkedSurface, 200)
                 if (expectedSourceCommit != null && observedSource.sourceCommit != expectedSourceCommit) throw GatewayAdmissionException(GatewayAdmissionReason.SOURCE_MISMATCH, 200, null, checkedSurface)
                 checkedSurface = GatewayAdmissionSurface.IDENTITY
-                val identity = identity(config)
+                val identity = readIdentity(config, passive)
                 val declaredGateway = document.text("gateway_id")
                 val declaredPrincipal = document.text("principal_id")
                 val declaredInstance = document.text("instanceId")

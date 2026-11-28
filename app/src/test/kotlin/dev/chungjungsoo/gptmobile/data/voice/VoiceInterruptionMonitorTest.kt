@@ -201,6 +201,10 @@ class VoiceInterruptionMonitorTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(0, acknowledged)
             assertFalse(VoiceMicrophoneLease.acquire("failed-monitor-probe"))
+            val blocker = requireNotNull(VoiceMicrophoneLease.acquireObserved("failed-monitor-probe", VoiceMicrophoneLease.OwnerKind.SYSTEM_RECOGNITION, 7).blocker)
+            assertEquals(VoiceMicrophoneLease.OwnerKind.INTERRUPTION_MONITOR, blocker.ownerKind)
+            assertEquals(VoiceMicrophoneLease.ReleaseState.RELEASE_UNCONFIRMED, blocker.releaseState)
+            assertEquals(7L, blocker.waiterGeneration)
             assertEquals(1, capture.closes.get())
         } finally {
             capture.releaseClose.countDown()

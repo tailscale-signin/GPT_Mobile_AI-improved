@@ -5,6 +5,7 @@ from collections import Counter
 import re
 from v14.diagnostic_support import terminal_receipt
 from v14.graph_context import public_graph_receipt
+from v14.evidence import verification_only
 
 
 def ci_failure_summary(data):
@@ -51,7 +52,8 @@ def build_report(job, state, verification, *, committed_revision=None):
     completed = state == 'COMPLETED' and verification.get('passed') is True
     summary = job.get('message', 'Work is retained with incomplete verification.')
     if completed:
-        summary = 'All configured feature evidence and the approved merge were verified.'
+        summary = ('The configured behavior was verified at the unchanged revision; no repository mutation was performed.'
+                   if verification_only(job['request']) else 'All configured feature evidence and the approved merge were verified.')
     elif state in {'FAILED', 'NEEDS_INPUT'}:
         summary = ci_failure_summary(data) or summary
     return {'schema_version': 1, 'job_id': job['id'], 'request_id': job['request']['request_id'],
@@ -60,6 +62,7 @@ def build_report(job, state, verification, *, committed_revision=None):
             'repository': job['request']['repository'], 'branch': job['request']['branch'],
             'head_sha': data.get('head_sha'), 'merge_sha': data.get('merge_sha'),
             'binding_id': job['request'].get('execution_binding_id'),
+            'verification_only': verification_only(job['request']),
             'summary': summary,
             'requirements_total': len(requirements), 'requirement_counts': counts, 'requirements': requirements,
             'confirmed_milestones': job.get('milestones', []), 'changed_paths': data.get('changed_paths', []),

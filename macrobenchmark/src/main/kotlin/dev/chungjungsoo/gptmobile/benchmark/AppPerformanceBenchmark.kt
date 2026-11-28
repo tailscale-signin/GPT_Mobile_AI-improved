@@ -90,6 +90,27 @@ class AppPerformanceBenchmark {
         }
     }
 
+    @Test fun richMarkdownStreamingWhileTypingAndChangingLayout() = benchmark.measureRepeated(
+        PACKAGE,
+        listOf(FrameTimingMetric()),
+        CompilationMode.Partial(BaselineProfileMode.Disable, warmupIterations = 3),
+        iterations = 8,
+        setupBlock = { pressHome() }
+    ) {
+        startActivityAndWait(fixture().addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra("screen", "streaming-markdown"))
+        check(device.wait(Until.hasObject(By.res("streaming_markdown_input")), 10_000))
+        repeat(3) {
+            device.findObject(By.res("streaming_markdown_input")).click()
+            device.findObject(By.res("streaming_markdown_input")).text = "Continue the current evidence review $it"
+            device.pressBack()
+            device.findObject(By.res("settled_font")).click()
+            device.findObject(By.res("settled_theme")).click()
+            val document = device.findObject(By.res("settled_document"))
+            document.setGestureMargin(device.displayWidth / 5)
+            document.scroll(Direction.DOWN, 0.6f)
+        }
+    }
+
     @Test fun settingsDiscovery() = benchmark.measureRepeated(PACKAGE, listOf(FrameTimingMetric()), CompilationMode.Partial(BaselineProfileMode.Disable, warmupIterations = 3), iterations = 8, setupBlock = { startActivityAndWait(fixture().putExtra("screen", "settings")) }) {
         check(device.wait(Until.hasObject(By.res("settings_search")), 10000))
         val field = device.findObject(By.res("settings_search"))

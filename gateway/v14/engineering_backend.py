@@ -414,6 +414,29 @@ class GitHubEngineeringBackend:
                 raise ValueError('GitHub evidence exceeds the inspection bound')
         return ('[earlier log output omitted]\n' if consumed > maximum else '') + raw.decode('utf-8', 'replace') if text else json.loads(raw)
 
+    def verification_pull_request(self, request):
+        """Resolve only the complete, unique PR for an already selected immutable source."""
+        from v14.evidence import verifies_existing_revision
+        from v14.engineering_pr_adoption import verify_pull
+        if (not verifies_existing_revision(request) or request.get('draft_repair')
+                or request.get('source_branch') != request['branch'] or request['branch'] == request['base']):
+            return None
+        root = self.root({'request': request})
+        owner = request['repository'].split('/')[0]
+        # A full page is incomplete and rejected by paged(), even if only one
+        # row looks eligible. Never select a PR from a partial inventory.
+        rows = self.paged(root + '/pulls?state=open&head=' + quote(owner + ':' + request['branch'], safe='')
+                          + '&base=' + quote(request['base'], safe=''), maximum=100)
+        if len(rows) != 1 or not isinstance(rows[0], dict) or type(rows[0].get('number')) is not int or rows[0]['number'] < 1:
+            return None
+        pull = self.api(root + '/pulls/' + str(rows[0]['number']))
+        selection = {'number': rows[0]['number'], 'head_sha': request.get('source_sha'),
+                     'base_sha': (pull.get('base') or {}).get('sha')}
+        if not isinstance(selection['base_sha'], str) or not re.fullmatch('[a-f0-9]{40}', selection['base_sha']):
+            return None
+        verify_pull(request, pull, selection)
+        return selection
+
     def preflight_access(self, request):
         """Check the engineering credential using bounded GETs, before a job exists."""
         root = self.root({'request': request})

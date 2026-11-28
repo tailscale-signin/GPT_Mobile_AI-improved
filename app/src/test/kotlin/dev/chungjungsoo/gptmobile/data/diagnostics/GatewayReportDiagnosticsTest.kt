@@ -208,6 +208,19 @@ class GatewayReportDiagnosticsTest {
         assertFalse(snapshot.toString().contains("private-profile"))
     }
 
+    @Test fun typedPreflightCausesAndActionsRequireUpdatedReporterWithoutChangingLegacyReports() {
+        val pairs = mapOf("TYPED_ACCEPTANCE_PRODUCER_REQUIRED" to "CONFIGURE_TYPED_ACCEPTANCE_PRODUCER", "VERIFICATION_PR_REQUIRED" to "SELECT_EXACT_PULL_REQUEST")
+        for ((code, action) in pairs) {
+            val snapshot = requireNotNull(GatewayReportDiagnostics.preflight(null, null, false, listOf(code), 1000, recoveryActions = listOf(action)))
+            assertEquals(JsonPrimitive(code), snapshot.values["gateway_preflight_reason"])
+            assertEquals(kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(action))), snapshot.values["gateway_preflight_recovery_actions"])
+            assertTrue(snapshot.isValid())
+            assertTrue(IssueReportCodes.TYPED_ACCEPTANCE_FEATURE in snapshot.requiredServiceFeatures())
+        }
+        val legacy = requireNotNull(GatewayReportDiagnostics.preflight(null, null, false, listOf("VALIDATION_POLICY_REQUIRED"), 1000))
+        assertFalse(IssueReportCodes.TYPED_ACCEPTANCE_FEATURE in legacy.requiredServiceFeatures())
+    }
+
     @Test fun preflightCollectsAllClosedRecoveryCodesAndRealDiscoveryCounts() {
         val snapshot =
             requireNotNull(

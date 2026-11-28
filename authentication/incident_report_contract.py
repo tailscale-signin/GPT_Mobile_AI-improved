@@ -382,8 +382,18 @@ VOICE_EXECUTION_ENUMS = {
     'voice_fallback_source_observation': {'INITIALIZED', 'NOT_INITIALIZED'},
 }
 VOICE_EXECUTION_ENUMS['voice_failure_requested_backend'] = VOICE_EXECUTION_ENUMS['voice_selected_backend']
-VOICE_CAUSE_HASHES = {'voice_primary_cause_fingerprint', 'voice_fallback_cause_fingerprint'}
-VOICE_EXECUTION_FIELDS = set(VOICE_EXECUTION_ENUMS) | VOICE_CAUSE_HASHES | {'voice_fallback_count', 'voice_system_error_code'}
+VOICE_EXECUTION_ENUMS.update({
+    'voice_recognition_phase': {'SUPPORT_CHECK', 'STARTING', 'RECOGNITION'},
+    'voice_recognition_classification': {'SERVICE_START_OR_LIMIT', 'SERVICE_REPORTED_LIMIT', 'PLATFORM_FAILURE'},
+    'voice_recognition_confidence': {'CAUSE_UNCONFIRMED', 'PLATFORM_REPORTED', 'NOT_REPORTED'},
+    'voice_recognition_reset_origin': {'NOT_SUPPLIED'},
+    'voice_microphone_owner_kind': {'SYSTEM_RECOGNITION', 'LOCAL_RECOGNITION', 'INTERRUPTION_MONITOR', 'UNKNOWN'},
+    'voice_microphone_release_state': {'HELD', 'RELEASE_REQUESTED', 'RELEASE_UNCONFIRMED'},
+    'voice_microphone_prerequisite': {'OWNER_RELEASE_CONFIRMED'},
+})
+VOICE_CAUSE_HASHES = {'voice_primary_cause_fingerprint', 'voice_fallback_cause_fingerprint', 'voice_microphone_owner_hash', 'voice_microphone_waiter_hash'}
+VOICE_MICROPHONE_GENERATIONS = {'voice_microphone_lease_generation', 'voice_microphone_owner_generation', 'voice_microphone_waiter_generation'}
+VOICE_EXECUTION_FIELDS = set(VOICE_EXECUTION_ENUMS) | VOICE_CAUSE_HASHES | VOICE_MICROPHONE_GENERATIONS | {'voice_fallback_count', 'voice_system_error_code', 'voice_recognition_platform_code', 'voice_microphone_held_ms'}
 VOICE_FIELDS = VOICE_EXECUTION_FIELDS | {'voice_pronunciation_unknown_word_length', 'run_id_hash', 'invocation_id_hash', 'voice_reply_failed', 'voice_reply_terminal_status', 'voice_reply_failure_evidence', 'voice_chat_failure_code', 'voice_chat_failure_code_hash', 'voice_chat_failure_phase', 'voice_focus_last_transition', 'voice_focus_transition_count', 'voice_pronunciation_unknown_words', 'voice_pronunciation_initialisms', 'voice_pronunciation_failure_kind', 'voice_pronunciation_audio_queued', 'voice_pronunciation_first_audio_observed'}
 
 GATEWAY_FIELDS = {
@@ -876,6 +886,12 @@ def valid_value(key, value):
         return 1 <= value <= 256
     if key == 'voice_system_error_code':
         return -9 <= value <= -1
+    if key == 'voice_recognition_platform_code':
+        return 0 <= value <= 255
+    if key in VOICE_MICROPHONE_GENERATIONS:
+        return 0 <= value <= 9_223_372_036_854_775_807
+    if key == 'voice_microphone_held_ms':
+        return 0 <= value <= 600_000
     if key == 'voice_fallback_count':
         return 0 <= value <= 100
     if key in {'retry_delay_ms', 'privacy_metadata_age_ms', 'mcp_health_age_ms'}:

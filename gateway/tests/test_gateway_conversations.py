@@ -1,6 +1,7 @@
 """Behavioral regressions for durable browser, admission and detached execution."""
 import asyncio
 import copy
+import contextvars
 import hashlib
 import importlib
 import json
@@ -416,28 +417,53 @@ class ConversationHTTPTests(unittest.TestCase):
             response = client.post('/v1/chat/completions', json=self.payload())
             self.assertEqual(200, response.status_code, response.text)
             conversation_id = response.headers['x-gateway-conversation-id']
-            original_connect, denied = self.runtime._durable_connect, []
-            def authorize(action, table, column, database, trigger):
-                if action in {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE}:
-                    denied.append((action, table))
-                    return sqlite3.SQLITE_DENY
-                return sqlite3.SQLITE_OK
+            original_connect, denied, read_connections = self.runtime._durable_connect, [], []
+            reading = contextvars.ContextVar('retained_history_read_probe', default=False)
             def read_only_connect():
                 db = original_connect()
+                belongs_to_read = reading.get()
+                if belongs_to_read:
+                    read_connections.append(True)
+                def authorize(action, table, column, database, trigger):
+                    if action in {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE}:
+                        # Supervisors legitimately try journal transactions while
+                        # these reads run. Deny every write, but attribute the
+                        # no-write assertion only to this caller's request context.
+                        if belongs_to_read:
+                            denied.append((action, table))
+                        return sqlite3.SQLITE_DENY
+                    return sqlite3.SQLITE_OK
                 db.set_authorizer(authorize)
                 return db
             with patch.object(self.runtime, '_durable_connect', side_effect=read_only_connect):
-                self.assertEqual(1, len(client.get('/gateway/conversations').json()['items']))
-                self.assertEqual(conversation_id, client.get('/gateway/conversations/' + conversation_id).json()['conversation_id'])
-                messages = client.get('/gateway/conversations/' + conversation_id + '/messages').json()['messages']
-                self.assertEqual('SQLite reply', messages[-1]['content'])
-                receipt = client.get('/gateway/commands/turn-one').json()
-                self.assertEqual(conversation_id, receipt['conversation_id'])
-                self.assertEqual(1, len(client.get('/gateway/job-catalog').json()['items']))
-                projection = self.runtime.gateway_conversations
-                self.assertEqual(receipt['gateway_id'], projection.gateway_id())
-                self.assertEqual([], projection.pending_generation())
-                self.assertFalse(projection.is_expired('local:single-user', 'generation', receipt['job_id']))
+                background_errors = []
+                def background_write():
+                    try:
+                        with closing(self.runtime._durable_connect()) as db, db:
+                            db.execute('CREATE TABLE read_probe_must_not_exist (value TEXT)')
+                    except sqlite3.DatabaseError as error:
+                        background_errors.append(type(error))
+                worker = threading.Thread(target=background_write)
+                worker.start()
+                worker.join(5)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual([sqlite3.DatabaseError], background_errors)
+                token = reading.set(True)
+                try:
+                    self.assertEqual(1, len(client.get('/gateway/conversations').json()['items']))
+                    self.assertEqual(conversation_id, client.get('/gateway/conversations/' + conversation_id).json()['conversation_id'])
+                    messages = client.get('/gateway/conversations/' + conversation_id + '/messages').json()['messages']
+                    self.assertEqual('SQLite reply', messages[-1]['content'])
+                    receipt = client.get('/gateway/commands/turn-one').json()
+                    self.assertEqual(conversation_id, receipt['conversation_id'])
+                    self.assertEqual(1, len(client.get('/gateway/job-catalog').json()['items']))
+                    projection = self.runtime.gateway_conversations
+                    self.assertEqual(receipt['gateway_id'], projection.gateway_id())
+                    self.assertEqual([], projection.pending_generation())
+                    self.assertFalse(projection.is_expired('local:single-user', 'generation', receipt['job_id']))
+                finally:
+                    reading.reset(token)
+            self.assertGreaterEqual(len(read_connections), 8)
             self.assertEqual([], denied)
 
     def test_transcript_pages_budget_encoded_json_and_preserve_large_single_messages(self):

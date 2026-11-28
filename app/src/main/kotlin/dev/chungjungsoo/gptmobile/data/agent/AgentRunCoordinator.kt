@@ -733,10 +733,12 @@ class AgentRunCoordinator @Inject constructor(
     }
 
     private class GatewayRecoveryAttempt(val run: AgentRun, val jobId: String, val nowSeconds: Long) {
+        val diagnosticEpoch = AppLogRecorder.diagnosticCaptureEpoch()
         var localStatus = run.status
         var outcome = "READ_UNAVAILABLE"
         var remoteStatus = "unobserved"
         var resultCommitted = false
+        var observation: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobObservation? = null
     }
 
     private suspend fun parkUnavailableGatewayResult(attempt: GatewayRecoveryAttempt) {
@@ -797,9 +799,23 @@ class AgentRunCoordinator @Inject constructor(
         val token = dev.chungjungsoo.gptmobile.data.network.ApiCredentialRotator
             .keysForNewRequest(profile.providerConnectionUid ?: profile.uid, profile.token).firstOrNull()
         val config = ProviderRequestConfig(baseUrl, token, profileUid = profile.uid)
-        // Read only the saved identity; optional discovery and new inference are unnecessary.
-        val result = gatewayAPI.getJobResult(attempt.jobId, config)
+        // Replay is capability-gated and bounded. Its only fallback reads this same saved job.
+        val result = try {
+            gatewayAPI.observeSavedJobResult(attempt.jobId, run.gatewayLastSequence, config) {
+                dev.chungjungsoo.gptmobile.data.privacy.requireUnprotectedConversationPrivacy(run.chatId, chatRepository::conversationPrivacyLocked)
+                val current = settingRepository.fetchPlatformV2s().singleOrNull { it.uid == profile.uid }
+                check(current != null && current.enabled && current.token == profile.token && current.model == profile.model && current.providerConnectionUid == profile.providerConnectionUid && sameGatewayEndpoint(current.apiUrl, baseUrl)) {
+                    "The saved gateway connection changed while observing its retained job."
+                }
+            }
+        } finally {
+            attempt.observation = gatewayAPI.jobObservation(attempt.jobId, config)
+        }
         if (result == null) {
+            if (attempt.observation?.resultReadDeferred == true) {
+                attempt.outcome = "WAITING_FOR_OBSERVATION_DEADLINE"
+                return
+            }
             gatewayRecoveryFailures.merge(run.runId, 1, Int::plus)
             parkUnavailableGatewayResult(attempt)
             return
@@ -898,7 +914,27 @@ class AgentRunCoordinator @Inject constructor(
         val run = attempt.run
         dev.chungjungsoo.gptmobile.data.diagnostics.GatewayReportDiagnostics.recovery(run, attempt.jobId, attempt.remoteStatus)
             ?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
-        AppLogRecorder.record("CombinedRetry", "RECOVERY_OUTCOME · initiator=AUTOMATIC_RECOVERY · runId=${run.runId} · profileUid=${run.profileUid} · jobId=${attempt.jobId} · outcome=${attempt.outcome} · remoteStatus=${attempt.remoteStatus} · localStatus=${attempt.localStatus} · ownershipFence=${run.ownershipFence} · newInferenceDispatched=false")
+        AppLogRecorder.recordCaptured(attempt.diagnosticEpoch, "CombinedRetry", "RECOVERY_OUTCOME · initiator=AUTOMATIC_RECOVERY · runId=${run.runId} · profileUid=${run.profileUid} · jobId=${attempt.jobId} · outcome=${attempt.outcome} · remoteStatus=${attempt.remoteStatus} · localStatus=${attempt.localStatus} · ownershipFence=${run.ownershipFence} · newInferenceDispatched=false")
+        attempt.observation?.let { observation ->
+            AppLogRecorder.recordCapturedEvent(
+                attempt.diagnosticEpoch,
+                "Gateway",
+                "SAVED_JOB_OBSERVATION",
+                mapOf(
+                    "job_hash" to dev.chungjungsoo.gptmobile.data.research.researchHash(attempt.jobId),
+                    "progress_revision" to observation.progressRevision,
+                    "generation_hash" to observation.generationHash,
+                    "heartbeat_age_ms" to observation.heartbeatAgeMillis,
+                    "progress_age_ms" to observation.progressAgeMillis,
+                    "wait_reason" to observation.waitReason.name,
+                    "stream_state" to observation.streamState.name,
+                    "next_observation_delay_ms" to observation.nextObservationDelayMillis,
+                    "next_observation_at_ms" to observation.nextObservationAtMillis,
+                    "result_read_deferred" to observation.resultReadDeferred,
+                    "terminal" to observation.terminal
+                )
+            )
+        }
     }
     private fun updateGatewayProgress(runId: String, progress: GatewayProgress) {
         _activeRuns.update { runs ->

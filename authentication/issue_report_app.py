@@ -52,11 +52,13 @@ def create_app(public_url, reporter, rate_key):
                 "FRAMEWORK_EXCEPTION_FRAMES_V1",
                 "CONVERSATION_RECOVERY_DIAGNOSTICS_V1",
                 "VOICE_EXECUTION_EVIDENCE_V1",
+                "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1",
                 "VOICE_STREAMING_BACKEND_EVIDENCE_V1",
                 "VOICE_STREAMING_NPU_EVIDENCE_V1",
                 "VOICE_STREAMING_PACK_EVIDENCE_V1",
                 "VOICE_STREAMING_INSTALL_EVIDENCE_V1",
                 "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1",
+                "VOICE_ALIGNMENT_INSTALL_V1",
                 "VOICE_POCKET_COMPILED_EVIDENCE_V1",
                 "REQUEST_BYTE_BUDGET_V1",
                 "CLAIM_EXTRACTION_SCHEMA_HASH_V1",
@@ -94,6 +96,7 @@ def create_app(public_url, reporter, rate_key):
                 "VOICE_FALLBACK_CAUSES_V1",
                 "STAGED_DISPATCH_EVIDENCE_V1",
                 "APPLICATION_FAILURE_CAUSES_V1",
+                "GATEWAY_TYPED_ACCEPTANCE_V1",
             ])
         return response
 

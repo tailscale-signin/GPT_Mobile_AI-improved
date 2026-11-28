@@ -147,6 +147,7 @@ internal object GitHubAcceptanceDiagnostics {
                 put("evidence_receipt_count", proof.size)
                 put("evidence_receipt_digests", JsonArray(proof.take(8).map { JsonPrimitive(GitHubEvidenceBook.digest(it)) }))
                 put("evidence_class_counts", counts)
+                GitHubAcceptanceDependencies.project(row).forEach { (key, value) -> put(key, value) }
             }
         }
     }
@@ -191,7 +192,8 @@ internal object GitHubAcceptanceDiagnostics {
             (omitted > 0 || value["criteria_sha256"] == value["included_sha256"]) &&
             rows.all { element ->
                 val row = element as? JsonObject ?: return@all false
-                row.keys - setOf("operation_identity", "applicability", "authorization", "availability", "attempted", "proof_scope") == setOf("ordinal", "id_sha256", "kind", "category", "label", "required", "state", "blocker", "next_action", "evidence_receipt_count", "evidence_receipt_digests", "evidence_class_counts") + listOfNotNull("operation".takeIf { "operation" in row }) &&
+                row.keys - setOf("operation_identity", "applicability", "authorization", "availability", "attempted", "proof_scope") - GitHubAcceptanceDependencies.fields == setOf("ordinal", "id_sha256", "kind", "category", "label", "required", "state", "blocker", "next_action", "evidence_receipt_count", "evidence_receipt_digests", "evidence_class_counts") + listOfNotNull("operation".takeIf { "operation" in row }) &&
+                    GitHubAcceptanceDependencies.valid(row) &&
                     (row["ordinal"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in 1..count } == true &&
                     row["required"] in setOf(JsonPrimitive(true), JsonPrimitive(false)) &&
                     (row["evidence_receipt_count"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it >= 0 } == true &&

@@ -2765,7 +2765,7 @@ class AgentRunner(
                                 completedReading = SavedPageReading.append(savedPageReading, requireNotNull(readingSources), notes)
                             }
                         } else {
-                            session.streamRound(exposedDefinitions, preparedExchanges)
+                            PreparedTurn.freeze(exposedDefinitions, preparedExchanges).stream(session)
                         }
                         )
                         .onEach { event ->

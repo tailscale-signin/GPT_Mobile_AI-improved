@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.network
 
 import dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot
 import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
+import dev.chungjungsoo.gptmobile.data.context.RequestMeasurement
+import dev.chungjungsoo.gptmobile.data.context.ServingTokenMeasurement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -38,9 +40,46 @@ internal fun prepareModelOutput(
     }
 }
 
-internal fun resolveOutputAllowance(payload: String, requested: Long?, capacity: CapacitySnapshot, observation: dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation = dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation(capacity), minimumTokens: Long = 1): dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.Decision {
+/** A count is reusable only for the exact final body; changed caps or documentation are counted again. */
+internal suspend fun prepareMeasuredModelOutput(
+    root: JsonObject,
+    provider: String?,
+    requested: Long?,
+    capacity: CapacitySnapshot,
+    observation: dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation,
+    minimumTokens: Long,
+    measure: suspend (String) -> ServingTokenMeasurement?
+): Pair<ModelOutputPreparation, ServingTokenMeasurement?> {
+    var candidate = root
+    var output = requested
+    var compacted = false
+    repeat(3) {
+        val payload = candidate.toString()
+        val counted = measure(payload) ?: return prepareModelOutput(candidate, provider, output, capacity, observation, minimumTokens).let {
+            it.copy(schemaDocumentationCompacted = compacted || it.schemaDocumentationCompacted) to null
+        }
+        val measured = counted.forRequest(payload, capacity.fingerprint)
+        val allowance = try {
+            resolveOutputAllowance(payload, output, capacity, observation, minimumTokens, measured)
+        } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
+            if (compacted || rejected.code != "CONTEXT_CAPACITY_EXCEEDED") throw rejected
+            val reduced = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.wire(candidate)
+            if (reduced == candidate) throw rejected
+            candidate = reduced
+            compacted = true
+            return@repeat
+        }
+        val bounded = applyOutputAllowance(candidate, provider, allowance.tokens)
+        if (bounded == candidate) return ModelOutputPreparation(candidate, allowance, compacted) to counted
+        candidate = bounded
+        output = allowance.tokens
+    }
+    error("REQUEST_IDENTITY_CHANGED: The counted request did not stabilize within its bounded preparation; no inference was sent.")
+}
+
+internal fun resolveOutputAllowance(payload: String, requested: Long?, capacity: CapacitySnapshot, observation: dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation = dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation(capacity), minimumTokens: Long = 1, measured: RequestMeasurement? = null): dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.Decision {
     require(observation.capacity == capacity) { "CAPACITY_OBSERVATION_IDENTITY_CHANGED" }
-    val measurement = RequestAdmission.estimate(payload)
+    val measurement = measured ?: RequestAdmission.estimate(payload)
     return try {
         dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.resolve(requested, capacity.outputTokens, capacity.contextTokens, measurement, minimumTokens)
     } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {

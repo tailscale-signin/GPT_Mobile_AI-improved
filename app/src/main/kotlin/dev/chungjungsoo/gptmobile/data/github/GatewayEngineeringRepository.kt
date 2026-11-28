@@ -391,7 +391,9 @@ class GatewayEngineeringRepository @Inject constructor(
     ): GatewayEngineeringBinding = submissionLock.withLock {
         conversations.requireUnprotectedConversation(chatId)
         require(objective.isNotBlank() && objective.length <= 16000 && taskScope in setOf("read", "plan", "implement"))
-        requireGatewayCommitPermission(objective, taskScope)
+        // Only an explicit verification contract can permit a no-commit request;
+        // untyped implementation still stops before capability or binding reads.
+        requireGatewayCommitPermission(objective, taskScope, options.acceptance)
         require(taskScope != "implement" || branch != base || sourceBranch == branch && sourceSha?.matches(Regex("(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})")) == true) { "Implementing from the base branch requires its pinned source commit so the gateway can create a separate owned working branch." }
         require(commandId.isNotBlank() && commandId.length <= 128)
         bindings().singleOrNull { it.request.requestId == commandId }?.let { existing ->
@@ -414,7 +416,7 @@ class GatewayEngineeringRepository @Inject constructor(
         }
         val frozenConfig = gateway.engineeringConfig()
         val retainedConfig = savedBinding?.let { frozenConfig.withGatewayIdentity(GatewayScopeIdentity(gatewayId = it.gatewayId, principalId = it.principalId)) } ?: frozenConfig
-        val capability = client.capabilities(retainedConfig)
+        val capability = client.capabilities(retainedConfig, forceRefresh = true)
         if (runId != null) check(capability.supportsDurableChat) { "This gateway does not support durable chat admission. Update it before sending this saved turn." }
         capability.requireJobReadiness()
         val principal = requireNotNull(capability.principalId)
@@ -516,12 +518,12 @@ class GatewayEngineeringRepository @Inject constructor(
             ).let { request ->
                 if (capability.admissionPreflightProtocol == 1) {
                     val preflight = client.preflight(identity?.let { frozenConfig.withGatewayIdentity(it) } ?: frozenConfig, request)
-                    request.copy(acceptance = preflight.acceptance)
+                    request.withPreflight(preflight)
                 } else {
                     check(taskScope != "implement" || request.acceptance.isNotEmpty()) { "Update the gateway to version 16 or configure explicit acceptance requirements before implementation. No job was submitted." }
                     request
                 }
-            },
+            }.also { request -> requireGatewayCommitPermission(objective, taskScope, request.acceptance) },
             principalId = principal,
             executionSelection = selection,
             executionAdmission = admission,
@@ -581,10 +583,14 @@ class GatewayEngineeringRepository @Inject constructor(
         if (!allowCreate && binding.job == null && admissionState != "PENDING" && !store.commandLookupDue(requestId)) return@withLock binding
         val config = config(binding)
         if (System.nanoTime() / 1_000_000 - (lastPoll[requestId] ?: Long.MIN_VALUE / 2) < 2000 && !allowCreate) return@withLock binding
-        check(binding.principalId == client.principal(config, requireReady = false)) { "The gateway account changed. Restore the original connection before reconnecting to this job." }
+        check(binding.principalId == client.principal(config, requireReady = false, forceRefresh = allowCreate)) { "The gateway account changed. Restore the original connection before reconnecting to this job." }
         if (binding.job == null) {
             val capability = client.capabilities(config)
-            val identity = if (capability.conversationSync) history.identity(config) else null
+            val identity = if (capability.conversationSync) {
+                if (allowCreate) history.identity(config) else history.observeIdentity(config)
+            } else {
+                null
+            }
             check(identity == null || identity.principalId == binding.principalId && (binding.gatewayId == null || identity.gatewayId == binding.gatewayId)) { "The original gateway installation or account changed." }
             val receipt = try {
                 if (capability.conversationSync) {
@@ -765,7 +771,7 @@ class GatewayEngineeringRepository @Inject constructor(
         val binding = bindings().single { it.request.requestId == requestId }
         check(binding.job?.id == expected.id && binding.job?.revision == expected.revision) { "Refresh the job before confirming." }
         val config = config(binding)
-        check(binding.principalId == client.principal(config, requireReady = action == "approve")) { "The gateway account changed; the control request was not sent." }
+        check(binding.principalId == client.principal(config, requireReady = action == "approve", forceRefresh = true)) { "The gateway account changed; the control request was not sent." }
         val identity = if (binding.gatewayId != null || client.capabilities(config).conversationSync) history.identity(config) else null
         check(identity == null || identity.principalId == binding.principalId && (binding.gatewayId == null || binding.gatewayId == identity.gatewayId)) { "The original gateway or account changed; the control request was not sent." }
         check(config(binding) == config) { "The gateway credentials changed before control." }

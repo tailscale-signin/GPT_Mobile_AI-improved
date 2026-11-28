@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+import dev.chungjungsoo.gptmobile.data.diagnostics.structuredDiagnosticEventMessage
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,9 +35,11 @@ class GatewayIndexSyncService @Inject constructor(
         repeat(minOf(4, eligible.size)) {
             val (roomId, selected) = eligible[nextRepository % eligible.size]
             nextRepository = (nextRepository + 1) % eligible.size
+            val capture = AppLogRecorder.operationCaptureEpoch()
+            var recovery: GatewayIndexSyncObservation.Recovery? = null
             try {
                 val completed = withTimeoutOrNull(12_000) {
-                    graphs.synchronize(selected) {
+                    graphs.synchronize(selected, observe = { recovery = it }) {
                         val current = rooms.getChatRoom(roomId)
                         val live = settings.getFeatureSettings()
                         current != null &&
@@ -47,13 +50,13 @@ class GatewayIndexSyncService @Inject constructor(
                             live.conversationGitHub[roomId] == selected
                     }
                 }
-                if (completed != true) AppLogRecorder.recordEvent("RepositoryIndex", "SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(completed), "W")
+                if (completed != true && capture != null) AppLogRecorder.recordCaptured(capture, "RepositoryIndex", structuredDiagnosticEventMessage("SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(completed, context = selected, recovery = recovery)), "W")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 // Index presence never grants access. Admission is rechecked on
                 // every page; do not expose private paths/hosts in diagnostics.
-                AppLogRecorder.recordEvent("RepositoryIndex", "SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(failure = failure), "W")
+                if (capture != null) AppLogRecorder.recordCaptured(capture, "RepositoryIndex", structuredDiagnosticEventMessage("SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(failure = failure, context = selected, recovery = recovery)), "W")
             }
         }
     }
@@ -61,6 +64,18 @@ class GatewayIndexSyncService @Inject constructor(
 
 /** Closed classifications only: exception messages may contain private source paths or hosts. */
 internal object GatewayIndexSyncObservation {
+    enum class RemoteAcceptance { NOT_OBSERVED, UNKNOWN, CONFIRMED }
+
+    data class Remote(val acceptance: RemoteAcceptance = RemoteAcceptance.NOT_OBSERVED, val revision: String? = null, val attemptHash: String? = null)
+    data class Recovery(val mirror: GatewayRepositoryIndexMirror.RecoveryObservation, val remote: Remote)
+
+    /** Only an original checkpoint confirmation proves acceptance; a successful status read does not. */
+    fun remote(response: GatewayGraphResponse, revision: String): Remote = when {
+        response.indexOutcomeUnknown -> Remote(RemoteAcceptance.UNKNOWN, revision, response.indexAttemptHash)
+        response.confirmedIndexAttemptHash?.matches(Regex("[a-f0-9]{64}")) == true -> Remote(RemoteAcceptance.CONFIRMED, revision, response.confirmedIndexAttemptHash)
+        else -> Remote()
+    }
+
     private val admissionRepairs = mapOf(
         "PERMISSION_REVOKED" to setOf("RESTORE_SELECTED_GITHUB_CONNECTION"),
         "PERMISSION_DENIED" to setOf("REVIEW_SELECTED_GITHUB_TOOL_PERMISSIONS"),
@@ -68,13 +83,17 @@ internal object GatewayIndexSyncObservation {
         "GRAPH_SELECTION_CHANGED" to setOf("RECHECK_SELECTED_GATEWAY")
     )
 
-    fun deferred(completed: Boolean? = null, failure: Exception? = null): Map<String, Any?> {
+    fun deferred(completed: Boolean? = null, failure: Exception? = null, context: GitHubConversationContext? = null, recovery: Recovery? = null): Map<String, Any?> {
         var observed = failure
-        var reconcile = false
+        var remote = recovery?.remote ?: Remote()
+        var reconcile = remote.acceptance == RemoteAcceptance.UNKNOWN
+        var attemptHash: String? = remote.attemptHash
         repeat(4) {
             val operation = observed as? GatewayGraphOperationException
             if (operation != null) {
                 reconcile = reconcile || operation.indexOutcomeUnknown
+                attemptHash = operation.indexAttemptHash ?: attemptHash
+                if (operation.indexOutcomeUnknown) remote = Remote(RemoteAcceptance.UNKNOWN, operation.targetRevision, operation.indexAttemptHash)
                 observed = operation.cause as? Exception
             }
         }
@@ -110,6 +129,30 @@ internal object GatewayIndexSyncObservation {
             put("repair_action", if (reconcile) "CHECK_SAVED_INDEX" else repair)
             put("previous_snapshot", "unchanged")
             put("sync_complete", false)
+            put("coverage", "NOT_ESTABLISHED")
+            put("index_outcome_unknown", reconcile)
+            put("remote_index_acceptance", remote.acceptance.name)
+            remote.revision?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }?.let { put("remote_index_revision", it) }
+            if (remote.acceptance == RemoteAcceptance.CONFIRMED) remote.attemptHash?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { put("confirmed_index_attempt_hash", it) }
+            attemptHash?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { put("index_attempt_hash", it) }
+            put("snapshot_observation", recovery?.mirror?.snapshotState?.name ?: "NOT_OBSERVED")
+            put("source_shards_observation", "NOT_RECHECKED")
+            put("transfer_observation", recovery?.mirror?.transferState?.name ?: "NOT_OBSERVED")
+            recovery?.mirror?.let { mirror ->
+                mirror.lastGoodRevision?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }?.let { put("last_good_revision", it) }
+                mirror.manifestRetained?.let { put("last_good_manifest_retained", it) }
+                mirror.transferRevision?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }?.let { put("transfer_revision", it) }
+                mirror.transferOffset?.takeIf { it > 0 }?.let { put("transfer_offset", it) }
+                mirror.transferCursorHash?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { put("transfer_cursor_hash", it) }
+            }
+            context?.let {
+                put("scope_hash", GitHubRepositoryStateStore.digest(listOf(it.connectionUid, it.owner.lowercase(java.util.Locale.ROOT), it.repo.lowercase(java.util.Locale.ROOT), it.ref, it.mainProfileUid).joinToString("\n")))
+                it.commitSha.takeIf { sha -> sha.matches(Regex("[a-f0-9]{40}")) }?.let { sha -> put("target_revision", sha) }
+            }
+            (observed as? GatewayGraphUnavailableException)?.let {
+                put("missing_prerequisites", it.prerequisites.distinct().map { prerequisite -> prerequisite.name })
+                it.httpStatus?.takeIf { status -> status in 100..599 }?.let { status -> put("http_status", status) }
+            }
             (observed as? GatewayGraphHttpFailure)?.httpStatus?.takeIf { it in 100..599 }?.let { put("http_status", it) }
         }
     }

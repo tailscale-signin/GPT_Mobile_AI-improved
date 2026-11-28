@@ -291,6 +291,8 @@ def validate_policy_entry(policy, *, allow_unprepared_image=False):
             raise ValueError('Acceptance report must be a bounded checkout-relative path')
     from v14.engineering_release_checks import contract
     contract(policy.get('post_merge'), len(commands))
+    from v14.engineering_acceptance import producers
+    producers(policy)
     from v14 import workspace_environment
     setup_commands, public_env, _ = workspace_environment.read(policy)
     prepared = policy.get('prepared_environment')

@@ -110,6 +110,47 @@ class AndroidRecognitionRecoveryTest {
         return AndroidVoiceAudio(context, Executor { it.run() }, { _, _ -> mock(TextToSpeech::class.java) }, service, gate)
     }
 
+    @Test fun readyErrorTenKeepsThePlatformLimitCategoryAndUnconfirmedRootCause() {
+        val service = Service()
+        val audio = audio(service, RecognitionStartGate { 0L })
+        val listener = Listener()
+        try {
+            audio.listen(listener)
+            service.listener().onReadyForSpeech(Bundle())
+            service.listener().onError(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS)
+            assertEquals(listOf("VOICE_RECOGNIZER_RATE_LIMITED"), listener.codes)
+            val fields = (listener.causes.single() as AndroidRecognitionFailure).reportFields(false)
+            assertEquals("RECOGNITION", fields["voice_recognition_phase"])
+            assertEquals("SERVICE_REPORTED_LIMIT", fields["voice_recognition_classification"])
+            assertEquals("CAUSE_UNCONFIRMED", fields["voice_recognition_confidence"])
+            assertEquals(15_000L, audio.retryAfterMillis())
+        } finally {
+            audio.close()
+        }
+    }
+
+    @Test fun heldMicrophoneIsReportedBeforeCreatingAnAndroidRecognizer() {
+        val owner = "local-retirement-owner"
+        val service = Service()
+        val audio = audio(service, RecognitionStartGate { 0L })
+        val listener = Listener()
+        try {
+            assertTrue(VoiceMicrophoneLease.acquire(owner, VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, 4))
+            VoiceMicrophoneLease.releaseUnconfirmed(owner)
+            audio.listen(listener)
+            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), listener.codes)
+            assertEquals(0, service.creations)
+            val fields = (listener.causes.single() as LocalVoiceCaptureException).reportFields()
+            assertEquals("LOCAL_RECOGNITION", fields["voice_microphone_owner_kind"])
+            assertEquals("RELEASE_UNCONFIRMED", fields["voice_microphone_release_state"])
+            assertEquals(4L, fields["voice_microphone_owner_generation"])
+            assertFalse(fields.values.contains(owner))
+        } finally {
+            audio.close()
+            VoiceMicrophoneLease.release(owner)
+        }
+    }
+
     @Test fun bindingErrorTenDoesNotScheduleAutomaticRetryAndSurvivesSessionRecreation() {
         var now = 0L
         val gate = RecognitionStartGate { now }
@@ -120,7 +161,7 @@ class AndroidRecognitionRecoveryTest {
         service.listener().onError(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS)
         assertEquals(0, listener.retryable)
         assertTrue(listener.failures.single().contains("continue typing"))
-        assertEquals(listOf("VOICE_RECOGNIZER_RATE_LIMITED"), listener.codes)
+        assertEquals(listOf("VOICE_RECOGNIZER_UNAVAILABLE"), listener.codes)
         assertEquals(listOf(VoiceRecoveryAction.SPEECH_SERVICE), listener.repairs)
         assertEquals(15000L, first.retryAfterMillis())
         first.listen(listener)
@@ -139,7 +180,7 @@ class AndroidRecognitionRecoveryTest {
         }
     }
 
-    @Test fun preReadyErrorTenRetainsItsRateLimitMeaningAndOneEngineLifetime() {
+    @Test fun preReadyErrorTenRetainsPlatformEvidenceWithoutClaimingAConfirmedQuota() {
         val context = RuntimeEnvironment.getApplication()
         shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val service = Service()
@@ -155,7 +196,10 @@ class AndroidRecognitionRecoveryTest {
             audio.stop()
             val failure = records.single { it.first == "VoiceRecognition" }.second
             assertTrue(failure.contains("recognition_error=10"))
-            assertTrue(failure.contains("errorCode=SPEECH_RATE_LIMITED"))
+            assertTrue(failure.contains("errorCode=SPEECH_SERVICE_START_FAILED"))
+            assertTrue(failure.contains("classificationConfidence=CAUSE_UNCONFIRMED"))
+            assertTrue(failure.contains("retryDelaySource=LOCAL_BACKOFF"))
+            assertTrue(failure.contains("providerReset=NOT_SUPPLIED"))
             assertTrue(failure.contains("failedStage=service_start"))
             assertTrue(failure.contains("locale=und"))
             assertFalse(records.any { it.second.contains("private-setting") })
@@ -163,7 +207,7 @@ class AndroidRecognitionRecoveryTest {
             assertEquals(1, records.count { it.second.startsWith("recognizer_retired") })
             assertTrue(records.single { it.second.startsWith("recognizer_created") }.second.contains("activeOwnedEngines=1"))
             assertTrue(records.single { it.second.startsWith("recognizer_retired") }.second.contains("activeOwnedEngines=0"))
-            assertTrue(listener.failures.single().contains("request or connection limit"))
+            assertTrue(listener.failures.single().contains("unavailable or limiting connections"))
             assertEquals(0, listener.retryable)
             assertEquals(15000L, audio.retryAfterMillis())
             val cause = listener.causes.single() as AndroidRecognitionFailure
@@ -177,7 +221,7 @@ class AndroidRecognitionRecoveryTest {
         }
     }
 
-    @Test fun supportRateLimitRetainsItsUndispatchedAttemptAndCannotRestartCapture() {
+    @Test fun supportErrorTenRetainsItsUndispatchedAttemptAndCannotRestartCapture() {
         val service = Service().apply {
             qualification = RecognitionQualification(RecognitionSupportStatus.FAILED, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS)
         }
@@ -190,7 +234,7 @@ class AndroidRecognitionRecoveryTest {
             assertEquals(AndroidRecognitionFailure.Stage.SUPPORT_CHECK, cause.stage)
             assertFalse(cause.dispatched)
             assertEquals("precheck", cause.reportFields(false)["failed_stage"])
-            assertEquals(listOf("VOICE_RECOGNIZER_RATE_LIMITED"), listener.codes)
+            assertEquals(listOf("VOICE_RECOGNIZER_UNAVAILABLE"), listener.codes)
             assertEquals(listOf(VoiceRecoveryAction.SPEECH_SERVICE), listener.repairs)
             assertEquals(0, listener.retryable)
             assertEquals(15_000L, audio.retryAfterMillis())
@@ -203,7 +247,7 @@ class AndroidRecognitionRecoveryTest {
         }
     }
 
-    @Test fun platformQuotaDuringDeferredSupportEscalatesWithoutLaunchingLateCapture() {
+    @Test fun platformErrorTenDuringDeferredSupportEscalatesWithoutLaunchingLateCapture() {
         var now = 0L
         val service = Service().apply { deferSupport = true }
         val audio = audio(service, RecognitionStartGate { now }).apply { translationLanguages = listOf("en-US", "fr-FR") }
@@ -222,7 +266,7 @@ class AndroidRecognitionRecoveryTest {
                 assertFalse(cause.dispatched)
                 assertEquals("precheck", cause.reportFields(false)["failed_stage"])
                 assertEquals(cooldown, cause.reportFields(false)["retry_delay_ms"])
-                assertEquals(listOf("VOICE_RECOGNIZER_RATE_LIMITED"), listener.codes)
+                assertEquals(listOf("VOICE_RECOGNIZER_UNAVAILABLE"), listener.codes)
                 assertEquals(listOf(VoiceRecoveryAction.SPEECH_SERVICE), listener.repairs)
                 assertEquals(0, listener.retryable)
                 assertEquals(cooldown, audio.retryAfterMillis())
@@ -256,7 +300,7 @@ class AndroidRecognitionRecoveryTest {
         verify(service.engine, times(2)).destroy()
     }
 
-    @Test fun deferredSupportQuotaRequiresAnExplicitRetryEvenWhenTranslationAutoContinues() {
+    @Test fun deferredSupportErrorTenRequiresAnExplicitRetryEvenWhenTranslationAutoContinues() {
         var now = 0L
         val service = Service().apply { deferSupport = true }
         val audio = audio(service, RecognitionStartGate { now }).apply { translationLanguages = listOf("en-US", "fr-FR") }

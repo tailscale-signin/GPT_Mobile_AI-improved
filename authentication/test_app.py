@@ -591,6 +591,8 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.insert(5, "VOICE_STREAMING_INSTALL_EVIDENCE_V1")
         additions.insert(6, "VOICE_POCKET_COMPILED_EVIDENCE_V1")
         additions.insert(additions.index("VOICE_STREAMING_INSTALL_EVIDENCE_V1") + 1, "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1")
+        additions.insert(additions.index("VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1") + 1, "VOICE_ALIGNMENT_INSTALL_V1")
+        additions.insert(additions.index("VOICE_EXECUTION_EVIDENCE_V1") + 1, "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1")
         additions[additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1:additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1] = ["TLS_TRANSPORT_PHASE_EVIDENCE_V1", "GITHUB_READ_REVISION_EVIDENCE_V1"]
         additions.extend(["VISIBLE_OUTPUT_RECOVERY_EVIDENCE_V1", "COMBINED_SINGLE_PASS_EVIDENCE_V1", "REPOSITORY_READ_PROGRESS_V1"])
         additions.extend(["SAVED_PAGE_REPLAY_EVIDENCE_V1", "SAVED_PAGE_CAPACITY_EVIDENCE_V1", "GRAPH_LOCAL_CONTEXT_FAILURE_V1", "PROVIDER_LIMIT_CAUSE_EVIDENCE_V1"])
@@ -603,6 +605,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.append("VOICE_FALLBACK_CAUSES_V1")
         additions.append("STAGED_DISPATCH_EVIDENCE_V1")
         additions.append("APPLICATION_FAILURE_CAUSES_V1")
+        additions.append("GATEWAY_TYPED_ACCEPTANCE_V1")
         additions.insert(additions.index("GITHUB_VALIDATION_CONTEXT_V1") + 1, "CAPABILITY_READINESS_EVIDENCE_V1")
         additions.insert(additions.index("CAPABILITY_READINESS_EVIDENCE_V1") + 1, "RESEARCH_RECOVERY_EVIDENCE_V1")
         additions.insert(0, "FRAMEWORK_EXCEPTION_FRAMES_V1")
@@ -640,6 +643,28 @@ class IssueReportHttpTest(unittest.TestCase):
         older["reportDiagnosticFeatures"].remove(feature)
         with self.assertRaisesRegex(ValueError, "reportDiagnosticFeatures"):
             check_readiness(self.origin, lambda _: json.dumps(older, separators=(",", ":")).encode())
+
+    def test_alignment_install_requires_new_negotiation_and_accepts_only_the_closed_pack_value(self):
+        from scripts.check_issue_reporting_configuration import check_readiness
+        feature = "VOICE_ALIGNMENT_INSTALL_V1"
+        legacy = self.client.get("/health/ready")
+        extended = self.client.get("/health/ready?capabilities=extended")
+        self.assertNotIn(feature, legacy.json()["reportDiagnosticFeatures"])
+        self.assertIn(feature, extended.json()["reportDiagnosticFeatures"])
+        self.assertEqual(1022, len(legacy.content))
+        self.assertLessEqual(len(extended.content), 4096)
+        older = extended.json()
+        older["reportDiagnosticFeatures"].remove(feature)
+        with self.assertRaisesRegex(ValueError, "reportDiagnosticFeatures"):
+            check_readiness(self.origin, lambda _: json.dumps(older, separators=(",", ":")).encode())
+        values = {"voice_install_pack": "POCKET_FORCED_ALIGNMENT"}
+        capture = {"schemaVersion": 1, "area": "VOICE", "captureMode": "INCIDENT",
+                   "capturedAtMillis": 1_800_000_000_000, "values": values,
+                   "unavailableFields": sorted(CORE_FIELDS["VOICE"] - values.keys())}
+        self.assertEqual(capture, validate_diagnostics(capture))
+        for invalid in ("PRIVATE_MODEL_URL", True, 42):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate_diagnostics({**capture, "values": {"voice_install_pack": invalid}})
 
     def test_policy_selection_capability_matches_new_names_and_clipped_cardinality(self):
         from authentication import incident_report_contract as capsule
@@ -1527,8 +1552,10 @@ class IssueReportHttpTest(unittest.TestCase):
         features = self.client.get("/health/ready").json()["reportDiagnosticFeatures"]
         self.assertIn("ISSUE_RECOVERY_CODES_V1", features)
         self.assertIn("COMPLETION_EVIDENCE_V1", features)
+        self.assertIn("GATEWAY_TYPED_ACCEPTANCE_V1", self.client.get("/health/ready?capabilities=extended").json()["reportDiagnosticFeatures"])
         codes = ("TOOL_BUDGET_EXHAUSTED", "VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED",
                  "VALIDATION_CHECK_UNSUPPORTED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED",
+                 "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED",
                  "SOURCE_REVISION_REQUIRED", "SOURCE_REVISION_CHANGED", "VALIDATION_REVISION_UNAVAILABLE",
                  "VALIDATION_RUNTIME_UNAVAILABLE", "ENGINEERING_REPOSITORY_ACCESS_REQUIRED", "TOOL_PROTOCOL_INVALID_FRAME")
         for code in codes:
@@ -1549,6 +1576,26 @@ class IssueReportHttpTest(unittest.TestCase):
                     self.assertEqual(report["reportId"], report_id)
                     self.assertIn(code, issue["body"])
                     self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+
+    def test_typed_acceptance_preflight_retains_closed_causes_and_actions(self):
+        pairs = (("TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "CONFIGURE_TYPED_ACCEPTANCE_PRODUCER"),
+                 ("VERIFICATION_PR_REQUIRED", "SELECT_EXACT_PULL_REQUEST"))
+        for code, action in pairs:
+            with self.subTest(code=code):
+                capture = self.diagnostics("GATEWAY", {
+                    "gateway_preflight_reason": code, "gateway_preflight_blocker_codes": [code],
+                    "gateway_preflight_recovery_actions": [action], "gateway_preflight_blocker_count": 1,
+                    "gateway_admission_ready": False})
+                capture["schemaVersion"] = 2
+                capture["unavailableFields"] = sorted((CORE_FIELDS["GATEWAY"] | GATEWAY_ADMISSION_CORE) - capture["values"].keys())
+                report = {**self.manual(), "context": self.context(schemaVersion=6, diagnostics=capture)}
+                approved = json.dumps(report, separators=(",", ":"))
+                _, issue = issue_from_report(report)
+                self.assertIn(code, issue["body"])
+                self.assertIn(action, issue["body"])
+                self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+                invalid = {**capture, "values": {**capture["values"], "gateway_preflight_recovery_actions": ["RUN_PRIVATE_COMMAND"]}}
+                self.assertEqual(422, self.submit({**report, "context": {**report["context"], "diagnostics": invalid}}).status_code)
 
     def test_typed_network_and_unknown_outcome_codes_survive_formatting(self):
         for code in ("DNS_RESOLUTION_FAILED", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "NETWORK_TIMEOUT",

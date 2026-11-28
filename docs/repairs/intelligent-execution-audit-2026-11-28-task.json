@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "task_id": "intelligent-execution-audit-2026-11-28",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pr": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "implementation_parent": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+  "intent": "Implement the complete diagnostic audit and intelligent execution design; preserve concurrent changes; qualify the latest draft PR, merge only after green checks, qualify main and verify release publication.",
+  "status": "HOST_VALIDATED_AWAITING_EXACT_HEAD_CI",
+  "source_diagnostic_sha256": "814ec59f5c02ae697e615a1c0cb5d74f17fd3402cef3d7eac475d0200eaeb5b5",
+  "authorization": {
+    "implementation": true,
+    "existing_draft_pr": true,
+    "merge_after_green": true,
+    "publish_after_green_main": true,
+    "preserve_concurrent_commits": true
+  },
+  "work_packages": {
+    "budget_repair_qualification": "Preserve 10a7 and 08a32 repairs; run meaningful boundary and integration gates.",
+    "prepared_turn_and_evidence_planning": "Production-wired immutable turn admission, task-directed authorized schema selection and progress-aware recovery.",
+    "gateway_and_maps": "Shared passive observations, mutation freshness, original-job reconciliation, typed sync failures, bounded fair synchronization and explicit coverage.",
+    "typed_outcomes_and_acceptance": "Separate transport, handler, domain and criterion evidence; support source, verification, remote, device and publication criteria.",
+    "voice_lifecycle_and_diagnostics": "Phase-aware recognition, microphone owner/prerequisite evidence, single cancellation outcome and actual backend identity.",
+    "rendering_and_diagnostic_volume": "Compact network exchanges, bounded incremental rendering and controlled release benchmark coverage.",
+    "memory_and_delegation": "Retain scoped repository knowledge, task receipts and recovery hints; preserve explicit local/delegate/privacy selections.",
+    "device_qualification": "Retain engine/device/acoustic evidence boundaries and real-device acceptance routes.",
+    "integration_and_publication": "Regenerate references, validate the combined tree, recheck live revisions, push without force, verify required PR/main checks and actual release artifacts."
+  },
+  "validation": [
+    {
+      "scope": "Prepared turn, final admission, serving tokenizer and schema reuse",
+      "result": "PASSED",
+      "tests": 36,
+      "boundary": "29 source-bound JVM tests plus7 actual Ktor MockEngine/output/admission tests; unrelated Android/Gateway ports substituted as recorded in the package receipts."
+    },
+    {
+      "scope": "Voice ownership, phase diagnostics and cancellation; report contract/readiness",
+      "result": "PASSED",
+      "tests": 409,
+      "boundary": "Scoped production-source host harnesses and actual Python contract tests; not physical device qualification."
+    },
+    {
+      "scope": "Compact network and header observations; actual Markdown parser, sampling and conflation",
+      "result": "PASSED",
+      "tests": 22,
+      "boundary": "Actual Ktor MockEngine and Markdown parser; unrelated global store ports substituted; full recorder and UI await Android CI."
+    },
+    {
+      "scope": "Retained conversation HTTP, transaction and recovery suite",
+      "result": "PASSED",
+      "tests": 42,
+      "boundary": "Actual SQLite/ASGI production suite on Linux."
+    },
+    {
+      "scope": "Windows saved-read CI fixture attribution negative control",
+      "result": "REPRODUCED_AND_REPAIRED",
+      "baseline": "Delayed reads reproduce false failure from repository-index, copilot and engineering supervisor writes. Requested reads returned200.",
+      "current": "Global write denial remains; request ContextVar attributes no-write assertion; deterministic background write denied; delayed-read fixture passes.",
+      "failed_upstream_job": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46177249001/job/141078658469"
+    },
+    {
+      "scope": "Independent review",
+      "result": "FIXES_INTEGRATED",
+      "details": [
+        "Delayed optional header capture was replaced with original-exchange ownership.",
+        "Recorder mirrors now preserve original epoch across tracking/private transitions and serialize boundary checks with publication.",
+        "Typed publication/device proof hashes actual build-member bytes; pinned workflow/runner/run/attempt identity retained.",
+        "No additional concrete blocker found in changed Markdown or typed acceptance paths."
+      ]
+    },
+    {
+      "scope": "Local whole Android compile admission",
+      "result": "NOT_ADMITTED",
+      "reason": "Unchanged memory guard could not verify required8960MiB headroom; full Android qualification uses hosted exact-head gates."
+    },
+    {
+      "scope": "Independent runtime drift negative controls",
+      "result": "REPRODUCED_AND_REPAIRED",
+      "tests": 2,
+      "baseline": "Fresh replaced model and already-observed different runtime admitted stale UTF8 estimates.",
+      "current": "Both original reproductions now refuse admission before inference; source-bound counter/output/admission chain executed with actual Ktor MockEngine."
+    },
+    {
+      "scope": "Complete combined authentication/reporting suite",
+      "result": "PASSED",
+      "tests": 258,
+      "boundary": "Actual production Python suite after voice, typed Gateway and concurrent forced-alignment reporting contract integration. Legacy readiness remains1022bytes; extended readiness stays within4096bytes.",
+      "previous_passed_tests": 257
+    },
+    {
+      "scope": "Complete canonical Gateway host suite",
+      "result": "PASSED",
+      "tests_run": 2345,
+      "skipped": 44,
+      "browser_bridge_tests": 7,
+      "diagnostic_stress_events": 50000,
+      "boundary": "Actual Python/SQLite/ASGI production suites on Linux. Environment-specific skips remain visible; Windows packaging and physical-device qualification require their own hosted producers."
+    },
+    {
+      "scope": "Bounded feature-map integration",
+      "result": "PASSED",
+      "tests": 13,
+      "unchanged_byte_limit": 524288,
+      "archived_unchanged_auxiliary_refs": 167,
+      "boundary": "Archived unchanged auxiliary references retain immutable source identity; final 67-feature navigation generation preserves active changed paths, routing and positive/negative fixtures. Executed source coverage is not inferred from navigation.",
+      "previous_generated_bytes": 488187,
+      "generated_bytes": 500886,
+      "features": 67
+    },
+    {
+      "scope": "Android HTTP fixture isolation",
+      "result": "CORRECTED",
+      "details": "Direct-runtime drift fixture uses a unique authenticated route identity, avoiding the existing Gateway admission test global-observation registration. Original assertions retained; real Android suite remains required."
+    },
+    {
+      "scope": "Physical attempt and latest retained acceptance dependency accounting",
+      "result": "PASSED",
+      "tests": 45,
+      "receipt": "docs/repairs/evidence/intelligent-execution-counts-2026-11-28/receipt.json",
+      "boundary": "Source-bound host production counter/projection/structured-export execution. Full Android and complete acceptance integration case remain hosted gates."
+    },
+    {
+      "scope": "Concurrent multilingual alignment integration",
+      "result": "PASSED_SCOPED",
+      "tests": 12,
+      "boundary": "Actual merged KokoroVoiceOutput, preparation outcomes and final-caption failure regression compiled in explicit Android/native playback ports. Full Android/native qualification remains hosted.",
+      "repair": "Reproduced POCKET_FORCED_ALIGNMENT rejection by server closed diagnostics; added matching enum and conditional VOICE_ALIGNMENT_INSTALL_V1 negotiation. Missing service capability blocks before dispatch and preserves approved report bytes."
+    },
+    {
+      "scope": "Map recovery observation and local retained checkpoints",
+      "result": "PASSED_SCOPED",
+      "tests": 28,
+      "boundary": "Actual file-backed store, checkpoint and mapper production paths; full GatewayGraphRepository cancellation and authority regressions remain Android CI gates."
+    },
+    {
+      "scope": "Validated metadata coalescing and original-capture rejection",
+      "result": "PASSED_SCOPED",
+      "tests": 23,
+      "boundary": "Actual Ktor metadata repository, whole parser/coalescer and extracted production epoch sink. Recorder lifecycle and final issue sinks are declared host ports; real-object Robolectric cases remain Android CI gates. Delayed rejected props baseline fails, fixed candidate passes."
+    },
+    {
+      "scope": "Retained Gateway job observation and bounded event replay",
+      "result": "PASSED_SCOPED",
+      "tests": 20,
+      "receipt": "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
+      "boundary": "12 coordinator and 8 actual Ktor host tests. Full AgentRunCoordinator recovery and three delayed capture ownership Robolectric regressions remain Android CI gates."
+    },
+    {
+      "scope": "Physical transport capture ownership",
+      "result": "IMPLEMENTED_PENDING_ANDROID_CI",
+      "boundary": "Original epoch captured before physical dispatch and used by transport receipt callbacks; two real RequestDispatchContext/AppLogRecorder Robolectric regressions committed."
+    },
+    {
+      "scope": "Final combined canonical fast and Kotlin formatting",
+      "result": "PASSED",
+      "kotlin_files": 123,
+      "boundary": "bash scripts/validate-local.sh fast completed with exit0 after final capture fixes and generated references. Host contracts, script regressions, metadata, dependency catalog, secrets, regex and resource gates passed. Hosted full Android and current-revision PR/main qualification remain mandatory."
+    }
+  ],
+  "publication": {
+    "merged": false,
+    "published": false
+  },
+  "concurrent_commits_preserved": [
+    "527521ef05326079b02498a1b40ac012303ee5e8",
+    "0808822b653368279a587bc9bd2d167080777a81",
+    "b535016b5f387005f45de56277a96a7c75bce64f"
+  ],
+  "implementation_documents": [
+    "docs/architecture/intelligent-execution-2026-11-28.md",
+    "docs/repairs/prepared-turn-intelligence-2026-11-28-task.json",
+    "docs/repairs/voice-diagnostic-contracts-2026-11-28-task.json",
+    "docs/repairs/intelligent-execution-observability-2026-11-28.json",
+    "docs/repairs/prepared-turn-runtime-revalidation-2026-11-28-task.json",
+    "docs/repairs/evidence/gateway-typed-acceptance-coordination-2026-11-28/receipt.json",
+    "docs/architecture/feature-map-navigation-archive.json",
+    "docs/repairs/evidence/intelligent-execution-counts-2026-11-28/receipt.json",
+    "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
+    "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json"
+  ],
+  "qualification_limits": [
+    "The audit latency/request-reduction targets remain proposed matched-scenario goals.",
+    "Physical handset capture, acoustic alignment, accelerator execution and sustained thermal/power results are not established by host tests.",
+    "Runtime metadata revalidation is not an atomic server-side compare-and-generate transaction.",
+    "PR and independent main checks and actual signed release publication remain mandatory before task completion."
+  ],
+  "last_observed_remote_head": "b535016b5f387005f45de56277a96a7c75bce64f",
+  "next_gate": "Regenerate, canonical fast, push preserved combined draft, exact-head PR checks, independent main checks, actual Android and Gateway publication."
+}

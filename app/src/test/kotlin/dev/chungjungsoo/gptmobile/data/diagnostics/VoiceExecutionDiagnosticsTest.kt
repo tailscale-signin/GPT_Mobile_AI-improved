@@ -11,6 +11,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceExecutionDiagnosticsTest {
+    @Test fun recognitionAndLeaseEvidenceRejectsRawIdentityFreeTextAndInventedResetSources() {
+        val accepted = mapOf(
+            "voice_recognition_platform_code" to JsonPrimitive(10),
+            "voice_recognition_phase" to JsonPrimitive("SUPPORT_CHECK"),
+            "voice_recognition_classification" to JsonPrimitive("SERVICE_START_OR_LIMIT"),
+            "voice_recognition_confidence" to JsonPrimitive("CAUSE_UNCONFIRMED"),
+            "voice_recognition_reset_origin" to JsonPrimitive("NOT_SUPPLIED"),
+            "voice_microphone_owner_kind" to JsonPrimitive("INTERRUPTION_MONITOR"),
+            "voice_microphone_owner_hash" to JsonPrimitive("a".repeat(64)),
+            "voice_microphone_waiter_hash" to JsonPrimitive("b".repeat(64)),
+            "voice_microphone_lease_generation" to JsonPrimitive(9),
+            "voice_microphone_owner_generation" to JsonPrimitive(3),
+            "voice_microphone_waiter_generation" to JsonPrimitive(4),
+            "voice_microphone_held_ms" to JsonPrimitive(600_000),
+            "voice_microphone_release_state" to JsonPrimitive("RELEASE_UNCONFIRMED"),
+            "voice_microphone_prerequisite" to JsonPrimitive("OWNER_RELEASE_CONFIRMED")
+        )
+        assertEquals(VoiceExecutionDiagnostics.recognitionLifecycleFields, accepted.keys)
+        for ((field, value) in accepted) {
+            assertEquals(value, VoiceExecutionDiagnostics.validValue(field, value))
+            assertNull(VoiceExecutionDiagnostics.validValue(field, JsonPrimitive("private speech or session identity")))
+            assertNull(VoiceExecutionDiagnostics.validValue(field, JsonPrimitive(true)))
+        }
+        assertNull(VoiceExecutionDiagnostics.validValue("voice_microphone_held_ms", JsonPrimitive(600_001)))
+        assertNull(VoiceExecutionDiagnostics.validValue("voice_microphone_owner_generation", JsonPrimitive(-1)))
+        assertNull(VoiceExecutionDiagnostics.validValue("voice_recognition_platform_code", JsonPrimitive(256)))
+        assertNull(VoiceExecutionDiagnostics.validValue("voice_recognition_reset_origin", JsonPrimitive("PROVIDER_RESET")))
+    }
+
     @Test fun fallbackCauseCapabilityAndHashesAreStrictlyBounded() {
         assertTrue(VoiceExecutionDiagnostics.requiresFallbackCauseSupport(mapOf("voice_playback_failure" to JsonPrimitive("SERVICE_FAILED")), emptyList()))
         assertFalse(VoiceExecutionDiagnostics.requiresFallbackCauseSupport(mapOf("voice_playback_failure" to JsonPrimitive("SYNTHESIS_FAILED")), emptyList()))

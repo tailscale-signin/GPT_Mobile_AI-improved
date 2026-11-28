@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "task_id": "voice-diagnostic-contracts-2026-11-28",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "initial_base_sha": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+  "base_sha": "527521ef05326079b02498a1b40ac012303ee5e8",
+  "working_branch": "implementation/voice-diagnostic-contracts",
+  "intent": "Implement audit voice recommendations through phase-aware recognition evidence, owned microphone retirement observations and one correlated shared speech-preparation outcome.",
+  "status": "IMPLEMENTED_HOST_VALIDATED_AWAITING_ROOT_INTEGRATION",
+  "changes": [
+    "Before-ready/support Android error 10 is reported as service-start-or-limit uncertainty with raw platform code, phase, dispatch evidence, cause confidence and explicitly absent provider reset metadata. Active-recognition callbacks retain the service-reported limit category. Existing 15/30/60-second shared app pacing and explicit recovery are preserved.",
+    "Atomic microphone admission retains the observed blocker: hashed owner/waiter, owner kind, lease/owner/waiter generations, bounded hold age, release state and owner-release prerequisite. Stale owners cannot release or relabel another lease. Local and system recognition carry observations through typed causes to VoiceSession reports.",
+    "Existing interruption-recorder retirement remains authoritative. Main recorder destruction failures now quarantine recorder/lease, block retirement and wake the decoder worker; silenced-input recreation cannot advance after failed destruction. Final buffered-audio drain failure still closes the recorder and reports the underlying failure.",
+    "Shared KokoroVoiceOutput emits one READY/CANCELLED/FAILED preparation outcome with actual selected factory backend, hashed factory identity and explicit operation identity. CancellationException is rethrown unchanged at preparation and consumed only at the existing executor cancellation boundary. Expected cancellation is informational; cleanup uncertainty remains actionable.",
+    "Preparation evidence states executionQualification=NOT_OBSERVED and captionQualification=NOT_MEASURED. Current recognition structured event names are classified alongside legacy Moonshine names. NetworkHeaders supplemental detail is informational, preserving fatal priority and actionable ordinary Network failures.",
+    "App and reporter share strict closed lifecycle evidence validation and negotiate VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1 only in extended readiness. No raw owner identity, native error message, audio, transcript or factory path is exported."
+  ],
+  "concurrent_work_preserved": {
+    "commit": "527521ef05326079b02498a1b40ac012303ee5e8",
+    "resolution": "Preserved current automatic-language capture argument and added atomic lease admission in MoonshineVoiceRecognizer; no upstream caption/factory/benchmark implementation replaced.",
+    "existing_qualification_contracts": [
+      "VoiceSpeechPlaybackResult.captionManifestValid excludes synthesis segment cues; executionVerified requires validated output and observed provider; streamingStructureVerified explicitly retains NOT_EXPOSED_BY_SDK.",
+      "VoiceStreamingComparison rejects synthesis segment cues as word timing and keeps ASR alignment separate from independent acoustic accuracy.",
+      "VoiceStreamingComparisonTest contains matchedMeasuredLatencyCandidateDoesNotClaimAcousticQualityOrAutomaticQualification, asrAlignmentCountsStayDistinctAndDoNotQualifyIndependentAcousticAccuracy and synthesisSegmentExtensionsCountOnceAndNeverBecomeManifestWords. Reviewed these current contracts; did not claim physical qualification or re-count upstream test receipts."
+    ]
+  },
+  "validation": [
+    {
+      "name": "recognition_and_lifecycle",
+      "result": "PASS",
+      "tests": 143,
+      "command": "python analysis/voice-validation/recognition-suite.py --out recognition-commit",
+      "manifest": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/voice-validation/recognition-commit/manifest.json",
+        "sha256": "9e9ffc73f8ae8b2698cb3aef759311df941bbe2b4642cac3b593773e2fb5fa08"
+      },
+      "log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/voice-validation/recognition-commit/junit.log",
+        "sha256": "22b15db1fe1d6b62dd4ca5949c8f15a613c555ed95020e9380958b601bb31093"
+      },
+      "qualification": {
+        "compile_exit": 0,
+        "junit_exit": 0,
+        "test_classes": [
+          "AndroidRecognitionFailureTest",
+          "VoiceMicrophoneLeaseTest",
+          "RecognitionStartGateTest",
+          "VoicePluginAudioTest",
+          "MoonshineVoiceRecognizerTest",
+          "AndroidRecognitionRecoveryTest",
+          "VoiceRecognitionControllerTest",
+          "VoiceInterruptionMonitorTest",
+          "VoiceInterruptionRoutingTest"
+        ],
+        "manifest_sha256": "9e9ffc73f8ae8b2698cb3aef759311df941bbe2b4642cac3b593773e2fb5fa08",
+        "full_android_qualification": false,
+        "physical_qualification": false
+      },
+      "scope": "Whole production recognition, microphone lease, capture, interruption monitor, shared gate, session/controller/plugin and closed VoiceExecutionDiagnostics with complete named test classes. Framework via Robolectric, SpeechRecognizer via Mockito, capture/decoder injected by production test seams. Unrelated report sinks and native factories remain declared ports; native memory/factory execution fails closed. Current complete DeferredKokoroOutput class extracted for existing plugin cases."
+    },
+    {
+      "name": "shared_preparation_and_playback",
+      "result": "PASS",
+      "tests": 11,
+      "command": "python analysis/voice-validation/playback/compile.py; python analysis/voice-validation/playback/run.py",
+      "manifest": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/voice-validation/playback/source-receipt.json",
+        "sha256": "7e247f6ee781d542445f782f3ea81030055ea5f5b31671bc16365b09b255f919"
+      },
+      "log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/voice-validation/playback/junit.log",
+        "sha256": "028ed8f8b2aa4d1f245b25d9db7537e127d43d79506efce3d97227069c35452d"
+      },
+      "scope": "Whole current KokoroVoiceOutput and VoicePreparationObservation workers plus current playback/planning sources; seven extracted existing production-path regressions and full four-test KokoroPreparationDiagnosticsTest. Native factory and Android AudioTrack are deterministic injected boundaries. No JNI or physical audio."
+    },
+    {
+      "name": "diagnostic_classification_export_correlation",
+      "result": "PASS",
+      "tests": 24,
+      "command": "python analysis/voice-validation/diagnostics/build.py",
+      "manifest": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/voice-validation/diagnostics/manifest.json",
+        "sha256": "6caa58017fcdf9be75d8022825b166b09406173dd33cd1b3060c822982711df0"
+      },
+      "log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/voice-validation/diagnostics/junit.log",
+        "sha256": "5872831fe9e1deb2865d3523172ed0184bfa702f2f7fd07a7020541b2583c301"
+      },
+      "scope": "Whole current classifier, tracker, crash correlation, event parser, privacy and JSON sources; StructuredDiagnosticExport except unrelated provider-history adapter; complete DiagnosticRedactor object extracted from EndpointSecrets. Full NativeVoiceDiagnosticClassificationTest and DiagnosticIncidentTrackerTest. Includes real export counting for one physical failure and no expected cancellation."
+    },
+    {
+      "name": "reporter_contract_and_readiness",
+      "result": "PASS",
+      "tests": 231,
+      "command": "python -m unittest authentication.test_incident_report_contract authentication.test_app scripts.tests.test_issue_reporting_configuration",
+      "log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/voice-validation/authentication-final.log",
+        "sha256": "360f17458d3321d4af379439524aba3f99c8e6849578a136540f62b1c023d1c2"
+      }
+    },
+    {
+      "name": "changed_kotlin_ktlint_1_3_1",
+      "result": "PASS",
+      "log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/voice-validation/ktlint-final.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "git_diff_check",
+      "result": "PASS",
+      "command": "git diff --check"
+    },
+    {
+      "name": "canonical_fast",
+      "result": "BLOCKED_BY_INTEGRATION_METADATA",
+      "command": "bash scripts/validate-local.sh fast",
+      "log": {
+        "path": "/workspace/scratch/9c78770f08b5/analysis/voice-validation/fast.log",
+        "sha256": "0c97db0ec07296000f9ee69c432726494ccb281b8ea66d820616e69962aed7d1"
+      },
+      "detail": "CI policy passed; repository reference is stale after changed/new source files. Root owns global generated maps and was notified to regenerate then rerun full fast gate after integration."
+    }
+  ],
+  "additional_ci_regression_assertions": [
+    "VoiceFailureReportingTest adds raw platform code/phase/confidence/reset origin/classification retention assertions through the real report queue; the full queue test class requires integration Android unit CI and was not executed by the ported recognition harness."
+  ],
+  "remaining_evidence": [
+    "Root must regenerate repository reference, feature map/app-audit inventory if required, run canonical fast and full current-head Android/native gates, then perform PR/merge/main/publication steps.",
+    "No physical handset microphone, service-binding/quota recovery, acoustic caption synchronization, GPU/NPU placement, power/thermal or battery qualification is claimed.",
+    "Host preparation READY proves factory construction only. Physical end-to-end success remains a separate device evidence requirement."
+  ],
+  "publication": "Local scoped commit only. Root integrates; no independent push, merge, issue mutation or publication."
+}

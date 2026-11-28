@@ -16,7 +16,7 @@ import asyncio
 
 from v14.actions import canonical_json
 from v14.batch import digest, is_rate_limit_response, provider_rate_limit_delay, retry_delay
-from v14.evidence import EvidenceLedger, completion_gate
+from v14.evidence import CRITERION_KINDS, CRITERION_TYPES, EvidenceLedger, completion_gate, criterion_type, verification_only, verifies_existing_revision
 from v14.engineering_memory import EngineeringMemory
 from v14.execution_binding import ExecutionBindings, ExecutionBindingError, fingerprint
 from v14.inference_capabilities import InferenceCapabilities
@@ -60,6 +60,9 @@ def record_verified_mutation_reconciliation(job, phase, recovered):
            'original_state': operation['state'], 'original_dispatch_observed': True,
            'remote_state_verified': True, 'replay_performed': False,
            'source_head_sha': job['data'].get('head_sha'),
+           'verified_head_sha': recovered.get('head_sha', job['data'].get('head_sha')),
+           'verified_pr': recovered.get('pr', job['data'].get('pr')),
+           'verified_merge_sha': recovered.get('merge_sha'),
            'remote_result_sha256': fingerprint(recovered)}
     previous = job['data'].get('mutation_reconciliations', [])
     previous = previous if isinstance(previous, list) else []
@@ -180,8 +183,14 @@ def validate_request(request):
         raise ValueError('At most 256 explicit acceptance requirements are supported')
     ids = set()
     for requirement in acceptance:
-        if not isinstance(requirement, dict) or not {'id', 'paths', 'checks'} <= requirement.keys() or requirement.keys() - {'id', 'paths', 'checks', 'evidence'}:
+        if not isinstance(requirement, dict) or not {'id', 'paths', 'checks'} <= requirement.keys() or requirement.keys() - {'id', 'paths', 'checks', 'evidence', 'type', 'phase'}:
             raise ValueError('Acceptance needs id, paths and checks')
+        kind = criterion_type(requirement)
+        if not isinstance(kind, str) or kind not in CRITERION_TYPES:
+            raise ValueError('Acceptance needs a supported explicit criterion type')
+        if requirement.get('phase', 'PRE_MERGE') not in {'PRE_MERGE', 'POST_MERGE'} or (
+                requirement.get('phase') == 'POST_MERGE' and kind in {'SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION'}):
+            raise ValueError('Source and behavior acceptance must be verified before merge')
         if not isinstance(requirement['id'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', requirement['id']) or requirement['id'] in ids:
             raise ValueError('Acceptance IDs must be unique and bounded')
         ids.add(requirement['id'])
@@ -191,11 +200,15 @@ def validate_request(request):
         for specification in specifications:
             if not isinstance(specification, dict) or set(specification) != {'kind', 'name'} or specification['kind'] not in {'behavior_test', 'api_receipt', 'device_trace', 'model_runtime', 'artifact'} or not isinstance(specification['name'], str) or not 1 <= len(specification['name']) <= 200:
                 raise ValueError('Requirement evidence needs a supported kind and exact case/resource name')
+            if 'type' in requirement and specification['kind'] not in CRITERION_KINDS[kind]:
+                raise ValueError('Evidence kind does not match the acceptance criterion type')
         for key in ('paths', 'checks'):
             if not isinstance(requirement[key], list) or len(requirement[key]) > 32 or any(not isinstance(item, str) or not item.strip() or len(item) > 400 for item in requirement[key]):
                 raise ValueError('Acceptance paths/checks must be bounded strings')
-        if not requirement['paths'] or not requirement['checks']:
-            raise ValueError('Each acceptance requirement needs changed paths and successful CI check names')
+        if not requirement['checks'] or kind == 'SOURCE_CHANGE' and not requirement['paths']:
+            raise ValueError('Source changes need changed paths; every requirement needs successful CI check names')
+        if kind not in {'SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION'} and not specifications:
+            raise ValueError('This criterion requires explicit typed producer evidence')
         if any(path.startswith('/') or '\\' in path or any(part in {'', '.', '..', '.git'} for part in path.split('/')) for path in requirement['paths']):
             raise ValueError('Acceptance paths must be repository-relative files')
     if acceptance:
@@ -328,7 +341,12 @@ class EngineeringStore:
         if admission is not None:
             if not admission.get('ready'):
                 raise ValueError('Admission has unresolved prerequisites')
-            request = validate_request(dict(request, acceptance=admission['acceptance']))
+            normalized = dict(request, acceptance=admission['acceptance'])
+            if admission.get('adopt_pr'):
+                if request.get('adopt_pr') not in (None, admission['adopt_pr']):
+                    raise ValueError('Preflight changed the selected pull request')
+                normalized['adopt_pr'] = admission['adopt_pr']
+            request = validate_request(normalized)
         if self.bindings is None:
             raise ExecutionBindingError('EXECUTION_BINDING_REQUIRED', 'Verify the selected execution profile before admitting a new job.')
         binding = self.bindings.read(principal, request.get('execution_binding_id'))
@@ -1186,6 +1204,23 @@ class EngineeringService:
             if previous and previous['request']['branch'] == value['branch'] and isinstance(head, str) and SHA.fullmatch(head):
                 value = dict(value, source_branch=value['branch'], source_sha=head)
         result = preflight(value)
+        if ({row['reason_code'] for row in result.get('blockers', [])} == {'VERIFICATION_PR_REQUIRED'}
+                and callable(getattr(self.backend, 'verification_pull_request', None))):
+            # The selected source and typed contract authorize this bounded read.
+            # A prose hint or repair branch never selects an existing PR.
+            normalized = dict(value, acceptance=result['acceptance'])
+            try:
+                selection = self.backend.verification_pull_request(normalized)
+                if selection:
+                    value = validate_request(dict(normalized, adopt_pr=selection))
+                    result['blockers'] = []
+                    result['ready'] = True
+            except (ValueError, KeyError, TypeError, ExecutionBindingError):
+                # Ambiguous, incomplete or changed observations retain the same
+                # explicit selection blocker and do not admit a job.
+                pass
+        if value.get('adopt_pr'):
+            result['adopt_pr'] = value['adopt_pr']
         result['validation_source_sha'] = value.get('source_sha')
         result['source_sha'] = request.get('source_sha')
         result['checks']['selected_model'] = 'ready'
@@ -1302,6 +1337,10 @@ class EngineeringService:
         return self.operations.page(self.evidence_access(principal, job_id), after)
 
     def completion_verification(self, job, readiness, merged=False):
+        from v14.engineering_acceptance import journal_receipts
+        self.retain_typed_evidence(job, journal_receipts(self, job))
+        if merged:
+            self.retain_typed_evidence(job, job['data'].get('post_merge', {}).get('release_checks', {}).get('requirement_evidence', []))
         receipts = []
         for reference in job['data'].get('requirement_evidence_refs', [])[:512]:
             row = self.evidence.read(job['id'], reference)
@@ -1323,6 +1362,34 @@ class EngineeringService:
             result['passed'] = False
             result['failures'].append('POST_MERGE_EVIDENCE_REQUIRED')
         return result
+
+    def retain_typed_evidence(self, job, observations):
+        references = job['data'].setdefault('requirement_evidence_refs', [])
+        retained = job['data'].setdefault('typed_evidence_digests', [])
+        for observed in observations[:256]:
+            payload = dict(observed, repository=job['request']['repository'], branch=job['request']['branch'],
+                           head_sha=job['data'].get('head_sha'), binding_id=job['request'].get('execution_binding_id'))
+            identity = fingerprint(payload)
+            if identity not in retained:
+                reference = self.evidence.append(job, 'requirement_evidence', payload)
+                references.append(reference['receipt_id'])
+                retained.append(identity)
+        del retained[:-512]
+        del references[:-512]
+
+    def retain_validation_evidence(self, job, validation, head_sha):
+        """The supervisor binds actual host reports, never a model-supplied completion object."""
+        references = job['data'].setdefault('requirement_evidence_refs', [])
+        for evidence in validation.get('requirement_evidence', [])[:256]:
+            if evidence.get('kind') != 'behavior_test' or evidence.get('scope') != 'behavior':
+                continue
+            payload = dict(evidence, repository=job['request']['repository'], branch=job['request']['branch'],
+                head_sha=head_sha, binding_id=job['request'].get('execution_binding_id'),
+                patch_identity=validation.get('patch_identity'), source='HOST_VALIDATION', trusted=True)
+            reference = self.evidence.append(job, 'requirement_evidence', payload)
+            if reference['receipt_id'] not in references:
+                references.append(reference['receipt_id'])
+        del references[:-512]
 
     def readiness(self, *, public_only=False):
         """Local engineering prerequisites; this never implies model or GitHub API success."""
@@ -1370,7 +1437,7 @@ class EngineeringService:
                 self.wake.set()
             raise ValueError('PR head or merge readiness changed; approval rejected')
         completion = self.completion_verification(job, evidence)
-        if not completion['passed']:
+        if not completion['merge_ready']:
             self.store.invalidate_ready(job, dict(evidence, checks_passed=False, message='Configured acceptance evidence is incomplete'))
             raise ValueError('Completion evidence is missing: ' + '; '.join(completion['failures']))
         approval = {'principal': principal, 'repository': job['request']['repository'], 'pr': pr, 'head_sha': head,
@@ -1444,7 +1511,7 @@ class EngineeringService:
             elif phase == 'MERGE':
                 evidence = self.backend.inspect(job)
                 approval = job.get('approval') or {}
-                valid = (EngineeringSupervisor.readiness(evidence) and self.completion_verification(job, evidence)['passed'] and approval.get('principal') == job['principal']
+                valid = (EngineeringSupervisor.readiness(evidence) and self.completion_verification(job, evidence)['merge_ready'] and approval.get('principal') == job['principal']
                          and approval.get('repository') == job['request']['repository'] and approval.get('pr') == evidence.get('pr')
                          and approval.get('head_sha') == evidence.get('head_sha') and approval.get('base_sha') == evidence.get('base_sha')
                          and self.store.now() < approval.get('expires_at', 0))
@@ -1486,6 +1553,13 @@ class EngineeringService:
                             'failed_head': output['head_sha'], 'failure_fingerprint': fingerprint}
                     if phase == 'NEEDS_INPUT':
                         job['message'] = 'CI repair budget exhausted; failure logs and attempted patches are retained'
+                elif output.get('checks_passed') and verification_only(job['request']):
+                    gate = self.completion_verification(job, output)
+                    job['data']['completion_verification'] = gate
+                    self.evidence.append(job, 'completion_gate', gate)
+                    phase = 'COMPLETED' if gate['passed'] else 'NEEDS_INPUT'
+                    job['message'] = ('The requested behavior was verified at the unchanged source revision. No commit or merge was performed.'
+                                      if gate['passed'] else 'Verification evidence missing: ' + '; '.join(gate['failures']))
                 elif output.get('checks_passed') and output.get('draft') is True:
                     job['data']['readiness'] = output
                     phase = 'PROMOTE'
@@ -1495,8 +1569,10 @@ class EngineeringService:
                     job['data']['completion_verification'] = gate
                     self.evidence.append(job, 'completion_gate', gate)
                     job['approval'] = None
-                    if gate['passed']:
-                        job['message'] = 'CI and configured acceptance evidence passed. Review the feature requirements before exact-commit merge approval.'
+                    if gate['merge_ready']:
+                        job['message'] = ('Pre-merge criteria and CI passed. Review the exact commit; device, remote or release criteria remain pending after merge.'
+                                          if gate.get('deferred_requirements') else
+                                          'CI and configured acceptance evidence passed. Review the feature requirements before exact-commit merge approval.')
                         phase = 'MERGE_READY'
                     else:
                         job['message'] = 'Completion evidence missing: ' + '; '.join(gate['failures'])
@@ -1525,6 +1601,11 @@ class EngineeringService:
                 job['data'].update(output)
                 if phase == 'READ' and accepted_scope(job['request']) in {'read', 'plan'}:
                     phase = 'COMPLETED'
+                elif phase == 'READ' and verifies_existing_revision(job['request']):
+                    if not job['request'].get('adopt_pr') or job['data'].get('pr') != job['request']['adopt_pr']['number']:
+                        raise ValueError('Verification-only work requires the exact adopted pull request')
+                    job['data']['changes'] = []
+                    phase = 'REVIEW'
                 elif phase == 'IMPLEMENT' and output.get('workspace_continue'):
                     phase = 'IMPLEMENT'
                 elif phase == 'IMPLEMENT':
@@ -1541,7 +1622,17 @@ class EngineeringService:
                     job['message'] = output['local_validation'].get('reason', 'Pre-publication validation configuration is required')
                 elif phase == 'REVIEW' and output.get('review', {}).get('approved') is not True:
                     fingerprint = digest(output.get('review', {}))
-                    phase = 'IMPLEMENT' if EngineeringSupervisor.repair(job, fingerprint) else 'NEEDS_INPUT'
+                    phase = 'IMPLEMENT' if not verifies_existing_revision(job['request']) and EngineeringSupervisor.repair(job, fingerprint) else 'NEEDS_INPUT'
+                elif phase == 'REVIEW' and verifies_existing_revision(job['request']):
+                    from v14.engineering_validation import patch_identity
+                    validation = output.get('local_validation', {})
+                    head = job['data']['head_sha']
+                    if (job['data'].get('changes') or validation.get('status') != 'PASSED'
+                            or validation.get('source_sha') != head or validation.get('patch_identity') != patch_identity(head, [])
+                            or validation.get('scope', 'complete') != 'complete'):
+                        raise ValueError('Verification needs complete host evidence for the exact unchanged source')
+                    self.retain_validation_evidence(job, validation, head)
+                    phase = 'CI'
                 elif phase == 'VERIFY':
                     gate = self.completion_verification(job, job['data'].get('readiness', {}), merged=True)
                     post_merge = output.get('post_merge', {})
@@ -1755,15 +1846,7 @@ class EngineeringService:
         if job['state'] == 'COMMIT' and output.get('head_sha') and phase == 'OPEN_PR':
             job['data']['changed_paths'] = sorted(set(job['data'].get('changed_paths', [])) | {change['path'] for change in job['data'].get('changes', [])})
             validation = job['data'].get('local_validation', {})
-            references = job['data'].setdefault('requirement_evidence_refs', [])
-            for evidence in validation.get('requirement_evidence', [])[:256]:
-                payload = dict(evidence, repository=job['request']['repository'], branch=job['request']['branch'],
-                    head_sha=output['head_sha'], binding_id=job['request'].get('execution_binding_id'),
-                    patch_identity=validation.get('patch_identity'), source='HOST_VALIDATION', trusted=True)
-                reference = self.evidence.append(job, 'requirement_evidence', payload)
-                if reference['receipt_id'] not in references:
-                    references.append(reference['receipt_id'])
-            del references[:-512]
+            self.retain_validation_evidence(job, validation, output['head_sha'])
         wait = job.get('provider_wait')
         retry_event = None
         if wait and wait != previous_wait:
@@ -1797,7 +1880,7 @@ class EngineeringService:
             job['data']['graph_status'] = 'UNAVAILABLE:' + type(error).__name__
         if phase in PAUSED:
             from v14.engineering_report import build_report
-            report = build_report(job, phase, self.completion_verification(job, job['data'].get('readiness', {}), merged=phase == 'COMPLETED'),
+            report = build_report(job, phase, self.completion_verification(job, job['data'].get('readiness', {}), merged=phase == 'COMPLETED' and not verification_only(job['request'])),
                                   committed_revision=job['revision'] + 1)
             job['data']['final_report'] = report
         self.store.complete(job, lease, phase, output, delay)

@@ -7,6 +7,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -15,12 +17,82 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GatewayJobPollCoordinatorTest {
     private val pending = GatewayJobResult("saved", "running")
     private val complete = GatewayJobResult("saved", "completed", "Saved answer", "complete", terminal = true, continuationAllowed = false)
+
+    @Test fun retainedObserverSeparatesHeartbeatFromProgressAndPreservesServerCooldown() = runTest {
+        val coordinator = GatewayJobPollCoordinator({ testScheduler.currentTime }, { 10_000L + testScheduler.currentTime })
+        assertNull(coordinator.snapshot("route", "saved", "runtime").heartbeatAgeMillis)
+        val states = mutableListOf<GatewayJobObservation>()
+        val observer = backgroundScope.launch { coordinator.observations("route", "saved") { "runtime" }.toList(states) }
+        runCurrent()
+        coordinator.read("route", "saved", { "runtime" }) { received ->
+            received(GatewayJobPollResponse(202, "10"))
+            pending
+        }
+        coordinator.observeProgress("route", "saved", GatewayProgress(jobId = "saved", generation = "generation", sequence = 7, event = "tool_completed", status = "running"))
+        advanceTimeBy(2_000)
+        coordinator.heartbeat("route", "saved")
+        advanceTimeBy(1_000)
+        val state = coordinator.snapshot("route", "saved", "runtime")
+        assertEquals(7, state.progressRevision)
+        assertEquals(1_000L, state.heartbeatAgeMillis)
+        assertEquals(3_000L, state.progressAgeMillis)
+        assertEquals(7_000L, state.nextObservationDelayMillis)
+        assertEquals(20_000L, state.nextObservationAtMillis)
+        assertEquals(GatewayJobWaitReason.RETRY_AFTER, state.waitReason)
+        coordinator.observeProgress("route", "saved", GatewayProgress(sequence = 8, event = "waiting_heartbeat"))
+        assertEquals(7, coordinator.snapshot("route", "saved", "runtime").progressRevision)
+        coordinator.observeProgress("route", "saved", GatewayProgress(jobId = "other", sequence = 99))
+        assertEquals(7, coordinator.snapshot("route", "saved", "runtime").progressRevision)
+        runCurrent()
+        assertTrue(states.any { it.progressRevision == 7 })
+        assertEquals(GatewayJobObservation(), coordinator.snapshot("other-account", "saved", "runtime"))
+        observer.cancelAndJoin()
+    }
+
+    @Test fun newRuntimeClearsOldProgressAndReplayAttemptButRetainsRetryAfter() = runTest {
+        val coordinator = GatewayJobPollCoordinator({ testScheduler.currentTime }, { 0L })
+        coordinator.read("route", "saved", { "first" }) { received ->
+            received(GatewayJobPollResponse(202, "10"))
+            pending
+        }
+        assertTrue(coordinator.beginStream("route", "saved", "first"))
+        coordinator.streamState("route", "saved", "first", GatewayJobStreamState.LOST)
+        coordinator.observeProgress("route", "saved", GatewayProgress(sequence = 3, generation = "first"))
+        assertFalse(coordinator.beginStream("route", "saved", "first"))
+        val state = coordinator.snapshot("route", "saved", "second")
+        assertNull(state.progressRevision)
+        assertNull(state.heartbeatAgeMillis)
+        assertEquals(10_000L, state.nextObservationDelayMillis)
+        assertTrue(coordinator.beginStream("route", "saved", "second"))
+    }
+
+    @Test fun responseDiscoveringANewRuntimeCannotRetainThePreviousRuntimeProgress() = runTest {
+        val coordinator = GatewayJobPollCoordinator({ testScheduler.currentTime }, { 0L })
+        var runtime = "first"
+        coordinator.read("route", "saved", { runtime }) { received ->
+            received(GatewayJobPollResponse(202, null))
+            pending
+        }
+        coordinator.observeProgress("route", "saved", GatewayProgress(sequence = 3, event = "tool_completed", generation = "first"))
+        advanceTimeBy(2_000)
+        assertEquals(
+            complete,
+            coordinator.read("route", "saved", { runtime }) { received ->
+                runtime = "second"
+                received(GatewayJobPollResponse(200, null))
+                complete
+            }
+        )
+        assertNull(coordinator.snapshot("route", "saved", runtime).progressRevision)
+        assertNull(coordinator.snapshot("route", "saved", runtime).heartbeatAgeMillis)
+    }
 
     @Test fun numericAndHttpDateDeadlinesStartAtResponseReceipt() = runBlocking {
         for ((header, deadline) in listOf("30" to 31_000L, "Thu, 12 Nov 2026 19:30:05 GMT" to 5_000L)) {

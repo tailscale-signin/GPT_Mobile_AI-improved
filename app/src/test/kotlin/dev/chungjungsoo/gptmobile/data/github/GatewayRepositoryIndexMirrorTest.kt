@@ -82,11 +82,34 @@ class GatewayRepositoryIndexMirrorTest {
             val updated = listOf(row("a.kt"), row("b.kt"))
             assertFalse(original.accept(page(updated, updated.take(1), nextSha, next = 1), nextSha))
             assertEquals(JsonPrimitive(firstSha), original.snapshot()?.get("commit_sha"))
+            val interrupted = original.recoveryObservation()
+            assertEquals(firstSha, interrupted.lastGoodRevision)
+            assertEquals(true, interrupted.manifestRetained)
+            assertEquals(nextSha, interrupted.transferRevision)
+            assertEquals(1, interrupted.transferOffset)
+            assertEquals(GatewayRepositoryIndexMirror.TransferObservation.RETAINED, interrupted.transferState)
+            assertTrue(requireNotNull(interrupted.transferCursorHash).matches(Regex("[a-f0-9]{64}")))
+            assertFalse(interrupted.toString().contains("d".repeat(32)))
+            val diagnostic = GatewayIndexSyncObservation.deferred(
+                context = GitHubConversationContext("connection", "owner", "repo", "main", "c".repeat(40), "profile"),
+                recovery = GatewayIndexSyncObservation.Recovery(interrupted, GatewayIndexSyncObservation.Remote())
+            )
+            assertEquals(firstSha, diagnostic["last_good_revision"])
+            assertEquals(nextSha, diagnostic["transfer_revision"])
+            assertEquals("c".repeat(40), diagnostic["target_revision"])
+            assertEquals(1, diagnostic["transfer_offset"])
+            assertEquals("NOT_OBSERVED", diagnostic["remote_index_acceptance"])
+            assertEquals("NOT_ESTABLISHED", diagnostic["coverage"])
             val restored = GatewayRepositoryIndexMirror(GitHubRepositoryStateStore(directory), "account")
+            assertEquals(interrupted, restored.recoveryObservation())
             assertEquals(JsonPrimitive(1), restored.request(nextSha)["sync_offset"])
             assertTrue(restored.accept(page(updated, updated.drop(1), nextSha, offset = 1), nextSha))
             assertEquals(JsonPrimitive(nextSha), restored.snapshot()?.get("commit_sha"))
             assertEquals(setOf("a.kt", "b.kt"), restored.snapshot()?.get("entries")?.jsonObject?.keys)
+            val completed = restored.recoveryObservation()
+            assertEquals(nextSha, completed.lastGoodRevision)
+            assertEquals(GatewayRepositoryIndexMirror.TransferObservation.ABSENT, completed.transferState)
+            assertEquals(null, completed.transferCursorHash)
         } finally {
             directory.deleteRecursively()
         }
@@ -175,5 +198,58 @@ class GatewayRepositoryIndexMirrorTest {
             }.isFailure
         )
         assertEquals(JsonPrimitive(firstSha), mirror.snapshot()?.get("commit_sha"))
+    }
+
+    @Test fun recoveryObservationDoesNotInventASnapshotOrTransferFromTheRequestedRevision() = runTest {
+        val mirror = GatewayRepositoryIndexMirror(GitHubRepositoryStateStore(), "private-account")
+        mirror.request(nextSha)
+        val observed = mirror.recoveryObservation()
+        assertEquals(GatewayRepositoryIndexMirror.SnapshotObservation.ABSENT, observed.snapshotState)
+        assertEquals(GatewayRepositoryIndexMirror.TransferObservation.ABSENT, observed.transferState)
+        assertEquals(null, observed.lastGoodRevision)
+        assertEquals(null, observed.transferRevision)
+        assertEquals(null, observed.transferCursorHash)
+    }
+
+    @Test fun cursorObservationIsScopeBoundAndRestartDiscardsOnlyThePendingTransfer() = runTest {
+        val store = GitHubRepositoryStateStore()
+        val first = GatewayRepositoryIndexMirror(store, "private-first-account")
+        val other = GatewayRepositoryIndexMirror(store, "private-other-account")
+        first.accept(page(listOf(row("old.kt"))), firstSha)
+        val rows = listOf(row("a.kt"), row("b.kt"))
+        val partial = JsonObject(page(rows, rows.take(1), nextSha, next = 1) + ("transfer_id" to JsonPrimitive("private remote cursor/path?credential")))
+        first.accept(partial, nextSha)
+        other.accept(partial, nextSha)
+        val before = first.recoveryObservation()
+        assertFalse(before.transferCursorHash == other.recoveryObservation().transferCursorHash)
+        assertFalse(before.toString().contains("private"))
+        first.restartTransfer()
+        val after = first.recoveryObservation()
+        assertEquals(firstSha, after.lastGoodRevision)
+        assertEquals(GatewayRepositoryIndexMirror.TransferObservation.ABSENT, after.transferState)
+        assertEquals(null, after.transferOffset)
+        assertEquals(null, after.transferCursorHash)
+    }
+
+    @Test fun malformedOrDiscardedTransferMetadataDoesNotAdvertiseAResumeCursor() = runTest {
+        val store = GitHubRepositoryStateStore()
+        val mirror = GatewayRepositoryIndexMirror(store, "account")
+        store.write(
+            "account",
+            "phone-graph:gateway-sync:pending",
+            buildJsonObject {
+                put("commit_sha", nextSha)
+                put("generation", "e".repeat(64))
+                put("next_offset", "1")
+                put("transfer_id", "private cursor")
+            }
+        )
+        val malformed = mirror.recoveryObservation()
+        assertEquals(GatewayRepositoryIndexMirror.TransferObservation.UNAVAILABLE, malformed.transferState)
+        assertEquals(null, malformed.transferOffset)
+        assertEquals(null, malformed.transferCursorHash)
+        assertFalse(malformed.toString().contains("private"))
+        store.remove("account", "phone-graph:gateway-sync:pending")
+        assertEquals(GatewayRepositoryIndexMirror.TransferObservation.ABSENT, mirror.recoveryObservation().transferState)
     }
 }

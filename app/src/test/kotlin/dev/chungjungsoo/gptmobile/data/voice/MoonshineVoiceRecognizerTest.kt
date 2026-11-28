@@ -28,7 +28,8 @@ class MoonshineVoiceRecognizerTest {
             capture
         })
         try {
-            assertTrue(VoiceMicrophoneLease.acquire(owner))
+            assertTrue(VoiceMicrophoneLease.acquire(owner, VoiceMicrophoneLease.OwnerKind.INTERRUPTION_MONITOR, 37))
+            VoiceMicrophoneLease.requestRelease(owner)
             fixture.audio.listen(fixture.listener)
             assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
             assertEquals(listOf(500L), fixture.retryDelays)
@@ -36,6 +37,13 @@ class MoonshineVoiceRecognizerTest {
             assertEquals("MICROPHONE_LEASE_HELD", cause.code)
             assertEquals("capture_lease", cause.phase)
             assertTrue(cause.retryable)
+            val fields = cause.reportFields()
+            assertEquals("INTERRUPTION_MONITOR", fields["voice_microphone_owner_kind"])
+            assertEquals(37L, fields["voice_microphone_owner_generation"])
+            assertEquals("RELEASE_REQUESTED", fields["voice_microphone_release_state"])
+            assertEquals("OWNER_RELEASE_CONFIRMED", fields["voice_microphone_prerequisite"])
+            assertTrue(fields["voice_microphone_owner_hash"].toString().matches(Regex("[a-f0-9]{64}")))
+            assertFalse(fields.values.contains(owner))
             assertEquals(0L, cause.capturedSamples)
             assertEquals(0, created.get())
             assertTrue(fixture.deadlines.isEmpty())
@@ -50,6 +58,76 @@ class MoonshineVoiceRecognizerTest {
             VoiceMicrophoneLease.release(owner)
             fixture.close()
             VoiceMicrophoneLease.release("lease-precheck-probe")
+        }
+    }
+
+    @Test fun recorderDestructionFailureRetainsOwnershipAndPreventsFalseRetirement() {
+        val lease = "failed-main-recorder-retirement"
+        val failure = IllegalStateException("Private recorder release detail")
+        val capture = FakeCapture(closeFailure = failure)
+        val fixture = Fixture(FakeDecoder(), capture = capture, leaseIdentity = lease)
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(capture.started.await(3, TimeUnit.SECONDS))
+            fixture.audio.close()
+            assertFalse(fixture.audio.awaitClosed(3_000))
+            assertTrue(fixture.audio.retirementUnconfirmed)
+            assertFalse(fixture.audio.isRetired)
+            val admission = VoiceMicrophoneLease.acquireObserved("next-screen", VoiceMicrophoneLease.OwnerKind.SYSTEM_RECOGNITION, 2)
+            assertFalse(admission.acquired)
+            assertEquals(VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, admission.blocker?.ownerKind)
+            assertEquals(VoiceMicrophoneLease.ReleaseState.RELEASE_UNCONFIRMED, admission.blocker?.releaseState)
+            assertEquals(1, capture.closeCount.get())
+        } finally {
+            fixture.close()
+            VoiceMicrophoneLease.release(lease)
+            VoiceMicrophoneLease.release("next-screen")
+        }
+    }
+
+    @Test fun silencedInputRecreationCannotContinueAfterFailedRecorderDestruction() {
+        val lease = "failed-silenced-recorder-retirement"
+        val closeFailure = IllegalStateException("Private release detail")
+        val capture = FakeCapture(
+            startFailure = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = true),
+            closeFailure = closeFailure
+        )
+        val fixture = Fixture(FakeDecoder(), capture = capture, leaseIdentity = lease)
+        try {
+            fixture.audio.listen(fixture.listener)
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(1, capture.closeCount.get())
+            assertEquals(listOf("VOICE_RECOGNIZER_FAILED"), fixture.codes)
+            assertSame(closeFailure, fixture.causes.single())
+            assertTrue(fixture.audio.retirementUnconfirmed)
+            assertTrue(fixture.retryableErrors.isEmpty())
+            assertFalse(VoiceMicrophoneLease.acquire("after-failed-recreation"))
+        } finally {
+            fixture.close()
+            VoiceMicrophoneLease.release(lease)
+            VoiceMicrophoneLease.release("after-failed-recreation")
+        }
+    }
+
+    @Test fun failedFinalPcmDrainStillClosesTheRecorderAndReportsTheFailure() {
+        val failure = IllegalStateException("Private buffered audio detail")
+        val capture = FakeCapture(drainFailure = failure)
+        val fixture = Fixture(FakeDecoder(), capture = capture)
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(capture.started.await(3, TimeUnit.SECONDS))
+            fixture.audio.finishListening()
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(1, capture.closeCount.get())
+            assertEquals(listOf("VOICE_RECOGNIZER_FAILED"), fixture.codes)
+            assertSame(failure, fixture.causes.single())
+            assertFalse(fixture.audio.retirementUnconfirmed)
+            assertTrue(VoiceMicrophoneLease.acquire("after-drain-failure"))
+        } finally {
+            fixture.close()
+            VoiceMicrophoneLease.release("after-drain-failure")
         }
     }
 
@@ -1154,6 +1232,7 @@ class MoonshineVoiceRecognizerTest {
         decoderFactoryFailure: Throwable? = null,
         captureFactory: (() -> LocalVoiceCapture)? = null,
         automaticLanguageSupport: (List<String>) -> Boolean = { false },
+        leaseIdentity: String? = null,
         permissionCheck: () -> Boolean = { permission }
     ) {
         val callbacks = ConcurrentLinkedQueue<() -> Unit>()
@@ -1194,6 +1273,7 @@ class MoonshineVoiceRecognizerTest {
             },
             captureFactory = captureFactory ?: { capture },
             worker = worker,
+            leaseId = { leaseIdentity ?: "test-capture:${java.util.UUID.randomUUID()}" },
             supportsAutomaticLanguages = automaticLanguageSupport
         ).apply { languageTag = "en-CA" }
         val listener = object : VoiceAudio.Listener {
@@ -1291,7 +1371,7 @@ class MoonshineVoiceRecognizerTest {
         }
     }
 
-    private class FakeCapture(private val startFailure: Throwable? = null, private val readFailure: Throwable? = null, private val beforeStart: () -> Unit = {}, private val beforeRead: () -> Unit = {}) : LocalVoiceCapture {
+    private class FakeCapture(private val startFailure: Throwable? = null, private val readFailure: Throwable? = null, private val closeFailure: Throwable? = null, private val drainFailure: Throwable? = null, private val beforeStart: () -> Unit = {}, private val beforeRead: () -> Unit = {}) : LocalVoiceCapture {
         val chunks = LinkedBlockingQueue<FloatArray>()
         val started = CountDownLatch(1)
         val released = CountDownLatch(1)
@@ -1309,10 +1389,15 @@ class MoonshineVoiceRecognizerTest {
             FloatArray(0)
         }
         override fun stop() = Unit
+        override fun drainPending(): FloatArray {
+            drainFailure?.let { throw it }
+            return FloatArray(0)
+        }
         override fun close() {
             closed = true
             closeCount.incrementAndGet()
             released.countDown()
+            closeFailure?.let { throw it }
         }
     }
 }

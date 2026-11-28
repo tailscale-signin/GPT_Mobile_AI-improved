@@ -193,9 +193,14 @@ class AndroidVoiceAudio internal constructor(
     private fun event(name: String, ticket: Long = generation) = diagnostics("VoiceTiming", "$name · incidentId=voice:$sessionId:$ticket · session=$sessionId · attempt=$ticket · elapsedMs=${android.os.SystemClock.elapsedRealtime()}", "I")
     private fun recognitionFailure(code: String, stage: String, dispatched: Boolean, ticket: Long = generation, error: Int? = null) {
         val locale = languageTag.takeIf { it.matches(Regex("[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,4}")) } ?: "und"
+        val confidence = when (error) {
+            null -> "NOT_REPORTED"
+            SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "CAUSE_UNCONFIRMED"
+            else -> "PLATFORM_REPORTED"
+        }
         diagnostics(
             "VoiceRecognition",
-            "recognition_error=${error ?: "not_reported"} · errorCode=$code · failedStage=$stage · dispatched=$dispatched · incidentId=voice:$sessionId:$ticket · retryAfterMs=${recognitionGate.remainingMillis()} · locale=$locale · onDevice=${recognizerOnDevice ?: (translationLanguages.isNotEmpty() || !allowOnlineSpeech || conversationPrivacy()?.enabled == true)}",
+            "recognition_error=${error ?: "not_reported"} · errorCode=$code · failedStage=$stage · dispatched=$dispatched · classificationConfidence=$confidence · retryDelaySource=LOCAL_BACKOFF · providerReset=NOT_SUPPLIED · incidentId=voice:$sessionId:$ticket · retryAfterMs=${recognitionGate.remainingMillis()} · locale=$locale · onDevice=${recognizerOnDevice ?: (translationLanguages.isNotEmpty() || !allowOnlineSpeech || conversationPrivacy()?.enabled == true)}",
             "W"
         )
     }
@@ -297,9 +302,15 @@ class AndroidVoiceAudio internal constructor(
             return permitted
         }
         if (!microphonePermitted()) return
-        if (!VoiceMicrophoneLease.acquire(sessionId)) {
+        val microphoneAdmission = VoiceMicrophoneLease.acquireObserved(sessionId, VoiceMicrophoneLease.OwnerKind.SYSTEM_RECOGNITION, generation)
+        if (!microphoneAdmission.acquired) {
             recognitionGate.release(sessionId)
-            listener.failure("Another voice session is using the microphone. Pause it before trying again.", "VOICE_MICROPHONE_BUSY", 500)
+            listener.failure(
+                "Another voice session is using the microphone. Pause it before trying again.",
+                "VOICE_MICROPHONE_BUSY",
+                500,
+                cause = LocalVoiceCaptureException("Microphone ownership is already held", "MICROPHONE_LEASE_HELD", "capture_lease", microphoneObservation = microphoneAdmission.blocker)
+            )
             return
         }
         recognitionActive = true
@@ -473,7 +484,7 @@ class AndroidVoiceAudio internal constructor(
                     // It always requires deliberate recovery, even after onReady.
                     val bindingFailure = !becameReady && error in setOf(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS, SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
                     if (error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS) {
-                        recognitionGate.failed(true, sessionId)
+                        recognitionGate.failed(true, sessionId, serviceStartUnconfirmed = !becameReady)
                     } else if (bindingFailure) {
                         recognitionGate.bindingFailed(sessionId)
                     } else {
@@ -488,8 +499,8 @@ class AndroidVoiceAudio internal constructor(
                     }
                     stop()
                     val code = when {
-                        error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "SPEECH_RATE_LIMITED"
                         bindingFailure -> "SPEECH_SERVICE_START_FAILED"
+                        error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "SPEECH_RATE_LIMITED"
                         error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "SPEECH_PERMISSION_REQUIRED"
                         error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "SPEECH_SERVICE_BUSY"
                         error == SpeechRecognizer.ERROR_NETWORK -> "SPEECH_NETWORK_FAILED"
@@ -510,8 +521,8 @@ class AndroidVoiceAudio internal constructor(
                         else -> null
                     }
                     val reportCode = when {
-                        error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "VOICE_RECOGNIZER_RATE_LIMITED"
                         bindingFailure -> "VOICE_RECOGNIZER_UNAVAILABLE"
+                        error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "VOICE_RECOGNIZER_RATE_LIMITED"
                         error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "VOICE_MICROPHONE_PERMISSION_REQUIRED"
                         error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "VOICE_MICROPHONE_BUSY"
                         error == SpeechRecognizer.ERROR_NETWORK -> "VOICE_RECOGNIZER_NETWORK_FAILED"
@@ -520,10 +531,10 @@ class AndroidVoiceAudio internal constructor(
                         else -> "VOICE_RECOGNIZER_FAILED"
                     }
                     listener.failure(
-                        if (error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS) {
+                        if (bindingFailure) {
+                            "The Android speech service could not start. It may be unavailable or limiting connections. Automatic retries are paused; check your speech service in Android settings or continue typing."
+                        } else if (error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS) {
                             SPEECH_LIMIT_MESSAGE
-                        } else if (bindingFailure) {
-                            "The Android speech service could not start. Check your speech service in Android settings, or continue typing in chat."
                         } else {
                             when (error) {
                                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "The speech service is busy. Wait a moment before trying again."
@@ -584,8 +595,8 @@ class AndroidVoiceAudio internal constructor(
                 if (support.status != RecognitionSupportStatus.SUPPORTED && (automaticTranslation || support.status != RecognitionSupportStatus.UNVERIFIED)) {
                     terminal("support_unavailable")
                     val limited = support.errorCode == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS
-                    if (limited) recognitionGate.failed(true, sessionId) else recognitionGate.bindingFailed(sessionId)
-                    recognitionFailure(if (limited) "SPEECH_RATE_LIMITED" else "SPEECH_SUPPORT_${support.status.name}", "support_check", false, ticket, support.errorCode)
+                    if (limited) recognitionGate.failed(true, sessionId, serviceStartUnconfirmed = true) else recognitionGate.bindingFailed(sessionId)
+                    recognitionFailure(if (limited) "SPEECH_SERVICE_START_FAILED" else "SPEECH_SUPPORT_${support.status.name}", "support_check", false, ticket, support.errorCode)
                     stop()
                     val repair = when {
                         support.errorCode == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> VoiceRecoveryAction.MICROPHONE_PERMISSION
@@ -600,11 +611,10 @@ class AndroidVoiceAudio internal constructor(
                             } else {
                                 "The selected speech language is not ready for this service. Install or select a supported language in Android speech settings."
                             }
-                            VoiceRecoveryAction.SPEECH_SERVICE -> if (limited) SPEECH_LIMIT_MESSAGE else "The Android speech service could not confirm this recognition configuration. Review its settings or continue typing."
+                            VoiceRecoveryAction.SPEECH_SERVICE -> "The Android speech service could not confirm this recognition configuration. It may be unavailable or limiting connections. Automatic retries are paused; review its settings or continue typing."
                             VoiceRecoveryAction.LOCAL_MODEL -> "Install a local speech model in Voice settings, or select Android speech."
                         },
                         when {
-                            limited -> "VOICE_RECOGNIZER_RATE_LIMITED"
                             repair == VoiceRecoveryAction.MICROPHONE_PERMISSION -> "VOICE_MICROPHONE_PERMISSION_REQUIRED"
                             repair == VoiceRecoveryAction.SPEECH_LANGUAGE -> "VOICE_RECOGNIZER_LANGUAGE_UNAVAILABLE"
                             else -> "VOICE_RECOGNIZER_UNAVAILABLE"
@@ -1142,6 +1152,7 @@ class AndroidVoiceAudio internal constructor(
         playbackError = null
         val interruptedRecognition = recognitionActive
         recognitionActive = false
+        VoiceMicrophoneLease.requestRelease(sessionId)
         if (interruptedRecognition) retireRecognizer()
         recognitionGate.release(sessionId)
         VoiceMicrophoneLease.release(sessionId)

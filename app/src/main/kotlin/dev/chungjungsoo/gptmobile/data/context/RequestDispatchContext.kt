@@ -128,10 +128,13 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
         val invocation = invocationId
         val attempt = receipt.physicalAttemptId ?: return
         val role = dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(receipt.role)
+        val captureEpoch = dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.operationCaptureEpoch()
         val trace = dev.chungjungsoo.gptmobile.data.network.HttpAttemptTrace { kind, elapsed ->
             if (kind in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS)) researchTrace?.transmitted(attempt, elapsed)
-            if (kind == dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END || kind == dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS) {
-                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Agent", "PROVIDER_TRANSPORT_RECEIPT · runId=${owner ?: "unavailable"} · invocationId=${invocation ?: "unavailable"} · physicalAttemptId=$attempt · stage=${kind.name} · elapsedMs=$elapsed · inferenceSuccess=unverified")
+            if (kind in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.HTTP_CALL_START, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS)) {
+                captureEpoch?.let { epoch ->
+                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordCaptured(epoch, "Agent", "PROVIDER_TRANSPORT_RECEIPT · runId=${owner ?: "unavailable"} · invocationId=${invocation ?: "unavailable"} · physicalAttemptId=$attempt · stage=${kind.name} · elapsedMs=$elapsed · inferenceSuccess=unverified")
+                }
             }
             owner?.let { dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(it, kind, role, invocationId = invocation, physicalAttemptId = attempt, elapsedMillis = elapsed) }
         }

@@ -47,6 +47,7 @@ class ProgressiveToolCatalog(
     private val taskFeatureSelection = ReviewedFeatureSelection(task)
     private val namedProducts = if (githubMode) IndexedFeatureToolSelection(task) else null
     private val candidates = definitions.filter { it.modelVisible }.associateBy { it.name }.toMutableMap()
+    private val schemaProjections = ToolSchemaProjectionCache()
     private val actionSelections = mutableMapOf<String, Pair<String, String>>()
     private val requirementActions = mutableMapOf<String, Pair<String, String>>()
     private val explicitSelections = linkedSetOf<String>()
@@ -64,9 +65,9 @@ class ProgressiveToolCatalog(
     }
 
     private fun presented(tool: AgentToolDefinition): AgentToolDefinition {
-        val selected = actionSelections[tool.name] ?: requirementActions[tool.name] ?: return if (conciseReadSchemas) GitHubActionSchema.compactRead(tool) else tool
+        val selected = actionSelections[tool.name] ?: requirementActions[tool.name] ?: return if (conciseReadSchemas) schemaProjections.project(tool, concise = true) ?: tool else tool
         if (selected.first != contractFingerprint(tool)) return tool
-        return GitHubActionSchema.project(tool, selected.second) ?: tool
+        return schemaProjections.project(tool, selected.second) ?: tool
     }
     private fun presentedSchemas(): Map<String, String> = active.mapNotNull(candidates::get)
         .associate { it.name to ToolContractFingerprint.schema(presented(it).inputSchema) }
@@ -127,7 +128,7 @@ class ProgressiveToolCatalog(
                 ciDiagnosis && operation == "github_ci" -> "runs"
                 else -> continue
             }
-            if (GitHubActionSchema.project(tool, action) != null) actionSelections[tool.name] = contractFingerprint(tool) to action
+            if (schemaProjections.project(tool, action) != null) actionSelections[tool.name] = contractFingerprint(tool) to action
         }
     }
     private val implementationTools = if (upfrontEngineering.isEmpty()) {
@@ -235,7 +236,7 @@ class ProgressiveToolCatalog(
         }
         fun count(old: Int?, matches: Boolean) = ((old ?: 0).toLong() + if (matches) 1 else 0).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val action = (arguments?.get("action") as? JsonPrimitive)?.content
-        if (action != null && action.length <= 64 && GitHubActionSchema.project(candidate, action) != null) {
+        if (action != null && action.length <= 64 && schemaProjections.project(candidate, action) != null) {
             val key = ActionContract(candidate.name, contract, action)
             val old = actionMeasurements[key]
             val sample = result.measurement?.durationMs?.takeIf { outcome == "succeeded" && it in 0..3_600_000L }
@@ -382,7 +383,7 @@ class ProgressiveToolCatalog(
             candidate?.let(::contractFingerprint) == selection.contract &&
                 allowed.any { definition ->
                     definition.name == selection.name &&
-                        (contractFingerprint(definition) == selection.contract || selection.action?.let { action -> GitHubActionSchema.project(requireNotNull(candidate), action) == definition } == true)
+                        (contractFingerprint(definition) == selection.contract || selection.action?.let { action -> schemaProjections.project(requireNotNull(candidate), action) == definition } == true)
                 }
         }
         return pending?.name ?: allowed.firstOrNull { it.name in requirementActions }?.name
@@ -414,7 +415,7 @@ class ProgressiveToolCatalog(
             JsonObject(mapOf("action" to JsonPrimitive(action)))
         ) ?: return null
         if (!dev.chungjungsoo.gptmobile.data.github.GitHubTargetPolicy.isReadAction((native["action"] as? JsonPrimitive)?.content.orEmpty())) return null
-        val projected = GitHubActionSchema.project(candidate, action) ?: return null
+        val projected = schemaProjections.project(candidate, action) ?: return null
         actionSelections[candidate.name] = contractFingerprint(candidate) to action
         pendingDiscovery = PendingDiscovery(candidate.name, contractFingerprint(candidate), action)
         val selected = window(listOf(candidate) + active.mapNotNull(candidates::get))
@@ -441,7 +442,7 @@ class ProgressiveToolCatalog(
                         val actionSchema = properties?.get("action") as? JsonObject
                         (actionSchema?.get("enum") as? JsonArray)?.contains(JsonPrimitive(action)) == true
                     } else {
-                        GitHubActionSchema.project(tool, action) != null
+                        schemaProjections.project(tool, action) != null
                     }
             }
         }
@@ -452,7 +453,14 @@ class ProgressiveToolCatalog(
     internal fun focusRequirement(checkpoint: JsonObject?, mode: GitHubNextActionMode = GitHubNextActionMode.ACTIVE): Boolean {
         if (conversational || scopedRead || checkpoint == null) return false
         val focus = if (mode == GitHubNextActionMode.ACTIVE) nextAction(checkpoint).focus else GitHubRequirementToolFocus.next(checkpoint)
-        if (focus == null) return false
+        if (focus == null) {
+            // WAIT/VERIFY has no acquisition target. Retire its old action projection
+            // and allow the same criterion to be selected again after its blocker clears.
+            val previous = presentedSchemas()
+            requirementActions.clear()
+            requirementFocusKey = null
+            return previous != presentedSchemas()
+        }
         val key = focus.identity to candidateRevision
         if (requirementFocusKey == key) return false
         val previous = presentedSchemas()
@@ -466,7 +474,7 @@ class ProgressiveToolCatalog(
             if (tool.name in explicitSelections || tool.name in actionSelections) continue
             val operation = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(tool.name) ?: continue
             val action = focus.actions[operation] ?: continue
-            if (GitHubActionSchema.project(tool, action) != null) requirementActions[tool.name] = contractFingerprint(tool) to action
+            if (schemaProjections.project(tool, action) != null) requirementActions[tool.name] = contractFingerprint(tool) to action
         }
         val pending = pendingDiscovery?.takeIf { candidates[it.name]?.let(::contractFingerprint) == it.contract }?.name
         val explicit = (listOfNotNull(pending) + explicitlyRequiredToolNames(taskText, candidates.keys) + explicitSelections).mapNotNull { candidates[resolveName(it)] }
@@ -625,7 +633,7 @@ class ProgressiveToolCatalog(
             val candidate = name?.let { candidates[resolveName(it)] }
             if (candidate?.modelVisible == true &&
                 dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(candidate.name) == "github_read" &&
-                GitHubActionSchema.project(candidate, "ranges") != null
+                schemaProjections.project(candidate, "ranges") != null
             ) {
                 normalized["action"] = JsonPrimitive("ranges")
             }
@@ -666,7 +674,7 @@ class ProgressiveToolCatalog(
         return names.map { name ->
             val literal = (name as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return emptyList()
             val candidate = candidates[literal] ?: return emptyList()
-            if (GitHubActionSchema.project(candidate, action) == null) return emptyList()
+            if (schemaProjections.project(candidate, action) == null) return emptyList()
             val selector = JsonObject(arguments + ("names" to JsonArray(listOf(name))) + ("catalog_only" to JsonPrimitive(true)))
             if (ToolArgumentValidator.errors(selector, definition.inputSchema).isNotEmpty()) return emptyList()
             selector
@@ -773,7 +781,7 @@ class ProgressiveToolCatalog(
         if ("action" in arguments) {
             val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             val tool = names.singleOrNull()?.let(candidates::get)
-            if (tool == null || action == null || GitHubActionSchema.project(tool, action) == null) {
+            if (tool == null || action == null || schemaProjections.project(tool, action) == null) {
                 val properties = tool?.inputSchema?.get("properties") as? JsonObject
                 val actions = (properties?.get("action") as? JsonObject)?.get("enum") as? JsonArray
                 val correction = buildJsonObject {

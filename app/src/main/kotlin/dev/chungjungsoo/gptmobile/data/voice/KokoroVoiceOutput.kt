@@ -295,7 +295,8 @@ internal class KokoroVoiceOutput(
     private val measuredOutput: kotlinx.coroutines.flow.MutableStateFlow<Float?> = kotlinx.coroutines.flow.MutableStateFlow(null),
     private val measuredSynthesis: kotlinx.coroutines.flow.MutableStateFlow<VoiceSynthesisFeedback> = kotlinx.coroutines.flow.MutableStateFlow(VoiceSynthesisFeedback()),
     private val privacy: () -> ConversationPrivacyContext? = ConversationPrivacyContext::capture,
-    private val measurements: VoicePlaybackMeasurementObserver? = null
+    private val measurements: VoicePlaybackMeasurementObserver? = null,
+    private val preparationDiagnostics: (String, String, String) -> Unit = { tag, message, level -> AppLogRecorder.record(tag, message, level) }
 ) : KokoroOutput {
     private val application = context.applicationContext
     private val audioManager = application.getSystemService(AudioManager::class.java)
@@ -327,6 +328,8 @@ internal class KokoroVoiceOutput(
     // A per-turn voice can replace the selected factory while its shared model is opening.
     // Cancellation must still reach that original owner until create() has returned.
     @Volatile private var openingFactory: VoicePhraseEngineFactory? = null
+
+    @Volatile private var openingPreparation: VoicePreparationObservation? = null
 
     @Volatile private var pronunciations = VoicePronunciationDictionary.EMPTY
 
@@ -699,10 +702,11 @@ internal class KokoroVoiceOutput(
         warmupGeneration++
         warmupRequest = null
         silentWarmup.cancel()
-        if (active == null && !calibrating) cancelPendingPreparation()
+        if (active == null && !calibrating) cancelPendingPreparation(origin = VoicePreparationCancellationOrigin.PREWARM_CANCELLED)
     }
 
-    private fun cancelPendingPreparation(factory: VoicePhraseEngineFactory = speechFactory) {
+    private fun cancelPendingPreparation(factory: VoicePhraseEngineFactory = speechFactory, origin: VoicePreparationCancellationOrigin) {
+        openingPreparation?.cancel(origin)
         factory.cancelPending()
         openingFactory?.takeUnless { it === factory }?.cancelPending()
     }
@@ -1688,27 +1692,31 @@ internal class KokoroVoiceOutput(
         if (leasedKokoroAssets) check(models.acquireUse())
         val engineId = java.util.UUID.randomUUID().toString()
         val started = SystemClock.elapsedRealtime()
-        AppLogRecorder.record("VoiceEngine", "kokoro_start · engineId=$engineId · threads=${key.threads}")
+        val preparation = VoicePreparationObservation(key.factory, engineId)
+        var preparationFailure: Throwable? = null
+        var prepared = false
+        runCatching { preparationDiagnostics("VoiceEngine", "speech_preparation_start · operationId=$engineId · engineId=$engineId · selectedBackend=${key.factory.selectedBackend.name} · threads=${key.threads}", "I") }
         try {
             val directory = if (leasedKokoroAssets) models.modelDirectory() else application.noBackupFilesDir
             val words = if (leasedKokoroAssets) readLexicon(key.lexicon) else emptySet()
             val engine = try {
                 openingFactory = key.factory
+                openingPreparation = preparation
                 key.factory.create(directory, key.lexicon, key.threads)
             } finally {
+                openingPreparation = null
                 openingFactory = null
             }
-            AppLogRecorder.record("VoiceEngine", "kokoro_ready · engineId=$engineId · threads=${key.threads} · durationMs=${SystemClock.elapsedRealtime() - started}")
-            return LoadedModel(key, engine, words, leasedKokoroAssets).also { loaded = it }
+            return LoadedModel(key, engine, words, leasedKokoroAssets).also {
+                loaded = it
+                prepared = true
+            }
         } catch (error: Throwable) {
-            // Exception text may contain speech or paths. Retain finite cause identity
-            // here; the typed throwable remains attached to the originating failure.
-            val kind = error.javaClass.simpleName.take(80).filter { it.isLetterOrDigit() || it == '_' }
-            val cause = error.cause?.javaClass?.simpleName?.take(80)?.filter { it.isLetterOrDigit() || it == '_' } ?: "none"
-            AppLogRecorder.record("VoiceEngine", "kokoro_preparation_failed · engineId=$engineId · stage=MODEL_PREPARATION · type=$kind · causeType=$cause", "W")
+            preparationFailure = error
+            // Preserve CancellationException identity. The owning executor boundary can
+            // finish cancellation without converting it to synthesis failure or fallback.
             throw error
         } finally {
-            if (loaded == null) AppLogRecorder.record("VoiceEngine", "kokoro_failure · engineId=$engineId · durationMs=${SystemClock.elapsedRealtime() - started}", "W")
             if (loaded == null) {
                 if (key.factory.nativeCleanupPending) {
                     // A factory may have opened native weights before preparation failed.
@@ -1717,6 +1725,10 @@ internal class KokoroVoiceOutput(
                 } else if (leasedKokoroAssets) {
                     models.releaseUse()
                 }
+            }
+            runCatching {
+                val (message, level) = preparation.terminal(preparationFailure, prepared, key.factory.nativeCleanupPending, SystemClock.elapsedRealtime() - started)
+                preparationDiagnostics("VoiceEngine", message, level)
             }
         }
     }
@@ -1942,7 +1954,7 @@ internal class KokoroVoiceOutput(
         warmupGeneration++
         warmupRequest = null
         silentWarmup.cancel()
-        cancelPendingPreparation()
+        cancelPendingPreparation(origin = VoicePreparationCancellationOrigin.MODEL_RELEASE_REQUESTED)
         if (calibrating) {
             calibrationTicket++
             runCatching { loaded?.engine?.cancel() }
@@ -1998,7 +2010,7 @@ internal class KokoroVoiceOutput(
             playback.underruns
         }
         runCatching { playback.measurements?.terminal(underruns, playback.bufferRestarts, playback.longestRefillMs, playback.clockBasis, playback.route) }
-        if (cancelPreparation) cancelPendingPreparation(playback.key.factory)
+        if (cancelPreparation) cancelPendingPreparation(playback.key.factory, if (reason == "session_closed") VoicePreparationCancellationOrigin.OUTPUT_CLOSED else VoicePreparationCancellationOrigin.PLAYBACK_ENDED)
         runCatching { loaded?.engine?.cancel() }
         runCatching { audioManager?.abandonAudioFocusRequest(playback.focus) }
         timing("terminal", playback, "reason=$reason · cancellationOrigin=${cancellationOrigin ?: "none"} · textChars=${playback.inputChars} · firstPcm=${playback.firstPcm} · firstOutputFrame=${playback.firstFrame} · inputComplete=${playback.sealed} · drainComplete=${reason == "complete"} · underruns=${underruns ?: "unmeasured"} · bufferRestarts=${playback.bufferRestarts} · longestRefillMs=${playback.longestRefillMs} · rate=${playback.rate} · performance=${playback.performance.name} · pause=${playback.pause.name} · knownWords=${playback.knownWords} · initialisms=${playback.initialisms} · unknownWords=${playback.unknownWords} · spelledLetters=${playback.spelledLetters} · normalizedFormats=${playback.removedFormatCharacters}")
@@ -2042,7 +2054,7 @@ internal class KokoroVoiceOutput(
         // Retire all optional PCM immediately. A local graph already opening for these same
         // weights can finish on the synthesis worker and serve the answer without a second cold load.
         preparingForAnswer = compatibleWarmup ?: playback?.takeIf { reason == "answer_ready" && it.preparing && it.key.factory.selectedBackend != VoiceSpeechBackend.GATEWAY_CUDA }?.key
-        if (preparingForAnswer == null) cancelPendingPreparation()
+        if (preparingForAnswer == null) cancelPendingPreparation(origin = VoicePreparationCancellationOrigin.STOP_REQUESTED)
         calibrationTicket++
         if (calibrating) runCatching { loaded?.engine?.cancel() }
         val origin = reason.takeIf { it.matches(Regex("[a-z_]{1,64}")) } ?: "unspecified"

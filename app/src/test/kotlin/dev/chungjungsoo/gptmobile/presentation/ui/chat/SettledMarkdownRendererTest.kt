@@ -9,6 +9,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettledMarkdownRendererTest {
+    @Test fun liveSyntaxIsImmediatelyAvailableWithoutReusingOrRetainingPrivateDeltas() = runBlocking {
+        val cache = SettledMarkdownRendererCache()
+        val partial = "# Live answer\n\n[Evidence][Receipt]\n\n```kotlin\nval next = "
+        val final = "${partial}42\n```\n\n[Receipt]: https://example.com/current\n"
+        val live = prepareChatMarkdownRenderer(partial, streaming = true, sharedCacheAllowed = true, cache = cache)
+        assertEquals(partial, (live.state.value as State.Success).content)
+        assertSame(live.state.value, live.parse())
+        assertEquals(0, cache.retainedEntries())
+        val settled = prepareChatMarkdownRenderer(final, streaming = false, sharedCacheAllowed = true, cache = cache)
+        assertEquals(final, (settled.state.value as State.Success).content)
+        assertEquals("https://example.com/current", (settled.state.value as State.Success).referenceLinkHandler.find("[Receipt]"))
+        assertEquals(1, cache.retainedEntries())
+        val protected = prepareChatMarkdownRenderer(final, streaming = false, sharedCacheAllowed = false, cache = cache)
+        assertNotSame(settled, protected)
+        assertEquals(1, cache.retainedEntries())
+    }
+
     @Test fun settledRevisitStartsWithTheSamePreparedSyntaxAndReferenceDefinitions() = runBlocking {
         val cache = SettledMarkdownRendererCache()
         val content = "# Saved answer\n\n[Evidence][Receipt]\n\n| Check | Result |\n|---|---|\n| UTF-8 | ✓ |\n\n```kotlin\nval answer = 42\n```\n\n[Receipt]: https://example.com/pinned"

@@ -153,6 +153,12 @@ class SettingViewModelV2 @Inject constructor(
             _uiEvent.emit(UiEvent.ShowToast("${feature.title} $state"))
         }
     }
+
+    fun updateNetworkHeaderDiagnostics(enabled: Boolean) {
+        viewModelScope.launch {
+            settingRepository.mutateFeatureSettings { it.copy(diagnosticNetworkHeaders = enabled) }
+        }
+    }
     fun updateDebugMetric(metric: DebugMetric, enabled: Boolean) {
         viewModelScope.launch {
             settingRepository.mutateFeatureSettings { it.withDebugMetric(metric, enabled) }

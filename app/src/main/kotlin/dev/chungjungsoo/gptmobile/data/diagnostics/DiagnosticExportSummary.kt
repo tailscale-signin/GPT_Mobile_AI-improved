@@ -24,6 +24,7 @@ internal class DiagnosticExportSummary(private val maximumIdentities: Int = 16_3
     private val failedRuns = hashSetOf<String>()
     private val failedInvocations = hashSetOf<String>()
     private val unsentInvocations = hashSetOf<String>()
+    private val operationCounts = DiagnosticOperationCounts(maximumIdentities)
 
     fun accept(line: String) {
         val row = Json.parseToJsonElement(line) as? JsonObject ?: return
@@ -38,6 +39,7 @@ internal class DiagnosticExportSummary(private val maximumIdentities: Int = 16_3
                 if (row.diagnosticText("kind") == "event") eventRecords++ else continuationRecords++
                 if (row.diagnosticText("captureSource") in setOf("current.log", "previous.log", "critical.log", "critical-previous.log")) representedSourceRecords++
                 if ((row["duplicate"] as? JsonPrimitive)?.booleanOrNull == true) return
+                operationCounts.accept(row)
                 if (row.diagnosticText("incidentOutcome") == "RECOVERED_METADATA_READ") add(recoveredIncidents, row.diagnosticText("incidentId"))
                 if ((row["observedFailure"] as? JsonPrimitive)?.booleanOrNull == true) failureRecords++
                 if ((row["countAsIssue"] as? JsonPrimitive)?.booleanOrNull == true) add(incidents, row.diagnosticText("incidentId"))
@@ -95,12 +97,13 @@ internal class DiagnosticExportSummary(private val maximumIdentities: Int = 16_3
         put("notDispatchedModelAttempts", unsentInvocations.size)
         put("runAttemptCountingUnit", "RUN_ID")
         put("modelAttemptCountingUnit", "INVOCATION_ID")
+        operationCounts.fields().forEach { (key, value) -> put(key, value) }
         put("unidentifiedFailedRunRecords", unidentifiedFailedRunRecords)
         put("unidentifiedFailedModelRecords", unidentifiedFailedModelRecords)
         put("retainedSourceOccurrences", retainedSourceOccurrences)
         put("representedSourceOccurrences", representedSourceRecords)
         put("sourceCountsReconcile", representedSourceRecords == retainedSourceOccurrences)
         put("independentDefectCount", null as Int?)
-        put("countingNotes", "A failed run can contain failed model invocations and several failure records. Physical retries may share an invocation ID. Recovered metadata reads retain their observed failure records and correlated incident, but are excluded from unresolved incidents. These counts overlap and are not a count of independent bugs.")
+        put("countingNotes", "A failed run can contain failed model invocations and several failure records. Physical retries may share an invocation ID; only retained HTTP transport boundaries establish the separate physical count. Preparation alone is not dispatch. Dependency counts use the latest retained acceptance snapshot per task, deduplicate shared explicit dependencies and remain unknown when coverage is incomplete. Recovered metadata reads retain their observed failure records and correlated incident, but are excluded from unresolved incidents. These counts overlap and are not a count of independent bugs.")
     }.toString()
 }

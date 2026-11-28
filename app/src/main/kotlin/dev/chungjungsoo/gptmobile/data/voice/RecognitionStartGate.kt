@@ -53,7 +53,7 @@ internal class RecognitionStartGate(private val now: () -> Long = { System.nanoT
         cooldownReason = BlockReason.SERVICE_UNAVAILABLE
     }
 
-    @Synchronized fun failed(tooManyRequests: Boolean, owner: String = "default") {
+    @Synchronized fun failed(tooManyRequests: Boolean, owner: String = "default", serviceStartUnconfirmed: Boolean = false) {
         if (activeOwner != owner) return
         release(owner)
         val delay = if (tooManyRequests) {
@@ -69,6 +69,10 @@ internal class RecognitionStartGate(private val now: () -> Long = { System.nanoT
             500L
         }
         nextStart = maxOf(nextStart, now() + delay)
-        cooldownReason = if (tooManyRequests) BlockReason.RATE_LIMITED else BlockReason.REQUEST_SPACING
+        cooldownReason = when {
+            serviceStartUnconfirmed -> BlockReason.SERVICE_UNAVAILABLE
+            tooManyRequests -> BlockReason.RATE_LIMITED
+            else -> BlockReason.REQUEST_SPACING
+        }
     }
 }

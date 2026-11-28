@@ -40,6 +40,8 @@ internal object GatewayEngineeringPrerequisites {
         "VALIDATION_CHECK_UNSUPPORTED" to "CONFIGURE_CI_CHECK_MAPPING",
         "ACCEPTANCE_CONTRACT_REQUIRED" to "DEFINE_ACCEPTANCE_REQUIREMENTS",
         "ACCEPTANCE_PRODUCER_REQUIRED" to "CONFIGURE_ACCEPTANCE_MAPPING",
+        "TYPED_ACCEPTANCE_PRODUCER_REQUIRED" to "CONFIGURE_TYPED_ACCEPTANCE_PRODUCER",
+        "VERIFICATION_PR_REQUIRED" to "SELECT_EXACT_PULL_REQUEST",
         "SOURCE_REVISION_REQUIRED" to "REFRESH_SOURCE_REVISION",
         "SOURCE_REVISION_CHANGED" to "REFRESH_SOURCE_REVISION",
         "VALIDATION_REVISION_UNAVAILABLE" to "PROVISION_PINNED_MIRROR",
@@ -61,6 +63,8 @@ internal object GatewayEngineeringPrerequisites {
             "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED" -> "Configure the repository's supported CI check mappings on the selected gateway before trying again."
             "ACCEPTANCE_CONTRACT_REQUIRED" -> "Define testable acceptance requirements for this request before trying again."
             "ACCEPTANCE_PRODUCER_REQUIRED" -> "Configure approved evidence producers for the repository's acceptance requirements before trying again."
+            "TYPED_ACCEPTANCE_PRODUCER_REQUIRED" -> "Configure the approved operation, physical device or publication evidence producer for this requirement on the selected gateway."
+            "VERIFICATION_PR_REQUIRED" -> "Select the exact pull request and source revision to verify existing behavior without creating a change."
             "SOURCE_REVISION_REQUIRED", "SOURCE_REVISION_CHANGED" -> "Refresh the repository's exact source revision before trying again."
             "VALIDATION_REVISION_UNAVAILABLE" -> "Provision the exact source revision in the gateway's approved repository mirror before trying again."
             "VALIDATION_RUNTIME_UNAVAILABLE" -> "Restore the validation runtime required by the repository's approved policy before trying again."

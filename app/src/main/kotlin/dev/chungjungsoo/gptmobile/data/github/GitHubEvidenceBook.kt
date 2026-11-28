@@ -1204,10 +1204,12 @@ internal class GitHubEvidenceBook(
         batches: List<JsonObject?>,
         requirementIds: List<Set<String>>,
         pending: Boolean,
-        singleClaimBatch: Int? = null
+        singleClaimBatch: Int? = null,
+        batchRepairs: List<JsonObject?> = List(batches.size) { null }
     ) {
         require(singleClaimBatch == null || pending && singleClaimBatch in 1..batches.size && batches[singleClaimBatch - 1] == null)
         require(batches.size == requirementIds.size)
+        require(batchRepairs.size == batches.size && batchRepairs.indices.all { batches[it] == null || batchRepairs[it] == null })
         require(draft.length <= 1_048_576) { "Claim extraction draft exceeds the accepted session bound" }
         val metadata = buildJsonObject {
             put("binding", binding)
@@ -1217,6 +1219,7 @@ internal class GitHubEvidenceBook(
             put("pending", pending)
             put("draft", draft)
             singleClaimBatch?.let { put("single_claim_batch", it) }
+            if (batchRepairs.any { it != null }) put("batch_repairs", JsonArray(batchRepairs.map { it ?: JsonNull }))
         }
         val manifest = GitHubClaimWindows.retain(metadata, batches, requirementIds) { id, window ->
             if (id !in persistedClaimWindowIds) {

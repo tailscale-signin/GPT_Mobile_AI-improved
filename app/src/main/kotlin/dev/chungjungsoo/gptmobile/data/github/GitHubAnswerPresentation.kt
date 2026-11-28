@@ -48,7 +48,7 @@ internal object GitHubAnswerPresentation {
     fun resourceNotice(task: String, resources: JsonObject): String = buildString {
         val remaining = (resources["remaining_calls"] as? JsonPrimitive)?.intOrNull
         val limit = (resources["effective_call_limit"] as? JsonPrimitive)?.intOrNull
-        val request = GitHubTaskContinuity.request(task)
+        val request = GitHubRequestCompletion.intentText(task)
         val showCatalog = capabilityRequest.containsMatchIn(request)
         // The full catalog stays in the execution ledger for the details view.
         if (!showCatalog && !runtimeClaim(request) && remaining != 0) return@buildString
@@ -67,10 +67,14 @@ internal object GitHubAnswerPresentation {
     }
 
     private val reviewRequest = Regex("""(?i)\b(?:review|audit|compare)\b""")
+    private val implementationReviewRequest = Regex("""(?i)\b(?:implemented|implementation|changes|completion|recommend(?:ed|ations?)?)\b""")
     private val investigationRequest = Regex("""(?i)\b(?:how|why|explain|investigate|diagnose|analy[sz]e|error|issue)\b""")
 
+    /** A pasted report's workflow inventory is context, not a request to list every definition state. */
+    fun workflowDefinitionDetailsRequested(task: String): Boolean = Regex("""(?i)\bworkflows?\b""").containsMatchIn(GitHubRequestCompletion.intentText(task))
+
     fun title(task: String): String {
-        val request = GitHubTaskContinuity.request(task)
+        val request = GitHubRequestCompletion.intentText(task)
         return when (GitHubLookupRoute.from(request)) {
             GitHubLookupRoute.ISSUES -> "Issues"
             GitHubLookupRoute.ISSUE -> "Issue details"
@@ -86,7 +90,7 @@ internal object GitHubAnswerPresentation {
                 GitHubStatusRequest.matches(request) -> "Repository status"
                 GitHubTaskCoverage.matches(request) -> "GitHub verification report"
                 !GitHubRequestCompletion.informational(request) && GitHubRequestCompletion.requiresRepositoryEvidence(request) -> "Implementation update"
-                reviewRequest.containsMatchIn(request) -> "Repository review"
+                reviewRequest.containsMatchIn(request) || GitHubRequestCompletion.informational(task) && implementationReviewRequest.containsMatchIn(request) -> "Repository review"
                 investigationRequest.containsMatchIn(request) -> "Investigation findings"
                 else -> "Repository update"
             }
@@ -106,10 +110,11 @@ internal object GitHubAnswerPresentation {
         }
         val verified = requirements.count { text(it, "status") == "PASSED" || text(it, "acceptance_state") == "PASS" || text(it, "state") == "PASS" }
         val selected = remaining.sortedBy { if (text(it, "acceptance_state") in setOf("BLOCKED", "FAIL")) 0 else 1 }.take(3)
+        val answerCoverage = completion["task_kind"] == JsonPrimitive("READ_ONLY")
         return buildString {
-            append("\n\n## Remaining work\n\n")
-            if (requirements.isNotEmpty()) append("$verified of ${requirements.size} criteria verified. ")
-            append("${remaining.size} remain unfinished.\n\n")
+            append(if (answerCoverage) "\n\n## Answer coverage\n\n" else "\n\n## Remaining work\n\n")
+            if (requirements.isNotEmpty()) append("$verified of ${requirements.size} ${if (answerCoverage) "requested answer items" else "criteria"} verified. ")
+            append(if (answerCoverage) "${remaining.size} still need supporting evidence.\n\n" else "${remaining.size} remain unfinished.\n\n")
             for (row in selected) {
                 val criterion = text(row, "requirement").ifBlank { text(row, "criterion") }
                 val reason = text(row, "acceptance").ifBlank { text(row, "reason") }
@@ -117,7 +122,7 @@ internal object GitHubAnswerPresentation {
                 if (reason.isNotBlank()) append(" — ").append(short(reason, 180))
                 append('\n')
             }
-            if (remaining.size > selected.size) append("\n${remaining.size - selected.size} additional criteria remain in the saved ledger.\n")
+            if (remaining.size > selected.size) append("\n${remaining.size - selected.size} additional ${if (answerCoverage) "answer items" else "criteria"} remain in the saved ledger.\n")
             append("\nOpen Activity → Details for the full acceptance ledger and recovery controls.")
         }
     }

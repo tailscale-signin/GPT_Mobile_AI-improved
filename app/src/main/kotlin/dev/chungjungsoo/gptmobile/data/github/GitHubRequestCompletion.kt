@@ -10,42 +10,53 @@ import kotlinx.serialization.json.put
 
 /** Answer truth, request coverage and engineering acceptance are independent dimensions. */
 internal object GitHubRequestCompletion {
-    private val question = Regex("(?i)^(?:please\\s+)?(?:what|where|which|who|why|how|when|is|are|does|do|can|could|would|should|will|has|have|explain|describe|show|list|summarize|compare|review|diagnose|inspect|examine|analy[sz]e|find|read|look\\s+at|tell\\s+me)\\b")
-    private const val ACTION = "(?:add|implement|fix|repair|rebuild|redesign|rewrite|upgrade|build|create|make|merge|publish|push|commit|delete|remove|change|update|run|test|deploy|install|cancel|rerun|continue|resume|apply)"
+    private val question = Regex("(?i)^(?:please\\s+)?(?:what|where|which|who|why|how|when|is|are|does|do|can|could|would|should|will|has|have|explain|describe|show|list|summarize|compare|review|assess|evaluate|diagnose|inspect|examine|analy[sz]e|find|read|look\\s+at|tell\\s+me)\\b")
+    private const val ACTION = "(?:add|implement|fix|patch|refactor|repair|rebuild|redesign|rewrite|upgrade|build|create|make|merge|publish|push|commit|delete|remove|change|update|run|test|deploy|install|cancel|rerun|continue|resume|apply)"
     private const val POLITE = "(?:please\\s+)?(?:(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?)?"
-    private val mutation = Regex("(?im)^(?:\\s*[-*\\d.)]+\\s*)?(?:(?:and|then|also|next)\\s+)?$POLITE$ACTION\\b")
+    private val mutation = Regex("(?im)^(?:\\s*[-*\\d.)]+\\s*)?(?:(?:and|then|also|now|next|additionally)[, ]+)?$POLITE$ACTION\\b")
     private val inspection = Regex("(?i)^$POLITE(?:review|inspect|examine|analy[sz]e|find|read|check|look at|compare|investigate|explain|describe|summarize|list|show)\\b")
     private val knowledge = Regex("(?i)^$POLITE(?:explain|describe|show(?: me)?)\\s+(?:how|why|what|whether)\\b")
     private val compoundMutation = Regex("(?i)(?:\\band(?:\\s+then)?|\\bthen|\\balso|\\bafterwards|,)\\s+$POLITE$ACTION\\b")
-    private val quotedMaterial = Regex("(?s)```.*?(?:```|\\z)|~~~.*?(?:~~~|\\z)|`[^`\\r\\n]*`|\"(?:\\\\.|[^\"\\\\])*\"|“[^”]*”|‘[^’]*’|(?<![\\p{L}\\p{N}])'[^'\\r\\n]*'")
+    private val conditionalMutation = Regex("(?i)\\b(?:if not|if needed|if necessary|if so|when ready)\\s*,?\\s+$POLITE$ACTION\\b")
     private val repositoryInspection = Regex("(?i)^$POLITE(?:inspect|examine|review|read|look at)\\s+(?:(?:the|this|our|my|selected|current)\\s+)+(?:repo(?:sitory)?|codebase|branch|pull request)\\b")
     private val repositorySubject = Regex("(?i)\\b(?:repo(?:sitory)?|repositories|codebase|branches|branch|pull requests?|ci|workflows?|tests?|build|files?|features?|bugs?|fixes|patch(?:es)?|implementation|commits?)\\b|\\b[A-Za-z0-9_.-]+\\.(?:kt|java|md|py|js|ts|tsx|yml|yaml|json|xml)\\b")
     private val sessionReviewIntent = Regex("(?i)\\b(?:review|audit|diagnose|investigate|inspect|analy[sz]e|examine|summarize|read)\\b")
     private val sessionReviewSource = Regex("(?i)\\b(?:sessions?|captures?|diagnostic exports?|(?:app|diagnostic|saved|retained|attached|this|these)\\s+(?:logs?|traces?))\\b")
 
-    private fun requestText(task: String): String = GitHubTaskContinuity.request(task)
-        .replace(quotedMaterial, " ")
-        .lineSequence().filterNot { it.trimStart().startsWith(">") }.joinToString("\n")
+    /** Shared routing view; the original request remains unchanged in the acceptance contract. */
+    fun intentText(task: String): String = GitHubRequestMaterial.project(GitHubTaskContinuity.request(task)).intent
         .replaceFirst(Regex("(?i)^(?:please[, ]+|i (?:want|need|would like) you to |can you |could you )+"), "").trim()
+
+    fun requestsExecution(task: String): Boolean = requestsAction(intentText(task))
+
+    /** Verifying implemented coverage is a source review; a written plan alone remains advisory. */
+    fun implementationCoverageReview(task: String): Boolean {
+        val request = intentText(task)
+        if (requestsAction(request) || Regex("(?i)\\b(?:written|proposed)\\s+(?:plan|design|proposal)|\\b(?:wording|grammar)\\b").containsMatchIn(request)) return false
+        return Regex("(?i)\\b(?:implemented changes|changes (?:were|are|have been|actually) implemented|implementation (?:coverage|completeness)|whether.{0,60}implemented|(?:verify|check|assess|review).{0,60}(?:implemented|implementation coverage))\\b").containsMatchIn(request)
+    }
 
     private fun requestsAction(request: String): Boolean = request.split(Regex("(?<=[.!?;])\\s+|\\r?\\n")).any { clause ->
         val text = clause.trim()
-        mutation.containsMatchIn(text) || inspection.containsMatchIn(text) && !knowledge.containsMatchIn(text) && compoundMutation.containsMatchIn(text)
+        mutation.containsMatchIn(text) ||
+            !knowledge.containsMatchIn(text) &&
+            (inspection.containsMatchIn(text) && compoundMutation.containsMatchIn(text) || conditionalMutation.containsMatchIn(text))
     }
 
     /** Only explicit work on repository subjects requires tool evidence before review. */
     fun requiresRepositoryEvidence(task: String): Boolean {
-        if (GitHubRepositoryLifecycle.intent(task) != null || GitHubIssueRemediation.requested(task)) return true
-        val request = requestText(task)
+        val request = intentText(task)
+        if (GitHubRepositoryLifecycle.intent(request) != null || GitHubIssueRemediation.requested(request) || implementationCoverageReview(task)) return true
         return repositoryInspection.containsMatchIn(request) || requestsAction(request) && repositorySubject.containsMatchIn(request)
     }
 
     fun informational(task: String): Boolean {
-        if (GitHubIssueRemediation.requested(task)) return false
-        val request = requestText(task)
+        val request = intentText(task)
+        if (GitHubIssueRemediation.requested(request)) return false
         return !requestsAction(request) &&
             (
                 GitHubStatusRequest.matches(request) ||
+                    implementationCoverageReview(task) ||
                     Regex("(?i)^(?:please\\s+)?(?:review|audit|inspect|investigate|diagnose|analy[sz]e|summari[sz]e)\\b").containsMatchIn(request) ||
                     !GitHubTaskCoverage.matches(request) &&
                     (question.containsMatchIn(request) || Regex("(?i)^(?:give|provide|offer|perform|conduct) (?:me |a |an |the )*(?:full |detailed |in-depth )*(?:analysis|review|explanation|solutions|recommendations|report)\\b").containsMatchIn(request))
@@ -56,7 +67,7 @@ internal object GitHubRequestCompletion {
 
     /** A saved-session review may ask for current mutable facts alongside historical findings. */
     fun requiresLiveSessionReviewRefresh(task: String): Boolean {
-        val request = requestText(task)
+        val request = intentText(task)
         val asksForCurrent = Regex("(?i)\\b(?:current|latest|live|refresh|right now|today)\\b").containsMatchIn(request)
         val namesMutableGitHubFacts = Regex("(?i)\\b(?:pull requests?|prs?|workflows?|ci|checks?|conclusions?|status|state)\\b").containsMatchIn(request)
         return informational(task) && sessionReview(request) && asksForCurrent && namesMutableGitHubFacts
@@ -68,7 +79,7 @@ internal object GitHubRequestCompletion {
         if (GitHubStatusRequest.matches(task)) {
             return GitHubStatusRequest.requirements(task)
         }
-        val lines = GitHubTaskContinuity.request(task).lineSequence().map(String::trim).toList()
+        val lines = GitHubRequestMaterial.project(GitHubTaskContinuity.request(task)).lines
         val header = lines.indexOfFirst { sectionTitle(it) == "acceptance criteria" }
         val criteria = if (header < 0 || !GitHubTestChecklist.integration(task)) {
             emptyList()
@@ -84,25 +95,25 @@ internal object GitHubRequestCompletion {
                 val details = additions.filter {
                     it.isNotBlank() && sectionTitle(it) == null && !it.startsWith("Budget:") && !it.startsWith("[github-workflow-preset:")
                 }
-                (bullets + details).map { it.removePrefix("- ").trim() }.filter(String::isNotBlank).distinct()
+                (bullets + details).map(GitHubRequestMaterial::item).filter(String::isNotBlank).distinct()
             }
         }
         val requestedLines = criteria.ifEmpty {
             lines
                 .filter { it.isNotBlank() && sectionTitle(it) == null && !it.startsWith("Budget:") && !it.startsWith("[github-workflow-preset:") }
-                .map { it.removePrefix("- ") }.toList().ifEmpty { listOf("Requested answer") }
+                .map(GitHubRequestMaterial::item).toList().ifEmpty { listOf("Requested answer") }
         }
         val requested = if (informational(task) || GitHubTestChecklist.integration(task)) requestedLines else requestedLines.flatMap(GitHubAcceptanceContract::split).distinct()
         // Reviews have two distinct evidence obligations: findings must cite retained
         // observations, while recommendations must be explicitly marked as inference.
         val refined = GitHubAcceptanceContract.applySemanticSteps(task, requested, semantic)
-        return if (informational(task) && sessionReview(requestText(task)) && requested.none { it.startsWith("Evidence-backed findings", true) }) {
+        return if (informational(task) && sessionReview(intentText(task)) && requested.none { it.startsWith("Evidence-backed findings", true) }) {
             refined + listOf(
                 "Evidence-backed findings link each material observation to its trusted receipt and preserve its observation time",
                 "Recommendations are clearly labeled and distinguish evidence from inference"
             )
         } else {
-            refined + GitHubIssueRemediation.requirements(task, issueWork)
+            refined + GitHubIssueRemediation.requirements(intentText(task), issueWork)
         }
     }
     private val sectionHeading = Regex("""(?i)^(?:#{1,6}\s+)?(?:\*\*|__)?(acceptance criteria|request details):?(?:\*\*|__)?:?$""")
@@ -193,7 +204,7 @@ internal object GitHubRequestCompletion {
 
     fun evaluate(task: String, claims: List<JsonObject>, answer: JsonObject, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), omittedOptionalClaimIndexes: Set<Int> = emptySet(), issueWork: GitHubIssueRemediation.Context? = null, semantic: JsonObject? = null): JsonObject {
         val informational = informational(task)
-        val sessionReview = informational && sessionReview(requestText(task))
+        val sessionReview = informational && sessionReview(intentText(task))
         val acceptedClaimStatuses = if (sessionReview) setOf("VERIFIED", "INFERRED", "HISTORICAL") else setOf("VERIFIED", "INFERRED")
         // An explicit unmeasured scope is a limitation, not an unsupported factual
         // claim. It still prevents that requirement from being counted as covered.
@@ -261,7 +272,7 @@ internal object GitHubRequestCompletion {
             var acceptanceBranch = "ACCEPTANCE_MAPPING_REQUIRED"
             val issueAssessment = GitHubIssueRemediation.obligationAssessment(requirement, task, issueWork, answer["acceptance"] as? JsonObject, citedReceiptIds, receipts, now)
             val reviewEvidenceRequired = informational &&
-                GitHubReviewComparison.matches(task) &&
+                (implementationCoverageReview(requirement) || GitHubReviewComparison.matches(task)) &&
                 criterion.producer in setOf(
                     GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION,
                     GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION,
@@ -316,7 +327,7 @@ internal object GitHubRequestCompletion {
                     }
                 )
                 put("acceptance_state", state.name)
-                put("acceptance_evaluator_branch", if (informational) "INFORMATIONAL_CLAIMS" else acceptanceBranch)
+                put("acceptance_evaluator_branch", if (informational && !reviewEvidenceRequired) "INFORMATIONAL_CLAIMS" else acceptanceBranch)
                 put("eligible_receipt_count", linkedReceiptIds.size)
                 put("excluded_receipt_count", missingReceiptIds.size)
                 put("receipt_count_scope", "LINKED_CRITERION_EVIDENCE")
@@ -343,6 +354,7 @@ internal object GitHubRequestCompletion {
                             missingReceiptIds.isNotEmpty() -> "LINKED_RECEIPT_INELIGIBLE"
                             informational && receipts.isEmpty() -> "ACCEPTANCE_EVIDENCE_MISSING"
                             !claimsCovered -> "UNSUPPORTED_CLAIMS"
+                            reviewEvidenceRequired && !implementedAndTested -> "PINNED_SOURCE_ASSESSMENT_REQUIRED"
                             !covered -> "ACCEPTANCE_EVIDENCE_MISSING"
                             !informational && acceptance == null -> "ACCEPTANCE_MAPPING_REQUIRED"
                             !informational && !implementedAndTested -> "NO_EXECUTION_PROOF"
@@ -358,6 +370,8 @@ internal object GitHubRequestCompletion {
                         reviewBlocker
                     } else if (pendingDependencies.isNotEmpty()) {
                         "Earlier required deliverables remain unverified: ${pendingDependencies.joinToString(", ")}"
+                    } else if (reviewEvidenceRequired && assessment != null) {
+                        assessment.reason
                     } else if (informational && passed) {
                         if (linkedReceiptIds.isEmpty()) "Verified answer coverage" else "Receipt-supported answer coverage"
                     } else if (informational) {

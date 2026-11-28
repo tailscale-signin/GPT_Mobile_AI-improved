@@ -1,5 +1,16 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Review requests and saved answer recovery
+
+- Keep pasted implementation reports, quoted examples, elapsed-time captions and separators separate from the user's requested work. Preserve adopted checklists and explicit follow-up instructions.
+- Keep implementation assessments read-only and require pinned source evidence. Planning and presentation use the same request projection, so report text cannot introduce new write, merge or release steps.
+- Retain bounded claim-format repair state and completed batches across restart. Report exhausted, unsettled or input-limited verification with a matching recovery action instead of repeating the same failed repair sequence.
+- Present answer coverage separately from implementation work and keep unrequested workflow-definition states out of the receipt-only assessment summary.
+
+Scoped request, presentation and claim-recovery regressions do not establish full Android orchestration or physical-device behavior. Required current-revision Android CI and application qualification remain necessary.
+
+Extended claim-repair diagnostics require a receiver advertising CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1; reports containing the new values are held before submission to an older receiver.
+
 ## GitHub capability conformance and diagnostic repair
 
 - Freeze repository, branch, exact SHA, account/authorization binding and tool/API versions for integration qualification. Invalidate changed targets while preserving owned cleanup.

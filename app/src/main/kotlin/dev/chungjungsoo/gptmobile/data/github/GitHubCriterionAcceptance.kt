@@ -74,6 +74,9 @@ internal object GitHubCriterionAcceptance {
 
     private fun inspection(requirement: String, observations: List<SourceObservation>): GitHubRequestCompletion.Assessment {
         if (observations.isEmpty()) return missing("Link nonempty source windows with exact paths, blob identities and the pinned revision")
+        if (GitHubRequestCompletion.implementationCoverageReview(requirement) && observations.none { !instructionPath(it.path) }) {
+            return missing("Link the implementation source supporting this coverage assessment at the pinned revision; repository instructions or workflow inventories alone do not establish implemented behavior")
+        }
         if (Regex("(?i)\\binstructions?\\b").containsMatchIn(requirement) && !completeInstructions(observations)) {
             return missing("Read the complete applicable repository instructions; another source file cannot satisfy instruction inspection")
         }

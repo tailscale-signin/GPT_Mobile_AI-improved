@@ -1,0 +1,29 @@
+{
+  "scope": "Actual Python incident/report receiver contract and HTTP tests. Targeted Kotlin formatting passed; new Android diagnostics/submission tests not locally compiled or executed. Separate from unchanged68-test Kotlin receipt.",
+  "started_at": "2026-11-28T21:57:53.280425+00:00",
+  "finished_at": "2026-11-28T21:57:55.233170+00:00",
+  "base_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+    "-m",
+    "unittest",
+    "authentication.test_incident_report_contract",
+    "authentication.test_app"
+  ],
+  "exit_code": 0,
+  "tests_run": 214,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "b86cc90813e449a97773f9f90538af509eff8b8a202f3a47b23513e42a66f4a0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "3e41249fc76ecbb0dfb560f72994c1d2184a3b4e655e7326ea75374d3ea5a716",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "df0eb5c5c4fa19aae1ea07c96538bd219000fe0e71225eea2536ae4c578bee06",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsuleTest.kt": "26a2a6244cae6f4969510040dc940802b5f57d255e538376704442f741e63006",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "6febca624381d0925535e41d9db1874c951d28a94a0536ef44d053f6e1917141",
+    "authentication/incident_report_contract.py": "0efb45960bf43ae1528f0349e3849080349897cb952cec1d5e83e2dcf360bb19",
+    "authentication/test_incident_report_contract.py": "2fe9a0fa1c1259930f472553fbaf37f3b8d0d97080b928bacdb463eade8f2428",
+    "authentication/issue_reports.py": "8b05ad7f553bfe10e2e5eeba1f1d33ebb82916f3044f420ec9662987345a6d3d",
+    "authentication/issue_report_app.py": "b611b66f5c515c164e9d888758f3b26ed4e6970b39e83ab6fc62180e0b60939b",
+    "authentication/test_app.py": "9bbb666e970f322e00c186b4e708356df084107c470c525c0abed9d1994ed895",
+    "scripts/check_issue_reporting_configuration.py": "9c6110f3d037d33ab2358871c087aa58f91ee6086a29757abddd6417c3401276"
+  },
+  "changed_after_snapshot": []
+}

@@ -51,6 +51,8 @@ internal object GitHubEffectiveRecovery {
             failure.text("error_code"),
             failure.text("reason_code")
         ).filter(String::isNotBlank)
+        val blockedExtractionAction = (listOf(report.text("current_failure_code"), report.text("failure_code"), report.text("reason_code"), failure.text("code")) + codeCandidates)
+            .firstNotNullOfOrNull(blockedExtractionActions::get)
         val stop = report["stop_reason"] as? JsonObject
         val action = sequenceOf(
             original.text("recovery_action"),
@@ -106,6 +108,9 @@ internal object GitHubEffectiveRecovery {
             // Durable completion supersedes a retained provider cooldown. Current
             // authority, approval and uncertain-outcome blockers above still win.
             verifiedCompletion -> Decision(Kind.NONE, "NONE", "Completed")
+            // A retained earlier extraction failure cannot renew a current blocked
+            // repair or replace its concrete next action with generic verification.
+            blockedExtractionAction != null -> inspection(blockedExtractionAction)
             retryAt != null || action == "WAIT_PROVIDER_DEADLINE" || code in setOf("PROVIDER_RATE_LIMITED", "GITHUB_RATE_LIMITED", "GITHUB_CIRCUIT_OPEN") ->
                 Decision(Kind.WAIT_FOR_PROVIDER, "WAIT_PROVIDER_DEADLINE", "Review provider deadline", retryAt)
             anyTrue("user_input_required") ||
@@ -256,6 +261,12 @@ internal object GitHubEffectiveRecovery {
         "GITHUB_EXTRACTION_TIMEOUT",
         "GITHUB_EXTRACTION_UNAVAILABLE",
         "GITHUB_EXTRACTION_FAILED"
+    )
+
+    private val blockedExtractionActions = mapOf(
+        "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" to "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",
+        "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" to "INSPECT_SAVED_EXTRACTION_STATE",
+        "GITHUB_EXTRACTION_INPUT_LIMIT" to "UPDATE_EXTRACTION_INPUT_CAPACITY"
     )
 
     private fun JsonObject?.text(key: String): String = (this?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()

@@ -106,6 +106,7 @@ internal object GitHubAcceptanceContract {
 
     fun producer(text: String): Producer {
         val plain = text.replace(quoted) { " ".repeat(it.value.length) }.trim().removePrefix("- ").replaceFirst(politePrefix, "")
+        if (GitHubRequestCompletion.implementationCoverageReview(text)) return Producer.SOURCE_OBSERVATION
         if (conditional.containsMatchIn(plain) || split(text).size > 1) return Producer.REQUEST_SPECIFIC
         return when {
             GitHubReviewComparison.comparisonOnly(plain) -> Producer.COMPARISON_OBSERVATION
@@ -159,14 +160,29 @@ internal object GitHubAcceptanceContract {
             val standaloneHeadings = GitHubTaskContinuity.request(request).lineSequence().map(String::trim)
                 .filter { GitHubRequestCompletion.sectionTitle(it) != null }.toSet()
             val requested = GitHubRequestCompletion.requirements(request).toSet()
+            val sourceOnly = GitHubRequestMaterial.project(request).sourceLines
+                .flatMap { line -> listOf(line, GitHubRequestMaterial.item(line)) + split(GitHubRequestMaterial.item(line)) }.toSet()
             // A bullet can name an actual deliverable with the same text as a
             // heading. Only remove a legacy heading that has no substantive use.
-            val retained = old.filterNot { it in standaloneHeadings && it !in requested }
-            if (retained.isNotEmpty() && retained.size < old.size && (compiled == null || compiled == json(request, old))) {
+            val retained = old.filterNot { (it in standaloneHeadings || it in sourceOnly) && it !in requested }
+            if (retained.isNotEmpty() && retained.size < old.size && (compiled == null || sameSourceCriteria(compiled as? JsonObject, json(request, old)))) {
                 return JsonObject(contract + mapOf("acceptance_criteria" to JsonArray(retained.map(::JsonPrimitive)), "acceptance_contract" to json(request, retained)))
             }
         }
         if (compiled != null) return contract
         return JsonObject(contract + ("acceptance_contract" to json(request, GitHubRequestCompletion.requirements(request))))
+    }
+
+    /** Producer/dependency metadata is derived; accepted wording and source identities remain exact. */
+    private fun sameSourceCriteria(saved: JsonObject?, current: JsonObject): Boolean {
+        if (saved == null || JsonObject(saved - "criteria") != JsonObject(current - "criteria")) return false
+        val oldRows = saved["criteria"] as? JsonArray ?: return false
+        val currentRows = current["criteria"] as? JsonArray ?: return false
+        if (oldRows.size != currentRows.size) return false
+        return oldRows.zip(currentRows).all { (before, after) ->
+            before is JsonObject &&
+                after is JsonObject &&
+                JsonObject(before - setOf("evidence_producer", "depends_on")) == JsonObject(after - setOf("evidence_producer", "depends_on"))
+        }
     }
 }

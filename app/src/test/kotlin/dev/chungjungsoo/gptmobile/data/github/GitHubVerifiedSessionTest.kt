@@ -900,7 +900,10 @@ class GitHubVerifiedSessionTest {
         )
         val failure = gate.streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
         assertEquals(4, attempts)
-        assertEquals("GITHUB_EXTRACTION_INVALID_RESPONSE", failure.errorCode)
+        assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", failure.errorCode)
+        assertEquals(JsonPrimitive("REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT"), failure.failureDetails?.get("recovery_action"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable_without_new_input"))
+        assertEquals(JsonPrimitive(3), failure.failureDetails?.get("claim_extraction_schema_repairs_reserved"))
         assertTrue(failure.transportComplete)
     }
 
@@ -2190,6 +2193,41 @@ class GitHubVerifiedSessionTest {
         val checkpoint = stored.entries.single { it.key.startsWith("claim_extraction_current_") }.value
         assertEquals(JsonPrimitive(false), checkpoint["pending"])
         assertEquals(2, checkpoint.getValue("batches").jsonArray.size)
+    }
+
+    @Test fun exhaustedSchemaRepairRetainsSuccessfulBatchesAndCannotRenewOnContinue() = runBlocking {
+        val stored = mutableMapOf<String, JsonObject>()
+        fun book() = GitHubEvidenceBook("b", "o/r", "main", emptySet(), now = { 1000 }, load = { stored[it] }, save = { key, value -> stored[key] = value })
+        val task = "Explain the change\n- Document the source\n- Explain the effect\n- List the remaining work\n- Give the result"
+        val attempts = mutableListOf<Pair<Int, Int>>()
+        val batchOne = """{"claims":[{"kind":"not_measured","subject":"Source verification is incomplete"}]}"""
+        val initial = GitHubVerifiedSession(answer("Private unverified draft"), book(), task, { 8192 }, { payload ->
+            val request = Json.parseToJsonElement(payload).jsonObject
+            val batch = request.getValue("batch").jsonPrimitive.content.toInt()
+            attempts += batch to request.getValue("claim_limit").jsonPrimitive.content.toInt()
+            answer(if (batch == 1) batchOne else "Malformed completed output")
+        }, {}, {}, { 1000 })
+        val failed = initial.streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
+        assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", failed.errorCode)
+        assertEquals(listOf(1 to 8, 2 to 8, 2 to 4, 2 to 2, 2 to 1), attempts)
+        val before = requireNotNull(book().retainedClaimExtraction())
+        assertEquals(JsonPrimitive(true), before["pending"])
+        assertEquals(JsonPrimitive(true), before.getValue("batch_repairs").jsonArray[1].jsonObject["exhausted"])
+        val completed = before.getValue("batches").jsonArray.first()
+
+        val noGeneration = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("The retained draft must not regenerate")
+        }
+        val resumed = GitHubVerifiedSession(noGeneration, book(), task, { 8192 }, { error("An exhausted unchanged batch must not open a verifier") }, {}, {}, { 1000 }, currentRequest = "Continue")
+        val events = resumed.streamRound(emptyList(), emptyList()).toList()
+        val repeated = events.last() as ProviderEvent.Failed
+        assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", repeated.errorCode)
+        assertEquals(JsonPrimitive(false), repeated.failureDetails?.get("retryable_without_new_input"))
+        assertEquals(JsonPrimitive("REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT"), repeated.failureDetails?.get("recovery_action"))
+        assertEquals(JsonPrimitive(1), repeated.failureDetails?.get("extraction_batches_completed"))
+        assertEquals(completed, requireNotNull(book().retainedClaimExtraction()).getValue("batches").jsonArray.first())
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().none { it.text.contains("Private unverified draft") })
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("Continuing the unchanged saved batch cannot reset its repair allowance.") })
     }
 
     @Test fun extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay() = runTest {

@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate
 import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
 import dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision
 import dev.chungjungsoo.gptmobile.data.network.ProviderRetryPolicy
@@ -33,19 +34,19 @@ internal object GitHubClaimExtraction {
     ) : IllegalStateException(code)
 
     /** One short wait belongs to this saved, tool-free batch, never to primary generation. */
-    class RejectionRecovery {
-        private var used = false
-
+    class RejectionRecovery(private var used: Boolean = false) {
         suspend fun retry(
             failure: Failure,
             now: () -> Long,
             validate: suspend () -> Unit,
-            pause: suspend (Long) -> Unit = { delay(it) }
+            pause: suspend (Long) -> Unit = { delay(it) },
+            reserve: suspend () -> Unit = {}
         ): Boolean {
             val decision = rejectedDecision(failure) ?: return false
             val remaining = ProviderRetryPolicy.remainingMillis(decision.retryAt, now())
             if (used || remaining > MAX_REJECTION_WAIT_MS) return false
             used = true
+            reserve()
             validate()
             pause(remaining)
             validate()
@@ -69,6 +70,53 @@ internal object GitHubClaimExtraction {
         var terminalFailure: ProviderEvent.Failed? = null
 
         fun failureAtDeadline(): ProviderEvent.Failed? = terminalFailure ?: if (awaitingTerminal) incompleteProviderFailure() else null
+    }
+
+    /** Every repair stays inside the caller's original deadline and tool-free verifier route. */
+    suspend fun collectBatch(
+        request: GitHubClaimBatches.Request,
+        openVerifier: suspend (String) -> AgentProviderSession,
+        computationDispatcher: CoroutineDispatcher,
+        attempt: Attempt,
+        inputLimit: () -> Int,
+        validate: suspend () -> Unit,
+        saveRepair: suspend (JsonObject) -> Unit,
+        retainedRepair: JsonObject? = null,
+        initialMaxClaims: Int = request.maxClaims,
+        now: () -> Long = System::currentTimeMillis
+    ): JsonObject {
+        val repair = GitHubClaimRepair(request, retainedRepair, initialMaxClaims)
+        val rejectionRecovery = RejectionRecovery(repair.rejectionWaitUsed)
+        var previous: Failure? = null
+        while (true) {
+            val current = repair.request()
+            validate()
+            if (TextTokenEstimate.estimate(current.payload) > inputLimit()) {
+                val failure = previous ?: Failure("GITHUB_EXTRACTION_INPUT_LIMIT")
+                throw repair.describe(failure, "INPUT_LIMIT")
+            }
+            if (repair.beginAttempt()) saveRepair(repair.checkpoint())
+            try {
+                return collect(current, openVerifier, computationDispatcher, attempt)
+            } catch (failure: Failure) {
+                if (rejectionRecovery.retry(failure, now, validate, reserve = {
+                        repair.reserveRejectionWait()
+                        saveRepair(repair.checkpoint())
+                    })
+                ) {
+                    continue
+                }
+                val advanced = repair.advance(failure)
+                val retainFailure = !advanced && repair.retainUnrepairedFailure(failure)
+                if (retainFailure || failure.repairAllowed && failure.code in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE")) {
+                    // Reserve the bounded repair before opening another provider
+                    // attempt. A restart cannot renew a failed formatting ladder.
+                    saveRepair(repair.checkpoint())
+                }
+                if (!advanced) throw repair.describe(failure)
+                previous = failure
+            }
+        }
     }
 
     suspend fun collect(
@@ -226,7 +274,18 @@ internal object GitHubClaimExtraction {
                     put("claim_extraction_completed", complete)
                 }
             )
-            throw Failure(code, observed, repairAllowed = true, observations = observations())
+            attempt.terminalFailure = observed
+            throw Failure(
+                code,
+                observed,
+                repairAllowed = true,
+                observations = JsonObject(
+                    observations() + buildJsonObject {
+                        put("claim_extraction_failure_kind", invalidKind)
+                        validationStage?.let { put("claim_extraction_validation_stage", it) }
+                    }
+                )
+            )
         }
     }
 

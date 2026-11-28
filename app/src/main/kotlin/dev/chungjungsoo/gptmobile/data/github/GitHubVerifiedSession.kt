@@ -2160,7 +2160,10 @@ internal class GitHubVerifiedSession(
         var singleClaimBatch = (saved?.get("single_claim_batch") as? JsonPrimitive)?.intOrNull?.takeIf {
             samePlan && saved["pending"] == JsonPrimitive(true) && it in 1..requests.size && completed[it - 1] == null
         }
-        suspend fun saveBatches(pending: Boolean) = evidence.retainClaimBatches(context, plan, draft, completed, requirementIds, pending, singleClaimBatch)
+        val batchRepairs = requests.mapIndexed { index, request ->
+            if (completed[index] != null) null else GitHubClaimRepair.retained(request, saved?.get("batch_repairs"), index, requests.size, samePlan)
+        }.toMutableList()
+        suspend fun saveBatches(pending: Boolean) = evidence.retainClaimBatches(context, plan, draft, completed, requirementIds, pending, singleClaimBatch, batchRepairs)
         val attempt = GitHubClaimExtraction.Attempt()
         suspend fun failed(
             code: String,
@@ -2193,6 +2196,9 @@ internal class GitHubVerifiedSession(
                                     when (code) {
                                         "GITHUB_EXTRACTION_OUTPUT_LIMIT" -> GitHubClaimExtraction.outputLimitRecovery(observations)
                                         "GITHUB_EXTRACTION_INVALID_RESPONSE" -> "RESUME_THIS_BATCH_WITH_STRICT_SCHEMA"
+                                        "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" -> "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT"
+                                        "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" -> "INSPECT_SAVED_EXTRACTION_STATE"
+                                        "GITHUB_EXTRACTION_INPUT_LIMIT" -> "UPDATE_EXTRACTION_INPUT_CAPACITY"
                                         "GITHUB_EXTRACTION_TIMEOUT" -> if (inspectTimeout) "INSPECT_THE_RECORDED_PROVIDER_FAILURE" else "RESUME_UNFINISHED_EXTRACTION_BATCHES"
                                         else -> "INSPECT_THE_RECORDED_PROVIDER_FAILURE"
                                     }
@@ -2225,6 +2231,9 @@ internal class GitHubVerifiedSession(
                     put("reason_code", code)
                     put("logical_continuation_allowed", false)
                     put("automatic_retry_allowed", false)
+                    if (code in setOf("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT")) {
+                        put("retryable_without_new_input", false)
+                    }
                     put("resume_required", true)
                     put("extraction_batches_completed", completedCount())
                     put("extraction_batches_total", requests.size)
@@ -2239,6 +2248,7 @@ internal class GitHubVerifiedSession(
                     } else {
                         "Claim verification reached its output limit. The repository observations and completed claim batches are saved."
                     }
+                    "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" -> "Claim verification exhausted its bounded schema repair allowance for this saved batch. Inspect the extraction contract before a new attempt. The repository observations and completed claim batches are saved."
                     "GITHUB_EXTRACTION_INVALID_RESPONSE" -> "Claim verification received invalid structured output. The repository observations and completed claim batches are saved."
                     "CONNECTION_ABORTED", "TRANSPORT_EOF", "INCOMPLETE_PROVIDER_STREAM" -> "The provider stream ended during claim verification. Saved ${completedCount()} of ${requests.size} verified batches and the original repository observations. Inspect the interrupted request before resuming the unfinished batch."
                     else -> null
@@ -2266,13 +2276,28 @@ internal class GitHubVerifiedSession(
                         validatePublication()
                         evidence.taskAdmissionFailure()?.let { throw GitHubClaimExtraction.Failure(it.errorCode ?: "GITHUB_TASK_INCOMPLETE", it) }
                         val request = requests[index]
-                        val selected = if (singleClaimBatch == index + 1) GitHubClaimBatches.withClaimLimit(request, 1) else request
-                        val result = extractBatch(selected, attempt) {
-                            singleClaimBatch = index + 1
-                            saveBatches(pending = true)
-                        }
+                        val result = GitHubClaimExtraction.collectBatch(
+                            request,
+                            openVerifier,
+                            computationDispatcher,
+                            attempt,
+                            inputLimit,
+                            validate = {
+                                validatePublication()
+                                evidence.taskAdmissionFailure()?.let { throw GitHubClaimExtraction.Failure(it.errorCode ?: "GITHUB_TASK_INCOMPLETE", it) }
+                            },
+                            saveRepair = { repair ->
+                                batchRepairs[index] = repair
+                                singleClaimBatch = if (repair["output_reduced"] == JsonPrimitive(true)) index + 1 else null
+                                saveBatches(pending = true)
+                            },
+                            retainedRepair = batchRepairs[index],
+                            initialMaxClaims = if (singleClaimBatch == index + 1) 1 else request.maxClaims,
+                            now = now
+                        )
                         validatePublication()
                         completed[index] = result
+                        batchRepairs[index] = null
                         singleClaimBatch = null
                         saveBatches(pending = true)
                     }
@@ -2325,27 +2350,6 @@ internal class GitHubVerifiedSession(
             } ?: failed(attempt.terminalFailure?.errorCode ?: "GITHUB_EXTRACTION_TIMEOUT", attempt.failureAtDeadline())
         } catch (failure: GitHubClaimExtraction.Failure) {
             failed(failure.code, failure.providerFailure, failure.observations, GitHubClaimExtraction.rejectedDecision(failure))
-        }
-    }
-
-    private suspend fun extractBatch(request: GitHubClaimBatches.Request, attempt: GitHubClaimExtraction.Attempt, saveOutputLimit: suspend () -> Unit): JsonObject {
-        var current = request
-        val rejectionRecovery = GitHubClaimExtraction.RejectionRecovery()
-        while (true) {
-            try {
-                return GitHubClaimExtraction.collect(current, openVerifier, computationDispatcher, attempt)
-            } catch (failure: GitHubClaimExtraction.Failure) {
-                if (rejectionRecovery.retry(failure, now, validatePublication)) continue
-                if (!failure.repairAllowed || failure.code !in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE") || current.maxClaims <= 1) throw failure
-                val outputLimited = failure.code == "GITHUB_EXTRACTION_OUTPUT_LIMIT"
-                val limit = if (outputLimited) 1 else maxOf(1, current.maxClaims / 2)
-                val reduced = GitHubClaimBatches.withClaimLimit(current, limit, invalidResponse = failure.code == "GITHUB_EXTRACTION_INVALID_RESPONSE")
-                val available = inputLimit()
-                current = if (TextTokenEstimate.estimate(reduced.payload) <= available) reduced else GitHubClaimBatches.withClaimLimit(request, limit)
-                if (TextTokenEstimate.estimate(current.payload) > available) throw failure
-                if (outputLimited) saveOutputLimit()
-                validatePublication()
-            }
         }
     }
 

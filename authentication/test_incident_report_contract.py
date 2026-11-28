@@ -1175,6 +1175,58 @@ class IncidentReportContractTest(unittest.TestCase):
             validate_diagnostics(self.capture("TOOL", {"claim_extraction_failure_kind": "SCHEMA_REJECTED"}))
         self.assertNotIn("private-response", json.dumps(capture))
 
+    def test_every_claim_validation_stage_matches_the_producer_and_preserves_approved_bytes(self):
+        stages = {"CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS",
+                  "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS"}
+        root = Path(__file__).resolve().parents[1]
+        producer = (root / "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt").read_text(encoding="utf-8")
+        match = re.search(r"val validationStages = setOf\(([^)]+)\)", producer)
+        self.assertIsNotNone(match)
+        self.assertEqual(stages, set(re.findall(r'"([^"\n]+)"', match.group(1))))
+        self.assertEqual(stages, capsule.ENUMS["claim_extraction_validation_stage"])
+        for stage in stages:
+            with self.subTest(stage=stage):
+                capture = self.capture("PROVIDER", {"incident_phase": "claim_extraction", "causal_provenance": "UNAVAILABLE",
+                    "causal_failure_code": "GITHUB_TASK_INCOMPLETE", "claim_extraction_validation_stage": stage})
+                self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+                report = self.report(capture)
+                report.update(feature="chat", errorCode="GITHUB_TASK_INCOMPLETE")
+                report["context"].update(source="CHAT_FAILURE", stage="claim_extraction")
+                report["context"]["unavailableFields"] = sorted(CONTEXT_FIELDS_V5 - report["context"].keys())
+                approved = json.dumps(report, separators=(",", ":"))
+                _, issue = issue_from_report(report)
+                self.assertIn(stage, issue["body"])
+                self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+        for invalid in ("private-response-token", "REQUIREMENT_IDS: private-response-token", 1, True, None,
+                        ["REQUIREMENT_IDS"], {"stage": "REQUIREMENT_IDS"}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("PROVIDER", {"claim_extraction_validation_stage": invalid}))
+        with self.assertRaises(ValueError):
+            validate_diagnostics(self.capture("PROVIDER", {"claim_extraction_validation_stage": "REQUIREMENT_IDS", "raw_model_response": "private-response-token"}))
+
+    def test_claim_repair_reasons_and_actions_are_closed_and_keep_the_approved_context(self):
+        pairs = {
+            "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED": "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",
+            "GITHUB_EXTRACTION_REPAIR_STATE_INVALID": "INSPECT_SAVED_EXTRACTION_STATE",
+            "GITHUB_EXTRACTION_INPUT_LIMIT": "UPDATE_EXTRACTION_INPUT_CAPACITY",
+        }
+        for reason, action in pairs.items():
+            capture = self.capture("PROVIDER", {"incident_phase": "claim_extraction", "causal_failure_code": "GITHUB_TASK_INCOMPLETE"})
+            report = self.report(capture)
+            report.update(feature="chat", errorCode="GITHUB_TASK_INCOMPLETE")
+            report["context"].update(source="CHAT_FAILURE", stage="claim_extraction", reasonCode=reason, recoveryAction=action)
+            report["context"]["unavailableFields"] = sorted(CONTEXT_FIELDS_V5 - report["context"].keys())
+            approved = json.dumps(report, separators=(",", ":"))
+            _, issue = issue_from_report(report)
+            self.assertIn(reason, issue["body"])
+            self.assertIn(action, issue["body"])
+            self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+            for field, invalid in (("reasonCode", reason + "_PRIVATE"), ("recoveryAction", action + ": private-response")):
+                with self.subTest(field=field, reason=reason), self.assertRaises(ReportError):
+                    forged = copy.deepcopy(report)
+                    forged["context"][field] = invalid
+                    issue_from_report(forged)
+
     def test_prerequisite_observations_are_bounded_and_area_scoped(self):
         for area, observation in (("INCIDENT", "STATUS_READ_FAILED"), ("ACCEPTANCE", "CATALOG_TOOL_NOT_EXPOSED")):
             capture = self.capture(area, {"github_prerequisite_observation": observation})

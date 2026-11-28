@@ -21,6 +21,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubTaskLifecycleTest {
+    @Test fun blockedExtractionRepairPreservesItsReasonAndConcreteActionAcrossReportProjections() {
+        val actions = mapOf(
+            "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" to "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",
+            "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" to "INSPECT_SAVED_EXTRACTION_STATE",
+            "GITHUB_EXTRACTION_INPUT_LIMIT" to "UPDATE_EXTRACTION_INPUT_CAPACITY"
+        )
+        for ((code, action) in actions) {
+            val verdict = buildJsonObject {
+                put("failure_code", code)
+                put("retryable_without_new_input", false)
+                put("evidence_retention_complete", true)
+                put(
+                    "verification_failure",
+                    buildJsonObject {
+                        put("code", code)
+                        put("failed_stage", "claim_extraction")
+                        put("recovery_action", action)
+                        put("batch", 2)
+                    }
+                )
+            }
+            for (retained in listOf(true, false)) {
+                val details = GitHubTaskLifecycle.acceptanceFailureDetails(verdict, retainedReport = retained)
+                assertEquals(JsonPrimitive(code), details["reason_code"])
+                assertEquals(JsonPrimitive(action), details["recovery_action"])
+                assertEquals(JsonPrimitive(false), details["retryable_without_new_input"])
+                assertEquals(JsonPrimitive(false), details["resume_allowed"])
+                assertEquals(JsonPrimitive(false), details["user_verification_retry_allowed"])
+                val metadata = GitHubTaskLifecycle.failureMetadata(ProviderEvent.Failed("Saved extraction requires inspection", errorCode = code, failureDetails = details))
+                assertEquals(JsonPrimitive(false), metadata["retryable_without_new_input"])
+                assertEquals(JsonPrimitive(action), metadata["recovery_action"])
+            }
+        }
+    }
+
     @Test fun reasoningOnlyBlockKeepsExecutionAndPartialDeliveryDistinctAcrossRetainedReports() = runBlocking {
         val rows = linkedMapOf<String, JsonObject>()
         val book = GitHubEvidenceBook("task", "o/r", "main", emptySet(), save = { key, value -> rows[key] = value })

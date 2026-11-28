@@ -18,6 +18,10 @@ import kotlinx.serialization.json.put
 
 /** Versioned, closed incident evidence. It describes observations and never authorizes a retry. */
 internal object IssueReportIncidentCapsule {
+    const val CLAIM_REPAIR_FEATURE = "CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1"
+    val claimRepairStages = setOf("REQUIREMENT_IDS", "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS")
+    val claimRepairCodes = setOf("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT")
+    val claimRepairActions = setOf("REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT", "INSPECT_SAVED_EXTRACTION_STATE", "UPDATE_EXTRACTION_INPUT_CAPACITY")
     val phases = IssueReportContext.stages + setOf("acceptance_verification", "review_comparison", "approval", "model_preparation", "unknown")
     val actions = setOf(
         "context", "headers", "list", "search", "branches", "commits", "compare", "diff", "files", "file", "tree", "read", "resolve_ref",
@@ -174,7 +178,7 @@ internal object IssueReportIncidentCapsule {
         // Capture only the producer's closed type, never its raw error string.
         "provider_error_code_state" to setOf("ABSENT"),
         "provider_error_origin" to setOf("OPENAI_COMPAT_STREAM_ERROR_VALUE"),
-        "claim_extraction_validation_stage" to setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "QUESTIONS"),
+        "claim_extraction_validation_stage" to setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS"),
         "github_prerequisite_observation" to setOf("CATALOG_TOOL_NOT_EXPOSED", "CATALOG_INITIAL_REQUEST_UNAVAILABLE", "STATUS_TOOL_NOT_EXPOSED", "STATUS_ARGUMENTS_UNAVAILABLE", "STATUS_READ_FAILED", "STATUS_RECEIPT_UNUSABLE") + reviewCatalogObservations + GitHubCapabilityReadiness.observations,
         "claim_extraction_failure_kind" to setOf("INVALID_JSON", "NON_OBJECT", "SCHEMA_REJECTED"),
         "inventory_pagination_reason" to setOf("MISSING_VERSION", "VERSION_MISMATCH"),

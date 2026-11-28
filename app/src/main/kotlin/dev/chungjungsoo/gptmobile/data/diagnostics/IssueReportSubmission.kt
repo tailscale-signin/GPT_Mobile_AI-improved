@@ -128,6 +128,7 @@ internal class IssueReportSubmission(
         private const val PROVIDER_TERMINAL_CAUSES_FEATURE = "PROVIDER_TERMINAL_CAUSES_V1"
         private const val TERMINAL_DELIVERY_CODES_FEATURE = "TERMINAL_DELIVERY_CODES_V1"
         private val EXTENDED_READINESS_FEATURES = setOf(
+            IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE,
             IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE,
             RepositoryOperationReportContract.FEATURE,
             IssueReport.FRAMEWORK_EXCEPTION_FRAMES_FEATURE,
@@ -216,6 +217,11 @@ internal class IssueReportSubmission(
                     code(event)?.let(REPORT_EVENT::matchEntire)?.groupValues?.get(1)
                 }
             return buildSet {
+                if (code(context?.get("reasonCode")) in IssueReportIncidentCapsule.claimRepairCodes ||
+                    code(context?.get("recoveryAction")) in IssueReportIncidentCapsule.claimRepairActions
+                ) {
+                    add(IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE)
+                }
                 if (codes.any { it in IssueReportCodes.applicationFailureCauses } ||
                     code(diagnostics?.values?.get("provider_failure_code")) in ProviderFailureReceipt.REQUIRED_TOOL_CODES
                 ) {

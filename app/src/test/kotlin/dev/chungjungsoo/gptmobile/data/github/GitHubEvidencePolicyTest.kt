@@ -28,6 +28,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEvidencePolicyTest {
+    @Test fun exhaustedOrInvalidClaimRepairNeverAdvertisesAnUnchangedAutomaticRetry() {
+        val cases = mapOf(
+            "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" to "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",
+            "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" to "INSPECT_SAVED_EXTRACTION_STATE",
+            "GITHUB_EXTRACTION_INPUT_LIMIT" to "UPDATE_EXTRACTION_INPUT_CAPACITY"
+        )
+        for ((code, action) in cases) {
+            val (text, report) = GitHubEvidencePolicy.partial(emptyMap(), 1000, 0, "Review the implementation", code)
+            assertEquals(code, JsonPrimitive(code), report["failure_code"])
+            assertEquals(code, JsonPrimitive(action), report["recovery_action"])
+            assertEquals(code, JsonPrimitive(false), report["retryable_without_new_input"])
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            assertTrue(text, text.contains("**Answer incomplete.**"))
+        }
+    }
+
+    @Test fun reportReviewFallbackPreservesRevisionWithoutReplacingTheAssessmentWithDefinitionStates() {
+        val head = "a".repeat(40)
+        val receipts = linkedMapOf(
+            "source" to json("""{"tool":"github_context","arguments":{"action":"resolve"},"repository":"owner/repo","branch":"feature","trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"result":{"commit_sha":"$head","branch":"feature"}}"""),
+            "definitions" to json("""{"tool":"github_ci","arguments":{"action":"workflows"},"repository":"owner/repo","branch":"feature","trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"result":{"workflows":[{"id":1,"name":"PR Validation","state":"active"},{"id":2,"name":"Publish Signed Release","state":"active"}],"total_count":2,"complete":true}}""")
+        )
+        val task = "Would you say the below has all the implemented changes and if not what would be recommended?\n:\nWorked for 35m 31s\n# Implementation update\n- Fix all bugs and publish the release."
+        val (text, report) = GitHubEvidencePolicy.partial(receipts, 1001, 0, task, "GITHUB_EXTRACTION_INVALID_RESPONSE")
+        assertTrue(text, text.contains("# Repository review"))
+        assertTrue(text, text.contains(head))
+        assertTrue(text, text.contains("Answer claim validation failed"))
+        assertTrue(text, text.contains("**Answer incomplete.**"))
+        assertFalse(text, text.contains("| active |"))
+        assertFalse(text, text.contains("# Implementation update"))
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("READ_ONLY"), report["task_kind"])
+        assertEquals(JsonPrimitive("GITHUB_EXTRACTION_INVALID_RESPONSE"), report["failure_code"])
+        assertEquals(1, report.getValue("requirements").jsonArray.size)
+    }
+
+    @Test fun explicitWorkflowInventoryFallbackLabelsDefinitionStateAndNeverClaimsExecution() {
+        val receipt = json("""{"tool":"github_ci","arguments":{"action":"workflows"},"repository":"owner/repo","branch":"main","trusted":true,"success":true,"observed_at_ms":1000,"epoch":0,"result":{"workflows":[{"id":1,"name":"PR Validation","state":"active"}]}}""")
+        val (text, report) = GitHubEvidencePolicy.partial(mapOf("definitions" to receipt), 1001, 0, "List workflow definitions", "GITHUB_EXTRACTION_INVALID_RESPONSE")
+        assertTrue(text, text.contains("Workflow definition · PR Validation · State"))
+        assertTrue(text, text.contains("| active |"))
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("PARTIAL"), report["task_outcome"])
+    }
+
     @Test fun receiptOnlyFallbackKeepsIssueFindingsInsteadOfRepeatedRevisionRecipes() {
         val head = "a".repeat(40)
         fun receipt(tool: String, arguments: String, result: String, time: Long = 1000) = json("""{"tool":"$tool","arguments":$arguments,"repository":"owner/repo","branch":"main","trusted":true,"success":true,"observed_at_ms":$time,"epoch":0,"result":$result}""")

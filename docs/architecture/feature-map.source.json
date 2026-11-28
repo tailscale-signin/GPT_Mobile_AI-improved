@@ -2041,7 +2041,13 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapTopology.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepair.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimExtraction.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScoreTest.kt",
@@ -2062,13 +2068,20 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubStatusCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQualificationSummaryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibilityCacheTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerInvestigationCatalogTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerInvestigationCatalogTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewReportPresentationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlannerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestProjectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepairTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimCheckpointTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBlockedExtractionRecoveryTest.kt"
       ],
       "documents": [
         "gateway/benchmarks/README.md",
         "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
         "docs/architecture/intelligent-execution-2026-11-28.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/architecture/github-review-report-recovery.md"
       ],
       "commands": [
         "python3 -m unittest discover -s gateway/tests -p test_gateway_github_intelligence.py"
@@ -2085,7 +2098,10 @@
         "New Gateway admissions default to evidence-guided next actions while retained requests, conversation policy, post-merge recovery and rejected command identities keep their accepted meaning.",
         "Rate limits after a physical mutation preserve original response and dispatch evidence, reconcile by readback and cannot become permission for timed replay.",
         "Recovery selects an exact action from the full authorized inventory, prioritizes relevant pinned validation evidence, and keeps pagination coverage distinct from acceptance progress.",
-        "Frozen schema/replay preparation and final serialized wire have distinct bound identities; cached schema projections do not grant execution authority."
+        "Frozen schema/replay preparation and final serialized wire have distinct bound identities; cached schema projections do not grant execution authority.",
+        "A pasted implementation report remains source material for a review. Presentation markers cannot become acceptance criteria, and report instructions cannot create write or release work without explicit user adoption.",
+        "Read-only implementation-coverage assessments require relevant pinned source evidence; workflow definition inventory does not establish implementation or test execution.",
+        "Claim repair retains its exact payload/schema identity and bounded attempt state across restart. Unsettled attempts and exhausted allowance cannot authorize unchanged replay or discard completed batches."
       ],
       "routing": {
         "role": "executor",

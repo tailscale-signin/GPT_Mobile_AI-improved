@@ -26,6 +26,74 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IssueReportSubmissionTest {
+    @Test fun claimRepairValuesRequireNegotiatedSupportBeforeAnyApprovedReportIsPosted() {
+        val feature = IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE
+        val cases = mutableListOf<Pair<IssueReportContext, Boolean>>()
+        for (stage in dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.validationStages) {
+            val context = IssueReportContext.fromFields(
+                "CHAT_FAILURE",
+                mapOf("diagnostic_area" to "PROVIDER", "failed_stage" to "claim_extraction", "claim_extraction_validation_stage" to stage),
+                1_000L
+            )
+            assertEquals(JsonPrimitive(stage), context.diagnostics?.values?.get("claim_extraction_validation_stage"))
+            cases += context to (stage in IssueReportIncidentCapsule.claimRepairStages)
+        }
+        for (code in IssueReportIncidentCapsule.claimRepairCodes) {
+            val context = IssueReportContext.fromFields("CHAT_FAILURE", mapOf("failed_stage" to "claim_extraction", "reason_code" to code), 1_000L)
+            assertEquals(code, context.reasonCode)
+            cases += context to true
+        }
+        for (action in IssueReportIncidentCapsule.claimRepairActions) {
+            val context = IssueReportContext.fromFields("CHAT_FAILURE", mapOf("failed_stage" to "claim_extraction", "recovery_action" to action), 1_000L)
+            assertEquals(action, context.recoveryAction)
+            cases += context to true
+        }
+        for ((context, needsUpdate) in cases) {
+            val approved = report.copy(source = "debug", feature = "chat", errorCode = "GITHUB_TASK_INCOMPLETE", title = null, description = null, context = context)
+            val payload = approved.approvedPayload()
+            val needed = context.diagnostics?.requiredServiceFeatures().orEmpty() + if (needsUpdate) setOf(feature) else emptySet()
+            var supported = false
+            var dispatched = 0
+            val methods = mutableListOf<String>()
+            val posted = mutableListOf<String>()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                methods += request.method
+                if (request.method == "GET") {
+                    if (needsUpdate) assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
+                    val features = (legacyReadyFeatures + needed.filter { supported || it != feature }).distinct()
+                    response(
+                        request,
+                        200,
+                        buildJsonObject {
+                            put("service", "gpt-mobile-issue-reporter")
+                            put("version", 2)
+                            put("reportContextVersions", JsonArray((1..7).map(::JsonPrimitive)))
+                            put("reportDiagnosticFeatures", JsonArray(features.map(::JsonPrimitive)))
+                        }.toString()
+                    )
+                } else {
+                    posted += body(request)
+                    response(request, 200, """{"reportId":"${approved.reportId}","number":941}""")
+                }
+            }.build()
+            val sender = IssueReportSubmission(origin, client)
+            if (needsUpdate) {
+                val blocked = sender.send(approved.reportId, payload) { dispatched++ } as IssueReportSubmission.Failure
+                assertEquals("REPORT_SERVICE_UPDATE_REQUIRED", blocked.code)
+                assertFalse(blocked.automaticRetry)
+                assertEquals(listOf("GET"), methods)
+                assertEquals(0, dispatched)
+                assertTrue(posted.isEmpty())
+                supported = true
+            }
+            assertEquals(IssueReportSubmission.Confirmed(941), sender.send(approved.reportId, payload) { dispatched++ })
+            assertEquals(1, dispatched)
+            assertEquals(listOf(payload), posted)
+            assertEquals(payload, approved.approvedPayload())
+        }
+    }
+
     @Test fun applicationFailureCausesWaitForReceiverSupportWithoutRewritingApprovedBytes() {
         val feature = IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE
         val applicationCodes = listOf("COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN", "GATEWAY_CONVERSATION_READ_ONLY", "TOOL_BATCH_REJECTED", "TOOL_BATCH_OVERSIZE")

@@ -120,7 +120,7 @@ class IssueReportContextTest {
     }
 
     @Test fun newExtractionAndToolPrecheckReasonsSelectFourWithoutChangingLegacyCauses() {
-        for (reason in listOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")) {
+        for (reason in listOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")) {
             val context = IssueReportContext.fromFields("CHAT_FAILURE", mapOf("failed_stage" to "claim_extraction", "reason_code" to reason, "next_action" to "RETRY_CLAIM_EXTRACTION_FROM_SAVED_RECEIPTS"))
             assertEquals(4, context.schemaVersion)
             assertEquals(reason, context.reasonCode)

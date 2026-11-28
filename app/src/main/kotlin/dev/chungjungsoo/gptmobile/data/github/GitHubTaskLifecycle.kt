@@ -93,7 +93,18 @@ internal object GitHubTaskLifecycle {
         }
         extractionFailure?.get("batch")?.let { put("extraction_batch", it) }
         val extractionReason = ((extractionFailure?.get("code") as? JsonPrimitive)?.contentOrNull ?: extractionCode)
-            ?.takeIf { it in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED") }
+            ?.takeIf {
+                it in setOf(
+                    "GITHUB_EXTRACTION_OUTPUT_LIMIT",
+                    "GITHUB_EXTRACTION_INVALID_RESPONSE",
+                    "GITHUB_EXTRACTION_TIMEOUT",
+                    "GITHUB_EXTRACTION_UNAVAILABLE",
+                    "GITHUB_EXTRACTION_FAILED",
+                    "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED",
+                    "GITHUB_EXTRACTION_REPAIR_STATE_INVALID",
+                    "GITHUB_EXTRACTION_INPUT_LIMIT"
+                )
+            }
         if (originalFailure == null && !unresolved) extractionReason?.let { put("reason_code", it) }
         listOf("extraction_batches_completed", "extraction_batches_total").forEach { key -> verdict[key]?.let { put(key, it) } }
         val stop = verdict["stop_reason"] as? JsonObject
@@ -111,6 +122,7 @@ internal object GitHubTaskLifecycle {
         put("user_verification_retry_allowed", effective.verificationOnly)
         put("logical_continuation_allowed", effective.continueWork)
         put("request_replay_allowed", false)
+        verdict["retryable_without_new_input"]?.let { put("retryable_without_new_input", it) }
         automaticContinuations?.let { put("automatic_continuations", it) }
         dev.chungjungsoo.gptmobile.data.agent.GitHubNoOutputProgress.retainedDetails(originalFailure)?.let { put("output_progress", it) }
         originalFailure?.get("delivery_state")?.takeIf { it in setOf(JsonPrimitive("PARTIAL_DRAFT"), JsonPrimitive("NO_VISIBLE_ANSWER")) }?.let { put("delivery_state", it) }

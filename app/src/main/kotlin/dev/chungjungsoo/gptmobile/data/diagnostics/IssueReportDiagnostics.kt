@@ -211,6 +211,9 @@ internal data class IssueReportDiagnostics(
         if (values["voice_selected_backend"] in setOf(JsonPrimitive("LITERT_KOKORO_GPU_OPTIMIZED"), JsonPrimitive("LITERT_KOKORO_SM8750"))) add(VoiceExecutionDiagnostics.STREAMING_PACK_FEATURE)
         if (values["voice_selected_backend"] == JsonPrimitive("LITERT_KOKORO_NPU")) add(VoiceExecutionDiagnostics.STREAMING_NPU_FEATURE)
         if ((values.keys + omittedFields + unavailableFields).any { it == "claim_extraction_validation_stage" || it == "github_prerequisite_observation" }) add("GITHUB_VALIDATION_CONTEXT_V1")
+        if ((values["claim_extraction_validation_stage"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.claimRepairStages) {
+            add(IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE)
+        }
         if ((values.keys + omittedFields + unavailableFields).any { it in GitHubCapabilityReadiness.countFields } ||
             (values["github_prerequisite_observation"] as? JsonPrimitive)?.contentOrNull in GitHubCapabilityReadiness.observations
         ) {

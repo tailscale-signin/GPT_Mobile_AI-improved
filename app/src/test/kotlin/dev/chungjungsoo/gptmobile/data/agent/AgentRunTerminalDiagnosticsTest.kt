@@ -104,6 +104,21 @@ class AgentRunTerminalDiagnosticsTest {
         assertEquals("RESUME_SAVED_BATCH_WITH_SMALLER_CLAIM_LIMIT", result.recoveryAction)
     }
 
+    @Test fun stoppedClaimRepairRetainsItsSpecificRecoveryAction() {
+        val cases = mapOf(
+            "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" to "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",
+            "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" to "INSPECT_SAVED_EXTRACTION_STATE",
+            "GITHUB_EXTRACTION_INPUT_LIMIT" to "UPDATE_EXTRACTION_INPUT_CAPACITY"
+        )
+        for ((code, action) in cases) {
+            val failure = ProfileFailureRecord(code, false, phase = "claim_extraction")
+            val result = AgentRunTerminalDiagnostics.from(AgentRunStatus.PARTIAL, failure)
+            assertEquals(code, result.reason)
+            assertEquals(action, result.recoveryAction)
+            assertEquals("claim_extraction", result.stage)
+        }
+    }
+
     @Test fun waitingApprovalRetainsIndependentApprovalStateAndRecoveryAction() {
         val acceptance = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.Assessment(
             verification = "WAITING_FOR_APPROVAL",

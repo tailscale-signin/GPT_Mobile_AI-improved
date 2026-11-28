@@ -9,6 +9,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOperationPlannerTest {
+    @Test fun implementationCoverageQuestionDoesNotAdoptPastedMutationInstructions() {
+        val request = """
+            Would you say the below has all the implemented changes and if not what would be recommended?
+            :
+            Worked for 35m 31s
+            # Implementation update
+            Fix the source context.
+            Merge the PR and publish a release.
+        """.trimIndent()
+        val steps = GitHubOperationPlanner.plan(request).map { it.jsonObject }
+        val ids = steps.map { it["id"] }
+        assertTrue(JsonPrimitive("read_ranges") in ids)
+        assertTrue(JsonPrimitive("implementation_coverage_review") in ids)
+        for (mutation in listOf("stage_patch", "commit_staged_patch", "merge_gate", "publish_release")) {
+            assertFalse(mutation, JsonPrimitive(mutation) in ids)
+        }
+        assertEquals(JsonPrimitive("read_ranges"), (steps.single { it["id"] == JsonPrimitive("implementation_coverage_review") }["depends_on"] as kotlinx.serialization.json.JsonArray).single())
+    }
+
+    @Test fun explicitImplementationAndPublicationRequestsKeepTheirPlan() {
+        val request = "Implement all changes below and publish a release.\n:\n# Requested changes\nFix source context and keep exact revision evidence."
+        val ids = GitHubOperationPlanner.plan(request).map { it.jsonObject["id"] }
+        assertTrue(JsonPrimitive("stage_patch") in ids)
+        assertTrue(JsonPrimitive("commit_staged_patch") in ids)
+        assertTrue(JsonPrimitive("publish_release") in ids)
+        assertFalse(JsonPrimitive("implementation_coverage_review") in ids)
+    }
+
     @Test fun lifecyclePlansQualifyExplicitInputsAndRetainedProofBeforeAnyExistingWorkspace() {
         val requests = mapOf(
             "Create a private repository" to "create_repository",

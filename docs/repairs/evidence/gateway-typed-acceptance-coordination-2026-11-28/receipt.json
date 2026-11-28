@@ -165,11 +165,14 @@
     "python-regression.log": "23505354eb7f5c797301228361f16a5fd360328f901aac13a3b0bfdd6c5fd9be",
     "adoption-backend-regression.log": "19afebc60aa0edc23c3914d5a0245f2bb303d73a285bf434bf7863868aafb95d",
     "auth-reporting-regression.log": "30fbd26f280b1efc2060b3d14d882db68e4a9b4ae1ee6632891b829cab7643c7",
-    "kotlin-junit.log": "ecd1f5008e97ddfecdf3900eba555ab7cda019d9b1ca0c1f50efa336607b1fce",
+    "kotlin-junit.log": "ab2d5e26af78dd4d7a1f8743872aa81a6a55c9a6ebfbb1f4f3b066b2fb7857d9",
     "kotlin-compile.log": "d266ce45f741233db3edf341eb37d05f404663e1a079042404458da2e52b25ad",
     "kotlin-source-receipt.json": "891af6bc53c7abe7303745493d89979f22b928eb27ff9fda5e5bb10f1761a652",
     "canonical-fast.log": "a4ed86a8990a0d6da3c67db9bded649f924baf35034015c0a70b74b9e43f4c5d",
     "ktlint.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "adoption-ktlint.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "log_normalization": {
+    "kotlin-junit.log": "Removed the surplus empty final line for the branch-wide whitespace gate; test result text is unchanged."
   }
 }

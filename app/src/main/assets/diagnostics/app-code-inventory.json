@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4962988252e00f0d8b371e82979a294d05c4accb05e5f173925c3707e6595405",
+  "source_digest": "36a80962547c3997f68d24a2e4b637492775abad4a5718d17212593fb564358f",
   "file_count": 3341,
-  "indexed_line_count": 574825,
+  "indexed_line_count": 574876,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 212,
-      "indexed_line_count": 36702
+      "indexed_line_count": 36753
     },
     {
       "id": "portable_domain",
@@ -13871,8 +13871,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "e56e657d0a24673414d328044fc322d1312db3ab4709e113d2b84a87dcf87fe7",
-      "indexed_lines": 225
+      "sha256": "604bb24e36819a9086a968afdbccb30d62b3277762b38322ded2114bfacc93bb",
+      "indexed_lines": 251
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeWordCueMapper.kt",
@@ -14144,8 +14144,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuite.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "dac36b55918ec887f3c279e7724435e78d8378578f80b342940a86d92c4330c0",
-      "indexed_lines": 300
+      "sha256": "3efcf76db70f1722e41c9ce50c0adaf96cb990ffa08e069c081103f10193c2e5",
+      "indexed_lines": 325
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuiteStore.kt",
@@ -19163,7 +19163,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechBenchmarkViewModel.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "23bdf78c8ebc2c0175e9bdf7dca973f9a9a42d322cb4b338638ba997df446da4",
+      "sha256": "157723b7395c8f8f3a93f872d22dda189413a43f67a009326117bf4b8b254e06",
       "indexed_lines": 583
     },
     {

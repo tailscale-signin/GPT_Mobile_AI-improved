@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
 import dev.melo.kokoro.TimedKokoro
+import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 
 internal enum class VoiceBenchProbe { CPU_CALIBRATION, AUDIO_ROUTES, MICROPHONE, RECOGNITION, LANGUAGE, SYSTEM_RECOGNITION, SYSTEM_SPEECH, GATEWAY, DIALOGUE }
@@ -56,6 +57,30 @@ internal data class VoiceBenchStage(
             htpPerformanceMode = htp, nativeModelVariant = variant, sustainedTargetAudioMs = sustainedTargetMs
         )
     }
+}
+
+/** Verify optional caption availability before resume; native preparation stays in each measured stage. */
+internal suspend fun voiceBenchContinuationSignature(
+    voice: KokoroVoice,
+    threads: Int,
+    rate: Float,
+    offset: Int,
+    streamingVoice: String?,
+    plan: List<VoiceBenchStage>,
+    captionModels: PocketCaptionModelStore
+): String {
+    captionModels.refresh(forceVerification = false)
+    val captionProfile = listOf(
+        "pocket-captions-v1",
+        PocketCaptionPolicy.IMPLEMENTATION_ID,
+        PocketCaptionModelStore.IMPLEMENTATION_ID,
+        PocketCaptionModelStore.MODEL_SHA256,
+        if (captionModels.isReady()) "VERIFIED_INSTALLED" else "UNAVAILABLE"
+    ).joinToString(":")
+    val parts = listOf(voice.name, threads.toString(), rate.toBits().toString(), offset.toString(), streamingVoice.orEmpty(), captionProfile) +
+        plan.map { it.toString() }
+    val payload = parts.joinToString("") { "${it.length}:$it" }
+    return MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }
 
 internal fun fullVoiceBenchPlan(threads: Int, rate: Float, deviceThreads: Int): List<VoiceBenchStage> = buildList {

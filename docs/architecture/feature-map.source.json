@@ -1633,7 +1633,7 @@
         "Stop each native candidate at its first same-run CPU-reference mismatch unless deep diagnostics is explicit. Preserve invalid evidence and independent candidates without qualification.",
         "Preparation/chunk/backend deadlines request stop and publish pending cleanup. Reuse needs actual retirement; observer errors cannot skip cleanup.",
         "Stability collects 20 warm repeats per fixture; expose percentile eligibility and thermal qualification.",
-        "Run installed models only; benchmarks neither download models nor weaken captured conversation privacy.",
+        "Use installed models only; preserve privacy, never download. Resume binds caption pack identity and verified availability.",
         "SDK comparisons retain actual voice/model/runtime/callback receipts, not native timing, observed placement or perceptual-quality claims.",
         "Keep at most 128 SDK callback records with total frames, costs and omissions. A full trace does not make later callbacks caption violations.",
         "Distinguish native generation wall time (including graph preparation), native inference and SDK retained-PCM production. Full SDK stream-call time includes callback waits.",
@@ -4049,7 +4049,7 @@
         "Compiled graphs provide no native word alignment; timing needs separate evidence, never invented boundaries.",
         "Rate/CPU-transformer thread changes retire incompatible warm engines. Compiled English choices preserve other engines’ saved voices.",
         "Pocket captions own bounded source phrases. Unavailable/rejected English alignment and multilingual use whole-phrase post-tempo PCM cues, never guessed word durations. Captions off keep incremental input.",
-        "CPU English may use the separate attention pack for source-matched words. Never apply it to multilingual. Caption setup preserves the voice pack; removal waits for installation ownership."
+        "CPU English playback and benchmarks may use the separate pack for source-matched words. Exclude multilingual. Retain voice packs; removal awaits install ownership."
       ],
       "routing": {
         "role": "executor",

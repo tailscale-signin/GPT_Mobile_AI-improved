@@ -648,5 +648,136 @@
     "Optional English ASR alignment adds preparation time; bounded-phrase synthesis can change cadence compared with incremental-input synthesis.",
     "The native Nemotron fixture produces no confirmed language tag; existing text-language detection and explicit source recovery remain necessary for ambiguous text.",
     "No physical handset microphone, acoustic caption synchronization or GPU/NPU execution is qualified by these host checks."
-  ]
+  ],
+  "benchmark_caption_followup": {
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "parent_pr": 2651,
+    "base_branch": "main",
+    "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "working_branch": "feature/windows-native-benchmark-kit",
+    "publication_parent": "527521ef05326079b02498a1b40ac012303ee5e8",
+    "publication_parent_tree": "9c9757de60f918903fe9a11a2022e1a4fd8789ed",
+    "intent": "Connect the optional installed English alignment pack to CPU Pocket playback benchmarks through the actual factory path; preserve phrase fallback, cancellation, all previous repairs and qualification gates.",
+    "status": "IMPLEMENTED_AND_CANONICAL_HOST_VERIFIED; full current-head GitHub and physical qualification remain required",
+    "reported_gap": "The benchmark ViewModel omitted captionModelStore while playback benchmarks explicitly enable captions. Normal CPU playback supplied the store; benchmark playback therefore always used phrase fallback even when the English alignment pack was installed.",
+    "unchanged": [
+      "No automatic download or install",
+      "No model payload, accelerator setting, production optimization, memory/size/signing gate or version changes",
+      "Prior translation/caption source and microphone/replay repairs remain the baseline",
+      "Current-head full Android/native and physical qualification remain required"
+    ],
+    "implementation": [
+      "The actual MediaPipe benchmark factory now receives the optional verified caption store. It remains the concrete MediaPipe factory so existing preparation observers still attach; native alignment opens during measured streaming, not preflight.",
+      "English aligner-capable and phrase-only factories have distinct retained identities. The capable identity includes the pinned aligner implementation and model digest; multilingual remains phrase-only.",
+      "Campaign-start/resume preflight verifies optional caption availability without native acquisition or download, then binds policy, aligner implementation, model digest and verified availability alongside existing settings and plan. Build/source/API/order/reuse checks remain unchanged."
+    ],
+    "source_sha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt": "604bb24e36819a9086a968afdbccb30d62b3277762b38322ded2114bfacc93bb",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuite.kt": "3efcf76db70f1722e41c9ce50c0adaf96cb990ffa08e069c081103f10193c2e5",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechBenchmarkViewModel.kt": "157723b7395c8f8f3a93f872d22dda189413a43f67a009326117bf4b8b254e06",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt": "65bb76f2c5392d5d830b47d8599b96139fb8f43ea850cbacbf0197724021be55",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuiteTest.kt": "995c2a4da6df34f2d2bf6a70c59156a8be187e3c27db83eecde6f76c1e9706ee"
+    },
+    "patch_sha256": "64ce8503cb451f5203e6dd309b6f44c9ea350bce42bf30139968f7546b9579a6",
+    "source_manifest_sha256": "1c19f02e4f2ee8a4cdf54c8c6480ea9a1fe9bdcbaa9f1729b22daf3c04b4e0a7",
+    "integrated_source_readback_sha256": "11846959542c1eac6a69c4e055d0569e96e133c086508938b1d5c985d4178e6e",
+    "validation": {
+      "factory": {
+        "tests": 32,
+        "passed": 32,
+        "failed": 0,
+        "classes": [
+          "PocketCaptionFactoryTest",
+          "MediaPipeSpeechModelStoreTest"
+        ],
+        "qualification_sha256": "e3ba3bbfc71ed0a5c7d01b041309e88edc020a594e1ec37fb52b5ba7c7bc441c",
+        "junit_sha256": "6e738908501bd9bb23ad1c6156fec3724a55af56e7ba47d3342e1faf1db96603",
+        "scope": "Whole factory/store/wrapper/aligner and named repository tests with verified small fixture assets. The actual AndroidMediaPipeSpeechTask class is linked, its constructor/SDK methods are mocked; only JNI adapter calls are mocked. Preparation timing uses a deterministic injected clock. Linked foundation jars retain their exact whole-source/declaration-slice manifests. No ViewModel, native model inference or physical timing is executed.",
+        "control": {
+          "tests": 32,
+          "passed": 29,
+          "expected_failures": 3,
+          "description": "Pinned527 factory plus its original caption-store-omitting benchmark constructor expression adapted to the new helper signature; same tests reproduce two installed-alignment failures and retained-identity collision."
+        }
+      },
+      "resume": {
+        "tests": 3,
+        "passed": 3,
+        "failed": 0,
+        "qualification_sha256": "4ecb7279cc13588b8568fe819f49bda31be547c30507b500b9369a08b623987e",
+        "manifest_sha256": "204f571b21c7ba7e9ce433c1a8d6f0ba0fb65ab6d7b3d6747ca8dfb037bd82a9",
+        "scope": "Three complete repository test methods plus their exact fixture and manifest helper. Exact whole VoiceBenchStage, VoiceBenchManifest and related DTO declarations and actual voiceBenchContinuationSignature; full campaign plan and report-summary declarations excluded. Real compiled current-source LocalVoiceModelStore, PocketCaptionModelStore and policy; explicit fixture installation uses small SHA-verified bytes. The only new port is the unused nullable recognition-case type. Actual canContinue and reusableStages execute. No ViewModel/full campaign execution, native inference, model weights, Android application, hardware, acoustic, thermal or battery qualification. ViewModel parent is source-bound for call-site review only.",
+        "control": {
+          "tests": 3,
+          "passed": 1,
+          "expected_failures": 2,
+          "description": "Same methods with the exact published527 signature expression; missing/installed identity and cached READY corruption regressions fail, existing settings/application control passes."
+        }
+      },
+      "formatting": {
+        "changed_kotlin_files": 5,
+        "status": "PASSED",
+        "receipt_sha256": "96b6092bc8763b41d5f4f519e4c63358fea5257ff018135c598ac857866e5c55"
+      },
+      "independent_factory_review_sha256": "bf6c1355ddee72c69e6ecf812527278d452e16c9de8ac87dfa37243bf90457aa",
+      "independent_resume_review_sha256": "3b30050555de9df1c61990e233954bd53bdbe59a4a0e3f8c6de0647adb7e945d",
+      "canonical_fast": {
+        "status": "PASSED",
+        "tests_run": 892,
+        "passed": 891,
+        "skipped": 1,
+        "actual_cmake_configuration_cases": 6,
+        "command": "KOKORO_TEST_CMAKE=<verified CMake 3.22.1>/bin/cmake bash scripts/validate-local.sh fast",
+        "log_sha256": "50433722218fec50935694bcf95c5a955d75e5e5a4982565b46b973292c8719a",
+        "inputs_sha256": "ccebae52fae653a4831434e93e686bd437ffa00402cc3081ec743224ce78f313",
+        "scope": "Canonical host checks, generated references/inventory, dependency/provenance, credential/source checks, regex and resources. The strict public-artifact scanner and all176 controls are preserved unchanged; its176-control harness is not executed by this command. Full Android/native-model/device execution is not established by this host gate.",
+        "following_edits": "Only this result record is updated after the run. Five implementation/test hashes remain frozen; generated-reference and committed-candidate release-scope checks are completed before publication."
+      },
+      "counts": "Independent scoped tests overlap prior supporting suites; do not sum them into full-application qualification."
+    },
+    "parent_reviews": {
+      "recognition_sha256": "df2bffcdffb14222ef2827e80c2cc7a4553bd815bd78fd61173bbd691a41d21d",
+      "pocket_captions_sha256": "9b05d6c91ce874cd6600ad6200c84f0a080d36bfc5f20f2bf4e3e1cbdea9d5d9",
+      "pocket_accelerators_sha256": "557c969a6310563eed898f547abdeed1db8d5b3a09c012f2e93e70bf79fcff20",
+      "limit": "Read-only527 reviews, not new device or full Android executions."
+    },
+    "parent_ci": {
+      "head": "527521ef05326079b02498a1b40ac012303ee5e8",
+      "speech_run": 46177249030,
+      "speech_jobs_passed": 6,
+      "native_result_entries_passed": 10,
+      "required_ctests_executed": 9,
+      "java_cancellation_ownership_cases": 5,
+      "native_artifact_id": 15276057737,
+      "native_artifact_sha256": "dc6151a6971272211b5d5e179ea37a549f63f9d914ec24683db823813fdc11f5",
+      "receipt_sha256": "c941f134c3a0b0c5c98c5c7d357edf7e91fb2a06bc34843ba1957f279387c4da",
+      "tracked_native_sources_matched": 53,
+      "generated_pyc_entries_excluded": 2,
+      "limit": "Historical parent host/CPU/emulator evidence only; the new published head still requires its own complete checks. Android minified runtime and four-engine Android speech/cancellation cases are pending."
+    },
+    "issue_actions": {
+      "issues": [
+        2859,
+        2860,
+        2861,
+        2862
+      ],
+      "states": "CLOSED after source/guard/regression audit under explicit user action-based closure policy",
+      "comment_ids": {
+        "2859": 7244164043,
+        "2860": 7244165953,
+        "2861": 7244131681,
+        "2862": 7244135308
+      },
+      "pagination_head_audit_sha256": "148a8ece5fe4fcf5ccd5d0b42eebce04007480d0a256a3d84337e7dd45bd574c",
+      "billing_audit_sha256": "2f8f9f96b80822d31befce6b7937637984d99de72dfd15ea68ebef4c6a39fd5c",
+      "limit": "No new test execution for these audits. Missing-page/head recovery and restored provider quota remain unobserved; closure does not qualify functional recovery."
+    },
+    "limits": [
+      "Full Android/ViewModel/campaign/AudioTrack and actual minified native/model tests remain current-head CI prerequisites.",
+      "No physical GPU/NPU, microphone/acoustic, thermal or battery qualification is added.",
+      "Caption profile is observed at campaign-start/resume preflight. No new campaign-long model lease or mid-campaign mutation guarantee is claimed.",
+      "The additive resume source is compiled/tested separately and is not relabeled into prior linked factory foundation jars."
+    ]
+  }
 }

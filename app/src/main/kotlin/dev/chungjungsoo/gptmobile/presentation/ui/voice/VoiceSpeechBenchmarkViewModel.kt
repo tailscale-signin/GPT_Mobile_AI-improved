@@ -14,7 +14,7 @@ import dev.chungjungsoo.gptmobile.data.voice.KokoroModelVariant
 import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStore
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechModelStore
-import dev.chungjungsoo.gptmobile.data.voice.MediaPipeVoicePhraseEngineFactory
+import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.QualcommVoicePhraseEngineFactory
@@ -54,8 +54,10 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechStopOrigin
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisFeedback
 import dev.chungjungsoo.gptmobile.data.voice.fullVoiceBenchPlan
 import dev.chungjungsoo.gptmobile.data.voice.mediaPipeEngine
+import dev.chungjungsoo.gptmobile.data.voice.mediaPipeSpeechBenchmarkFactory
 import dev.chungjungsoo.gptmobile.data.voice.suiteResult
 import dev.chungjungsoo.gptmobile.data.voice.summarize
+import dev.chungjungsoo.gptmobile.data.voice.voiceBenchContinuationSignature
 import dev.chungjungsoo.gptmobile.data.voice.voiceBenchProbeEvidence
 import dev.chungjungsoo.gptmobile.data.voice.writeVoiceSpeechBenchmarkExport
 import java.io.File
@@ -88,6 +90,7 @@ internal class VoiceSpeechBenchmarkViewModel @Inject constructor(
     private val engineRunner = AtomicReference<VoiceSpeechEngineBenchmarkRunner?>(null)
     private val streamingModels = MediaPipeSpeechModelStore(context, viewModelScope)
     private val compiledPocketModels = PocketCompiledSpeechModelStore(context)
+    private val pocketCaptionModels = PocketCaptionModelStore(context)
     private val cleanupQuarantined = AtomicBoolean()
     private val playbackRunner = AtomicReference<VoiceSpeechPlaybackBenchmark?>(null)
     private val cancelled = AtomicBoolean(false)
@@ -173,18 +176,15 @@ internal class VoiceSpeechBenchmarkViewModel @Inject constructor(
             }
             if (missing) VoiceBenchResult(stage.label, VoiceBenchStatus.UNAVAILABLE, "MODEL_NOT_INSTALLED") else VoiceBenchResult(stage.label)
         }
-        // The fingerprint contains only local benchmark settings and the frozen plan, never a device key.
+        // Bind local settings, the frozen plan and verified optional captions, never a device key.
         // Gateway campaigns cannot be continued without a stable remote-route identity.
         val signature = if (gateway == null) {
-            val parts = listOf(voice.name, threads.toString(), rate.toBits().toString(), offset.toString(), streamingVoice.orEmpty()) +
-                plan.map { it.toString() }
-            val payload = parts.joinToString("") { "${it.length}:$it" }
-            java.security.MessageDigest.getInstance("SHA-256").digest(payload.toByteArray()).joinToString("") { "%02x".format(it) }
+            voiceBenchContinuationSignature(voice, threads, rate, offset, streamingVoice, plan, pocketCaptionModels)
         } else {
             null
         }
         if (previous != null && (signature == null || !previous.canContinue(signature, BuildConfig.VERSION_CODE, BuildConfig.APP_COMMIT, Build.VERSION.SDK_INT, rows))) {
-            mutable.update { it.copy(notice = "Benchmark settings or application revision changed. Start a new run to keep comparisons valid.") }
+            mutable.update { it.copy(notice = "Benchmark settings, caption model availability or application revision changed. Start a new run to keep comparisons valid.") }
             return
         }
         val rotation = previous?.backendOrderSeed ?: fullStore.latest()?.backendOrderSeed?.takeIf { it < Long.MAX_VALUE - plan.size }?.plus(1) ?: 0L
@@ -303,7 +303,7 @@ internal class VoiceSpeechBenchmarkViewModel @Inject constructor(
                 if (compiledPocket) {
                     PocketCompiledVoicePhraseEngineFactory(context, compiledPocketModels, backend, configuration.speechRate, checkNotNull(configuration.engineVoiceId))
                 } else {
-                    MediaPipeVoicePhraseEngineFactory(streamingModels, checkNotNull(sdkEngine), backend, configuration.speechRate, checkNotNull(configuration.engineVoiceId), kokoroBucket = configuration.kokoroBucket, incrementalInput = configuration.incrementalInput)
+                    mediaPipeSpeechBenchmarkFactory(streamingModels, pocketCaptionModels, configuration, backend)
                 }
             }
             when {

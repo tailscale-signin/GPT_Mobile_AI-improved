@@ -167,7 +167,8 @@
     "Correct inherited active-evidence and foreign-task fixtures while preserving production criterion authorization and retained-task identity fences.",
     "Route automatic translation through selected local Nemotron when both languages are supported, expose explicit CPU recognition setup from translation and Android quota recovery, and preserve reviewed text, chosen languages and voices.",
     "Time all Pocket caption fallbacks by actual generated PCM for short source phrases, prevent incremental-input alignment bypass, and make optional English audio-based word alignment available to CPU Pocket as well as compiled GPU/NPU.",
-    "Record synthesis-segment caption provenance separately from word timing and preserve strict per-word benchmark qualification and legacy report import."
+    "Record synthesis-segment caption provenance separately from word timing and preserve strict per-word benchmark qualification and legacy report import.",
+    "Bind CPU Pocket playback benchmarks to the optional installed English caption pack; distinguish retained caption capability and reject continuation when the verified caption profile changes."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",

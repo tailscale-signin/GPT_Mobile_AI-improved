@@ -8,6 +8,23 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 
+/** Playback benchmarks use the same optional installed caption pack as ordinary English Pocket. */
+internal fun mediaPipeSpeechBenchmarkFactory(
+    models: MediaPipeSpeechModelStore,
+    captionModels: PocketCaptionModelStore,
+    configuration: VoiceSpeechBenchmarkConfiguration,
+    backend: VoiceSpeechBackend
+): MediaPipeVoicePhraseEngineFactory = MediaPipeVoicePhraseEngineFactory(
+    models,
+    checkNotNull(configuration.engine.mediaPipeEngine()),
+    backend,
+    configuration.speechRate,
+    checkNotNull(configuration.engineVoiceId),
+    kokoroBucket = configuration.kokoroBucket,
+    incrementalInput = configuration.incrementalInput,
+    captionModelStore = captionModels
+)
+
 /** The selected SDK engine owns its model lease; it never opens the native Kokoro pack or lexicon. */
 internal class MediaPipeVoicePhraseEngineFactory(
     private val modelStore: MediaPipeSpeechModelStore,
@@ -64,7 +81,16 @@ internal class MediaPipeVoicePhraseEngineFactory(
     }
     val effectiveTargetBucket: Int = if (engine.isKokoro) kokoroBucket.sdkValue else 0
     private val isPocket = engine == MediaPipeSpeechEngine.POCKET || engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL
-    private val captionIdentity = if (isPocket) ":captions=${PocketCaptionPolicy.IMPLEMENTATION_ID}:${PocketCaptionModelStore.IMPLEMENTATION_ID}" else ""
+    private val captionIdentity = if (isPocket) {
+        val alignment = if (engine == MediaPipeSpeechEngine.POCKET && captionModelStore != null) {
+            "${PocketCaptionModelStore.IMPLEMENTATION_ID}:${PocketCaptionModelStore.MODEL_SHA256}"
+        } else {
+            "phrase-only"
+        }
+        ":captions=${PocketCaptionPolicy.IMPLEMENTATION_ID}:$alignment"
+    } else {
+        ""
+    }
     override val residentIdentity = "${MediaPipeSpeechCatalog.RUNTIME_ID}:${model.sha256}:${backend.name}:synthesis=1:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:bucket=$effectiveTargetBucket:incremental=$incrementalInput:allowCpuFallback=${onPlaybackDelegate != null}$captionIdentity"
     override val identity = "$residentIdentity:rate=${speakingRate.toBits()}:voice=$voiceId"
 

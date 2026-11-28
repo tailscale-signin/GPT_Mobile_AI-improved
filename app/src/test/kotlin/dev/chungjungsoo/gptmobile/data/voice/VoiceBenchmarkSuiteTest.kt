@@ -4,7 +4,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -32,6 +34,122 @@ class VoiceBenchmarkSuiteTest {
         androidApi = 36,
         results = rows
     )
+
+    private fun captionProfileStore(bytes: ByteArray, opened: AtomicInteger): PocketCaptionModelStore {
+        val asset = LocalVoiceAsset(
+            "caption-fixture.ort",
+            bytes.size.toLong(),
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
+            listOf("https://fixtures.invalid/caption-profile")
+        )
+        val source = {
+            object : LocalVoiceAssetSource {
+                override fun open(url: String): LocalVoiceAssetStream {
+                    opened.incrementAndGet()
+                    return LocalVoiceAssetStream(bytes.inputStream(), bytes.size.toLong())
+                }
+                override fun cancel() = Unit
+            }
+        }
+        return PocketCaptionModelStore(
+            LocalVoiceModelStore(temp.newFolder(), listOf(asset), revision = "verified-caption-profile-fixture", sourceFactory = source),
+            LocalVoiceModelStore(temp.newFolder(), listOf(asset), revision = "uninstalled-recognition-profile-fixture", sourceFactory = source),
+            reusableAssets = emptyList(),
+            sourceFactory = source
+        )
+    }
+
+    @Test fun continuationReusesStagesOnlyWhileTheVerifiedCaptionProfileIsUnchanged() = runBlocking {
+        val opened = AtomicInteger()
+        val captions = captionProfileStore("Verified fixture bytes; no native inference".toByteArray(), opened)
+        val plan = listOf(
+            VoiceBenchStage("Pocket captions", VoiceSpeechBenchmarkEngine.POCKET, threads = 2, rate = 1f),
+            VoiceBenchStage("Following stage", VoiceSpeechBenchmarkEngine.POCKET, threads = 2, rate = 1f)
+        )
+        val rows = plan.map { VoiceBenchResult(it.label) }
+        suspend fun signature() = voiceBenchContinuationSignature(KokoroVoice.HEART, 2, 1f, 0, "alba", plan, captions)
+        fun interrupted(signature: String) = manifest(rows).copy(
+            state = "INTERRUPTED",
+            continuationSignature = signature,
+            results = listOf(rows[0].copy(status = VoiceBenchStatus.MEASURED, measurements = 1), rows[1].copy(status = VoiceBenchStatus.INTERRUPTED))
+        )
+        fun reused(previous: VoiceBenchManifest, signature: String) =
+            if (previous.canContinue(signature, previous.build, previous.commit, previous.androidApi, rows)) previous.reusableStages(rows) else emptyList()
+
+        val missing = signature()
+        assertFalse(captions.isReady())
+        val phraseOnly = interrupted(missing)
+        assertEquals(listOf(0), reused(phraseOnly, signature()))
+        assertEquals(0, opened.get())
+
+        captions.install()
+        val installed = signature()
+        assertTrue(captions.isReady())
+        assertFalse(phraseOnly.canContinue(installed, phraseOnly.build, phraseOnly.commit, phraseOnly.androidApi, rows))
+        assertTrue(reused(phraseOnly, installed).isEmpty())
+        val aligned = interrupted(installed)
+        assertEquals(listOf(0), reused(aligned, signature()))
+        assertEquals(1, opened.get())
+
+        captions.remove()
+        val removed = signature()
+        assertFalse(captions.isReady())
+        assertEquals(missing, removed)
+        assertFalse(aligned.canContinue(removed, aligned.build, aligned.commit, aligned.androidApi, rows))
+        assertTrue(reused(aligned, removed).isEmpty())
+        assertEquals(1, opened.get())
+    }
+
+    @Test fun continuationReverifiesCaptionBytesInsteadOfTrustingCachedReadyState() = runBlocking {
+        val opened = AtomicInteger()
+        val bytes = "Verified fixture bytes; no native inference".toByteArray()
+        val captions = captionProfileStore(bytes, opened)
+        val plan = listOf(VoiceBenchStage("Pocket captions", VoiceSpeechBenchmarkEngine.POCKET, threads = 2, rate = 1f))
+        suspend fun signature() = voiceBenchContinuationSignature(KokoroVoice.HEART, 2, 1f, 0, "alba", plan, captions)
+        val unavailable = signature()
+        captions.install()
+        val installed = signature()
+        val rows = plan.map { VoiceBenchResult(it.label) }
+        val previous = manifest(rows).copy(state = "INTERRUPTED", continuationSignature = installed)
+        val asset = File(captions.modelDirectory(), "caption-fixture.ort")
+        val modified = asset.lastModified()
+        asset.writeBytes(bytes.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() })
+        assertTrue(asset.setLastModified(modified + 2_000L))
+        assertTrue(captions.isReady())
+        val corrupt = signature()
+        assertFalse(captions.isReady())
+        assertEquals(unavailable, corrupt)
+        assertFalse(previous.canContinue(corrupt, previous.build, previous.commit, previous.androidApi, rows))
+        assertEquals(1, opened.get())
+    }
+
+    @Test fun captionProfileIdentityPreservesSettingsPlanAndApplicationResumeFences() = runBlocking {
+        val opened = AtomicInteger()
+        val captions = captionProfileStore("Verified fixture bytes; no native inference".toByteArray(), opened)
+        val plan = listOf(
+            VoiceBenchStage("Pocket captions", VoiceSpeechBenchmarkEngine.POCKET, threads = 2, rate = 1f),
+            VoiceBenchStage("Following stage", VoiceSpeechBenchmarkEngine.POCKET, threads = 2, rate = 1f)
+        )
+        suspend fun signature(voice: KokoroVoice = KokoroVoice.HEART, threads: Int = 2, rate: Float = 1f, offset: Int = 0, streamingVoice: String? = "alba", stages: List<VoiceBenchStage> = plan) =
+            voiceBenchContinuationSignature(voice, threads, rate, offset, streamingVoice, stages, captions)
+        val original = signature()
+        val rows = plan.map { VoiceBenchResult(it.label) }
+        val previous = manifest(rows).copy(state = "INTERRUPTED", continuationSignature = original)
+        assertTrue(previous.canContinue(signature(), previous.build, previous.commit, previous.androidApi, rows))
+        val changed = listOf(
+            signature(voice = KokoroVoice.entries.first { it != KokoroVoice.HEART }),
+            signature(threads = 3),
+            signature(rate = 1.1f),
+            signature(offset = 1),
+            signature(streamingVoice = "marius"),
+            signature(stages = plan.reversed())
+        )
+        for (signature in changed) assertFalse(previous.canContinue(signature, previous.build, previous.commit, previous.androidApi, rows))
+        assertFalse(previous.canContinue(original, previous.build + 1, previous.commit, previous.androidApi, rows))
+        assertFalse(previous.canContinue(original, previous.build, "b".repeat(40), previous.androidApi, rows))
+        assertFalse(previous.canContinue(original, previous.build, previous.commit, previous.androidApi + 1, rows))
+        assertEquals(0, opened.get())
+    }
 
     @Test fun everyStageFitsTheRealRunnersAndEverySupportedRouteHasACompleteBaseline() {
         assertEquals(stages.size, stages.map { it.label }.distinct().size)

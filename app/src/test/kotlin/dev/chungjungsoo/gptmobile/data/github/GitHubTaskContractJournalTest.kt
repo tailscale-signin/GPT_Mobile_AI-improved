@@ -1,7 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict
 import java.security.MessageDigest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,6 +22,7 @@ import org.junit.Test
 class GitHubTaskContractJournalTest {
     private val binding = "b".repeat(64)
     private val pointerKey = "task_refinement_current_" + digest(binding).take(24)
+    private val unreadable = mutableSetOf<String>()
     private val original = buildJsonObject {
         put("schema", "github.task-contract.v1")
         put("binding", binding)
@@ -36,19 +41,28 @@ class GitHubTaskContractJournalTest {
         put("acceptance_criteria", JsonArray(listOf(JsonPrimitive("Review parsing and report the result"))))
     }
 
-    private fun updated(wait: Long = 11000) = JsonObject(
+    private fun updated(answered: Long? = null) = JsonObject(
         original + mapOf(
             "acceptance_criteria" to JsonArray(listOf(JsonPrimitive("Review parsing"), JsonPrimitive("report the result"))),
             "acceptance_contract" to buildJsonObject { put("original_request", original.getValue("requested_actions")) },
             "semantic_criteria" to buildJsonObject { put("request_digest", original.getValue("request_digest")) },
-            "decision_waits" to buildJsonObject { put("choice", buildJsonObject { put("offered_at_ms", wait) }) }
+            "decision_waits" to buildJsonObject {
+                put(
+                    "choice",
+                    buildJsonObject {
+                        put("offered_at_ms", 11000)
+                        answered?.let { put("answered_at_ms", it) }
+                    }
+                )
+            }
         )
     )
 
     private fun journal(store: MutableMap<String, JsonObject>, beforeSave: (String) -> Unit = {}) = GitHubTaskContractJournal(
         binding,
         "owner/repo",
-        load = { store[it] },
+        load = { key -> store[key].takeUnless { key in unreadable } },
+        exists = { store.containsKey(it) },
         save = { key, value ->
             beforeSave(key)
             check(key == pointerKey || store[key] == null || store[key] == value) { "Immutable record changed" }
@@ -161,6 +175,92 @@ class GitHubTaskContractJournalTest {
         store["task_contract"] = JsonObject(original + ("source_message_id" to JsonPrimitive(9)))
         assertTrue(runCatching { retained.read() }.isFailure)
         assertFalse(store.containsKey(pointerKey))
+    }
+
+    @Test fun unreadableExistingPointersBlockReadsAndPublicationWithoutLookingLikeLegacyAbsence() = runBlocking {
+        val store = mutableMapOf("task_contract" to original)
+        assertEquals(original, journal(store).read())
+        journal(store).retain(updated())
+        val before = store.toMap()
+        unreadable += pointerKey
+        for (operation in listOf<suspend () -> Unit>({ journal(store).read() }, { journal(store).retain(updated(12000)) })) {
+            val failure = runCatching { operation() }.exceptionOrNull() as WorkspaceEvidenceConflict
+            assertEquals(JsonPrimitive("RETAINED_PAYLOAD_UNAVAILABLE"), failure.event().failureDetails?.get("evidence_conflict_reason"))
+            assertEquals(before, store)
+        }
+    }
+
+    @Test fun unreadableOriginalCannotFallBackToRememberedIdentityOrCreateReplacementEvidence() = runBlocking {
+        val store = mutableMapOf("task_contract" to original)
+        val cached = journal(store)
+        assertEquals(original, cached.read())
+        unreadable += "task_contract"
+        for (reader in listOf(cached, journal(store))) {
+            assertTrue(runCatching { reader.read() }.exceptionOrNull() is WorkspaceEvidenceConflict)
+            assertTrue(runCatching { reader.retain(updated()) }.exceptionOrNull() is WorkspaceEvidenceConflict)
+        }
+        assertEquals(mapOf("task_contract" to original), store)
+        val transient = GitHubTaskContractJournal(binding, "owner/repo", { null }, { _, _ -> })
+        transient.rememberAccepted(original)
+        assertEquals(updated(), transient.retain(updated()))
+    }
+
+    @Test fun missingOriginalWithRetainedRefinementsCannotBeMistakenForANewTask() = runBlocking {
+        val store = mutableMapOf("task_contract" to original)
+        val cached = journal(store)
+        cached.retain(updated())
+        store.remove("task_contract")
+        val before = store.toMap()
+        for (reader in listOf(cached, journal(store))) {
+            assertTrue(runCatching { reader.read() }.exceptionOrNull() is WorkspaceEvidenceConflict)
+            assertTrue(runCatching { reader.retain(updated(12000)) }.exceptionOrNull() is WorkspaceEvidenceConflict)
+            assertEquals(before, store)
+        }
+    }
+
+    @Test fun staleInterpretationsCannotDropSemanticsReopenAnsweredWaitsOrChangeTheirTiming() = runBlocking {
+        val store = mutableMapOf("task_contract" to original)
+        journal(store).retain(updated(12000))
+        val stale = JsonObject(original + ("decision_waits" to updated().getValue("decision_waits")))
+        val before = store.toMap()
+        assertEquals(updated(12000), journal(store).retain(stale))
+        assertEquals(before, store)
+        val changedOffer = JsonObject(updated() + ("decision_waits" to buildJsonObject { put("choice", buildJsonObject { put("offered_at_ms", 11001) }) }))
+        for (conflicting in listOf(changedOffer, updated(12001))) {
+            assertTrue(runCatching { journal(store).retain(conflicting) }.exceptionOrNull() is WorkspaceEvidenceConflict)
+            assertEquals(before, store)
+        }
+        assertEquals(updated(12000), journal(store).read())
+    }
+
+    @Test fun separateWritersMergeTheirWaitsAfterVersionBeforePointerPublication() = runBlocking {
+        val store = mutableMapOf("task_contract" to original)
+        val versionStarted = CompletableDeferred<Unit>()
+        val finishVersion = CompletableDeferred<Unit>()
+        val first = GitHubTaskContractJournal(
+            binding,
+            "owner/repo",
+            load = { store[it] },
+            save = { key, value ->
+                if (key != pointerKey) {
+                    versionStarted.complete(Unit)
+                    finishVersion.await()
+                }
+                store[key] = value
+            }
+        )
+        val firstWrite = async { first.retain(updated(12000)) }
+        versionStarted.await()
+        val secondWait = buildJsonObject { put("another", buildJsonObject { put("offered_at_ms", 13000) }) }
+        val secondWrite = async { journal(store).retain(JsonObject(original + ("decision_waits" to secondWait))) }
+        yield()
+        finishVersion.complete(Unit)
+        firstWrite.await()
+        val final = secondWrite.await()
+        assertEquals(setOf("choice", "another"), final.getValue("decision_waits").jsonObject.keys)
+        assertEquals(updated(12000).getValue("semantic_criteria"), final["semantic_criteria"])
+        assertEquals(final, journal(store).read())
+        assertEquals(original, store["task_contract"])
     }
 
     private fun publishForRestore(store: MutableMap<String, JsonObject>, pointer: JsonObject, version: JsonObject) {

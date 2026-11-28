@@ -2059,6 +2059,11 @@ internal class GitHubVerifiedSession(
                         }
                     } else if (currentFailure?.failureDetails?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) {
                         JsonObject(GitHubAcceptanceReportDiagnostics.fields(delivered, retainedReport = true) + currentFailure.failureDetails.orEmpty())
+                    } else if (currentFailure?.failureDetails?.get("tools_withheld_for_finalization") == JsonPrimitive(true)) {
+                        // A runner stop remains the primary cause. Preserve this
+                        // delivered verdict's missing requirements as well, so a
+                        // partial inventory does not become a cause-free report.
+                        JsonObject(GitHubAcceptanceReportDiagnostics.fields(delivered, retainedReport = true) + currentFailure.failureDetails.orEmpty())
                     } else {
                         currentFailure?.failureDetails ?: GitHubTaskLifecycle.acceptanceFailureDetails(delivered, progressCorrections, retainedReport = publication.extractionFailure == null)
                     }

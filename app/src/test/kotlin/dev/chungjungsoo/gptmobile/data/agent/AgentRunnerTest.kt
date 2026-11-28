@@ -23,6 +23,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerTest {
+    @Test fun advancingIncompletePrFilePagesDoNotOpenFailureCircuitsOrForceFinalization() = runBlocking {
+        val fixture = GitHubPartialReadProgressTest.Fixture()
+        val pages = (1..6).map { fixture.page(it) }
+        var rounds = 0
+        var executions = 0
+        val provider = session { definitions, _ ->
+            flow {
+                if (rounds < pages.size && definitions.isNotEmpty()) {
+                    emit(pages[rounds++].first)
+                } else {
+                    emit(ProviderEvent.TextDelta("The observed file pages remain an incomplete inventory."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val reader = tool("github_pr") { id, _ ->
+            executions++
+            pages.single { it.first.callId == id }.second
+        }
+        val events = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = "Test all GitHub tools", maxRounds = 10, maxToolCalls = 20)).run(provider, listOf(reader)).toList()
+        assertEquals(6, executions)
+        val results = events.filterIsInstance<AgentRunEvent.ToolFinished>().map { it.result }
+        assertEquals(6, results.size)
+        assertTrue(results.all { it.isError && it.errorCode == "GITHUB_PAGINATION_INCOMPLETE" })
+        assertFalse(events.filterIsInstance<AgentRunEvent.Notice>().any { it.message.contains("three consecutive rounds") })
+        assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
+    }
+
+    @Test fun partialPageProgressCannotExceedTheAcceptedToolCallBudget() = runBlocking {
+        val fixture = GitHubPartialReadProgressTest.Fixture()
+        val pages = (1..6).map { fixture.page(it) }
+        var requested = 0
+        var executions = 0
+        val provider = session { definitions, _ ->
+            flow {
+                if (definitions.isNotEmpty() && requested < pages.size) emit(pages[requested++].first) else emit(ProviderEvent.TextDelta("Unfinished file pages remain saved."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val reader = tool("github_pr") { id, _ ->
+            executions++
+            pages.single { it.first.callId == id }.second
+        }
+        AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = "Test all GitHub tools", maxRounds = 10, maxToolCalls = 2, finalResponseToolCallReserve = 0)).run(provider, listOf(reader)).toList()
+        assertEquals(2, executions)
+    }
 
     @Test fun sourceTranslationKeepsQuotedClaimsAndMarkupWhileOrdinaryAnswersRemainGuarded() = runBlocking {
         for (text in listOf("I searched the web yesterday.", "<think>Words to translate.</think>", "<progress_update>Hello.</progress_update>", "{\"name\":\"web_search\",\"parameters\":{}}")) {

@@ -1763,7 +1763,8 @@ class AgentRunner(
         toolCallCount = (toolCallCount.toLong() + dispatched).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         if (limits.githubTask) toolCallCount = maxOf(toolCallCount, executedResults.mapNotNull { it.toolCallBudgetUsed }.maxOrNull() ?: 0)
 
-        val newlyBlockedTools = updateFailureCircuits(executableCalls, executedResults, consecutiveToolFailures, blockedReadScopes, ::failureScope)
+        val advancedPartialReadIds = if (limits.githubTask) investigation.partialReadAdvances(AgentToolExchange(executableCalls, executedResults)) else emptySet()
+        val newlyBlockedTools = updateFailureCircuits(executableCalls, executedResults, consecutiveToolFailures, blockedReadScopes, advancedPartialReadIds, ::failureScope)
         if (newlyBlockedTools.isNotEmpty()) {
             executableToolByName = executableToolByName.filterKeys { it !in newlyBlockedTools }
             exposedDefinitions = exposedDefinitions.filterNot { it.name in newlyBlockedTools && !(limits.githubMode && ProgressiveToolCatalog.isGitHubTool(it)) }
@@ -1852,7 +1853,7 @@ class AgentRunner(
             roundLimitReached, toolCallCount, executionToolCallLimit,
             unproductiveDiscoveryRounds, finalResponseRequested, executableCalls.mapTo(hashSetOf()) { it.callId },
             executableToolByName.values.any { it.definition.modelVisible && ProgressiveToolCatalog.isGitHubTool(it.definition) },
-            replayLimit, consumedCallIds, deliveredResultDigests, savedResultRecovery, investigation
+            replayLimit, consumedCallIds, deliveredResultDigests, savedResultRecovery, investigation, advancedPartialReadIds
         )
         finalResponseRequested = completedBatch.finalResponseRequested
         if (finalResponseRequested) {
@@ -2147,7 +2148,8 @@ class AgentRunner(
         consumedCallIds: Set<String>,
         deliveredResultDigests: Map<String, String>,
         savedResultRecovery: GitHubReplayRecovery.State?,
-        investigation: GitHubInvestigationProgress
+        investigation: GitHubInvestigationProgress,
+        advancedPartialReadIds: Set<String>
     ): BatchCompletion {
         var finalResponseRequested = wasFinalResponseRequested
         val resultByCallId = producedResults.associateBy { it.callId }
@@ -2162,7 +2164,7 @@ class AgentRunner(
         // projection or wrap-up instructions can remove run IDs, source ranges
         // or catalog page identities. Only bounded progress state and a stop
         // reason survive; full result bodies leave the in-memory exchange below.
-        val investigationStall = if (limits.githubTask) investigation.observe(AgentToolExchange(calls, allResults)) else null
+        val investigationStall = if (limits.githubTask) investigation.observe(AgentToolExchange(calls, allResults), advancedPartialReadIds) else null
         // Discovery that leaves the advertised set unchanged is not research progress.
         // After two such rounds, stop discovery. GitHub execution can continue with
         // its attached operations; unrelated conversations can finish from evidence.
@@ -3021,6 +3023,7 @@ class AgentRunner(
         executedResults: List<AgentToolResult>,
         consecutiveToolFailures: MutableMap<String, Int>,
         blockedReadScopes: MutableSet<String>,
+        advancedPartialReadIds: Set<String>,
         failureScope: (ProviderEvent.ToolCall) -> String
     ): Set<String> {
         val newlyBlockedTools = mutableSetOf<String>()
@@ -3033,6 +3036,7 @@ class AgentRunner(
                 val failures = when {
                     roundResults.any { result -> result.isError && result.dispatched && !ToolResultEnvelope.isAuthorizationRejection(result.errorCode) && terminalToolFailure(toolResultText(result)) } -> MAX_CONSECUTIVE_TOOL_FAILURES
                     roundResults.any { !it.isError } -> 0
+                    roundResults.any { it.callId in advancedPartialReadIds } -> 0
                     roundResults.none(::countsTowardToolFailureCircuit) -> consecutiveToolFailures[toolName] ?: 0
                     else -> (consecutiveToolFailures[toolName] ?: 0) + 1
                 }

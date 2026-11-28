@@ -5524,6 +5524,7 @@ class ChatRepositoryImpl(
                     }
                 },
                 load = { id -> workspace?.protectedSynthesisCheckpoint("github-evidence:$binding:$id") },
+                retainedRecordExists = { id -> workspace?.dao?.get("github-evidence:$binding:$id") != null },
                 latestVerdict = {
                     val current = workspace?.dao?.githubTaskEvidence(user.chatId, "github-evidence:$binding:verification_current_")?.lastOrNull()
                     val saved = current ?: workspace?.dao?.githubTaskEvidence(user.chatId, "github-evidence:$binding:verification_")

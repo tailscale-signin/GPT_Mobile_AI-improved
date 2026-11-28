@@ -22,25 +22,28 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
     private var alternateReadReplanUsed = false
     private val ciProgress = GitHubCiReadProgress(acceptedTask)
     private val checklistDiscovery = GitHubChecklistDiscoveryProgress(acceptedTask)
-    private val partialCoverage = linkedMapOf<String, Int>()
+    private val partialReads = GitHubPartialReadProgress()
     var partialPageAdvanced = false
         private set
 
-    fun observe(exchange: AgentToolExchange): String? {
+    fun partialReadAdvances(exchange: AgentToolExchange): Set<String> {
+        val calls = exchange.calls.associateBy { it.callId }
+        return exchange.results.filter { result -> calls[result.callId]?.let { partialReads.observe(it, result) } == true }.mapTo(linkedSetOf()) { it.callId }
+    }
+
+    fun observe(exchange: AgentToolExchange): String? = observe(exchange, partialReadAdvances(exchange))
+
+    fun observe(exchange: AgentToolExchange, advancedPartialReadIds: Set<String>): String? {
         var acquired = false
-        partialPageAdvanced = false
+        partialPageAdvanced = advancedPartialReadIds.isNotEmpty()
         var requiredCoverageAdvanced = false
         val calls = exchange.calls.associateBy { it.callId }
         for (result in exchange.results) {
             val call = calls[result.callId] ?: continue
             val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject
-            GitHubRemotePageRecovery.coverage(call, result)?.let { (query, count) ->
-                if (count > (partialCoverage[query] ?: 0)) {
-                    partialCoverage[query] = count
-                    partialPageAdvanced = true
-                    acquired = true
-                }
-                while (partialCoverage.size > 32) partialCoverage.remove(partialCoverage.keys.first())
+            if (call.callId in advancedPartialReadIds) {
+                acquired = true
+                continue
             }
             if (result.isError || payload?.get("schema") == JsonPrimitive("github.repeat.v1")) continue
             // Required checklist pages/schema handoffs may finish their bounded work,

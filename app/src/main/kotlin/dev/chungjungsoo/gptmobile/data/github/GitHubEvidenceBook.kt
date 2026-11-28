@@ -45,7 +45,8 @@ internal class GitHubEvidenceBook(
     private val requireAcceptedContract: Boolean = false,
     internal val nextActionMode: GitHubNextActionMode = GitHubNextActionMode.ACTIVE,
     private val chooseNextAction: ((JsonObject) -> dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.Decision)? = null,
-    private val toolWebOrigins: Map<String, String> = emptyMap()
+    private val toolWebOrigins: Map<String, String> = emptyMap(),
+    private val retainedRecordExists: suspend (String) -> Boolean = { false }
 ) {
     init {
         require(retentionLimitRecords in 1..4096)
@@ -62,7 +63,7 @@ internal class GitHubEvidenceBook(
     private var observedHead: String? = null
     private var overflow = false
     private val authorizationDigest = authorizationRevision?.takeIf(String::isNotBlank)?.let(::digest)
-    private val taskJournal = GitHubTaskContractJournal(binding, repository, load, save)
+    private val taskJournal = GitHubTaskContractJournal(binding, repository, load, save, exists = retainedRecordExists, validate = ::validateTaskRefinement)
     private val fixturePreflightId = "fixture_preflight_" + digest(binding).take(24)
     private val fixtureKnownPreflightId = "fixture_preflight_known_" + digest(binding).take(24)
     private val fixtureClassificationId = "fixture_classification_current_" + digest(binding).take(24)
@@ -768,6 +769,37 @@ internal class GitHubEvidenceBook(
         }
     }
 
+    /** Saved interpretations must still be derivable from the original accepted request. */
+    private fun validateTaskRefinement(original: JsonObject, updated: JsonObject) {
+        val interpretationFields = setOf("acceptance_criteria", "acceptance_contract", "semantic_criteria")
+        val semantic = updated["semantic_criteria"] as? JsonObject
+        val valid = if (semantic == null) {
+            // Older accepted records may not yet have a compiled view. Both the
+            // unchanged record and its deterministic legacy compilation remain valid.
+            listOf(original, GitHubAcceptanceContract.refineRetained(original))
+        } else {
+            val request = (original["requested_actions"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val steps = (semantic["parts"] as? JsonObject).orEmpty().values
+                .filterIsInstance<JsonArray>().flatten().map { criterion -> buildJsonObject { put("criterion", criterion) } }
+            check(GitHubAcceptanceContract.semanticSteps(request, buildJsonObject { put("steps", JsonArray(steps)) }) == semantic) {
+                "GITHUB_TASK_IDENTITY_CHANGED: Saved criteria do not partition the accepted request."
+            }
+            val requirements = GitHubRequestCompletion.requirements(request, null, semantic)
+            listOf(
+                JsonObject(
+                    original + mapOf(
+                        "semantic_criteria" to semantic,
+                        "acceptance_criteria" to JsonArray(requirements.map(::JsonPrimitive)),
+                        "acceptance_contract" to GitHubAcceptanceContract.json(request, requirements)
+                    )
+                )
+            )
+        }
+        check(valid.any { expected -> updated.filterKeys { it in interpretationFields } == expected.filterKeys { it in interpretationFields } }) {
+            "GITHUB_TASK_IDENTITY_CHANGED: Saved acceptance criteria differ from the accepted request."
+        }
+    }
+
     /** Freeze task identity and ceilings before the first provider round, in either chat surface. */
     suspend fun retainTaskContract(task: String, sourceMessageId: Int, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, callLimit: Int, executionCallLimit: Int = callLimit, acceptedHeadSha: String? = null) = mutex.withLock {
         val key = "task_contract"
@@ -777,8 +809,7 @@ internal class GitHubEvidenceBook(
                 "GITHUB_TASK_IDENTITY_CHANGED: The retained task belongs to a different accepted request. No operation was dispatched."
             }
             val refined = GitHubAcceptanceContract.refineRetained(previous)
-            if (refined != previous) taskJournal.retain(refined)
-            taskContract = refined
+            taskContract = if (refined != previous) taskJournal.retain(refined) else previous
             deadlineGrant = latestDeadlineGrant()?.takeIf { validDeadlineGrant(it, previous) } ?: deadlineGrant?.takeIf { validDeadlineGrant(it, previous) }
             return@withLock
         }
@@ -912,6 +943,8 @@ internal class GitHubEvidenceBook(
             val previous = retained[decision.id] as? JsonObject
             // The original start is immutable even when a new run rebinds the question.
             if (previous != null && previous["offered_at_ms"] != JsonPrimitive(offered)) return@forEach
+            // Temporary conversations have no durable journal to restore a closed wait.
+            if (previous?.get("answered_at_ms") != null) return@forEach
             retained[decision.id] = buildJsonObject {
                 put("offered_at_ms", offered)
                 decision.answeredAtMillis?.let { put("answered_at_ms", it) }
@@ -919,8 +952,9 @@ internal class GitHubEvidenceBook(
         }
         if (retained.isNotEmpty()) {
             val updated = JsonObject(contract + ("decision_waits" to JsonObject(retained)))
-            if (updated != contract) taskJournal.retain(updated)
-            taskContract = updated
+            // A callback may repeat the cached open state after another writer has
+            // closed it. Adopt the journal's merged view even when this cache is unchanged.
+            taskContract = taskJournal.retain(updated)
         }
     }
 
@@ -1003,8 +1037,7 @@ internal class GitHubEvidenceBook(
                 "acceptance_contract" to GitHubAcceptanceContract.json(accepted, requirements)
             )
         )
-        taskJournal.retain(updated)
-        taskContract = updated
+        taskContract = taskJournal.retain(updated)
     }
 
     suspend fun acceptedTaskRequest(): String? = ((taskContract ?: taskJournal.read())?.get("requested_actions") as? JsonPrimitive)?.contentOrNull

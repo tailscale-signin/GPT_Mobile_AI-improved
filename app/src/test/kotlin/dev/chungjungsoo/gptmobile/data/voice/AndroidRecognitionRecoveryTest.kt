@@ -203,6 +203,90 @@ class AndroidRecognitionRecoveryTest {
         }
     }
 
+    @Test fun platformQuotaDuringDeferredSupportEscalatesWithoutLaunchingLateCapture() {
+        var now = 0L
+        val service = Service().apply { deferSupport = true }
+        val audio = audio(service, RecognitionStartGate { now }).apply { translationLanguages = listOf("en-US", "fr-FR") }
+        val listeners = mutableListOf<Listener>()
+        val callbacks = mutableListOf<RecognitionListener>()
+        try {
+            for ((at, cooldown) in listOf(0L to 15_000L, 18_232L to 30_000L)) {
+                now = at
+                val listener = Listener().also(listeners::add)
+                audio.listen(listener)
+                val platform = service.listener().also(callbacks::add)
+                val lateSupport = service.confirmSupport
+                platform.onError(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS)
+                val cause = listener.causes.single() as AndroidRecognitionFailure
+                assertEquals(AndroidRecognitionFailure.Stage.SUPPORT_CHECK, cause.stage)
+                assertFalse(cause.dispatched)
+                assertEquals("precheck", cause.reportFields(false)["failed_stage"])
+                assertEquals(cooldown, cause.reportFields(false)["retry_delay_ms"])
+                assertEquals(listOf("VOICE_RECOGNIZER_RATE_LIMITED"), listener.codes)
+                assertEquals(listOf(VoiceRecoveryAction.SPEECH_SERVICE), listener.repairs)
+                assertEquals(0, listener.retryable)
+                assertEquals(cooldown, audio.retryAfterMillis())
+                assertTrue(VoiceMicrophoneLease.acquire("quota-precheck-released"))
+                VoiceMicrophoneLease.release("quota-precheck-released")
+
+                // Manager binding errors reach RecognitionListener before the separate
+                // capability callback. Neither a late success nor a duplicate error may
+                // resurrect its capture or reset/extend the next attempt's cooldown.
+                lateSupport()
+                callbacks.forEach { it.onError(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS) }
+                val denied = Listener()
+                audio.listen(denied)
+                assertEquals(listener.codes, denied.codes)
+                assertEquals(cooldown, audio.retryAfterMillis())
+                assertEquals(listeners.size, service.creations)
+                assertEquals(listeners.size, service.qualifications)
+                verify(service.engine, times(listeners.size)).destroy()
+                verify(service.engine, never()).startListening(any(Intent::class.java))
+            }
+            now = 100_000L
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+            assertEquals(0L, audio.retryAfterMillis())
+            assertEquals(2, service.creations)
+            assertEquals(2, listeners.sumOf { it.failures.size })
+            verify(service.engine, never()).startListening(any(Intent::class.java))
+        } finally {
+            audio.close()
+            VoiceMicrophoneLease.release("quota-precheck-released")
+        }
+        verify(service.engine, times(2)).destroy()
+    }
+
+    @Test fun deferredSupportQuotaRequiresAnExplicitRetryEvenWhenTranslationAutoContinues() {
+        var now = 0L
+        val service = Service().apply { deferSupport = true }
+        val audio = audio(service, RecognitionStartGate { now }).apply { translationLanguages = listOf("en-US", "fr-FR") }
+        val session = VoiceSession(audio, { true }, {}, { now }).apply { autoContinue = true }
+        try {
+            session.access(enabled = true, permission = true, foreground = true)
+            session.resume()
+            service.listener().onError(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS)
+            assertEquals(VoicePhase.ERROR, session.state.phase)
+            assertEquals(VoiceRecoveryAction.SPEECH_SERVICE, session.state.recoveryAction)
+            assertEquals(15_000L, session.state.retryAtMillis)
+            now = 18_232L
+            session.tick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+            assertEquals(1, service.creations)
+            session.resume()
+            assertEquals(2, service.creations)
+            service.listener().onError(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS)
+            assertEquals(48_232L, session.state.retryAtMillis)
+            now = 100_000L
+            session.tick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+            assertEquals(VoicePhase.ERROR, session.state.phase)
+            assertEquals(2, service.creations)
+            verify(service.engine, never()).startListening(any(Intent::class.java))
+        } finally {
+            session.close()
+        }
+    }
+
     @Test fun anUnavailableOfflineRecognizerNeverBindsAnOnlineService() {
         val service = Service().apply { available = false }
         val audio = audio(service, RecognitionStartGate { 0L })

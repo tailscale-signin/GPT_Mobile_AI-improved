@@ -1,0 +1,387 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "intake_head": "78c717167212226d8a1903518a24625a95b0b843",
+  "publication_parent": "168747e7d19e65e2a9db4b707b5cfa5ca7821f2e",
+  "intent": "Preserve the published voice and GitHub repairs, integrate missing native page-proof and corrupt/stale checkpoint protections, verify other-worker issue closures, and action new capability reports without bypassing tool authority or release gates.",
+  "status": "IMPLEMENTED_AND_SCOPED_HOST_VERIFIED; exact-head full Android/native qualification required",
+  "reported_build": "d8b3ea460d2c5d26d62b37938fa768d56e97791e",
+  "reported_build_relation": "Reported synthetic merge contains main 6435462 and 8abb134, after 555a015 translation/Pocket repairs but before 78c7171 language/caption follow-up. Do not classify these incidents as pre-repair 555 reports.",
+  "preserved_commits": [
+    "555a015bfda1300abafb4c7cb654ae982192498d",
+    "78c717167212226d8a1903518a24625a95b0b843",
+    "a232354f58f8aaa63dfb77df519499564829703e",
+    "bd44c96d19aa81a94fbff3413c460b2a31745d6f",
+    "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+    "168747e7d19e65e2a9db4b707b5cfa5ca7821f2e"
+  ],
+  "reconciliation": {
+    "incoming_commit": "bd44c96d19aa81a94fbff3413c460b2a31745d6f",
+    "parent": "a232354f58f8aaa63dfb77df519499564829703e",
+    "incoming_changed_paths": 32,
+    "local_changed_source_paths": 17,
+    "overlap": [],
+    "preserved_local_source_drift": 0,
+    "recognition_refresh": "Two imported recognition source files changed; the 101-case scoped suite was refreshed and rerun successfully. Pagination, investigation, journal and independent-review bindings have zero drift.",
+    "overlapping_worker_commit": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+    "overlapping_worker_changed_paths": 93,
+    "unpublished_work_preservation": "All 22 unpublished files were frozen with hashes and retained in a local stash before fast-forwarding. Published 72 code/APIs/tests are the baseline; only missing protections are adapted. No remote work was overwritten.",
+    "published_schema_preserved": "github.task-refinement.v1 and github.task-refinement-pointer.v1, plus GitHubRemotePageRecovery automatic correction APIs.",
+    "reference_map": "Preserve the concurrent worker history index and unchanged 524288-byte reader cap; the earlier unpublished pruning proposal is not applied.",
+    "final_incoming_commit": "168747e7d19e65e2a9db4b707b5cfa5ca7821f2e",
+    "final_incoming_changed_paths": 9,
+    "final_incoming_preservation": "Frozen all 26 local paths before a clean fast-forward. Preserved the published explicit-child policy/test and schema/feature-map additions, reapplied only reviewed incremental source files, and regenerated combined references. All 19 reviewed source/test hashes remain unchanged."
+  },
+  "issue_actions": [
+    {
+      "issues": [
+        2832,
+        2833
+      ],
+      "action": "Added two recognition regressions and reviewed the platform onError(10) reports from the post-repair build. The existing cooldown escalates from 15 to 30 seconds and requires explicit retry; lease release, retirement and stale-callback fencing remain effective.",
+      "limit": "No handset speech-service quota recovery is established.",
+      "closure": "Closed by concurrent worker after 72 publication; root verifies actual states and does not duplicate comments or closures."
+    },
+    {
+      "issues": [
+        2834,
+        2843
+      ],
+      "action": "Preserve delivered acceptance details alongside the actual runner stop when tool schemas are withheld for finalization. Incomplete requirements remain incomplete.",
+      "limit": "The sparse #2834 report does not identify its earlier root cause; the #2843 report follows the observed pagination sequence.",
+      "closure": "Closed by concurrent worker after 72 publication; root verifies actual states and does not duplicate comments or closures."
+    },
+    {
+      "issues": [
+        2837,
+        2840,
+        2841,
+        2842
+      ],
+      "action": "Count new native missing-page receipts as acquisition progress, not unsuccessful rounds. Reproduced 607, 637, 667 observed filenames with incomplete 1087-file coverage. Require native successful-response evidence, consistent pinned identity/correction/coverage and growth in both page and record sets.",
+      "limit": "No incomplete result becomes successful or accepted; deadlines, call/output/work ceilings, transport failures and changed-head fences remain.",
+      "closure": "Closed by concurrent worker after 72 publication; root verifies actual states and does not duplicate comments or closures."
+    },
+    {
+      "issues": [
+        2835
+      ],
+      "action": "Audited owned conversation admission and reran the existing client-tool handoff/conflict contracts. HTTP 409 identified WAITING_FOR_CLIENT_TOOL with one pending result and no verified stream job.",
+      "limit": "Unknown results were not replayed and no second generation was created. Actual upstream reconciliation remains unverified.",
+      "closure": "Closed by concurrent worker after 72 publication; root verifies actual states and does not duplicate comments or closures."
+    },
+    {
+      "issues": [
+        2836
+      ],
+      "action": "Audited the output-repair boundary and reran existing completion/message-authority contracts. The report shows all 192 admitted tokens used, zero visible bytes, 515 reasoning bytes and LENGTH; another unbudgeted request is correctly refused.",
+      "limit": "The report lacks the configured output limit and request role. The 192-token value does not establish narrator origin; no allowance was raised or successful completion inferred.",
+      "closure": "Closed by concurrent worker after 72 publication; root verifies actual states and does not duplicate comments or closures."
+    },
+    {
+      "issues": [
+        2838
+      ],
+      "action": "Reviewed the native PR before/after head/base fence and retained-revision recovery; the new progress helper rejects GITHUB_PR_HEAD_CHANGED.",
+      "limit": "Changed source requires a fresh pinned read and qualification.",
+      "closure": "Closed by concurrent worker after 72 publication; root verifies actual states and does not duplicate comments or closures."
+    },
+    {
+      "issues": [
+        2839
+      ],
+      "action": "Reviewed the three unanswered DNS reads and preserved GITHUB_TRANSIENT_NETWORK. The new progress helper requires an actual successful native response and rejects this failure.",
+      "limit": "No network recovery or HTTP observation is fabricated.",
+      "closure": "Closed by concurrent worker after 72 publication; root verifies actual states and does not duplicate comments or closures."
+    },
+    {
+      "issues": [
+        2844,
+        2845,
+        2846
+      ],
+      "action": "Audited the HTTP 200 response.failed insufficient_quota event and the following local no-dispatch admission refusals. Preserve typed billing failure, the existing credential-scoped five-minute pause and explicit recheck.",
+      "limit": "No quota bypass or paid retry was added. The provider enum alone does not identify an account or endpoint; billing restoration remains unverified.",
+      "closure": "Closed by concurrent worker after 72 publication; root verifies actual states and does not duplicate comments or closures."
+    },
+    {
+      "issues": [
+        2847
+      ],
+      "action": "Reproduced immutable task_contract enrichment conflicts and separated derived semantic/decision state into original-digest-bound immutable versions plus a narrow current pointer. Validate proposed, retained and merged state before publication; preserve completed waits and block unreadable existing pointers. Route raw WorkspaceEvidenceConflict through the existing typed failure mapper.",
+      "limit": "Reported and intake Book/Workspace blobs match, but the diagnostic omits the conflicting record identity; its exact triggering enrichment is unproven. The Room and full failure-mapper regressions require current-head CI.",
+      "closure": "Closed by concurrent worker after 72 publication; root verifies actual states and does not duplicate comments or closures."
+    }
+  ],
+  "closure_policy": "The user requested closure after a concrete action. Verify and preserve another worker closure. New comments distinguish actual repairs, regression evidence or source audit from external recovery and full-app qualification.",
+  "journal_contract": {
+    "baseline_implementation_commit": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+    "baseline_repair": "Published 72 already preserves the immutable accepted task with digest-bound task_refinement versions. This follow-up retains that schema and public API.",
+    "additional_protections": [
+      "Distinguish genuinely absent evidence from existing unreadable original/current pointer rows.",
+      "Validate retained and proposed semantic acceptance and wait timing before any publication.",
+      "Serialize read/merge/write and retain completed choice answers against stale writers.",
+      "Return the merged view to every Book caller and route raw workspace conflicts through the shared typed mapper."
+    ],
+    "unchanged": "Accepted request, source/head, deadline/tool authority, original full digest, version full digest, protected-store owner/fence/encryption/memory guards.",
+    "retention_limit": "Existing per-record encrypted Workspace limits and chat deletion; no new global history bound or pruning claim."
+  },
+  "validation": {
+    "recognition": {
+      "tests": 101,
+      "passed": 101,
+      "failed": 0,
+      "whole_source_bindings": 64,
+      "extractions": 1,
+      "qualification_sha256": "0bbc0a13eac985c34bd8c3015dd72ae400a8b29ccd272c55da1302db92993b9b",
+      "readback_sha256": "cf1c6093c32977d5b2857c31e45784349ae6747bec8fd6bff82f5955e4798a46",
+      "manifest_sha256": "f0f985610b9e7d3bc210dac8123c4607255314b9025143bd7f02c54b2aadd0ff",
+      "junit_sha256": "0484da649c3420a707db388debf4c85aafa413f22005c8ad77de9759e9328c22",
+      "scope": "Whole current recognition gate, AndroidVoiceAudio, Moonshine capture, controller, plugin, session, transcript, diagnostic trace and model-store sources with full named JUnit classes. Android framework is Robolectric, SpeechRecognizer is Mockito, local capture/decoder injected by repository tests. Unrelated report sinks and DTOs, JNI factories and memory/calibration entry points are explicit host ports; actual native memory/factory entry fails closed and is never executed. Full current DeferredKokoroOutput class is extracted from the unrelated AudioTrack/JNI file for existing plugin cases. No physical microphone, acoustic, GPU/NPU, thermal/battery or full Android build qualification.",
+      "limit": "Mocked platform recognizer, Robolectric and explicit unrelated/native ports; no physical or full Android qualification.",
+      "source_equivalence_72_sha256": "aee480d7e5713f272a33fbd4fbe1d542bab6640d42b5ea4599da8f11106d66d2",
+      "equivalence_note": "Actual 101-case execution at bd44; all 64 whole files and the exact extraction match 72 plus the restored test changes. This is source equivalence, not a new test execution."
+    },
+    "gateway_audit": {
+      "tests": 63,
+      "passed": 63,
+      "failed": 0,
+      "receipt_sha256": "d181a85e698e805020f1bd251447755ab378f1477026f0991f6e6c9d82e7f7d5",
+      "gateway_tree": "ab47b8869b32c8877c27134f73e713eaa8e7034a",
+      "log_sha256": "239ff9e95153e5b8d212a88b69bd94cb5913ed2d90691008eb6ed1511290289b",
+      "scope": "Existing deterministic completion, message-authority, conversation-owner and client-tool-handoff regression tests, with fake backend responses and local FastAPI/SQLite test state. No real provider or user conversation recovery.",
+      "dependency_verification": "Isolated installation of exact gateway/requirements.txt with pip --require-hashes; no repository or global dependency changes.",
+      "gateway_unchanged_through_72": true
+    },
+    "canonical_host": {
+      "status": "PASSED",
+      "command": "KOKORO_TEST_CMAKE=<verified CMake 3.22.1>/bin/cmake bash scripts/validate-local.sh fast",
+      "publication_parent": "168747e7d19e65e2a9db4b707b5cfa5ca7821f2e",
+      "tests": 892,
+      "passed": 891,
+      "skipped": 1,
+      "actual_cmake_configuration_cases": 6,
+      "log_sha256": "65c57fa17ed838f30d27284b162003ccc2dcb85de807cfa4f69bd1b1383e249e",
+      "scope": "Canonical repository host checks, generated references/inventory, dependency/provenance, strict artifact controls, regex/resources and local validation contracts. Does not execute full Android/native model or physical-device gates.",
+      "previous_integration": {
+        "parent": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+        "tests": 892,
+        "passed": 891,
+        "skipped": 1,
+        "actual_cmake_configuration_cases": 6,
+        "log_sha256": "41b6c7d1063927bcce9cdf340e584e5b727b03425d36585811928d8cb7b9e638",
+        "qualification": "Actual preceding integration pass, not the final 168-based canonical result."
+      }
+    },
+    "full_android": "NOT_RUN_LOCALLY; full AgentRunner, VerifiedSession, Book/ChatRepository, Room and failure-mapper compilation/execution must pass at the published head.",
+    "counts_note": "Separate overlapping scopes, not an aggregate full-app test total. Baseline counterfactual failures are expected reproductions, not current-source passing tests.",
+    "pagination": {
+      "receipt_sha256": "181440a9b9e9edabe7e94e440af5eb0c43f07a35b066a8407bd43a0a4196b9b3",
+      "tests": 14,
+      "passed": 14,
+      "scope": "Separate scoped host suites share native fixtures; not aggregate application qualification. Actual native proof/filename/pagination implementations and complete guard compile; exact declaration slices for DTOs/helper dependencies. Five full remote-recovery tests execute actual complete nextRemoteRead and complete current PR schema/recursive validation with explicit throwing ports for unrelated branches. AgentRunnerTest and GitHubVerifiedSessionTest changes remain unexecuted locally and require full JVM CI. No Android, HTTP/provider, physical-device, acoustic or release qualification.",
+      "guard_tests": {
+        "tests": 4,
+        "passed": 4,
+        "manifest": "progress-current/manifest.json"
+      },
+      "guard_counterfactual": {
+        "guard_and_remote_recovery_revision": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+        "tests": 4,
+        "passed": 2,
+        "failed": 2,
+        "manifest": "progress-baseline/manifest.json",
+        "failures": [
+          "invalidNativeProofCannotResetThePublishedPartialPageCounter",
+          "raisedCountWithoutANewPageCannotResetThePublishedPartialPageCounter"
+        ]
+      },
+      "automatic_remote_recovery": {
+        "tests": 5,
+        "passed": 5,
+        "qualification": "recovery/qualification.json",
+        "qualification_sha256": "123b88c123934924bf160fa85420b35e43d9486e973150dc097a7b5f56513c8f",
+        "current_parent_mismatches": []
+      }
+    },
+    "task_contract": {
+      "receipt_sha256": "829c6cffcfd1938ac5c170cdcd60a762069a2f9e4fcaba1462134084555bebba",
+      "tests": 25,
+      "passed": 25,
+      "suites": {
+        "GitHubTaskContractJournalTest": 12,
+        "GitHubTaskContractPersistenceTest": 8,
+        "GitHubDecisionWaitClockTest": 5
+      },
+      "scope": "JVM journal and exact selected task-contract methods; unrelated repository/remote-tool/issue-intake planning ports. No full Book/Room/ChatRepository/Android compilation or execution.",
+      "whole_main_sources": 6,
+      "exact_book_method_extractions": 12,
+      "counterfactual": {
+        "status": "expected_failures",
+        "base": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+        "tests": 25,
+        "failed": 10,
+        "passed": 15,
+        "substitution": "Pinned published Journal and selected Book production methods; same current regression suites.",
+        "apiOnlyCompatibilityAdapters": [
+          "Journal accepts but does not invoke new optional exists/validate callbacks",
+          "Journal retain returns its unchanged input after the original exact publication body; required for caller type compatibility",
+          "Selected Book constructor accepts but does not wire new retainedRecordExists callback"
+        ],
+        "qualification": "This compatibility comparison is not an unmodified full-app run. The original publication algorithm remains unchanged; adapters only accept new callback arguments and supply the returned input needed by new call sites."
+      },
+      "ci_only_regressions": [
+        "ProtectedSynthesisCheckpointTest.unreadableTaskRefinementPointerCannotResetProtectedDecisionTiming (whole Room/Workspace/vault integration)",
+        "AgentFailureEvidenceTest.immutableWorkspaceConflictsKeepTheirLocalCauseAndNeverAcquireProviderReplay (full terminal mapping suite)"
+      ]
+    },
+    "independent_review": {
+      "receipt_sha256": "f9b50129ebed6714223c41a1a25a0925fa304bc503df66713944dbbfe58f0770",
+      "source_bindings": 13,
+      "source_drift": 0,
+      "result": "No further actionable defect in reviewed incremental 72 journal/pagination scope; published schemas/APIs and existing authority/budget guards preserved. Source review does not add runtime qualification."
+    },
+    "kotlin_formatting": {
+      "status": "PASSED",
+      "files": 20,
+      "tool": "ktlint 1.3.1",
+      "diff_check": "PASSED"
+    }
+  },
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentFailureEvidence.kt": "7f2c10b07bb52872649df6edaccfb221b0178d4fb48ff250045c1bae20d3610d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "6364778004913963a906298cebcd315368635c76db254c830e002c58d92d7d6e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgress.kt": "83ea229b3aca5711ef3fc1194e6ace129096f6fd176c254d9e1732c17ece907d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPartialReadProgress.kt": "d787daa34edaadb30624fc357bdc5553cb4ee36bf5053a53e5b457557f014a81",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecovery.kt": "f94e0892d56a840337d6da117661ba2ad247c15b2e4bb838efd019922b1d3cd8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0c4c62e4723ae03916f5260d4b570e4f20465d02f891c89943544f39593e40dd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt": "ee3bcdcca1bf96a7b8db7233abf2b70074fcf10a9b19ec796fab6b37acaa7302",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt": "aa8de7f51b83472b5693a1f10eb263d908c1ecf185629a52f07344055be73e4b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "a7d5f788d084b3330ec8c9fa9759d9d3be0aaea77b84a874fc33f7e080a6040d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentFailureEvidenceTest.kt": "5a1ac15c7f3986e52164a6538659a5997a57d522957c66a7a0d116c8e8ed0238",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt": "1100c8bab52484420940d3ccc79197580367c103728058c0c3618ca700daa5cf",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgressTest.kt": "d2f86b3a302be0ab9336e203d667d3ab90c59862e4edac4f1d09f3e275cb570b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPartialReadProgressTest.kt": "300632f4643b93694c9fd999bab5fd9bccc4a00fee8501e405223169a43d3ce5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecoveryTest.kt": "aeaca8023a5a85df8e61e1df6ccad19232bf184a442340ca78f2cd283904bebc",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournalTest.kt": "fc336284605cd80092939df496deb24cd69b55ad4bab57937af5b3ada2bb0673",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractPersistenceTest.kt": "bd5927d428b31304166bff327cd771389164434ee19b30d1714f56d49a01252f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt": "0bed39fb3641e0a43882031c952ee02718db1fd5c2bd7448f1d16d9a22dfa3b3",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionRecoveryTest.kt": "3e164717ea432650d0651ab1025063a23e87b619cfb2d009e9d6f2515036cae3",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedSynthesisCheckpointTest.kt": "a1225013db49dfc70f254cb0ae893f2bd78540751759e37b5b436b877b4131a6"
+  },
+  "remaining": [
+    "Preserve draft until requested implementation and all required current-head checks qualify. Earlier green or cancelled heads do not qualify this source.",
+    "Require actual minified memory/ObjectBox/GGUF runtime tests and all four real speech/cancellation matrix cases. a232 native run was cancelled by the concurrent head advance before runtime execution; no pass is claimed.",
+    "Physical GPU/NPU placement, microphone/acoustic timing, sustained thermal and battery qualification remain unmeasured; no new GPU-specific root cause is inferred from these reports.",
+    "Before merge or publication recheck latest head/base/protection, main checks and actual signed/attested Android 0.9.66.19 build 153 plus Gateway 18.1.6 tags/assets. Preserve the existing schedule and avoid duplicate releases."
+  ],
+  "new_issue_actions": {
+    "issues": [
+      2848,
+      2849
+    ],
+    "reported_merge": "059ba19df004d6463df16cdf30fbd5a649bc4293",
+    "reported_pr_head": "78c717167212226d8a1903518a24625a95b0b843",
+    "reviewed_head": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+    "facts": {
+      "provider": "OPENROUTER",
+      "failure": "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+      "phase": "tool_admission",
+      "dispatched": false,
+      "authorized_github_tools": 0,
+      "advertised_github_tools": 0,
+      "observation": "CATALOG_TOOL_NOT_EXPOSED",
+      "recovery": "RESTORE_AUTHORIZED_CONFIGURATION"
+    },
+    "diagnosis": "No catalog or authorized GitHub operation is visible in the reported invocation. The guarded session reports this before provider dispatch and provides configuration recovery. The reports do not identify why the selected account/profile/chat inventory is empty; connection or selection state cannot be inferred from these counts.",
+    "action": "Reviewed the reported source and latest PR admission path, verified artifact digest and named full-JVM guard results, preserved the no-permission-bypass and no-dispatch behavior. No speculative production override is justified.",
+    "reported_source_ci": {
+      "run": 46162124087,
+      "artifact": 15272664277,
+      "zip_sha256": "3628cc0107acaf3243b64dff188825b0b12998c403bf2632b1f27e1074a55a90",
+      "selected_cases": 5,
+      "containing_suites": [
+        {
+          "name": "dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadinessTest",
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xml_sha256": "37b3d46b59cb2cbe44569ed93e40bac92a6ccda1446f7eaefd5586abc5a3d7f3"
+        },
+        {
+          "name": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+          "tests": 82,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "xml_sha256": "70fae073bbbff3b60a084b79d69d8c6f227b5a908920ecd73e27711bc5d481d3"
+        }
+      ]
+    },
+    "current_source_equivalence": {
+      "whole_helper_sha256": "a61474bcf00b98947eb53049243886527a616bb4f91d5db01008fdac18b2f0bd",
+      "session_guard_block_sha256": "3a9bb0798bbefdc75d67aa717411a1e97136d2388c0e8dca73584249389dab9a",
+      "range": "Native integration catalog discovery through its execution-blocker publication, immediately before first repository observation.",
+      "same_bytes_as_reported_head": true
+    },
+    "limit": "Historical reported-build CI and current guard-source review do not qualify the complete latest head or establish that the handset configuration was restored. Current-head full checks remain required.",
+    "closure_policy": "The user requested closure after concrete action. Concurrent worker closures verified; handset configuration restoration remains unverified.",
+    "preserved_concurrent_action": {
+      "commit": "168747e7d19e65e2a9db4b707b5cfa5ca7821f2e",
+      "action": "Preserve the separately reproduced explicit-child selection correction. An available, unselected parent stays neutral without acquiring a connection grant; explicit denials and unselected siblings remain denied. The reports do not prove that this was their configuration cause.",
+      "closure": "Both issues independently read back CLOSED with completed reason and one action comment after this worker publication. No duplicate root comment or closure."
+    }
+  },
+  "prior_unpublished_validation": {
+    "note": "Saved pre-72 candidate only; superseded as current source evidence by the integrated receipts above. Original artifacts and source snapshots remain retained.",
+    "pagination_receipt_sha256": "afc6285abdd82f09bdba56037d40a63adb773f7e1f942204cc0b8f4d2c42e150",
+    "task_contract_receipt_sha256": "c3e51d98ef4c7ed5a12c343ab6cefcb7b4826f8391ef45c83dd9c626616585f7",
+    "independent_review_sha256": "da17f109130346545cdbb0e674102e066c06427746872cf73e69c03699d0e27a"
+  },
+  "scope_reconciliation": {
+    "exact_concurrent_paths_added": 58,
+    "request": "Register the exact paths of published 72 user-requested issue work. Preserve all required workflows, versions, memory, size, signing and runtime gates.",
+    "observed_prior_failure": {
+      "run": 46170155668,
+      "job": 141059571085,
+      "head": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+      "failure": "58 changed paths outside release scope",
+      "repair": "Register exact already-published implementation paths; no wildcard allowance or release gate changes."
+    },
+    "additional_168_path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicyChildSelectionTest.kt"
+  },
+  "additional_changes_on_72": [
+    "Use the same strict native receipt/resource/correction/coverage proof for automatic page recovery and progression counters. Require both new pages and records and avoid eviction-based replay renewal. Reset the per-tool failure circuit only on validated progress.",
+    "Validate original/pointer existence, semantic derivation and local wait timing before publication; merge stale writers monotonically under a shared lock and preserve temporary no-row state.",
+    "Preserve typed workspace failure mapping and the delivered acceptance details of a forced finalization.",
+    "Add two platform quota/explicit-retry regressions on unchanged production recognition sources."
+  ],
+  "verified_prior_issue_closures": {
+    "issues": [
+      2832,
+      2833,
+      2834,
+      2835,
+      2836,
+      2837,
+      2838,
+      2839,
+      2840,
+      2841,
+      2842,
+      2843,
+      2844,
+      2845,
+      2846,
+      2847
+    ],
+    "worker_commit": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+    "state": "Each issue read back CLOSED with completed reason and one action comment; no duplicate root comments/closures.",
+    "example_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2847#issuecomment-7242993717"
+  }
+}

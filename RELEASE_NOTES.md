@@ -33,6 +33,9 @@ The expanded recognition request remains subject to its exact-head CI and target
 
 ## Conversation intelligence diagnostic follow-up
 
+- Continue recovering missing GitHub pages when native receipts prove new files or records were received. Incomplete coverage stays incomplete, with the original source fences and task allowances intact.
+- Preserve the original accepted GitHub task while saving later criteria and decision timing separately. Resume validates those versions, retains answered choices, and reports unreadable or conflicting saved evidence without replaying work.
+- Retain unfinished acceptance details alongside the actual runner stop, and preserve typed local checkpoint failures in incident reports.
 - Count fresh CI results before shortening them for the next prompt, and give hidden GitHub tools a bounded discovery turn during all-tools verification.
 - Recover a completely rejected oversized tool batch once within the accepted allowance, without dispatching a rejected prefix.
 - Settle blocked and missing-evidence Combined stages correctly, preserve approval-wait reserves, and stop optional page opening after the shared work allowance is exhausted.

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundary
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -27,38 +28,55 @@ class GitHubRemotePageRecoveryTest {
                 put("page", page)
             }
         )
-        val body = buildJsonObject {
-            put(
-                "pagination_progress",
+        val boundary = GitHubPaginationBoundary()
+        var assessment: GitHubPaginationBoundary.Assessment? = null
+        for (number in 2..page) {
+            assessment = boundary.assessPage(
+                "github_pr",
+                JsonObject(call.arguments + mapOf("action" to JsonPrimitive("list_pull_requests"), "page" to JsonPrimitive(number))),
                 buildJsonObject {
-                    put("schema", "github.pagination-progress.v1")
-                    put("first_unobserved_page", missing)
-                    put("unique_records_observed", unique)
-                    put("complete", false)
-                    put("upstream_changed_during_traversal", false)
-                }
-            )
-            put(
-                "correction_call",
-                buildJsonObject {
-                    put("tool", call.name)
-                    put("arguments", JsonObject(call.arguments + ("page" to JsonPrimitive(missing))))
+                    put("pull_requests", JsonArray(((number - 2) * 100 + 1..minOf((number - 1) * 100, unique)).map { id -> buildJsonObject { put("id", id) } }))
+                    put("has_more", number < page)
                 }
             )
         }
-        return AgentToolExchange(
-            listOf(call),
-            listOf(
-                AgentToolResult(
-                    call.callId,
-                    ToolResultContent.Json(body),
-                    true,
-                    errorCode = "GITHUB_PAGINATION_INCOMPLETE",
-                    dispatched = true,
-                    executionReceipt = buildJsonObject { put("schema", "github.dispatch.v1") }
+        val observed = requireNotNull(assessment)
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", observed.errorCode)
+        val coverage = observed.data.getValue("pagination_progress") as JsonObject
+        assertEquals(JsonPrimitive(missing), coverage["first_unobserved_page"])
+        assertEquals(JsonPrimitive(unique), coverage["unique_records_observed"])
+        val body = JsonObject(
+            observed.data + (
+                "correction_call" to buildJsonObject {
+                    put("tool", call.name)
+                    put("arguments", JsonObject(call.arguments + ("page" to JsonPrimitive(missing))))
+                }
                 )
-            )
         )
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Json(body),
+            true,
+            errorCode = observed.errorCode,
+            dispatched = true,
+            executionReceipt = buildJsonObject {
+                put("schema", "github.dispatch.v1")
+                put("phase", "OBSERVED")
+                put("parent_result_successful", true)
+                put("read_response_observations", 1)
+                put(
+                    "resource_context",
+                    buildJsonObject {
+                        put("owner", "owner")
+                        put("repo", "repo")
+                        put("page", page)
+                        put("per_page", 100)
+                    }
+                )
+                put("pagination_progress", coverage)
+            }
+        )
+        return AgentToolExchange(listOf(call), listOf(result))
     }
 
     @Test fun exactMissingPagesResumeOnceWithoutTurningIncompleteCoverageIntoSuccess() {
@@ -73,17 +91,39 @@ class GitHubRemotePageRecoveryTest {
         assertNull(GitHubReplayRecovery.nextRemoteRead(listOf(source, AgentToolExchange(listOf(next), emptyList())), tools))
     }
 
+    @Test fun malformedNativeObservationsCannotScheduleAMissingPage() {
+        val source = gap(7, 1, 505)
+        val original = source.results.single()
+        val receipt = original.executionReceipt!!
+        val resource = receipt.getValue("resource_context") as JsonObject
+        val tools = listOf(GitHubOperationTool.definition("github_pr", "github_pr__selected"))
+        val invalid = listOf(
+            original.copy(executionReceipt = JsonObject(receipt + ("phase" to JsonPrimitive("READ_FAILED")))),
+            original.copy(executionReceipt = JsonObject(receipt - "read_response_observations")),
+            original.copy(executionReceipt = JsonObject(receipt + ("resource_context" to JsonObject(resource + ("repo" to JsonPrimitive("foreign")))))),
+            original.copy(executionReceipt = JsonObject(receipt + ("resource_context" to JsonObject(resource + ("per_page" to JsonPrimitive("100")))))),
+            original.copy(toolCallBudgetExhausted = true)
+        )
+        invalid.forEach { result ->
+            assertNull(GitHubReplayRecovery.nextRemoteRead(listOf(source.copy(results = listOf(result))), tools))
+        }
+    }
+
     @Test fun growingPartialCoverageAdvancesButAnUnchangedGapStillStalls() {
         val progress = GitHubInvestigationProgress("Review every pull request and its changed source")
+        val fixture = GitHubPartialReadProgressTest.Fixture()
+        fun source(page: Int) = fixture.page(page).let { (call, result) -> AgentToolExchange(listOf(call), listOf(result)) }
         for ((page, unique) in listOf(37 to 607, 1 to 637, 2 to 667, 3 to 697, 4 to 727)) {
-            assertNull(progress.observe(gap(page, page + 1, unique)))
+            val current = source(page)
+            assertEquals(JsonPrimitive(unique), (current.results.single().executionReceipt?.get("pagination_progress") as JsonObject)["unique_records_observed"])
+            assertNull(progress.observe(current))
             assertTrue(progress.partialPageAdvanced)
         }
         repeat(3) {
-            assertNull(progress.observe(gap(4, 5, 727)))
+            assertNull(progress.observe(source(4)))
             assertFalse(progress.partialPageAdvanced)
         }
-        assertNotNull(progress.observe(gap(4, 5, 727)))
+        assertNotNull(progress.observe(source(4)))
     }
 
     @Test fun unissuedOrChangedScopeCorrectionsCannotScheduleReads() {
@@ -109,49 +149,7 @@ class GitHubRemotePageRecoveryTest {
     @Test fun contextGapKeepsBothObservedRevisionsAndDoesNotRefreshTheInventory() {
         val head = JsonPrimitive("a".repeat(40))
         val base = JsonPrimitive("b".repeat(40))
-        val source = gap(37, 1, 607)
-        val call = source.calls.single().copy(
-            arguments = buildJsonObject {
-                put("action", "context")
-                put("owner", "owner")
-                put("repo", "repo")
-                put("pull_number", 2651)
-                put("page", 37)
-                put("per_page", 30)
-            }
-        )
-        val raw = (source.results.single().content as ToolResultContent.Json).value as JsonObject
-        val data = JsonObject(
-            raw + buildJsonObject {
-                put("head_sha", head)
-                put("base_sha", base)
-                put("effective_per_page", 30)
-                put(
-                    "changed_file_coverage",
-                    buildJsonObject {
-                        put("source", "GITHUB_PR_FILES")
-                        put("reason", "MISSING_PR_FILE_PAGES")
-                        put("head_sha", head)
-                        put("base_sha", base)
-                        put("first_unobserved_page", 1)
-                        put("remote_pages_observed", JsonArray(listOf(JsonPrimitive(37))))
-                    }
-                )
-            }
-        )
-        val expected = requireNotNull(dev.chungjungsoo.gptmobile.data.github.GitHubPullFileInventory.recoveryArguments(call.arguments, data, JsonPrimitive(1)))
-        val result = source.results.single().copy(
-            content = ToolResultContent.Json(
-                JsonObject(
-                    data + (
-                        "correction_call" to buildJsonObject {
-                            put("tool", call.name)
-                            put("arguments", expected)
-                        }
-                        )
-                )
-            )
-        )
+        val (call, result) = GitHubPartialReadProgressTest.Fixture().page(37)
         val correction = requireNotNull(GitHubRemotePageRecovery.correction(call, result))
         val args = correction["arguments"] as JsonObject
         assertEquals(head, args["expected_head_sha"])

@@ -9,9 +9,9 @@ data class AppAuditSourceArea(val id: String, val label: String, val fileCount: 
 object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "e21d2a881512305e0fd3a1049c13ad4652596b585c69cc9792e09c7c2862670b"
-    val fileCount: Int = 3336
-    val lineCount: Int = 573734
+    val sourceDigest: String = "c3238a49a56735379ecb699044013cf50cf2ff86edc4e6552d01b6c0c6c2dbdd"
+    val fileCount: Int = 3337
+    val lineCount: Int = 573976
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -27,7 +27,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 9026),
         AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 636, 112562),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 202, 9309),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 279, 50475),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 280, 50587),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 104, 24901),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 31, 4881),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),
@@ -36,7 +36,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("local_inference", "Local inference and admission", 111, 14896),
         AppAuditSourceArea("gateway_client", "Android gateway client", 39, 7107),
         AppAuditSourceArea("network", "Networking and readiness", 118, 12205),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 329, 62270),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 329, 62400),
         AppAuditSourceArea("research", "Research and source acquisition", 115, 14220),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 47, 5095),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 111, 15334),

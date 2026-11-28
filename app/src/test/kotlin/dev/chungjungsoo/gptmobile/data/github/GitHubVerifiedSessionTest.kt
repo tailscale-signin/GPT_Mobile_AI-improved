@@ -1377,6 +1377,11 @@ class GitHubVerifiedSessionTest {
         assertEquals(JsonPrimitive("MODEL_TOOL_ROUND_LIMIT"), terminal.failureDetails?.get("stop_reason"))
         assertEquals(JsonPrimitive(1), terminal.failureDetails?.get("rounds_used"))
         assertEquals(JsonPrimitive(true), terminal.failureDetails?.get("tools_withheld_for_finalization"))
+        assertEquals(JsonPrimitive("ACCEPTANCE"), terminal.failureDetails?.get("diagnostic_area"))
+        assertEquals(JsonPrimitive("RETAINED_VERDICT"), terminal.failureDetails?.get("acceptance_evidence_scope"))
+        val diagnostic = IssueReportContext.fromFields("CHAT_FAILURE", terminal.failureDetails.orEmpty())?.diagnostics
+        assertEquals("ACCEPTANCE", diagnostic?.area)
+        assertTrue(diagnostic?.values?.containsKey("unmet_criterion_count") == true)
         assertFalse(terminal.failureDetails.orEmpty().containsKey("github_prerequisite_observation"))
         assertEquals(JsonPrimitive("MODEL_TOOL_ROUND_LIMIT"), published?.get("stop_reason")?.jsonObject?.get("code"))
         assertEquals(JsonPrimitive(false), published?.get("completion_verified"))

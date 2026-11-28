@@ -59,6 +59,41 @@ class ProtectedSynthesisCheckpointTest {
         database.close()
     }
 
+    @Test fun unreadableTaskRefinementPointerCannotResetProtectedDecisionTiming() = runBlocking {
+        val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Accepted task")).toInt()
+        val store = WorkspaceRepository(database, vault)
+        val prefix = "github-evidence:task:"
+        var clock = 1000L
+        fun book() = GitHubEvidenceBook("task", "owner/repo", "main", emptySet(), now = { clock }, load = { store.protectedSynthesisCheckpoint(prefix + it) }, retainedRecordExists = { store.dao.get(prefix + it) != null }, save = { id, value ->
+            assertTrue(store.saveProtectedSynthesisCheckpoint(prefix + id, chat, "run", value, appendOnly = !GitHubEvidenceBook.currentSnapshot(id)))
+        })
+        val active = book()
+        active.retainTaskContract("Implement the change. Budget: 10 minutes and 17 tool calls.", 2, emptyList(), 17)
+        val frozen = store.dao.get(prefix + "task_contract")
+        val originalChunks = secrets.mapValues { (_, value) -> value.copyOf() }
+        val context = dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "profile")
+        val decision = dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision(
+            "choice", chat, 2, "profile", dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(context), "Which layout?", "",
+            listOf(dev.chungjungsoo.gptmobile.data.github.GitHubDecisionOption("Compact"), dev.chungjungsoo.gptmobile.data.github.GitHubDecisionOption("Spacious")), persistent = true, offeredAtMillis = 11000L, answeredAtMillis = 21000L
+        )
+        clock = 31000L
+        active.retainDecisionWaits(listOf(decision), chat, context)
+        assertEquals(580000L, book().remainingTaskMillis())
+        assertEquals(frozen, store.dao.get(prefix + "task_contract"))
+        originalChunks.forEach { (reference, bytes) -> assertTrue(bytes.contentEquals(secrets[reference])) }
+        val pointer = prefix + "task_refinement_current_" + GitHubEvidenceBook.digest("task").take(24)
+        val pointerRecord = requireNotNull(store.dao.get(pointer))
+        val metadata = kotlinx.serialization.json.Json.parseToJsonElement(pointerRecord.payload) as JsonObject
+        (metadata["protectedChunks"] as JsonArray).forEach { reference -> secrets.remove((reference as JsonPrimitive).content) }
+        val remainingChunks = secrets.mapValues { (_, value) -> value.toList() }
+        val failure = runCatching { book().remainingTaskMillis() }.exceptionOrNull() as WorkspaceEvidenceConflict
+        assertEquals(JsonPrimitive("RETAINED_PAYLOAD_UNAVAILABLE"), failure.event().failureDetails?.get("evidence_conflict_reason"))
+        assertTrue(runCatching { active.retainDecisionWaits(listOf(decision.copy(answeredAtMillis = null)), chat, context) }.exceptionOrNull() is WorkspaceEvidenceConflict)
+        assertEquals(pointerRecord, store.dao.get(pointer))
+        assertEquals(frozen, store.dao.get(prefix + "task_contract"))
+        assertEquals(remainingChunks, secrets.mapValues { (_, value) -> value.toList() })
+    }
+
     @Test fun fixtureApprovalClassificationAndRestartPreserveOriginalEncryptedApproval() = runBlocking {
         val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Fixture approval")).toInt()
         val store = WorkspaceRepository(database, vault)

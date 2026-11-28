@@ -1,0 +1,71 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "0e31661add9bdd5de7aaa5244c23431192a2d8b4",
+  "observed_ci_sha": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+  "working_branch": "implementation/windows-maintenance-ci",
+  "intent": "Correct the real-engine maintenance fixture to wait within its existing preparation budget for admitted draining after a transient physical index-maintenance batch, preserving all runtime admission, SQLite and request attribution guards.",
+  "checkpoint_kind": "local_repository_checkpoint",
+  "runtime_task_store": "The Android Room engineering task store is not running in this host checkout; this checkpoint is not a runtime execution receipt.",
+  "diagnosis": {
+    "observed_ci_run": 46186216420,
+    "observed_ci_job": 141106667513,
+    "failed_test": "MaintenanceTests.test_real_engine_local_secret_quiesce_resume_shutdown_with_backend_offline",
+    "failure": "Windows Python3.12 returned409 to the first immediate prepare request after resume; the fixture required200.",
+    "reproduced_cause": "The existing index worker counts a physical GraphMaintenance.tick even on an empty journal. An overlapping prepare correctly rejects work_in_progress while activeIndexBatches is1. The same original engine HTTP test reproduces the observed200!=409 failure when a test-only event barrier holds that real worker after admission.",
+    "observed_barrier_state": {
+      "activeIndexBatches": 1,
+      "activeRequests": 0,
+      "activeWorkers": 0,
+      "draining": false,
+      "prepareAccepted": false
+    },
+    "evidence_limit": "The CI log did not capture the index counter for its failed request. The deterministic reproduction establishes the same valid overlap and failure at unchanged production source; it does not claim the Windows scheduler timing itself was observed locally."
+  },
+  "changes": [
+    "The test retries only409 with the exact work_in_progress response and retains the original total two-second preparation budget.",
+    "Successful preparation must explicitly report accepted=true and service.draining=true before the existing shutdown and clean-exit assertions.",
+    "Controls preserve immediate rejection of authorization failures, unrelated409 responses, unaccepted or undrained success bodies, and exhaustion of the original budget.",
+    "Production maintenance, index admission, SQLite write-denial, request attribution, supervisor behavior and CI gate configuration are unchanged."
+  ],
+  "validation": {
+    "negative_control": {
+      "tests_run": 1,
+      "expected_failures": 1,
+      "result": "The unchanged real-engine test fails at the original immediate200 assertion with actual409 under the physical-worker event barrier."
+    },
+    "corrected_control": {
+      "tests_run": 1,
+      "failures": 0,
+      "result": "The corrected real-engine test passes the identical physical-worker overlap, requires a subsequent admitted drain and exits the actual child normally."
+    },
+    "desktop_suite": {
+      "tests_discovered": 55,
+      "passed": 53,
+      "failures": 0,
+      "existing_platform_skips": [
+        "test_windows_credential_manager_save_replace_and_remove: Uses Windows Credential Manager",
+        "test_windows_reader_release_allows_atomic_status_publication: Requires actual Windows file-sharing semantics"
+      ]
+    },
+    "barrier_scope": "Actual Gateway subprocess and HTTP, existing GraphIndexJobs admission loop and original maintenance.prepare. The harness only delays the existing GraphMaintenance.tick and observes original prepare; no returned result, SQLite operation, counter, request identity, permission or drain guard is replaced.",
+    "source_sha256": {
+      "gateway/tests/test_gateway_desktop.py": "5100d92a80b45490604822a15ae40d15ecf553b18e14c959860090b3bbb95abd",
+      "gateway/v14/maintenance.py": "a33f6ab408728117ac96a8ab4866fc118cd7b89b7d54d403eab44e459b0fa498",
+      "gateway/v14/code_graph/index_jobs.py": "0d60ede15f30851a62c778da559ec99b17025a1e6ef5e955f299102f816761ba",
+      "gateway/v14/code_graph/maintenance.py": "45a3201ea73c2692ad5801849f224ceb5743f314a2de6ebd1bb31d2e3112a7e5"
+    },
+    "execution": "Linux Python3.12 with the cached pinned Gateway dependency environment; Windows execution remains a current-head CI requirement.",
+    "package_validation": "The canonical gateway/build_v14_package.py --manifest-only regenerated and validated the isolated package before executing the changed test. That generated file is excluded from this commit; root owns combined regeneration.",
+    "canonical_fast": "CI policy passed. The command then stopped at the existing stale repository-reference gate; root owns reference regeneration and the final combined canonical run.",
+    "diff_check": "git diff --check passed.",
+    "local_evidence": "analysis/windows-maintenance-ci/{engine-barrier.py,run-barrier.py,baseline/manifest.json,baseline/physical-worker.json,current/manifest.json,current/physical-worker.json,barrier-baseline.log,barrier-current.log,desktop-current.log,fast.log}",
+    "remaining": "No Windows process/file-sharing qualification, complete Gateway aggregate, full Android suite, package installation or remote CI success is claimed by this scoped fix."
+  },
+  "revision_recheck": {
+    "remote_pr_head": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+    "root_local_head": "5cf673c056577e65b27242f090dcd51713c59a72",
+    "integration": "Root owns the current combined candidate and will cherry-pick this isolated fixture commit before regenerated gates."
+  }
+}

@@ -720,7 +720,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/DispatchPolicyRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRoundAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppOwnedFailureCodesTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveLateBoundToolTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -915,7 +916,8 @@
         "gateway/tests/test_gateway_engineering_always_on.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirrorTest.kt",
-        "gateway/tests/test_gateway_repository_index_sync.py"
+        "gateway/tests/test_gateway_repository_index_sync.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayConversationRepositoryTest.kt"
       ],
       "commands": [
         "python3 gateway/check_gateway.py"

@@ -761,6 +761,66 @@ class StopRecoveryTests(unittest.TestCase):
 
 
 class MaintenanceTests(unittest.TestCase):
+    def prepare_when_idle(self, http, url, headers):
+        # A resumed engine may be inside a physical repository-maintenance tick.
+        # Keep the original two-second budget and wait for the real drain fence.
+        deadline = time.monotonic() + 2
+        while True:
+            remaining = deadline - time.monotonic()
+            self.assertGreater(remaining, 0, 'Engine did not become idle within the preparation budget')
+            response = http.post(url, headers=headers, json={'action': 'prepare'}, timeout=remaining)
+            if response.status_code == 200:
+                self.assertTrue(response.json()['accepted'])
+                self.assertTrue(response.json()['service']['draining'])
+                return
+            self.assertEqual(409, response.status_code)
+            self.assertEqual({'error': 'work_in_progress'}, response.json())
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(.05, remaining))
+
+    def test_prepare_wait_retries_only_busy_then_requires_confirmed_draining(self):
+        http = Mock()
+        http.post.side_effect = [
+            Mock(status_code=409, json=lambda: {'error': 'work_in_progress'}),
+            Mock(status_code=200, json=lambda: {'accepted': True, 'service': {'draining': True}})
+        ]
+        with patch('time.sleep'):
+            self.prepare_when_idle(http, 'maintenance', {'X-Gateway-Management': 'test-secret'})
+        self.assertEqual(2, http.post.call_count)
+        for call in http.post.call_args_list:
+            self.assertEqual({'action': 'prepare'}, call.kwargs['json'])
+            self.assertGreater(call.kwargs['timeout'], 0)
+            self.assertLessEqual(call.kwargs['timeout'], 2)
+
+    def test_prepare_wait_does_not_retry_other_failures_or_accept_unconfirmed_draining(self):
+        for status, body in [
+            (401, {'error': 'unauthorized'}),
+            (409, {'error': 'prepare_required'}),
+            (200, {'accepted': False, 'service': {'draining': True}}),
+            (200, {'accepted': True, 'service': {'draining': False}})
+        ]:
+            with self.subTest(status=status, body=body):
+                http = Mock()
+                http.post.return_value = Mock(status_code=status, json=lambda: body)
+                with self.assertRaises(AssertionError):
+                    self.prepare_when_idle(http, 'maintenance', {})
+                self.assertEqual(1, http.post.call_count)
+
+    def test_prepare_wait_keeps_original_total_budget_when_busy(self):
+        clock = [0.0]
+        def consume_budget(*args, **kwargs):
+            clock[0] += kwargs['timeout']
+            return Mock(status_code=409, json=lambda: {'error': 'work_in_progress'})
+        http = Mock()
+        http.post.side_effect = consume_budget
+        with patch('time.monotonic', side_effect=lambda: clock[0]), patch('time.sleep') as sleep:
+            with self.assertRaisesRegex(AssertionError, 'preparation budget'):
+                self.prepare_when_idle(http, 'maintenance', {})
+        self.assertEqual(2, clock[0])
+        self.assertEqual(1, http.post.call_count)
+        sleep.assert_not_called()
+
     def test_prepare_does_not_cancel_requests_workers_or_persisted_work(self):
         state=ServiceState();runtime=SimpleNamespace(gateway_draining=False)
         engineering=SimpleNamespace(store=Mock())
@@ -842,7 +902,7 @@ class MaintenanceTests(unittest.TestCase):
                     self.assertEqual(401,http.get(url,headers=dict(headers,Origin=f'http://127.0.0.1:{port}'),timeout=2).status_code)
                     self.assertEqual(200,http.post(url,headers=headers,json={'action':'resume'},timeout=2).status_code)
                     self.assertEqual(409,http.post(url,headers=headers,json={'action':'shutdown'},timeout=2).status_code)
-                    self.assertEqual(200,http.post(url,headers=headers,json={'action':'prepare'},timeout=2).status_code)
+                    self.prepare_when_idle(http,url,headers)
                     self.assertEqual(200,http.post(url,headers=headers,json={'action':'shutdown'},timeout=2).status_code)
                     self.assertEqual(0,child.wait(timeout=15))
                 finally:

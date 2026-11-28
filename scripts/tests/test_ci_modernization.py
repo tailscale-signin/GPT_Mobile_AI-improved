@@ -131,6 +131,23 @@ class WorkflowPolicyTest(unittest.TestCase):
         }
         for name in expected:
             self.assertTrue((SCRIPTS.parent / 'app/src/test/kotlin' / (name.replace('.', '/') + '.kt')).is_file(), name)
+        method_selectors = {
+            'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTest.mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch',
+            'dev.chungjungsoo.gptmobile.data.agent.ProgressiveLateBoundToolTest.optionalPlannerCannotEvictAnExplicitPrimaryToolAtTheEndOfAFullWindow',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolReplayDeliveryRunnerTest.nearBoundaryAnnotatedReplayKeepsPendingErrorConsumptionAndEveryJournaledBody',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.pendingOrdinaryHandoffUsesFreshJobAndOriginalLocalOwnerDespiteLaterUnboundFailure',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalGatewayTurnIsPersistedBeforeItsCoordinatorHandoff',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalNavigationLoadsFortyTurnsAndADispatchKeepsOlderEvidence',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.chatMasterToolDisableIsCapturedBeforeGatewayRouting',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.loadingAnOlderPageKeepsTheSameAcceptedGitHubEvidence',
+        }
+        for selector in method_selectors:
+            class_name, method = selector.rsplit('.', 1)
+            source = SCRIPTS.parent / 'app/src/test/kotlin' / (class_name.replace('.', '/') + '.kt')
+            self.assertTrue(source.is_file(), selector)
+            self.assertEqual(1, len(re.findall(r'\bfun\s+' + re.escape(method) + r'\s*\(', source.read_text())), selector)
+        expected.update(method_selectors)
         script = textwrap.dedent(early.split('        run: |\n', 1)[1])
         minutes = int(re.search(r'(?m)^        timeout-minutes: (\d+)$', early)[1])
         for exit_code in (0, 1):

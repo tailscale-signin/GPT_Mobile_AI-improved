@@ -176,6 +176,15 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueuePolicyTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubFreshProgressRunnerTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTest.mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveLateBoundToolTest.optionalPlannerCannotEvictAnExplicitPrimaryToolAtTheEndOfAFullWindow' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolReplayDeliveryRunnerTest.nearBoundaryAnnotatedReplayKeepsPendingErrorConsumptionAndEveryJournaledBody' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.pendingOrdinaryHandoffUsesFreshJobAndOriginalLocalOwnerDespiteLaterUnboundFailure' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalGatewayTurnIsPersistedBeforeItsCoordinatorHandoff' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalNavigationLoadsFortyTurnsAndADispatchKeepsOlderEvidence' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.chatMasterToolDisableIsCapturedBeforeGatewayRouting' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.loadingAnOlderPageKeepsTheSameAcceptedGitHubEvidence' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketCompiledOptionsTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.ProtectedDiagnosticProjectionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest' \

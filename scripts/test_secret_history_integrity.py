@@ -23,12 +23,14 @@ from test_gitleaks_model_pin import (
     NATIVE_PATH,
     POCKET_PROVENANCE_PATH,
     RECOGNITION_PROVENANCE_PATH,
+    REVIEWED_PROVENANCE_PATH,
     ROUTING_FIXTURE_PATH,
     VERSION,
     WAVEFORM_EVIDENCE_PATH,
     isolated_environment,
     pocket_history_fixture_inputs,
     recognition_historical_inputs,
+    reviewed_historical_inputs,
     quiet,
 )
 
@@ -52,6 +54,7 @@ INPUTS = (
     "gradle/verification-metadata.xml",
     POCKET_PROVENANCE_PATH,
     RECOGNITION_PROVENANCE_PATH,
+    REVIEWED_PROVENANCE_PATH,
 )
 
 
@@ -99,6 +102,7 @@ def main():
         inputs = {path: (ROOT / path).read_bytes() for path in INPUTS}
         inputs.update(pocket_history_fixture_inputs())
         inputs.update(recognition_historical_inputs())
+        inputs.update(reviewed_historical_inputs())
         summary["sourceInputsSha256"] = {
             path: hashlib.sha256(raw).hexdigest() for path, raw in inputs.items()}
         with tempfile.TemporaryDirectory(prefix="secret-history-integrity-") as temporary:

@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "task_id": "agent-replay-ci-fixtures-2026-11-28",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+  "working_branch": "implementation/agent-ci-regressions-8e",
+  "intent": "Triage the three ancestor agent/replay CI failures against the exact current PR source, preserve production behavior and test purpose, and correct stale expectations only when reproduced.",
+  "authorization": "Root assigned these three test methods and local commit only; root retains generated references, remote writes and all integration/publication gates.",
+  "status": "FIXTURE_CORRECTED_SCOPED_HOST_VALIDATED_PENDING_FULL_ANDROID_CI",
+  "ancestor_failure_evidence": {
+    "sha": "0808822b653368279a587bc9bd2d167080777a81",
+    "workflow_run_id": 46180534115,
+    "job_id": 141090952225,
+    "excerpt_sha256": "59e673ed7b153e86f3ab9ad7e1fea2c13579459ffb25cc75c280bd495f8c67b5"
+  },
+  "diagnosis": [
+    {
+      "test": "AgentRunnerTest.mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch",
+      "classification": "STALE_EXPECTED_CALL_METADATA",
+      "finding": "The live-call boundary records the original provider invocation and fingerprint. The fixture compared an unstamped ToolCall with the preserved stamped replay call. Frozen turn admission correctly retains that metadata; it does not make the old equality valid.",
+      "change": "Compare the full captured expected calls while leaving provider input raw, so the production capture boundary remains exercised. Keep annotation, replay limit, round count, one execution, unchanged original result body and completion assertions."
+    },
+    {
+      "test": "ToolReplayDeliveryRunnerTest.nearBoundaryAnnotatedReplayKeepsPendingErrorConsumptionAndEveryJournaledBody",
+      "classification": "STALE_EXPECTED_CALL_METADATA",
+      "finding": "The pending error call retains its original provider envelope and fingerprint through replay. Equality against its raw input wrongly fails before consumption and journal assertions.",
+      "change": "Compare the full captured expected pending call. Preserve exact error content, both boundary allowances, two dispatches, three rounds, consumed error identity, absence of successful delivered proof, and every original journaled body assertion."
+    },
+    {
+      "test": "ProgressiveLateBoundToolTest.optionalPlannerCannotEvictAnExplicitPrimaryToolAtTheEndOfAFullWindow",
+      "classification": "STALE_EXPECTED_SELECTION_ORDER",
+      "finding": "Explicit selection creates a pending discovery for optional_1. Until dispatch, selected() deliberately advertises that pending exact contract first. Required-tool and planner membership already pass; the stale first()==required assertion contradicts pending discovery priority.",
+      "change": "Assert the entire eight-entry ordered window: pending optional_1, required_tool, local_assist_plan, optional_2 through optional_6. Preserve required/planner membership, original full-window precondition, and size bound."
+    }
+  ],
+  "changes_production_behavior": false,
+  "validation_scope": "Whole production replay preparation, compactor, continuation memory, saved-page projection, delivery proof, provider invocation and PreparedTurn are compiled with four complete existing helper test classes. The exact failed catalog test method is compiled with exact current selection/window/admission/presentation/identity declarations and the exact explicit-selection mutation. Three additional boundary reproductions compose the actual capture/preparation/freeze APIs. Catalog ordinary-route state and unrelated route dependencies are explicit ports; no full AgentRunner or durable-checkpoint execution is claimed.",
+  "validation": [
+    {
+      "name": "baseline",
+      "result": "EXPECTED_ASSERTION_FAILURE",
+      "tests": 58,
+      "expected_failures": 3,
+      "compile_exit": 0,
+      "junit_exit": 1,
+      "description": "Unchanged current production with original fixture expectations reproduces exactly the raw-call/captured-call mismatch twice and required-first/pending-discovery-first mismatch once.",
+      "manifest_sha256": "d5324f5b3cd871d7bccd2966a609a604f96e7218a6927c4106ef5dfcff4565c6",
+      "raw_junit_sha256": "12d6a49142021b136b89bc8e95c47651a302b1c04a2c9747f5978cb164a4af55",
+      "normalized_junit_sha256": "27da698ecadcb3fea06999cce4165ff317d955e4a6c590061d9b445226bab7ad"
+    },
+    {
+      "name": "current",
+      "result": "PASS",
+      "tests": 58,
+      "expected_failures": 0,
+      "compile_exit": 0,
+      "junit_exit": 0,
+      "description": "Corrected expectations preserve strict captured-call equality and exact complete bounded tool-window order. All replay envelope, source body and annotation checks in the compiled helper suite pass.",
+      "manifest_sha256": "74363d16003a764f814a25362d84689b784540e702d29b4a594d0adebc66e8ba",
+      "raw_junit_sha256": "253c013316bd0d81dc2778e47586af7b6eb6e4ecb29ed17f7354d1fe91170fb2",
+      "normalized_junit_sha256": "9b4e18b32fadb79eb8aa671910cd75fff09449aa07aaea9b21c83e12d781ff63"
+    },
+    {
+      "name": "negative-required",
+      "result": "EXPECTED_ASSERTION_FAILURE",
+      "tests": 58,
+      "expected_failures": 1,
+      "compile_exit": 0,
+      "junit_exit": 1,
+      "description": "Removing explicitRequired priority from the exact admission method evicts required_tool; the preserved containsAll assertion fails.",
+      "manifest_sha256": "e098aff4209494258a8a8ca47d5767f34d89e6630b232e9cb555856fab39f636",
+      "raw_junit_sha256": "ae1319fbb6e0aa22d862d3e3471c31f63fe5dfc922c6500068f7d94474563082",
+      "normalized_junit_sha256": "0d961119d340496a2339ff5865571b6d9f3f65674d76ee21610b30d6f1b8d369"
+    },
+    {
+      "name": "negative-pending",
+      "result": "EXPECTED_ASSERTION_FAILURE",
+      "tests": 58,
+      "expected_failures": 1,
+      "compile_exit": 0,
+      "junit_exit": 1,
+      "description": "Removing pendingDiscovery priority from the exact selection method fails the stronger complete-order assertion.",
+      "manifest_sha256": "c31f7259bce65eec01ffb2ac72da69dc52866daf80614f083d8f4b6f83e0d5de",
+      "raw_junit_sha256": "2db22b125d72265278688afba021a9882f193e2cd9369addf23ad8498eabe967",
+      "normalized_junit_sha256": "4dde04c2b8c87f1b34505bdae478dadf7a8b3c45a544d42717a09cf95b6dff28"
+    },
+    {
+      "name": "negative-capture",
+      "result": "EXPECTED_ASSERTION_FAILURE",
+      "tests": 58,
+      "expected_failures": 2,
+      "compile_exit": 0,
+      "junit_exit": 1,
+      "description": "Removing the original-call capture step from the replay-boundary reproduction fails both corrected strict call-equality checks.",
+      "manifest_sha256": "0d5403ddfbb2fde8bdfa667e1d4eaabc3d97c71f40d844f783786c9bed12ad41",
+      "raw_junit_sha256": "5b1c8f878bfa0a0534ef20bd00d860405d7ca06734647123d836249817fe5c16",
+      "normalized_junit_sha256": "37b112f6aaeb2e9a61c4d703bf4fabfa657af41c4270b50fefa5f8e11855c23e"
+    },
+    {
+      "name": "ktlint_1_3_1",
+      "result": "PASS",
+      "scope": "All three changed Kotlin test files."
+    },
+    {
+      "name": "git_diff_check",
+      "result": "PASS"
+    },
+    {
+      "name": "canonical_fast",
+      "result": "BLOCKED_GENERATED_REFERENCE_STALE",
+      "passed": [
+        "CI policy"
+      ],
+      "detail": "Repository reference is stale after test changes. Root owns integrated regeneration and canonical exact-head validation."
+    }
+  ],
+  "source_sha256": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt": "3cd5b67b51d3edad2a761eb1bd98fcd42fd31caed0664c4f1e04691cef6ae80d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveLateBoundToolTest.kt": "e2ea67beaedbd9853d6ced9af0efb9c05c59d7aac5e568be2452f75017426c3a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayDeliveryRunnerTest.kt": "34d407a7d6a9da4795f2a970e9ff1d8422c1b8a73944945b568d092931c37a71",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "cdaf10eaaf6212a774f541d555e7df7832dbf4d3739b4dcb348e3e73be470cf5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderToolReplay.kt": "e2e1e5244ff0aa67a838fa049c752c52bbf89774553e411b8ec36977488ab11e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PreparedTurn.kt": "a5aceba3e6c15ad28ba0a39d071711e264264559928de4ca8660d4469c6eb65a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "d457392d049292e34144e942735500d6c5d2a4b21b11433ae6349cdca8329d0f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt": "2407fdb1d7f92a609d9edf1e80204918a5334c012fa191862a3458294ec23ee4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt": "c25959d562edbb14b2bef0f0fcdcb13cfdd022cbbcd18d2fcd08b590b2c9823c"
+  },
+  "harness": {
+    "scratch_directory": "/workspace/scratch/9c78770f08b5/analysis/agent-ci-regressions",
+    "build_sha256": "c79f1f9585fd4dc25d18c1016c007ba156bf5f176ed00f686c49e1348f2f4047",
+    "replay_reproduction_sha256": "b17df6f11ab20f65f60aedde1f1bb0b422f79e2be7caf4b3df4b3d253324e5eb",
+    "task_context_sha256": "dcdd9a6860cd5cdd9b9d63cfdfdf0be48bc9a7ada0140d03054761650ef69c1f",
+    "log_normalization": "Evidence copies strip excess trailing blank lines and retain exactly one final newline. Raw and normalized hashes are recorded separately; no log body is changed."
+  },
+  "limits": [
+    "The bounded host harness is not full Android/Gradle qualification. It does not execute the whole AgentRunner, durable ToolBatchCheckpoint or entire ProgressiveToolCatalog acquisition/intent lifecycle.",
+    "The original three test method names remain unchanged and must pass in the actual Android runner. The full PR and main aggregates remain mandatory.",
+    "No production code, workflow, budget, execution permission, assertion coverage or gate was weakened. Negative controls demonstrate that call capture, explicit required-tool retention and pending-discovery order remain enforced.",
+    "Generated inventories/references and release-scope updates are intentionally left to the integrating root."
+  ]
+}

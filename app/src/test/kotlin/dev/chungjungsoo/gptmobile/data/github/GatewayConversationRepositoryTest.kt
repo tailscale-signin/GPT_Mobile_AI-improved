@@ -58,6 +58,7 @@ class GatewayConversationRepositoryTest {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings()
         coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(uid = "profile", name = "Original profile", compatibleType = ClientType.LLAMA, apiUrl = route.endpoint, model = "model"))
+        // Mock the member boundary; the identity overload is a real extension over this route.
         coEvery { jobs.originalRoute("profile", route.endpoint) } returns route
         coEvery { jobs.route("profile", useEngineeringGateway = false) } returns route
         coEvery { client.scope(config) } returns GatewayScopeIdentity("gateway", "owner")
@@ -84,7 +85,6 @@ class GatewayConversationRepositoryTest {
         val original = turn.runs.single()
         db.agentRunDao().upsert(original.copy(status = "BLOCKED", gatewayJobId = "pending-job", gatewayBaseUrl = route.endpoint))
         db.agentRunDao().upsert(original.copy(runId = "later-unbound-failure", status = "FAILED", createdAt = original.createdAt + 1))
-        coEvery { jobs.originalRoute("profile", route.endpoint, "gateway", "owner") } returns route
         coEvery { client.conversation(config, "conversation") } returns snapshot.copy(activeJobId = "pending-job", jobState = "waiting_for_client_tool", revision = 3)
         val handoff = requireNotNull(repository.pendingClientHandoff(turn.chatRoom.id, "profile", route.endpoint, "model"))
         assertEquals(original.runId, handoff.runId)
@@ -101,7 +101,6 @@ class GatewayConversationRepositoryTest {
         associate(turn)
         val original = turn.runs.single()
         db.agentRunDao().upsert(original.copy(status = "BLOCKED", gatewayJobId = "pending-job", gatewayBaseUrl = route.endpoint))
-        coEvery { jobs.originalRoute("profile", route.endpoint, "gateway", "owner") } returns route
         coEvery { client.conversation(config, "conversation") } returns snapshot.copy(activeJobId = "pending-job", jobState = "waiting_for_client_tool")
         val handoff = requireNotNull(repository.pendingClientHandoff(turn.chatRoom.id, "profile", route.endpoint, "model"))
         fun result(status: String, job: String = "pending-job", model: String = "model") = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobResult>(

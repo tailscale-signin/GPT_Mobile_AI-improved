@@ -95,6 +95,13 @@ RECOGNITION_PUBLIC_DECLARATIONS = (
     ("zipformer_fr_public_digest", "zipformerFr", "ZIPFORMER_FR", "zipformer-fr",
      "shaojieli/sherpa-onnx-streaming-zipformer-fr-2023-04-14"),
 )
+REVIEWED_PROVENANCE_PATH = "docs/repairs/gateway-alignment-history-declaration-provenance-2026-11-28.json"
+REVIEWED_HISTORICAL_BLOBS = (
+    ("app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt", "95e41ef9af3c8bd5c808e594ccd1293630c89dd5"),
+    ("docs/audits/pocket-multilingual-caption-integration.json", "3417c4d0ca25c3eee51c2dd878d81c15ebbb614e"),
+    ("docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json", "623c8fe854e86caf3d1308dbcb28d417c4e7d95d"),
+    ("app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt", "253bcc0ebc9534b69b7e73896fb033a58aef5d6b"),
+)
 
 
 def model_digest():
@@ -192,6 +199,90 @@ def exact_declaration_cases(name, path, field, digest, alternate_digest):
         (name + "_secret_before", path, neighboring_key + "\n" + exact, 1),
         (name + "_secret_after", path, exact + "\n" + neighboring_key, 1, 3),
     ]
+
+
+def reviewed_historical_inputs():
+    """Keep the three reviewed declarations bound to published, immutable bytes."""
+    proof = json.loads((ROOT / REVIEWED_PROVENANCE_PATH).read_text(encoding="utf-8"))
+    if (proof["schemaVersion"] != 1 or proof["sourceBasis"] != "immutable_git_blobs"
+            or proof["sourceCommit"] != "53a9bc65691f5ac69fd0e3f1bc8fb5dc4b93770a"):
+        raise ValueError("reviewed_provenance_contract")
+    rows = proof["historicalInputs"]
+    if (len(rows) != len(REVIEWED_HISTORICAL_BLOBS)
+            or {row["path"]: row["gitBlob"] for row in rows} != dict(REVIEWED_HISTORICAL_BLOBS)):
+        raise ValueError("reviewed_provenance_paths")
+    environment = isolated_environment()
+    inputs = {}
+    for row in rows:
+        blob = row["gitBlob"]
+        if quiet(["git", "cat-file", "-t", blob], ROOT, environment) != "blob":
+            raise ValueError("reviewed_provenance_object_type")
+        result = subprocess.run(["git", "cat-file", "blob", blob], cwd=ROOT,
+                                env=environment, capture_output=True, timeout=10)
+        raw = result.stdout
+        if (result.returncode or len(raw) != row["bytes"]
+                or hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != blob
+                or hashlib.sha256(raw).hexdigest() != row["sha256"]):
+            raise ValueError("reviewed_provenance_object_identity")
+        inputs[row["path"]] = raw
+    return inputs
+
+
+def reviewed_declaration_cases(alternate_digest, alignment_tokens=None):
+    proof = json.loads((ROOT / REVIEWED_PROVENANCE_PATH).read_text(encoding="utf-8"))
+    inputs = reviewed_historical_inputs()
+    model_path, audit_path, receipt_path, recorder_path = (row[0] for row in REVIEWED_HISTORICAL_BLOBS)
+    artifact = proof["artifact"]
+    publisher = "https://huggingface.co/clairemcw/omnilingual-asr-300M-ctc-v2-int8"
+    revision, digest = artifact["revision"], artifact["sha256"]
+    model = inputs[model_path].decode("utf-8")
+    field = "validation/multilingual-alignment-research/omnilingual-v2-int8/tokens.txt"
+    recorded = json.loads(inputs[audit_path])["real_kotlin_jni_queue"]["bound_inputs_sha256"][field]
+    if (artifact["publisher"] != publisher or artifact["filename"] != "tokens.txt"
+            or artifact["bytes"] != 90_630 or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or not re.fullmatch(r"[0-9a-f]{64}", digest) or recorded != digest
+            or artifact["publicUrl"] != publisher + "/resolve/" + revision + "/tokens.txt"
+            or f'const val MODEL_REVISION = "{revision}"' not in model
+            or publisher + "/resolve/$MODEL_REVISION/" not in model):
+        raise ValueError("reviewed_public_artifact_contract")
+    if alignment_tokens is not None:
+        raw = alignment_tokens.read_bytes()
+        if len(raw) != artifact["bytes"] or hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError("reviewed_public_artifact_bytes")
+    dependency = proof["recorderDependency"]
+    commit = json.loads(inputs[receipt_path])["recorder_api_dependency"]
+    methods = re.findall(r"(?ms)^    @Synchronized internal fun recordCapturedEvent\(.*?^    }\n",
+                         inputs[recorder_path].decode("utf-8"))
+    if (not re.fullmatch(r"[0-9a-f]{40}", commit) or dependency["revision"] != commit
+            or dependency["verifiedObjectType"] != "commit" or dependency["methodMatchesPublishedSource"] is not True
+            or len(methods) != 1 or hashlib.sha256(methods[0].encode()).hexdigest() != dependency["methodSha256"]):
+        raise ValueError("reviewed_recorder_provenance_contract")
+    cases = []
+    declarations = (
+        ("alignment_public_vocabulary", model_path, "TOKENS_SHA256", digest, "kotlin"),
+        ("alignment_vocabulary_receipt", audit_path, field, digest, "json"),
+        ("recorder_implementation_revision", receipt_path, "recorder_api_dependency", commit, "json"),
+    )
+    for name, path, field, value, syntax in declarations:
+        prefix = (r'\s*const val ' + re.escape(field) + r' = "' if syntax == "kotlin"
+                  else r'\s*"' + re.escape(field) + r'": "')
+        pattern = prefix + re.escape(value) + r'",?\s*'
+        lines = [line for line in inputs[path].decode("utf-8").splitlines() if re.fullmatch(pattern, line)]
+        if len(lines) != 1:
+            raise ValueError("reviewed_declaration_contract")
+        exact = lines[0]
+        neighboring_key = '  "apiKey": "' + alternate_digest + '",'
+        cases.extend([
+            (name + "_exact", path, exact, 0),
+            (name + "_different_value", path, exact.replace(value, alternate_digest[:len(value)], 1), 1),
+            (name + "_different_path", path + ".other", exact, 1),
+            (name + "_different_field", path, exact.replace(field, "other_api_key", 1), 1),
+            (name + "_prefix_content", path, '"extra": true, ' + exact.lstrip(), 1),
+            (name + "_trailing_content", path, exact + ' "extra": true,', 1),
+            (name + "_secret_before", path, neighboring_key + "\n" + exact, 1),
+            (name + "_secret_after", path, exact + "\n" + neighboring_key, 1, 3),
+        ])
+    return cases
 
 
 def pocket_historical_inputs():
@@ -502,6 +593,8 @@ def main():
                         help="Optionally reproduce the approved AAR-to-classes.jar byte proof")
     parser.add_argument("--recognition-model-root", type=Path,
                         help="Optionally verify publisher token bytes in zipformer-en/ and zipformer-fr/")
+    parser.add_argument("--alignment-tokens", type=Path,
+                        help="Optionally reproduce the pinned public multilingual vocabulary byte proof")
     args = parser.parse_args()
     scanner, config = args.scanner.resolve(), args.config.resolve()
     summary = {"scannerVersion": VERSION, "cases": [], "passed": False}
@@ -581,6 +674,8 @@ def main():
         summary["pocketDependencyArchiveBytesVerified"] = args.litert_api_aar is not None
         cases.extend(recognition_declaration_cases(alternate_digest, args.recognition_model_root))
         summary["recognitionArtifactBytesVerified"] = args.recognition_model_root is not None
+        cases.extend(reviewed_declaration_cases(alternate_digest, args.alignment_tokens))
+        summary["alignmentArtifactBytesVerified"] = args.alignment_tokens is not None
         if len({case[0] for case in cases}) != len(cases):
             raise ValueError("duplicate_scanner_case")
         with tempfile.TemporaryDirectory(prefix="gitleaks-model-pin-") as temporary:

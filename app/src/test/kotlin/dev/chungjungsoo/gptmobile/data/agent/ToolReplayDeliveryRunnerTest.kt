@@ -57,7 +57,8 @@ class ToolReplayDeliveryRunnerTest {
                             0 -> emit(original.first().calls.single())
                             1 -> emit(pendingCall)
                             else -> {
-                                assertEquals(listOf(pendingCall), exchanges.flatMap { it.calls })
+                                // Preserve the full stamped envelope, including its identity proof.
+                                assertEquals(listOf(pendingCall.captureProviderInvocation()), exchanges.flatMap { it.calls })
                                 assertEquals(pendingResult.content, exchanges.single().results.single().content)
                                 emit(ProviderEvent.TextDelta("The observed lookup needs a corrected selector."))
                                 emit(ProviderEvent.Completed)

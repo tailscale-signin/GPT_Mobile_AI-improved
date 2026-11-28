@@ -8,7 +8,7 @@
   "working_branch": "feature/windows-native-benchmark-kit",
   "implementation_parent": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
   "intent": "Implement the complete diagnostic audit and intelligent execution design; preserve concurrent changes; qualify the latest draft PR, merge only after green checks, qualify main and verify release publication.",
-  "status": "HOST_VALIDATED_AWAITING_EXACT_HEAD_CI",
+  "status": "CI_REPAIRS_HOST_VALIDATED_AWAITING_REMOTE_QUALIFICATION",
   "source_diagnostic_sha256": "814ec59f5c02ae697e615a1c0cb5d74f17fd3402cef3d7eac475d0200eaeb5b5",
   "authorization": {
     "implementation": true,
@@ -106,7 +106,7 @@
       "archived_unchanged_auxiliary_refs": 167,
       "boundary": "Archived unchanged auxiliary references retain immutable source identity; final 67-feature navigation generation preserves active changed paths, routing and positive/negative fixtures. Executed source coverage is not inferred from navigation.",
       "previous_generated_bytes": 488187,
-      "generated_bytes": 500886,
+      "generated_bytes": 501557,
       "features": 67
     },
     {
@@ -157,11 +157,79 @@
       "result": "PASSED",
       "kotlin_files": 123,
       "boundary": "bash scripts/validate-local.sh fast completed with exit0 after final capture fixes and generated references. Host contracts, script regressions, metadata, dependency catalog, secrets, regex and resource gates passed. Hosted full Android and current-revision PR/main qualification remain mandatory."
+    },
+    {
+      "scope": "Inherited Android test fixture corrections",
+      "result": "REPRODUCED_AND_REPAIRED_SCOPED",
+      "original_revision": "0808822b653368279a587bc9bd2d167080777a81",
+      "original_run": 46180534115,
+      "original_job": 141090952225,
+      "original_tests": 16237,
+      "original_failures": 9,
+      "original_skipped": 6,
+      "boundary": "Three replay/selection expectations, two extension stubs and four startup scenarios share confirmed fixture defects. Source-bound controls pass (58 replay/selection tests, one actual MockK route-boundary control, four startup admission/queue controls). Full original AgentRunner, Room and ViewModel scenarios remain mandatory current-head Android gates. Production behavior and original scenario assertions are preserved."
+    },
+    {
+      "scope": "Early inherited Android regression selection",
+      "result": "IMPLEMENTED_PENDING_CI",
+      "selected_methods": 9,
+      "boundary": "The nine observed failed methods run in the existing early Android step; its timeout and separate result handling are unchanged. The complete unit suite still reruns afterward and remains required."
+    },
+    {
+      "scope": "Current hosted source before fixture follow-up",
+      "result": "PARTIAL_CURRENT_HEAD_EVIDENCE",
+      "revision": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+      "passed": [
+        "Diagnostic whitespace/resource preflight",
+        "Speech engine model smoke",
+        "GGUF CPU native smoke",
+        "Gateway Windows installer",
+        "Changed Kotlin formatting",
+        "Scoped release boundary"
+      ],
+      "boundary": "These results belong to this observed head. Full PR verification and the follow-up candidate require their own complete gates."
+    },
+    {
+      "scope": "Reachable Git history credential scan",
+      "result": "VERIFIED_NON_SECRET_DECLARATIONS_CORRECTED",
+      "revision": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+      "run_id": 46186267692,
+      "job_id": 141110597657,
+      "boundary": "Three exact complete-line/path/field/value exceptions cover an independently hashed public vocabulary and an implementation commit identifier. The old policy reproduces the three unique false positives. All 200 actual-scanner controls and three synthetic-history integrity cases pass; the full remote-history CI gate remains required. Local historical object omissions are not a passing full-history result.",
+      "controls": 200,
+      "history_integrity_cases": 3
+    },
+    {
+      "scope": "Actual speech qualification regression correction",
+      "result": "PASSED",
+      "tests": 15,
+      "boundary": "Complete AndroidSpeechQualificationTest and AndroidRecognitionFailureTest execute under actual Robolectric/Mockito with unchanged production implementations. Baseline reproduces two failures; restoring only old overconfident message/code choices fails both strengthened uncertainty assertions. No test exclusion; full application and physical service qualification remain separate."
+    },
+    {
+      "scope": "Windows maintenance overlap fixture correction",
+      "result": "REPRODUCED_AND_REPAIRED",
+      "tests_run": 55,
+      "passed": 53,
+      "skipped": 2,
+      "boundary": "A deterministic barrier in the existing real index worker reproduces a valid409 with one physical batch. The corrected fixture retries only explicit work_in_progress within the original preparation budget and requires accepted plus draining before shutdown. Three rejection/budget controls pass; full desktop module passes with two existing Windows-only skips on Linux. This does not claim the original Windows scheduling was directly observed."
+    },
+    {
+      "scope": "Early regression workflow contract",
+      "result": "PASSED",
+      "tests": 22,
+      "boundary": "Actual shell-contract checks validate all nine unique method selectors, fail-closed exit handling, the unchanged timeout and separate early reports. Full-suite qualification and downstream coverage gates remain unchanged."
+    },
+    {
+      "scope": "Combined CI repair canonical validation",
+      "result": "PASSED",
+      "kotlin_files": 6,
+      "boundary": "Canonical fast, all changed Kotlin formatting, complete branch whitespace checks and regenerated Gateway manifest pass. The isolated early-workflow check passed22 cases with the repository script import path. Full remote-history, Android, Windows, PR and main gates remain mandatory on the published follow-up."
     }
   ],
   "publication": {
     "merged": false,
-    "published": false
+    "published": false,
+    "confirmation_location": "This source checkpoint records pre-publication state. Final lifecycle evidence is retained in PR2651 and exact-merge release workflow receipts."
   },
   "concurrent_commits_preserved": [
     "527521ef05326079b02498a1b40ac012303ee5e8",
@@ -178,7 +246,14 @@
     "docs/architecture/feature-map-navigation-archive.json",
     "docs/repairs/evidence/intelligent-execution-counts-2026-11-28/receipt.json",
     "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
-    "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json"
+    "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
+    "docs/repairs/agent-replay-ci-fixtures-2026-11-28-task.json",
+    "docs/repairs/chat-startup-gateway-fixture-2026-11-28-task.json",
+    "docs/repairs/evidence/gateway-conversation-fixture-2026-11-28/receipt.json",
+    "docs/repairs/speech-qualification-ci-fixtures-2026-11-28-task.json",
+    "docs/repairs/gateway-maintenance-idle-fixture-2026-11-28-task.json",
+    "docs/repairs/evidence/gateway-alignment-history-declarations-2026-11-28/receipt.json",
+    "docs/repairs/gateway-alignment-history-declaration-provenance-2026-11-28.json"
   ],
   "qualification_limits": [
     "The audit latency/request-reduction targets remain proposed matched-scenario goals.",
@@ -186,6 +261,6 @@
     "Runtime metadata revalidation is not an atomic server-side compare-and-generate transaction.",
     "PR and independent main checks and actual signed release publication remain mandatory before task completion."
   ],
-  "last_observed_remote_head": "b535016b5f387005f45de56277a96a7c75bce64f",
-  "next_gate": "Regenerate, canonical fast, push preserved combined draft, exact-head PR checks, independent main checks, actual Android and Gateway publication."
+  "last_observed_remote_head": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+  "next_gate": "Finish combined canonical fast and source generation; publish the corrected candidate with a protected head update; require its complete PR checks, independent main checks and actual Android/Gateway publication."
 }

@@ -50,7 +50,8 @@ class AgentRunnerTest {
                     emit(call)
                 } else {
                     assertTrue(SavedPageReading.projectionTokens(exchanges, cache) <= allowance)
-                    assertEquals(original.calls, exchanges.single().calls)
+                    // Live calls acquire their original provider envelope before replay.
+                    assertEquals(original.calls.map { it.captureProviderInvocation() }, exchanges.single().calls)
                     assertEquals(listOf(instruction), exchanges.single().results.single().assistMetadata)
                     emit(ProviderEvent.TextDelta("The retained observation remains qualified."))
                 }

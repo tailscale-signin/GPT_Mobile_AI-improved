@@ -1,0 +1,361 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "baseSha": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+  "parentPr": 2651,
+  "findingEvidence": {
+    "runId": 46186267692,
+    "jobId": 141110597657,
+    "headSha": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+    "scannerExitCode": 1,
+    "identityReportComplete": true,
+    "findings": [
+      {
+        "ruleId": "generic-api-key",
+        "commit": "e0b490a3bb2a33d12fabc23fd2e2131fe65310a3",
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt",
+        "line": 39
+      },
+      {
+        "ruleId": "generic-api-key",
+        "commit": "e0b490a3bb2a33d12fabc23fd2e2131fe65310a3",
+        "path": "docs/audits/pocket-multilingual-caption-integration.json",
+        "line": 86
+      },
+      {
+        "ruleId": "generic-api-key",
+        "commit": "e0b490a3bb2a33d12fabc23fd2e2131fe65310a3",
+        "path": "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
+        "line": 4
+      },
+      {
+        "ruleId": "generic-api-key",
+        "commit": "53a9bc65691f5ac69fd0e3f1bc8fb5dc4b93770a",
+        "path": "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
+        "line": 4
+      },
+      {
+        "ruleId": "generic-api-key",
+        "commit": "b535016b5f387005f45de56277a96a7c75bce64f",
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt",
+        "line": 39
+      },
+      {
+        "ruleId": "generic-api-key",
+        "commit": "b535016b5f387005f45de56277a96a7c75bce64f",
+        "path": "docs/audits/pocket-multilingual-caption-integration.json",
+        "line": 86
+      }
+    ]
+  },
+  "diagnosis": "Six generic-api-key findings across three exact declarations: one independently verified public vocabulary digest in production and its historical receipt, plus one verified local implementation commit identifier in the capture-ownership receipt. Scanner/integrity controls passed in the failed CI job.",
+  "changes": "Three exact path, field, value and complete-line exceptions. The original scan scope, redaction, history completeness and credential rejection remain enforced.",
+  "provenance": "gateway-alignment-history-declaration-provenance-2026-11-28.json binds four immutable source blobs from the published source commit. The90,630-byte public vocabulary artifact was independently hashed; the original local recorder commit exists and its API method exactly matches the published source.",
+  "scanner": {
+    "version": "8.30.1",
+    "archiveSha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+    "executableSha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509"
+  },
+  "baseline": {
+    "knownFalsePositivesReproduced": 3,
+    "negativeVariantsRejected": 21,
+    "scope": "The old policy flags each known declaration. Adjacent-value baseline cases include both that false positive and the synthetic credential-like value."
+  },
+  "controls": {
+    "total": 200,
+    "passed": 200,
+    "publicArtifactBytesVerified": true,
+    "newCases": [
+      {
+        "case": "alignment_public_vocabulary_exact",
+        "expectedFindings": 0,
+        "observedFindings": 0,
+        "exitCode": 0,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_public_vocabulary_different_value",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_public_vocabulary_different_path",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_public_vocabulary_different_field",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_public_vocabulary_prefix_content",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_public_vocabulary_trailing_content",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_public_vocabulary_secret_before",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_public_vocabulary_secret_after",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_vocabulary_receipt_exact",
+        "expectedFindings": 0,
+        "observedFindings": 0,
+        "exitCode": 0,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_vocabulary_receipt_different_value",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_vocabulary_receipt_different_path",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_vocabulary_receipt_different_field",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_vocabulary_receipt_prefix_content",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_vocabulary_receipt_trailing_content",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_vocabulary_receipt_secret_before",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "alignment_vocabulary_receipt_secret_after",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "recorder_implementation_revision_exact",
+        "expectedFindings": 0,
+        "observedFindings": 0,
+        "exitCode": 0,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "recorder_implementation_revision_different_value",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "recorder_implementation_revision_different_path",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "recorder_implementation_revision_different_field",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "recorder_implementation_revision_prefix_content",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "recorder_implementation_revision_trailing_content",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "recorder_implementation_revision_secret_before",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      },
+      {
+        "case": "recorder_implementation_revision_secret_after",
+        "expectedFindings": 1,
+        "observedFindings": 1,
+        "exitCode": 1,
+        "redacted": true,
+        "exactFindingIdentity": true,
+        "passed": true
+      }
+    ]
+  },
+  "historyIntegrity": {
+    "passed": true,
+    "cases": [
+      {
+        "case": "intact_history",
+        "exitCode": 0,
+        "gitFatalObserved": false,
+        "pinControls": 200,
+        "pinControlsPassed": true,
+        "scannerCompleted": true,
+        "passed": true
+      },
+      {
+        "case": "missing_historical_blob",
+        "exitCode": 128,
+        "gitFatalObserved": true,
+        "pinControls": 0,
+        "pinControlsPassed": false,
+        "scannerCompleted": false,
+        "passed": true,
+        "filenamePreflightExitCode": 0
+      },
+      {
+        "case": "restored_historical_blob",
+        "exitCode": 0,
+        "gitFatalObserved": false,
+        "pinControls": 200,
+        "pinControlsPassed": true,
+        "scannerCompleted": true,
+        "passed": true
+      }
+    ],
+    "scope": "Complete canonical wrapper on isolated controlled Git histories, including deliberately missing and restored historical objects."
+  },
+  "canonicalFast": {
+    "result": "BLOCKED_PENDING_GENERATED_REFERENCE_REFRESH",
+    "observed": "CI policy passed; the changed scanner script references require python3 scripts/generate_repository_reference.py. The root integrator owns the combined generated feature map and canonical fast rerun."
+  },
+  "fullRepositoryHistory": {
+    "result": "NOT_RUN_LOCALLY",
+    "reason": "Local repository historical objects are incomplete. This is separate from the actual CI finding cause and is not represented as a passing full-history scan. The full remote-history CI gate remains required."
+  },
+  "inputs": [
+    {
+      "path": ".gitleaks.toml",
+      "sha256": "feca9f423ae0477c0c7be81a4a7be72a2a34a167902559a73d9f2e9f5b61e9c0"
+    },
+    {
+      "path": "scripts/test_gitleaks_model_pin.py",
+      "sha256": "a46340294511d67083cae36d420d9ffd3c87eb28e609ec655ac4cd3a8835a6d9"
+    },
+    {
+      "path": "scripts/test_secret_history_integrity.py",
+      "sha256": "5914ca91219dd4975746716377afa62660f98454abeac05a917e7225733bfa6d"
+    },
+    {
+      "path": "docs/repairs/gateway-alignment-history-declaration-provenance-2026-11-28.json",
+      "sha256": "534f03ced5cae2bf52030691e95ec7691684ce80d0b81fb84d0e11416857a6ee"
+    }
+  ],
+  "validationReportDigests": [
+    {
+      "name": "fixed-controls.json",
+      "sha256": "2b2358f225af5ce400f47c97cedc97e5e9e09cf069dd1ced7e0dfd57ee3fe7a1"
+    },
+    {
+      "name": "fixed-integrity.json",
+      "sha256": "3af7fa2e2f2256af8e9f7488de710e971fa1a56420805bb2197032651ac06f92"
+    },
+    {
+      "name": "baseline-reviewed.json",
+      "sha256": "b14f9f9d8399c0b57bfc5248f57b0ea5230ae89c1c0395585405235d2b1d5f1e"
+    }
+  ],
+  "privacy": "Only rule, commit, path, line, classifications and counts are retained from scanner findings. No credential values or scanner match text are included."
+}

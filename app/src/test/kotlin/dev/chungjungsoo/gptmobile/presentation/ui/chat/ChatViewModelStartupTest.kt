@@ -118,6 +118,8 @@ class ChatViewModelStartupTest {
         every { coordinator.streamMessages } returns MutableStateFlow(emptyMap())
         every { coordinator.notices } returns MutableSharedFlow<AgentRunNotice>()
         coEvery { coordinator.gatewayConversationWriteBlocker(any()) } returns null
+        // A fresh chat has no retained handoff; relaxed mocks otherwise invent a binding and queue the send.
+        coEvery { coordinator.pendingGatewayClientHandoff(any(), any(), any(), any()) } returns null
         coEvery { coordinator.gatewayOwnsConversation(any()) } returns false
         coEvery { coordinator.gatewayOwnsRequest(any()) } returns false
     }

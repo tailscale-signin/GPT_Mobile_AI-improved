@@ -184,3 +184,27 @@ condition = "AND"
 paths = ['''^docs/audits/voice-recognition-models\.json$''']
 regexTarget = "line"
 regexes = ['''^\s*"tokens_sha256": "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31",\s*$''']
+
+# Exact public multilingual alignment vocabulary digest, independently checked
+# against the pinned publisher bytes and retained immutable source declarations.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore\.kt$''']
+regexTarget = "line"
+regexes = ['''^\s*const val TOKENS_SHA256 = "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6"\s*$''']
+
+# The same verified public vocabulary bytes in one historical execution receipt.
+# Changed values, fields, paths and adjacent credential-like content still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/pocket-multilingual-caption-integration\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"validation/multilingual-alignment-research/omnilingual-v2-int8/tokens\.txt": "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6"\s*$''']
+
+# Exact local implementation commit identifier in the capture-ownership receipt.
+# Its recorder method is bound to published source; this is not an API credential.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"recorder_api_dependency": "41e29f3bca3745211ceab81fd0d9422f042cced0",\s*$''']

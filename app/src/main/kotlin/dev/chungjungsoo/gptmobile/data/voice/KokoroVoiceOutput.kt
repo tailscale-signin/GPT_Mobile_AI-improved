@@ -1257,58 +1257,63 @@ internal class KokoroVoiceOutput(
         playback.adaptive.beginStream(incrementalInput = true)
         playback.synthesizing = true
         playback.diagnostics?.synthesisStarted()
-        consumeVoiceInputStream(engine, {
-            var next: String? = null
-            while (active === playback && next == null) {
-                val phrase = plan?.next(playback.adaptive.phraseWords(bufferedAudioMs(playback)))
-                if (phrase != null) {
-                    playback.awaitingIncrementalText = false
-                    next = text.append(segmentIndex, segment, phrase)
-                } else {
-                    playback.awaitingIncrementalText = true
-                    val queued = playback.segments.next() ?: break
-                    playback.awaitingIncrementalText = false
-                    playback.lastProgress = SystemClock.elapsedRealtime()
-                    segmentIndex++
-                    segment = queued
-                    plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = true)
-                }
-            }
-            if (playback.sealed) playback.awaitingIncrementalText = false
-            next
-        }, playback.voice.speakerId, speed, { active === playback }) { chunk ->
-            val callbackStarted = SystemClock.elapsedRealtime()
-            val productionMs = (callbackStarted - lastProducedAt).coerceAtLeast(0)
-            val delivery = text.deliveryClockMs()
-            val retained = stream.accept(chunk)
-            text.observeRenderedText(chunk.wordCues, frames.frames)
-            playback.adaptive.observeStreamDelivery((delivery - lastDelivery).coerceAtLeast(0), retained.samples.size)
-            val captions = if (timedCaptions) text.captions(retained.cues) else emptyList()
-            if (captions.isEmpty()) {
-                playback.captions.appendStream(0, "", streamStart, emptyList(), retained.samples.size)
-            } else {
-                captions.forEachIndexed { index, caption ->
-                    playback.captions.appendStream(caption.segment, caption.text, streamStart, listOf(caption.cue), if (index == 0) retained.samples.size else 0)
-                    runCatching {
-                        playback.measurements?.captionsPrepared(caption.segment, listOf(caption.cue.range))
-                        playback.measurements?.captionTimingObserved(caption.segment, caption.cue.range, caption.cue.provenance, caption.cue.revision)
+        try {
+            consumeVoiceInputStream(engine, {
+                var next: String? = null
+                while (active === playback && next == null) {
+                    val phrase = plan?.next(playback.adaptive.phraseWords(bufferedAudioMs(playback)))
+                    if (phrase != null) {
+                        playback.awaitingIncrementalText = false
+                        next = text.append(segmentIndex, segment, phrase)
+                    } else {
+                        playback.awaitingIncrementalText = true
+                        val queued = playback.segments.next() ?: break
+                        playback.awaitingIncrementalText = false
+                        playback.lastProgress = SystemClock.elapsedRealtime()
+                        segmentIndex++
+                        segment = queued
+                        plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = true)
                     }
                 }
+                if (playback.sealed) playback.awaitingIncrementalText = false
+                next
+            }, playback.voice.speakerId, speed, { active === playback }) { chunk ->
+                runCatching { engine.captionAlignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
+                val callbackStarted = SystemClock.elapsedRealtime()
+                val productionMs = (callbackStarted - lastProducedAt).coerceAtLeast(0)
+                val delivery = text.deliveryClockMs()
+                val retained = stream.accept(chunk)
+                text.observeRenderedText(chunk.wordCues, frames.frames)
+                playback.adaptive.observeStreamDelivery((delivery - lastDelivery).coerceAtLeast(0), retained.samples.size)
+                val captions = if (timedCaptions) text.captions(retained.cues) else emptyList()
+                if (captions.isEmpty()) {
+                    playback.captions.appendStream(0, "", streamStart, emptyList(), retained.samples.size)
+                } else {
+                    captions.forEachIndexed { index, caption ->
+                        playback.captions.appendStream(caption.segment, caption.text, streamStart, listOf(caption.cue), if (index == 0) retained.samples.size else 0)
+                        runCatching {
+                            playback.measurements?.captionsPrepared(caption.segment, listOf(caption.cue.range))
+                            playback.measurements?.captionTimingObserved(caption.segment, caption.cue.range, caption.cue.provenance, caption.cue.revision)
+                        }
+                    }
+                }
+                measuredSynthesis.update {
+                    it.copy(synthesisMs = (callbackStarted - started - callbackMs).coerceAtLeast(0), generatedAudioMs = stream.retainedFrames * 1_000 / chunk.sampleRate, executionProvider = engine.executionProvider)
+                }
+                val accepted = if (retained.samples.isNotEmpty()) {
+                    runCatching { playback.measurements?.pcmReady(productionMs, retained.samples.size, chunk.sampleRate, engine.executionEvidence) }
+                    queuePcm(playback, retained.samples, chunk.sampleRate, playback.inputChars)
+                } else {
+                    active === playback
+                }
+                val returnedAt = SystemClock.elapsedRealtime()
+                callbackMs += returnedAt - callbackStarted
+                lastProducedAt = returnedAt
+                lastDelivery = text.deliveryClockMs()
+                accepted
             }
-            measuredSynthesis.update {
-                it.copy(synthesisMs = (callbackStarted - started - callbackMs).coerceAtLeast(0), generatedAudioMs = stream.retainedFrames * 1_000 / chunk.sampleRate, executionProvider = engine.executionProvider)
-            }
-            val accepted = if (retained.samples.isNotEmpty()) {
-                runCatching { playback.measurements?.pcmReady(productionMs, retained.samples.size, chunk.sampleRate, engine.executionEvidence) }
-                queuePcm(playback, retained.samples, chunk.sampleRate, playback.inputChars)
-            } else {
-                active === playback
-            }
-            val returnedAt = SystemClock.elapsedRealtime()
-            callbackMs += returnedAt - callbackStarted
-            lastProducedAt = returnedAt
-            lastDelivery = text.deliveryClockMs()
-            accepted
+        } finally {
+            runCatching { engine.captionAlignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
         }
         if (active !== playback) return false
         stream.finish()
@@ -1330,34 +1335,39 @@ internal class KokoroVoiceOutput(
         var lastProducedAt = started
         playback.adaptive.beginStream()
         playback.diagnostics?.synthesisStarted()
-        consumeVoiceStream(engine, text, playback.voice.speakerId, speed, { active === playback }) { chunk ->
-            val callbackStarted = SystemClock.elapsedRealtime()
-            val productionMs = (callbackStarted - lastProducedAt).coerceAtLeast(0)
-            val retained = stream.accept(chunk)
-            playback.adaptive.observeStreamDelivery(productionMs, retained.samples.size)
-            // Native text projection omits source ranges when captions are disabled. Its
-            // expanded speech offsets then belong to the normalized input, not the segment.
-            val captions = if (timedCaptions) retained.cues.map { it.lexicalRange(segment) } else emptyList()
-            playback.captions.appendStream(segmentIndex, segment, streamStart, captions, retained.samples.size)
-            if (timedCaptions) {
-                runCatching {
-                    playback.measurements?.captionsPrepared(segmentIndex, captions.map { it.range })
-                    captions.forEach { playback.measurements?.captionTimingObserved(segmentIndex, it.range, it.provenance, it.revision) }
+        try {
+            consumeVoiceStream(engine, text, playback.voice.speakerId, speed, { active === playback }) { chunk ->
+                runCatching { engine.captionAlignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
+                val callbackStarted = SystemClock.elapsedRealtime()
+                val productionMs = (callbackStarted - lastProducedAt).coerceAtLeast(0)
+                val retained = stream.accept(chunk)
+                playback.adaptive.observeStreamDelivery(productionMs, retained.samples.size)
+                // Native text projection omits source ranges when captions are disabled. Its
+                // expanded speech offsets then belong to the normalized input, not the segment.
+                val captions = if (timedCaptions) retained.cues.map { it.lexicalRange(segment) } else emptyList()
+                playback.captions.appendStream(segmentIndex, segment, streamStart, captions, retained.samples.size)
+                if (timedCaptions) {
+                    runCatching {
+                        playback.measurements?.captionsPrepared(segmentIndex, captions.map { it.range })
+                        captions.forEach { playback.measurements?.captionTimingObserved(segmentIndex, it.range, it.provenance, it.revision) }
+                    }
                 }
+                measuredSynthesis.update {
+                    it.copy(synthesisMs = (callbackStarted - started - callbackMs).coerceAtLeast(0), generatedAudioMs = stream.retainedFrames * 1_000 / chunk.sampleRate, executionProvider = engine.executionProvider)
+                }
+                val accepted = if (retained.samples.isNotEmpty()) {
+                    runCatching { playback.measurements?.pcmReady(productionMs, retained.samples.size, chunk.sampleRate, engine.executionEvidence) }
+                    queuePcm(playback, retained.samples, chunk.sampleRate, text.length)
+                } else {
+                    active === playback
+                }
+                val returnedAt = SystemClock.elapsedRealtime()
+                callbackMs += returnedAt - callbackStarted
+                lastProducedAt = returnedAt
+                accepted
             }
-            measuredSynthesis.update {
-                it.copy(synthesisMs = (callbackStarted - started - callbackMs).coerceAtLeast(0), generatedAudioMs = stream.retainedFrames * 1_000 / chunk.sampleRate, executionProvider = engine.executionProvider)
-            }
-            val accepted = if (retained.samples.isNotEmpty()) {
-                runCatching { playback.measurements?.pcmReady(productionMs, retained.samples.size, chunk.sampleRate, engine.executionEvidence) }
-                queuePcm(playback, retained.samples, chunk.sampleRate, text.length)
-            } else {
-                active === playback
-            }
-            val returnedAt = SystemClock.elapsedRealtime()
-            callbackMs += returnedAt - callbackStarted
-            lastProducedAt = returnedAt
-            accepted
+        } finally {
+            runCatching { engine.captionAlignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
         }
         if (active !== playback) return false
         stream.finish()

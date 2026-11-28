@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 internal class VoiceSetupCoordinator(
     private val preferences: VoicePreferenceStore,
     private val backendPreferences: VoiceBackendPreferenceStore,
-    private val startDownload: (VoiceSetupPreset) -> Unit
+    private val startDownload: (VoiceSetupPreset, Boolean) -> Unit
 ) {
     private val gate = Mutex()
     private val mutableApplying = MutableStateFlow(false)
@@ -21,8 +21,10 @@ internal class VoiceSetupCoordinator(
     val error = mutableError.asStateFlow()
     private val mutableTarget = MutableStateFlow<VoiceSetupPreset?>(null)
     val target = mutableTarget.asStateFlow()
+    private val mutableForcedAlignmentTarget = MutableStateFlow<Boolean?>(null)
+    val forcedAlignmentTarget = mutableForcedAlignmentTarget.asStateFlow()
 
-    suspend fun select(preset: VoiceSetupPreset): Boolean = applySelection(preset)
+    suspend fun select(preset: VoiceSetupPreset, forcedAlignment: Boolean = preset == VoiceSetupPreset.MULTILINGUAL): Boolean = applySelection(preset, forcedAlignment)
     suspend fun resumePending(): Boolean = applySelection(null)
 
     suspend fun abandon(): Boolean {
@@ -30,10 +32,11 @@ internal class VoiceSetupCoordinator(
         mutableApplying.value = true
         try {
             val current = preferences.preferences.filterNotNull().first()
-            if (!preferences.saveConfirmed(current.copy(setupSelection = VoiceSetupSelection.EXISTING, setupOperationId = null), current)) {
+            if (!preferences.saveConfirmed(current.copy(setupSelection = VoiceSetupSelection.EXISTING, setupOperationId = null, setupForcedAlignment = false), current)) {
                 return fail("Manual Voice setup could not be saved. Try again.")
             }
             mutableTarget.value = null
+            mutableForcedAlignmentTarget.value = null
             mutableError.value = null
             return true
         } finally {
@@ -42,25 +45,29 @@ internal class VoiceSetupCoordinator(
         }
     }
 
-    private suspend fun applySelection(requested: VoiceSetupPreset?): Boolean {
+    private suspend fun applySelection(requested: VoiceSetupPreset?, requestedForcedAlignment: Boolean? = null): Boolean {
         if (!gate.tryLock()) return false
         mutableApplying.value = true
         mutableError.value = null
-        if (requested != null) mutableTarget.value = requested
+        if (requested != null) {
+            mutableTarget.value = requested
+            mutableForcedAlignmentTarget.value = requestedForcedAlignment
+        }
         try {
             val current = preferences.preferences.filterNotNull().first()
             if (requested == null && current.setupOperationId == null) return false
             val preset = requested ?: current.setupSelection.preset ?: return fail("Choose a Voice setup to continue.")
             mutableTarget.value = preset
+            if (requested == null) mutableForcedAlignmentTarget.value = current.setupForcedAlignment
             val pending = if (requested != null) {
-                preset.preferences(current, UUID.randomUUID().toString()).also {
+                preset.preferences(current, UUID.randomUUID().toString(), checkNotNull(requestedForcedAlignment)).also {
                     if (!preferences.saveConfirmed(it, current)) return fail("Your Voice setup could not be saved. Try the selection again.")
                 }
             } else {
                 current
             }
             val operationId = pending.setupOperationId ?: return fail("Choose a Voice setup to continue.")
-            if (preset.preferences(pending, operationId) != pending) {
+            if (preset.preferences(pending, operationId, pending.setupForcedAlignment) != pending) {
                 return fail("This unfinished Voice setup changed. Choose the setup again to continue.")
             }
             val backend = backendPreferences.state.filterNotNull().first()
@@ -72,7 +79,7 @@ internal class VoiceSetupCoordinator(
             if (!preferences.saveConfirmed(pending.copy(setupOperationId = null), pending)) {
                 return fail("Voice setup has not finished saving. Retry to keep both model choices together.")
             }
-            startDownload(preset)
+            startDownload(preset, pending.setupForcedAlignment)
             return true
         } catch (cancelled: CancellationException) {
             throw cancelled

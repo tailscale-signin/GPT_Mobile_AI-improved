@@ -8,12 +8,14 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 
-/** Playback benchmarks use the same optional installed caption pack as ordinary English Pocket. */
+/** Playback benchmarks use the same optional installed caption packs as ordinary Pocket. */
 internal fun mediaPipeSpeechBenchmarkFactory(
     models: MediaPipeSpeechModelStore,
     captionModels: PocketCaptionModelStore,
     configuration: VoiceSpeechBenchmarkConfiguration,
-    backend: VoiceSpeechBackend
+    backend: VoiceSpeechBackend,
+    forcedAlignmentModelStore: PocketForcedAlignmentModelStore? = null,
+    forcedAlignmentAdmission: ((Boolean) -> Boolean)? = null
 ): MediaPipeVoicePhraseEngineFactory = MediaPipeVoicePhraseEngineFactory(
     models,
     checkNotNull(configuration.engine.mediaPipeEngine()),
@@ -22,7 +24,9 @@ internal fun mediaPipeSpeechBenchmarkFactory(
     checkNotNull(configuration.engineVoiceId),
     kokoroBucket = configuration.kokoroBucket,
     incrementalInput = configuration.incrementalInput,
-    captionModelStore = captionModels
+    captionModelStore = captionModels,
+    forcedAlignmentModelStore = forcedAlignmentModelStore.takeIf { configuration.engine == VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL },
+    forcedAlignmentAdmission = forcedAlignmentAdmission
 )
 
 /** The selected SDK engine owns its model lease; it never opens the native Kokoro pack or lexicon. */
@@ -37,6 +41,8 @@ internal class MediaPipeVoicePhraseEngineFactory(
     private val onPlaybackDelegate: ((VoiceSpeechBackend) -> Unit)? = null,
     private val onValidatedSynthesis: ((String, VoiceSpeechBackend) -> Unit)? = null,
     private val captionModelStore: PocketCaptionModelStore? = null,
+    private val forcedAlignmentModelStore: PocketForcedAlignmentModelStore? = null,
+    private val forcedAlignmentAdmission: ((Boolean) -> Boolean)? = null,
     private val taskFactory: (MediaPipeSpeechTaskConfiguration) -> MediaPipeSpeechTask = ::AndroidMediaPipeSpeechTask
 ) : VoicePhraseEngineFactory {
     private class UnavailableVoice(message: String) : IOException(message)
@@ -82,10 +88,12 @@ internal class MediaPipeVoicePhraseEngineFactory(
     val effectiveTargetBucket: Int = if (engine.isKokoro) kokoroBucket.sdkValue else 0
     private val isPocket = engine == MediaPipeSpeechEngine.POCKET || engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL
     private val captionIdentity = if (isPocket) {
-        val alignment = if (engine == MediaPipeSpeechEngine.POCKET && captionModelStore != null) {
-            "${PocketCaptionModelStore.IMPLEMENTATION_ID}:${PocketCaptionModelStore.MODEL_SHA256}"
-        } else {
-            "phrase-only"
+        val alignment = when {
+            engine == MediaPipeSpeechEngine.POCKET && captionModelStore != null ->
+                "${PocketCaptionModelStore.IMPLEMENTATION_ID}:${PocketCaptionModelStore.MODEL_SHA256}"
+            engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL && forcedAlignmentModelStore != null ->
+                "${PocketForcedCaptionAligner.IMPLEMENTATION_ID}:${PocketForcedAlignmentModelStore.IMPLEMENTATION_ID}:${PocketForcedAlignmentModelStore.MODEL_SHA256}:${PocketForcedAlignmentModelStore.TOKENS_SHA256}:admission=${forcedAlignmentAdmission != null}"
+            else -> "phrase-only"
         }
         ":captions=${PocketCaptionPolicy.IMPLEMENTATION_ID}:$alignment"
     } else {
@@ -132,13 +140,18 @@ internal class MediaPipeVoicePhraseEngineFactory(
                 unretiredCaptionEngine = retained
                 cleanupPending.set(true)
             }
-            // Multilingual resident engines can change language between replies. The English
-            // attention model must never be selected from the voice present at creation time.
             return PocketCaptionVoicePhraseEngine(
                 prepared,
-                { checkActive -> if (engine == MediaPipeSpeechEngine.POCKET) captionModelStore?.let { PocketCaptionAligner.open(it, checkActive, retain) } else null },
+                { checkActive ->
+                    when (engine) {
+                        MediaPipeSpeechEngine.POCKET -> captionModelStore?.let { PocketCaptionAligner.open(it, checkActive, retain) }
+                        MediaPipeSpeechEngine.POCKET_MULTILINGUAL -> forcedAlignmentModelStore?.let { PocketForcedCaptionAligner.open(it, checkActive, retain, forcedAlignmentAdmission) }
+                        else -> null
+                    }
+                },
                 retain,
-                wordAlignmentSupported = engine == MediaPipeSpeechEngine.POCKET
+                captionImplementationId = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) PocketForcedCaptionAligner.IMPLEMENTATION_ID else PocketCaptionModelStore.IMPLEMENTATION_ID,
+                captionModelSha256 = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) PocketForcedAlignmentModelStore.MODEL_SHA256 else PocketCaptionModelStore.MODEL_SHA256
             )
         }
         return if (onPlaybackDelegate != null && prepared.configuredBackend.isMediaPipeAccelerator) {

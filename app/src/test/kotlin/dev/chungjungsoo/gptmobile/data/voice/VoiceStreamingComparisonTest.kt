@@ -207,6 +207,7 @@ class VoiceStreamingComparisonTest {
         val fresh = VoiceSpeechPlaybackMeasurement(cpu, 0).result(VoiceSpeechPlaybackState.COMPLETE, 0)
         assertNull(fresh.captionEstimatedTimingWords)
         assertNull(fresh.captionAsrAlignmentTimingWords)
+        assertNull(fresh.captionForcedAlignmentTimingWords)
     }
 
     @Test fun asrAlignmentCountsStayDistinctAndDoNotQualifyIndependentAcousticAccuracy() {
@@ -266,6 +267,155 @@ class VoiceStreamingComparisonTest {
         assertEquals("MIXED_NATIVE_DURATION_ESTIMATED_AND_ASR_ALIGNMENT", row.copy(nativeTimingWords = 1, asrAlignmentTimingWords = 1).cueProvenance)
     }
 
+    @Test fun forcedAlignmentCountsDeduplicateRevisionsWithoutClaimingIndependentAcousticAccuracy() {
+        val measurement = VoiceSpeechPlaybackMeasurement(gpu, 0)
+        for (revision in listOf(0, 0, 2, 1, 2)) measurement.captionTimingObserved(0, 0..3, VoiceWordCueProvenance.FORCED_ALIGNMENT, revision)
+        measurement.captionTimingObserved(0, 5..8, VoiceWordCueProvenance.ASR_ALIGNMENT)
+        val observed = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
+        assertEquals(1, observed.captionForcedAlignmentTimingWords)
+        assertEquals(1, observed.captionAsrAlignmentTimingWords)
+        assertEquals(0, observed.captionNativeTimingWords)
+        assertEquals(0, observed.captionEstimatedTimingWords)
+        assertEquals(0, observed.captionSynthesisSegmentCues)
+        assertEquals(1, observed.captionTimingRevisions)
+
+        val original = report()
+        val aligned = original.copy(playbackResults = original.playbackResults.map { it.copy(captionEstimatedTimingWords = 0, captionForcedAlignmentTimingWords = it.captionEstimatedTimingWords, captionAlignmentStatuses = setOf("ALIGNED")) })
+        assertTrue(aligned.streamingComparisons().all { it.cueProvenance == "FORCED_ALIGNMENT" && checkNotNull(it.forcedAlignmentTimingWords) > 0 && it.asrAlignmentTimingWords == null })
+        assertTrue(aligned.streamingComparisons().all { it.eligibleForLatencyComparison && !it.qualifiedForAutomaticSelection && it.independentQualityStatus == "NOT_MEASURED" })
+        val document = speechBenchmarkJson(aligned, local = true)
+        assertEquals(aligned, speechBenchmarkReportFromJson(document))
+        val playback = document.getValue("playbackResults").jsonArray.first().jsonObject
+        assertEquals(JsonPrimitive("KNOWN_TEXT_ACOUSTIC_MODEL_ALIGNMENT_NOT_INDEPENDENT_ACOUSTIC_VALIDATION"), playback["forcedAlignmentScope"])
+        val comparison = document.getValue("streamingComparisons").jsonArray.first().jsonObject
+        assertEquals(JsonPrimitive("FORCED_ALIGNMENT"), comparison["cueProvenance"])
+        assertEquals(JsonPrimitive("TEXT_BOUNDARIES_OBSERVED_NOT_ACOUSTIC_WORD_ACCURACY"), comparison["captionCoverageScope"])
+        assertEquals(JsonPrimitive(false), comparison["qualifiedForAutomaticSelection"])
+        assertEquals(playback["forcedAlignmentScope"], comparison["forcedAlignmentScope"])
+    }
+
+    @Test fun forcedAlignmentCountsPreserveLegacyAbsenceAndRejectIncompleteOrImpossibleReceipts() {
+        val original = report()
+        fun edited(report: VoiceSpeechBenchmarkReport, edit: (Map<String, kotlinx.serialization.json.JsonElement>) -> Map<String, kotlinx.serialization.json.JsonElement>): JsonObject {
+            val document = speechBenchmarkJson(report, local = true)
+            return JsonObject(document + ("playbackResults" to JsonArray(document.getValue("playbackResults").jsonArray.map { JsonObject(edit(it.jsonObject)) })))
+        }
+        assertEquals(original, speechBenchmarkReportFromJson(edited(original) { it - "captionForcedAlignmentTimingWords" }))
+        assertTrue(original.streamingComparisons().all { it.forcedAlignmentTimingWords == null && it.cueProvenance == "ESTIMATED" })
+        for (invalid in listOf(-1, VoiceSpeechCaptionManifest.MAX_WORDS, VoiceSpeechCaptionManifest.MAX_WORDS + 1)) {
+            assertNull(speechBenchmarkReportFromJson(edited(original) { it + ("captionForcedAlignmentTimingWords" to JsonPrimitive(invalid)) }))
+        }
+        val forced = original.copy(playbackResults = original.playbackResults.map { it.copy(captionEstimatedTimingWords = 0, captionForcedAlignmentTimingWords = it.captionEstimatedTimingWords) })
+        for (missing in listOf("captionForcedAlignmentTimingWords", "captionNativeTimingWords", "captionEstimatedTimingWords", "captionTimingRevisions")) {
+            assertNull(speechBenchmarkReportFromJson(edited(forced) { it - missing }))
+        }
+    }
+
+    @Test fun forcedAlignmentMixedWithOtherSourcesOrPhraseFallbackRemainsExplicit() {
+        val row = report().streamingComparisons().first().copy(nativeTimingWords = 0, estimatedTimingWords = 0, forcedAlignmentTimingWords = 1)
+        assertEquals("MIXED_ASR_ALIGNMENT_AND_FORCED_ALIGNMENT", row.copy(asrAlignmentTimingWords = 1).cueProvenance)
+        assertEquals("MIXED_ESTIMATED_AND_FORCED_ALIGNMENT", row.copy(estimatedTimingWords = 1).cueProvenance)
+        assertEquals("MIXED_NATIVE_DURATION_AND_FORCED_ALIGNMENT", row.copy(nativeTimingWords = 1).cueProvenance)
+        assertEquals("MIXED_FORCED_ALIGNMENT_AND_SYNTHESIS_SEGMENT", row.copy(synthesisSegmentCues = 1).cueProvenance)
+        assertEquals("MIXED_NATIVE_DURATION_ESTIMATED_ASR_ALIGNMENT_FORCED_ALIGNMENT_AND_SYNTHESIS_SEGMENT", row.copy(nativeTimingWords = 1, estimatedTimingWords = 1, asrAlignmentTimingWords = 1, synthesisSegmentCues = 1).cueProvenance)
+        val original = report()
+        val mixed = original.copy(playbackResults = original.playbackResults.map { it.copy(captionEstimatedTimingWords = 0, captionForcedAlignmentTimingWords = it.captionEstimatedTimingWords, captionSynthesisSegmentCues = 1) })
+        assertTrue(mixed.playbackResults.none { it.captionManifestValid })
+        assertTrue(mixed.streamingComparisons().all { !it.eligibleForLatencyComparison && !it.qualifiedForAutomaticSelection && "SYNTHESIS_SEGMENT_CUES_ARE_NOT_WORD_TIMING" in it.exclusions })
+        assertEquals(mixed, speechBenchmarkReportFromJson(speechBenchmarkJson(mixed, local = true)))
+    }
+
+    @Test fun typedAlignmentSnapshotsWorkWithoutNativeEvidenceAndNeverCreateWordCoverage() {
+        val measurement = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, 0)
+        val first = alignmentEvidence()
+        repeat(4) { measurement.captionAlignmentObserved(first) }
+        measurement.captionAlignmentObserved(first.copy(status = "ACOUSTIC_REJECTION", fallbackSegments = 1, elapsedMs = 30))
+        val last = first.copy(alignedWords = 5, fallbackSegments = 1, elapsedMs = 50)
+        measurement.captionAlignmentObserved(last)
+        val other = alignmentEvidence(2).copy(languageTag = "pt-BR", status = "MEMORY_NOT_ADMITTED", alignedWords = 0, fallbackSegments = 1)
+        measurement.captionAlignmentObserved(other)
+        val result = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
+        assertEquals(listOf(last, other), result.captionAlignmentEvidence)
+        assertEquals(setOf("ALIGNED", "ACOUSTIC_REJECTION", "MEMORY_NOT_ADMITTED"), result.captionAlignmentStatuses)
+        assertFalse(result.captionAlignmentEvidenceTruncated)
+        assertEquals(0, result.chunks)
+        assertNull(result.effectiveProvider)
+        assertFalse(result.acceleratorExecutionObserved)
+        assertNull(result.captionForcedAlignmentTimingWords)
+        assertNull(result.captionAsrAlignmentTimingWords)
+        assertEquals(0, result.captionWordsExpected)
+        assertFalse(result.captionManifestValid)
+    }
+
+    @Test fun alignmentSnapshotsRejectChangedOwnershipInvalidFieldsAndRegressingOrLateCounters() {
+        val measurement = VoiceSpeechPlaybackMeasurement(cpu, 0)
+        val first = alignmentEvidence().copy(fallbackSegments = 1)
+        measurement.captionAlignmentObserved(first)
+        for (invalid in listOf(
+            first.copy(implementationId = "other-model"), first.copy(modelSha256 = "b".repeat(64)), first.copy(languageTag = "pt-BR"),
+            first.copy(alignedWords = first.alignedWords - 1), first.copy(fallbackSegments = 0), first.copy(elapsedMs = first.elapsedMs - 1),
+            first.copy(attemptId = 0), first.copy(attemptId = -1), first.copy(implementationId = "private transcript"),
+            first.copy(modelSha256 = "wrong"), first.copy(languageTag = "private transcript"), first.copy(status = "unknown"),
+            first.copy(alignedWords = -1), first.copy(fallbackSegments = VoiceSpeechCaptionManifest.MAX_WORDS + 1), first.copy(elapsedMs = 3_600_001)
+        )) {
+            measurement.captionAlignmentObserved(invalid)
+        }
+        assertEquals(listOf(first), measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0).captionAlignmentEvidence)
+        measurement.terminal(0, 0, 0, "audio_timestamp", "speaker")
+        measurement.captionAlignmentObserved(first.copy(alignedWords = 3, elapsedMs = 40))
+        measurement.captionAlignmentObserved(first.copy(attemptId = 2, status = "PACK_UNAVAILABLE"))
+        val result = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
+        assertEquals(listOf(first), result.captionAlignmentEvidence)
+        assertEquals(setOf("ALIGNED"), result.captionAlignmentStatuses)
+    }
+
+    @Test fun alignmentAttemptsStayBoundedAndReportTruncationWithoutDuplicatingCumulativeCounters() {
+        val measurement = VoiceSpeechPlaybackMeasurement(cpu, 0)
+        for (attempt in 1..MAX_CAPTION_ALIGNMENT_ATTEMPTS) measurement.captionAlignmentObserved(alignmentEvidence(attempt.toLong()))
+        measurement.captionAlignmentObserved(alignmentEvidence(MAX_CAPTION_ALIGNMENT_ATTEMPTS + 1L).copy(status = "MEMORY_NOT_ADMITTED", alignedWords = 0, fallbackSegments = 1))
+        val updated = alignmentEvidence().copy(alignedWords = 3, elapsedMs = 30)
+        measurement.captionAlignmentObserved(updated)
+        val result = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
+        assertEquals(MAX_CAPTION_ALIGNMENT_ATTEMPTS, result.captionAlignmentEvidence.size)
+        assertTrue(result.captionAlignmentEvidenceTruncated)
+        assertEquals(updated, result.captionAlignmentEvidence.first())
+        assertTrue("MEMORY_NOT_ADMITTED" in result.captionAlignmentStatuses)
+        assertNull(result.captionForcedAlignmentTimingWords)
+        val original = report()
+        val tracked = original.copy(playbackResults = original.playbackResults.map { it.copy(captionAlignmentEvidence = result.captionAlignmentEvidence, captionAlignmentEvidenceTruncated = true, captionAlignmentStatuses = result.captionAlignmentStatuses) })
+        assertEquals(tracked, speechBenchmarkReportFromJson(speechBenchmarkJson(tracked, local = true)))
+    }
+
+    @Test fun typedAlignmentEvidenceRoundTripsWithLegacyAbsenceAndRejectsInvalidOrAmbiguousRecords() {
+        val original = report()
+        val evidence = alignmentEvidence()
+        val tracked = original.copy(playbackResults = original.playbackResults.map { it.copy(captionAlignmentEvidence = listOf(evidence), captionAlignmentStatuses = setOf("ALIGNED")) })
+        val document = speechBenchmarkJson(tracked, local = true)
+        assertEquals(tracked, speechBenchmarkReportFromJson(document))
+        val exported = document.getValue("playbackResults").jsonArray.first().jsonObject
+        assertEquals(JsonPrimitive("LATEST_CUMULATIVE_SNAPSHOT_PER_ATTEMPT_CONFIGURED_MODEL_IDENTITY_IS_NOT_ALIGNMENT_SUCCESS_OR_KERNEL_ATTRIBUTION"), exported["captionAlignmentEvidenceScope"])
+        val record = exported.getValue("captionAlignmentEvidence").jsonArray.single().jsonObject
+        fun edited(records: List<JsonObject>, changes: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap()) = JsonObject(
+            document + ("playbackResults" to JsonArray(document.getValue("playbackResults").jsonArray.map { JsonObject(it.jsonObject + ("captionAlignmentEvidence" to JsonArray(records)) + changes) }))
+        )
+        for ((key, value) in listOf(
+            "attemptId" to JsonPrimitive(0), "implementationId" to JsonPrimitive("private transcript"), "modelSha256" to JsonPrimitive("bad"),
+            "languageTag" to JsonPrimitive("private transcript"), "status" to JsonPrimitive("UNKNOWN"), "alignedWords" to JsonPrimitive(-1),
+            "alignedWords" to JsonPrimitive(VoiceSpeechCaptionManifest.MAX_WORDS + 1), "fallbackSegments" to JsonPrimitive(-1), "elapsedMs" to JsonPrimitive(3_600_001)
+        )) {
+            assertNull(speechBenchmarkReportFromJson(edited(listOf(JsonObject(record + (key to value))))))
+        }
+        assertNull(speechBenchmarkReportFromJson(edited(listOf(record, record))))
+        assertNull(speechBenchmarkReportFromJson(edited(List(MAX_CAPTION_ALIGNMENT_ATTEMPTS + 1) { JsonObject(record + ("attemptId" to JsonPrimitive(it + 1))) })))
+        assertNull(speechBenchmarkReportFromJson(edited(listOf(record), mapOf("captionAlignmentEvidenceTruncated" to JsonPrimitive(true)))))
+        assertNull(speechBenchmarkReportFromJson(edited(listOf(record), mapOf("captionAlignmentStatuses" to JsonArray(emptyList())))))
+        val legacyDocument = speechBenchmarkJson(original, local = true)
+        val legacy = JsonObject(legacyDocument + ("playbackResults" to JsonArray(legacyDocument.getValue("playbackResults").jsonArray.map { JsonObject(it.jsonObject - setOf("captionAlignmentEvidence", "captionAlignmentEvidenceTruncated")) })))
+        assertEquals(original, speechBenchmarkReportFromJson(legacy))
+    }
+
+    private fun alignmentEvidence(attempt: Long = 1) = VoiceCaptionAlignmentEvidence(attempt, "omnilingual-ctc-v2-known-text-v1", "a".repeat(64), "fr-FR", "ALIGNED", 2, 0, 20)
+
     @Test fun synthesisSegmentExtensionsCountOnceAndNeverBecomeManifestWords() {
         val plan = VoiceSpeechPlaybackPlan(VoiceSpeechPlaybackScenario.COLD_START, 0, listOf("hello"))
         val measurement = VoiceSpeechPlaybackMeasurement(gpu, 0, plan)
@@ -281,6 +431,7 @@ class VoiceStreamingComparisonTest {
         assertEquals(0, row.captionNativeTimingWords)
         assertEquals(0, row.captionEstimatedTimingWords)
         assertEquals(0, row.captionAsrAlignmentTimingWords)
+        assertEquals(0, row.captionForcedAlignmentTimingWords)
         assertEquals(0, row.captionWordsExpected)
         assertEquals(0, row.captionWordsObserved)
         assertEquals(1, row.manifestWordsExpected)
@@ -307,16 +458,17 @@ class VoiceStreamingComparisonTest {
     @Test fun projectedPronunciationOverlapRetainsPhraseFallbackRegardlessOfCueOrder() {
         for (segmentRange in listOf(0..3, 2..8)) {
             for (segmentFirst in listOf(false, true)) {
-                for (wordRevision in listOf(0, 1)) {
+                for ((wordRevision, wordProvenance) in listOf(0, 1).flatMap { revision -> listOf(VoiceWordCueProvenance.ASR_ALIGNMENT, VoiceWordCueProvenance.FORCED_ALIGNMENT).map { revision to it } }) {
                     val measurement = VoiceSpeechPlaybackMeasurement(gpu, 0)
                     measurement.captionsPrepared(0, listOf(0..3))
                     if (segmentFirst) measurement.captionTimingObserved(0, segmentRange, VoiceWordCueProvenance.SYNTHESIS_SEGMENT)
-                    measurement.captionTimingObserved(0, 0..3, VoiceWordCueProvenance.ASR_ALIGNMENT, wordRevision)
+                    measurement.captionTimingObserved(0, 0..3, wordProvenance, wordRevision)
                     if (!segmentFirst) measurement.captionTimingObserved(0, segmentRange, VoiceWordCueProvenance.SYNTHESIS_SEGMENT)
                     measurement.captionClockCrossed(0, 0..3)
                     val row = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
                     assertEquals(1, row.captionSynthesisSegmentCues)
                     assertEquals(0, row.captionAsrAlignmentTimingWords)
+                    assertEquals(0, row.captionForcedAlignmentTimingWords)
                     assertEquals(0, row.captionWordsExpected)
                     assertFalse(row.captionManifestValid)
                 }
@@ -407,15 +559,16 @@ class VoiceStreamingComparisonTest {
             observedAtMillis = 0,
             discoverySummary = summary
         )
-        for (summary in listOf("caption_status=PACK_UNAVAILABLE;caption_words=0", "caption_status=TEXT_MISMATCH", "caption_status=PACK_UNAVAILABLE")) {
+        for (summary in listOf("caption_status=PACK_UNAVAILABLE;caption_words=0", "caption_status=TEXT_MISMATCH", "caption_status=PACK_UNAVAILABLE", "caption_status=UNSUPPORTED_LANGUAGE", "caption_status=UNSUPPORTED_TEXT", "caption_status=ACOUSTIC_REJECTION", "caption_status=MEMORY_NOT_ADMITTED")) {
             measurement.pcmReady(10, 240, 24_000, observed(summary))
         }
         for (summary in listOf("caption_status=private transcript", "caption_status=ALIGNED;caption_status=DISABLED", "caption_status=ALIGNED;" + "a".repeat(512))) {
             measurement.pcmReady(10, 240, 24_000, observed(summary))
         }
         val measured = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
-        assertEquals(setOf("PACK_UNAVAILABLE", "TEXT_MISMATCH"), measured.captionAlignmentStatuses)
+        assertEquals(setOf("PACK_UNAVAILABLE", "TEXT_MISMATCH", "UNSUPPORTED_LANGUAGE", "UNSUPPORTED_TEXT", "ACOUSTIC_REJECTION", "MEMORY_NOT_ADMITTED"), measured.captionAlignmentStatuses)
         assertNull(measured.captionAsrAlignmentTimingWords)
+        assertNull(measured.captionForcedAlignmentTimingWords)
         val original = report()
         val missing = original.copy(
             playbackResults = original.playbackResults.map {

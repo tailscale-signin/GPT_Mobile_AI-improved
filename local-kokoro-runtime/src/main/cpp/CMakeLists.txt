@@ -104,12 +104,20 @@ if(ANDROID)
     target_link_libraries(timed_kokoro PRIVATE android log)
 endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/streaming_asr.cmake")
+# Known-text Pocket alignment shares the pinned CPU ORT and bandlimited fbank
+# resampler. It does not enable an offline recognizer or a new provider.
+target_sources(timed_kokoro PRIVATE pocket_forced_alignment.cpp)
+target_link_libraries(timed_kokoro PRIVATE kaldi-native-fbank-core)
+target_include_directories(timed_kokoro PRIVATE
+    $<TARGET_PROPERTY:kaldi-native-fbank-core,INCLUDE_DIRECTORIES>)
 if(NOT ANDROID)
     # Restore the cache too, so a later CMake regeneration retains that choice.
     set(BUILD_TESTING "${kokoro_host_build_testing}" CACHE BOOL "Build Kokoro host tests" FORCE)
     set(BUILD_TESTING "${kokoro_host_build_testing}")
     include(CTest)
     if(BUILD_TESTING)
+        add_executable(pocket_ctc_alignment_test pocket_ctc_alignment_test.cpp)
+        add_test(NAME pocket_known_text_acoustic_alignment COMMAND pocket_ctc_alignment_test)
         add_executable(kokoro_pronunciation_test kokoro_pronunciation_test.cpp)
         target_link_libraries(kokoro_pronunciation_test PRIVATE kokoro_pronunciation)
         add_test(NAME english_dictionary_misses COMMAND kokoro_pronunciation_test)

@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
+import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
@@ -32,7 +33,7 @@ internal enum class VoiceSetupSelection {
     }
 }
 
-/** Each choice names an actually available recognition pack and one speech pack. */
+/** Each choice names available recognition and speech packs; new multilingual choices include word alignment. */
 internal enum class VoiceSetupPreset(
     val title: String,
     val recognition: VoiceRecognitionConfiguration,
@@ -59,7 +60,7 @@ internal enum class VoiceSetupPreset(
     val selection: VoiceSetupSelection get() = VoiceSetupSelection.valueOf(name)
     val downloadBytes: Long
         get() = requireNotNull(VoiceRecognitionModelCatalog.pack(recognition.model, recognition.compute)).downloadBytes +
-            MediaPipeSpeechCatalog.model(engine).downloadBytes
+            MediaPipeSpeechCatalog.model(engine).downloadBytes + if (this == MULTILINGUAL) PocketForcedAlignmentModelStore.TOTAL_BYTES else 0
 
     fun outputLanguageTag(recognitionLanguage: String): String = outputProfile(recognitionLanguage).tag
 
@@ -74,7 +75,8 @@ internal enum class VoiceSetupPreset(
             ?: profiles.first { it.tag == language }
     }
 
-    fun preferences(current: VoicePreferences, operationId: String): VoicePreferences {
+    fun preferences(current: VoicePreferences, operationId: String, forcedAlignment: Boolean = this == MULTILINGUAL): VoicePreferences {
+        require(!forcedAlignment || this == MULTILINGUAL)
         val recognitionLanguage = current.language.takeIf { this == MULTILINGUAL && recognition.model.supportsLanguage(it) } ?: language
         return current.copy(
             language = recognitionLanguage,
@@ -87,7 +89,8 @@ internal enum class VoiceSetupPreset(
             recognitionThreads = recognition.threads,
             synthesis = current.synthesis.selectLanguage(outputLanguageTag(recognitionLanguage)),
             setupSelection = selection,
-            setupOperationId = operationId
+            setupOperationId = operationId,
+            setupForcedAlignment = forcedAlignment
         )
     }
 

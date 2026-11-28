@@ -17,6 +17,8 @@ import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledVoicePhraseEngineFactory
+import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentMemoryPolicy
+import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
 import dev.chungjungsoo.gptmobile.data.voice.QualcommVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.TimedKokoroPhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoiceBackendCapabilityStore
@@ -91,6 +93,8 @@ internal class VoiceSpeechBenchmarkViewModel @Inject constructor(
     private val streamingModels = MediaPipeSpeechModelStore(context, viewModelScope)
     private val compiledPocketModels = PocketCompiledSpeechModelStore(context)
     private val pocketCaptionModels = PocketCaptionModelStore(context)
+    private val forcedAlignmentModels = PocketForcedAlignmentModelStore(context)
+    private val forcedAlignmentMemory = PocketForcedAlignmentMemoryPolicy(context)
     private val cleanupQuarantined = AtomicBoolean()
     private val playbackRunner = AtomicReference<VoiceSpeechPlaybackBenchmark?>(null)
     private val cancelled = AtomicBoolean(false)
@@ -179,7 +183,7 @@ internal class VoiceSpeechBenchmarkViewModel @Inject constructor(
         // Bind local settings, the frozen plan and verified optional captions, never a device key.
         // Gateway campaigns cannot be continued without a stable remote-route identity.
         val signature = if (gateway == null) {
-            voiceBenchContinuationSignature(voice, threads, rate, offset, streamingVoice, plan, pocketCaptionModels)
+            voiceBenchContinuationSignature(voice, threads, rate, offset, streamingVoice, plan, pocketCaptionModels, forcedAlignmentModels)
         } else {
             null
         }
@@ -303,7 +307,14 @@ internal class VoiceSpeechBenchmarkViewModel @Inject constructor(
                 if (compiledPocket) {
                     PocketCompiledVoicePhraseEngineFactory(context, compiledPocketModels, backend, configuration.speechRate, checkNotNull(configuration.engineVoiceId))
                 } else {
-                    mediaPipeSpeechBenchmarkFactory(streamingModels, pocketCaptionModels, configuration, backend)
+                    mediaPipeSpeechBenchmarkFactory(
+                        streamingModels,
+                        pocketCaptionModels,
+                        configuration,
+                        backend,
+                        forcedAlignmentModelStore = forcedAlignmentModels,
+                        forcedAlignmentAdmission = forcedAlignmentMemory::admit
+                    )
                 }
             }
             when {

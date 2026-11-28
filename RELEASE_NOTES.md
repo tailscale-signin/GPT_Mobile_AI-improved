@@ -1,17 +1,26 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Multilingual acoustic word alignment
+
+- Add a separate verified 313 MiB CPU alignment pack for all seven Pocket Multilingual languages. Align known spoken text with actual generated audio, preserving accented words, repeated words, source spans, speech-rate changes and playback-clock ownership.
+- Include the pack in a fresh explicit multilingual setup. Keep existing queued downloads and saved configurations unchanged; offer an explicit upgrade in voice and translation settings, with progress, cancellation, retry and removal.
+- Require complete valid acoustic intervals before individual-word highlighting. Missing models, unsupported text, memory refusal and rejected matches retain timed phrase captions with explicit evidence. Caption-disabled streaming skips alignment.
+- Report forced alignment independently from ASR/SDK timing and hardware execution. Preserve legacy report hashes and introduce Unicode caption manifests for current playback evidence.
+
+Real CPU JNI checks pass 14 public recordings across seven languages, plus mismatch, silence, sample-rate, warm reuse and cancellation controls. Learned CTC boundaries remain estimates on a 20 ms grid; human-annotated word-boundary accuracy and physical Android synchronization, latency, thermal and battery behavior remain unmeasured. Alignment adds preparation time. Full Android and current-revision CI qualification are still required.
+
 ## Translation and Pocket caption device follow-up
 
 - Keep automatic bilingual recognition on the selected Nemotron model instead of forcing Android speech recognition. Offer **Use local translation** or its recognition download directly from the translation settings and Android service recovery screen, preserving the selected languages, voices and reviewed draft.
 - Drive Pocket CPU, multilingual and compiled GPU/NPU captions from the actual audio of short phrases. Caption-enabled playback owns phrase boundaries; SDK incremental input cannot bypass that timing path. Missing or mismatched English word alignment keeps a timed phrase caption.
 - Offer the optional English word timing pack for CPU Pocket as well as compiled Pocket. Keep phrase cues separate from per-word benchmark evidence and preserve legacy report imports.
 
-Pocket multilingual and unmatched or unaligned English output use audio-timed phrase captions, not individual word timestamps. Optional English word alignment adds preparation time. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.
+Pocket output without an available, accepted alignment uses audio-timed phrase captions. Both optional English alignment and multilingual acoustic alignment add preparation time. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.
 
 ## First-run voice language choices
 
 - Offer English-only and multilingual setup before downloading voice models. English selects Moonshine Tiny Streaming CPU with Pocket streaming CPU; multilingual selects Nemotron 3.5 ASR Streaming 0.6B CPU with Pocket Multilingual CPU.
-- Download only the chosen recognition and Pocket packages, reuse verified files, show progress and provide cancel/resume. Preserve the exact selected packs across Android scheduling and reject stale cancellation or incompatible saved manifests.
+- Download the chosen recognition and Pocket packages, plus the acoustic word-alignment pack for new multilingual selections. Reuse verified files, show progress and provide cancel/resume. Preserve old two-pack selections and exact selected identities across Android scheduling; reject stale cancellation or incompatible saved manifests.
 - Save recognition and speech settings together with recoverable pending operations. Preserve existing configurations, keep supported recognition locales and choose matching Pocket reply voices where available. Display recognition and reply languages separately.
 - The bundled Moonshine Android runtime is CPU-only; the English first-run preset names CPU honestly. First-run host checks do not qualify handset microphone accuracy, speech quality or accelerator execution.
 

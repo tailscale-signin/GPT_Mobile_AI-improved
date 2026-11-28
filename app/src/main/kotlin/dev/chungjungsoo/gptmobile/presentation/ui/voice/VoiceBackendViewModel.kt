@@ -24,11 +24,14 @@ import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledVoicePhraseEngineFactory
+import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentMemoryPolicy
+import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
 import dev.chungjungsoo.gptmobile.data.voice.QualcommVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.SpeechVoiceEvidence
 import dev.chungjungsoo.gptmobile.data.voice.UnavailableVoicePhraseEngineFactory
+import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstall
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
@@ -66,6 +69,8 @@ internal data class VoiceBackendSettings(
     val streamingVoiceId: String? = null,
     val compiledPocketModel: LocalVoiceModelState? = null,
     val pocketCaptionModel: LocalVoiceModelState? = null,
+    val pocketForcedAlignmentModel: LocalVoiceModelState? = null,
+    val removingPocketForcedAlignment: Boolean = false,
     val removingCompiledPocket: Boolean = false
 )
 
@@ -135,6 +140,7 @@ internal class VoiceBackendViewModel internal constructor(
     private val io: CoroutineDispatcher,
     private val createCompiledPocketStore: (Context) -> PocketCompiledSpeechModelStore = ::PocketCompiledSpeechModelStore,
     private val createPocketCaptionStore: (Context) -> PocketCaptionModelStore = ::PocketCaptionModelStore,
+    private val createPocketForcedAlignmentStore: (Context) -> PocketForcedAlignmentModelStore = ::PocketForcedAlignmentModelStore,
     private val createStreamingStore: (Context, CoroutineScope) -> MediaPipeSpeechModelStore = ::MediaPipeSpeechModelStore
 ) : ViewModel() {
     @Inject constructor(
@@ -165,6 +171,10 @@ internal class VoiceBackendViewModel internal constructor(
     private var compiledPocketStore: PocketCompiledSpeechModelStore? = null
     private var pocketCaptionStore: PocketCaptionModelStore? = null
     private var pocketCaptionInstall: Job? = null
+    private var pocketForcedAlignmentStore: PocketForcedAlignmentModelStore? = null
+    private var pocketForcedAlignmentInstall: Job? = null
+    private var pocketForcedAlignmentRemoval: Job? = null
+    private val forcedAlignmentMemory = PocketForcedAlignmentMemoryPolicy(context)
     private var compiledPocketInstall: Job? = null
     private var compiledPocketRemoval: Job? = null
     private val streamingInstalls = mutableMapOf<MediaPipeSpeechEngine, Job>()
@@ -263,7 +273,7 @@ internal class VoiceBackendViewModel internal constructor(
         val bucket = kokoroBucket
         val incremental = incrementalSpeech
         val models = streamingModels()
-        val captions = pocketCaptionModels()
+        val captions = pocketForcedAlignmentModels()
         return withContext(io) {
             if (models.localStore(engine).state.value.status != LocalVoiceModelStatus.DOWNLOADING) {
                 models.refresh(engine, forceVerification = false)
@@ -280,7 +290,8 @@ internal class VoiceBackendViewModel internal constructor(
                 voiceId,
                 kokoroBucket = bucket,
                 incrementalInput = incremental,
-                captionModelStore = captions,
+                forcedAlignmentModelStore = captions,
+                forcedAlignmentAdmission = forcedAlignmentMemory::admit,
                 onValidatedSynthesis = { id, configured -> evidence?.record(MediaPipeSpeechCatalog.model(engine), configured, id) }
             )
         }
@@ -289,8 +300,9 @@ internal class VoiceBackendViewModel internal constructor(
     /** Inspection never downloads or replaces the user's ordinary speech settings. */
     fun refreshTranslationModel() {
         val engine = MediaPipeSpeechEngine.POCKET_MULTILINGUAL
-        if (!refreshedStreamingModels.add(engine)) return
         viewModelScope.launch {
+            pocketForcedAlignmentModels()
+            if (!refreshedStreamingModels.add(engine)) return@launch
             val models = streamingModels()
             if (models.localStore(engine).state.value.status != LocalVoiceModelStatus.DOWNLOADING) {
                 models.refresh(engine, forceVerification = false)
@@ -345,6 +357,48 @@ internal class VoiceBackendViewModel internal constructor(
                 store.state.collect { model -> mutable.value = mutable.value.copy(pocketCaptionModel = model) }
             }
             viewModelScope.launch { store.refresh() }
+        }
+    }
+
+    private suspend fun pocketForcedAlignmentModels(): PocketForcedAlignmentModelStore = streamingStoreLock.withLock {
+        pocketForcedAlignmentStore ?: withContext(io) { createPocketForcedAlignmentStore(context) }.also { store ->
+            pocketForcedAlignmentStore = store
+            viewModelScope.launch {
+                store.state.collect { model -> mutable.value = mutable.value.copy(pocketForcedAlignmentModel = model) }
+            }
+            viewModelScope.launch { store.refresh() }
+        }
+    }
+
+    fun installPocketForcedAlignmentModel() {
+        if (pocketForcedAlignmentInstall?.isCompleted == false || pocketForcedAlignmentRemoval?.isCompleted == false) return
+        pocketForcedAlignmentInstall = viewModelScope.launch {
+            val captions = pocketForcedAlignmentModels()
+            currentCoroutineContext().ensureActive()
+            captions.install()
+        }
+    }
+
+    fun cancelPocketForcedAlignmentModel() {
+        pocketForcedAlignmentInstall?.cancel()
+        pocketForcedAlignmentStore?.cancelInstall()
+    }
+
+    /** Playback is retired by the caller; store leases also prevent removal during native use. */
+    fun removePocketForcedAlignmentModel() {
+        if (pocketForcedAlignmentRemoval?.isCompleted == false) return
+        val installing = pocketForcedAlignmentInstall
+        val installation = VoicePluginInstall.state.value
+        if (installation.pending && VoiceInstallPlan.restore(installation.planId)?.forcedAlignment == true) VoicePluginInstall.cancel(context)
+        cancelPocketForcedAlignmentModel()
+        mutable.value = mutable.value.copy(removingPocketForcedAlignment = true)
+        pocketForcedAlignmentRemoval = viewModelScope.launch {
+            try {
+                installing?.join()
+                pocketForcedAlignmentModels().remove()
+            } finally {
+                mutable.value = mutable.value.copy(removingPocketForcedAlignment = false)
+            }
         }
     }
 
@@ -582,7 +636,8 @@ internal class VoiceBackendViewModel internal constructor(
             val engine = requireNotNull(value.backend.streamingEngine())
             val descriptor = MediaPipeSpeechCatalog.model(engine)
             val models = streamingModels()
-            val captions = if (engine in setOf(MediaPipeSpeechEngine.POCKET, MediaPipeSpeechEngine.POCKET_MULTILINGUAL)) pocketCaptionModels() else null
+            val captions = if (engine == MediaPipeSpeechEngine.POCKET) pocketCaptionModels() else null
+            val forcedCaptions = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) pocketForcedAlignmentModels() else null
             // Only inspect the selected pack. Voice/rate changes reuse the verified generation
             // instead of hashing every installed model or starting unrelated downloads.
             if (refreshedStreamingModels.add(engine)) viewModelScope.launch { models.refresh(engine, forceVerification = false) }
@@ -618,6 +673,8 @@ internal class VoiceBackendViewModel internal constructor(
                     kokoroBucket = bucket,
                     incrementalInput = incremental,
                     captionModelStore = captions,
+                    forcedAlignmentModelStore = forcedCaptions,
+                    forcedAlignmentAdmission = forcedAlignmentMemory::admit,
                     onPlaybackDelegate = { configured ->
                         report(evidenceStatus(configured))
                     },

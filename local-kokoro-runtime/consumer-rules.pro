@@ -8,3 +8,6 @@
 -keep class dev.melo.kokoro.StreamingAsr$Result { *; }
 -keep class dev.melo.kokoro.StreamingAsr$Evidence { *; }
 -keep class dev.melo.kokoro.StreamingAsr$Failure { *; }
+-keep class dev.melo.kokoro.PocketForcedAlignment { *; }
+-keep class dev.melo.kokoro.PocketForcedAlignment$Result { *; }
+-keep class dev.melo.kokoro.PocketForcedAlignment$Failure { *; }

@@ -168,6 +168,7 @@
     "Route automatic translation through selected local Nemotron when both languages are supported, expose explicit CPU recognition setup from translation and Android quota recovery, and preserve reviewed text, chosen languages and voices.",
     "Time all Pocket caption fallbacks by actual generated PCM for short source phrases, prevent incremental-input alignment bypass, and make optional English audio-based word alignment available to CPU Pocket as well as compiled GPU/NPU.",
     "Record synthesis-segment caption provenance separately from word timing and preserve strict per-word benchmark qualification and legacy report import.",
+    "Add known-text multilingual acoustic alignment for all seven Pocket languages, verified model installation and v1-preserving setup migration, original-PCM word cues, Unicode manifests and typed CPU caption evidence; retain explicit phrase fallback and source-bound native/UI/installer checks.",
     "Bind CPU Pocket playback benchmarks to the optional installed English caption pack; distinguish retained caption capability and reject continuation when the verified caption profile changes."
   ],
   "limitations": [
@@ -201,7 +202,8 @@
     "Recognizers supplying token starts do not establish acoustic word endings. Unsupported timing stays unknown, and the pinned Sherpa packs do not provide dictionary recognition bias; output pronunciations retain their existing behavior.",
     "Large model-install diagnostic counts require the updated VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1 report receiver. Clients preserve approved reports and reject unsupported destinations before sending those extended counts.",
     "The bundled Moonshine Android runtime is CPU-only; the English first-run preset names CPU honestly. First-run host checks do not qualify handset microphone accuracy, speech quality or accelerator execution.",
-    "Pocket multilingual and unmatched or unaligned English output use audio-timed phrase captions, not individual word timestamps. Optional English word alignment adds preparation time. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution."
+    "Pocket output without an available, accepted alignment uses audio-timed phrase captions. Both optional English alignment and multilingual acoustic alignment add preparation time. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.",
+    "Real CPU JNI checks pass 14 public recordings across seven languages, plus mismatch, silence, sample-rate, warm reuse and cancellation controls. Learned CTC boundaries remain estimates on a 20 ms grid; human-annotated word-boundary accuracy and physical Android synchronization, latency, thermal and battery behavior remain unmeasured. Alignment adds preparation time. Full Android and current-revision CI qualification are still required."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -1395,7 +1397,38 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetupTest.kt",
     "docs/repairs/translation-pocket-device-followup-2026-11-28-task.json",
     "docs/repairs/translation-pocket-device-followup-2026-11-28.md",
-    "local-kokoro-runtime/src/test/java/dev/melo/kokoro/StreamingAsrAutomaticLanguagesIntegration.java"
+    "local-kokoro-runtime/src/test/java/dev/melo/kokoro/StreamingAsrAutomaticLanguagesIntegration.java",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentMemoryPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionAligner.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionSource.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCard.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentMemoryPolicyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStoreTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionAlignerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionIntegrationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionSourceTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCardTest.kt",
+    "docs/architecture/pocket-multilingual-acoustic-alignment.md",
+    "docs/audits/pocket-multilingual-acoustic-native.json",
+    "docs/licenses/pocket-multilingual-alignment.md",
+    "docs/repairs/pocket-multilingual-acoustic-alignment-2026-11-28-task.json",
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment.h",
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment_test.cpp",
+    "local-kokoro-runtime/src/main/cpp/pocket_forced_alignment.cpp",
+    "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java",
+    "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java",
+    "scripts/check_speech_native_contracts.sh",
+    "scripts/prepare_pocket_alignment_inputs.py",
+    "scripts/run_pocket_alignment_native.py",
+    "scripts/testdata/pocket-forced-alignment-inputs.json",
+    "scripts/tests/test_pocket_alignment_inputs.py",
+    "docs/audits/pocket-multilingual-caption-integration.json",
+    "docs/repairs/pocket-multilingual-integration-2026-11-28.json",
+    "docs/repairs/pocket-multilingual-setup-and-evidence-2026-11-28.json",
+    "scripts/capture_pocket_alignment_fixtures.py",
+    "scripts/tests/test_pocket_alignment_fixtures.py",
+    "scripts/tests/test_pocket_alignment_runner.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
+import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
 import dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstall
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
@@ -61,14 +62,17 @@ class VoiceSetupPreferencesTest {
         val voice = VoicePreferenceStore({ voiceDisk }, scope.backgroundScope)
         val backend = VoiceBackendPreferenceStore({ backendDisk }, scope.backgroundScope)
         val downloads = mutableListOf<VoiceSetupPreset>()
-        val coordinator = VoiceSetupCoordinator(voice, backend) { preset ->
+        val alignmentDownloads = mutableListOf<Boolean>()
+        val coordinator = VoiceSetupCoordinator(voice, backend) { preset, forcedAlignment ->
             // Downloads cannot begin from optimistic, partially saved configurations.
             val saved = readVoicePreferences(voiceDisk.all)
             assertEquals(preset.selection, saved.setupSelection)
             assertNull(saved.setupOperationId)
             assertEquals(preset.recognition, saved.recognitionConfiguration)
             assertEquals(preset.speechBackend.name, backendDisk.getString("backend", null))
+            assertEquals(forcedAlignment, saved.setupForcedAlignment)
             downloads += preset
+            alignmentDownloads += forcedAlignment
         }
     }
 
@@ -81,6 +85,7 @@ class VoiceSetupPreferencesTest {
         assertEquals(VoiceRecognitionModel.ZIPFORMER_FR, legacy.recognitionModel)
         assertFalse(legacy.captions)
         assertNull(legacy.setupOperationId)
+        assertFalse(legacy.setupForcedAlignment)
     }
 
     @Test fun genericAutosaveKeepsAnUnresolvedChoiceAcrossRecreation() = runTest {
@@ -109,7 +114,7 @@ class VoiceSetupPreferencesTest {
         assertNull(store.saveError.value)
     }
 
-    @Test fun bothPresetsPersistExactSupportedModelsBeforeRequestingTheirTwoDownloads() = runTest {
+    @Test fun bothPresetsPersistExactSupportedPacksBeforeRequestingTheirDownloads() = runTest {
         for (preset in VoiceSetupPreset.entries) {
             val f = Fixture(this)
             runCurrent()
@@ -119,12 +124,16 @@ class VoiceSetupPreferencesTest {
             assertEquals(preset.recognition, selected.recognitionConfiguration)
             assertEquals(preset.speechBackend, f.backend.state.value?.value?.backend)
             assertEquals(listOf(preset), f.downloads)
+            val includesAlignment = preset == VoiceSetupPreset.MULTILINGUAL
+            assertEquals(listOf(includesAlignment), f.alignmentDownloads)
+            assertEquals(includesAlignment, selected.setupForcedAlignment)
+            assertEquals(includesAlignment, f.coordinator.forcedAlignmentTarget.value)
             assertEquals(preset, f.coordinator.target.value)
             assertNull(selected.setupOperationId)
             assertFalse(f.voiceDisk.contains("voice_setup_operation"))
             assertEquals(VoiceRecognitionCompute.CPU, preset.recognition.compute)
             val pack = requireNotNull(VoiceRecognitionModelCatalog.pack(preset.recognition.model, preset.recognition.compute))
-            assertEquals(pack.downloadBytes + MediaPipeSpeechCatalog.model(preset.engine).downloadBytes, preset.downloadBytes)
+            assertEquals(pack.downloadBytes + MediaPipeSpeechCatalog.model(preset.engine).downloadBytes + if (includesAlignment) PocketForcedAlignmentModelStore.TOTAL_BYTES else 0, preset.downloadBytes)
         }
         assertNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.MOONSHINE_TINY, VoiceRecognitionCompute.GPU))
     }
@@ -157,6 +166,7 @@ class VoiceSetupPreferencesTest {
         assertFalse(f.coordinator.select(VoiceSetupPreset.MULTILINGUAL))
         assertEquals(VoiceSetupSelection.REQUIRED, f.voice.preferences.value?.setupSelection)
         assertEquals(VoiceSetupPreset.MULTILINGUAL, f.coordinator.target.value)
+        assertEquals(true, f.coordinator.forcedAlignmentTarget.value)
         assertTrue(f.backendDisk.all.isEmpty())
         assertTrue(f.downloads.isEmpty())
         assertNotNull(f.coordinator.error.value)
@@ -172,10 +182,15 @@ class VoiceSetupPreferencesTest {
         val restoredVoice = VoicePreferenceStore({ f.voiceDisk }, backgroundScope)
         val restoredBackend = VoiceBackendPreferenceStore({ f.backendDisk }, backgroundScope)
         val resumed = mutableListOf<VoiceSetupPreset>()
-        val coordinator = VoiceSetupCoordinator(restoredVoice, restoredBackend, resumed::add)
+        val resumedAlignment = mutableListOf<Boolean>()
+        val coordinator = VoiceSetupCoordinator(restoredVoice, restoredBackend) { preset, alignment ->
+            resumed += preset
+            resumedAlignment += alignment
+        }
         runCurrent()
         assertTrue(coordinator.resumePending())
         assertEquals(listOf(VoiceSetupPreset.MULTILINGUAL), resumed)
+        assertEquals(listOf(true), resumedAlignment)
         assertNull(restoredVoice.preferences.value?.setupOperationId)
         assertFalse(coordinator.resumePending())
         assertEquals(1, resumed.size)
@@ -219,8 +234,9 @@ class VoiceSetupPreferencesTest {
         val previous = requireNotNull(f.voice.preferences.value)
         assertTrue(f.coordinator.abandon())
         val manual = requireNotNull(f.voice.preferences.value)
-        assertEquals(previous.copy(setupSelection = VoiceSetupSelection.EXISTING, setupOperationId = null), manual)
+        assertEquals(previous.copy(setupSelection = VoiceSetupSelection.EXISTING, setupOperationId = null, setupForcedAlignment = false), manual)
         assertNull(f.coordinator.target.value)
+        assertNull(f.coordinator.forcedAlignmentTarget.value)
         assertNull(f.coordinator.error.value)
         assertFalse(f.coordinator.resumePending())
         assertTrue(f.downloads.isEmpty())
@@ -300,5 +316,50 @@ class VoiceSetupPreferencesTest {
         assertEquals(VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU.name, f.backendDisk.getString("backend", null))
         assertFalse(requireNotNull(f.voice.preferences.value).captions)
         assertEquals(1, f.downloads.size)
+    }
+
+    @Test fun oldPendingAndCompletedMultilingualSelectionsNeverAcquireAnAlignmentDownload() = runTest {
+        for (pending in listOf(false, true)) {
+            val f = Fixture(this)
+            runCurrent()
+            val saved = VoiceSetupPreset.MULTILINGUAL.preferences(requireNotNull(f.voice.preferences.value), UUID.randomUUID().toString(), forcedAlignment = false)
+                .let { if (pending) it else it.copy(setupOperationId = null) }
+            f.voice.save(saved)
+            runCurrent()
+            // This key did not exist in the version that journaled the original two-pack choice.
+            f.voiceDisk.edit().remove("voice_setup_forced_alignment").commit()
+            val restoredVoice = VoicePreferenceStore({ f.voiceDisk }, backgroundScope)
+            val restoredBackend = VoiceBackendPreferenceStore({ f.backendDisk }, backgroundScope)
+            val downloads = mutableListOf<Pair<VoiceSetupPreset, Boolean>>()
+            val restored = VoiceSetupCoordinator(restoredVoice, restoredBackend) { preset, alignment -> downloads += preset to alignment }
+            runCurrent()
+            assertFalse(requireNotNull(restoredVoice.preferences.value).setupForcedAlignment)
+            assertEquals(pending, restored.resumePending())
+            assertEquals(if (pending) listOf(VoiceSetupPreset.MULTILINGUAL to false) else emptyList<Pair<VoiceSetupPreset, Boolean>>(), downloads)
+            assertFalse(requireNotNull(restoredVoice.preferences.value).setupForcedAlignment)
+            assertFalse(restored.resumePending())
+        }
+    }
+
+    @Test fun explicitRetryKeepsTheCapturedOldScopeAndANewSelectionAddsAlignment() = runTest {
+        val f = Fixture(this)
+        runCurrent()
+        f.backendDisk.failAt = 1
+        assertFalse(f.coordinator.select(VoiceSetupPreset.MULTILINGUAL, forcedAlignment = false))
+        assertEquals(false, f.coordinator.forcedAlignmentTarget.value)
+        assertFalse(requireNotNull(f.voice.preferences.value).setupForcedAlignment)
+        assertTrue(f.coordinator.select(requireNotNull(f.coordinator.target.value), requireNotNull(f.coordinator.forcedAlignmentTarget.value)))
+        assertEquals(listOf(false), f.alignmentDownloads)
+        assertTrue(f.coordinator.select(VoiceSetupPreset.MULTILINGUAL))
+        assertEquals(listOf(false, true), f.alignmentDownloads)
+        assertTrue(readVoicePreferences(f.voiceDisk.all).setupForcedAlignment)
+    }
+
+    @Test fun staleOrMalformedAlignmentFlagsCannotExpandOtherPresets() {
+        for (selection in listOf("REQUIRED", "EXISTING", "ENGLISH", "unknown")) {
+            assertFalse(readVoicePreferences(mapOf("voice_setup_selection" to selection, "voice_setup_forced_alignment" to true)).setupForcedAlignment)
+        }
+        assertFalse(readVoicePreferences(mapOf("voice_setup_selection" to "MULTILINGUAL", "voice_setup_forced_alignment" to "true")).setupForcedAlignment)
+        assertTrue(readVoicePreferences(mapOf("voice_setup_selection" to "MULTILINGUAL", "voice_setup_forced_alignment" to true)).setupForcedAlignment)
     }
 }

@@ -210,6 +210,71 @@ class VoiceLanguageSetupTest {
         compose.runOnIdle { assertEquals(1, retries) }
     }
 
+    @Test fun legacyMultilingualSetupStaysReadyWithoutAddingAnUnselectedAlignmentPack() {
+        var retries = 0
+        render {
+            setup(selected = VoiceSetupPreset.MULTILINGUAL, recognition = installed, speech = installed, ready = true, forcedAlignment = missing, retry = { retries++ })
+        }
+        compose.onNodeWithText("Both voice packs are ready.").assertIsDisplayed()
+        compose.onNodeWithText("Multilingual word alignment").assertDoesNotExist()
+        compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, retries) }
+    }
+
+    @Test fun newMultilingualSetupShowsItsMissingThirdPackDespiteCoreVoiceReadiness() {
+        var retries = 0
+        render {
+            setup(selected = VoiceSetupPreset.MULTILINGUAL, recognition = installed, speech = installed, ready = true, includeForcedAlignment = true, forcedAlignment = missing, retry = { retries++ })
+        }
+        compose.onNodeWithText("Multilingual word alignment").assertIsDisplayed()
+        compose.onNodeWithText("Not installed").assertIsDisplayed()
+        compose.onNodeWithText("Both voice packs are ready.").assertDoesNotExist()
+        compose.onNodeWithText("All three model packs are installed.").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, retries) }
+        compose.onNodeWithTag("voice_setup_retry").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, retries) }
+    }
+
+    @Test fun thirdPackProgressCanBeCancelledAndCompletionRequiresItsVerifiedState() {
+        var alignment by mutableStateOf(LocalVoiceModelState(LocalVoiceModelStatus.DOWNLOADING, 25, 100, transferStage = VoiceTransferStage.TRANSFERRING))
+        var cancellations = 0
+        render {
+            setup(
+                selected = VoiceSetupPreset.MULTILINGUAL,
+                recognition = installed,
+                speech = installed,
+                ready = true,
+                includeForcedAlignment = true,
+                forcedAlignment = alignment,
+                installation = VoiceInstallState("RUNNING"),
+                cancel = { cancellations++ }
+            )
+        }
+        compose.onNodeWithText("All three model packs are installed.").assertDoesNotExist()
+        compose.onNodeWithTag("voice_setup_cancel").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, cancellations)
+            alignment = installed
+        }
+        compose.onNodeWithText("All three model packs are installed.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("voice_setup_cancel").assertDoesNotExist()
+        compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
+    }
+
+    @Test fun unknownThirdPackWaitsForVerificationAndEnglishNeverAcquiresIt() {
+        var preset by mutableStateOf(VoiceSetupPreset.MULTILINGUAL)
+        var actions = 0
+        render {
+            setup(selected = preset, recognition = installed, speech = installed, ready = true, includeForcedAlignment = true, forcedAlignment = null, retry = { actions++ })
+        }
+        compose.onNodeWithText("Checking your selected voice packs…").assertIsDisplayed()
+        compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
+        compose.runOnIdle { preset = VoiceSetupPreset.ENGLISH }
+        compose.onNodeWithText("Both voice packs are ready.").assertIsDisplayed()
+        compose.onNodeWithText("Multilingual word alignment").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, actions) }
+    }
+
     private val missing = LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED, 0, 100)
     private val installed = LocalVoiceModelState(LocalVoiceModelStatus.READY, 100, 100)
 
@@ -230,8 +295,10 @@ class VoiceLanguageSetupTest {
         retry: () -> Unit = {},
         cancel: () -> Unit = {},
         advanced: () -> Unit = {},
-        report: () -> Unit = {}
+        report: () -> Unit = {},
+        includeForcedAlignment: Boolean = false,
+        forcedAlignment: LocalVoiceModelState? = null
     ) {
-        VoiceLanguageSetup(selected, recognition, speech, installation, applying, ready, error, select, retry, cancel, advanced, report)
+        VoiceLanguageSetup(selected, recognition, speech, installation, applying, ready, error, select, retry, cancel, advanced, report, includeForcedAlignment = includeForcedAlignment, forcedAlignmentModel = forcedAlignment)
     }
 }

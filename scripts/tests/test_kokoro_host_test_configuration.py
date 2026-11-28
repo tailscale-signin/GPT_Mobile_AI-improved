@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "local-kokoro-runtime/src/main/cpp"
 CMAKE = os.environ.get("KOKORO_TEST_CMAKE") or shutil.which("cmake")
 REQUIRED_TESTS = {
+    "pocket_known_text_acoustic_alignment",
     "english_dictionary_misses",
     "speech_provider_execution_evidence",
     "speech_cache_audio_and_device_discovery",
@@ -56,11 +57,17 @@ class KokoroHostTestConfigurationTest(unittest.TestCase):
             'function(add_streaming_asr)\n'
             '  set(BUILD_TESTING OFF CACHE BOOL "dependency test policy" FORCE)\n'
             '  add_library(sherpa-onnx-core INTERFACE)\n'
+            '  add_library(kaldi-native-fbank-core INTERFACE)\n'
             'endfunction()\n'
             'add_streaming_asr()\n'
         )
+        # Production creates timed_kokoro before this retained block extends
+        # its sources and dependencies. Supply that configuration prerequisite
+        # without replacing any of the production target-extension commands.
+        (self.source / "configuration_fixture.cpp").write_text("int kokoro_configuration_fixture() { return 0; }\n")
         (self.source / "CMakeLists.txt").write_text(
             prefix
+            + 'add_library(timed_kokoro SHARED configuration_fixture.cpp)\n'
             + 'add_library(kokoro_pronunciation INTERFACE)\n'
             + 'set(sherpa_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")\n'
             + host_targets

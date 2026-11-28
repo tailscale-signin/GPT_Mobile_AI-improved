@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "Historical repair navigation moved out of the bounded runtime feature map; all source documents remain at their original repository paths.",
-  "selection": "Repair references retained from the starting revision 78c717167212226d8a1903518a24625a95b0b843. The current issue-recovery task/report and stable architecture documents remain directly mapped.",
+  "selection": "Original archive retained repairs from 78c717167212226d8a1903518a24625a95b0b843. Completed translation/device, voice-context and incident follow-ups through 527521ef05326079b02498a1b40ac012303ee5e8 are retained here too. Current GitHub issue-recovery and stable architecture documents remain directly mapped.",
   "source_binding": "Resolve this archive at the selected commit. The recorded Git blob and SHA-256 bind each retained historical document; feature IDs preserve its previous navigation associations.",
   "coverage": "Historical implementation and validation records are not current runtime or merge proof. Production paths, tests and routing fixtures remain in feature-map.source.json.",
   "documents": [
@@ -328,6 +328,15 @@
       "sha256": "625a364db5ab6f1673f5842efdcff80972f406777d52c9b9f7fea01a3e86c6e9"
     },
     {
+      "path": "docs/repairs/incident-recovery-2026-11-28-task.json",
+      "features": [
+        "github-receipt-completion"
+      ],
+      "blob_sha": "f3a2f062c933306a185a0a3342210d84748eabc6",
+      "bytes": 27560,
+      "sha256": "970c6072a6a3928d05c75d06d6dad0f6ed1b46c0809192890d90c2ddf91d9120"
+    },
+    {
       "path": "docs/repairs/intelligence-conversation-repair-2026-11-28.md",
       "features": [
         "engineering-recovery",
@@ -628,6 +637,16 @@
       "sha256": "ff86b577d7763b325cef1bdbc2d1f6afd9827d0d9c9ae0e67d318b0657e49da8"
     },
     {
+      "path": "docs/repairs/translation-pocket-device-followup-2026-11-28.md",
+      "features": [
+        "voice-performance-observations",
+        "voice-paired-translation"
+      ],
+      "blob_sha": "4c79e659b80126f3de4acb384aad2f0fadbf1325",
+      "bytes": 7542,
+      "sha256": "54c42f6e25b52b8229f9fe90e18ff1e10bb5375985fb63132cfa5597ae47f8d2"
+    },
+    {
       "path": "docs/repairs/unified-intelligence-interface-2026-11-27.md",
       "features": [
         "github-context",
@@ -674,6 +693,16 @@
       "blob_sha": "87bcb499e8b99d4174ffd54e04d2684e3f1956ed",
       "bytes": 1962,
       "sha256": "fe25f704e4ccd1deebc610d2663351cae8ff938b73ce48a15ebaadcab0044ceb"
+    },
+    {
+      "path": "docs/repairs/voice-context-and-ci-recovery-2026-11-28-task.json",
+      "features": [
+        "voice-microphone-turn-cycle",
+        "github-request-capacity"
+      ],
+      "blob_sha": "7c2e6ed99292b09e1342aaeaf0a838ce8404b82e",
+      "bytes": 32539,
+      "sha256": "1fc4b172496710d7bf2875b083395c8a5c7727bdaf63b4c19e1d047b094fc423"
     },
     {
       "path": "docs/repairs/voice-cpu-gpu-npu-enhancements-2026-11-23-task.json",

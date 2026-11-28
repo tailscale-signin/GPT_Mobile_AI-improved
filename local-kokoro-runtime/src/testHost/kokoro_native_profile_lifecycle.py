@@ -48,6 +48,7 @@ REQUIRED_NATIVE_TESTS = frozenset({
     "speech_convex_graph_partitions",
     "speech_provider_abi_ownership",
     "speech_asr_checked_qnn_retirement",
+    "pocket_known_text_acoustic_alignment",
 })
 
 

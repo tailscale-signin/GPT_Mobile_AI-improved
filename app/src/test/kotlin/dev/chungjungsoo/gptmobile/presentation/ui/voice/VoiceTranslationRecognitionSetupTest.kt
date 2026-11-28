@@ -183,6 +183,45 @@ class VoiceTranslationRecognitionSetupTest {
         }
     }
 
+    @Test fun translationDialogDownloadsAndRemovesAlignmentWithoutChangingVoicesOrRecognition() {
+        var alignment by mutableStateOf(missing)
+        var installs = 0
+        var removals = 0
+        var unrelatedChanges = 0
+        compose.setContent {
+            MaterialTheme {
+                VoiceReplyLanguageDialog(
+                    "fr-FR", true, { unrelatedChanges++ }, { unrelatedChanges++ }, {},
+                    translationModel = installed,
+                    translationRecognitionModel = installed,
+                    changeTranslationPair = { unrelatedChanges++ },
+                    installTranslationModel = { unrelatedChanges++ },
+                    useLocalTranslationRecognition = { unrelatedChanges++ },
+                    forcedAlignmentModel = alignment,
+                    installForcedAlignment = { installs++ },
+                    removeForcedAlignment = { removals++ }
+                )
+            }
+        }
+        compose.onNodeWithTag("voice_reply_language_list").performScrollToNode(hasTestTag("download_pocket_forced_alignment"))
+        compose.runOnIdle {
+            assertEquals(0, installs)
+            assertEquals(0, removals)
+            assertEquals(0, unrelatedChanges)
+        }
+        compose.onNodeWithTag("download_pocket_forced_alignment").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(1, installs)
+            alignment = installed
+        }
+        compose.onNodeWithTag("voice_reply_language_list").performScrollToNode(hasTestTag("remove_pocket_forced_alignment"))
+        compose.onNodeWithTag("remove_pocket_forced_alignment").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(1, removals)
+            assertEquals(0, unrelatedChanges)
+        }
+    }
+
     @Test fun selectedLocalDownloadUsesOneExistingSetupCard() {
         compose.setContent {
             MaterialTheme {

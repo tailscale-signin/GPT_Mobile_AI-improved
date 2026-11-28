@@ -19,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +53,104 @@ class PocketCaptionFactoryTest {
             assertNotEquals(phraseOnly.residentIdentity, benchmark.residentIdentity)
             assertTrue(benchmark.residentIdentity.contains(PocketCaptionModelStore.MODEL_SHA256))
             assertFalse(captions.isReady())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun multilingualBenchmarkCannotReuseAPhraseOnlyOrUnadmittedEngine() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val models = MediaPipeSpeechModelStore(files.newFolder(), files.newFolder(), scope)
+            val captions = captionModels(byteArrayOf(1)) { error("Identity inspection cannot download models") }
+            val forced = forcedCaptionModels { error("Identity inspection cannot download models") }
+            val configuration = benchmarkConfiguration(MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
+            val admission: (Boolean) -> Boolean = { error("Identity inspection cannot invoke memory admission") }
+            val benchmark = mediaPipeSpeechBenchmarkFactory(models, captions, configuration, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, forced, admission)
+            val ordinary = MediaPipeVoicePhraseEngineFactory(
+                models,
+                MediaPipeSpeechEngine.POCKET_MULTILINGUAL,
+                VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU,
+                1f,
+                configuration.engineVoiceId!!,
+                forcedAlignmentModelStore = forced,
+                forcedAlignmentAdmission = admission
+            )
+            val phraseOnly = mediaPipeSpeechBenchmarkFactory(models, captions, configuration, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU)
+            val unadmitted = mediaPipeSpeechBenchmarkFactory(models, captions, configuration, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, forced)
+            assertEquals(ordinary.residentIdentity, benchmark.residentIdentity)
+            assertNotEquals(phraseOnly.residentIdentity, benchmark.residentIdentity)
+            assertNotEquals(unadmitted.residentIdentity, benchmark.residentIdentity)
+            assertTrue(benchmark.residentIdentity.contains(PocketForcedAlignmentModelStore.MODEL_SHA256))
+            assertTrue(benchmark.residentIdentity.contains(PocketForcedAlignmentModelStore.TOKENS_SHA256))
+            assertFalse(forced.isReady())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun multilingualBenchmarkUsesItsVerifiedForcedPackAndMemoryProbeBeforeNativeLoad() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var downloads = 0
+            val forced = forcedCaptionModels { downloads++ }
+            forced.install()
+            val captions = captionModels(byteArrayOf(1)) { error("Multilingual speech cannot download the English alignment pack") }
+            val bytes = "Verified fixture speech bytes; synthesis is injected".toByteArray()
+            val model = MediaPipeSpeechCatalog.model(MediaPipeSpeechEngine.POCKET_MULTILINGUAL).copy(downloadBytes = bytes.size.toLong(), sha256 = digest(bytes))
+            val models = MediaPipeSpeechModelStore(files.newFolder(), files.newFolder(), scope, listOf(model)) {
+                object : LocalVoiceAssetSource {
+                    override fun open(url: String): LocalVoiceAssetStream {
+                        downloads++
+                        return LocalVoiceAssetStream(ByteArrayInputStream(bytes), bytes.size.toLong())
+                    }
+                    override fun cancel() = Unit
+                }
+            }
+            models.install(model.engine)
+            val downloadsBeforeBenchmark = downloads
+            val configuration = benchmarkConfiguration(model.engine).copy(engineVoiceId = "estelle")
+            val admission = mutableListOf<Boolean>()
+            Mockito.mockConstruction(AndroidMediaPipeSpeechTask::class.java) { task, _ ->
+                Mockito.`when`(task.voiceIds()).thenReturn(setOf(model.defaultVoice, "estelle"))
+                Mockito.`when`(task.openStream(anyString(), anyString())).thenAnswer {
+                    var sent = false
+                    object : MediaPipeSpeechStream {
+                        override fun readNext(): AudioChunk? = if (sent) null else AudioChunk(FloatArray(4_800) { .2f }, 24_000, isFinal = true).also { sent = true }
+                        override fun cancel() = Unit
+                        override fun close() = Unit
+                    }
+                }
+            }.use {
+                val factory = mediaPipeSpeechBenchmarkFactory(models, captions, configuration, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, forced) { resident ->
+                    admission += resident
+                    false
+                }
+                factory.create(files.root, "unused", 2).use { engine ->
+                    engine.setCaptionAlignmentEnabled(true)
+                    val cues = mutableListOf<VoiceWordCue>()
+                    var frames = 0
+                    engine.stream("Bonjour", 0, 1f) { chunk ->
+                        frames += chunk.samples.size
+                        cues += chunk.wordCues.filter(VoiceWordCue::finalEnd)
+                        true
+                    }
+                    assertEquals(listOf(false), admission)
+                    assertEquals(4_800, frames)
+                    assertEquals(VoiceWordCueProvenance.SYNTHESIS_SEGMENT, cues.single().provenance)
+                    assertEquals("MEMORY_NOT_ADMITTED", engine.captionAlignmentEvidence?.status)
+                    assertEquals("fr-FR", engine.captionAlignmentEvidence?.languageTag)
+                    assertEquals(PocketForcedAlignmentModelStore.MODEL_SHA256, engine.captionAlignmentEvidence?.modelSha256)
+                    assertEquals(0, engine.captionAlignmentEvidence?.alignedWords)
+                    assertEquals(1, engine.captionAlignmentEvidence?.fallbackSegments)
+                    assertNull(engine.executionEvidence)
+                }
+            }
+            assertEquals(downloadsBeforeBenchmark, downloads)
+            forced.remove()
+            models.remove(model.engine)
+            assertFalse(forced.isReady())
+            assertFalse(models.isReady(model.engine))
         } finally {
             scope.cancel()
         }
@@ -193,9 +292,30 @@ class PocketCaptionFactoryTest {
         )
     }
 
+    private fun forcedCaptionModels(download: () -> Unit): PocketForcedAlignmentModelStore {
+        val vocabulary = buildString {
+            append("<s> 0\n<pad> 1\n</s> 2\n<unk> 3\n  4\n")
+            for (id in 5 until PocketForcedCaptionVocabulary.SIZE) appendCodePoint(0x4E00 + id).append(' ').append(id).append('\n')
+        }.toByteArray()
+        val bodies = mapOf(PocketForcedAlignmentModelStore.MODEL_FILE to "Verified fixture weights; native load must be rejected".toByteArray(), PocketForcedAlignmentModelStore.TOKENS_FILE to vocabulary)
+        val assets = bodies.map { (name, bytes) -> LocalVoiceAsset(name, bytes.size.toLong(), digest(bytes), listOf("https://fixtures.invalid/$name")) }
+        return PocketForcedAlignmentModelStore(
+            LocalVoiceModelStore(files.newFolder(), assets, revision = "verified-forced-caption-fixture", sourceFactory = {
+                object : LocalVoiceAssetSource {
+                    override fun open(url: String): LocalVoiceAssetStream {
+                        download()
+                        val bytes = bodies.getValue(url.substringAfterLast('/'))
+                        return LocalVoiceAssetStream(ByteArrayInputStream(bytes), bytes.size.toLong())
+                    }
+                    override fun cancel() = Unit
+                }
+            })
+        )
+    }
+
     private fun benchmarkConfiguration(engine: MediaPipeSpeechEngine) = VoiceSpeechBenchmarkConfiguration(
         VoiceSpeechBenchmarkMode.QUICK,
-        listOf(VoiceSpeechBackend.POCKET_CPU),
+        listOf(if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU else VoiceSpeechBackend.POCKET_CPU),
         KokoroVoice.HEART,
         2,
         1f,
@@ -204,7 +324,7 @@ class PocketCaptionFactoryTest {
         153,
         34,
         "host-fixture",
-        engine = VoiceSpeechBenchmarkEngine.POCKET,
+        engine = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL else VoiceSpeechBenchmarkEngine.POCKET,
         engineVoiceId = MediaPipeSpeechCatalog.model(engine).defaultVoice,
         playback = true
     )
@@ -266,7 +386,7 @@ class PocketCaptionFactoryTest {
                 val reused = mutableListOf<String>()
                 val factory = MediaPipeVoicePhraseEngineFactory(store, type, backend, 1f, onValidatedSynthesis = { voice, _ -> first += voice }) {
                     object : MediaPipeSpeechTask {
-                        override fun voiceIds() = setOf(model.defaultVoice)
+                        override fun voiceIds() = MediaPipeSpeechVoices.profiles(type).flatMap { it.voices }.toSet()
                         override fun openStream(text: String, voiceId: String): MediaPipeSpeechStream {
                             var sent = false
                             return object : MediaPipeSpeechStream {
@@ -279,7 +399,10 @@ class PocketCaptionFactoryTest {
                         override fun close() = Unit
                     }
                 }
-                val other = MediaPipeVoicePhraseEngineFactory(store, type, backend, 1f, onValidatedSynthesis = { voice, _ -> reused += voice }) { error("Warm reuse must not reopen native speech") }
+                val nextVoice = if (type == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) "estelle" else "marius"
+                val other = MediaPipeVoicePhraseEngineFactory(store, type, backend, 1f, voiceId = nextVoice, onValidatedSynthesis = { voice, _ -> reused += voice }) { error("Warm reuse must not reopen native speech") }
+                val unavailable = MediaPipeVoicePhraseEngineFactory(store, type, backend, 1f, voiceId = "unavailable") { error("A failed voice switch must not reopen native speech") }
+                assertEquals(factory.residentIdentity, other.residentIdentity)
                 factory.create(files.root, "unused", 2).use { engine ->
                     assertTrue(engine is PocketCaptionVoicePhraseEngine)
                     assertTrue(engine.supportsIncrementalInput)
@@ -299,10 +422,18 @@ class PocketCaptionFactoryTest {
                     assertEquals(VoiceWordCueProvenance.SYNTHESIS_SEGMENT, final.single().provenance)
                     assertEquals(2_400L, final.single().endFrame)
                     assertEquals(listOf(model.defaultVoice), first)
+                    assertEquals("en-US", engine.synthesisLanguageTag)
+                    assertEquals("PACK_UNAVAILABLE", engine.captionAlignmentEvidence?.status)
+                    assertEquals(1, engine.captionAlignmentEvidence?.fallbackSegments)
                     other.prepareForPlayback(engine)
                     engine.stream("Again", 0, 1f) { true }
                     assertEquals(listOf(model.defaultVoice), first)
-                    assertEquals(listOf(model.defaultVoice), reused)
+                    assertEquals(listOf(nextVoice), reused)
+                    val language = if (type == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) "fr-FR" else "en-US"
+                    assertEquals(language, engine.synthesisLanguageTag)
+                    assertEquals(language, engine.captionAlignmentEvidence?.languageTag)
+                    assertThrows(IllegalArgumentException::class.java) { unavailable.prepareForPlayback(engine) }
+                    assertEquals(language, engine.synthesisLanguageTag)
                     engine.setCaptionAlignmentEnabled(false)
                     assertTrue(engine.supportsIncrementalInput)
                 }

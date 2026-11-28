@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
+import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallState
 import java.util.Locale
 
@@ -43,14 +44,16 @@ internal fun VoiceLanguageSetup(
     report: () -> Unit = {},
     recognitionLanguage: String? = null,
     replyLanguage: String? = null,
-    preparationMessage: String? = null
+    preparationMessage: String? = null,
+    includeForcedAlignment: Boolean = false,
+    forcedAlignmentModel: LocalVoiceModelState? = null
 ) {
     var changeSelection by rememberSaveable(selected) { mutableStateOf(false) }
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().testTag("voice_language_setup"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (selected == null || changeSelection) {
             Text("Choose your voice languages", style = MaterialTheme.typography.titleLarge)
-            Text("Choose an option to download its speech recognition and Pocket streaming voice packs. Verified files already on this phone are reused.")
+            Text("Choose recognition and Pocket streaming voice packs. Multiple languages also includes the word alignment pack. Verified files already on this phone are reused.")
             VoiceSetupPreset.entries.forEach { preset ->
                 OutlinedCard(
                     onClick = {
@@ -70,6 +73,7 @@ internal fun VoiceLanguageSetup(
                         )
                         if (preset == VoiceSetupPreset.MULTILINGUAL) {
                             Text("Recognizes 28 languages. Spoken replies support English, French, German, Spanish, Italian, Brazilian Portuguese and Dutch.", style = MaterialTheme.typography.bodySmall)
+                            Text("Includes multilingual word alignment · ${(PocketForcedAlignmentModelStore.TOTAL_BYTES + 524_288) / 1_048_576} MiB.", style = MaterialTheme.typography.bodySmall)
                         }
                         Text("Download · ${Formatter.formatShortFileSize(context, preset.downloadBytes)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
@@ -85,9 +89,12 @@ internal fun VoiceLanguageSetup(
             }
             VoiceSetupPackStatus(selected.recognition.model.title, recognition)
             VoiceSetupPackStatus(if (selected == VoiceSetupPreset.ENGLISH) "Pocket streaming" else "Pocket Multilingual streaming", speech)
-            val models = listOfNotNull(recognition, speech)
+            val alignmentSelected = selected == VoiceSetupPreset.MULTILINGUAL && includeForcedAlignment
+            if (alignmentSelected) VoiceSetupPackStatus(PocketForcedAlignmentModelStore.MODEL_NAME, forcedAlignmentModel)
+            val models = listOfNotNull(recognition, speech, forcedAlignmentModel.takeIf { alignmentSelected })
+            val expectedModels = if (alignmentSelected) 3 else 2
             val active = models.firstOrNull { it.status == LocalVoiceModelStatus.DOWNLOADING }
-            val checking = models.size < 2 || models.any { it.status == LocalVoiceModelStatus.CHECKING }
+            val checking = models.size < expectedModels || models.any { it.status == LocalVoiceModelStatus.CHECKING }
             val message = error ?: models.firstNotNullOfOrNull { it.message }
             when {
                 applying -> {
@@ -98,8 +105,8 @@ internal fun VoiceLanguageSetup(
                     Text(error, color = MaterialTheme.colorScheme.error)
                     Button(onClick = retry, modifier = Modifier.testTag("voice_setup_retry")) { Text("Retry voice setup") }
                 }
-                ready && models.size == 2 && models.all { it.status == LocalVoiceModelStatus.READY } -> Text("Both voice packs are ready.", color = MaterialTheme.colorScheme.primary)
-                models.size == 2 && models.all { it.status == LocalVoiceModelStatus.READY } -> {
+                ready && models.size == expectedModels && models.all { it.status == LocalVoiceModelStatus.READY } -> Text(if (alignmentSelected) "All three model packs are installed." else "Both voice packs are ready.", color = MaterialTheme.colorScheme.primary)
+                models.size == expectedModels && models.all { it.status == LocalVoiceModelStatus.READY } -> {
                     Text(preparationMessage ?: "Applying the selected speech engine…")
                     TextButton(onClick = retry, modifier = Modifier.testTag("voice_setup_retry")) { Text("Retry voice setup") }
                 }

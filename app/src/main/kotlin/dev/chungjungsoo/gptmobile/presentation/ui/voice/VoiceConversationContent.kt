@@ -115,7 +115,9 @@ internal data class VoiceConversationUiState(
     val translationPair: VoiceTranslationPair = VoiceTranslationPair(),
     val translationModel: LocalVoiceModelState? = null,
     val translationSetupNotice: String? = null,
-    val translationRecognitionModel: LocalVoiceModelState? = null
+    val translationRecognitionModel: LocalVoiceModelState? = null,
+    val forcedAlignmentModel: LocalVoiceModelState? = null,
+    val forcedAlignmentEnabled: Boolean = true
 )
 
 internal class VoiceConversationActions(
@@ -140,7 +142,10 @@ internal class VoiceConversationActions(
     val installTranslationModel: () -> Unit = {},
     val cancelTranslationModel: () -> Unit = {},
     val useLocalTranslationRecognition: () -> Unit = {},
-    val cancelTranslationRecognition: () -> Unit = {}
+    val cancelTranslationRecognition: () -> Unit = {},
+    val installForcedAlignment: () -> Unit = {},
+    val cancelForcedAlignment: () -> Unit = {},
+    val removeForcedAlignment: () -> Unit = {}
 )
 
 @Composable
@@ -448,7 +453,12 @@ private fun VoiceConversationControls(state: VoiceConversationUiState, actions: 
             recognitionBackend = state.recognitionBackend,
             recognitionConfiguration = state.recognitionConfiguration,
             useLocalTranslationRecognition = actions.useLocalTranslationRecognition,
-            cancelTranslationRecognition = actions.cancelTranslationRecognition
+            cancelTranslationRecognition = actions.cancelTranslationRecognition,
+            forcedAlignmentModel = state.forcedAlignmentModel,
+            forcedAlignmentEnabled = state.forcedAlignmentEnabled,
+            installForcedAlignment = actions.installForcedAlignment,
+            cancelForcedAlignment = actions.cancelForcedAlignment,
+            removeForcedAlignment = actions.removeForcedAlignment
         )
     } else if (choosingLanguage) {
         androidx.compose.runtime.LaunchedEffect(Unit) { choosingLanguage = false }

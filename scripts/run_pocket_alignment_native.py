@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Exercise the production CTC JNI library against pinned, independently transcribed audio."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+
+from prepare_pocket_alignment_inputs import MANIFEST, ROOT, digest, verified
+
+
+def generated_fixtures(directory):
+    # Importing the capture contract performs no SDK work or network access.
+    import capture_pocket_alignment_fixtures as capture
+
+    manifest = directory / "manifest.json"
+    if not manifest.is_file() or manifest.is_symlink() or manifest.stat().st_size > 128 * 1024:
+        raise ValueError("Missing or oversized Pocket audio capture manifest")
+    return capture.validate_manifest(directory, json.loads(manifest.read_text()))
+
+
+def validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary_sha256):
+    observations = acoustic.get("records", [])
+    if (len(observations) != len(expected_audio) or
+            {record["wav"]: record["wavSha256"] for record in observations} != expected_audio or
+            any(record["result"]["status"] != "ALIGNED" for record in observations) or
+            acoustic.get("modelSha256") != model_sha256 or
+            acoustic.get("vocabularySha256") != vocabulary_sha256):
+        raise RuntimeError("Native output did not retain every verified input identity and alignment")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inputs", type=Path, required=True)
+    parser.add_argument("--native-library-dir", type=Path, required=True)
+    parser.add_argument("--ort", type=Path, required=True)
+    parser.add_argument("--jdk", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--generated-audio", type=Path, help="Also align the actual pinned Pocket SDK's fixed public source phrases")
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    # A rejected prerequisite must not leave an older COMPLETE result in a reused directory.
+    for name in ("source-receipt.json", "acoustic-receipt.json"):
+        (args.output / name).unlink(missing_ok=True)
+    spec = json.loads(MANIFEST.read_text())
+    library = args.native_library_dir.resolve() / "libtimed_kokoro.so"
+    ort = args.ort.resolve() / "lib/libonnxruntime.so"
+    if not library.is_file() or not ort.is_file():
+        raise ValueError("The built production JNI and pinned ONNX runtime libraries are required")
+    for model in spec["models"]["files"]:
+        if not verified(args.inputs / "model" / model["name"], model["bytes"], model["sha256"]):
+            raise ValueError("Native test model does not match the production manifest")
+    fixture_args = []
+    expected_audio = {}
+    reference_origins = {}
+    for language in spec["dataset"]["languages"]:
+        for record in language["recordings"]:
+            wav = (args.inputs / "fixtures" / record["file"]).resolve()
+            if not verified(wav, record["bytes"], record["sha256"]):
+                raise ValueError("Native test audio does not match the publisher fixture")
+            fixture_args.extend([language["language"], str(wav), record["text"]])
+            expected_audio[wav.name] = record["sha256"]
+            reference_origins[wav.name] = "FLEURS publisher transcript"
+    generated = generated_fixtures(args.generated_audio) if args.generated_audio else []
+    for record in generated:
+        wav = (args.generated_audio / record["file"]).resolve()
+        if wav.name in expected_audio:
+            raise ValueError("Generated and publisher fixture identities overlap")
+        fixture_args.extend([record["language"], str(wav), record["text"]])
+        expected_audio[wav.name] = record["sha256"]
+        reference_origins[wav.name] = "Fixed source phrase supplied to the real Pocket SDK"
+    java = ROOT / "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java"
+    test = ROOT / "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java"
+    sources = [java, test]
+    sources += [ROOT / "local-kokoro-runtime/src/main/cpp" / name for name in [
+        "pocket_forced_alignment.cpp", "pocket_ctc_alignment.h", "pocket_ctc_alignment_test.cpp", "CMakeLists.txt"
+    ]]
+    sources += [Path(__file__).resolve(), ROOT / "scripts/prepare_pocket_alignment_inputs.py"]
+    if generated:
+        sources += [ROOT / "scripts/capture_pocket_alignment_fixtures.py", ROOT / "scripts/smoke_mediapipe_speech.py"]
+    classes = args.output.resolve() / "classes"
+    classes.mkdir(exist_ok=True)
+    environment = os.environ.copy()
+    environment["LD_LIBRARY_PATH"] = str(ort.parent) + ":" + environment.get("LD_LIBRARY_PATH", "")
+    receipt = {
+        "scope": "real CPU production JNI and verified reference PCM; no Android or annotated boundary-accuracy qualification",
+        "status": "RUNNING",
+        "source_sha256": {str(path.relative_to(ROOT)): digest(path) for path in sources},
+        "inputs_manifest_sha256": digest(MANIFEST),
+        "native_library_sha256": digest(library),
+        "ort_library_sha256": digest(ort),
+        "reference_count": len(fixture_args) // 3,
+        "publisher_reference_count": sum(len(language["recordings"]) for language in spec["dataset"]["languages"]),
+        "pocket_generated_reference_count": len(generated),
+        "generated_manifest_sha256": digest(args.generated_audio / "manifest.json") if generated else None,
+        "reference_origins": reference_origins,
+        "audio_sha256": expected_audio,
+        "languages": [language["language"] for language in spec["dataset"]["languages"]],
+        "compile_exit": None,
+        "native_exit": None
+    }
+    try:
+        with (args.output / "javac.log").open("w") as log:
+            compilation = subprocess.run([str(args.jdk / "bin/javac"), "-d", str(classes), str(java), str(test)],
+                                         stdout=log, stderr=subprocess.STDOUT, timeout=60)
+        receipt["compile_exit"] = compilation.returncode
+        if compilation.returncode:
+            raise RuntimeError("Acoustic JNI integration source did not compile; inspect javac.log")
+        command = [str(args.jdk / "bin/java"), "-Xcheck:jni", "-Xmx384m", "-Djava.library.path=" + str(library.parent),
+                   "-cp", str(classes), "dev.melo.kokoro.PocketForcedAlignmentNativeIntegration",
+                   str((args.inputs / "model/model.int8.onnx").resolve()), str((args.inputs / "model/tokens.txt").resolve()),
+                   str((args.output / "acoustic-receipt.json").resolve()), *fixture_args]
+        with (args.output / "native.log").open("w") as log:
+            result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, env=environment, timeout=360)
+        receipt["native_exit"] = result.returncode
+        print((args.output / "native.log").read_text(), end="")
+        if result.returncode:
+            raise RuntimeError("Acoustic JNI regression failed; inspect native.log and acoustic-receipt.json")
+        acoustic = json.loads((args.output / "acoustic-receipt.json").read_text())
+        validate_acoustic_receipt(acoustic, expected_audio, spec["models"]["files"][0]["sha256"], spec["models"]["files"][1]["sha256"])
+        receipt["status"] = "COMPLETE"
+    finally:
+        receipt["source_mismatches"] = [str(path.relative_to(ROOT)) for path in sources if digest(path) != receipt["source_sha256"][str(path.relative_to(ROOT))]]
+        if receipt["status"] != "COMPLETE" or receipt["source_mismatches"]:
+            receipt["status"] = "FAILED"
+        (args.output / "source-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    if receipt["source_mismatches"]:
+        raise RuntimeError("Native regression source changed while the test was running")
+
+
+if __name__ == "__main__":
+    main()

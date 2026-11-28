@@ -6,10 +6,20 @@ import java.io.File
 
 internal interface PocketCaptionAlignmentEngine : AutoCloseable {
     fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment
+
+    /** A warm multilingual engine may select a different output language before every reply. */
+    fun align(text: String, samples: FloatArray, languageTag: String?, checkActive: () -> Unit): PocketCaptionAlignment =
+        align(text, samples, checkActive)
+
+    /** Must be nonblocking and safe while the serialized synthesis owner is in native inference. */
+    fun cancel() = Unit
 }
 
 /** The retained reference also retains its model lease when native destruction is unconfirmed. */
 internal class PocketCaptionCleanupFailure(val retained: Any, cause: Throwable) : IllegalStateException("Pocket caption native cleanup is unconfirmed.", cause)
+
+/** A bounded preparation reason is visible without exposing model paths or source text. */
+internal class PocketCaptionUnavailable(val status: PocketCaptionStatus) : IllegalStateException(status.name)
 
 /** One synthesis owner serializes the loaded aligner, inference, and retirement. */
 internal class PocketCaptionAligner private constructor(

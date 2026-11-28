@@ -59,7 +59,8 @@ internal data class VoiceStreamingComparison(
     val outputRouteIdentity: String?,
     val asrAlignmentTimingWords: Int? = null,
     val captionAlignmentStatuses: Set<String> = emptySet(),
-    val synthesisSegmentCues: Int? = null
+    val synthesisSegmentCues: Int? = null,
+    val forcedAlignmentTimingWords: Int? = null
 ) {
     val cueProvenance: String
         get() {
@@ -68,6 +69,7 @@ internal data class VoiceStreamingComparison(
                 if (nativeTimingWords > 0) add("NATIVE_DURATION")
                 if (estimatedTimingWords > 0) add("ESTIMATED")
                 if ((asrAlignmentTimingWords ?: 0) > 0) add("ASR_ALIGNMENT")
+                if ((forcedAlignmentTimingWords ?: 0) > 0) add("FORCED_ALIGNMENT")
                 if ((synthesisSegmentCues ?: 0) > 0) add("SYNTHESIS_SEGMENT")
             }
             return when (sources.size) {
@@ -108,7 +110,7 @@ internal fun VoiceSpeechBenchmarkReport.streamingComparisons(): List<VoiceStream
                 it.captionNativeTimingWords != null &&
                     it.captionEstimatedTimingWords != null &&
                     it.captionTimingRevisions != null &&
-                    it.captionNativeTimingWords + it.captionEstimatedTimingWords + (it.captionAsrAlignmentTimingWords ?: 0) + (it.captionSynthesisSegmentCues ?: 0) > 0
+                    it.captionNativeTimingWords + it.captionEstimatedTimingWords + (it.captionAsrAlignmentTimingWords ?: 0) + (it.captionForcedAlignmentTimingWords ?: 0) + (it.captionSynthesisSegmentCues ?: 0) > 0
             }
         val quality = independentSpeechQuality.singleOrNull {
             it.backend == backend &&
@@ -181,7 +183,8 @@ internal fun VoiceSpeechBenchmarkReport.streamingComparisons(): List<VoiceStream
             exclusions.isEmpty(), exclusions, quality, outputRouteIdentity,
             measured.sumOf { it.captionAsrAlignmentTimingWords ?: 0 }.takeIf { hasTimingCounts && measured.any { it.captionAsrAlignmentTimingWords != null } },
             speech.flatMap { it.captionAlignmentStatuses }.toSet(),
-            measured.sumOf { it.captionSynthesisSegmentCues ?: 0 }.takeIf { hasTimingCounts && measured.any { it.captionSynthesisSegmentCues != null } }
+            measured.sumOf { it.captionSynthesisSegmentCues ?: 0 }.takeIf { hasTimingCounts && measured.any { it.captionSynthesisSegmentCues != null } },
+            measured.sumOf { it.captionForcedAlignmentTimingWords ?: 0 }.takeIf { hasTimingCounts && measured.any { it.captionForcedAlignmentTimingWords != null } }
         )
     }
 }

@@ -57,7 +57,7 @@ jobs:
   native_context:
     name: Real Kokoro JNI lifecycle and compiled contexts
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -116,6 +116,51 @@ jobs:
             --pack "$RUNNER_TEMP/kokoro-native-inputs/pack" \
             --asr-packs "$RUNNER_TEMP/kokoro-native-inputs/asr-packs" \
             --build-jobs 2 --output artifacts/native 2>&1 | tee artifacts/native-driver.log
+      - name: Prepare pinned multilingual acoustic alignment references
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/prepare_pocket_alignment_inputs.py --output-dir "$RUNNER_TEMP/pocket-alignment-inputs" 2>&1 | tee artifacts/pocket-alignment-inputs.log
+          cp "$RUNNER_TEMP/pocket-alignment-inputs/inputs.json" artifacts/pocket-alignment-inputs.json
+      - name: Align all seven languages through the production CPU JNI
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/run_pocket_alignment_native.py \
+            --inputs "$RUNNER_TEMP/pocket-alignment-inputs" \
+            --native-library-dir artifacts/native/build \
+            --ort "$RUNNER_TEMP/kokoro-native-inputs/ort" \
+            --jdk "$JAVA_HOME" --output artifacts/pocket-alignment
+      - name: Prepare the verified Pocket capture runtime
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
+          python -m venv "$RUNNER_TEMP/pocket-alignment-sdk"
+          "$RUNNER_TEMP/pocket-alignment-sdk/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-voice-mediapipe-smoke.txt
+      - name: Capture actual Pocket Multilingual output in every supported language
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/pocket-alignment-sdk/bin/python" scripts/capture_pocket_alignment_fixtures.py \
+            --model-dir "$RUNNER_TEMP/pocket-alignment-speech-model" \
+            --output-dir artifacts/pocket-generated-audio --timeout 600
+      - name: Align real Pocket PCM and independent publisher recordings
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/run_pocket_alignment_native.py \
+            --inputs "$RUNNER_TEMP/pocket-alignment-inputs" \
+            --native-library-dir artifacts/native/build \
+            --ort "$RUNNER_TEMP/kokoro-native-inputs/ort" \
+            --jdk "$JAVA_HOME" --output artifacts/pocket-generated-alignment \
+            --generated-audio artifacts/pocket-generated-audio
       - name: Retain actual JNI and context qualification evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -129,6 +174,13 @@ jobs:
             artifacts/native/*.json
             artifacts/native/*.log
             artifacts/native/host-port.diff
+            artifacts/pocket-alignment-inputs.json
+            artifacts/pocket-alignment-inputs.log
+            artifacts/pocket-alignment/*.json
+            artifacts/pocket-alignment/*.log
+            artifacts/pocket-generated-audio/
+            artifacts/pocket-generated-alignment/*.json
+            artifacts/pocket-generated-alignment/*.log
           if-no-files-found: error
           retention-days: 14
   checkpoint:

@@ -503,7 +503,7 @@ internal data class VoiceSpeechBenchmarkReport(
     }
 
     fun warmPresentationTimes(backend: VoiceSpeechBackend, fixture: VoiceSpeechBenchmarkFixture): List<Long> {
-        val hash = VoiceSpeechWorkload.digest(fixture.text)
+        val hash = VoiceSpeechCaptionManifest.from(listOf(fixture.text), VoiceSpeechPlaybackProtocol.captionManifestVersion(configuration.playbackProtocolVersion)).hash
         return playbackResults.filter {
             it.requestedBackend == backend &&
                 it.scenario == VoiceSpeechPlaybackScenario.VARIED_SHAPES &&

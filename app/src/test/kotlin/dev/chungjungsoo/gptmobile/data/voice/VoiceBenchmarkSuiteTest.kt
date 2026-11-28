@@ -59,6 +59,28 @@ class VoiceBenchmarkSuiteTest {
         )
     }
 
+    private fun forcedCaptionProfileStore(opened: AtomicInteger): PocketForcedAlignmentModelStore {
+        val bodies = mapOf(
+            PocketForcedAlignmentModelStore.MODEL_FILE to "Verified forced acoustic fixture weights".toByteArray(),
+            PocketForcedAlignmentModelStore.TOKENS_FILE to "Verified forced acoustic fixture vocabulary".toByteArray()
+        )
+        val assets = bodies.map { (name, bytes) ->
+            LocalVoiceAsset(name, bytes.size.toLong(), MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }, listOf("https://fixtures.invalid/$name"))
+        }
+        return PocketForcedAlignmentModelStore(
+            LocalVoiceModelStore(temp.newFolder(), assets, revision = "verified-forced-caption-profile-fixture", sourceFactory = {
+                object : LocalVoiceAssetSource {
+                    override fun open(url: String): LocalVoiceAssetStream {
+                        opened.incrementAndGet()
+                        val bytes = bodies.getValue(url.substringAfterLast('/'))
+                        return LocalVoiceAssetStream(bytes.inputStream(), bytes.size.toLong())
+                    }
+                    override fun cancel() = Unit
+                }
+            })
+        )
+    }
+
     @Test fun continuationReusesStagesOnlyWhileTheVerifiedCaptionProfileIsUnchanged() = runBlocking {
         val opened = AtomicInteger()
         val captions = captionProfileStore("Verified fixture bytes; no native inference".toByteArray(), opened)
@@ -149,6 +171,84 @@ class VoiceBenchmarkSuiteTest {
         assertFalse(previous.canContinue(original, previous.build, "b".repeat(40), previous.androidApi, rows))
         assertFalse(previous.canContinue(original, previous.build, previous.commit, previous.androidApi + 1, rows))
         assertEquals(0, opened.get())
+    }
+
+    @Test fun multilingualContinuationRejectsInstalledOrRemovedForcedAlignmentPacks() = runBlocking {
+        val opened = AtomicInteger()
+        val captions = captionProfileStore("English alignment is unchanged".toByteArray(), opened)
+        val forced = forcedCaptionProfileStore(opened)
+        val plan = listOf(
+            VoiceBenchStage("French word timing", VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL, threads = 2, rate = 1f, selectedVoiceId = "estelle"),
+            VoiceBenchStage("Portuguese word timing", VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL, threads = 2, rate = 1f, selectedVoiceId = "rafael")
+        )
+        val rows = plan.map { VoiceBenchResult(it.label) }
+        suspend fun signature() = voiceBenchContinuationSignature(KokoroVoice.HEART, 2, 1f, 0, "estelle", plan, captions, forced)
+        fun interrupted(signature: String) = manifest(rows).copy(
+            state = "INTERRUPTED",
+            continuationSignature = signature,
+            results = listOf(rows[0].copy(status = VoiceBenchStatus.MEASURED, measurements = 1), rows[1].copy(status = VoiceBenchStatus.INTERRUPTED))
+        )
+        val missing = signature()
+        val phraseOnly = interrupted(missing)
+        assertTrue(phraseOnly.canContinue(signature(), phraseOnly.build, phraseOnly.commit, phraseOnly.androidApi, rows))
+        assertEquals(listOf(0), phraseOnly.reusableStages(rows))
+        assertEquals(0, opened.get())
+
+        forced.install()
+        val installed = signature()
+        assertTrue(forced.isReady())
+        assertFalse(phraseOnly.canContinue(installed, phraseOnly.build, phraseOnly.commit, phraseOnly.androidApi, rows))
+        val aligned = interrupted(installed)
+        assertTrue(aligned.canContinue(signature(), aligned.build, aligned.commit, aligned.androidApi, rows))
+        assertEquals(listOf(0), aligned.reusableStages(rows))
+        assertEquals(2, opened.get())
+
+        forced.remove()
+        assertEquals(missing, signature())
+        assertFalse(aligned.canContinue(signature(), aligned.build, aligned.commit, aligned.androidApi, rows))
+        assertFalse(captions.isReady())
+        assertEquals(2, opened.get())
+    }
+
+    @Test fun multilingualContinuationReverifiesBothForcedWeightsAndVocabulary() = runBlocking {
+        for (file in listOf(PocketForcedAlignmentModelStore.MODEL_FILE, PocketForcedAlignmentModelStore.TOKENS_FILE)) {
+            val opened = AtomicInteger()
+            val captions = captionProfileStore("English alignment is unchanged".toByteArray(), opened)
+            val forced = forcedCaptionProfileStore(opened)
+            val plan = listOf(VoiceBenchStage("Multilingual word timing", VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL, threads = 2, rate = 1f))
+            suspend fun signature() = voiceBenchContinuationSignature(KokoroVoice.HEART, 2, 1f, 0, "estelle", plan, captions, forced)
+            val missing = signature()
+            forced.install()
+            val installed = signature()
+            val rows = plan.map { VoiceBenchResult(it.label) }
+            val previous = manifest(rows).copy(state = "INTERRUPTED", continuationSignature = installed)
+            val asset = File(forced.modelDirectory(), file)
+            val modified = asset.lastModified()
+            asset.writeBytes(asset.readBytes().also { it[0] = (it[0].toInt() xor 1).toByte() })
+            assertTrue(asset.setLastModified(modified + 2_000L))
+            assertTrue(forced.isReady())
+            val corrupt = signature()
+            assertFalse(forced.isReady())
+            assertEquals(missing, corrupt)
+            assertFalse(previous.canContinue(corrupt, previous.build, previous.commit, previous.androidApi, rows))
+            assertEquals(2, opened.get())
+        }
+    }
+
+    @Test fun forcedPackChangesDoNotAlterEnglishOnlyContinuationIdentity() = runBlocking {
+        val opened = AtomicInteger()
+        val captions = captionProfileStore("Verified English profile".toByteArray(), opened)
+        val forced = forcedCaptionProfileStore(opened)
+        val plan = listOf(VoiceBenchStage("English captions", VoiceSpeechBenchmarkEngine.POCKET, threads = 2, rate = 1f))
+        val english = voiceBenchContinuationSignature(KokoroVoice.HEART, 2, 1f, 0, "alba", plan, captions)
+        suspend fun withForcedPack() = voiceBenchContinuationSignature(KokoroVoice.HEART, 2, 1f, 0, "alba", plan, captions, forced)
+        assertEquals(english, withForcedPack())
+        assertEquals(0, opened.get())
+        forced.install()
+        assertEquals(english, withForcedPack())
+        forced.remove()
+        assertEquals(english, withForcedPack())
+        assertEquals(2, opened.get())
     }
 
     @Test fun everyStageFitsTheRealRunnersAndEverySupportedRouteHasACompleteBaseline() {

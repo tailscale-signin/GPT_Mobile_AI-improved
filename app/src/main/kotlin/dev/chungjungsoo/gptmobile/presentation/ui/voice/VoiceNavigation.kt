@@ -52,6 +52,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         val setupApplying by voiceSettings.setupApplying.collectAsStateWithLifecycle()
         val setupError by voiceSettings.setupError.collectAsStateWithLifecycle()
         val setupTarget by voiceSettings.setupTarget.collectAsStateWithLifecycle()
+        val setupForcedAlignmentTarget by voiceSettings.setupForcedAlignmentTarget.collectAsStateWithLifecycle()
         var advancedSetup by rememberSaveable { mutableStateOf(false) }
         var choosePreset by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(backendOwner, preferences) {
@@ -117,8 +118,9 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                 if (savedSetup == null) {
                     androidx.compose.material3.LinearProgressIndicator()
                 } else if (showPresets) {
+                    val includeForcedAlignment = preset == VoiceSetupPreset.MULTILINGUAL && (setupForcedAlignmentTarget ?: savedSetup.setupForcedAlignment)
                     val selectedInstall = preset?.let { selected ->
-                        installation.takeIf { it.planId == VoiceInstallPlan.models(selected.recognition, selected.engine).identity }
+                        installation.takeIf { it.planId == VoiceInstallPlan.models(selected.recognition, selected.engine, includeForcedAlignment).identity }
                     } ?: VoiceInstallState()
                     VoiceLanguageSetup(
                         selected = preset.takeUnless { choosePreset },
@@ -131,6 +133,8 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         recognitionLanguage = savedSetup.language,
                         replyLanguage = if (backend.backend == preset?.speechBackend) backend.synthesisProfile(savedSetup.synthesis).tag else null,
                         preparationMessage = backend.status,
+                        includeForcedAlignment = includeForcedAlignment,
+                        forcedAlignmentModel = backend.pocketForcedAlignmentModel,
                         select = { selected ->
                             choosePreset = false
                             voiceSettings.selectSetupPreset(selected)
@@ -138,10 +142,10 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         retry = {
                             preset?.let { selected ->
                                 if (setupError != null || savedSetup.setupOperationId != null) {
-                                    voiceSettings.selectSetupPreset(selected)
+                                    voiceSettings.selectSetupPreset(selected, includeForcedAlignment)
                                 } else {
                                     backendOwner.selectBackend(selected.speechBackend)
-                                    VoicePluginInstall.startModels(context, selected.recognition, selected.engine)
+                                    VoicePluginInstall.startModels(context, selected.recognition, selected.engine, includeForcedAlignment)
                                 }
                             }
                         },
@@ -157,6 +161,15 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         },
                         report = onReportDownload
                     )
+                    if (preset == VoiceSetupPreset.MULTILINGUAL && !includeForcedAlignment) {
+                        PocketForcedAlignmentModelCard(
+                            backend.pocketForcedAlignmentModel,
+                            enabled = backend.loaded && !setupApplying && !backend.removingPocketForcedAlignment,
+                            install = backendOwner::installPocketForcedAlignmentModel,
+                            cancel = backendOwner::cancelPocketForcedAlignmentModel,
+                            remove = backendOwner::removePocketForcedAlignmentModel
+                        )
+                    }
                 } else {
                     androidx.compose.material3.TextButton(onClick = {
                         choosePreset = true
@@ -254,6 +267,15 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                                 previewError = null,
                                 setup = true
                             )
+                            if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
+                                PocketForcedAlignmentModelCard(
+                                    backend.pocketForcedAlignmentModel,
+                                    enabled = backend.loaded && !backend.removingPocketForcedAlignment,
+                                    install = backendOwner::installPocketForcedAlignmentModel,
+                                    cancel = backendOwner::cancelPocketForcedAlignmentModel,
+                                    remove = backendOwner::removePocketForcedAlignmentModel
+                                )
+                            }
                         }
                         if (backend.backend.isCompiledPocket && preferences?.spokenReplies != false) {
                             PocketCompiledModelCard(

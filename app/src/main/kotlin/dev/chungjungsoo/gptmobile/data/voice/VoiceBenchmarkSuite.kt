@@ -67,7 +67,8 @@ internal suspend fun voiceBenchContinuationSignature(
     offset: Int,
     streamingVoice: String?,
     plan: List<VoiceBenchStage>,
-    captionModels: PocketCaptionModelStore
+    captionModels: PocketCaptionModelStore,
+    forcedAlignmentModels: PocketForcedAlignmentModelStore? = null
 ): String {
     captionModels.refresh(forceVerification = false)
     val captionProfile = listOf(
@@ -77,7 +78,21 @@ internal suspend fun voiceBenchContinuationSignature(
         PocketCaptionModelStore.MODEL_SHA256,
         if (captionModels.isReady()) "VERIFIED_INSTALLED" else "UNAVAILABLE"
     ).joinToString(":")
-    val parts = listOf(voice.name, threads.toString(), rate.toBits().toString(), offset.toString(), streamingVoice.orEmpty(), captionProfile) +
+    val forcedCaptionProfile = if (plan.any { it.engine == VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL }) {
+        forcedAlignmentModels?.refresh(forceVerification = false)
+        listOf(
+            "pocket-forced-captions-v1",
+            PocketForcedCaptionAligner.IMPLEMENTATION_ID,
+            PocketForcedAlignmentModelStore.IMPLEMENTATION_ID,
+            PocketForcedAlignmentModelStore.MODEL_REVISION,
+            PocketForcedAlignmentModelStore.MODEL_SHA256,
+            PocketForcedAlignmentModelStore.TOKENS_SHA256,
+            if (forcedAlignmentModels?.isReady() == true) "VERIFIED_INSTALLED" else "UNAVAILABLE"
+        ).joinToString(":")
+    } else {
+        null
+    }
+    val parts = listOf(voice.name, threads.toString(), rate.toBits().toString(), offset.toString(), streamingVoice.orEmpty(), captionProfile) + listOfNotNull(forcedCaptionProfile) +
         plan.map { it.toString() }
     val payload = parts.joinToString("") { "${it.length}:$it" }
     return MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

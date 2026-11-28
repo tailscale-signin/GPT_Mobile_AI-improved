@@ -429,8 +429,9 @@ class IssueReportDiagnosticsTest {
         assertFalse("voice_install_failure_kind" in snapshot.values)
         assertTrue("VOICE_INSTALL_EVIDENCE_V1" in snapshot.requiredServiceFeatures())
         assertFalse(IssueReportDiagnostics.VOICE_STREAMING_INSTALL_FEATURE in snapshot.requiredServiceFeatures())
-        for (observation in listOf("voice_install_streaming_status" to "DOWNLOADING", "voice_install_pack" to "LITERT_KOKORO", "voice_install_pack" to "POCKET", "voice_install_pack" to "POCKET_MULTILINGUAL")) {
+        for (observation in listOf("voice_install_streaming_status" to "DOWNLOADING", "voice_install_pack" to "LITERT_KOKORO", "voice_install_pack" to "POCKET", "voice_install_pack" to "POCKET_MULTILINGUAL", "voice_install_pack" to "POCKET_FORCED_ALIGNMENT")) {
             val streaming = capture("VOICE", mapOf(observation))
+            assertEquals(JsonPrimitive(observation.second), streaming.values[observation.first])
             assertTrue(IssueReportDiagnostics.VOICE_STREAMING_INSTALL_FEATURE in streaming.requiredServiceFeatures())
         }
         val approved = report(IssueReportContext.fromFields("VOICE_STATE", occurredAtMillis = time).withDiagnostics(snapshot)).approvedPayload()

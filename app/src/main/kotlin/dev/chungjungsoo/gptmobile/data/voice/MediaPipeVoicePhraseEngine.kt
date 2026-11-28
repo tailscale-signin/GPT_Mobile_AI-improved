@@ -47,6 +47,8 @@ internal class MediaPipeVoicePhraseEngine(
         }
 
     override val supportsStreaming: Boolean = true
+    override val synthesisLanguageTag: String?
+        get() = synchronized(operationLock) { SpeechLanguages.forVoice(voiceId)?.tag }
 
     // A requested delegate is not evidence of actual kernel placement. The SDK provides
     // no such evidence or public thread-count control, so neither is manufactured here.

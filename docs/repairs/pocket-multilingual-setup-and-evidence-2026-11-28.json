@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "source_parent": "527521ef05326079b02498a1b40ac012303ee5e8",
+  "source_scope": "Uncommitted working tree, with exact file and compiled-declaration identities below; this is not a passing whole-head Android build claim.",
+  "task_checkpoint": "docs/repairs/pocket-multilingual-acoustic-alignment-2026-11-28-task.json",
+  "date": "2026-11-28",
+  "behavior": {
+    "new_multilingual_selection": "Explicit new MULTILINGUAL selection persists setupForcedAlignment=true before installation and schedules a manifest-bound v2 plan with the acoustic pack as its third part.",
+    "legacy_compatibility": "Existing completed users and restored pending selections default to false. Golden v1 identities and bytes remain unchanged; retries retain the captured flag. Old users see an explicit upgrade card. Optional alignment absence does not block core Voice readiness.",
+    "pack_bytes": 328184981,
+    "old_multilingual_plan_bytes": 1442277316,
+    "new_multilingual_plan_bytes": 1770462297,
+    "model_card": "Seven languages, 313 MiB, explicit install/retry/cancel/remove, no composition-triggered download. READY means the pack is verified; phrase captions remain when individual acoustic alignment cannot be verified.",
+    "provenance": "FORCED_ALIGNMENT counts remain distinct from ASR_ALIGNMENT, NATIVE_DURATION, ESTIMATED and SYNTHESIS_SEGMENT. Repeated same-range revisions deduplicate; phrase fallback overlapping a source word cannot count as successful per-word coverage.",
+    "unicode_manifest": "Playback protocol 8 selects manifest v2: original UTF16 indices, Unicode letters/numbers/marks, lexical apostrophes/hyphens and numeric punctuation; NFC and NFD are never silently normalized. Earlier protocol hashes and ASCII spans remain legacy v1.",
+    "typed_evidence": "Bounded latest cumulative snapshots by attempt preserve model identity, language, statuses, aligned-word and fallback-segment counts and elapsed time. Same-attempt identity changes and regressing counters are rejected. Metadata cannot manufacture timing words or coverage.",
+    "acoustic_accuracy": "Known-text source coverage is not independently annotated boundary accuracy. Configured model identity is not evidence of a successful alignment or SDK/GPU kernel attribution.",
+    "benchmark": "The shared actual benchmark helper receives the legacy English caption store plus the optional multilingual forced store and fail-closed memory probe. Multilingual install/remove/corruption invalidates continuation; English-only continuation identity ignores unrelated forced-pack state.",
+    "diagnostics": "POCKET_FORCED_ALIGNMENT is retained by the pack allowlist and attributed to streaming voice installation."
+  },
+  "validation": [
+    {
+      "id": "metrics_protocol",
+      "status": "PASS",
+      "test_count": 58,
+      "artifact_directory": "segment-caption-metrics/forced-alignment-current",
+      "manifest_sha256": "6ec40f28caf162b7dadd78e06837aa28c16f2a962238d799e4805555c31490a2",
+      "production_jar_sha256": "162fd72694c302ec993a9f1332bc0959ba514dc7b51ed612561a53c79dc3d672",
+      "recorded_source_parents": 35,
+      "matching_whole_parent_hashes": 35,
+      "unchanged_compiled_extractions_from_changed_parents": [],
+      "compiled_source_mismatches": [],
+      "scope": "Whole current measurement, protocol, report, comparison and export production files plus VoiceStreamingComparisonTest and VoiceSpeechPlaybackProtocolTest. Current phrase interfaces are exact extractions; separately manifested support supplies unchanged DTOs. No native or physical audio execution."
+    },
+    {
+      "id": "setup_preferences",
+      "status": "PASS",
+      "test_count": 52,
+      "artifact_directory": "multilingual-setup/preferences",
+      "manifest_sha256": "8445b1c3f3f61864c6a57d97988623ff754bce570c0e007abc26307fa8cfa9cb",
+      "production_jar_sha256": "b36a15fffe01f9c0c27dc3ef518994137e4c5bac35fa9cd34fe5f2e646f7d915",
+      "recorded_source_parents": 84,
+      "matching_whole_parent_hashes": 83,
+      "unchanged_compiled_extractions_from_changed_parents": [
+        {
+          "parent_source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt",
+          "parent_sha256": "df256386652c0aec42762458f7271e62e2e5070390c8e2a4246cd40a73c9e1d2",
+          "declaration": "whole streamingEngine extension",
+          "compiled_sha256": "ef6d8cad8f97d85fed1e5d9cdbad15f34d2c0f6c5931aba2a8a542ed79a7c152"
+        }
+      ],
+      "compiled_source_mismatches": [],
+      "scope": "Whole current preference stores, setup preset/coordinator/ViewModel and actual catalogs, stores, durable installer/worker/service/plan/sequence; four complete preference test classes via Robolectric. Incidental native/report/annotation/resource boundaries are explicit ports."
+    },
+    {
+      "id": "installer_scheduler",
+      "status": "PASS",
+      "test_count": 50,
+      "artifact_directory": "multilingual-setup/installer",
+      "manifest_sha256": "fd33ae852ac4b470062e51237432ffb9209c6583b7d4b89215637b811aa3f2fb",
+      "production_jar_sha256": "5894ec375f56fdc51e75ee7f001242e2d1c7c009259611baf9dc57349e47b802",
+      "recorded_source_parents": 19,
+      "matching_whole_parent_hashes": 19,
+      "unchanged_compiled_extractions_from_changed_parents": [],
+      "compiled_source_mismatches": [],
+      "scope": "11 actual scheduler selection regressions and 39 plan/sequence/observation/model-store cases. Production scheduler, worker, service, plan and new alignment store compiled; fixture bytes exercise ownership, cancellation and verification. Production weights are not downloaded.",
+      "split": {
+        "scheduler": 11,
+        "core": 39
+      }
+    },
+    {
+      "id": "setup_and_model_card_compose",
+      "status": "PASS",
+      "test_count": 22,
+      "artifact_directory": "voice-setup-ui/multilingual-current",
+      "manifest_sha256": "765e54a627b8055a944fb49b7c718e0179cfaac2334943fea32c9c6e96861225",
+      "production_jar_sha256": "edab01a2e0e862b616cc5ac0eac2ddc5ec510bbe13b9b76103022b2ee6c483ca",
+      "recorded_source_parents": 5,
+      "matching_whole_parent_hashes": 5,
+      "unchanged_compiled_extractions_from_changed_parents": [],
+      "compiled_source_mismatches": [],
+      "scope": "15 setup and 7 multilingual alignment-card tests using actual Compose and Robolectric Android 34 resources. Whole three composables plus both test classes compiled against current setup APIs. Supersedes the earlier separate seven-card-test run.",
+      "split": {
+        "setup": 15,
+        "model_card": 7
+      }
+    },
+    {
+      "id": "navigation_compile",
+      "status": "PASS",
+      "test_count": null,
+      "artifact_directory": "voice-setup-ui/multilingual-navigation",
+      "manifest_sha256": "a172e5224e150e403d044c8f0a3ba43d2c21a107bf4f14898c6fb24ddc103cc5",
+      "production_jar_sha256": "1652a718670000e4d6291d5492028f544c3560dd1b2054dc2255ada3417f2aef",
+      "recorded_source_parents": 13,
+      "matching_whole_parent_hashes": 12,
+      "unchanged_compiled_extractions_from_changed_parents": [
+        {
+          "parent_source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt",
+          "parent_sha256": "df256386652c0aec42762458f7271e62e2e5070390c8e2a4246cd40a73c9e1d2",
+          "declaration": "VoiceBackendSettings and all routing helpers except streamingEngine already in core jar",
+          "compiled_sha256": "09ce3c06e9a655920bea1caaa4940d9acc52894bb37892bc727e231ebe4f52e3"
+        }
+      ],
+      "compiled_source_mismatches": [],
+      "scope": "Whole VoiceNavigation, Route and VoiceInstallPlan compiled against current actual setup APIs and Compose/navigation/lifecycle. Backend settings and unrelated UI signatures extracted exactly; backend/chat/GitHub renderer implementations are compile-only ports. Navigation is not executed."
+    },
+    {
+      "id": "benchmark_factory_compile",
+      "status": "PASS",
+      "test_count": null,
+      "artifact_directory": "multilingual-setup/benchmark-factory-reconciled-080",
+      "manifest_sha256": "ce02342d20652406522de70ce2f954b9bad98f15ba16506059c8907a80678630",
+      "production_jar_sha256": "3d9fec3a298587090c9703aa7fa9d0473e1854c9d712b70f6f15763958ab7459",
+      "recorded_source_parents": 1,
+      "matching_whole_parent_hashes": 1,
+      "unchanged_compiled_extractions_from_changed_parents": [],
+      "compiled_source_mismatches": [],
+      "scope": "Compile-only exact current five model/memory fields, complete sdkFactory lambda and actual continuation signature call from VoiceSpeechBenchmarkViewModel against the actual reconciled MediaPipe/compiled factories, model stores, memory policy, caption interface, whole benchmark suite and report types. A trivial ReportPort exposes the actual report in place of the surrounding private writer. Remaining ViewModel orchestration, Hilt, full Android app, native execution and acoustic outcomes are not qualified.",
+      "logs_sha256": {
+        "compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "dependencies": {
+        "/workspace/scratch/69634ea7e93f/validation/pocket-forced-caption-factory/reconciled-080/production.jar": {
+          "sha256": "1cfbc38776e25ebfa276f2f1786371377d2054fc5d7c4709df1da2402d6918ad",
+          "manifest_sha256": "09b03e6c2b5c6da381c75b6e589aaac20cc081e75220745597805044ccc38109"
+        },
+        "/workspace/scratch/69634ea7e93f/validation/pocket-forced-captions/current/tests.jar": {
+          "sha256": "b7fb8329df37c8d776870bf9432775d5b4b48b03f2d4b5aace287506d9ac4edc",
+          "manifest_sha256": "e8a153cc7771ac29b2acd112b46aa122487f827a1d287390daacd85447323c68"
+        },
+        "/workspace/scratch/69634ea7e93f/validation/segment-caption-metrics/forced-alignment-current/production.jar": {
+          "sha256": "162fd72694c302ec993a9f1332bc0959ba514dc7b51ed612561a53c79dc3d672",
+          "manifest_sha256": "6ec40f28caf162b7dadd78e06837aa28c16f2a962238d799e4805555c31490a2"
+        },
+        "/workspace/scratch/69634ea7e93f/validation/multilingual-benchmark-suite/reconciled-080/production.jar": {
+          "sha256": "a1d7eff0b832069ff5a8eb1aff089c7a7f7c4174580e4c68bcdec5d3e18a2b4c",
+          "manifest_sha256": "40d2172f5cbdc6671842530999884c4bfa4e1674c7208a0a1f88d5e0523dc3a6"
+        },
+        "/workspace/scratch/69634ea7e93f/validation/local-translation-asr/reconciled-08a/production.jar": {
+          "sha256": "3bbaf4754360b1bb334931156bf87a9673c9824ec036a1b31321b5c76f1a0266",
+          "manifest_sha256": "580e0f1390c94400fa7cd74b55f1179717c90e7cb2bcf2d9eea42e6e4bec54b8"
+        }
+      },
+      "supersedes_manifest_sha256": "3d47aa8916efaba3dcad2ddc5cea05f5b11471354082fd65b649ba198ae1a403"
+    },
+    {
+      "id": "caption_factory_reconciled",
+      "status": "PASS",
+      "test_count": 38,
+      "artifact_directory": "pocket-forced-caption-factory/reconciled-080",
+      "manifest_sha256": "09b03e6c2b5c6da381c75b6e589aaac20cc081e75220745597805044ccc38109",
+      "production_jar_sha256": "1cfbc38776e25ebfa276f2f1786371377d2054fc5d7c4709df1da2402d6918ad",
+      "recorded_source_parents": 24,
+      "matching_whole_parent_hashes": 24,
+      "unchanged_compiled_extractions_from_changed_parents": [],
+      "compiled_source_mismatches": [],
+      "scope": "Whole current MediaPipe and compiled Pocket factories, model stores, compiled engine/runtime, source/PCM implementation contracts and named tests. CPU native SDK injection is tested with actual store leases and verified fixture bytes. QNN preflight, native graph creation, GPU/NPU and full Android application are not executed. Physical environment and incidental runtime diagnostic sinks are explicit ports; real model-store/engine/caption behavior is compiled from complete production files. Dependency core manifest and measurement manifest identify their exact source scopes.",
+      "logs_sha256": {
+        "production-compile.log": "120e0901981a2e3cc59181b5458ef6ee28377ff4c08b33ea283bd3b789f15243",
+        "tests-compile.log": "c7039522edcea71ab316c91b01c0ad38208462108a117d6083ca29d1d6eae255",
+        "junit.log": "1b2056dd9e2f5b00bb94ecfbd2b8e4bd4882e2e3f9d3f1405289fa1f1fcc0a76"
+      },
+      "dependencies": {
+        "/workspace/scratch/69634ea7e93f/validation/pocket-forced-captions/current/tests.jar": "b7fb8329df37c8d776870bf9432775d5b4b48b03f2d4b5aace287506d9ac4edc",
+        "/workspace/scratch/69634ea7e93f/validation/segment-caption-metrics/forced-alignment-current/production.jar": "162fd72694c302ec993a9f1332bc0959ba514dc7b51ed612561a53c79dc3d672"
+      }
+    },
+    {
+      "id": "caption_continuation_profiles",
+      "status": "PASS",
+      "test_count": 6,
+      "artifact_directory": "multilingual-benchmark-suite/reconciled-080",
+      "manifest_sha256": "40d2172f5cbdc6671842530999884c4bfa4e1674c7208a0a1f88d5e0523dc3a6",
+      "production_jar_sha256": "a1d7eff0b832069ff5a8eb1aff089c7a7f7c4174580e4c68bcdec5d3e18a2b4c",
+      "recorded_source_parents": 7,
+      "matching_whole_parent_hashes": 7,
+      "unchanged_compiled_extractions_from_changed_parents": [],
+      "compiled_source_mismatches": [],
+      "scope": "Whole current VoiceBenchmarkSuite, VoiceRecognitionBenchmarkCase, VoiceRecognitionBenchmarkProtocol and VoiceRecognitionCpuCalibration compile against actual final model stores and metrics. Six exact repository continuation-profile tests are executed: all three incoming English tests and all three new multilingual install/remove/corruption/isolation tests. Whole observation DTO and portable recognition fixture/hash/error helpers are exact current extractions. Native probes, remaining suite tests, benchmark ViewModel orchestration, downloads of production model weights, full Android and physical acoustic execution are not qualified.",
+      "logs_sha256": {
+        "production-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "tests-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "junit.log": "968fd2d9381745047ab70056dd03a4fe75010f2730c52c26e095e4e9a5bfc707"
+      },
+      "selected_methods": [
+        "continuationReusesStagesOnlyWhileTheVerifiedCaptionProfileIsUnchanged",
+        "continuationReverifiesCaptionBytesInsteadOfTrustingCachedReadyState",
+        "captionProfileIdentityPreservesSettingsPlanAndApplicationResumeFences",
+        "multilingualContinuationRejectsInstalledOrRemovedForcedAlignmentPacks",
+        "multilingualContinuationReverifiesBothForcedWeightsAndVocabulary",
+        "forcedPackChangesDoNotAlterEnglishOnlyContinuationIdentity"
+      ],
+      "dependencies": {
+        "/workspace/scratch/69634ea7e93f/validation/pocket-forced-caption-factory/reconciled-080/production.jar": {
+          "sha256": "1cfbc38776e25ebfa276f2f1786371377d2054fc5d7c4709df1da2402d6918ad",
+          "manifest_sha256": "09b03e6c2b5c6da381c75b6e589aaac20cc081e75220745597805044ccc38109"
+        },
+        "/workspace/scratch/69634ea7e93f/validation/pocket-forced-captions/current/tests.jar": {
+          "sha256": "b7fb8329df37c8d776870bf9432775d5b4b48b03f2d4b5aace287506d9ac4edc",
+          "manifest_sha256": "e8a153cc7771ac29b2acd112b46aa122487f827a1d287390daacd85447323c68"
+        },
+        "/workspace/scratch/69634ea7e93f/validation/segment-caption-metrics/forced-alignment-current/production.jar": {
+          "sha256": "162fd72694c302ec993a9f1332bc0959ba514dc7b51ed612561a53c79dc3d672",
+          "manifest_sha256": "6ec40f28caf162b7dadd78e06837aa28c16f2a962238d799e4805555c31490a2"
+        },
+        "/workspace/scratch/69634ea7e93f/validation/local-translation-asr/reconciled-08a/production.jar": {
+          "sha256": "3bbaf4754360b1bb334931156bf87a9673c9824ec036a1b31321b5c76f1a0266",
+          "manifest_sha256": "580e0f1390c94400fa7cd74b55f1179717c90e7cb2bcf2d9eea42e6e4bec54b8"
+        }
+      }
+    }
+  ],
+  "integration_review": {
+    "status": "NO_MATERIAL_BLOCKER_FOUND",
+    "scope": "Read-only review of current VoiceBackendViewModel, VoiceChatScreen, VoiceConversationContent, VoiceLanguageSettings and store/output lease ownership.",
+    "findings": [
+      "Backend and translation store discovery only initialize and refresh installed state; they do not download or rewrite saved preferences.",
+      "Removal cancels the durable installer only when its pending exact plan parses with forcedAlignment=true. Unrelated v1/two-pack plans are retained.",
+      "Ordinary and translation removal stop output and queue warm retirement. The model store also marks removal pending and waits for native leases, leaving files and an explicit retry message if release is still blocked.",
+      "The conversation language dialog is rendered only while microphone selection is allowed; forwarding preserves model state, enabled state and explicit callbacks.",
+      "Model-specific transfer cancellation reaches the existing scheduler child-cancellation path, and the first-run bundle retains its separate durable cancel action."
+    ]
+  },
+  "limits": [
+    "These scoped host suites and compile fixtures do not establish full Android, Hilt, APK, device microphone, physical audio timing, GPU/NPU or peak-memory qualification.",
+    "Actual native multilingual inference and publisher audio fixtures have separate receipts owned by the native implementation; no host metric/UI test is counted as an acoustic run.",
+    "The updated IssueReportDiagnosticsTest allowlist case was not executed by these scoped suites; its source edit and review are recorded only.",
+    "Preference and navigation support manifests record an older enclosing BackendViewModel hash; final-extraction-revalidation.json proves their exact compiled declarations remain identical. The containing ViewModel is qualified only by its separate actual-source harness.",
+    "Validation directories identify local build outputs; durable hashes and scope live in this repository receipt. Canonical gates and final revision publication are recorded by the task owner."
+  ],
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlan.kt": "0d98818c7e3261c52be8786ae453a15ca6d7c2ec77816a71811253c4512b5b85",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstall.kt": "6129efcc01900e1767a0e5f7311fbf8b587478f3168d23fd417d0ca0f2391f05",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseEngine.kt": "881560e91f76d9b9a33a41f1efa08acfb119b4963d42d558776340c6ce7ac467",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBenchmark.kt": "52549329648698d816286c9d09c08a4346ceb6c1b637d9dc6c157fadde34123f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBenchmarkExport.kt": "29e06804d4cafa4680b5fe111c26801ece4f32b54333639eab275c52c2379bc6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackProtocol.kt": "a451e7d162fa0dd1c640c90c58a47515fac52f9e32d54d900bec04fd8adf723a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackResult.kt": "144b31e29f8c92ef8654e13d776f5123fe260a92ea7756a70113c54dc20969f7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingComparison.kt": "dc4519509395673674551e277cf55fac1c38fb27570885ab7a352552c66b049b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingComparisonExport.kt": "fecf73a5adc6d5f141e5e96197408a54016deb9d7d3d79a835554b6728fb837c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCard.kt": "58144908e88b9bb10cdd7ffce43424d64b3aa589d72d4f1f0437168dad40bc77",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt": "ebe79ca7c641d8da12f192622f2c2b9973494d47c5280565df784d9aad4f934e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt": "9408f4ffea677c71bee6757de3faa62fc42ad3cb61bac45d95aba0c0d7c05f35",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStore.kt": "b701a786dac53317b4a8a5bf6f9037652165836c2016f38ae27c7ec973848b08",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferencesViewModel.kt": "b7e12735821967d689407fdb6b27774b911b87c8f450e80b9652f687865cc84a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupCoordinator.kt": "890199e056bbc01e4089bd2b349ce1c88619d065199f8d8ffe7c4fb0207eb15d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt": "101bf2177c3af5f7b1e67500f96d6b47df79399d94f6bbd97f291fe707faa85a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechBenchmarkViewModel.kt": "299f35b0d01109f6a159293ff9299ac158072cd921860341aeb7c1cf8e8af679",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "054f27d948cbd05ddd82ed0f71fa3fe7146e9c045c988bac533c67f798d99c57",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlanTest.kt": "4375a9b4e3b5524f02143022bb385a14b7e1eaf9b91d3d92f79af13574c0435c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstallSelectionTest.kt": "f59ebd1fc3b8d43eec46a99a8451c205c9a579ffd75a9c5ee5042ebc5a8b5089",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackProtocolTest.kt": "1e458730a65857a13c4035457968b6ec5e9228cceda1c8b14fd44168a70f15bb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingComparisonTest.kt": "8cc4fc46ed455a21df2db0e320f0ba0b7a6a09b6bd0a16a3347a78864fd4465e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCardTest.kt": "7bd390d6f33932253a1d3271848aa41290b4cc63d8ee8c84844f2b1d6d90d0e8",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetupTest.kt": "7cdd73ef8310c529d2b237da24b168f9214cbf5f9315c5207c45e3d2702cc62b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreferencesTest.kt": "def99d3acdf149bbdb7f50ee77ef6ab04508c63de3d50801884640db4aa8aea2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnosticsTest.kt": "694b1566b17a2c9c358a818e682136c46f88a62fba03e8da22177b827387d225",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt": "1333ec0ef47a95ff657ce00fde46aca33905d60df03e9df413d84421a84b4136",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuite.kt": "a901fdc892b2bf61789c7afea72b5a33ed2b1be1ffa613efdfe73f5854093470",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt": "63a3a475aa89b957c90a7b550d88578a6a606a68bbca52ad841d078e88a782ab",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuiteTest.kt": "7fa409df965366da0ee91ccc595cc3a7635394863653ccdbd0f062853eb8d7f9"
+  },
+  "reconciliation": {
+    "incoming_head": "0808822b653368279a587bc9bd2d167080777a81",
+    "local_checkpoint": "8be5c2d6baa08574367afd1fecda46aebfe2762f",
+    "result": "PASS_FOR_DECLARED_SCOPES",
+    "preserved": "Incoming mediaPipeSpeechBenchmarkFactory helper and English pack-aware identity/continuation behavior, all incoming tests and prior multilingual implementation.",
+    "added": "Optional forced store/admission helper parameters used by the actual ViewModel; multilingual resident identity distinguishes missing store and admission. Continuation binds the pinned acoustic model, vocabulary, algorithm and verified availability only for plans containing POCKET_MULTILINGUAL. English-only signatures remain unaffected by forced-pack installation/removal.",
+    "verification": "38 whole factory/store/runtime cases and all 6 selected incoming/new continuation regressions pass. Whole suite/config/calibration sources compile, and exact ViewModel model fields, complete factory lambda and continuation call compile. Earlier setup/metrics/UI sources are unchanged; their documented scopes still apply."
+  }
+}

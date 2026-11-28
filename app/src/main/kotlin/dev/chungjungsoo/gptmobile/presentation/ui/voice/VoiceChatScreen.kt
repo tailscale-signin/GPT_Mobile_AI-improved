@@ -1570,6 +1570,19 @@ private fun VoiceChatSessionScreen(
                                 cancel = backendOwner::cancelPocketCaptionInstall
                             )
                         }
+                        if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
+                            PocketForcedAlignmentModelCard(
+                                state = backend.pocketForcedAlignmentModel,
+                                enabled = backend.loaded && !backend.removingPocketForcedAlignment && !benchmarkRunning && !state.awaitingReply && state.phase !in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.PREPARING, VoicePhase.SPEAKING),
+                                install = backendOwner::installPocketForcedAlignmentModel,
+                                cancel = backendOwner::cancelPocketForcedAlignmentModel,
+                                remove = {
+                                    audio.stop()
+                                    kokoroOutput?.releaseWarmModel()
+                                    backendOwner.removePocketForcedAlignmentModel()
+                                }
+                            )
+                        }
                     }
                     if (backend.backend.isCompiledPocket) {
                         var pocketPreviewError by remember(backend.backend) { mutableStateOf<String?>(null) }
@@ -1684,6 +1697,8 @@ private fun VoiceChatSessionScreen(
                     translationPair = translationPair,
                     translationModel = translationModel,
                     translationRecognitionModel = translationRecognitionModel,
+                    forcedAlignmentModel = backend.pocketForcedAlignmentModel,
+                    forcedAlignmentEnabled = backend.loaded && !backend.removingPocketForcedAlignment && !benchmarkRunning,
                     translationSetupNotice = translationSetupNotice,
                     enabled = enabled,
                     voiceReady = voiceReady && microphoneCuePrepared,
@@ -1770,7 +1785,14 @@ private fun VoiceChatSessionScreen(
                     installTranslationModel = backendOwner::installTranslationModel,
                     cancelTranslationModel = backendOwner::cancelTranslationModel,
                     useLocalTranslationRecognition = ::useLocalTranslationRecognition,
-                    cancelTranslationRecognition = { voiceSettings.cancelRecognitionModelInstall(translationRecognitionConfiguration) }
+                    cancelTranslationRecognition = { voiceSettings.cancelRecognitionModelInstall(translationRecognitionConfiguration) },
+                    installForcedAlignment = backendOwner::installPocketForcedAlignmentModel,
+                    cancelForcedAlignment = backendOwner::cancelPocketForcedAlignmentModel,
+                    removeForcedAlignment = {
+                        audio.stop()
+                        kokoroOutput?.releaseWarmModel()
+                        backendOwner.removePocketForcedAlignmentModel()
+                    }
                 )
             )
         },

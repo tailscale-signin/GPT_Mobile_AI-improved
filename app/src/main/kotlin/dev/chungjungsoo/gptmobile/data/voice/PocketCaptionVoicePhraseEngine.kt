@@ -5,8 +5,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Pocket captions use the PCM owned by each short source phrase. An installed English aligner
- * may replace that phrase cue with source-matching inferred word cues. Otherwise the phrase
+ * Pocket captions use the PCM owned by each short source phrase. An installed audio aligner
+ * may replace that phrase cue with source-matching word cues. Otherwise the phrase
  * follows actual playback without inventing individual word durations. Only alignment buffers
  * audio; captions off preserve the delegate's incremental-input path.
  */
@@ -15,12 +15,16 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     private val openAligner: (() -> Unit) -> PocketCaptionAlignmentEngine?,
     private val onNativeCleanupFailed: (Any) -> Unit = {},
     private val nanoTime: () -> Long = System::nanoTime,
-    private val wordAlignmentSupported: Boolean = true
+    private val wordAlignmentSupported: Boolean = true,
+    private val captionImplementationId: String? = null,
+    private val captionModelSha256: String? = null
 ) : VoicePhraseEngine by delegate {
     constructor(delegate: VoicePhraseEngine, modelStore: PocketCaptionModelStore, onNativeCleanupFailed: (Any) -> Unit = {}) : this(
         delegate,
         { checkActive -> PocketCaptionAligner.open(modelStore, checkActive, onNativeCleanupFailed) },
-        onNativeCleanupFailed
+        onNativeCleanupFailed,
+        captionImplementationId = PocketCaptionModelStore.IMPLEMENTATION_ID,
+        captionModelSha256 = PocketCaptionModelStore.MODEL_SHA256
     )
 
     private val owner = Any()
@@ -28,11 +32,18 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     private val attempts = AtomicLong()
     private val inputWaitLock = Any()
     private var waitingInput: Thread? = null
+    private val alignmentLock = Any()
+    private var activeAlignment: PocketCaptionAlignmentEngine? = null
 
     @Volatile private var enabled = false
     private var closed = false
     private var aligner: PocketCaptionAlignmentEngine? = null
     private var cleanupFailure: Throwable? = null
+    private var captionAttemptId = 0L
+    private var captionLanguageTag: String? = null
+
+    @Volatile private var captionEvidence: VoiceCaptionAlignmentEvidence? = null
+    override val captionAlignmentEvidence: VoiceCaptionAlignmentEvidence? get() = captionEvidence
 
     @Volatile private var status = PocketCaptionStatus.DISABLED
 
@@ -69,6 +80,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         check(!closed)
         this.enabled = enabled
         status = if (enabled) PocketCaptionStatus.BUFFERING else PocketCaptionStatus.DISABLED
+        captionEvidence = null
         // The wrapper owns cue production. Do not also buffer the SDK's provisional estimates.
         delegate.setCaptionAlignmentEnabled(false)
     }
@@ -157,6 +169,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             alignedWords = 0
             timedSegments = 0
             alignmentMs = 0
+            captionAttemptId = if (enabled) captionAttempts.incrementAndGet() else 0L
+            captionLanguageTag = delegate.synthesisLanguageTag
             status = if (enabled) PocketCaptionStatus.BUFFERING else PocketCaptionStatus.DISABLED
             if (!enabled) {
                 delegate.stream(text, speaker, speed) { forward(it, emit) }
@@ -182,6 +196,9 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                 throw failure
             } catch (failure: PocketCaptionCleanupFailure) {
                 quarantine(failure)
+            } catch (failure: PocketCaptionUnavailable) {
+                status = failure.status
+                null
             } catch (_: LinkageError) {
                 status = PocketCaptionStatus.NATIVE_ERROR
                 null
@@ -191,6 +208,9 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             }
             if (ready == null && status == PocketCaptionStatus.BUFFERING) status = PocketCaptionStatus.PACK_UNAVAILABLE
             val held = if (ready == null) FloatArray(0) else FloatArray(PocketCaptionPolicy.MAX_PHRASE_FRAMES)
+            // Read the selected delegate voice after prepareForPlayback/selectVoice succeeded.
+            // A resident multilingual engine deliberately survives a change of output language.
+            val languageTag = captionLanguageTag
             var streamFrames = 0L
             var nativeAvailable = ready != null
             fun note(next: PocketCaptionStatus) {
@@ -218,8 +238,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             }
             fun finishSegment(part: PocketCaptionPart, partStart: Long) {
                 PocketCaptionPolicy.segment(part, partStart, streamFrames)?.let { cue ->
-                    forward(VoicePcmChunk(FloatArray(0), wordCues = listOf(cue)), emit)
                     timedSegments++
+                    forward(VoicePcmChunk(FloatArray(0), wordCues = listOf(cue)), emit)
                 }
             }
             fun validate(chunk: VoicePcmChunk) {
@@ -270,7 +290,17 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                     val started = nanoTime()
                     phase(VoiceSpeechStage.VALIDATING)
                     val alignment = try {
-                        checkNotNull(ready).align(part.text, samples, ::checkActive)
+                        val current = checkNotNull(ready)
+                        synchronized(alignmentLock) {
+                            checkActive()
+                            check(activeAlignment == null)
+                            activeAlignment = current
+                        }
+                        try {
+                            current.align(part.text, samples, languageTag, ::checkActive)
+                        } finally {
+                            synchronized(alignmentLock) { activeAlignment = null }
+                        }
                     } catch (failure: CancellationException) {
                         throw failure
                     } catch (failure: PocketCaptionCleanupFailure) {
@@ -286,6 +316,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                         samples.fill(0f)
                     }
                     checkActive()
+                    if (alignment.status == PocketCaptionStatus.MEMORY_NOT_ADMITTED || alignment.status == PocketCaptionStatus.NATIVE_ERROR) nativeAvailable = false
                     if (!nativeAvailable) {
                         try {
                             checkNotNull(ready).close()
@@ -310,6 +341,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             }
         } finally {
             progress = progress?.copy(active = false)
+            publishCaptionEvidence()
         }
     }
 
@@ -326,6 +358,9 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         synchronized(inputWaitLock) {
             waitingInput?.takeIf { it !== Thread.currentThread() }?.interrupt()
         }
+        // Retirement cannot clear this owner and start another invocation between the
+        // ownership check and cancellation. Never take the long synthesis lock here.
+        synchronized(alignmentLock) { activeAlignment?.cancel() }
         delegate.cancel()
     }
 
@@ -347,6 +382,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
 
     private fun forward(chunk: VoicePcmChunk, emit: (VoicePcmChunk) -> Boolean): Boolean {
         checkActive()
+        publishCaptionEvidence()
         if (!emit(chunk)) {
             cancel()
             throw CancellationException("Pocket caption playback cancelled")
@@ -358,9 +394,21 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         progress = progress?.let { it.copy(phaseStarted = nanoTime(), sequence = it.sequence + 1, stage = stage) }
     }
 
+    private fun publishCaptionEvidence() {
+        captionEvidence = if (enabled && captionAttemptId > 0 && captionImplementationId != null && captionModelSha256 != null) {
+            VoiceCaptionAlignmentEvidence(captionAttemptId, captionImplementationId, captionModelSha256, captionLanguageTag, status.name, alignedWords, timedSegments, alignmentMs)
+        } else {
+            null
+        }
+    }
+
     private fun quarantine(failure: Throwable): Nothing {
         cleanupFailure = failure
         onNativeCleanupFailed(this)
         throw PocketCaptionCleanupFailure(this, failure)
+    }
+
+    private companion object {
+        val captionAttempts = AtomicLong()
     }
 }

@@ -291,7 +291,7 @@ internal object VoicePluginInstall {
         if (plan == null || data.getString(PLAN) != plan.identity) return null
         val bytes = data.getLong(DOWNLOADED, -1)
         val total = data.getLong(TOTAL, -1)
-        val pack = data.getString(PACK)?.takeIf { it in setOf("MOONSHINE", "ZIPFORMER", "NEMOTRON", "POCKET", "POCKET_MULTILINGUAL", "KOKORO") } ?: return null
+        val pack = data.getString(PACK)?.takeIf { it in plan.packs } ?: return null
         val stage = VoiceTransferStage.entries.firstOrNull { it.name == data.getString(STAGE) }
         if (bytes < 0 || total != plan.downloadBytes || bytes > total) return null
         return VoiceInstallTransfer(pack, stage, bytes, total)
@@ -323,8 +323,8 @@ internal object VoicePluginInstall {
     /** The historical three-pack bundle is retained only for its explicit settings action. */
     fun start(context: Context, variant: KokoroModelVariant = KokoroModelVariant.INT8) = start(context, VoiceInstallPlan.legacy(variant))
 
-    fun startModels(context: Context, configuration: VoiceRecognitionConfiguration, engine: MediaPipeSpeechEngine) =
-        start(context, VoiceInstallPlan.models(configuration, engine))
+    fun startModels(context: Context, configuration: VoiceRecognitionConfiguration, engine: MediaPipeSpeechEngine, forcedAlignment: Boolean = false) =
+        start(context, VoiceInstallPlan.models(configuration, engine, forcedAlignment))
 
     @Synchronized
     private fun start(context: Context, plan: VoiceInstallPlan) {
@@ -537,6 +537,10 @@ internal object VoicePluginInstall {
                 add(VoiceInstallPart(recognitionPack, recognition.state) { recognition.install(waitForOwner = true) })
                 val streamingPack = if (plan.streamingEngine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) "POCKET_MULTILINGUAL" else "POCKET"
                 add(VoiceInstallPart(streamingPack, streaming.state) { streaming.install(waitForOwner = true) })
+                if (plan.forcedAlignment) {
+                    val alignment = PocketForcedAlignmentModelStore.localStore(directory, source)
+                    add(VoiceInstallPart("POCKET_FORCED_ALIGNMENT", alignment.state) { alignment.install(waitForOwner = true) })
+                }
                 plan.nativeVariant?.let { variant ->
                     val native = KokoroModelPack.store(directory, source, variant)
                     add(VoiceInstallPart("KOKORO", native.state) { native.install(waitForOwner = true) })

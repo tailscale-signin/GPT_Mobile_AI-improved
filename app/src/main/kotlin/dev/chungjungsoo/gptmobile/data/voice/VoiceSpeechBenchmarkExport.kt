@@ -170,6 +170,7 @@ internal fun speechBenchmarkJson(report: VoiceSpeechBenchmarkReport, local: Bool
                             put("scenario", plan.scenario.name)
                             put("repeat", plan.repeat)
                             put("fixtureHash", plan.manifest.hash)
+                            put("captionManifestVersion", plan.manifest.version)
                             put("segments", plan.segments.size)
                             put("wordsExpected", plan.manifest.spans.size)
                             put("warmup", plan.warmup)
@@ -772,12 +773,35 @@ private fun playbackJson(r: VoiceSpeechPlaybackResult, configuration: VoiceSpeec
     nullable("captionNativeTimingWords", r.captionNativeTimingWords)
     nullable("captionEstimatedTimingWords", r.captionEstimatedTimingWords)
     nullable("captionAsrAlignmentTimingWords", r.captionAsrAlignmentTimingWords)
+    nullable("captionForcedAlignmentTimingWords", r.captionForcedAlignmentTimingWords)
     nullable("captionSynthesisSegmentCues", r.captionSynthesisSegmentCues)
     put("captionAlignmentStatuses", buildJsonArray { r.captionAlignmentStatuses.sorted().forEach { add(JsonPrimitive(it)) } })
+    put(
+        "captionAlignmentEvidence",
+        buildJsonArray {
+            r.captionAlignmentEvidence.forEach { evidence ->
+                add(
+                    buildJsonObject {
+                        put("attemptId", evidence.attemptId)
+                        put("implementationId", evidence.implementationId)
+                        put("modelSha256", evidence.modelSha256)
+                        nullable("languageTag", evidence.languageTag)
+                        put("status", evidence.status)
+                        put("alignedWords", evidence.alignedWords)
+                        put("fallbackSegments", evidence.fallbackSegments)
+                        put("elapsedMs", evidence.elapsedMs)
+                    }
+                )
+            }
+        }
+    )
+    put("captionAlignmentEvidenceTruncated", r.captionAlignmentEvidenceTruncated)
+    put("captionAlignmentEvidenceScope", "LATEST_CUMULATIVE_SNAPSHOT_PER_ATTEMPT_CONFIGURED_MODEL_IDENTITY_IS_NOT_ALIGNMENT_SUCCESS_OR_KERNEL_ATTRIBUTION")
     nullable("captionTimingRevisions", r.captionTimingRevisions)
     put("captionTimingSourceScope", "SOURCE_RANGE_PROVENANCE_REVISIONS_COUNTED_SEPARATELY_NOT_ACOUSTIC_VALIDATION")
     put("captionWordCountScope", "ANY_SYNTHESIS_SEGMENT_OVERLAP_EXCLUDED_FROM_WORD_COUNTS")
     put("asrAlignmentScope", "ASR_DERIVED_AUDIO_TIMING_EXACT_SOURCE_MATCH_NOT_INDEPENDENT_ACOUSTIC_VALIDATION")
+    put("forcedAlignmentScope", "KNOWN_TEXT_ACOUSTIC_MODEL_ALIGNMENT_NOT_INDEPENDENT_ACOUSTIC_VALIDATION")
     put("synthesisSegmentScope", "SYNTHESIZED_PHRASE_PCM_INTERVAL_NOT_WORD_ALIGNMENT")
     put("captionObservations", r.captionObservations)
     put("captionClockRegressions", r.captionClockRegressions)
@@ -1179,10 +1203,26 @@ private fun readPlayback(r: JsonObject) = VoiceSpeechPlaybackResult(
     captionNativeTimingWords = r.optionalBoundedLong("captionNativeTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
     captionEstimatedTimingWords = r.optionalBoundedLong("captionEstimatedTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
     captionAsrAlignmentTimingWords = r.optionalBoundedLong("captionAsrAlignmentTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
+    captionForcedAlignmentTimingWords = r.optionalBoundedLong("captionForcedAlignmentTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
     captionSynthesisSegmentCues = r.optionalBoundedLong("captionSynthesisSegmentCues", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
     captionAlignmentStatuses = r["captionAlignmentStatuses"]?.jsonArray.orEmpty().also { require(it.size <= VOICE_CAPTION_ALIGNMENT_STATUSES.size) }
         .map { it.jsonPrimitive.content.also { status -> require(status in VOICE_CAPTION_ALIGNMENT_STATUSES) } }
         .also { require(it.distinct().size == it.size) }.toSet(),
+    captionAlignmentEvidence = r["captionAlignmentEvidence"]?.jsonArray.orEmpty().also { require(it.size <= MAX_CAPTION_ALIGNMENT_ATTEMPTS) }
+        .map { raw ->
+            val evidence = raw.jsonObject
+            VoiceCaptionAlignmentEvidence(
+                attemptId = evidence.boundedLong("attemptId", Long.MAX_VALUE),
+                implementationId = evidence.string("implementationId"),
+                modelSha256 = evidence.string("modelSha256"),
+                languageTag = evidence.optionalString("languageTag"),
+                status = evidence.string("status"),
+                alignedWords = evidence.boundedLong("alignedWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong()).toInt(),
+                fallbackSegments = evidence.boundedLong("fallbackSegments", VoiceSpeechCaptionManifest.MAX_WORDS.toLong()).toInt(),
+                elapsedMs = evidence.boundedLong("elapsedMs", 3_600_000)
+            ).also { require(isValidVoiceCaptionAlignmentEvidence(it)) }
+        }.also { require(it.map { evidence -> evidence.attemptId }.distinct().size == it.size) },
+    captionAlignmentEvidenceTruncated = r.optionalBoolean("captionAlignmentEvidenceTruncated") ?: false,
     captionTimingRevisions = r.optionalBoundedLong("captionTimingRevisions", 100_000)?.toInt(),
     outputRouteIdentity = r.optionalString("outputRouteIdentity")?.also { require(isVoiceOutputRouteIdentity(it)) },
     outputRouteIdentityChanges = r.optionalBoundedLong("outputRouteIdentityChanges", 100_000)?.toInt(),
@@ -1290,12 +1330,15 @@ private fun readPlayback(r: JsonObject) = VoiceSpeechPlaybackResult(
         require(result.manifestWordsObserved == null || result.manifestWordsExpected?.let { result.manifestWordsObserved <= it } == true)
     }
     require(result.outputRouteIdentity == null || result.outputRouteIdentityChanges != null)
+    require(result.captionAlignmentEvidence.all { it.status in result.captionAlignmentStatuses })
+    require(!result.captionAlignmentEvidenceTruncated || result.captionAlignmentEvidence.size == MAX_CAPTION_ALIGNMENT_ATTEMPTS)
     val timingCounts = listOf(result.captionNativeTimingWords, result.captionEstimatedTimingWords, result.captionTimingRevisions)
     require(timingCounts.all { it == null } || timingCounts.all { it != null })
     require(result.captionAsrAlignmentTimingWords == null || timingCounts.all { it != null })
+    require(result.captionForcedAlignmentTimingWords == null || timingCounts.all { it != null })
     require(result.captionSynthesisSegmentCues == null || timingCounts.all { it != null })
     if (result.captionNativeTimingWords != null && result.captionEstimatedTimingWords != null) {
-        require(result.captionNativeTimingWords + result.captionEstimatedTimingWords + (result.captionAsrAlignmentTimingWords ?: 0) + (result.captionSynthesisSegmentCues ?: 0) in 1..VoiceSpeechCaptionManifest.MAX_WORDS)
+        require(result.captionNativeTimingWords + result.captionEstimatedTimingWords + (result.captionAsrAlignmentTimingWords ?: 0) + (result.captionForcedAlignmentTimingWords ?: 0) + (result.captionSynthesisSegmentCues ?: 0) in 1..VoiceSpeechCaptionManifest.MAX_WORDS)
     }
 }
 

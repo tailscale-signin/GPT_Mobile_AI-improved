@@ -62,6 +62,7 @@ internal class VoicePreferenceStore internal constructor(
                 open().edit()
                     .putString("voice_setup_selection", value.setupSelection.name)
                     .putString("voice_setup_operation", value.setupOperationId)
+                    .putBoolean("voice_setup_forced_alignment", value.setupForcedAlignment)
                     .putString("synthesis_language", value.synthesis.profile.tag)
                     .putBoolean("translation_mode", value.translationMode)
                     .putString("translation_base_language", value.translationPair.baseLanguage)
@@ -176,6 +177,7 @@ internal fun readVoicePreferences(saved: Map<String, *>, legacyReplyLanguage: St
     return VoicePreferences(
         setupSelection = setupSelection,
         setupOperationId = voiceSetupOperationId(saved["voice_setup_operation"], setupSelection),
+        setupForcedAlignment = setupSelection == VoiceSetupSelection.MULTILINGUAL && saved["voice_setup_forced_alignment"] == true,
         language = language,
         synthesis = synthesis,
         translationMode = translationMode,

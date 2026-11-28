@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
+import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
 import dev.chungjungsoo.gptmobile.data.voice.VoiceBackendCapabilityStore
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngine
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
@@ -57,6 +58,60 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class VoiceBackendViewModelTest {
+    @Test fun multilingualAlignmentInstallIsExplicitAndRemovalWaitsForCancelledOwner() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val owners = ViewModelStore()
+        val finishInstall = CompletableDeferred<Unit>()
+        try {
+            val saved = context().getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+            saved.edit().putString("backend", VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU.name)
+                .putStringSet("streaming_voices", setOf("POCKET_MULTILINGUAL=estelle")).commit()
+            val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
+            val settings = mockk<SettingRepository>()
+            every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
+            val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            every { models.state } returns MutableStateFlow(emptyMap())
+            val captions = mockk<PocketForcedAlignmentModelStore>(relaxed = true)
+            every { captions.state } returns MutableStateFlow(LocalVoiceModelState())
+            coEvery { captions.install() } coAnswers {
+                withContext(NonCancellable) { finishInstall.await() }
+                Unit
+            }
+            val model = VoiceBackendViewModel(context(), settings, preferences, dispatcher, createStreamingStore = { _, _ -> models }, createPocketForcedAlignmentStore = { captions })
+            owners.put("voice", model)
+            runCurrent()
+            coVerify(exactly = 0) { captions.install() }
+            coVerify(exactly = 0) { models.install(any()) }
+            model.installPocketForcedAlignmentModel()
+            model.installPocketForcedAlignmentModel()
+            runCurrent()
+            coVerify(exactly = 1) { captions.install() }
+            model.cancelPocketForcedAlignmentModel()
+            model.installPocketForcedAlignmentModel()
+            runCurrent()
+            coVerify(exactly = 1) { captions.install() }
+            model.removePocketForcedAlignmentModel()
+            runCurrent()
+            assertTrue(model.state.value.removingPocketForcedAlignment)
+            coVerify(exactly = 0) { captions.remove() }
+            finishInstall.complete(Unit)
+            runCurrent()
+            coVerify(exactly = 1) { captions.remove() }
+            assertFalse(model.state.value.removingPocketForcedAlignment)
+            assertEquals(VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, model.state.value.backend)
+            assertEquals("estelle", model.state.value.streamingVoiceId)
+            coVerify(exactly = 0) { models.install(any()) }
+            coVerify(exactly = 0) { models.remove(any()) }
+        } finally {
+            finishInstall.complete(Unit)
+            owners.clear()
+            applicationScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun englishCaptionInstallIsExplicitAndDoesNotReplaceOrDownloadTheVoicePack() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

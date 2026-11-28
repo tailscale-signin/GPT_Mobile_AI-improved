@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-28",
+  "starting_head": "527521ef05326079b02498a1b40ac012303ee5e8",
+  "scope": "Host validation of multilingual source policy, production JNI, frame mapping, quiet trimming and playback caption queue",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionSource.kt": "2fa294de2cb3c626e0597adb5e9e5e2832c1de121a15162dfedadf65fae7c9fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionAligner.kt": "341a3d05982a3ed76fe04fdbbf086f9c2e3c0348648ed2878ad84868719eb27a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt": "6ea026c97a922514467f183d9b15eec79a15e008a44dafe2bbcb660899e68447",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentMemoryPolicy.kt": "afc318c00bdd47f23780d9d0e853b387429a469b2450f7f3163b95feeb940d5a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt": "7b3d33072f815f90bf4ded18c79f0ddd28795d28275cbf6f0bace0ce59a97a28",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAligner.kt": "280b58875468b4ef92c56852729207541a321010b8bbdf74f2e95fe87ffa3b0f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt": "62a09ffafdfdddc6e4149841f258c142979e63106e2f7b9302b16449ee991304",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseEngine.kt": "881560e91f76d9b9a33a41f1efa08acfb119b4963d42d558776340c6ce7ac467",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngine.kt": "4dd96daa397072313315c2d2c664259eb77bc0bd1dfac7af03a451d3cf9b98b5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt": "1333ec0ef47a95ff657ce00fde46aca33905d60df03e9df413d84421a84b4136",
+    "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java": "08f175aaff1ab87e42e5ee2b583f3441bbd998ae49e6618c662ce03d336947cf",
+    "scripts/capture_pocket_alignment_fixtures.py": "fbf303b9d856a75bab8b65f35213661a7e54fca8a97a4101a496dbeac01f5f9e",
+    "scripts/tests/test_pocket_alignment_fixtures.py": "6aca102376c7161673f38f01e5cb82e8485a6a3914a8e60dfa59f3131e57bc70",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionSourceTest.kt": "a2a303d2968e390b87e77dada5ca8b91dd38ba05c8ddc385bcaeeb81acfe71a2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionAlignerTest.kt": "fa90affcb4c442c6f4fade49881d22f89e0270426d2d2d2954610fed9948a0fa",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedCaptionIntegrationTest.kt": "717e815f5645a25b5412b50daa10f41a23a0f87bb76d66dec59e1f9571bff3e5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt": "63a3a475aa89b957c90a7b550d88578a6a606a68bbca52ad841d078e88a782ab"
+  },
+  "session_receipts": {
+    "core": {
+      "path": "validation/pocket-forced-captions/current/manifest.json",
+      "sha256": "e8a153cc7771ac29b2acd112b46aa122487f827a1d287390daacd85447323c68"
+    },
+    "factory": {
+      "path": "validation/pocket-forced-caption-factory/reconciled-080/manifest.json",
+      "sha256": "09b03e6c2b5c6da381c75b6e589aaac20cc081e75220745597805044ccc38109"
+    },
+    "real": {
+      "path": "validation/pocket-forced-captions/real/manifest.json",
+      "sha256": "ef296796e0c74526e3cb4f13cba437ab1eee3ebae47add2e92e8229e9e9663f5"
+    },
+    "real_receipt": {
+      "path": "validation/pocket-forced-captions/real/receipt.json",
+      "sha256": "1c34c8eb19a04d7b25b9e53031e432d3f64987a24151c91ca866eeec37128ae0"
+    },
+    "capture_blocked": {
+      "path": "validation/pocket-generated-capture-blocked/manifest.json",
+      "sha256": "7fc58a7948f25f48a7b5db25e99f90031f548168631ee72a64b5261cb5d3c700"
+    }
+  },
+  "focused_kotlin": {
+    "result": "PASS",
+    "tests": 166,
+    "scope": "Actual Kotlin source/aligner/store/memory/wrapper/MediaPipe/frame/pause/queue classes with controlled native results; actual Java JNI boundary compiled",
+    "acoustic_model_executed": false
+  },
+  "factory_kotlin": {
+    "result": "PASS",
+    "tests": 38,
+    "scope": "Whole actual reconciled factories, stores and runtime classes; all incoming English benchmark tests and prior multilingual tests retained. New helper-to-forced-pack/memory-probe behavior and phrase-only/unadmitted resident identity fences are exercised with verified fixture stores and injected SDK/native boundaries.",
+    "source_verification_sha256": "18d964081ffb9118f25cb639b5bfe88c8b98d498d314b74013ebf0f4b0f58a86",
+    "production_jar_sha256": "1cfbc38776e25ebfa276f2f1786371377d2054fc5d7c4709df1da2402d6918ad",
+    "junit_log_sha256": "1b2056dd9e2f5b00bb94ecfbd2b8e4bd4882e2e3f9d3f1405289fa1f1fcc0a76",
+    "physical_accelerator_executed": false
+  },
+  "real_kotlin_jni_queue": {
+    "result": "PASS",
+    "recordings": 14,
+    "accepted_word_cues": 139,
+    "languages": [
+      "en-US",
+      "fr-FR",
+      "de-DE",
+      "es-ES",
+      "it-IT",
+      "pt-BR",
+      "nl-NL"
+    ],
+    "recordings_per_language": 2,
+    "single_resident_model": true,
+    "model_lease_released": true,
+    "input": "Public FLEURS speech, independently interpolated from 16 kHz to 24 kHz only to construct host test input",
+    "source_normalization": "Production Kotlin NFC/lowercase/Unicode source mapping; fixed public references also exercise case and edge punctuation",
+    "pipeline": "Production Kotlin known-source policy -> production JNI acoustic model and CTC alignment -> original 24 kHz frame cues -> quiet trimming -> VoicePcmCaptions onset/finish consumption",
+    "bound_inputs_sha256": {
+      "validation/pocket-forced-captions/current/tests.jar": "b7fb8329df37c8d776870bf9432775d5b4b48b03f2d4b5aace287506d9ac4edc",
+      "validation/pocket-forced-captions/RealCaptionIntegration.kt": "5487f116f7fc32b91599fabe5a7d69471f21d25dd54ae7c7d7d8ba377adf126c",
+      "validation/pocket-forced-alignment-native/build/libtimed_kokoro.so": "71db76a30168b225709a4d6352a4109ead1580c8cf3edb542255f3a8ffbe7ad3",
+      "validation/multilingual-alignment-research/omnilingual-v2-int8/model.int8.onnx": "41c9f319e8e157514be67a3d06e16a16bbae8d4fef5dc94849e4aec395b3bd82",
+      "validation/multilingual-alignment-research/omnilingual-v2-int8/tokens.txt": "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6"
+    },
+    "post_run_hashes_match": true
+  },
+  "capture_integrity": {
+    "result": "PASS",
+    "tests": 12,
+    "command": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "scripts/tests",
+      "-p",
+      "test_pocket_alignment_fixtures.py",
+      "-v"
+    ],
+    "log_path": "validation/pocket-generated-capture-tests/unittest.log",
+    "log_sha256": "52fa73ef7dd6205168da72c3e9daef58fed0ac8335f65f88c7f0c0376ec8c751",
+    "coverage": [
+      "fixed 14 source/voice tuples",
+      "exact float WAV bits and frame domain",
+      "model/runtime/source digests",
+      "tampering/traversal/symlink rejection",
+      "stream bounds/final packet/native owner close",
+      "runtime prerequisite failure prevents download or native launch",
+      "worker timeout/process-group termination",
+      "parent interruption retires worker"
+    ]
+  },
+  "actual_pocket_capture": {
+    "status": "BLOCKED",
+    "inference_executed": false,
+    "recordings": 0,
+    "reason": "Published runtime prerequisite missing: /sys/devices/system/cpu/possible; run on an ordinary Linux host",
+    "script": "scripts/capture_pocket_alignment_fixtures.py",
+    "tests": "scripts/tests/test_pocket_alignment_fixtures.py",
+    "ci_requirement": "Run the supervised capture on an ordinary supported Linux host and validate all 14 generated recordings through the actual native alignment gate; no generated-PCM success is claimed here"
+  },
+  "limitations": {
+    "manually_annotated_word_boundary_accuracy_measured": false,
+    "physical_android_device_qualified": false,
+    "actual_pocket_generated_pcm_aligned_on_this_host": false,
+    "asr_predictions_used_as_reference": false,
+    "note": "CTC emits model-derived word intervals on a learned 20 ms grid. Passing these checks establishes accepted source paths, coherent timing coordinates and playback delivery, not sample-accurate or handset acoustic boundaries."
+  },
+  "reconciled_remote_head": "0808822b653368279a587bc9bd2d167080777a81"
+}

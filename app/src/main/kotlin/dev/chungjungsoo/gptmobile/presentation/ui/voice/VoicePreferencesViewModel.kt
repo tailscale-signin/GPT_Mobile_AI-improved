@@ -67,7 +67,8 @@ internal data class VoicePreferences(
     val translationPair: VoiceTranslationPair = VoiceTranslationPair(),
     val translationSetupNotice: String? = null,
     val setupSelection: VoiceSetupSelection = VoiceSetupSelection.REQUIRED,
-    val setupOperationId: String? = null
+    val setupOperationId: String? = null,
+    val setupForcedAlignment: Boolean = false
 ) {
     val recognitionConfiguration: VoiceRecognitionConfiguration
         get() = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads.coerceIn(0, 8)).supported()
@@ -95,12 +96,13 @@ internal class VoicePreferencesViewModel @Inject constructor(
     private var kokoroStores: Map<KokoroModelVariant, LocalVoiceModelStore> = emptyMap()
     val preferences = store.preferences
     val saveError = store.saveError
-    private val setup = VoiceSetupCoordinator(store, backendPreferences) { preset ->
-        VoicePluginInstall.startModels(context, preset.recognition, preset.engine)
+    private val setup = VoiceSetupCoordinator(store, backendPreferences) { preset, forcedAlignment ->
+        VoicePluginInstall.startModels(context, preset.recognition, preset.engine, forcedAlignment)
     }
     val setupApplying = setup.applying
     val setupError = setup.error
     val setupTarget = setup.target
+    val setupForcedAlignmentTarget = setup.forcedAlignmentTarget
 
     init {
         viewModelScope.launch {
@@ -134,9 +136,9 @@ internal class VoicePreferencesViewModel @Inject constructor(
         modelStores.filterNotNull().first().recognition.store(saved.recognitionConfiguration).refresh(forceVerification = false)
     }
 
-    fun selectSetupPreset(preset: VoiceSetupPreset) {
+    fun selectSetupPreset(preset: VoiceSetupPreset, forcedAlignment: Boolean = preset == VoiceSetupPreset.MULTILINGUAL) {
         if (setupApplying.value) return
-        viewModelScope.launch { setup.select(preset) }
+        viewModelScope.launch { setup.select(preset, forcedAlignment) }
     }
 
     fun abandonSetup(complete: (Boolean) -> Unit = {}) {

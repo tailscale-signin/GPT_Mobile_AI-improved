@@ -10,7 +10,7 @@ internal data class VoicePhraseAudio(val samples: FloatArray, val durations: Lon
 internal const val VOICE_PCM_SAMPLE_RATE = 24_000
 
 /** Synthesis segments time a complete input phrase; they do not assert individual word boundaries. */
-enum class VoiceWordCueProvenance { NATIVE_DURATION, ESTIMATED, ASR_ALIGNMENT, SYNTHESIS_SEGMENT }
+enum class VoiceWordCueProvenance { NATIVE_DURATION, ESTIMATED, ASR_ALIGNMENT, FORCED_ALIGNMENT, SYNTHESIS_SEGMENT }
 
 /** UTF-8 byte offsets are end-exclusive in the exact stream input; frames are relative to that call. */
 internal data class VoiceWordCue(
@@ -31,6 +31,18 @@ internal data class VoicePcmChunk(
     val wordCues: List<VoiceWordCue> = emptyList()
 )
 
+/** Cumulative observations for one caption attempt; separate from speech kernel attribution. */
+internal data class VoiceCaptionAlignmentEvidence(
+    val attemptId: Long,
+    val implementationId: String,
+    val modelSha256: String,
+    val languageTag: String?,
+    val status: String,
+    val alignedWords: Int,
+    val fallbackSegments: Int,
+    val elapsedMs: Long
+)
+
 /** Safe to poll while native work is running; elapsed times belong to this attempt and phase. */
 internal data class VoiceSpeechProgress(
     val stage: VoiceSpeechStage,
@@ -49,6 +61,10 @@ internal fun TimedKokoro.speechProgress(): VoiceSpeechProgress? = progress()?.le
 
 internal interface VoicePhraseEngine : AutoCloseable {
     val executionProvider: String get() = "cpu"
+
+    /** The actual selected synthesis voice, refreshed after a successful idle voice change. */
+    val synthesisLanguageTag: String? get() = null
+    val captionAlignmentEvidence: VoiceCaptionAlignmentEvidence? get() = null
     val executionEvidence: VoiceSpeechExecutionEvidence? get() = null
     val executionProgress: VoiceSpeechProgress? get() = null
     val sdkCancelToReadReturnMs: Long? get() = null

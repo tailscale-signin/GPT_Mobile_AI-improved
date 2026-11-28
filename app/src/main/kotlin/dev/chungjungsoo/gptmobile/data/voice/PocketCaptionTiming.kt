@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.roundToLong
 
-internal enum class PocketCaptionStatus { DISABLED, BUFFERING, PHRASE_TIMING, PACK_UNAVAILABLE, ALIGNED, TEXT_MISMATCH, INVALID_TIMING, AUDIO_LIMIT, TEXT_LIMIT, NATIVE_ERROR }
+internal enum class PocketCaptionStatus { DISABLED, BUFFERING, PHRASE_TIMING, PACK_UNAVAILABLE, ALIGNED, TEXT_MISMATCH, INVALID_TIMING, AUDIO_LIMIT, TEXT_LIMIT, NATIVE_ERROR, UNSUPPORTED_LANGUAGE, UNSUPPORTED_TEXT, ACOUSTIC_REJECTION, MEMORY_NOT_ADMITTED }
 
 /** These are inferred boundaries from audio, not calibrated confidence or pronunciation proof. */
 internal data class PocketCaptionWord(val text: String, val startSeconds: Double, val endSeconds: Double)

@@ -121,7 +121,12 @@ internal fun VoiceReplyLanguageDialog(
     recognitionBackend: VoiceRecognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE,
     recognitionConfiguration: VoiceRecognitionConfiguration = VoiceRecognitionConfiguration(),
     useLocalTranslationRecognition: () -> Unit = {},
-    cancelTranslationRecognition: () -> Unit = {}
+    cancelTranslationRecognition: () -> Unit = {},
+    forcedAlignmentModel: LocalVoiceModelState? = null,
+    forcedAlignmentEnabled: Boolean = true,
+    installForcedAlignment: () -> Unit = {},
+    cancelForcedAlignment: () -> Unit = {},
+    removeForcedAlignment: () -> Unit = {}
 ) {
     AlertDialog(
         onDismissRequest = dismiss,
@@ -207,6 +212,9 @@ internal fun VoiceReplyLanguageDialog(
                     }
                     item {
                         TranslationVoicePack(translationModel, installTranslationModel, cancelTranslationModel)
+                    }
+                    item {
+                        PocketForcedAlignmentModelCard(forcedAlignmentModel, forcedAlignmentEnabled, installForcedAlignment, cancelForcedAlignment, removeForcedAlignment)
                     }
                 } else {
                     items(profiles, key = { it.tag }) { language ->

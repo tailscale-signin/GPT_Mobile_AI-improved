@@ -13,6 +13,77 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechPlaybackProtocolTest {
+    @Test fun unicodeManifestKeepsExactUtf16RangesForAccentsApostrophesHyphensAndNumbers() {
+        val segments = listOf("🙂 Français cafe\u0301 l’été d'água co‑op 12,50.", "Olá — São-Paulo; 1.234,56 2026-11-28!")
+        val manifest = VoiceSpeechCaptionManifest.from(segments)
+        assertEquals(2, manifest.version)
+        assertEquals(
+            setOf(
+                VoiceSpeechCaptionSpan(0, 3, 10), VoiceSpeechCaptionSpan(0, 12, 16), VoiceSpeechCaptionSpan(0, 18, 22),
+                VoiceSpeechCaptionSpan(0, 24, 29), VoiceSpeechCaptionSpan(0, 31, 35), VoiceSpeechCaptionSpan(0, 37, 41),
+                VoiceSpeechCaptionSpan(1, 0, 2), VoiceSpeechCaptionSpan(1, 6, 14), VoiceSpeechCaptionSpan(1, 17, 24), VoiceSpeechCaptionSpan(1, 26, 35)
+            ),
+            manifest.spans
+        )
+        assertEquals(
+            listOf("Français", "cafe\u0301", "l’été", "d'água", "co‑op", "12,50", "Olá", "São-Paulo", "1.234,56", "2026-11-28"),
+            manifest.spans.map { segments[it.segment].substring(it.first, it.last + 1) }
+        )
+        val astral = VoiceSpeechCaptionManifest.from(listOf("𐐀cole Grüße Italië Nederlands español"))
+        assertEquals(VoiceSpeechCaptionSpan(0, 0, 5), astral.spans.first())
+        assertEquals(5, astral.spans.size)
+    }
+
+    @Test fun unicodeManifestSeparatesPunctuationWithoutDroppingNumericSourceUnits() {
+        val text = "7 3.14 2,500.75 2026-11-28 a.b co--op 'été' l‘été"
+        val manifest = VoiceSpeechCaptionManifest.from(listOf(text))
+        assertEquals(
+            listOf(0..0, 2..5, 7..14, 16..25, 27..27, 29..29, 31..32, 35..36, 39..41, 44..48),
+            manifest.spans.map { it.first..it.last }
+        )
+        assertEquals(listOf("7", "3.14", "2,500.75", "2026-11-28", "a", "b", "co", "op", "été", "l‘été"), manifest.spans.map { text.substring(it.first, it.last + 1) })
+        assertEquals(1, VoiceSpeechCaptionManifest.from(listOf("co‐op")).spans.size)
+        assertTrue(runCatching { VoiceSpeechCaptionManifest.from(listOf("… - ’ \u0301")) }.isFailure)
+    }
+
+    @Test fun manifestIdentityBindsVersionSegmentationAndOriginalNormalization() {
+        val nfc = VoiceSpeechCaptionManifest.from(listOf("café"))
+        val nfd = VoiceSpeechCaptionManifest.from(listOf("cafe\u0301"))
+        assertEquals(setOf(VoiceSpeechCaptionSpan(0, 0, 3)), nfc.spans)
+        assertEquals(setOf(VoiceSpeechCaptionSpan(0, 0, 4)), nfd.spans)
+        assertFalse(nfc.hash == nfd.hash)
+        assertFalse(VoiceSpeechCaptionManifest.from(listOf("one", "two")).hash == VoiceSpeechCaptionManifest.from(listOf("one\u0000two")).hash)
+        assertFalse(VoiceSpeechCaptionManifest.from(listOf("one"), 1).hash == VoiceSpeechCaptionManifest.from(listOf("one"), 2).hash)
+        for (unknownVersion in listOf(0, 3)) {
+            assertTrue(runCatching { VoiceSpeechCaptionManifest.from(listOf("one"), unknownVersion) }.isFailure)
+        }
+    }
+
+    @Test fun historicalAsciiManifestRetainsItsExactIdentityAndCannotRegainCurrentQualification() {
+        val legacy = VoiceSpeechCaptionManifest.from(listOf("Français l’été 12,50"), 1)
+        assertEquals(1, legacy.version)
+        assertEquals(setOf(VoiceSpeechCaptionSpan(0, 0, 3), VoiceSpeechCaptionSpan(0, 5, 7), VoiceSpeechCaptionSpan(0, 9, 9), VoiceSpeechCaptionSpan(0, 12, 12)), legacy.spans)
+        assertEquals("84ad557e94555fdc7e588d3294981a72bf47dc0ea8268ca2ef78c056a4ac04ad", legacy.hash)
+        val config = configuration().copy(playbackProtocolVersion = 7)
+        val plan = VoiceSpeechPlaybackProtocol.plans(config).single()
+        assertEquals(7, plan.protocolVersion)
+        assertEquals(VoiceSpeechCaptionManifest.from(plan.segments, 1), plan.manifest)
+        val receipt = observed(plan)
+        assertEquals(7, receipt.protocolVersion)
+        assertEquals(VoiceSpeechPlaybackQuality.UNASSESSED, receipt.quality)
+        assertFalse(receipt.captionManifestValid)
+        val report = VoiceSpeechBenchmarkReport(1, config, VoiceSpeechBenchmarkRunState.COMPLETE, playbackResults = listOf(receipt))
+        val document = speechBenchmarkJson(report, local = true)
+        assertEquals(JsonPrimitive(1), document.getValue("playbackManifest").jsonArray.single().jsonObject["captionManifestVersion"])
+        val restored = requireNotNull(speechBenchmarkReportFromJson(document))
+        assertEquals(report, restored)
+        assertFalse(restored.configuration.currentProtocol)
+        assertNull(restored.recommendation())
+        assertEquals(restored, speechBenchmarkReportFromJson(speechBenchmarkJson(restored, local = true)))
+        val current = speechBenchmarkJson(report.copy(configuration = configuration(), playbackResults = listOf(observed(VoiceSpeechPlaybackProtocol.plans(configuration()).single()))), local = true)
+        assertEquals(JsonPrimitive(2), current.getValue("playbackManifest").jsonArray.single().jsonObject["captionManifestVersion"])
+    }
+
     @Test fun freshRoundVisitsEachProcessorBeforeRepeatsAndKeepsEachResidentCohortIntact() {
         val config = configuration(full = true).copy(backends = VoiceSpeechBenchmarkConfiguration.LOCAL_BACKENDS, backendOrderSeed = 1, playbackScenarios = VoiceSpeechPlaybackScenario.entries)
         val passes = VoiceSpeechPlaybackProtocol.passes(config)

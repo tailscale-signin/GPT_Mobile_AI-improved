@@ -1,0 +1,267 @@
+{
+  "schema": "pocket-forced-alignment-inputs-v1",
+  "purpose": "Reproducible CPU acoustic known-text alignment checks. These reference transcripts have no manually annotated word boundaries; they cannot establish word-boundary accuracy or Android latency.",
+  "models": {
+    "revision": "2f9e1a61183194f4902b340bc70cac619977dea7",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "name": "model.int8.onnx",
+        "bytes": 328094351,
+        "sha256": "41c9f319e8e157514be67a3d06e16a16bbae8d4fef5dc94849e4aec395b3bd82"
+      },
+      {
+        "name": "tokens.txt",
+        "bytes": 90630,
+        "sha256": "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6"
+      }
+    ],
+    "base_url": "https://huggingface.co/clairemcw/omnilingual-asr-300M-ctc-v2-int8/resolve/2f9e1a61183194f4902b340bc70cac619977dea7/"
+  },
+  "dataset": {
+    "repository": "google/fleurs",
+    "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+    "license": "CC-BY-4.0",
+    "source": "https://huggingface.co/datasets/google/fleurs",
+    "languages": [
+      {
+        "language": "de_de",
+        "archive_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/de_de/audio/test.tar.gz",
+        "archive_bytes": 568734559,
+        "archive_sha256": "e86b42dfcdef749926cd92135045f87c25966c09e50d01c401adb04ee7d8628f",
+        "transcript_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/de_de/test.tsv",
+        "transcript_sha256": "82fab72c58a347345675c238f2492bb997105a4ab45d69e2a2b34ed29082fa97",
+        "recordings": [
+          {
+            "archive_member": "test/10308608197319017935.wav",
+            "file": "de_de-10308608197319017935.wav",
+            "sha256": "8f4ad988a1ee71620c058868372e9f3a57467fb28c8e023b970ac11ab073153a",
+            "bytes": 441658,
+            "sample_rate": 16000,
+            "sample_frames": 110400,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "diese paare können sich für einen adoptionsplan für ihr baby entscheiden",
+            "raw_text": "Diese Paare können sich für einen Adoptionsplan für ihr Baby entscheiden."
+          },
+          {
+            "archive_member": "test/10342213717361642954.wav",
+            "file": "de_de-10342213717361642954.wav",
+            "sha256": "204a237d85f4f7b897e88bc10ea21ef80516a9e11658c416b8a25e470c971f4c",
+            "bytes": 330298,
+            "sample_rate": 16000,
+            "sample_frames": 82560,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "es ist also möglich dass der vermerk einfach als kennzeichnung hinzugefügt wurde",
+            "raw_text": "Es ist also möglich, dass der Vermerk einfach als Kennzeichnung hinzugefügt wurde."
+          }
+        ]
+      },
+      {
+        "language": "en_us",
+        "archive_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/en_us/audio/test.tar.gz",
+        "archive_bytes": 289851356,
+        "archive_sha256": "d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+        "transcript_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/en_us/test.tsv",
+        "transcript_sha256": "74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca",
+        "recordings": [
+          {
+            "archive_member": "test/1042003289011443756.wav",
+            "file": "en_us-1042003289011443756.wav",
+            "sha256": "80c74220cd80f918367c517e5ddff1ea9b2d366b7711b83a276a828564cfcc49",
+            "bytes": 366138,
+            "sample_rate": 16000,
+            "sample_frames": 91520,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "the internet combines elements of both mass and interpersonal communication",
+            "raw_text": "The Internet combines elements of both mass and interpersonal communication."
+          },
+          {
+            "archive_member": "test/10899527843662463911.wav",
+            "file": "en_us-10899527843662463911.wav",
+            "sha256": "6fb8634b7820a56c76d53120be3accf3c63059a338fdef4b0fe2ca09665ee0a8",
+            "bytes": 437818,
+            "sample_rate": 16000,
+            "sample_frames": 109440,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "he was subsequently relocated to addenbrooke's hospital in cambridge",
+            "raw_text": "He was subsequently relocated to Addenbrooke's Hospital in Cambridge."
+          }
+        ]
+      },
+      {
+        "language": "es_419",
+        "archive_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/es_419/audio/test.tar.gz",
+        "archive_bytes": 582112372,
+        "archive_sha256": "981802f6c828fd214fcf8bfc1036d80c9184b6eeb5650b3f7882f8affec046c9",
+        "transcript_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/es_419/test.tsv",
+        "transcript_sha256": "d107a93a4f54a18ac25cd470bb4cdadce14fb075b0c1d1542258e274d209ec09",
+        "recordings": [
+          {
+            "archive_member": "test/10149016836336603986.wav",
+            "file": "es_419-10149016836336603986.wav",
+            "sha256": "13b06188bd62a1a63ed350e6fe1a1ee8518db1ea7bc8f75d72849ca023de7c32",
+            "bytes": 361018,
+            "sample_rate": 16000,
+            "sample_frames": 90240,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "los luchadores compañeros de luna también le rindieron homenaje",
+            "raw_text": "Los luchadores compañeros de Luna también le rindieron homenaje."
+          },
+          {
+            "archive_member": "test/10501369679438238184.wav",
+            "file": "es_419-10501369679438238184.wav",
+            "sha256": "0fceae22e706a598dde6ab5d6be3eb4047e3d4b3efbb4c886e22f3e8b514f3d0",
+            "bytes": 399418,
+            "sample_rate": 16000,
+            "sample_frames": 99840,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "los luchadores compañeros de luna también le rindieron homenaje",
+            "raw_text": "Los luchadores compañeros de Luna también le rindieron homenaje."
+          }
+        ]
+      },
+      {
+        "language": "fr_fr",
+        "archive_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/fr_fr/audio/test.tar.gz",
+        "archive_bytes": 349036055,
+        "archive_sha256": "d23690e102f373554d1b544cd2ff1e76e4fedeb04953c0b72751a1b7c518cfdd",
+        "transcript_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/fr_fr/test.tsv",
+        "transcript_sha256": "5d06d338b242e00786fcf12c4c92008b9f399d5a5c872c91dca90572e7869c0d",
+        "recordings": [
+          {
+            "archive_member": "test/11431212784065590790.wav",
+            "file": "fr_fr-11431212784065590790.wav",
+            "sha256": "73d87f62c7c7e7317fbcd5cc3552bad250a764ef3a051c6762fd15f71978c126",
+            "bytes": 241978,
+            "sample_rate": 16000,
+            "sample_frames": 60480,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "une bombe a explosé devant le bureau du gouverneur général",
+            "raw_text": "Une bombe a explosé devant le bureau du gouverneur général."
+          },
+          {
+            "archive_member": "test/11575460016199460203.wav",
+            "file": "fr_fr-11575460016199460203.wav",
+            "sha256": "4ce67f5627153c42c1e2ca878fc8b9e5126a9214fc8056ea8a2153377e43cabf",
+            "bytes": 284218,
+            "sample_rate": 16000,
+            "sample_frames": 71040,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "les parisiens ont la réputation d'être égocentriques grossiers et arrogants",
+            "raw_text": "Les Parisiens ont la réputation d'être égocentriques, grossiers et arrogants."
+          }
+        ]
+      },
+      {
+        "language": "it_it",
+        "archive_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/it_it/audio/test.tar.gz",
+        "archive_bytes": 657731057,
+        "archive_sha256": "97dbaedbfa52f4fa4a7b380be90b343066330b8526e1a88f5ab9f82f71f1758e",
+        "transcript_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/it_it/test.tsv",
+        "transcript_sha256": "af1a6d7295547d283441e2ea2e6f24f41d9b26098b47fe3d588930cd053c7b08",
+        "recordings": [
+          {
+            "archive_member": "test/10210638754804006465.wav",
+            "file": "it_it-10210638754804006465.wav",
+            "sha256": "6c0b6970fe21c22105f359804bee2d3bfa6b6c5cd5ee62bb5a1f8bcecb0ca3a5",
+            "bytes": 418618,
+            "sample_rate": 16000,
+            "sample_frames": 104640,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "eppure gli uccelli hanno molte caratteristiche che li accomunano ai dinosauri",
+            "raw_text": "Eppure gli uccelli hanno molte caratteristiche che li accomunano ai dinosauri."
+          },
+          {
+            "archive_member": "test/11697287891158582963.wav",
+            "file": "it_it-11697287891158582963.wav",
+            "sha256": "7ed9151b62432ecbe4aa0c06af06bc1d05d402b7647cc1d8a63767d774613e75",
+            "bytes": 441658,
+            "sample_rate": 16000,
+            "sample_frames": 110400,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "è stato poi trasferito all'addenbrooke's hospital di cambridge",
+            "raw_text": "È stato poi trasferito all'Addenbrooke's Hospital di Cambridge."
+          }
+        ]
+      },
+      {
+        "language": "nl_nl",
+        "archive_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/nl_nl/audio/test.tar.gz",
+        "archive_bytes": 158900753,
+        "archive_sha256": "304a4b2f1db429bf8c586e94d0097ff3bc641f78150ae0de0b3a6f615919805a",
+        "transcript_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/nl_nl/test.tsv",
+        "transcript_sha256": "c22c2d38e4aca57f3a09ee01168fdb3863011e8f13ad24955324d209f692eb21",
+        "recordings": [
+          {
+            "archive_member": "test/11736473426808771971.wav",
+            "file": "nl_nl-11736473426808771971.wav",
+            "sha256": "375f798251335874611d48401db294304a4d605b4765e256f4bc34c434aca9f2",
+            "bytes": 261178,
+            "sample_rate": 16000,
+            "sample_frames": 65280,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "ook medeworstelaars brachten hulde aan luna",
+            "raw_text": "Ook medeworstelaars brachten hulde aan Luna."
+          },
+          {
+            "archive_member": "test/11925551217630119275.wav",
+            "file": "nl_nl-11925551217630119275.wav",
+            "sha256": "79707ed1dde26b81325eebd84be2fd828341e6a8dfa225361dfb90435d975471",
+            "bytes": 272698,
+            "sample_rate": 16000,
+            "sample_frames": 68160,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "de vondst geeft ook inzicht in de evolutie van veren bij vogels",
+            "raw_text": "De vondst geeft ook inzicht in de evolutie van veren bij vogels."
+          }
+        ]
+      },
+      {
+        "language": "pt_br",
+        "archive_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/pt_br/audio/test.tar.gz",
+        "archive_bytes": 621291324,
+        "archive_sha256": "968d1b68a90132ca1f044f664866418b0db0351a93601a671d5637016da4f49b",
+        "transcript_url": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/pt_br/test.tsv",
+        "transcript_sha256": "4a7b8ae8ce07c355dcd2cf087a6486c7c3ab931d751b9a9218a9ee0cd798964b",
+        "recordings": [
+          {
+            "archive_member": "test/10556936069191551163.wav",
+            "file": "pt_br-10556936069191551163.wav",
+            "sha256": "d558b2d847db6387f3aa5e3cd321ee33f726063dc5dc43216adab93def8346ea",
+            "bytes": 414778,
+            "sample_rate": 16000,
+            "sample_frames": 103680,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "nos arquipélagos e lagos você não precisa necessariamente de um iate",
+            "raw_text": "Nos arquipélagos e lagos, você não precisa necessariamente de um iate."
+          },
+          {
+            "archive_member": "test/10719125899539802314.wav",
+            "file": "pt_br-10719125899539802314.wav",
+            "sha256": "640226e393121b8a5565153b2533ea6994223b13f9c0e172cba8207bfca9a895",
+            "bytes": 399418,
+            "sample_rate": 16000,
+            "sample_frames": 99840,
+            "channels": 1,
+            "sample_width": "format=3,bits=32",
+            "text": "a zona schengen no entanto funciona como um país nesse aspecto",
+            "raw_text": "A zona Schengen, no entanto, funciona como um país nesse aspecto."
+          }
+        ]
+      }
+    ]
+  }
+}

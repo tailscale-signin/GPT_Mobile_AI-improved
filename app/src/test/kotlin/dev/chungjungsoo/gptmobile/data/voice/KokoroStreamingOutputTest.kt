@@ -46,6 +46,54 @@ import org.robolectric.shadows.ShadowSystemClock
 class KokoroStreamingOutputTest {
     @Test
     @Config(shadows = [PausePcmTrack::class])
+    fun cpuCaptionEvidenceSurvivesFinalMetadataAndFailureWithoutHardwareEvidence() {
+        for (failsBeforePcm in listOf(false, true)) {
+            val observed = CopyOnWriteArrayList<VoiceCaptionAlignmentEvidence>()
+            val terminal = CountDownLatch(1)
+            val failed = AtomicBoolean()
+            val current = AtomicReference<VoiceCaptionAlignmentEvidence?>()
+            val engine = object : VoicePhraseEngine {
+                override val supportsStreaming = true
+                override val executionEvidence: VoiceSpeechExecutionEvidence? = null
+                override val captionAlignmentEvidence get() = current.get()
+                override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
+                    try {
+                        current.set(VoiceCaptionAlignmentEvidence(1, "known-text-v1", "a".repeat(64), "fr-FR", "BUFFERING", 0, 0, 0))
+                        if (failsBeforePcm) throw java.io.IOException("fixture failure before audio")
+                        current.set(requireNotNull(current.get()).copy(status = "ALIGNED", alignedWords = 1, elapsedMs = 25))
+                        check(emit(VoicePcmChunk(FloatArray(2_400) { .1f })))
+                    } finally {
+                        current.set(requireNotNull(current.get()).copy(status = if (failsBeforePcm) "NATIVE_ERROR" else "ALIGNED", elapsedMs = 30))
+                    }
+                }
+                override fun resetCancellation() = Unit
+                override fun cancel() = Unit
+                override fun close() = Unit
+            }
+            val observer = object : VoicePlaybackMeasurementObserver {
+                override fun captionAlignmentObserved(evidence: VoiceCaptionAlignmentEvidence) {
+                    observed += evidence
+                }
+            }
+            withStreamingOutput(false, VoicePauseDuration.NATURAL, engine, observer) { output ->
+                output.speakWithFailure("hello.", KokoroVoice.HEART, { terminal.countDown() }, { _, _ ->
+                    failed.set(true)
+                    terminal.countDown()
+                })
+                awaitMain(terminal)
+                assertEquals(0L, terminal.count)
+                assertEquals(failsBeforePcm, failed.get())
+                assertEquals(30L, observed.last().elapsedMs)
+                assertEquals("fr-FR", observed.last().languageTag)
+                assertEquals(if (failsBeforePcm) "NATIVE_ERROR" else "ALIGNED", observed.last().status)
+                assertEquals(if (failsBeforePcm) 0 else 1, observed.last().alignedWords)
+                if (!failsBeforePcm) assertTrue(observed.any { it.elapsedMs == 25L })
+            }
+        }
+    }
+
+    @Test
+    @Config(shadows = [PausePcmTrack::class])
     fun captionAlignmentPreferenceIsCapturedPerPlaybackWithBoundObserversAndAWarmEngine() {
         val configurations = CopyOnWriteArrayList<Boolean>()
         val timings = CopyOnWriteArrayList<IntRange>()

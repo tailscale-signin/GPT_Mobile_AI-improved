@@ -55,6 +55,7 @@ class VoicePluginInstallSelectionTest {
     private val operation = mockk<Operation>()
     private val english = VoiceInstallPlan.models(VoiceRecognitionConfiguration(), MediaPipeSpeechEngine.POCKET)
     private val multilingual = VoiceInstallPlan.models(VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5), MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
+    private val multilingualAligned = multilingual.copy(forcedAlignment = true)
 
     @Before fun setup() {
         Dispatchers.setMain(StandardTestDispatcher())
@@ -71,12 +72,12 @@ class VoicePluginInstallSelectionTest {
         Dispatchers.resetMain()
     }
 
-    private fun start(plan: VoiceInstallPlan) = install.startModels(context, VoiceRecognitionConfiguration(plan.recognitionModel, plan.recognitionCompute), plan.streamingEngine)
+    private fun start(plan: VoiceInstallPlan) = install.startModels(context, VoiceRecognitionConfiguration(plan.recognitionModel, plan.recognitionCompute), plan.streamingEngine, plan.forcedAlignment)
     private fun owner(): String = requireNotNull(scheduler.getPendingJob(install.JOB_ID)?.extras?.getString(install.ATTEMPT))
     private fun <T> complete(value: T) = SettableFuture.create<T>().also { it.set(value) }
 
     @Test fun selectedPairPersistsItsExactIdentityAndDownloadTotal() {
-        for (plan in listOf(english, multilingual)) {
+        for (plan in listOf(english, multilingual, multilingualAligned)) {
             start(plan)
             val job = requireNotNull(scheduler.getPendingJob(install.JOB_ID))
             assertEquals(plan, install.scheduledPlan(job.extras))
@@ -148,6 +149,26 @@ class VoicePluginInstallSelectionTest {
         assertNull(install.progressTransfer(data, english))
         assertNull(install.progressTransfer(install.progressData(multilingual, transfer.copy(totalBytes = transfer.totalBytes + 1)), multilingual))
         assertNull(install.progressTransfer(install.progressData(multilingual, transfer.copy(downloadedBytes = transfer.totalBytes + 1)), multilingual))
+        val alignment = VoiceInstallTransfer("POCKET_FORCED_ALIGNMENT", VoiceTransferStage.VERIFYING, multilingualAligned.downloadBytes, multilingualAligned.downloadBytes)
+        assertEquals(alignment, install.progressTransfer(install.progressData(multilingualAligned, alignment), multilingualAligned))
+        assertNull(install.progressTransfer(install.progressData(multilingual, alignment.copy(totalBytes = multilingual.downloadBytes, downloadedBytes = multilingual.downloadBytes)), multilingual))
+        assertNull(install.progressTransfer(install.progressData(multilingualAligned, alignment), multilingual))
+    }
+
+    @Test fun explicitAlignmentUpgradeReplacesTheOldPlanWithoutLettingItsCallbacksCancelTheNewDownload() {
+        start(multilingual)
+        val old = owner()
+        val oldExtras = requireNotNull(scheduler.getPendingJob(install.JOB_ID)).extras
+        assertFalse(requireNotNull(install.scheduledPlan(oldExtras)).forcedAlignment)
+        start(multilingualAligned)
+        val current = owner()
+        assertNotEquals(old, current)
+        assertEquals(multilingualAligned, install.scheduledPlan(requireNotNull(scheduler.getPendingJob(install.JOB_ID)).extras))
+        install.observe("COMPLETED", owner = old)
+        VoicePluginCancelReceiver().onReceive(context, install.notificationCancelRequest(context, old))
+        assertEquals(current, owner())
+        assertEquals(multilingualAligned.identity, install.state.value.planId)
+        assertEquals("QUEUED", install.state.value.phase)
     }
 
     @Test fun selectedRecognitionFailureStopsBeforeOpeningSpeechOrNativeSources() = runBlocking {

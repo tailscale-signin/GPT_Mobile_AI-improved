@@ -52,7 +52,8 @@ internal class MoonshineVoiceRecognizer internal constructor(
     private val modelName: String = LocalVoiceModelStore.MODEL_NAME,
     private val observeExecution: (Map<String, String>) -> Unit = {},
     private val retirement: VoiceRecognitionRetirement = VoiceRecognitionRetirement(),
-    private val interruptionMonitor: VoiceInterruptionMonitor? = null
+    private val interruptionMonitor: VoiceInterruptionMonitor? = null,
+    private val supportsAutomaticLanguages: (List<String>) -> Boolean = { false }
 ) : LocalVoiceRecognitionInput,
     VoiceInterruptionInput {
     constructor(context: Context, modelStore: LocalVoiceModelStore) : this(
@@ -92,6 +93,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         captureFactory = { AndroidVoiceCapture(context.applicationContext) },
         worker = Executors.newSingleThreadExecutor { task -> Thread(task, "LocalVoiceDecoder").apply { isDaemon = true } },
         supportsLanguage = modelStore.model::supportsLanguage,
+        supportsAutomaticLanguages = modelStore.model::supportsAutomaticLanguages,
         modelName = modelStore.model.title,
         observeExecution = observeExecution,
         retirement = VoiceRecognitionRetirement.process,
@@ -152,6 +154,18 @@ internal class MoonshineVoiceRecognizer internal constructor(
             field = value
         }
 
+    @Volatile override var automaticLanguages: List<String> = emptyList()
+        set(value) {
+            val next = value.toList()
+            if (field == next) return
+            stop()
+            releaseWarmModel()
+            field = next
+        }
+
+    private fun supportsCaptureLanguages(tag: String, automatic: List<String>): Boolean =
+        if (automatic.isEmpty()) supportsLanguage(tag) else supportsAutomaticLanguages(automatic)
+
     @Volatile private var vocabulary: List<String> = emptyList()
     override fun configureVocabulary(words: List<String>) {
         val cleaned = words.map(String::trim).filter { it.isNotEmpty() && it.length <= 100 && it.none(Char::isISOControl) }.distinct().take(128)
@@ -179,7 +193,8 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val modelEpoch: Long,
         val preRoll: List<VoicePreRoll>,
         val languageTag: String,
-        val vocabulary: List<String>
+        val vocabulary: List<String>,
+        val automaticLanguages: List<String>
     ) {
         val lease = "local-voice:${UUID.randomUUID()}"
         val startedNanos = System.nanoTime()
@@ -241,9 +256,14 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val diagnostics = diagnosticProbe
         diagnostics?.captureRequested()
         diagnostics?.engine(VoiceDiagnosticTrace.Engine.LOCAL)
-        if (!supportsLanguage(languageTag)) {
+        val automatic = automaticLanguages
+        if (!supportsCaptureLanguages(languageTag, automatic)) {
             listener.failure(
-                "$modelName does not support the selected recognition language. Choose a compatible model or language in Voice settings.",
+                if (automatic.isEmpty()) {
+                    "$modelName does not support the selected recognition language. Choose a compatible model or language in Voice settings."
+                } else {
+                    "$modelName cannot automatically recognize both translation languages. Choose Nemotron or select the language being spoken."
+                },
                 "VOICE_RECOGNIZER_LANGUAGE_UNAVAILABLE",
                 recoveryAction = VoiceRecoveryAction.LOCAL_MODEL
             )
@@ -259,7 +279,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val preRoll = pendingPreRoll.getAndSet(emptyList()).takeIf { samples ->
             samples.lastOrNull()?.let { elapsedMillis(it.capturedNanos) < 2000 } == true
         }.orEmpty()
-        val run = CaptureRun(listener, diagnostics, feedback, listeningStyle, captureBatchMs, modelEpoch.get(), preRoll, languageTag, vocabulary)
+        val run = CaptureRun(listener, diagnostics, feedback, listeningStyle, captureBatchMs, modelEpoch.get(), preRoll, languageTag, vocabulary, automatic)
         if (!VoiceMicrophoneLease.acquire(run.lease)) {
             listener.failure(
                 "Another voice capture still owns the microphone. Stop it or wait for it to finish releasing, then try again.",
@@ -337,6 +357,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
             // validates the unchanged generation and is released after this turn.
             if (!warm) engineEvent(run, "decoder_create")
             decoder.configure(run.style)
+            decoder.configureAutomaticLanguages(run.automaticLanguages)
             decoder.configureRecognition(run.languageTag, run.vocabulary)
             engineEvent(run, "model_load_start", mapOf("warm" to warm))
             val loadStarted = System.nanoTime()
@@ -796,10 +817,11 @@ internal class MoonshineVoiceRecognizer internal constructor(
 
     /** Loads a verified model without requesting microphone access or retaining captured audio. */
     override fun prewarm() {
-        if (closed || active != null || retirementUnconfirmed || retirement.blocked || !supportsLanguage(languageTag) || !prewarmQueued.compareAndSet(false, true)) return
+        if (closed || active != null || retirementUnconfirmed || retirement.blocked || !supportsCaptureLanguages(languageTag, automaticLanguages) || !prewarmQueued.compareAndSet(false, true)) return
         val epoch = modelEpoch.get()
         val style = listeningStyle
         val language = languageTag
+        val automatic = automaticLanguages
         val words = vocabulary
         try {
             worker.execute {
@@ -811,6 +833,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
                         try {
                             prepared = decoderFactory()
                             prepared.configure(style)
+                            prepared.configureAutomaticLanguages(automatic)
                             prepared.configureRecognition(language, words)
                             prepared.start(modelDirectory()) {}
                             prepared.releaseStream()
@@ -935,6 +958,9 @@ internal interface LocalSpeechDecoder {
     fun executionEvidence(): Map<String, String> = emptyMap()
     fun configure(style: VoiceListeningStyle) = Unit
     fun configureRecognition(languageTag: String, vocabulary: List<String>) = Unit
+    fun configureAutomaticLanguages(languages: List<String>) {
+        require(languages.isEmpty()) { "This decoder does not support automatic language recognition." }
+    }
     fun releaseStream() = Unit
     fun start(directory: File, events: (LocalSpeechEvent) -> Unit)
     fun accept(samples: FloatArray)

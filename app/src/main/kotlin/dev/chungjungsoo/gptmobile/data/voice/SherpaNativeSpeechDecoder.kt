@@ -66,6 +66,7 @@ internal class SherpaNativeSpeechDecoder internal constructor(
     @Volatile private var retirementFailure: VoiceRecognitionRuntimeException? = null
     private var directory: String? = null
     private var language = "en-US"
+    private var automaticLanguages: List<String> = emptyList()
     private var vocabularySize = 0
     private var style = VoiceListeningStyle.NATURAL
     private var events: ((LocalSpeechEvent) -> Unit)? = null
@@ -87,11 +88,22 @@ internal class SherpaNativeSpeechDecoder internal constructor(
     }
 
     override fun configureRecognition(languageTag: String, vocabulary: List<String>) {
-        if (!pack.model.supportsLanguage(languageTag)) {
+        if (automaticLanguages.isEmpty() && !pack.model.supportsLanguage(languageTag)) {
             throw VoiceRecognitionRuntimeException("ASR_LANGUAGE_UNSUPPORTED", "${pack.model.title} does not support the selected recognition language.")
         }
-        language = if (pack.model == VoiceRecognitionModel.NEMOTRON_3_5) nemotronPromptLanguage(languageTag) else languageTag
+        language = when {
+            automaticLanguages.isNotEmpty() -> "auto"
+            pack.model == VoiceRecognitionModel.NEMOTRON_3_5 -> nemotronPromptLanguage(languageTag)
+            else -> languageTag
+        }
         vocabularySize = vocabulary.size
+    }
+
+    override fun configureAutomaticLanguages(languages: List<String>) {
+        if (languages.isNotEmpty() && !pack.model.supportsAutomaticLanguages(languages)) {
+            throw VoiceRecognitionRuntimeException("ASR_LANGUAGE_UNSUPPORTED", "${pack.model.title} cannot automatically recognize the selected language pair.")
+        }
+        automaticLanguages = languages.toList()
     }
 
     override fun start(directory: File, events: (LocalSpeechEvent) -> Unit) = checked {

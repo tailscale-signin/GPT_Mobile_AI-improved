@@ -87,6 +87,12 @@ internal class StreamingVoiceRecognizer(
             current?.languageTag = value
         }
 
+    override var automaticLanguages: List<String> = emptyList()
+        set(value) {
+            field = value.toList()
+            current?.automaticLanguages = field
+        }
+
     override var listeningStyle: VoiceListeningStyle = VoiceListeningStyle.NATURAL
         set(value) {
             field = value
@@ -108,6 +114,7 @@ internal class StreamingVoiceRecognizer(
             synchronized(this) { if (!closed && generation == ticket) execution.value = observed }
         }.also {
             it.languageTag = languageTag
+            it.automaticLanguages = automaticLanguages
             it.listeningStyle = listeningStyle
             it.captureBatchMs = captureBatchMs
             it.configureVocabulary(vocabulary)
@@ -210,7 +217,8 @@ internal class StreamingVoiceRecognizer(
         checkRetirement()
     }
     override fun prewarm() {
-        if (!closed && prewarmSuppressedGeneration != generation && retired() && models.store(configuration).isReady() && configuration.model.supportsLanguage(languageTag)) input().prewarm()
+        val supported = if (automaticLanguages.isEmpty()) configuration.model.supportsLanguage(languageTag) else configuration.model.supportsAutomaticLanguages(automaticLanguages)
+        if (!closed && prewarmSuppressedGeneration != generation && retired() && models.store(configuration).isReady() && supported) input().prewarm()
     }
     override fun bindDiagnostics(probe: VoiceDiagnosticTrace.Probe?) {
         diagnosticProbe = probe

@@ -57,6 +57,107 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class VoiceBackendViewModelTest {
+    @Test fun englishCaptionInstallIsExplicitAndDoesNotReplaceOrDownloadTheVoicePack() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val owners = ViewModelStore()
+        val finishInstall = CompletableDeferred<Unit>()
+        try {
+            val saved = context().getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+            saved.edit().putString("backend", VoiceSpeechBackend.POCKET_CPU.name)
+                .putStringSet("streaming_voices", setOf("POCKET=marius")).commit()
+            val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
+            val settings = mockk<SettingRepository>()
+            every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
+            val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            every { models.state } returns MutableStateFlow(emptyMap())
+            val captions = mockk<PocketCaptionModelStore>(relaxed = true)
+            every { captions.state } returns MutableStateFlow(LocalVoiceModelState())
+            coEvery { captions.install() } coAnswers {
+                finishInstall.await()
+                Unit
+            }
+            val model = VoiceBackendViewModel(context(), settings, preferences, dispatcher, createStreamingStore = { _, _ -> models }, createPocketCaptionStore = { captions })
+            owners.put("voice", model)
+            runCurrent()
+            val original = model.state.value.factory
+            val originalPreferences = saved.all.toMap()
+            coVerify(exactly = 0) { captions.install() }
+            model.installPocketCaptionModel()
+            model.installPocketCaptionModel()
+            runCurrent()
+            coVerify(exactly = 1) { captions.install() }
+            coVerify(exactly = 0) { models.install(any()) }
+            assertEquals(original, model.state.value.factory)
+            assertEquals(originalPreferences, saved.all.toMap())
+            model.cancelPocketCaptionInstall()
+            runCurrent()
+            verify(exactly = 1) { captions.cancelInstall() }
+            model.cancelPocketCaptionInstall()
+            verify(exactly = 1) { captions.cancelInstall() }
+        } finally {
+            finishInstall.complete(Unit)
+            owners.clear()
+            applicationScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun compiledRemovalWaitsForAnEarlierCpuCaptionInstallToRetire() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val owners = ViewModelStore()
+        val finishInstall = CompletableDeferred<Unit>()
+        try {
+            val saved = context().getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+            saved.edit().putString("backend", VoiceSpeechBackend.POCKET_CPU.name).commit()
+            val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
+            val settings = mockk<SettingRepository>()
+            every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
+            val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            every { models.state } returns MutableStateFlow(emptyMap())
+            val speech = mockk<PocketCompiledSpeechModelStore>(relaxed = true)
+            every { speech.state } returns MutableStateFlow(LocalVoiceModelState())
+            val captions = mockk<PocketCaptionModelStore>(relaxed = true)
+            every { captions.state } returns MutableStateFlow(LocalVoiceModelState())
+            coEvery { captions.install() } coAnswers {
+                withContext(NonCancellable) { finishInstall.await() }
+                Unit
+            }
+            val model = VoiceBackendViewModel(context(), settings, preferences, dispatcher, createStreamingStore = { _, _ -> models }, createCompiledPocketStore = { speech }, createPocketCaptionStore = { captions })
+            owners.put("voice", model)
+            runCurrent()
+            model.installPocketCaptionModel()
+            runCurrent()
+            model.cancelPocketCaptionInstall()
+            runCurrent()
+            // A cancelled coroutine can still own a native/file transfer while it retires.
+            model.installPocketCaptionModel()
+            runCurrent()
+            coVerify(exactly = 1) { captions.install() }
+            model.selectBackend(VoiceSpeechBackend.POCKET_GPU)
+            runCurrent()
+            model.removeStreamingModel()
+            runCurrent()
+            assertTrue(model.state.value.removingCompiledPocket)
+            coVerify(exactly = 0) { captions.remove() }
+            model.installPocketCaptionModel()
+            coVerify(exactly = 1) { captions.install() }
+            finishInstall.complete(Unit)
+            runCurrent()
+            assertFalse(model.state.value.removingCompiledPocket)
+            coVerify(exactly = 1) { speech.remove() }
+            coVerify(exactly = 1) { captions.remove() }
+        } finally {
+            finishInstall.complete(Unit)
+            owners.clear()
+            applicationScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun translationFactoriesKeepBothVoicesWithoutReplacingTheOrdinaryPlaybackFactory() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

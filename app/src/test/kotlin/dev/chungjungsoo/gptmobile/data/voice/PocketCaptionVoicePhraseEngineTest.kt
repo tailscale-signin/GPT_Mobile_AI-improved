@@ -41,26 +41,24 @@ class PocketCaptionVoicePhraseEngineTest {
     }
 
     @Test
-    fun captionsOffAndMissingPackPreserveImmediateUnsplitPcm() {
-        for (enabled in listOf(false, true)) {
-            val original = VoicePcmChunk(floatArrayOf(.1f, -.2f))
-            val source = Source { _, emit -> emit(original) }
-            var opens = 0
-            val engine = PocketCaptionVoicePhraseEngine(source, {
-                opens++
-                null
-            })
-            engine.setCaptionAlignmentEnabled(enabled)
-            val text = "one two three four five six seven eight nine ten"
-            engine.stream(text, 0, 1f) {
-                assertTrue(it === original)
-                true
-            }
-            assertEquals(listOf(text), source.texts)
-            assertEquals(if (enabled) 1 else 0, opens)
-            assertEquals(if (enabled) PocketCaptionStatus.PACK_UNAVAILABLE else PocketCaptionStatus.DISABLED, engine.captionStatus)
-            engine.close()
+    fun captionsOffPreserveImmediateUnsplitPcm() {
+        val original = VoicePcmChunk(floatArrayOf(.1f, -.2f))
+        val source = Source { _, emit -> emit(original) }
+        var opens = 0
+        val engine = PocketCaptionVoicePhraseEngine(source, {
+            opens++
+            null
+        })
+        engine.setCaptionAlignmentEnabled(false)
+        val text = "one two three four five six seven eight nine ten"
+        engine.stream(text, 0, 1f) {
+            assertTrue(it === original)
+            true
         }
+        assertEquals(listOf(text), source.texts)
+        assertEquals(0, opens)
+        assertEquals(PocketCaptionStatus.DISABLED, engine.captionStatus)
+        engine.close()
     }
 
     @Test
@@ -133,7 +131,7 @@ class PocketCaptionVoicePhraseEngineTest {
     }
 
     @Test
-    fun mismatchAndAudioLimitReleaseEverySampleExactlyOnceWithoutCues() {
+    fun mismatchAndAudioLimitReleaseEverySampleExactlyOnceWithOnlyPhraseCues() {
         for (overflow in listOf(false, true)) {
             val size = if (overflow) PocketCaptionPolicy.MAX_PHRASE_FRAMES + 1 else 4_000
             val pcm = FloatArray(size) { .125f }
@@ -150,12 +148,18 @@ class PocketCaptionVoicePhraseEngineTest {
             })
             engine.setCaptionAlignmentEnabled(true)
             val observed = ArrayList<Float>()
+            val frames = VoiceStreamFrames("hello")
+            val finalCues = ArrayList<VoiceWordCue>()
             engine.stream("hello", 0, .5f) {
-                assertTrue(it.wordCues.isEmpty())
+                frames.accept(it)
+                assertTrue(it.wordCues.all { cue -> cue.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT })
+                finalCues.addAll(it.wordCues.filter { cue -> cue.finalEnd })
                 observed.addAll(it.samples.toList())
                 true
             }
+            frames.finish()
             assertArrayEquals(pcm, observed.toFloatArray(), 0f)
+            assertEquals(listOf(0L to size.toLong()), finalCues.map { it.startFrame to it.endFrame })
             assertEquals(if (overflow) 0 else 1, calls)
             assertEquals(if (overflow) PocketCaptionStatus.AUDIO_LIMIT else PocketCaptionStatus.TEXT_MISMATCH, engine.captionStatus)
             engine.close()

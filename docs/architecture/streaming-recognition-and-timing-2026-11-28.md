@@ -184,9 +184,12 @@ Pocket Multilingual voice and its accepted-turn direction. Explicit source
 languages use the selected local recognizer whenever that model supports the
 language, including Zipformer French and Nemotron's supported language set. An
 explicit Android recognizer choice stays authoritative. Automatic recognition of
-either language continues to use the compatible Android offline recognition
-service; the local Nemotron prompt is not mislabeled as verified automatic
-language detection.
+either language uses the selected Nemotron locally when it supports both distinct
+language families. The capture snapshots the pair and sends the native `auto`
+prompt. Nemotron does not expose a confirmed language ID; the bundled text detector
+and explicit source choice resolve direction without borrowing a configured
+locale. Translation settings and Android quota recovery offer direct Nemotron CPU
+setup while preserving the pair, output voices and reviewed text.
 
 For automatic Android capture, confident in-pair language observations are bound
 to the exact captured words and used before text-only language classification.

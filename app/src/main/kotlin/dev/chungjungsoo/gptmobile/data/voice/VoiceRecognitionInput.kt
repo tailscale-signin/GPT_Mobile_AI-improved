@@ -61,6 +61,11 @@ internal object VoiceCaptureHandoff {
 internal interface LocalVoiceRecognitionInput : VoiceRecognitionInput {
     var listeningStyle: VoiceListeningStyle
     var captureBatchMs: Int
+    var automaticLanguages: List<String>
+        get() = emptyList()
+        set(value) {
+            require(value.isEmpty()) { "This recognizer cannot automatically recognize both translation languages." }
+        }
     fun releaseWarmModel(completed: (() -> Unit)? = null)
     fun prewarm() = Unit
 }

@@ -791,6 +791,37 @@ class MoonshineVoiceRecognizerTest {
         }
     }
 
+    @Test fun automaticPairIsConfiguredBeforeCaptureWithoutInventingDetectedLanguageFromTheDefaultLocale() {
+        val accepted = CountDownLatch(1)
+        val decoder = FakeDecoder {
+            events(LocalSpeechEvent.Partial("Bonjour à tous"))
+            accepted.countDown()
+        }.apply { finalOnFinish = "Bonjour à tous" }
+        val fixture = Fixture(
+            decoder,
+            capture = FakeCapture().apply { chunks.add(FloatArray(1600) { .1f }) },
+            automaticLanguageSupport = VoiceRecognitionModel.NEMOTRON_3_5::supportsAutomaticLanguages
+        )
+        try {
+            fixture.audio.languageTag = "en-US"
+            fixture.audio.automaticLanguages = listOf("en-US", "fr-FR")
+            fixture.audio.listen(fixture.listener)
+            assertTrue(accepted.await(3, TimeUnit.SECONDS))
+            fixture.audio.finishListening()
+            assertTrue(decoder.closed.await(3, TimeUnit.SECONDS))
+            fixture.worker.shutdown()
+            assertTrue(fixture.worker.awaitTermination(3, TimeUnit.SECONDS))
+            fixture.drain()
+            assertEquals(listOf(listOf("en-US", "fr-FR")), decoder.automaticConfigurations.toList())
+            assertEquals(listOf("en-US" to emptyList<String>()), decoder.recognitionConfigurations.toList())
+            assertEquals(listOf("Bonjour à tous"), fixture.finals)
+            assertTrue(fixture.detectedLanguages.isEmpty())
+            assertTrue(fixture.codes.isEmpty())
+        } finally {
+            fixture.close()
+        }
+    }
+
     @Test fun timedPartialSurvivesAnEmptyFinalWithoutResettingTheAudioClock() {
         val accepted = CountDownLatch(1)
         val timed = VoiceRecognitionTranscript.fromWords(
@@ -1122,6 +1153,7 @@ class MoonshineVoiceRecognizerTest {
         val capture: FakeCapture = FakeCapture(),
         decoderFactoryFailure: Throwable? = null,
         captureFactory: (() -> LocalVoiceCapture)? = null,
+        automaticLanguageSupport: (List<String>) -> Boolean = { false },
         permissionCheck: () -> Boolean = { permission }
     ) {
         val callbacks = ConcurrentLinkedQueue<() -> Unit>()
@@ -1129,6 +1161,7 @@ class MoonshineVoiceRecognizerTest {
         val releases = AtomicInteger()
         val finals = mutableListOf<String>()
         val partials = mutableListOf<String>()
+        val detectedLanguages = mutableListOf<String?>()
         val timedPartials = mutableListOf<VoiceRecognitionTranscript>()
         val timedFinals = mutableListOf<VoiceRecognitionTranscript>()
         val errors = mutableListOf<String>()
@@ -1160,11 +1193,15 @@ class MoonshineVoiceRecognizerTest {
                 decoder
             },
             captureFactory = captureFactory ?: { capture },
-            worker = worker
+            worker = worker,
+            supportsAutomaticLanguages = automaticLanguageSupport
         ).apply { languageTag = "en-CA" }
         val listener = object : VoiceAudio.Listener {
             override fun ready() = Unit
             override fun level(value: Float) = Unit
+            override fun detectedLanguage(language: String?) {
+                detectedLanguages += language
+            }
             override fun partial(text: String) {
                 partials += text
             }
@@ -1215,12 +1252,16 @@ class MoonshineVoiceRecognizerTest {
         val closeCount = AtomicInteger()
         val streamReleases = AtomicInteger()
         val recognitionConfigurations = ConcurrentLinkedQueue<Pair<String, List<String>>>()
+        val automaticConfigurations = ConcurrentLinkedQueue<List<String>>()
         val styles = ConcurrentLinkedQueue<VoiceListeningStyle>()
         override fun configure(style: VoiceListeningStyle) {
             styles.add(style)
         }
         override fun configureRecognition(languageTag: String, vocabulary: List<String>) {
             recognitionConfigurations.add(languageTag to vocabulary.toList())
+        }
+        override fun configureAutomaticLanguages(languages: List<String>) {
+            automaticConfigurations.add(languages.toList())
         }
         override fun releaseStream() {
             streamReleases.incrementAndGet()

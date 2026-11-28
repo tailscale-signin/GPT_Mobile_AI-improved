@@ -114,7 +114,8 @@ internal data class VoiceConversationUiState(
     val replyLanguageProfiles: List<SpeechLanguage> = SpeechLanguages.synthesis,
     val translationPair: VoiceTranslationPair = VoiceTranslationPair(),
     val translationModel: LocalVoiceModelState? = null,
-    val translationSetupNotice: String? = null
+    val translationSetupNotice: String? = null,
+    val translationRecognitionModel: LocalVoiceModelState? = null
 )
 
 internal class VoiceConversationActions(
@@ -137,7 +138,9 @@ internal class VoiceConversationActions(
     val end: () -> Unit,
     val changeTranslationPair: (VoiceTranslationPair) -> Unit = {},
     val installTranslationModel: () -> Unit = {},
-    val cancelTranslationModel: () -> Unit = {}
+    val cancelTranslationModel: () -> Unit = {},
+    val useLocalTranslationRecognition: () -> Unit = {},
+    val cancelTranslationRecognition: () -> Unit = {}
 )
 
 @Composable
@@ -332,6 +335,17 @@ private fun VoiceConversationSetup(state: VoiceConversationUiState, actions: Voi
         TextButton(onClick = actions.openSettings) { Text("Choose another AI profile") }
         TextButton(onClick = actions.openChat) { Text("Review profile in chat") }
     }
+    if (state.translationMode && state.recognitionBackend == VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE) {
+        VoiceTranslationRecognitionSetup(
+            state.translationRecognitionModel,
+            state.recognitionBackend,
+            state.recognitionConfiguration,
+            actions.useLocalTranslationRecognition,
+            actions.cancelTranslationRecognition,
+            Modifier.padding(top = 16.dp),
+            enabled = state.preferencesApplied
+        )
+    }
     if (!state.recognitionReady) {
         Spacer(Modifier.height(16.dp))
         if (state.recognitionBackend == VoiceRecognitionBackend.LOCAL_MOONSHINE) {
@@ -339,7 +353,7 @@ private fun VoiceConversationSetup(state: VoiceConversationUiState, actions: Voi
             if (!state.recognitionConfiguration.model.supportsLanguage(state.language)) {
                 TextButton(onClick = actions.showSettings) { Text("Choose a supported recognition language") }
             }
-        } else {
+        } else if (!state.translationMode) {
             Text("Android offline recognition is unavailable on this phone. Choose a local model that supports your recognition language.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = actions.showSettings) { Text("Choose speech language") }
         }
@@ -429,7 +443,12 @@ private fun VoiceConversationControls(state: VoiceConversationUiState, actions: 
             translationModel = state.translationModel,
             installTranslationModel = actions.installTranslationModel,
             cancelTranslationModel = actions.cancelTranslationModel,
-            translationSetupNotice = state.translationSetupNotice
+            translationSetupNotice = state.translationSetupNotice,
+            translationRecognitionModel = state.translationRecognitionModel,
+            recognitionBackend = state.recognitionBackend,
+            recognitionConfiguration = state.recognitionConfiguration,
+            useLocalTranslationRecognition = actions.useLocalTranslationRecognition,
+            cancelTranslationRecognition = actions.cancelTranslationRecognition
         )
     } else if (choosingLanguage) {
         androidx.compose.runtime.LaunchedEffect(Unit) { choosingLanguage = false }

@@ -15,6 +15,43 @@ import org.junit.rules.TemporaryFolder
 class SherpaNativeSpeechDecoderTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun automaticPairUsesTheNativeAutoPromptAndManualSourceRestoresAnExplicitPrompt() {
+        val native = FakeNative()
+        val pack = checkNotNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU))
+        var configured: SherpaNativeConfiguration? = null
+        val decoder = SherpaNativeSpeechDecoder(pack, pack.compute, temporary.root, 2, { "libraries" }, {
+            configured = it
+            native
+        })
+        decoder.configureAutomaticLanguages(listOf("en-US", "fr-FR"))
+        decoder.configureRecognition("en-US", emptyList())
+        decoder.start(File("model")) {}
+        assertEquals("auto", configured?.language)
+        decoder.releaseStream()
+        decoder.configureRecognition("fr-FR", emptyList())
+        decoder.start(File("model")) {}
+        assertEquals(listOf("auto"), native.resetLanguages)
+        decoder.releaseStream()
+        decoder.configureAutomaticLanguages(emptyList())
+        decoder.configureRecognition("fr-CA", emptyList())
+        decoder.start(File("model")) {}
+        assertEquals(listOf("auto", "fr-CA"), native.resetLanguages)
+        decoder.close()
+    }
+
+    @Test fun aMonolingualDecoderRejectsAutomaticPairConfigurationBeforeNativePreparation() {
+        var creations = 0
+        val pack = checkNotNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.ZIPFORMER_EN, VoiceRecognitionCompute.CPU))
+        val decoder = SherpaNativeSpeechDecoder(pack, pack.compute, temporary.root, 2, { "libraries" }, {
+            creations++
+            FakeNative()
+        })
+        val failure = assertThrows(VoiceRecognitionRuntimeException::class.java) { decoder.configureAutomaticLanguages(listOf("en-US", "fr-FR")) }
+        assertEquals("ASR_LANGUAGE_UNSUPPORTED", failure.code)
+        assertEquals(0, creations)
+        decoder.close()
+    }
+
     @Test fun endpointRequestsDrainAndOnlyFinishPublishesTerminalTiming() {
         val native = FakeNative()
         val decoder = decoder(native)
@@ -232,6 +269,7 @@ class SherpaNativeSpeechDecoderTest {
         var accepts = 0
         var finishes = 0
         var resets = 0
+        val resetLanguages = mutableListOf<String>()
         var closes = 0
         var cancellations = 0
         override fun accept(samples: FloatArray): StreamingAsr.Result {
@@ -245,6 +283,7 @@ class SherpaNativeSpeechDecoderTest {
         }
         override fun reset(language: String) {
             resets++
+            resetLanguages += language
             next = result("", emptyList(), emptyList(), frames = 0)
         }
         override fun evidence() = StreamingAsr.Evidence(

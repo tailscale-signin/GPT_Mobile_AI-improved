@@ -22,6 +22,39 @@ class VoiceRecognitionControllerTest {
     @get:Rule val files = TemporaryFolder()
 
     @Test
+    fun automaticPairReachesNemotronAndCannotEnterAMonolingualCapture() {
+        val fixture = Fixture(files.newFolder())
+        try {
+            val pair = mutableListOf("en-US", "fr-FR")
+            fixture.controller.automaticLanguages = pair
+            pair[1] = "ja-JP"
+            fixture.controller.listen(fixture.listener)
+            assertEquals(listOf("VOICE_RECOGNIZER_LANGUAGE_UNAVAILABLE"), fixture.failures)
+            assertEquals(0, fixture.permissionChecks)
+            assertEquals(listOf("en-US", "fr-FR"), fixture.inputs.single().automaticLanguages)
+
+            fixture.controller.configure(VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5))
+            fixture.drain()
+            fixture.controller.listen(fixture.listener)
+            assertEquals(1, fixture.permissionChecks)
+            assertEquals(listOf("en-US", "fr-FR"), fixture.inputs.last().automaticLanguages)
+            assertEquals("VOICE_MICROPHONE_PERMISSION_REQUIRED", fixture.failures.last())
+
+            fixture.controller.automaticLanguages = listOf("en-US", "sw-KE")
+            fixture.controller.listen(fixture.listener)
+            assertEquals(1, fixture.permissionChecks)
+            assertEquals("VOICE_RECOGNIZER_LANGUAGE_UNAVAILABLE", fixture.failures.last())
+            fixture.controller.automaticLanguages = emptyList()
+            fixture.controller.languageTag = "fr-FR"
+            fixture.controller.listen(fixture.listener)
+            assertEquals(2, fixture.permissionChecks)
+            assertTrue(fixture.inputs.last().automaticLanguages.isEmpty())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
     fun captureHandoffAlsoWaitsForTheRecognizerRetiredByASelectionChange() {
         val fixture = Fixture(files.newFolder(), permissionAllowed = true)
         try {
@@ -124,6 +157,7 @@ class VoiceRecognitionControllerTest {
         val captureChecks = ArrayDeque<() -> Unit>()
         private val callbacks = ArrayDeque<() -> Unit>()
         private val workers = mutableListOf<ManualWorker>()
+        val inputs = mutableListOf<MoonshineVoiceRecognizer>()
         val failures = mutableListOf<String>()
         var permissionChecks = 0
         var created = 0
@@ -179,8 +213,10 @@ class VoiceRecognitionControllerTest {
                     },
                     captureFactory = { error("Controller tests must not create a microphone") },
                     worker = worker,
-                    observeExecution = observe
-                )
+                    observeExecution = observe,
+                    supportsLanguage = store.model::supportsLanguage,
+                    supportsAutomaticLanguages = store.model::supportsAutomaticLanguages
+                ).also(inputs::add)
             },
             scheduleReleaseCheck = { checks.addLast(it) }
         ).apply { languageTag = "en-US" }

@@ -337,11 +337,12 @@
         "Separate native progress polling from synthesis evidence; retain audio/model ownership until actual retirement.",
         "Compare playback only under the current controlled protocol, independent fixture coverage and observed provider execution.",
         "Benchmark/Auto ranking requires same-run CPU-reference duration, token timing and signal consistency, not perceptual-equivalence claims.",
-        "Compact HTP retains at most five exact token shapes only with 4 GiB free, a 2 GiB estimate ceiling and 512 MiB reserve. Unknown memory permits only the active shape; other providers keep their bounds.",
-        "One quiet limiter spans each playback\u2019s callbacks/phrases. Validate raw PCM first; queue frames and cues count retained audio only.",
-        "An observed cue prefix may extend. Fully trimmed endings clear only the presented word during refill; never advance the clock, consume a later onset or bypass audio-focus pause.",
-        "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits. Keep one active/eight completed maxima and separate phrase-ratio/word costs. Preserve queue/caption/pause/cancel bounds; host tests prove no acoustic continuity.",
-        "Retain source identity and heard onsets. Apply original, correction and dependent-word cues in order through tempo/pause transforms; clear expired intervals, freeze pauses and never reopen words or restart same-word emphasis."
+        "Compact HTP keeps at most five exact shapes with 4 GiB free, a 2 GiB estimate ceiling and 512 MiB reserve. Unknown memory allows only the active shape; other provider bounds remain.",
+        "One quiet limiter spans each playback’s callbacks/phrases. Validate raw PCM first; queue frames and cues count retained audio only.",
+        "Observed cue prefixes may extend. Trimmed endings clear only the presented word during refill; never advance clocks, consume later onsets or bypass focus pause.",
+        "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits. Keep one active/eight completed maxima and distinct phrase/word costs. Preserve queue/caption/pause/cancel bounds; host tests prove no acoustic continuity.",
+        "Keep source identity and heard onsets. Apply original/correction/dependent cues in order through tempo/pause transforms. Expire intervals, freeze pauses; never reopen words or restart same-word emphasis.",
+        "Whole-phrase cues follow accepted PCM. Record segment counts/provenance separately; phrase coverage cannot qualify word timing."
       ],
       "routing": {
         "role": "presentation",
@@ -724,11 +725,19 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionTranscript.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SherpaNativeSpeechDecoder.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSettings.kt",
-        "local-kokoro-runtime/src/main/cpp/streaming_asr.cpp"
+        "local-kokoro-runtime/src/main/cpp/streaming_asr.cpp",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionInput.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt",
+        "local-kokoro-runtime/src/main/java/dev/melo/kokoro/StreamingAsr.java"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionControllerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionSessionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionSessionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SherpaNativeSpeechDecoderTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationRecognitionSelectionTest.kt",
+        "local-kokoro-runtime/src/test/java/dev/melo/kokoro/StreamingAsrAutomaticLanguagesIntegration.java"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -740,7 +749,9 @@
         "Save recognition choices separately from output; require explicit verified pack installation.",
         "Retain native/file leases until confirmed cleanup; uncertain create/close blocks replacement/removal. Benchmark handoff waits for recognition and output workers.",
         "Capture, revision and exact UTF-16 text own input timing. Token starts imply no word ends; Input timing never drives reply playback captions.",
-        "Require observed provider kernels/graphs for accelerator claims. Host/JNI tests establish no handset latency, acoustic, energy or thermal qualification."
+        "Require observed provider kernels/graphs for accelerator claims. Host/JNI tests establish no handset latency, acoustic, energy or thermal qualification.",
+        "Automatic local capture requires both distinct language families. Nemotron sends native auto; explicit sources keep their locale. English-only models cannot capture bilingual pairs.",
+        "Nemotron auto has no confirmed language ID. Use captured Android evidence or local text detection; ambiguous text needs an explicit source, never a configured-locale guess."
       ],
       "routing": {
         "role": "executor",
@@ -1712,7 +1723,8 @@
       ],
       "documents": [
         "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md",
-        "docs/architecture/feature-map-history.json"
+        "docs/architecture/feature-map-history.json",
+        "docs/repairs/translation-pocket-device-followup-2026-11-28.md"
       ],
       "invariants": [
         "Optional silent fixed-phrase CPU preparation binds one resident model/speaker/rate and known cool thermals. Live speech cancels it before queueing; its late deadline cannot cancel later work.",
@@ -2020,11 +2032,12 @@
       "invariants": [
         "Use one incremental reply stream with exact source mapping, bounded text/PCM, backpressure and cancellation; retire before lease release.",
         "Apply token buckets through the SDK without truncation; resident identity includes model, backend, bucket and input mode.",
-        "Reuse immutable weights for supported voice changes; snapshot each utterance\u2019s voice. Model-variant changes retire the old store owner.",
+        "Reuse immutable weights for supported voice changes; snapshot each utterance’s voice. Model-variant changes retire the old store owner.",
         "Failed native close retains ownership and blocks replacement; cancellation or UI return proves no retirement.",
         "Auto CPU scheduling follows the shared governor; explicit/benchmark thread counts stay fixed. Hint only app-owned worker IDs.",
         "SDK chunks retain separators and source/UTF-8 ranges in playback/benchmarks. Synthetic replacements cannot consume adjacent text or exceed chunk bounds.",
-        "Every real SDK checkpoint delivers PCM before fragment two and finishInput, with full source cues. Open-input cancellation needs retirement and same-task recovery. Android receipt v2 rejects missing/stale source/model/runtime/incremental evidence."
+        "Every real SDK checkpoint delivers PCM before fragment two and finishInput, with full source cues. Open-input cancellation needs retirement and same-task recovery. Android receipt v2 rejects missing/stale source/model/runtime/incremental evidence.",
+        "Pocket captions enabled select bounded phrase synthesis so SDK incremental input cannot bypass the timing owner. Defensive input fragmentation preserves complete words and global byte/frame offsets."
       ],
       "routing": {
         "role": "executor",
@@ -3849,7 +3862,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationContent.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceOutputConfigurationEffect.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePlaybackSelection.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePlaybackSelection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetup.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationPairTest.kt",
@@ -3865,28 +3879,31 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudioTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceOutputConfigurationEffectTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePlaybackSelectionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionReadinessTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionReadinessTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetupTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
         "docs/audits/voice-translation-language-model-2026-11-28.json",
-        "docs/architecture/feature-map-history.json"
+        "docs/architecture/feature-map-history.json",
+        "docs/repairs/translation-pocket-device-followup-2026-11-28.md"
       ],
       "invariants": [
-        "Resolve the opposite language/voice from explicit source, confident exact-text capture evidence or text prediction. Keep unknown/outside-pair drafts reviewable.",
+        "Choose the opposite language/voice from explicit source, confident exact-text capture evidence or text prediction. Keep unknown/outside-pair drafts reviewable.",
         "Locally inspect global detector competitors before pair membership; transcript classification proves neither physical ASR accuracy nor reliable mixed-language detection.",
-        "Auto capture needs Android 14+, on-device support and both installed locales. Explicit sources require a supporting recognizer/model; English-only Moonshine needs explicit English.",
-        "Fence immutable destination/factory by draft identity, exact text, generation, access and phase. Stop, edits, settings or lost ownership prevent late dispatch/revival.",
+        "Supported pairs keep selected Nemotron local. Explicit Android retains offline prechecks. Local setup selects CPU Nemotron and preserves languages and playback voices.",
+        "Bind destination/factory to draft, exact text, generation, access and phase. Stop, edits, settings or lost ownership prevent late dispatch/revival.",
         "Replay preserves accepted destination; missing metadata defers admission. Never substitute the previous language or unrelated voice.",
         "Azelma/Estelle require an explicitly installed, verified Pocket Multilingual CPU pack. Turn factories snapshot settings without overwriting ordinary or other-language voices.",
         "Questions/commands remain isolated source text; preserve no-tools, no-persona and no-history boundaries.",
         "Translated streams/replays require the selected local voice; synthesis failure cannot substitute Android TTS. Keep ordinary recovery.",
         "Configure output after saved preferences load. Pending readiness blocks new work while preserving authorized owned retained playback.",
-        "Retained outputs keep factory, language profile and strict local routing across restoration/future-capture changes; clear only on explicit ownership replacement.",
+        "Retained outputs keep factory, language profile and strict local routing across restoration/capture changes; clear only on ownership replacement.",
         "Replay saved accepted language even with translation capture off. Defer missing request metadata; preserve known ordinary legacy playback.",
-        "Own verified direct model bytes until native close succeeds. Failed create/close retains uncertain ownership and blocks new admission, without limiting healthy coexisting owners."
+        "Own verified model bytes until native close succeeds. Failed create/close retains uncertain leases and blocks admission, without limiting healthy concurrent owners.",
+        "Offer local recognition setup in translation settings and Android quota recovery. Retire old capture; retain reviewed text; never open the microphone implicitly."
       ],
       "routing": {
         "role": "user_control",
@@ -3992,7 +4009,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionModelStore.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledOptions.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledOptions.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketCaptionModelCard.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledDecoderTest.kt",
@@ -4007,7 +4026,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionSynchronizationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTimingTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngineTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledOptionsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledOptionsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketSynthesisCaptionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast",
@@ -4026,8 +4047,9 @@
         "GPU/Qualcomm NPU LM/vocoder requests forbid whole-model CPU fallback; Mimi transformer explicitly uses CPU. Requests/API success prove no hardware placement.",
         "Validate raw PCM before delivery; cancellation suppresses late output. Unconfirmed retirement retains the parent environment/model lease.",
         "Compiled graphs provide no native word alignment; timing needs separate evidence, never invented boundaries.",
-        "Rate/CPU-transformer thread changes retire incompatible warm engines. Compiled English choices preserve other engines\u2019 saved voices.",
-        "Caption-enabled playback aligns bounded post-tempo PCM with final ASR and exact source tokens. Install its separate pack explicitly; absent/mismatched alignment invents no durations and certifies no acoustic accuracy."
+        "Rate/CPU-transformer thread changes retire incompatible warm engines. Compiled English choices preserve other engines’ saved voices.",
+        "Pocket captions own bounded source phrases. Unavailable/rejected English alignment and multilingual use whole-phrase post-tempo PCM cues, never guessed word durations. Captions off keep incremental input.",
+        "CPU English may use the separate attention pack for source-matched words. Never apply it to multilingual. Caption setup preserves the voice pack; removal waits for installation ownership."
       ],
       "routing": {
         "role": "executor",

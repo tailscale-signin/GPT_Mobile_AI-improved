@@ -9,8 +9,8 @@ internal data class VoicePhraseAudio(val samples: FloatArray, val durations: Lon
 
 internal const val VOICE_PCM_SAMPLE_RATE = 24_000
 
-/** Timing provenance is independent of the measured presentation clock; ASR boundaries remain inferred. */
-enum class VoiceWordCueProvenance { NATIVE_DURATION, ESTIMATED, ASR_ALIGNMENT }
+/** Synthesis segments time a complete input phrase; they do not assert individual word boundaries. */
+enum class VoiceWordCueProvenance { NATIVE_DURATION, ESTIMATED, ASR_ALIGNMENT, SYNTHESIS_SEGMENT }
 
 /** UTF-8 byte offsets are end-exclusive in the exact stream input; frames are relative to that call. */
 internal data class VoiceWordCue(

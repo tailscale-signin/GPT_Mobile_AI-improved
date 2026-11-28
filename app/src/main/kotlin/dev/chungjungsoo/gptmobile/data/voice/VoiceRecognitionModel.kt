@@ -81,6 +81,16 @@ enum class VoiceRecognitionModel(
 
     fun supportsLanguage(tag: String): Boolean = Locale.forLanguageTag(tag.replace('_', '-')).language in supportedLanguages
 
+    /** Only the multilingual Nemotron export accepts an automatic-language prompt. */
+    fun supportsAutomaticLanguages(tags: List<String>): Boolean {
+        if (this != NEMOTRON_3_5 || tags.size != 2) return false
+        val languages = tags.map { tag ->
+            runCatching { Locale.Builder().setLanguageTag(tag.replace('_', '-')).build().language }
+                .getOrNull()?.takeIf { it in supportedLanguages } ?: return false
+        }
+        return languages.distinct().size == 2
+    }
+
     companion object {
         fun fromSaved(value: String?): VoiceRecognitionModel = entries.firstOrNull { it.id == value || it.name == value } ?: MOONSHINE_TINY
     }

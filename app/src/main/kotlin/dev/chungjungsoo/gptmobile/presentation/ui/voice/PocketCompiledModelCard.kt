@@ -85,8 +85,8 @@ internal fun PocketCompiledModelCard(
                     TextButton(onClick = remove, enabled = enabled) { Text("Remove voice and caption packs") }
                 }
             }
-            Text("Live captions align to each short phrase's generated audio on this phone before playback starts. This adds a short delay; words the aligner cannot match remain readable without a timed highlight. Existing local recognition files are reused when available.", style = MaterialTheme.typography.bodySmall)
-            if (speechReady && !captionReady) Text("Speech is available. Download caption timing to enable word highlights.", style = MaterialTheme.typography.bodySmall)
+            Text("Live captions follow each short phrase's generated audio. The English caption timing pack adds word highlights when its audio recognition matches the spoken text; this adds preparation time. Other phrases keep their audio-timed phrase highlight. Existing local recognition files are reused when available.", style = MaterialTheme.typography.bodySmall)
+            if (speechReady && !captionReady) Text("Speech and phrase captions are available. Download caption timing to add word highlights.", style = MaterialTheme.typography.bodySmall)
             Text("Successful audio does not confirm which processor ran each graph.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { uriHandler.openUri("https://huggingface.co/mlboydaisuke/Pocket-TTS-LiteRT") }) { Text("Model source and voice terms") }
             previewError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

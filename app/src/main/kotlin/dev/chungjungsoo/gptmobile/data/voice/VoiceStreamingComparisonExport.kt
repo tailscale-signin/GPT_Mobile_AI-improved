@@ -41,6 +41,8 @@ internal fun streamingComparisonsJson(report: VoiceSpeechBenchmarkReport): JsonA
                 nullable("nativeTimingWords", row.nativeTimingWords)
                 nullable("estimatedTimingWords", row.estimatedTimingWords)
                 nullable("asrAlignmentTimingWords", row.asrAlignmentTimingWords)
+                nullable("synthesisSegmentCues", row.synthesisSegmentCues)
+                put("synthesisSegmentScope", "SYNTHESIZED_PHRASE_PCM_INTERVAL_NOT_WORD_ALIGNMENT")
                 put("captionAlignmentStatuses", buildJsonArray { row.captionAlignmentStatuses.sorted().forEach { add(JsonPrimitive(it)) } })
                 put("asrAlignmentScope", "ASR_DERIVED_AUDIO_TIMING_EXACT_SOURCE_MATCH_NOT_INDEPENDENT_ACOUSTIC_VALIDATION")
                 nullable("timingRevisions", row.timingRevisions)

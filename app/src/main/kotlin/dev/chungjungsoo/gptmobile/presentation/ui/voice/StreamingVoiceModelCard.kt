@@ -60,7 +60,14 @@ internal fun StreamingVoiceModelCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("${model.title} · Offline speech", style = MaterialTheme.typography.titleMedium)
-            Text("Starts playing audio as the engine produces it. Word highlighting uses estimated timing.", style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (engine in setOf(MediaPipeSpeechEngine.POCKET, MediaPipeSpeechEngine.POCKET_MULTILINGUAL)) {
+                    "Live captions follow each short spoken phrase using its generated audio. English Pocket can add individual word highlights with the optional caption timing pack."
+                } else {
+                    "Starts playing audio as the engine produces it. Word highlighting uses estimated timing."
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
             if (!engine.isKokoro) {
                 VoiceChoice(
                     "Streaming voice",

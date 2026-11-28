@@ -49,9 +49,15 @@ internal object SpeechLanguages {
         VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
     }
 
-    /** Automatic pair switching requires Android's confirmed offline languages. */
-    fun translationRecognitionBackend(sourceLanguage: String?, selected: VoiceRecognitionBackend, model: VoiceRecognitionModel): VoiceRecognitionBackend =
-        sourceLanguage?.let { recognitionBackend(it, selected, model) } ?: VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+    /** A selected multilingual local model can recognize either side without the Android service. */
+    fun translationRecognitionBackend(
+        sourceLanguage: String?,
+        selected: VoiceRecognitionBackend,
+        model: VoiceRecognitionModel,
+        automaticLanguages: List<String> = emptyList()
+    ): VoiceRecognitionBackend = sourceLanguage?.let { recognitionBackend(it, selected, model) }
+        ?: selected.takeIf { it == VoiceRecognitionBackend.LOCAL_MOONSHINE && model.supportsAutomaticLanguages(automaticLanguages) }
+        ?: VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
 }
 
 internal data class VoiceSynthesisPreferences(val language: String = "en-US", val voices: Map<String, String> = emptyMap()) {

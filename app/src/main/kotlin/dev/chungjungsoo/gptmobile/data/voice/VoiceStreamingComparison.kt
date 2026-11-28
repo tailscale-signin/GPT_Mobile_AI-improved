@@ -58,19 +58,24 @@ internal data class VoiceStreamingComparison(
     val quality: VoiceIndependentSpeechQuality?,
     val outputRouteIdentity: String?,
     val asrAlignmentTimingWords: Int? = null,
-    val captionAlignmentStatuses: Set<String> = emptySet()
+    val captionAlignmentStatuses: Set<String> = emptySet(),
+    val synthesisSegmentCues: Int? = null
 ) {
-    val cueProvenance: String get() = when {
-        nativeTimingWords == null || estimatedTimingWords == null -> "NOT_RECORDED_IN_BENCHMARK"
-        (asrAlignmentTimingWords ?: 0) > 0 && nativeTimingWords > 0 && estimatedTimingWords > 0 -> "MIXED_NATIVE_DURATION_ESTIMATED_AND_ASR_ALIGNMENT"
-        (asrAlignmentTimingWords ?: 0) > 0 && nativeTimingWords > 0 -> "MIXED_NATIVE_DURATION_AND_ASR_ALIGNMENT"
-        (asrAlignmentTimingWords ?: 0) > 0 && estimatedTimingWords > 0 -> "MIXED_ESTIMATED_AND_ASR_ALIGNMENT"
-        (asrAlignmentTimingWords ?: 0) > 0 -> "ASR_ALIGNMENT"
-        nativeTimingWords > 0 && estimatedTimingWords > 0 -> "MIXED_NATIVE_DURATION_AND_ESTIMATED"
-        estimatedTimingWords > 0 -> "ESTIMATED"
-        nativeTimingWords > 0 -> "NATIVE_DURATION"
-        else -> "NO_CUES_OBSERVED"
-    }
+    val cueProvenance: String
+        get() {
+            if (nativeTimingWords == null || estimatedTimingWords == null) return "NOT_RECORDED_IN_BENCHMARK"
+            val sources = buildList {
+                if (nativeTimingWords > 0) add("NATIVE_DURATION")
+                if (estimatedTimingWords > 0) add("ESTIMATED")
+                if ((asrAlignmentTimingWords ?: 0) > 0) add("ASR_ALIGNMENT")
+                if ((synthesisSegmentCues ?: 0) > 0) add("SYNTHESIS_SEGMENT")
+            }
+            return when (sources.size) {
+                0 -> "NO_CUES_OBSERVED"
+                1 -> sources.single()
+                else -> "MIXED_" + sources.dropLast(1).joinToString("_") + "_AND_" + sources.last()
+            }
+        }
     val independentQualityStatus: String get() = quality?.status ?: "NOT_MEASURED"
     val qualifiedForAutomaticSelection: Boolean get() = eligibleForLatencyComparison && independentQualityStatus == "QUALITY_TARGETS_MET"
 }
@@ -103,7 +108,7 @@ internal fun VoiceSpeechBenchmarkReport.streamingComparisons(): List<VoiceStream
                 it.captionNativeTimingWords != null &&
                     it.captionEstimatedTimingWords != null &&
                     it.captionTimingRevisions != null &&
-                    it.captionNativeTimingWords + it.captionEstimatedTimingWords + (it.captionAsrAlignmentTimingWords ?: 0) > 0
+                    it.captionNativeTimingWords + it.captionEstimatedTimingWords + (it.captionAsrAlignmentTimingWords ?: 0) + (it.captionSynthesisSegmentCues ?: 0) > 0
             }
         val quality = independentSpeechQuality.singleOrNull {
             it.backend == backend &&
@@ -157,6 +162,7 @@ internal fun VoiceSpeechBenchmarkReport.streamingComparisons(): List<VoiceStream
             if (underruns == null || underruns != 0) add("UNDERRUNS_UNMEASURED_OR_PRESENT")
             if (coverage == null || coverage < .99 || observed > expected) add("CAPTION_COVERAGE_NOT_MET")
             if (!hasTimingCounts) add("CAPTION_TIMING_PROVENANCE_UNOBSERVED")
+            if (speech.any { (it.captionSynthesisSegmentCues ?: 0) > 0 }) add("SYNTHESIS_SEGMENT_CUES_ARE_NOT_WORD_TIMING")
             if (cancel.mapNotNull { it.cancellationTarget }.toSet() != VoiceSpeechPlaybackProtocol.cancellationTargets(configuration).toSet() ||
                 cancel.any { it.quality != VoiceSpeechPlaybackQuality.CANCELLATION_VALIDATED || it.cancellationMs == null }
             ) {
@@ -174,7 +180,8 @@ internal fun VoiceSpeechBenchmarkReport.streamingComparisons(): List<VoiceStream
             measured.sumOf { it.captionTimingRevisions ?: 0 }.takeIf { hasTimingCounts },
             exclusions.isEmpty(), exclusions, quality, outputRouteIdentity,
             measured.sumOf { it.captionAsrAlignmentTimingWords ?: 0 }.takeIf { hasTimingCounts && measured.any { it.captionAsrAlignmentTimingWords != null } },
-            speech.flatMap { it.captionAlignmentStatuses }.toSet()
+            speech.flatMap { it.captionAlignmentStatuses }.toSet(),
+            measured.sumOf { it.captionSynthesisSegmentCues ?: 0 }.takeIf { hasTimingCounts && measured.any { it.captionSynthesisSegmentCues != null } }
         )
     }
 }

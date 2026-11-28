@@ -19,6 +19,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
     val incrementalInput: Boolean = true,
     private val onPlaybackDelegate: ((VoiceSpeechBackend) -> Unit)? = null,
     private val onValidatedSynthesis: ((String, VoiceSpeechBackend) -> Unit)? = null,
+    private val captionModelStore: PocketCaptionModelStore? = null,
     private val taskFactory: (MediaPipeSpeechTaskConfiguration) -> MediaPipeSpeechTask = ::AndroidMediaPipeSpeechTask
 ) : VoicePhraseEngineFactory {
     private class UnavailableVoice(message: String) : IOException(message)
@@ -32,6 +33,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
     private var pending: MediaPipeSpeechTask? = null
     private val cleanupPending = AtomicBoolean()
     private var unretiredTask: MediaPipeSpeechTask? = null
+    private var unretiredCaptionEngine: Any? = null
 
     init {
         require(speakingRate.isFinite() && speakingRate in .5f..2f)
@@ -61,11 +63,15 @@ internal class MediaPipeVoicePhraseEngineFactory(
         }
     }
     val effectiveTargetBucket: Int = if (engine.isKokoro) kokoroBucket.sdkValue else 0
-    override val residentIdentity = "${MediaPipeSpeechCatalog.RUNTIME_ID}:${model.sha256}:${backend.name}:synthesis=1:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:bucket=$effectiveTargetBucket:incremental=$incrementalInput:allowCpuFallback=${onPlaybackDelegate != null}"
+    private val isPocket = engine == MediaPipeSpeechEngine.POCKET || engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL
+    private val captionIdentity = if (isPocket) ":captions=${PocketCaptionPolicy.IMPLEMENTATION_ID}:${PocketCaptionModelStore.IMPLEMENTATION_ID}" else ""
+    override val residentIdentity = "${MediaPipeSpeechCatalog.RUNTIME_ID}:${model.sha256}:${backend.name}:synthesis=1:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:bucket=$effectiveTargetBucket:incremental=$incrementalInput:allowCpuFallback=${onPlaybackDelegate != null}$captionIdentity"
     override val identity = "$residentIdentity:rate=${speakingRate.toBits()}:voice=$voiceId"
 
     override fun prepareForPlayback(engine: VoicePhraseEngine) {
-        if (engine is MediaPipePlaybackRecovery) {
+        if (engine is PocketCaptionVoicePhraseEngine) {
+            engine.prepareDelegate(::prepareForPlayback)
+        } else if (engine is MediaPipePlaybackRecovery) {
             engine.prepare(voiceId, ::reportBackend)
         } else if (engine is MediaPipeVoicePhraseEngine) {
             engine.selectVoice(voiceId, onPlaybackDelegate != null)
@@ -95,6 +101,20 @@ internal class MediaPipeVoicePhraseEngineFactory(
         val ticket = generation.get()
         val request = if (canUseStandardPack && !modelStore.isReady(engine) && modelStore.isReady(MediaPipeSpeechEngine.KOKORO)) fallbackBackend(backend) else backend
         val prepared = open(request, ticket).also(::reportBackend)
+        if (isPocket) {
+            val retain: (Any) -> Unit = { retained ->
+                unretiredCaptionEngine = retained
+                cleanupPending.set(true)
+            }
+            // Multilingual resident engines can change language between replies. The English
+            // attention model must never be selected from the voice present at creation time.
+            return PocketCaptionVoicePhraseEngine(
+                prepared,
+                { checkActive -> if (engine == MediaPipeSpeechEngine.POCKET) captionModelStore?.let { PocketCaptionAligner.open(it, checkActive, retain) } else null },
+                retain,
+                wordAlignmentSupported = engine == MediaPipeSpeechEngine.POCKET
+            )
+        }
         return if (onPlaybackDelegate != null && prepared.configuredBackend.isMediaPipeAccelerator) {
             MediaPipePlaybackRecovery(prepared, voiceId, ::reportBackend, { selected -> open(VoiceSpeechBackend.LITERT_KOKORO_CPU, generation.get(), selected) }, ::cancelPending)
         } else {

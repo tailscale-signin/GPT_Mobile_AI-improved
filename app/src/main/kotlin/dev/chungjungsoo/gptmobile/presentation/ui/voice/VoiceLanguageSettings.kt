@@ -37,6 +37,7 @@ import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
@@ -115,7 +116,12 @@ internal fun VoiceReplyLanguageDialog(
     translationModel: LocalVoiceModelState? = null,
     installTranslationModel: () -> Unit = {},
     cancelTranslationModel: () -> Unit = {},
-    translationSetupNotice: String? = null
+    translationSetupNotice: String? = null,
+    translationRecognitionModel: LocalVoiceModelState? = null,
+    recognitionBackend: VoiceRecognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE,
+    recognitionConfiguration: VoiceRecognitionConfiguration = VoiceRecognitionConfiguration(),
+    useLocalTranslationRecognition: () -> Unit = {},
+    cancelTranslationRecognition: () -> Unit = {}
 ) {
     AlertDialog(
         onDismissRequest = dismiss,
@@ -185,9 +191,19 @@ internal fun VoiceReplyLanguageDialog(
                             VoiceChoice("Spoken language", pair.sourceLanguage.orEmpty(), listOf("" to "Auto · either language", base.tag to base.label, target.tag to target.label), {
                                 changeTranslationPair(pair.copy(sourceLanguage = it.takeIf(String::isNotEmpty)).normalized())
                             })
-                            Text("Auto needs compatible Android offline recognition for both languages. Choosing a source language lets you use your selected local model when it supports that language.", style = MaterialTheme.typography.bodySmall)
+                            Text("Auto can use local Nemotron recognition for both languages. Android offline recognition is also available when this phone supports both languages. Choosing a source language lets you use another local model that supports it.", style = MaterialTheme.typography.bodySmall)
                             Text("If detection is unavailable or the words could belong to either language, choose the language you are speaking, then retry the saved text.", style = MaterialTheme.typography.bodySmall)
                         }
+                    }
+                    item {
+                        VoiceTranslationRecognitionSetup(
+                            translationRecognitionModel,
+                            recognitionBackend,
+                            recognitionConfiguration,
+                            useLocalTranslationRecognition,
+                            cancelTranslationRecognition,
+                            Modifier.padding(bottom = 12.dp)
+                        )
                     }
                     item {
                         TranslationVoicePack(translationModel, installTranslationModel, cancelTranslationModel)

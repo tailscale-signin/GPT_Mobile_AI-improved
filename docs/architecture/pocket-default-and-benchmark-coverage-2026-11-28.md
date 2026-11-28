@@ -35,27 +35,27 @@ The adapter emits newly decoded PCM during autoregressive generation. It accepts
 complete phrases; it does not claim an SDK append-text API. Existing phrase
 scheduling, bounded PCM backpressure, tempo processing, cancellation and owner
 retirement remain in control. These graphs provide no word timestamps; the
-separate caption aligner below derives timing from the generated audio when
-captions are enabled. The default MediaPipe Pocket route retains its SDK
-estimated word cues. The compiled pack has its own
+separate caption aligner below can derive English word timing from generated
+audio. All Pocket routes also supply whole-phrase cues tied to their actual PCM.
+The compiled pack has its own
 voice preference and English synthesis profile. It is never substituted for a
 multilingual Pocket artifact in a benchmark.
 
 ## Caption synchronization
 
-Pocket CPU keeps low-latency SDK streaming. New revisions may shorten a queued or
-active word's remaining interval, including the final word, while preserving its
-already heard identity and onset. The presentation queue, rather than the SDK
-mapper, owns the heard watermark. Fully completed words cannot replay. Silence
-trimming and the tempo processor map corrections onto the same emitted PCM frame
-timeline. The caption view retimes an existing highlight when the measured clock
-or output route changes without restarting the word emphasis.
+Pocket CPU, multilingual and compiled routes share a source-phrase caption owner.
+With captions enabled, bounded phrase synthesis replaces the native incremental
+input path. Each whole-phrase cue starts and extends only with observed post-tempo
+PCM, then closes at the actual audio end. This streams immediately when word
+alignment is unavailable. SDK syllable-weight estimates do not drive these phrase
+highlights. The presentation queue owns the heard watermark; trimming, refill,
+focus pauses, route changes and cancellation retain their existing clock rules.
 
-Compiled Pocket uses the existing Moonshine 0.1.6 runtime with an independently
+CPU English and compiled Pocket use the existing Moonshine 0.1.6 runtime with an independently
 installed English attention decoder when captions are requested. The model pack
 is 77,748,675 bytes and reuses verified microphone-recognition assets under a
 lease when available; the additional decoder is 32,515,016 bytes. Installation is
-explicit alongside the compiled speech pack. It does not modify the microphone
+explicit in CPU caption settings or alongside the compiled speech pack. It does not modify the microphone
 recognizer's installation or initiate a download during playback.
 
 The wrapper splits text into short phrases, retains bounded actual 24 kHz
@@ -63,16 +63,18 @@ post-tempo PCM, and requests final audio-derived word timings before releasing
 that phrase to playback. It maps exact normalized source tokens to their UTF-8
 spans and marks accepted cues `ASR_ALIGNMENT`. The runtime's constant confidence
 value is not a quality measurement and is never used to qualify a cue. Missing
-assets, unmatched text, invalid timing, or the audio buffer bound leave the
-original speech available without invented word durations. With captions off,
+assets, unmatched text, invalid timing, or the audio buffer bound keep whole-phrase
+audio timing with `SYNTHESIS_SEGMENT` provenance. Multilingual output always uses
+this phrase path; its voices never open the English attention decoder. With captions off,
 the wrapper delegates directly without alignment inference or buffering.
 
-This increases caption-enabled startup latency on compiled routes. Audio-derived
+English word alignment increases phrase startup latency. Audio-derived
 alignment is model inference, not independently measured perfect acoustic
-boundaries. CPU SDK estimates, native-duration cues and ASR alignment remain
-distinct in benchmark exports. Smoke gates require every lexical source word to
-have an individual completed cue; first/last cues alone do not establish full
-coverage. Physical listening and output-route measurements remain separate from
+boundaries. SDK estimates, native-duration cues, ASR word alignment and synthesis
+segments remain distinct in benchmark exports. Phrase cues cannot satisfy the
+individual-word manifest, including a phrase containing only one word. Raw SDK
+smoke gates still validate lexical metadata coverage separately. Physical listening
+and output-route measurements remain separate from
 structural source coverage and playback-clock validation.
 
 ## Benchmark completeness and recognition recovery

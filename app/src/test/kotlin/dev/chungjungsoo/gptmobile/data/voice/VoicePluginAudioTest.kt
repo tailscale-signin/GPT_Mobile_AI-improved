@@ -97,6 +97,7 @@ class VoicePluginAudioTest {
 
     private class LocalInput : LocalVoiceRecognitionInput {
         override var languageTag = "en-CA"
+        override var automaticLanguages = emptyList<String>()
         override var listeningStyle = VoiceListeningStyle.NATURAL
         override var captureBatchMs = 40
         var starts = 0
@@ -107,8 +108,10 @@ class VoicePluginAudioTest {
         var deferCaptureRelease = false
         val captureReleaseCallbacks = mutableListOf<(Boolean) -> Unit>()
         var failure: String? = null
+        var listener: VoiceAudio.Listener? = null
         override fun listen(listener: VoiceAudio.Listener) {
             starts++
+            this.listener = listener
             failure?.let(listener::error) ?: listener.ready()
         }
         override fun stop() {
@@ -318,6 +321,46 @@ class VoicePluginAudioTest {
         assertTrue(submitted.isEmpty())
         session.sendDraft()
         assertEquals(listOf("Keep my words"), submitted)
+    }
+
+    @Test fun supportedLocalTranslationStartsImmediatelyAfterSystemServiceQuotaAndDoesNotReuseItsLanguageEvidence() {
+        audio.recognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+        val session = VoiceSession(audio, { true }, {}).apply { autoContinue = true }
+        try {
+            session.access(true, true, true)
+            session.resume()
+            val old = requireNotNull(system.listener)
+            old.ready()
+            old.detectedLanguage("en-US")
+            system.cooldown = 60_000
+            old.repairRequired("Android is limited", 60_000, VoiceRecoveryAction.SPEECH_SERVICE)
+            assertEquals(VoiceRecoveryAction.SPEECH_SERVICE, session.state.recoveryAction)
+
+            val pair = listOf("en-US", "fr-FR")
+            session.recognitionConfigurationChanged()
+            local.automaticLanguages = pair
+            audio.recognitionBackend = SpeechLanguages.translationRecognitionBackend(
+                null,
+                VoiceRecognitionBackend.LOCAL_MOONSHINE,
+                VoiceRecognitionModel.NEMOTRON_3_5,
+                pair
+            )
+            session.resume()
+            assertEquals(1, system.starts)
+            assertEquals(1, local.starts)
+            assertEquals(0L, audio.retryAfterMillis())
+            assertEquals(0L, session.state.retryAtMillis)
+            assertEquals(null, session.state.recoveryAction)
+            assertEquals(VoicePhase.LISTENING, session.state.phase)
+
+            requireNotNull(local.listener).partial("Bonjour à tous")
+            old.detectedLanguage("en-US")
+            old.final("Old service result")
+            assertEquals("Bonjour à tous", session.state.transcript)
+            assertEquals(null, session.recognizedLanguageFor("Bonjour à tous", pair))
+        } finally {
+            session.close()
+        }
     }
 
     @Test fun sharedMicrophoneOwnershipRejectsOtherEnginesAndStaleRelease() {

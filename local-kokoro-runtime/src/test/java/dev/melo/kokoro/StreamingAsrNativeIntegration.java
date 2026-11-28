@@ -14,11 +14,11 @@ import javax.sound.sampled.AudioSystem;
 
 /** Executes the production JNI bridge with verified public CPU model/audio fixtures. */
 public final class StreamingAsrNativeIntegration {
-    private static void require(boolean condition, String message) {
+    static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
     }
 
-    private static float[] wave(Path path) throws Exception {
+    static float[] wave(Path path) throws Exception {
         try (var source = AudioSystem.getAudioInputStream(path.toFile())) {
             var format = source.getFormat();
             require(format.getEncoding() == AudioFormat.Encoding.PCM_SIGNED && format.getChannels() == 1
@@ -33,7 +33,7 @@ public final class StreamingAsrNativeIntegration {
         }
     }
 
-    private static StreamingAsr.Result run(StreamingAsr nativeModel, float[] audio, int chunk, int[] updates) {
+    static StreamingAsr.Result run(StreamingAsr nativeModel, float[] audio, int chunk, int[] updates) {
         String previous = "";
         for (int offset = 0; offset < audio.length; offset += chunk) {
             int end = Math.min(offset + chunk, audio.length);
@@ -45,7 +45,7 @@ public final class StreamingAsrNativeIntegration {
         return nativeModel.finish();
     }
 
-    private static void timings(StreamingAsr.Result result, int realFrames) {
+    static void timings(StreamingAsr.Result result, int realFrames) {
         require(result.acceptedAudioFrames == realFrames, "Flush padding leaked into captured audio frames");
         require(result.tokens.length > 0 && result.tokens.length == result.timestampsSeconds.length,
             "Expected native token timestamps for the recognized fixture");
@@ -58,7 +58,7 @@ public final class StreamingAsrNativeIntegration {
         }
     }
 
-    private static String json(String value) {
+    static String json(String value) {
         return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\"";
     }
 

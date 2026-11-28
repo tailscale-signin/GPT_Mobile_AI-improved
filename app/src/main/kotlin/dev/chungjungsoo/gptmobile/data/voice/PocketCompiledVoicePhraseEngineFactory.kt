@@ -30,7 +30,7 @@ internal class PocketCompiledVoicePhraseEngineFactory(
     override val requiresKokoroAssets = false
     override val preparationTimeoutMs = if (backend == VoiceSpeechBackend.POCKET_NPU) 180_000L else 60_000L
     override val nativeCleanupPending get() = cleanupFailed.get()
-    override val residentIdentity = "${PocketCompiledSpeechCatalog.RUNTIME_ID}:${PocketCompiledSpeechCatalog.MODEL_SHA256}:${backend.name}:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:rate=${speakingRate.toBits()}:captions=${PocketCaptionModelStore.IMPLEMENTATION_ID}:${PocketCaptionModelStore.MODEL_SHA256}"
+    override val residentIdentity = "${PocketCompiledSpeechCatalog.RUNTIME_ID}:${PocketCompiledSpeechCatalog.MODEL_SHA256}:${backend.name}:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:rate=${speakingRate.toBits()}:captions=${PocketCaptionPolicy.IMPLEMENTATION_ID}:${PocketCaptionModelStore.IMPLEMENTATION_ID}:${PocketCaptionModelStore.MODEL_SHA256}"
     override val identity = "$residentIdentity:voice=$voiceId"
     override fun isReady() = modelStore.isReady()
 

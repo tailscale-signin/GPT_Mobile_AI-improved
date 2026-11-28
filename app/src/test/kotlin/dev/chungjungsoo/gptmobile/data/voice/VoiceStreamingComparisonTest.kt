@@ -266,6 +266,135 @@ class VoiceStreamingComparisonTest {
         assertEquals("MIXED_NATIVE_DURATION_ESTIMATED_AND_ASR_ALIGNMENT", row.copy(nativeTimingWords = 1, asrAlignmentTimingWords = 1).cueProvenance)
     }
 
+    @Test fun synthesisSegmentExtensionsCountOnceAndNeverBecomeManifestWords() {
+        val plan = VoiceSpeechPlaybackPlan(VoiceSpeechPlaybackScenario.COLD_START, 0, listOf("hello"))
+        val measurement = VoiceSpeechPlaybackMeasurement(gpu, 0, plan)
+        measurement.captionsPrepared(0, listOf(0..4))
+        for (revision in listOf(0, 0, 2, 1, 2)) {
+            measurement.captionTimingObserved(0, 0..4, VoiceWordCueProvenance.SYNTHESIS_SEGMENT, revision)
+        }
+        measurement.captionClockCrossed(0, 0..4)
+        measurement.caption(VoiceCaptionTiming("segment", 0, 2_400, 1_200, 24_000, 1, true, cueProvenance = VoiceWordCueProvenance.SYNTHESIS_SEGMENT), 0, 0..4)
+        val row = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
+        assertEquals(1, row.captionSynthesisSegmentCues)
+        assertEquals(1, row.captionTimingRevisions)
+        assertEquals(0, row.captionNativeTimingWords)
+        assertEquals(0, row.captionEstimatedTimingWords)
+        assertEquals(0, row.captionAsrAlignmentTimingWords)
+        assertEquals(0, row.captionWordsExpected)
+        assertEquals(0, row.captionWordsObserved)
+        assertEquals(1, row.manifestWordsExpected)
+        assertEquals(0, row.manifestWordsPrepared)
+        assertEquals(0, row.manifestWordsObserved)
+        assertEquals(0, row.renderedManifestWords)
+        assertEquals(0, row.unexpectedCaptionWords)
+        assertEquals(0, row.captionTimingViolations)
+        assertFalse(row.captionManifestValid)
+    }
+
+    @Test fun renderedSynthesisSegmentCannotMasqueradeAsAWordWithoutProducerTimingTelemetry() {
+        val measurement = VoiceSpeechPlaybackMeasurement(gpu, 0)
+        measurement.captionsPrepared(0, listOf(0..4))
+        measurement.captionTimingObserved(0, 0..4, VoiceWordCueProvenance.ASR_ALIGNMENT)
+        measurement.caption(VoiceCaptionTiming("segment", 0, 2_400, 1_200, 24_000, 1, true, cueProvenance = VoiceWordCueProvenance.SYNTHESIS_SEGMENT), 0, 0..4)
+        val row = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
+        assertEquals(1, row.captionSynthesisSegmentCues)
+        assertEquals(0, row.captionWordsExpected)
+        assertEquals(0, row.captionWordsObserved)
+        assertEquals(0, row.captionAsrAlignmentTimingWords)
+    }
+
+    @Test fun projectedPronunciationOverlapRetainsPhraseFallbackRegardlessOfCueOrder() {
+        for (segmentRange in listOf(0..3, 2..8)) {
+            for (segmentFirst in listOf(false, true)) {
+                for (wordRevision in listOf(0, 1)) {
+                    val measurement = VoiceSpeechPlaybackMeasurement(gpu, 0)
+                    measurement.captionsPrepared(0, listOf(0..3))
+                    if (segmentFirst) measurement.captionTimingObserved(0, segmentRange, VoiceWordCueProvenance.SYNTHESIS_SEGMENT)
+                    measurement.captionTimingObserved(0, 0..3, VoiceWordCueProvenance.ASR_ALIGNMENT, wordRevision)
+                    if (!segmentFirst) measurement.captionTimingObserved(0, segmentRange, VoiceWordCueProvenance.SYNTHESIS_SEGMENT)
+                    measurement.captionClockCrossed(0, 0..3)
+                    val row = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
+                    assertEquals(1, row.captionSynthesisSegmentCues)
+                    assertEquals(0, row.captionAsrAlignmentTimingWords)
+                    assertEquals(0, row.captionWordsExpected)
+                    assertFalse(row.captionManifestValid)
+                }
+            }
+        }
+    }
+
+    @Test fun mixedWordAndPhraseCuesRetainTheirSeparateCountsAndCannotQualifyWordTiming() {
+        val measurement = VoiceSpeechPlaybackMeasurement(gpu, 0)
+        measurement.captionsPrepared(0, listOf(0..3, 5..13))
+        measurement.captionTimingObserved(0, 0..3, VoiceWordCueProvenance.ASR_ALIGNMENT)
+        measurement.captionTimingObserved(0, 5..13, VoiceWordCueProvenance.SYNTHESIS_SEGMENT)
+        measurement.captionTimingObserved(1, 5..13, VoiceWordCueProvenance.SYNTHESIS_SEGMENT)
+        val observed = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
+        assertEquals(1, observed.captionAsrAlignmentTimingWords)
+        assertEquals(2, observed.captionSynthesisSegmentCues)
+        assertEquals(1, observed.captionWordsExpected)
+        val mixed = report().copy(playbackResults = report().playbackResults.map { it.copy(captionSynthesisSegmentCues = 1) })
+        assertTrue(mixed.playbackResults.none { it.captionManifestValid })
+        assertTrue(
+            mixed.streamingComparisons().all {
+                it.cueProvenance == "MIXED_ESTIMATED_AND_SYNTHESIS_SEGMENT" &&
+                    (it.synthesisSegmentCues ?: 0) > 0 &&
+                    !it.eligibleForLatencyComparison &&
+                    !it.qualifiedForAutomaticSelection &&
+                    "SYNTHESIS_SEGMENT_CUES_ARE_NOT_WORD_TIMING" in it.exclusions
+            }
+        )
+        assertNull(mixed.measuredStreamingCandidate())
+    }
+
+    @Test fun synthesisSegmentReportsRoundTripWithAnExplicitPhraseScope() {
+        val original = report()
+        val phrases = original.copy(
+            playbackResults = original.playbackResults.map {
+                it.copy(
+                    captionNativeTimingWords = 0, captionEstimatedTimingWords = 0, captionAsrAlignmentTimingWords = 0,
+                    captionSynthesisSegmentCues = 1, captionWordsExpected = 0, captionWordsObserved = 0,
+                    manifestWordsPrepared = 0, manifestWordsObserved = 0, renderedManifestWords = 0,
+                    captionAlignmentStatuses = setOf("PHRASE_TIMING")
+                )
+            }
+        )
+        val document = speechBenchmarkJson(phrases, local = true)
+        assertEquals(phrases, speechBenchmarkReportFromJson(document))
+        val row = document.getValue("streamingComparisons").jsonArray.first().jsonObject
+        assertEquals(JsonPrimitive("SYNTHESIS_SEGMENT"), row["cueProvenance"])
+        assertEquals(JsonPrimitive("SYNTHESIZED_PHRASE_PCM_INTERVAL_NOT_WORD_ALIGNMENT"), row["synthesisSegmentScope"])
+        assertEquals(JsonPrimitive(false), row["eligibleForLatencyComparison"])
+        assertTrue(phrases.streamingComparisons().all { it.captionCoverage == 0.0 && (it.synthesisSegmentCues ?: 0) > 0 })
+    }
+
+    @Test fun segmentCountsPreserveLegacyAbsenceAndRejectPartialOrImpossibleReceipts() {
+        val original = report()
+        fun edited(report: VoiceSpeechBenchmarkReport, edit: (Map<String, kotlinx.serialization.json.JsonElement>) -> Map<String, kotlinx.serialization.json.JsonElement>): JsonObject {
+            val document = speechBenchmarkJson(report, local = true)
+            return JsonObject(document + ("playbackResults" to JsonArray(document.getValue("playbackResults").jsonArray.map { JsonObject(edit(it.jsonObject)) })))
+        }
+        assertEquals(original, speechBenchmarkReportFromJson(edited(original) { it - "captionSynthesisSegmentCues" }))
+        assertTrue(original.streamingComparisons().all { it.synthesisSegmentCues == null })
+        for (invalid in listOf(-1, VoiceSpeechCaptionManifest.MAX_WORDS, VoiceSpeechCaptionManifest.MAX_WORDS + 1)) {
+            assertNull(speechBenchmarkReportFromJson(edited(original) { it + ("captionSynthesisSegmentCues" to JsonPrimitive(invalid)) }))
+        }
+        val phrases = original.copy(playbackResults = original.playbackResults.map { it.copy(captionEstimatedTimingWords = 0, captionSynthesisSegmentCues = 1) })
+        assertNull(speechBenchmarkReportFromJson(edited(phrases) { it - "captionSynthesisSegmentCues" }))
+        assertNull(speechBenchmarkReportFromJson(edited(phrases) { it - "captionNativeTimingWords" }))
+        assertNull(speechBenchmarkReportFromJson(edited(phrases) { it - "captionTimingRevisions" }))
+    }
+
+    @Test fun everyMixedSegmentProvenanceKeepsItsWordSourceVisible() {
+        val row = report().streamingComparisons().first().copy(nativeTimingWords = 0, estimatedTimingWords = 0, synthesisSegmentCues = 1)
+        assertEquals("SYNTHESIS_SEGMENT", row.cueProvenance)
+        assertEquals("MIXED_NATIVE_DURATION_AND_SYNTHESIS_SEGMENT", row.copy(nativeTimingWords = 1).cueProvenance)
+        assertEquals("MIXED_ASR_ALIGNMENT_AND_SYNTHESIS_SEGMENT", row.copy(asrAlignmentTimingWords = 1).cueProvenance)
+        assertEquals("MIXED_ESTIMATED_ASR_ALIGNMENT_AND_SYNTHESIS_SEGMENT", row.copy(estimatedTimingWords = 1, asrAlignmentTimingWords = 1).cueProvenance)
+        assertEquals("MIXED_NATIVE_DURATION_ESTIMATED_ASR_ALIGNMENT_AND_SYNTHESIS_SEGMENT", row.copy(nativeTimingWords = 1, estimatedTimingWords = 1, asrAlignmentTimingWords = 1).cueProvenance)
+    }
+
     @Test fun captionPackFailuresAreBoundedObservedReasonsAndNeverInventedCueSuccess() {
         val measurement = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.POCKET_GPU, 0)
         fun observed(summary: String) = VoiceSpeechExecutionEvidence(

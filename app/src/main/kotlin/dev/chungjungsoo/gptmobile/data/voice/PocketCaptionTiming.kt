@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.roundToLong
 
-internal enum class PocketCaptionStatus { DISABLED, BUFFERING, PACK_UNAVAILABLE, ALIGNED, TEXT_MISMATCH, INVALID_TIMING, AUDIO_LIMIT, TEXT_LIMIT, NATIVE_ERROR }
+internal enum class PocketCaptionStatus { DISABLED, BUFFERING, PHRASE_TIMING, PACK_UNAVAILABLE, ALIGNED, TEXT_MISMATCH, INVALID_TIMING, AUDIO_LIMIT, TEXT_LIMIT, NATIVE_ERROR }
 
 /** These are inferred boundaries from audio, not calibrated confidence or pronunciation proof. */
 internal data class PocketCaptionWord(val text: String, val startSeconds: Double, val endSeconds: Double)
@@ -17,6 +17,7 @@ internal data class PocketCaptionPart(val text: String, val startByte: Int)
 
 /** Short phrase buffering is bounded independently of both the TTS graph and the ASR model. */
 internal object PocketCaptionPolicy {
+    const val IMPLEMENTATION_ID = "pocket-source-phrase-v2"
     const val MAX_INPUT_CHARACTERS = 2_048
     const val MAX_PHRASE_CHARACTERS = 128
     const val MAX_PHRASE_WORDS = 8
@@ -53,6 +54,22 @@ internal object PocketCaptionPolicy {
             firstToken = lastToken + 1
         }
         return result
+    }
+
+    /** The whole source phrase owns this PCM span. No word boundary is inferred from its length. */
+    fun segment(part: PocketCaptionPart, startFrame: Long, endFrame: Long, finalEnd: Boolean = true): VoiceWordCue? {
+        if (endFrame <= startFrame) return null
+        val first = part.text.indexOfFirst { !it.isWhitespace() }
+        if (first < 0) return null
+        val last = part.text.indexOfLast { !it.isWhitespace() } + 1
+        return VoiceWordCue(
+            part.startByte + part.text.substring(0, first).toByteArray(Charsets.UTF_8).size,
+            part.startByte + part.text.substring(0, last).toByteArray(Charsets.UTF_8).size,
+            startFrame,
+            endFrame,
+            VoiceWordCueProvenance.SYNTHESIS_SEGMENT,
+            finalEnd
+        )
     }
 
     /** Only canonical spelling, apostrophes, case and surrounding punctuation are equivalent. */

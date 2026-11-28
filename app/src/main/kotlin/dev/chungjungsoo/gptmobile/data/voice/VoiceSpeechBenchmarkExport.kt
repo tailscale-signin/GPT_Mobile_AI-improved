@@ -772,10 +772,13 @@ private fun playbackJson(r: VoiceSpeechPlaybackResult, configuration: VoiceSpeec
     nullable("captionNativeTimingWords", r.captionNativeTimingWords)
     nullable("captionEstimatedTimingWords", r.captionEstimatedTimingWords)
     nullable("captionAsrAlignmentTimingWords", r.captionAsrAlignmentTimingWords)
+    nullable("captionSynthesisSegmentCues", r.captionSynthesisSegmentCues)
     put("captionAlignmentStatuses", buildJsonArray { r.captionAlignmentStatuses.sorted().forEach { add(JsonPrimitive(it)) } })
     nullable("captionTimingRevisions", r.captionTimingRevisions)
-    put("captionTimingSourceScope", "LATEST_SOURCE_RANGE_PROVENANCE_REVISIONS_COUNTED_SEPARATELY_NOT_ACOUSTIC_VALIDATION")
+    put("captionTimingSourceScope", "SOURCE_RANGE_PROVENANCE_REVISIONS_COUNTED_SEPARATELY_NOT_ACOUSTIC_VALIDATION")
+    put("captionWordCountScope", "ANY_SYNTHESIS_SEGMENT_OVERLAP_EXCLUDED_FROM_WORD_COUNTS")
     put("asrAlignmentScope", "ASR_DERIVED_AUDIO_TIMING_EXACT_SOURCE_MATCH_NOT_INDEPENDENT_ACOUSTIC_VALIDATION")
+    put("synthesisSegmentScope", "SYNTHESIZED_PHRASE_PCM_INTERVAL_NOT_WORD_ALIGNMENT")
     put("captionObservations", r.captionObservations)
     put("captionClockRegressions", r.captionClockRegressions)
     put("captionTimingViolations", r.captionTimingViolations)
@@ -1176,6 +1179,7 @@ private fun readPlayback(r: JsonObject) = VoiceSpeechPlaybackResult(
     captionNativeTimingWords = r.optionalBoundedLong("captionNativeTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
     captionEstimatedTimingWords = r.optionalBoundedLong("captionEstimatedTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
     captionAsrAlignmentTimingWords = r.optionalBoundedLong("captionAsrAlignmentTimingWords", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
+    captionSynthesisSegmentCues = r.optionalBoundedLong("captionSynthesisSegmentCues", VoiceSpeechCaptionManifest.MAX_WORDS.toLong())?.toInt(),
     captionAlignmentStatuses = r["captionAlignmentStatuses"]?.jsonArray.orEmpty().also { require(it.size <= VOICE_CAPTION_ALIGNMENT_STATUSES.size) }
         .map { it.jsonPrimitive.content.also { status -> require(status in VOICE_CAPTION_ALIGNMENT_STATUSES) } }
         .also { require(it.distinct().size == it.size) }.toSet(),
@@ -1289,8 +1293,9 @@ private fun readPlayback(r: JsonObject) = VoiceSpeechPlaybackResult(
     val timingCounts = listOf(result.captionNativeTimingWords, result.captionEstimatedTimingWords, result.captionTimingRevisions)
     require(timingCounts.all { it == null } || timingCounts.all { it != null })
     require(result.captionAsrAlignmentTimingWords == null || timingCounts.all { it != null })
+    require(result.captionSynthesisSegmentCues == null || timingCounts.all { it != null })
     if (result.captionNativeTimingWords != null && result.captionEstimatedTimingWords != null) {
-        require(result.captionNativeTimingWords + result.captionEstimatedTimingWords + (result.captionAsrAlignmentTimingWords ?: 0) in 1..VoiceSpeechCaptionManifest.MAX_WORDS)
+        require(result.captionNativeTimingWords + result.captionEstimatedTimingWords + (result.captionAsrAlignmentTimingWords ?: 0) + (result.captionSynthesisSegmentCues ?: 0) in 1..VoiceSpeechCaptionManifest.MAX_WORDS)
     }
 }
 

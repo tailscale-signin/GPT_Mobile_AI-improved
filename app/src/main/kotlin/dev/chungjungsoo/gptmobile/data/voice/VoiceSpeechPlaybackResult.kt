@@ -2,7 +2,7 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 private val OUTPUT_ROUTE_IDENTITY = Regex("(speaker|earpiece|bluetooth|usb|wired|other):[a-f0-9]{32}")
 internal fun isVoiceOutputRouteIdentity(value: String): Boolean = value.matches(OUTPUT_ROUTE_IDENTITY)
-internal val VOICE_CAPTION_ALIGNMENT_STATUSES = setOf("DISABLED", "PACK_UNAVAILABLE", "ALIGNED", "TEXT_MISMATCH", "INVALID_TIMING", "AUDIO_LIMIT", "TEXT_LIMIT", "NATIVE_ERROR")
+internal val VOICE_CAPTION_ALIGNMENT_STATUSES = setOf("DISABLED", "PACK_UNAVAILABLE", "ALIGNED", "PHRASE_TIMING", "TEXT_MISMATCH", "INVALID_TIMING", "AUDIO_LIMIT", "TEXT_LIMIT", "NATIVE_ERROR")
 
 internal enum class VoiceSpeechPlaybackState { COMPLETE, FAILED, UNSUPPORTED, CANCELLED }
 
@@ -130,13 +130,15 @@ internal data class VoiceSpeechPlaybackResult(
     val captionTimingRevisions: Int? = null,
     val outputRouteIdentity: String? = null,
     val outputRouteIdentityChanges: Int? = null,
-    val captionAlignmentStatuses: Set<String> = emptySet()
+    val captionAlignmentStatuses: Set<String> = emptySet(),
+    val captionSynthesisSegmentCues: Int? = null
 ) {
     val captionManifestValid: Boolean
         get() = protocolVersion == VoiceSpeechPlaybackProtocol.VERSION &&
             manifestWordsExpected?.let { it > 0 && manifestWordsPrepared == it && manifestWordsObserved == it } == true &&
             renderedManifestWords?.let { it > 0 } == true &&
             unexpectedCaptionWords == 0 &&
+            (captionSynthesisSegmentCues ?: 0) == 0 &&
             captionClockRegressions == 0 &&
             captionTimingViolations == 0
 
@@ -263,6 +265,7 @@ internal class VoiceSpeechPlaybackMeasurement(
     private val expectedWords = mutableSetOf<VoiceSpeechCaptionSpan>()
     private val observedWords = mutableSetOf<VoiceSpeechCaptionSpan>()
     private val timingWords = mutableMapOf<VoiceSpeechCaptionSpan, Pair<VoiceWordCueProvenance, Int>>()
+    private val synthesisSegmentSpans = mutableSetOf<VoiceSpeechCaptionSpan>()
     private var timingRevisions = 0
     private val chunkRecords = mutableListOf<VoiceSpeechPlaybackChunk>()
     private val reserves = mutableListOf<VoiceSpeechReserveObservation>()
@@ -480,6 +483,13 @@ internal class VoiceSpeechPlaybackMeasurement(
         }
         val span = VoiceSpeechCaptionSpan(segment, range.first, range.last)
         val previous = timingWords[span]
+        if (previous == null && timingWords.size >= VoiceSpeechCaptionManifest.MAX_WORDS) {
+            violations++
+            return
+        }
+        // Pronunciation expansion can map separate generated phrases to one source
+        // range. An equal-revision word cue must not erase the other phrase's fallback.
+        if (provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT) synthesisSegmentSpans.add(span)
         if (previous != null) {
             if (revision <= previous.second) return
             if (timingRevisions >= 100_000) {
@@ -487,9 +497,6 @@ internal class VoiceSpeechPlaybackMeasurement(
                 return
             }
             timingRevisions++
-        } else if (timingWords.size >= VoiceSpeechCaptionManifest.MAX_WORDS) {
-            violations++
-            return
         }
         timingWords[span] = provenance to revision
     }
@@ -510,6 +517,9 @@ internal class VoiceSpeechPlaybackMeasurement(
         lastCaptionFrame = timing.presentedFrame
         if (segment != null && range != null && !range.isEmpty()) {
             val span = VoiceSpeechCaptionSpan(segment, range.first, range.last)
+            if (timing.cueProvenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT) {
+                captionTimingObserved(segment, range, timing.cueProvenance)
+            }
             if (span in observedWords || observedWords.size < VoiceSpeechCaptionManifest.MAX_WORDS) observedWords.add(span) else violations++
         }
     }
@@ -555,20 +565,28 @@ internal class VoiceSpeechPlaybackMeasurement(
             (if (it.classification.nativeCode != null) 4 else 0) + (if (it.classification.stage != null) 2 else 0) + (if (it.observation != null) 1 else 0)
         }
         val manifest = plan?.manifest
+        // A whole synthesized phrase can share a lexical range with a one-word fixture.
+        // Its PCM interval still does not establish a word boundary or word coverage.
+        val segmentRanges = synthesisSegmentSpans.groupBy { it.segment }
+        fun wordOnly(span: VoiceSpeechCaptionSpan) = segmentRanges[span.segment].orEmpty().none { it.first <= span.last && span.first <= it.last }
+        val wordTimings = timingWords.filterKeys(::wordOnly)
+        val preparedWordSpans = expectedWords.filterTo(mutableSetOf(), ::wordOnly)
+        val observedWordSpans = observedWords.filterTo(mutableSetOf(), ::wordOnly)
+        val crossedWordSpans = crossedWords.filterTo(mutableSetOf(), ::wordOnly)
         return VoiceSpeechPlaybackResult(
             requestedBackend = backend, state = state, firstPcmMs = firstPcm, firstQueuedPcmMs = firstQueued, firstPresentedAudioMs = firstPresented,
             elapsedMs = ended, totalSynthesisMs = synthesis, totalAudioMs = audioMs, chunks = chunks, underruns = underruns, bufferRestarts = restarts, longestRefillMs = refill,
             cancellationMs = cancellationRequested?.let { requested -> stoppedAt?.let { (it - requested).coerceAtLeast(0) } },
-            captionObservations = captions, captionClockRegressions = regressions, captionTimingViolations = violations + observedWords.count { it !in expectedWords },
+            captionObservations = captions, captionClockRegressions = regressions, captionTimingViolations = violations + observedWordSpans.count { it !in preparedWordSpans },
             clockBasis = clock, route = route, effectiveProvider = provider, acceleratorExecutionObserved = accelerated,
             thermalBefore = thermalBefore, thermalAfter = thermalAfter, failure = native?.classification?.code ?: failure, failureStage = native?.classification?.stage ?: stage,
-            validatedChunks = validatedChunks, captionWordsExpected = expectedWords.size, captionWordsObserved = observedWords.count { it in expectedWords },
+            validatedChunks = validatedChunks, captionWordsExpected = preparedWordSpans.size, captionWordsObserved = observedWordSpans.count { it in preparedWordSpans },
             protocolVersion = if (plan == null) 0 else VoiceSpeechPlaybackProtocol.VERSION,
             scenario = plan?.scenario ?: VoiceSpeechPlaybackScenario.COLD_START, repeat = plan?.repeat ?: 0, warmup = plan?.warmup ?: false, expectedResident = plan?.expectedResident ?: false,
             engineReused = reused, fixtureHash = manifest?.hash, manifestWordsExpected = manifest?.spans?.size,
-            manifestWordsPrepared = manifest?.let { m -> expectedWords.count { it in m.spans } }, manifestWordsObserved = manifest?.let { m -> (crossedWords + observedWords).count { it in m.spans } },
-            renderedManifestWords = manifest?.let { m -> observedWords.count { it in m.spans } },
-            unexpectedCaptionWords = manifest?.let { m -> (expectedWords + observedWords + crossedWords).count { it !in m.spans } },
+            manifestWordsPrepared = manifest?.let { m -> preparedWordSpans.count { it in m.spans } }, manifestWordsObserved = manifest?.let { m -> (crossedWordSpans + observedWordSpans).count { it in m.spans } },
+            renderedManifestWords = manifest?.let { m -> observedWordSpans.count { it in m.spans } },
+            unexpectedCaptionWords = manifest?.let { m -> (preparedWordSpans + observedWordSpans + crossedWordSpans).count { it !in m.spans } },
             firstAudioTrackWriteMs = firstWrite, trackPlayRequestedMs = playRequested, sessionPrepareMs = prepareMs,
             requestedThreads = requestedThreads, effectiveThreads = effectiveThreads, activePlaybackUnderruns = activeUnderruns, startupUnderruns = startupUnderruns, drainUnderruns = drainUnderruns,
             chunkRecords = chunkRecords.toList(), reserves = reserves.toList(), calibrations = calibrations.toList(), progress = progress.toList(), pipelineFailureCode = safeCode(pipelineFailureCode),
@@ -583,9 +601,10 @@ internal class VoiceSpeechPlaybackMeasurement(
             timeoutLimitMs = native?.timeoutLimitMs, timeoutElapsedMs = native?.timeoutElapsedMs, timeoutScope = native?.timeoutScope,
             omittedPcmRecords = omittedPcmRecords, stopOrigin = stopOrigin,
             cacheDirectoryPresent = cacheDirectoryPresent, cacheDirectoriesEvicted = cacheDirectoriesEvicted,
-            captionNativeTimingWords = timingWords.takeIf { it.isNotEmpty() }?.count { it.value.first == VoiceWordCueProvenance.NATIVE_DURATION },
-            captionEstimatedTimingWords = timingWords.takeIf { it.isNotEmpty() }?.count { it.value.first == VoiceWordCueProvenance.ESTIMATED },
-            captionAsrAlignmentTimingWords = timingWords.takeIf { it.isNotEmpty() }?.count { it.value.first == VoiceWordCueProvenance.ASR_ALIGNMENT },
+            captionNativeTimingWords = wordTimings.count { it.value.first == VoiceWordCueProvenance.NATIVE_DURATION }.takeIf { timingWords.isNotEmpty() },
+            captionEstimatedTimingWords = wordTimings.count { it.value.first == VoiceWordCueProvenance.ESTIMATED }.takeIf { timingWords.isNotEmpty() },
+            captionAsrAlignmentTimingWords = wordTimings.count { it.value.first == VoiceWordCueProvenance.ASR_ALIGNMENT }.takeIf { timingWords.isNotEmpty() },
+            captionSynthesisSegmentCues = synthesisSegmentSpans.size.takeIf { timingWords.isNotEmpty() },
             captionAlignmentStatuses = captionAlignmentStatuses.toSet(),
             captionTimingRevisions = timingRevisions.takeIf { timingWords.isNotEmpty() },
             outputRouteIdentity = outputRouteIdentity,

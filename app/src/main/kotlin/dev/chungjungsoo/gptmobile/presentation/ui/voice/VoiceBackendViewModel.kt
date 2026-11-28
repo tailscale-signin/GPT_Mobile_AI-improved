@@ -164,6 +164,7 @@ internal class VoiceBackendViewModel internal constructor(
     private var streamingStore: MediaPipeSpeechModelStore? = null
     private var compiledPocketStore: PocketCompiledSpeechModelStore? = null
     private var pocketCaptionStore: PocketCaptionModelStore? = null
+    private var pocketCaptionInstall: Job? = null
     private var compiledPocketInstall: Job? = null
     private var compiledPocketRemoval: Job? = null
     private val streamingInstalls = mutableMapOf<MediaPipeSpeechEngine, Job>()
@@ -262,6 +263,7 @@ internal class VoiceBackendViewModel internal constructor(
         val bucket = kokoroBucket
         val incremental = incrementalSpeech
         val models = streamingModels()
+        val captions = pocketCaptionModels()
         return withContext(io) {
             if (models.localStore(engine).state.value.status != LocalVoiceModelStatus.DOWNLOADING) {
                 models.refresh(engine, forceVerification = false)
@@ -278,6 +280,7 @@ internal class VoiceBackendViewModel internal constructor(
                 voiceId,
                 kokoroBucket = bucket,
                 incrementalInput = incremental,
+                captionModelStore = captions,
                 onValidatedSynthesis = { id, configured -> evidence?.record(MediaPipeSpeechCatalog.model(engine), configured, id) }
             )
         }
@@ -345,9 +348,24 @@ internal class VoiceBackendViewModel internal constructor(
         }
     }
 
+    fun installPocketCaptionModel() {
+        if (pocketCaptionInstall?.isCompleted == false || compiledPocketInstall?.isCompleted == false || compiledPocketRemoval?.isCompleted == false) return
+        pocketCaptionInstall = viewModelScope.launch {
+            val captions = pocketCaptionModels()
+            currentCoroutineContext().ensureActive()
+            captions.install()
+        }
+    }
+
+    fun cancelPocketCaptionInstall() {
+        val installing = pocketCaptionInstall?.takeIf { it.isActive } ?: return
+        installing.cancel()
+        pocketCaptionStore?.cancelInstall()
+    }
+
     fun installStreamingModel() {
         if (mutable.value.backend.isCompiledPocket) {
-            if (compiledPocketInstall?.isCompleted == false || compiledPocketRemoval?.isCompleted == false) return
+            if (compiledPocketInstall?.isCompleted == false || compiledPocketRemoval?.isCompleted == false || pocketCaptionInstall?.isCompleted == false) return
             compiledPocketInstall = viewModelScope.launch {
                 val speech = compiledPocketModels()
                 speech.install()
@@ -401,6 +419,7 @@ internal class VoiceBackendViewModel internal constructor(
 
     fun cancelStreamingInstall() {
         if (mutable.value.backend.isCompiledPocket) {
+            cancelPocketCaptionInstall()
             compiledPocketInstall?.cancel()
             compiledPocketStore?.cancelInstall()
             pocketCaptionStore?.cancelInstall()
@@ -422,6 +441,8 @@ internal class VoiceBackendViewModel internal constructor(
         if (mutable.value.backend.isCompiledPocket) {
             if (compiledPocketRemoval?.isCompleted == false) return
             val installing = compiledPocketInstall
+            val installingCaptions = pocketCaptionInstall
+            cancelPocketCaptionInstall()
             installing?.cancel()
             compiledPocketStore?.cancelInstall()
             pocketCaptionStore?.cancelInstall()
@@ -430,6 +451,7 @@ internal class VoiceBackendViewModel internal constructor(
                 try {
                     // The combined owner cannot begin the second transfer after removal.
                     installing?.join()
+                    installingCaptions?.join()
                     compiledPocketModels().remove()
                     pocketCaptionModels().remove()
                 } finally {
@@ -552,7 +574,7 @@ internal class VoiceBackendViewModel internal constructor(
         }
         VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU -> Prepared(
             PocketCompiledVoicePhraseEngineFactory(context, compiledPocketModels(), value.backend, rate, value.compiledPocketVoiceId, pocketCaptionModels()),
-            "Pocket streams English audio from a separate compiled pack. With live captions on, short phrases wait for local audio alignment before playback. The selected accelerator is requested for the language model and vocoder; the decoder transformer uses CPU. Processor placement has not been verified on this phone."
+            "Pocket streams English audio from a separate compiled pack. Live captions follow the generated audio in short phrases; the optional English alignment pack adds word highlights and preparation time. The selected accelerator is requested for the language model and vocoder; the decoder transformer uses CPU. Processor placement has not been verified on this phone."
         )
         VoiceSpeechBackend.LITERT_KOKORO_CPU, VoiceSpeechBackend.LITERT_KOKORO_GPU, VoiceSpeechBackend.LITERT_KOKORO_NPU,
         VoiceSpeechBackend.LITERT_KOKORO_GPU_OPTIMIZED, VoiceSpeechBackend.LITERT_KOKORO_SM8750,
@@ -560,6 +582,7 @@ internal class VoiceBackendViewModel internal constructor(
             val engine = requireNotNull(value.backend.streamingEngine())
             val descriptor = MediaPipeSpeechCatalog.model(engine)
             val models = streamingModels()
+            val captions = if (engine in setOf(MediaPipeSpeechEngine.POCKET, MediaPipeSpeechEngine.POCKET_MULTILINGUAL)) pocketCaptionModels() else null
             // Only inspect the selected pack. Voice/rate changes reuse the verified generation
             // instead of hashing every installed model or starting unrelated downloads.
             if (refreshedStreamingModels.add(engine)) viewModelScope.launch { models.refresh(engine, forceVerification = false) }
@@ -594,6 +617,7 @@ internal class VoiceBackendViewModel internal constructor(
                     selectedId,
                     kokoroBucket = bucket,
                     incrementalInput = incremental,
+                    captionModelStore = captions,
                     onPlaybackDelegate = { configured ->
                         report(evidenceStatus(configured))
                     },

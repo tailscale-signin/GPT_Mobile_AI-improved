@@ -1,5 +1,13 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Translation and Pocket caption device follow-up
+
+- Keep automatic bilingual recognition on the selected Nemotron model instead of forcing Android speech recognition. Offer **Use local translation** or its recognition download directly from the translation settings and Android service recovery screen, preserving the selected languages, voices and reviewed draft.
+- Drive Pocket CPU, multilingual and compiled GPU/NPU captions from the actual audio of short phrases. Caption-enabled playback owns phrase boundaries; SDK incremental input cannot bypass that timing path. Missing or mismatched English word alignment keeps a timed phrase caption.
+- Offer the optional English word timing pack for CPU Pocket as well as compiled Pocket. Keep phrase cues separate from per-word benchmark evidence and preserve legacy report imports.
+
+Pocket multilingual and unmatched or unaligned English output use audio-timed phrase captions, not individual word timestamps. Optional English word alignment adds preparation time. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.
+
 ## First-run voice language choices
 
 - Offer English-only and multilingual setup before downloading voice models. English selects Moonshine Tiny Streaming CPU with Pocket streaming CPU; multilingual selects Nemotron 3.5 ASR Streaming 0.6B CPU with Pocket Multilingual CPU.
@@ -172,7 +180,7 @@ This version pair supersedes Android 0.9.66.18 (build 152) and Gateway 18.1.5 fo
 
 - Voice turn-cycle host tests and Android API compilation do not establish physical microphone/speaker behavior or full Android qualification; exact-revision hosted gates remain required.
 
-- Compiled Pocket GPU/NPU graphs have no native word timestamps. Caption-enabled playback uses local final-audio alignment with extra phrase startup delay; unmatched words remain untimed, and inferred timings do not establish perfect acoustic alignment.
+- Compiled Pocket GPU/NPU graphs have no native word timestamps. Optional English final-audio alignment adds phrase startup delay; other captions use observed audio at phrase granularity. Inferred word timings do not establish perfect acoustic alignment.
 - GPU duration rejection is a conservative fallback guard, not proof that the underlying driver/model precision defect is repaired. Five-shape compact HTP admission requires fresh physical-device performance and memory qualification; estimated residency is not a hard allocator limit.
 - MediaPipe Pocket and Phonon packs remain CPU-only. Experimental compiled Pocket GPU/NPU uses a separate English graph pack; physical processor placement, audio quality and speed still require target-device qualification.
 - SDK caption timestamps remain estimates. Forced acoustic alignment, physical-device pitch/naturalness, translation faithfulness across providers, and output-route latency require independent device measurements.
@@ -208,4 +216,4 @@ Reports #2794–#2827 were individually actioned under the requested closure rul
 
 ### Two-way translation qualification
 
-Automatic bilingual recognition requires Android 14 or later, a compatible on-device speech service and both installed language packs. Pocket Multilingual is installed explicitly for paired streaming voices; transcript language detection and host checks do not establish physical recognition or acoustic playback accuracy.
+Android-service automatic bilingual recognition requires Android 14 or later, a compatible on-device service and both installed language packs. Selected Nemotron supports local automatic pair capture. Pocket Multilingual is installed explicitly for paired voices; host checks do not establish physical recognition or acoustic playback accuracy.

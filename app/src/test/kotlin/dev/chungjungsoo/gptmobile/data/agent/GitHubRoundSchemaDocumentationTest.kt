@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
 import dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -61,6 +62,61 @@ class GitHubRoundSchemaDocumentationTest {
         val original = reportedContract()
         val selected = fitProviderToolSchemas(listOf(original), limits.copy(contextTokens = 8192), 0, 0, focusedOperation = original.name)
         assertEquals(listOf(original), selected)
+    }
+
+    @Test fun compactingAnotherRequiredSchemaPreservesTheRecoveryProjectionAndInvocationIdentity() {
+        val described = reportedContract()
+        val original = described.copy(inputSchema = ToolSchemaDocumentation.compact(described.inputSchema))
+        val projected = recoveryProjection(original)
+        val recovery = described.copy(name = "read_recovery_context")
+        val compactRecovery = recovery.copy(inputSchema = ToolSchemaDocumentation.compact(recovery.inputSchema))
+        val allowance = listOf(projected, compactRecovery).sumOf { providerSchemaTokens(it, true) }
+        val bounded = limits.copy(initialContextTokens = (RequestAdmission.maximumEstimatedPrompt(5632L - 1372) - allowance).toInt())
+        assertTrue(bounded.initialContextTokens > 0)
+        assertTrue(listOf(projected, recovery).sumOf { providerSchemaTokens(it, true) } > allowance)
+        assertEquals(allowance, GitHubSchemaBudget(5632, bounded.initialContextTokens.toLong(), 1372, 256, wireSafety = true).available)
+
+        val selected = fitProviderToolSchemas(listOf(projected, recovery), bounded, 0, 0, focusedOperation = projected.name)
+        val admitted = selected.single { it.name == projected.name }
+        assertEquals(original.inputSchema, admitted.contractSchema)
+        assertEquals(projected, admitted)
+        assertEquals(projected.schemaProjection, admitted.schemaProjection)
+        assertEquals(ToolContractFingerprint.definition(original), ToolContractFingerprint.definition(admitted))
+        assertEquals(admitted, GitHubActionSchema.authorized(projected, admitted))
+        assertEquals(listOf(projected, compactRecovery), selected)
+        assertEquals(allowance, selected.sumOf { providerSchemaTokens(it, true) })
+    }
+
+    @Test fun aRequiredRecoveryProjectionCannotFitByInvalidatingItsBoundContract() {
+        val original = reportedContract()
+        val projected = recoveryProjection(original)
+        val required = providerSchemaTokens(projected, true)
+        assertTrue(required > 1111)
+        assertTrue(providerSchemaTokens(projected.copy(inputSchema = ToolSchemaDocumentation.compact(projected.inputSchema)), true) <= 1111)
+
+        val failure = assertThrows(GitHubToolContextBudgetException::class.java) {
+            fitProviderToolSchemas(listOf(projected), limits, 0, 0, focusedOperation = projected.name)
+        }
+        assertEquals(required, failure.requiredSchemaTokens)
+        assertEquals(1111L, failure.availableSchemaTokens)
+        assertEquals(original.inputSchema, projected.contractSchema)
+        assertEquals(JsonPrimitive(false), failure.providerFailure().failureDetails?.get("dispatched"))
+    }
+
+    private fun recoveryProjection(original: AgentToolDefinition): AgentToolDefinition {
+        val wire = JsonObject(
+            original.inputSchema + (
+                "properties" to JsonObject(
+                    (original.inputSchema["properties"] as JsonObject) + (
+                        "_recovery_effect_id" to buildJsonObject {
+                            put("type", "string")
+                            put("description", "Saved effect ID from read_recovery_context")
+                        }
+                        )
+                )
+                )
+        )
+        return original.copy(inputSchema = wire, schemaProjection = AgentToolSchemaProjection(original.contractSchema, wire))
     }
 
     @Test fun irreducibleValidationStillFailsWithoutReducingReplyOrSafetyReserves() {

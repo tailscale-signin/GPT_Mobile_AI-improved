@@ -664,7 +664,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFeedback.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionInput.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitor.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceConversationListeningTest.kt",
@@ -674,19 +676,23 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneAppearanceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneCueReadinessTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStoreTest.kt",
-        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButtonInstrumentedTest.kt"
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButtonInstrumentedTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizerTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/architecture/feature-map-history.json"
+        "docs/architecture/feature-map-history.json",
+        "docs/repairs/voice-context-and-ci-recovery-2026-11-28-task.json"
       ],
       "invariants": [
         "Idle microphones stay neutral; only accepted capture animates. Pending generation/speech shows a static highlighted Stop.",
         "One saved navigation-entry intent starts a fresh empty room only after readiness/permission; loading, restoration and recomposition cannot rearm it.",
         "Only completed speech continues an armed conversation. Stop, interruption, error, backgrounding or lost ownership forbids automatic capture, recognition retries and rejected-message replay.",
-        "Each admitted capture owns one cancellable cue. Keep local PCM suppression; bounded preparation cannot sound after cancellation. Honor saved opt-outs and silent mode."
+        "Each admitted capture owns one cancellable cue. Keep local PCM suppression; bounded preparation cannot sound after cancellation. Honor saved opt-outs and silent mode.",
+        "Retirement includes the interruption recorder. Unconfirmed destruction keeps its lease; cancellation and duplicate/late acknowledgements cannot admit another capture. Monitor and recognition cleanup share one asynchronous observation budget."
       ],
       "routing": {
         "role": "user_control",
@@ -3218,7 +3224,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/UsefulOutputBudget.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudget.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt",
@@ -3237,7 +3244,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/UsefulOutputBudgetTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaDocumentationAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRoundSchemaDocumentationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudgetTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -3245,7 +3253,8 @@
       "documents": [
         "docs/architecture/github-out-of-box-intelligence.md",
         "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
-        "docs/architecture/feature-map-history.json"
+        "docs/architecture/feature-map-history.json",
+        "docs/repairs/voice-context-and-ci-recovery-2026-11-28-task.json"
       ],
       "invariants": [
         "Planning, replay, continuation and final serialization retain one effective ceiling and its provenance; a smaller current route requires replanning.",
@@ -3254,7 +3263,8 @@
         "Optional memory capture precedes source preparation, while its admitted rendering is bounded to at most one quarter of the residual allowance; unused space returns to pinned source.",
         "Final serialized request admission reserves useful output and permits at most one schema-annotation compaction; validation keywords, required tool protocols, user content and execution authority remain exact.",
         "Required round schemas receive the same single annotation-only compaction opportunity before capacity rejection; the exact validation contract, output reserve, safety allowance and authorized action remain unchanged.",
-        "Replay fitting measures serialized result envelopes and rebinds mandatory carried context; optional historical pairs may leave the projection, but pending calls, owed bodies and retained-priority evidence remain exact and only final projected bytes are acknowledged."
+        "Replay fitting measures serialized result envelopes and rebinds mandatory carried context; optional historical pairs may leave the projection, but pending calls, owed bodies and retained-priority evidence remain exact and only final projected bytes are acknowledged.",
+        "Bound wire/contract schema projections retain exact invocation identity during annotation compaction. Replay preparation measures serialized overhead before admission and preserves current required controls through private source selection."
       ],
       "routing": {
         "role": "executor",

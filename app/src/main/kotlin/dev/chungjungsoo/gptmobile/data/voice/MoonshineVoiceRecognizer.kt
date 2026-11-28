@@ -51,7 +51,8 @@ internal class MoonshineVoiceRecognizer internal constructor(
     private val supportsLanguage: (String) -> Boolean = LocalVoiceModelStore::supportsLanguage,
     private val modelName: String = LocalVoiceModelStore.MODEL_NAME,
     private val observeExecution: (Map<String, String>) -> Unit = {},
-    private val retirement: VoiceRecognitionRetirement = VoiceRecognitionRetirement()
+    private val retirement: VoiceRecognitionRetirement = VoiceRecognitionRetirement(),
+    private val interruptionMonitor: VoiceInterruptionMonitor? = null
 ) : LocalVoiceRecognitionInput,
     VoiceInterruptionInput {
     constructor(context: Context, modelStore: LocalVoiceModelStore) : this(
@@ -69,10 +70,10 @@ internal class MoonshineVoiceRecognizer internal constructor(
         decoderFactory = ::MoonshineStreamDecoder,
         captureFactory = { AndroidVoiceCapture(context.applicationContext) },
         worker = Executors.newSingleThreadExecutor { task -> Thread(task, "LocalVoiceDecoder").apply { isDaemon = true } },
-        retirement = VoiceRecognitionRetirement.process
+        retirement = VoiceRecognitionRetirement.process,
+        interruptionMonitor = VoiceInterruptionMonitor(context.applicationContext)
     ) {
         observeMemoryPressure(context.applicationContext)
-        interruptionMonitor = VoiceInterruptionMonitor(context.applicationContext)
     }
 
     constructor(context: Context, modelStore: RecognitionModelStore, observeExecution: (Map<String, String>) -> Unit = {}, decoderFactory: () -> LocalSpeechDecoder) : this(
@@ -93,10 +94,10 @@ internal class MoonshineVoiceRecognizer internal constructor(
         supportsLanguage = modelStore.model::supportsLanguage,
         modelName = modelStore.model.title,
         observeExecution = observeExecution,
-        retirement = VoiceRecognitionRetirement.process
+        retirement = VoiceRecognitionRetirement.process,
+        interruptionMonitor = VoiceInterruptionMonitor(context.applicationContext)
     ) {
         observeMemoryPressure(context.applicationContext)
-        interruptionMonitor = VoiceInterruptionMonitor(context.applicationContext)
     }
 
     @Volatile private var closed = false
@@ -109,12 +110,18 @@ internal class MoonshineVoiceRecognizer internal constructor(
     private val modelEpoch = AtomicLong()
     private val prewarmQueued = AtomicBoolean()
     private val pendingCaptureReleases = AtomicInteger()
-    val retirementUnconfirmed: Boolean get() = retirementFailure != null
-    val isRetired: Boolean get() = closed && worker.isTerminated && retirementFailure == null && retainedDecoder == null
-    fun awaitClosed(timeoutMs: Long): Boolean = closed && worker.awaitTermination(timeoutMs.coerceAtLeast(0), TimeUnit.MILLISECONDS) && isRetired
+    val retirementUnconfirmed: Boolean get() = retirementFailure != null || interruptionMonitor?.retirementUnconfirmed == true
+    val isRetired: Boolean get() = closed && worker.isTerminated && !retirementUnconfirmed && retainedDecoder == null && interruptionMonitor?.isRetired != false
+    fun awaitClosed(timeoutMs: Long): Boolean {
+        if (!closed) return false
+        val started = System.nanoTime()
+        val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0))
+        if (!worker.awaitTermination(budget, TimeUnit.NANOSECONDS)) return false
+        val remaining = TimeUnit.NANOSECONDS.toMillis((budget - (System.nanoTime() - started)).coerceAtLeast(0))
+        return interruptionMonitor?.awaitClosed(remaining) != false && isRetired
+    }
     private var memoryContext: Context? = null
     private var memoryCallbacks: ComponentCallbacks2? = null
-    private var interruptionMonitor: VoiceInterruptionMonitor? = null
     private val unavailableInterruption = MutableStateFlow(VoiceInterruptionStatus.UNAVAILABLE)
     private val pendingPreRoll = AtomicReference<List<VoicePreRoll>>(emptyList())
     override val interruptionState: StateFlow<VoiceInterruptionStatus>
@@ -227,8 +234,8 @@ internal class MoonshineVoiceRecognizer internal constructor(
 
     override fun listenWithFeedback(listener: VoiceAudio.Listener, feedback: (() -> Boolean)?) {
         if (closed) return
-        if (retirementFailure != null || retirement.blocked) {
-            listener.failure("Local speech could not confirm that its previous native model was released. Restart the app before changing or removing this model.", "VOICE_RECOGNIZER_RETIREMENT_UNCONFIRMED", recoveryAction = VoiceRecoveryAction.LOCAL_MODEL)
+        if (retirementUnconfirmed || retirement.blocked) {
+            listener.failure("Local speech could not confirm that its previous microphone or native model was released. Restart the app before changing or removing this model.", "VOICE_RECOGNIZER_RETIREMENT_UNCONFIRMED", recoveryAction = VoiceRecoveryAction.LOCAL_MODEL)
             return
         }
         val diagnostics = diagnosticProbe
@@ -254,7 +261,13 @@ internal class MoonshineVoiceRecognizer internal constructor(
         }.orEmpty()
         val run = CaptureRun(listener, diagnostics, feedback, listeningStyle, captureBatchMs, modelEpoch.get(), preRoll, languageTag, vocabulary)
         if (!VoiceMicrophoneLease.acquire(run.lease)) {
-            listener.failure("The previous voice session is releasing the microphone. Try again shortly.", "VOICE_MICROPHONE_BUSY", retryMillis = 500, retryable = true)
+            listener.failure(
+                "Another voice capture still owns the microphone. Stop it or wait for it to finish releasing, then try again.",
+                "VOICE_MICROPHONE_BUSY",
+                retryMillis = 500,
+                retryable = true,
+                cause = LocalVoiceCaptureException("Microphone ownership is already held", "MICROPHONE_LEASE_HELD", "capture_lease", retryable = true)
+            )
             return
         }
         pendingCaptureReleases.incrementAndGet()
@@ -299,10 +312,10 @@ internal class MoonshineVoiceRecognizer internal constructor(
         var modelAcquired = false
         try {
             if (run.cancelled.get() || run.ending.get()) return
-            if (retirementFailure != null || retirement.blocked) {
+            if (retirementUnconfirmed || retirement.blocked) {
                 throw VoiceRecognitionRuntimeException(
                     "ASR_RETIREMENT_UNCONFIRMED",
-                    "Local speech could not confirm that its previous native model was released. Restart the app before changing or removing this model."
+                    "Local speech could not confirm that its previous microphone or native model was released. Restart the app before changing or removing this model."
                 )
             }
             val verificationStarted = System.nanoTime()
@@ -745,19 +758,19 @@ internal class MoonshineVoiceRecognizer internal constructor(
         // The lease remains held until the worker finishes native cleanup; no overlapping mic starts.
     }
 
-    override fun stopCapture(released: (Boolean) -> Unit) {
+    override fun stopCapture(released: (Boolean) -> Unit) = stopCapture(VoiceCaptureHandoff.TIMEOUT_MILLIS, released)
+
+    override fun stopCapture(timeoutMs: Long, released: (Boolean) -> Unit) {
         stop()
         // stop() is only a cancellation request. Keep the next backend out until
         // the recording thread and native worker have actually returned its lease.
         // A stalled worker produces an explicit failure after eight seconds.
-        fun check(remainingChecks: Int) {
-            when {
-                pendingCaptureReleases.get() == 0 -> released(true)
-                remainingChecks == 0 -> released(false)
-                else -> schedule(100) { check(remainingChecks - 1) }
-            }
-        }
-        check(80)
+        VoiceCaptureHandoff.awaitRelease(
+            timeoutMs,
+            state = { true.takeIf { pendingCaptureReleases.get() == 0 } },
+            schedule = { delay, check -> schedule(delay, check) },
+            released = released
+        )
     }
 
     override fun finishListening() {
@@ -771,9 +784,9 @@ internal class MoonshineVoiceRecognizer internal constructor(
             if (!worker.isShutdown) {
                 worker.execute {
                     val released = runCatching { VoiceNativeEngineGate.exclusive { releaseRetainedDecoder() } }.isSuccess
-                    if (released && retirementFailure == null && !retirement.blocked) completed?.let { post(it) }
+                    if (released && !retirementUnconfirmed && !retirement.blocked) completed?.let { post(it) }
                 }
-            } else if (worker.isTerminated && retirementFailure == null && retainedDecoder == null && !retirement.blocked) {
+            } else if (worker.isTerminated && !retirementUnconfirmed && retainedDecoder == null && !retirement.blocked) {
                 completed?.let { post(it) }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
@@ -783,7 +796,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
 
     /** Loads a verified model without requesting microphone access or retaining captured audio. */
     override fun prewarm() {
-        if (closed || active != null || retirementFailure != null || retirement.blocked || !supportsLanguage(languageTag) || !prewarmQueued.compareAndSet(false, true)) return
+        if (closed || active != null || retirementUnconfirmed || retirement.blocked || !supportsLanguage(languageTag) || !prewarmQueued.compareAndSet(false, true)) return
         val epoch = modelEpoch.get()
         val style = listeningStyle
         val language = languageTag
@@ -792,7 +805,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
             worker.execute {
                 try {
                     VoiceNativeEngineGate.exclusive {
-                        if (closed || active != null || retirementFailure != null || retirement.blocked || epoch != modelEpoch.get() || retainedDecoder != null || !modelsReady()) return@exclusive
+                        if (closed || active != null || retirementUnconfirmed || retirement.blocked || epoch != modelEpoch.get() || retainedDecoder != null || !modelsReady()) return@exclusive
                         var prepared: LocalSpeechDecoder? = null
                         var transferred = false
                         try {
@@ -854,6 +867,11 @@ internal class MoonshineVoiceRecognizer internal constructor(
         if (closed) return
         val monitor = interruptionMonitor
         if (monitor == null) released() else monitor.stop(released)
+    }
+
+    override fun stopInterruptionMonitoring(timeoutMs: Long, released: (Boolean) -> Unit) {
+        val monitor = interruptionMonitor
+        if (monitor == null) released(true) else monitor.stopCapture(timeoutMs, released)
     }
 
     private fun releaseRetainedDecoder() {

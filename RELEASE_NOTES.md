@@ -25,6 +25,7 @@ The expanded recognition request remains subject to its exact-head CI and target
 
 ## Translation and Pocket playback repair
 
+- Include the interruption recorder in microphone retirement and share one cleanup-observation deadline across handoffs. Failed destruction retains its recorder and lease; late or stale confirmations cannot restart capture.
 - Reuse the qualified Android speech service after quiet recognition turns, preserve rate-limit and service recovery reasons, and wait for confirmed microphone release when switching recognition engines.
 - Prepare the multilingual voice model while listening and retain it when the accepted translation selects another voice from the same model. Stop still cancels the owner performing preparation.
 - With captions enabled, hold a bounded amount of Pocket PCM until its supplied word timing can enter the caption queue before playback. Keep caption timing through supported playback recovery and require native smoke receipts to prove this packet ordering. SDK estimates remain separate from acoustic alignment.
@@ -33,6 +34,8 @@ The expanded recognition request remains subject to its exact-head CI and target
 
 ## Conversation intelligence diagnostic follow-up
 
+- Preserve bound recovery schemas during description compaction, keeping their underlying API contract and invocation identity exact.
+- Reserve serialized result framing before replay preparation and retain mandatory choices and runner instructions through source compaction and private saved-page reads.
 - Fit replay using complete serialized result envelopes, including escaped content and retained task context. Keep pending calls, owed pages and priority evidence intact, and acknowledge only results included in the final request.
 - Give oversized required tool schemas one annotation-only compaction attempt at the round admission gate. Validation, authorized actions, reply space and safety reserves remain unchanged; irreducible requests still explain their shortfall before dispatch.
 - Continue recovering missing GitHub pages when native receipts prove new files or records were received. Incomplete coverage stays incomplete, with the original source fences and task allowances intact.

@@ -258,7 +258,9 @@ internal object ToolExchangeCompactor {
             if (duplicate || consumedPayloads[index] || remaining < MIN_RESULT_TOKENS) continue
             val actualCost = measurements[index].tokens.coerceAtLeast(1)
             val admittedResult = resultTokenAllowances[flattenedResults[index].callId]?.coerceIn(0, hardBudget) ?: perResultBudget
-            val allowance = minOf(maxOf(perResultBudget, admittedResult), remaining, actualCost)
+            // Charge this result's framing before filling its body. Otherwise a
+            // nearly full result crosses the hard bound and loses its entire body.
+            val allowance = minOf(maxOf(perResultBudget, admittedResult), (remaining - 24).coerceAtLeast(0), actualCost)
             resultBudgets[index] = allowance
             // Small successful results no longer reserve an entire 512/800-token slice.
             remaining = (remaining - allowance - 24).coerceAtLeast(0)

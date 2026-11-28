@@ -18,6 +18,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MoonshineVoiceRecognizerTest {
+    @Test fun aHeldMicrophoneLeaseReportsAdmissionWithoutCreatingCaptureAndExplicitRetryRecovers() {
+        val owner = "independent-active-capture"
+        val created = AtomicInteger()
+        val decoder = FakeDecoder()
+        val capture = FakeCapture()
+        val fixture = Fixture(decoder, capture = capture, captureFactory = {
+            created.incrementAndGet()
+            capture
+        })
+        try {
+            assertTrue(VoiceMicrophoneLease.acquire(owner))
+            fixture.audio.listen(fixture.listener)
+            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+            assertEquals(listOf(500L), fixture.retryDelays)
+            val cause = fixture.causes.single() as LocalVoiceCaptureException
+            assertEquals("MICROPHONE_LEASE_HELD", cause.code)
+            assertEquals("capture_lease", cause.phase)
+            assertTrue(cause.retryable)
+            assertEquals(0L, cause.capturedSamples)
+            assertEquals(0, created.get())
+            assertTrue(fixture.deadlines.isEmpty())
+            fixture.audio.stop()
+            assertFalse(VoiceMicrophoneLease.acquire("lease-precheck-probe"))
+            VoiceMicrophoneLease.release(owner)
+            fixture.audio.listen(fixture.listener)
+            assertTrue(capture.started.await(3, TimeUnit.SECONDS))
+            assertEquals(1, created.get())
+            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+        } finally {
+            VoiceMicrophoneLease.release(owner)
+            fixture.close()
+            VoiceMicrophoneLease.release("lease-precheck-probe")
+        }
+    }
+
     @Test fun securityFailureReportsCurrentPermissionWithoutRetryOrInferredRevocation() {
         assertCapturePermissionFailure(grantedAtFailure = false, expected = false, duringRead = true)
         assertCapturePermissionFailure(grantedAtFailure = true, expected = true)
@@ -482,12 +517,15 @@ class MoonshineVoiceRecognizerTest {
             assertTrue(fixture.timersReady.await(3, TimeUnit.SECONDS))
             fixture.deadlines.clear()
             fixture.audio.stopCapture(released::add)
+            var scheduledWait = 0L
             repeat(80) {
                 val timer = requireNotNull(fixture.deadlines.poll())
-                assertEquals(100L, timer.first)
+                assertTrue(timer.first in 1L..100L)
+                scheduledWait += timer.first
                 timer.second()
             }
             assertEquals(listOf(false), released)
+            assertTrue(scheduledWait <= VoiceCaptureHandoff.TIMEOUT_MILLIS)
             assertTrue(fixture.deadlines.isEmpty())
             assertFalse(VoiceMicrophoneLease.acquire("timed-out-handoff-test"))
             resume.countDown()

@@ -80,14 +80,6 @@ data class AgentRunLimits(
     }
 }
 
-private data class ReplayProjection(
-    val exchanges: List<AgentToolExchange>,
-    val rawTokens: Int,
-    val compactedTokens: Int,
-    val compactionMicros: Long,
-    val continuationMemory: JsonObject?
-)
-
 /**
  * Replay compaction is expected on long tool runs. Report exponential high-water
  * marks and genuinely slow projections instead of writing the same maintenance
@@ -151,37 +143,21 @@ class AgentRunner(
         maxResultTokens: Int,
         consumedCallIds: Set<String> = emptySet(),
         deliveredResultDigests: Map<String, String> = emptyMap(),
-        requiredSavedPageDigests: Map<String, String?> = emptyMap()
+        requiredSavedPageDigests: Map<String, String?> = emptyMap(),
+        retainedControl: ReplayControl? = null
     ): ReplayProjection = withContext(replayDispatcher) {
-        val memory = if (limits.githubTask) GitHubContinuationMemory.snapshot(exchanges, limits.githubTaskRequest, includeFinding = true) else null
-        val memoryTokens = GitHubContinuationMemory.reservation(memory)
-        val sourceBudget = (maxReplayTokens.toLong() - memoryTokens).coerceAtLeast(0).toInt()
-        val rawTokens = (ToolExchangeCompactor.estimateTokens(exchanges, replayRenderCache).toLong() + memoryTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val started = System.nanoTime()
-        val consumed = ToolResultDeliveryProof.qualifiedConsumed(exchanges, consumedCallIds, deliveredResultDigests, replayRenderCache)
-        val compacted = ToolExchangeCompactor.compact(
-            exchanges,
-            sourceBudget,
-            if (rawTokens <= maxReplayTokens) sourceBudget else maxResultTokens,
-            consumed,
-            replayRenderCache,
-            if (limits.githubTask) GitHubReplayRecovery.savedPageResultAllowances(exchanges, consumed, sourceBudget, maxResultTokens) else emptyMap(),
-            taskRequest = limits.githubTaskRequest.takeIf { limits.githubTask },
+        ToolReplayPreparation.prepare(
+            exchanges = exchanges,
+            maxReplayTokens = maxReplayTokens,
+            maxResultTokens = maxResultTokens,
+            githubTask = limits.githubTask,
+            taskRequest = limits.githubTaskRequest,
+            consumedCallIds = consumedCallIds,
+            deliveredResultDigests = deliveredResultDigests,
+            requiredSavedPageDigests = requiredSavedPageDigests,
             priorityCallIds = if (limits.githubTask) replayPriorityCallIds() else emptySet(),
-            requiredSavedPageDigests = requiredSavedPageDigests
-        )
-        val fitted = ToolReplayEnvelopeBudget.fit(
-            compacted,
-            maxReplayTokens,
-            replayRenderCache,
-            ToolReplayEnvelopeBudget.pendingCallIds(exchanges) + requiredSavedPageDigests.keys + if (limits.githubTask) replayPriorityCallIds() else emptySet()
-        ) { GitHubContinuationMemory.project(it, memory) }
-        ReplayProjection(
-            exchanges = fitted.first,
-            rawTokens = rawTokens,
-            compactedTokens = fitted.second,
-            compactionMicros = ((System.nanoTime() - started) / 1000).coerceAtLeast(0),
-            continuationMemory = memory
+            cache = replayRenderCache,
+            retainedControl = retainedControl
         )
     }
 
@@ -2529,9 +2505,12 @@ class AgentRunner(
                 )
                 return@flow
             }
-            suspend fun project(required: Map<String, String?>, candidates: List<AgentToolExchange> = exchanges) = prepareReplay(candidates, sourceAllowance, limits.maxReplayResultTokens, consumedCallIds, deliveredResultDigests, required)
+            suspend fun project(required: Map<String, String?>, candidates: List<AgentToolExchange> = exchanges, control: ReplayControl? = null) = prepareReplay(candidates, sourceAllowance, limits.maxReplayResultTokens, consumedCallIds, deliveredResultDigests, required, control)
             fun delivered(projection: ReplayProjection) = projection.exchanges.flatMap { it.results }.filter { originalResults[it.callId]?.content == it.content }
             var replay = project(requiredSavedPageDigests)
+            // Private reading and delivery-only filters may remove the original
+            // control carrier. Preserve accepted full-history context independently.
+            val replayControl = ReplayControl(replay.continuationMemory, replay.requiredAnnotations)
             var exact = delivered(replay)
             deliveredBodies = ToolResultDeliveryProof.capture(exact, replayRenderCache)
             val isolatedReading = mayStage && requiredSavedPageDigests.any { (id, digest) -> deliveredBodies[id] != digest }
@@ -2550,13 +2529,19 @@ class AgentRunner(
                     }
                     AgentToolExchange(calls, results)
                 }
+                if (privateCandidates.isEmpty()) {
+                    // Reopen missing journal pages before fitting mandatory control;
+                    // there is no exact source result available to carry it yet.
+                    unacknowledgedSavedPages = requiredSavedPageDigests.keys
+                    return@flow
+                }
                 val privateResults = privateCandidates.flatMap { it.results }.associateBy { it.callId }
                 fun privateDelivery(projection: ReplayProjection) = projection.exchanges.flatMap { it.results }.filter {
                     privateResults[it.callId]?.content == it.content
                 }
                 sourceAllowance = (replayLimit - SavedPageReading.reservation(savedPageReading, true)).coerceAtLeast(0)
                 if (sourceAllowance > 0) {
-                    replay = project(requiredSavedPageDigests, privateCandidates)
+                    replay = project(requiredSavedPageDigests, privateCandidates, replayControl)
                     exact = privateDelivery(replay)
                     deliveredBodies = ToolResultDeliveryProof.capture(exact, replayRenderCache)
                 } else {
@@ -2585,7 +2570,7 @@ class AgentRunner(
                     if (first != null) {
                         val sourceCall = privateCandidates.asSequence().flatMap { it.calls.asSequence() }.first { it.callId == first.callId }
                         val singlePage = AgentToolExchange(listOf(sourceCall), listOf(first))
-                        replay = project(mapOf(first.callId to requiredSavedPageDigests[first.callId]), listOf(singlePage))
+                        replay = project(mapOf(first.callId to requiredSavedPageDigests[first.callId]), listOf(singlePage), replayControl)
                         exact = privateDelivery(replay)
                         deliveredBodies = ToolResultDeliveryProof.capture(exact, replayRenderCache)
                     }
@@ -2718,7 +2703,7 @@ class AgentRunner(
                 return@flow
             }
             val (preparedExchanges, projectedTokens) = SavedPageReading.providerProjection(
-                replayExchanges,
+                ToolReplayPreparation.retainRequiredAnnotations(replayExchanges, replayControl.requiredAnnotations),
                 savedPageReading,
                 noteBytes,
                 replayLimit,

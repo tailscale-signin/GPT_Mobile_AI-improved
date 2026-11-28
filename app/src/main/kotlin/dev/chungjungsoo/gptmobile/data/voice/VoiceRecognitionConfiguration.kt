@@ -152,7 +152,9 @@ internal class StreamingVoiceRecognizer(
     override fun stop() {
         current?.stop()
     }
-    override fun stopCapture(released: (Boolean) -> Unit) {
+    override fun stopCapture(released: (Boolean) -> Unit) = stopCapture(VoiceCaptureHandoff.TIMEOUT_MILLIS, released)
+
+    override fun stopCapture(timeoutMs: Long, released: (Boolean) -> Unit) {
         val inputs = synchronized(this) { (retiring + listOfNotNull(current)).distinct() }
         if (inputs.isEmpty()) {
             released(true)
@@ -161,7 +163,9 @@ internal class StreamingVoiceRecognizer(
         val remaining = AtomicInteger(inputs.size)
         val confirmed = AtomicBoolean(true)
         inputs.forEach { input ->
-            input.stopCapture { finished ->
+            val completed = AtomicBoolean()
+            input.stopCapture(timeoutMs) captureReleased@{ finished ->
+                if (!completed.compareAndSet(false, true)) return@captureReleased
                 if (!finished) confirmed.set(false)
                 if (remaining.decrementAndGet() == 0) released(confirmed.get())
             }
@@ -228,6 +232,24 @@ internal class StreamingVoiceRecognizer(
         if (closed) return
         val input = current
         if (input == null) released() else input.afterInterruptionStopped(released)
+    }
+
+    override fun stopInterruptionMonitoring(timeoutMs: Long, released: (Boolean) -> Unit) {
+        val inputs = synchronized(this) { (retiring + listOfNotNull(current)).distinct() }
+        if (inputs.isEmpty()) {
+            released(true)
+            return
+        }
+        val remaining = AtomicInteger(inputs.size)
+        val confirmed = AtomicBoolean(true)
+        inputs.forEach { input ->
+            val completed = AtomicBoolean()
+            input.stopInterruptionMonitoring(timeoutMs) monitorReleased@{ finished ->
+                if (!completed.compareAndSet(false, true)) return@monitorReleased
+                if (!finished) confirmed.set(false)
+                if (remaining.decrementAndGet() == 0) released(confirmed.get())
+            }
+        }
     }
 
     @Synchronized

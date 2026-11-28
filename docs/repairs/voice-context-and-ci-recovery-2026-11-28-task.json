@@ -1,0 +1,439 @@
+{
+  "schema_version": 1,
+  "task_id": "voice-context-and-ci-recovery-2026-11-28",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pr": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "publication_parent": "10a7d789423525627fc798229a9a4c85fff5c10b",
+  "publication_parent_tree": "940cae41461984d66ea81c971a47c7b36b10b0b8",
+  "intent": "Complete demonstrated microphone handoff, required schema projection and replay framing defects on the latest PR; repair inherited CI fixtures and reconcile issue actions without duplicating concurrent work.",
+  "status": "IMPLEMENTED_AND_SCOPED_HOST_VERIFIED; full current-head Android/native and physical qualification remain required",
+  "prior_checkpoints": [
+    "docs/repairs/streaming-recognition-integration-2026-11-28-task.json",
+    "docs/repairs/voice-release-qualification-2026-11-28-task.json",
+    "docs/repairs/translation-error-recovery-2026-11-28-task.json",
+    "docs/repairs/translation-pocket-followup-2026-11-28-task.json",
+    "docs/repairs/incident-recovery-2026-11-28-task.json"
+  ],
+  "preserved_ancestry": {
+    "f1c39fe01d5ae363046180a31fd701e44c9815c0": true,
+    "2d26e331ad24062a88dd0b2d30e384d9568cbebe": true,
+    "a6f15fe923e1e03dedec61982209fe19b5dd97fc": true,
+    "a232354f58f8aaa63dfb77df519499564829703e": true,
+    "bd44c96d19aa81a94fbff3413c460b2a31745d6f": true,
+    "72a96a85b99f7c91f98c6b5e41df06d08d3bec18": true,
+    "168747e7d19e65e2a9db4b707b5cfa5ca7821f2e": true,
+    "af47042702433fd7b667d7f4b6f42976a8227fd4": true,
+    "10a7d789423525627fc798229a9a4c85fff5c10b": true
+  },
+  "concurrent_reconciliation": {
+    "published_10a": "Preserve its exact envelope fitter, serialized SavedPageReading measurement, final delivery filtering, schema wrapper and existing regressions. Reproduce only remaining gaps on this source.",
+    "superseded_local_candidates": "The af470427 replay/schema candidates were frozen and stashed before fast-forwarding. Their results are historical; neither patch was reapplied wholesale.",
+    "expected_head_nonforce_required": true
+  },
+  "microphone": {
+    "reported_issues": [
+      2855,
+      2856
+    ],
+    "reported_revision": "059ba19df004d6463df16cdf30fbd5a649bc4293",
+    "observation": "Both incidents are LOCAL/STARTING, retryAfterMillis500, retryabletrue and no recorder attempts;257285ms apart with different session hashes. This maps to app-wide lease admission before capture, not platform AudioRecord error or the release timeout.",
+    "causality_limit": "The reports do not identify the owning lease or confirm this exact path on the physical device. The repair is supported by deterministic ownership/lifecycle regressions, not claimed physical incident reproduction.",
+    "changes": [
+      "Recognizer retirement and awaitClosed include interruption-worker retirement under one timeout budget.",
+      "Failed monitor destruction retains recorder/lease/quarantine, including configuration failure before initial recorder assignment; release-success callbacks are suppressed.",
+      "Confirmed interruption stop reports true/false with a shared8000ms asynchronous observation budget across monitor and recognizer cleanup, preserving generation and duplicate fencing.",
+      "Worker-confirmed stop delivers immediately; polling does not add100ms capture-start latency. Late completion cannot revive a failed or cancelled admission.",
+      "Local lease rejection retains existing cooldown/retry bounds and supplies typed capture_lease/MICROPHONE_LEASE_HELD evidence.",
+      "A later cleanup poll cannot accept a release first observed after the exact monotonic deadline. Already released inputs at the initial check, including zero remaining budget, still complete immediately; exact-boundary and duplicate behavior have deterministic clock regressions."
+    ],
+    "validation": {
+      "cases": 121,
+      "passed": 121,
+      "failed": 0,
+      "classes": [
+        "RecognitionStartGateTest",
+        "VoicePluginAudioTest",
+        "MoonshineVoiceRecognizerTest",
+        "AndroidRecognitionRecoveryTest",
+        "VoiceRecognitionControllerTest",
+        "VoiceInterruptionMonitorTest",
+        "VoiceInterruptionRoutingTest"
+      ],
+      "manifest_sha256": "a2af6efcae4925aa631bffc18acdb12ad7a56462fdaa0c18856a344f212b9eb0",
+      "junit_sha256": "7312a28fc16cba806d7c10f4fddb2134a1ec6740d08af2828c11cd063d2ae01d",
+      "production_compile_sha256": "f1dbf3eba1f4b85f11639f3c183465b4c6c45590138c65c52acc375318c73255",
+      "test_compile_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_readback_sha256": "e4e97660b2499027d00c1cb98a294ed578678e06c81047893ae8b2deb39757d8",
+      "compiler_heap_mib": 512,
+      "compiler_metaspace_mib": 256
+    },
+    "validation_scope": "Scoped overlapping host tests with real Kotlin recognition/controller/plugin/session sources, Robolectric/Mockito Android boundaries and injected recorders/decoders; unrelated reporting DTO/native factory/memory-calibration ports remain explicit.",
+    "historical_behavior_control": {
+      "cases": 117,
+      "passed": 112,
+      "expected_failures": 5,
+      "manifest_sha256": "f056bd874962116ac315327c37dfb47b00a35eb19d65f9f4809268e484ea6dd1",
+      "junit_sha256": "bbe867f9cd33d3535b9875d908e77e980cc362cca71ab67aa1a8314307ddef12",
+      "description": "Exact af470427 retirement/awaitClosed, lease-error and recorder-finally cleanup fragments restored into the scoped harness. Constructor injection/inspection accessors/new bounded-callback API seams retained to compile the current tests. This is an explicit behavior control, not a whole original-tree build. The later immediate-acknowledgement test is not part of this control. Its117-case execution predates the immediate-acknowledgement and later deadline-observation regressions. It is not represented as a121-case current-source counterfactual.",
+      "unchanged_negative_method_sha256": {
+        "aHeldMicrophoneLeaseReportsAdmissionWithoutCreatingCaptureAndExplicitRetryRecovers": "595ce5e09729150ac0c19473e84a9476462ee439151f0baca7fe10cd37333fc3",
+        "modelSelectionCannotReplaceAnOwnerWhileItsInterruptionMonitorRetires": "39c15b11a452f4aab7e7a807a3d05e9625c7b74753c87dfb0a00726f2797d6dd",
+        "failedMonitorDestructionKeepsItsLeaseAndNeverAcknowledgesRelease": "04ed51fab49df8610032cd6466a6f23c1c820f448531bd02e9a8531d279ef2e7",
+        "failedPreparationAlsoRetainsTheRecorderWhenDestructionCannotBeConfirmed": "7dd8b2c4ea66a0a89b43a56e387792335e26e3c2b6b6342638fd73a48f4a8364",
+        "recognizerRetirementWaitsForTheInterruptionRecorderToClose": "73e2d4c522197518198c66991e089b096c4552a87a63e73b9e15181fbc2283c9",
+        "assertFailedDestructionRetainsOwnership": "2c170d9930598aad74088519c3820de8ddb834f0f50b6cb49d76789193c29546"
+      }
+    },
+    "deadline_followup": {
+      "defect": "The shared observer could accept true first observed after its elapsed deadline.",
+      "repair": "Reject newly observed late success using monotonic nanoseconds; preserve success already present at the initial observation, including zero remaining wait.",
+      "regressions": "Three deterministic clock regressions cover late true, exact-deadline true, initial zero-budget release and duplicate suppression; included in the final121-case execution.",
+      "historical_118": "The earlier118-case patch and receipt remain retained as historical evidence; they do not qualify the changed observer."
+    },
+    "review": {
+      "sha256": "2bf6e6d236ba565bf1d176a3e16384a60bf775f2380c225ab94357f39e113ae1",
+      "scope": "Independent eight-file review with two final deadline-correction hashes refreshed; earlier missed late-success edge is explicitly recorded."
+    },
+    "receipt_sha256": "35b93c6efe49b9726e90dad65cfccdb1c7da9d8502f9d5c402c48508a14c76dd",
+    "integration_readback": {
+      "whole_source_files": 66,
+      "exact_compiled_extractions": 1,
+      "mismatches": 0,
+      "sha256": "b47cb3a3b07e22579b38fff29168aa3484569f3292355421c7b1515a5a2f4fa5",
+      "scope": "Same tested source bytes after integration onto10a. The whole parent-file identity of the DeferredKokoroOutput extraction does not claim whole-file execution."
+    }
+  },
+  "schema_projection": {
+    "reported_issue": 2854,
+    "diagnosis": "AgentToolDefinition.contractSchema uses the saved underlying contract only while schemaProjection.wire equals inputSchema. Published annotation compaction copies inputSchema while retaining the old projection pair. That breaks the binding and makes recovery metadata part of ToolContractFingerprint.definition. GitHubActionSchema.authorized accepts the annotation-only presentation but does not repair that binding.",
+    "repair": "Add schemaProjection == null to the published visible-definition compaction predicate. Leave the published wrapper, single retry, original attempt body, all budget accounting and existing regressions unchanged. Bound wire/contract pairs remain exact while independent unprojected required schemas may still compact.",
+    "validation": {
+      "current_cases": 25,
+      "current_passed": 25,
+      "current_failed": 0,
+      "new_cases": 2,
+      "existing_cases": 23,
+      "baseline_revision": "10a7d789423525627fc798229a9a4c85fff5c10b",
+      "baseline_cases": 25,
+      "baseline_expected_failures": 2,
+      "baseline_passed": 23,
+      "baseline_method": "Only ToolCatalogAdmission.kt is read from immutable10a; all tests and unchanged dependency declarations match the final current run. Formatting left test source unchanged.",
+      "positive_regression": "Another required schema triggers compaction while a fitting bound projection remains byte-exact, keeps its underlying contractSchema and invocation fingerprint, and stays within the same allowance.",
+      "negative_regression": "A required oversized bound projection remains a typed non-dispatched capacity failure instead of fitting by breaking its contract binding.",
+      "compiled_scope": "Whole published GitHubRoundSchemaDocumentationTest plus two new cases, whole schema budget/wire-budget/documentation tests, and exact selected existing admission/handoff/status/action/visibility methods. Whole AgentToolDefinition projection DTO, ToolContractFingerprint, ToolSchemaDocumentation and GitHubActionSchema; exact native operation schemas, round fitter, token/safety math and validator declarations.",
+      "boundary_scope": "Definition-only catalog constructor scaffold, exact selected status prompt fixture, and unexercised explicit-selection port. No complete AgentRunner, catalog lifecycle, recovery executor, Android app or provider transport was executed.",
+      "compiler_heap_mib": 512,
+      "test_heap_mib": 256,
+      "format_and_diff": "Pinned ktlint1.3.1 formatted both changed files; git diff --check passes.",
+      "source_drift": false,
+      "overlap": "These25 scoped cases overlap earlier schema-admission runs and are not aggregate full-app qualification."
+    },
+    "preserved": {
+      "revision": "10a7d789423525627fc798229a9a4c85fff5c10b",
+      "only_production_change": "one schemaProjection==null eligibility predicate plus its comment",
+      "published_wrapper_and_attempt_body_unchanged": true,
+      "published_existing_regressions_unchanged": [
+        "reportedRequiredContractFitsAfterAnnotationsAreRemovedWithinTheSameBudget",
+        "descriptionsRemainExactWhenTheRequiredSchemaAlreadyFits",
+        "irreducibleValidationStillFailsWithoutReducingReplyOrSafetyReserves"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt": "8717532719553a6d37d2757a6aba94f294d5d54b6ed00b817147c65edf152fd4",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRoundSchemaDocumentationTest.kt": "d74a64d48acc28e0a6234836a776ca4bc331c891593b57a30aecd07921f35890"
+      }
+    },
+    "receipt_sha256": "5abe210840e084c89e355f0ea0828f3afdb9d386fbe31485ea40fcb51c6c58ff"
+  },
+  "inherited_ci_fixture_repair": {
+    "base_sha": "10a7d789423525627fc798229a9a4c85fff5c10b",
+    "changed_paths_sha256": {
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt": "4d43c2af8ba717dd08e532c516e009d05a766d660d5078438e54d532e6685351"
+    },
+    "patch": "ci-fixture-repair.patch",
+    "patch_sha256": "e6c0ac6ef7ec3bc4442795b47a8fd1891a3e5a6884ad94ba6d3bf727fede5c9c",
+    "inherited_ci": {
+      "head_sha": "72a96a85b99f7c91f98c6b5e41df06d08d3bec18",
+      "run_id": 46170155668,
+      "job_id": 141059571388,
+      "artifact_id": 15274666029,
+      "artifact_sha256": "0f5ab90fed7e57625eb92af8b95e3a4ac0cd05145136c5db855982826f24c3c2",
+      "junit_counts": {
+        "tests": 463,
+        "failures": 2,
+        "errors": 0,
+        "skipped": 0
+      },
+      "failure_methods": [
+        "activeEvidenceRouteEmitsOnlyTheSelectedRequirementsAuthorizedLiveRead",
+        "exhaustedStatusPublishesItsBudgetAndNextReadWithoutOpeningAModelContinuation"
+      ],
+      "qualification": "Reported early-stage failures; not full JVM/heap/APK qualification. The two failing method bodies are identical at current10a before this fixture patch."
+    },
+    "unchanged_failing_method_declarations_sha256": {
+      "activeEvidenceRouteEmitsOnlyTheSelectedRequirementsAuthorizedLiveRead": "a053137ed015455a10b817eda4397dc76acb6ce42e9c1f7c3b1ca55ccc3be14b",
+      "exhaustedStatusPublishesItsBudgetAndNextReadWithoutOpeningAModelContinuation": "6e0bdce1282ffd96dcaa68f8af33fe08aa70dc3d1b7d076322f703971816b4c9"
+    },
+    "repairs": {
+      "active_route": "Positive stale-read criterion is explicitly NOT_TESTED and must select its exact authorized ACQUIRE criterion. Separate blocked/no-authority test preserves WAIT/DISCOVER with no selected focus.",
+      "exhausted_status": "Normal matching-repository restored-budget assertions remain. Foreign-repository fixture must throw GITHUB_TASK_IDENTITY_CHANGED and preserve the entire saved map. A genuinely absent scoped store still has no invented budget."
+    },
+    "validation": {
+      "policy_probe": {
+        "tests": 2,
+        "passed": 2,
+        "manifest_sha256": "b9fe1e3c3284a60276844140a34bc5557c58289b8e68f7438114e9fe4916b13b",
+        "junit_sha256": "7cc0921fdefce6126e921cd0359077871523d4b8a8c163f7ad25f0d776fe3d04",
+        "scope": "Exact complete current decision-selection body (excluding unrelated scopedCiRead), whole actual criterion focus and acceptance-work algorithms; exact positive fixture JSON and complete new negative fixture method. Explicit throwing ports for unexercised action-indexed/category/authorization paths. Two policy-only probes, not complete GitHubVerifiedSession or Book/staleRead/provider execution."
+      },
+      "ktlint_1_3_1": "PASS",
+      "git_diff_check": "PASS",
+      "full_session_tests": "Not locally compiled/run; full JVM CI required. Inherited artifact proves normal scope restore completed before deliberate foreign-scope read was correctly rejected."
+    },
+    "production_source_changes": 0,
+    "no_gate_changes": true
+  },
+  "replay_followup": {
+    "base_sha": "10a7d789423525627fc798229a9a4c85fff5c10b",
+    "base_tree": "940cae41461984d66ea81c971a47c7b36b10b0b8",
+    "source_paths_sha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "9833e91e08447f9295de083549aa573ce939fed5966383c00beea621d836fad1",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt": "ac1d81a1356f763bdac5282d9775d28d2a8f9e0d76d7ad2946d7cf4053c84fd1",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt": "2407fdb1d7f92a609d9edf1e80204918a5334c012fa191862a3458294ec23ee4",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt": "575c6e941fed2679a7172a97a454a0a617f674bf45d97269d5333163a7340741",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt": "b1ce14f3590842f3c41e320b0f02eb7fdf4a0b28d38ff29968e70b650d0f97fd"
+    },
+    "preserved_whole_files_sha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudget.kt": "3fce96dc778c9280f778f05c5722ce444961bdc6fcbd34e953fda6a55b895b3c",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt": "d61d5c66fe2ae338bd4ce3f49e851213ed3fafaf39e877a6787febea0034d03e",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubContinuationMemory.kt": "23645bcc11b0ee38cf75e26dc7ae653b11ad0e0bfea8034eb8d2c4675c1c40af",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultDeliveryProof.kt": "747c31835f6bc64b2794b51be3abe62788a93d49da539b891f716dd468bdd0d8",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedViewRecoveryBatch.kt": "0434e8c23efd695b4bfc52cc8e2370a0a2134ee0e6befa2bc9d2bb609dbe5478",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudgetTest.kt": "77d384394da06ac0e6317edb0943dc38c14fc6c0146a11a909e85ab451e0d4d1"
+    },
+    "unchanged_final_projection_and_delivery_guards_sha256": "065800edcd42e7e0341d3bcb7c08ff4485764bf44a0953a60e27baddbb3948d7",
+    "patch_file": "replay-repair.patch",
+    "patch_sha256": "64aac4664e2e31bf4307ce5e7d47626638d61c42d4a2e2bc86ded602cef2ca8b",
+    "whole_source_bindings": 12,
+    "declaration_slices": 19,
+    "issues": [
+      2850,
+      2852
+    ],
+    "reconciliation": "Incremental follow-up on published10a. Preserves the worker envelope fitter, exact SavedPageReading serialization, continuation-memory field and final actual projection/body/identity delivery gates. Does not restore the superseded af470 patch wholesale.",
+    "report_evidence": {
+      "source_sha": "059ba19df004d6463df16cdf30fbd5a649bc4293",
+      "2850": {
+        "allowance": 2998,
+        "projection": 3008,
+        "pending_saved_pages": 0,
+        "dispatched": false
+      },
+      "2852": {
+        "allowance": 3121,
+        "projection": 3122,
+        "pending_saved_pages": 0,
+        "dispatched": false
+      },
+      "limitation": "Synthetic payloads reproduce the exact numeric boundaries. Original private source/annotation composition was not reported and is not reconstructed; no provider acceptance or outcome is invented."
+    },
+    "changes": [
+      "Reuse existing full provider projection to perform at most two measured source-budget reductions; keep the original allowance and native compactor.",
+      "Reserve each result framing before its body instead of replacing a nearly fitting pending observation wholesale.",
+      "Preserve normalized required controls across original-source compaction, private candidate fitting and final carrier filtering; do not resurrect superseded choices.",
+      "Return missing private candidates through the existing unacknowledged/reopen path before attempting to fit a nonexistent control carrier."
+    ],
+    "validation": {
+      "current": {
+        "tests": 54,
+        "passed": 54,
+        "failed": 0,
+        "whole_test_classes": {
+          "ToolReplayPreparationTest": 10,
+          "ToolResultDeliveryProofTest": 7,
+          "ToolExchangeCompactorTest": 30,
+          "ToolReplayEnvelopeBudgetTest": 7
+        },
+        "manifest_sha256": "2b51e848ed1237b99892c8b41b6229dbfef58daf5b59774a25dbf06d1fa0760e",
+        "junit_sha256": "6d09775bdb54668dcd5132f0192e3b6bd8069511fc0abac350ed35f9a445c7c0",
+        "all_source_bindings_match": true
+      },
+      "baseline": {
+        "source_sha": "10a7d789423525627fc798229a9a4c85fff5c10b",
+        "tests": 54,
+        "passed": 47,
+        "expected_failures": 7,
+        "failure_names": [
+          "resultFramingIsReservedBeforeItsBodyInsteadOfEvictingTheWholePendingObservation",
+          "measuredRefitFitsTheReportedOneTokenOverrunWithoutRaisingTheCeiling",
+          "evictedHistoricalPairsCannotHideThePendingResultsRemainingWrapperCost",
+          "privateReplayAndFinalCarrierFilteringRetainTheOriginalNormalizedControl",
+          "optionalAnnotationsYieldBeforeAnExactBodyOrMandatoryInstruction",
+          "measuredRefitFitsTheReportedTenTokenOverrunWithoutRaisingTheCeiling",
+          "sourceCompactionRebindsInstructionsAndAnsweredChoicesFromAnEvictedCarrier"
+        ],
+        "manifest_sha256": "25dee6ce64569ed10c25162f4aa82ca0f04052fd9c60127912b58adf76a6aa5c",
+        "junit_sha256": "8827d0e9a3353f7e876f064381051262bfa5148e7478856dccf6369797eddf20",
+        "compatibility_adapters": "Exact immutable10a prepare body and compactor; explicit limits/cache/priority aliases, return keyword and empty added control field. New retainedControl parameter ignored and new rebind API identity-only to represent absent baseline behavior. Other runtime classes and all tests identical."
+      },
+      "empty_private_branch": {
+        "positive_cases": 1,
+        "positive_passed": 1,
+        "guard_removed_cases": 1,
+        "guard_removed_expected_failures": 1,
+        "failure": "Mandatory replay control has no paired tool result.",
+        "current_receipt_sha256": "3b20738990aa70c005a21cba3d16c26e021e1400fe00b8f5c9507813d7005b0e",
+        "guard_removed_receipt_sha256": "ff9fcc38c68d847ec6b325bc03aa4e4fe93999ba3d1246f65a08892c91e44122",
+        "scope": "Exact collectRound private candidate selection/precondition statements plus whole current ToolReplayPreparation and real compactor/serialization/proof closure from current tests.jar. Explicit checkpoint port returning the known legitimate empty-map boundary. Not full collectRound/AgentRunner/Room/provider transport.",
+        "result": "All owed IDs remain unacknowledged; zero private fits, emitted exchanges or delivery proofs; original source/control is unchanged. This probe is separate overlapping evidence, not a full Runner test."
+      },
+      "formatting": "Pinned ktlint1.3.1 PASS on all five changed files; git diff --check PASS",
+      "ci_only": [
+        "Full AgentRunner compilation and mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch integration test.",
+        "Full collectRound/private checkpoint/Room/provider execution."
+      ]
+    },
+    "scope": "Twelve complete source/test bindings and nineteen exact declaration slices. Four complete test classes include all seven inherited envelope cases; real current helper, compactor, continuation memory, provider rendering, saved-page projection and delivery proof run in the standalone host closure. Explicit unused nullable DTO aliases are never instantiated. Separate exact candidate-selection branch probe uses an explicit checkpoint port returning the known empty-map boundary. Full JVM/Android and transport qualification are not claimed.",
+    "preserved": [
+      "Original replay allowance and all provider/context reserves.",
+      "Original invocation identities, pending/saved-page protection and exact owed-body digest requirements.",
+      "Final actual serialized token check and exact final body/call delivery filtering, byte-for-byte verified against10a.",
+      "Unknown outcomes and reconciliation markers; no fabricated delivery or source proof.",
+      "Worker10a envelope fitter, projection serialization and all seven corresponding tests unchanged."
+    ],
+    "receipt_sha256": "7a021bb8a6f577ff7afb571b6e85529cb8ae9f935a3a9c55e7f75acebb6d899d",
+    "independent_review": {
+      "sha256": "9152df5bf6f02387225db46839ddeff3fea0f49175e7e858c1c7009422ac0b3d",
+      "conclusion": "All identified instruction-carrier, private-control accounting and missing-private-page defects resolved; five frozen source/test files and unchanged final delivery gates verified."
+    }
+  },
+  "issue_dispositions": {
+    "user_policy": "A concrete documented action may resolve an issue; closure does not establish provider/device recovery or release qualification.",
+    "range_reviewed": [
+      2832,
+      2858
+    ],
+    "count": 27,
+    "root_closed_this_followup": [
+      2857,
+      2858
+    ],
+    "concurrent_closures_verified": 25,
+    "last_live_open_issue_count": 0,
+    "duplicate_comments_or_closures": 0,
+    "rate_limit_action": {
+      "receipt_sha256": "a2a942e75c942b09a60d1ca115647bf1453d4fd6070914334bc66b83e5c064ac",
+      "comments": [
+        "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2857#issuecomment-7243396031",
+        "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2858#issuecomment-7243396191"
+      ],
+      "scope": "Source-bound platform quota and explicit retry audit. Existing101-case execution inputs were matched to the reviewed source; no actual service quota restoration claimed."
+    }
+  },
+  "ci_observation_before_publication": {
+    "head": "10a7d789423525627fc798229a9a4c85fff5c10b",
+    "workflows_triggered": 19,
+    "host_speech_run": 46173738412,
+    "host_speech_conclusion": "success",
+    "full_android_and_minified_native": "PENDING_OR_IN_PROGRESS; not qualified",
+    "pr_validation": 46173738402,
+    "older_concurrency_holder": 46170155668,
+    "trigger_diagnosis": "Expected workflows exist. Workflow concurrency retains active work and the latest pending head; no trigger workaround or metadata cycling is required.",
+    "reruns": 0,
+    "cancellations": 0,
+    "last_observation_utc": "2026-11-28T18:22:07Z",
+    "old_holder_finished": true,
+    "current_pr_validation": "IN_PROGRESS",
+    "current_strict_scope_job": 141072436783,
+    "current_strict_scope_result": "success",
+    "current_changed_kotlin_job": 141072437082,
+    "current_changed_kotlin_result": "success",
+    "native_runtime_result": "No runtime qualification yet; test-app R8 still in progress at observation."
+  },
+  "validation": {
+    "canonical_host": {
+      "command": "KOKORO_TEST_CMAKE=<verified CMake3.22.1> bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests": 892,
+      "passed": 891,
+      "expected_skips": 1,
+      "actual_cmake_configuration_cases": 6,
+      "log_sha256": "ac63c8f9eb92b2f11f7c54e308682fc710a043228817a2c00969f36c4571439e",
+      "source_manifest_sha256": "00ddd471b4ddf90f6ee6cc15f4bdb5575fb61a8aa690d4e977eed6aed020986c",
+      "scope": "Integrated16 changed code files and generated references; host contracts/Python/CI/scanner/provenance/resource checks. No complete Android build or production native-model execution is established by this host gate.",
+      "following_edits": "Only this checkpoint records results/review and two missing exact monitor paths are registered in scope; generated references are rebound and checked before publication. All16 code hashes remain frozen."
+    },
+    "formatting": {
+      "tool": "ktlint1.3.1",
+      "exit_code": 0,
+      "changed_kotlin_files": 16,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "source_readback": {
+      "changed_code_files": 16,
+      "mismatches": 0,
+      "whole_voice_bindings": 66,
+      "exact_voice_extraction": 1,
+      "replay_whole_bindings": 12,
+      "replay_exact_declaration_slices": 19,
+      "scope": "Integrated tested code matches frozen inputs. Declaration-slice and full-source boundaries remain as described for each suite."
+    },
+    "counts": "All scoped suites overlap; do not sum them into full-app qualification."
+  },
+  "release": {
+    "android": "0.9.66.19",
+    "versionCode": 153,
+    "gateway": "18.1.6",
+    "draft_hold": true,
+    "required_workflows_and_gates_unchanged": true,
+    "main": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "automation_schedule_unchanged": true,
+    "merge_or_publication_performed": false,
+    "candidate_releases": "Both requested release endpoints returned404 at latest pre-publication read; candidate tags still need fresh verification before publication."
+  },
+  "limitations": [
+    "Full current-head Android/JVM/Compose, mandatory production Nemotron JNI, minified memory/ObjectBox/GGUF and all four actual speech/cancellation cases remain required.",
+    "The microphone deadline bounds asynchronous cleanup observation; it cannot preempt blocked synchronous native/platform calls or a blocked main looper.",
+    "Physical GPU/NPU, microphone/acoustic timing, sustained thermal and battery qualification remain unmeasured. No handset incident recovery is inferred from host tests.",
+    "Unknown effective RAM/cgroup headroom continues to fail Android/native admission; bounded host compiler budgets do not substitute for production admission.",
+    "All176 public-artifact scanner controls, existing ABI/model/size/memory/signing/runtime gates and release scope remain intact."
+  ],
+  "changed_code_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt": "5eac34e6da20d573644253403cbf03e3e677e9e2bc9d31226df42535f2c1afcc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitor.kt": "c9298e14628543cfc993261958694d7961426cd7ed302528eb00a8b117c27f86",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt": "b6f845499a997c784d134328af67b5bca5bdc31af11b5c36719d34555e2659a5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt": "7502af307e630eca427ad70f3d7dde36ca80d02e5e127b1eaaa396df59909ee7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionInput.kt": "2a59b413d4ae6c2cadd9fd83d3b7fc1730c1d2ae03b950834b811274f9e7615c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizerTest.kt": "8e4dce34940e52d5b6e4252db2eca47df2f7365499cd8c62a305a552211e85af",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitorTest.kt": "3dd482017e38eb9289d18b5512db40f6452c52454af55bc8c6f265231961ac3c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionRoutingTest.kt": "abe18000bcc76ebe2c84a0ee58ec25c90ab793fbfdd0bd813edf19acf9572d85",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "9833e91e08447f9295de083549aa573ce939fed5966383c00beea621d836fad1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt": "ac1d81a1356f763bdac5282d9775d28d2a8f9e0d76d7ad2946d7cf4053c84fd1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt": "2407fdb1d7f92a609d9edf1e80204918a5334c012fa191862a3458294ec23ee4",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt": "575c6e941fed2679a7172a97a454a0a617f674bf45d97269d5333163a7340741",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt": "b1ce14f3590842f3c41e320b0f02eb7fdf4a0b28d38ff29968e70b650d0f97fd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt": "8717532719553a6d37d2757a6aba94f294d5d54b6ed00b817147c65edf152fd4",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRoundSchemaDocumentationTest.kt": "d74a64d48acc28e0a6234836a776ca4bc331c891593b57a30aecd07921f35890",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt": "4d43c2af8ba717dd08e532c516e009d05a766d660d5078438e54d532e6685351"
+  },
+  "scope_registration": {
+    "exact_new_paths": [
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt",
+      "docs/repairs/voice-context-and-ci-recovery-2026-11-28-task.json",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitor.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitorTest.kt"
+    ],
+    "review_finding": "The two existing monitor source/test paths had no exact or directory-prefix allowance. Register them explicitly before the committed-candidate scope check.",
+    "removed_paths": [],
+    "wildcard_expansion": false,
+    "versions_budgets_required_workflows_and_limitations_unchanged": true
+  },
+  "publication_protocol": {
+    "branch_update": "Expected-head non-force update only after immutable blob/tree/parent/path readback.",
+    "final_local_checks": "Final generated-reference and actual committed-candidate release-scope results are retained in the publication receipt; remote current-head checks remain required.",
+    "source_change_policy": "A later head is reconciled before publication and invalidates prior current-head qualification."
+  }
+}

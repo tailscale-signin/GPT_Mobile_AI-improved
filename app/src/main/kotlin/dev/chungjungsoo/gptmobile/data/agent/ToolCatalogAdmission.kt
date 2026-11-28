@@ -156,7 +156,8 @@ internal fun fitProviderToolSchemas(definitions: List<AgentToolDefinition>, limi
     // This gate runs before final wire preparation. Give it the same single
     // annotation-only replan without changing validation or any reserve.
     val compacted = definitions.map { tool ->
-        if (tool.modelVisible) tool.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(tool.inputSchema)) else tool
+        // A bound recovery wire must remain exact to preserve its underlying contract.
+        if (tool.modelVisible && tool.schemaProjection == null) tool.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(tool.inputSchema)) else tool
     }
     if (compacted == definitions) throw capacity
     fitProviderToolSchemasOnce(compacted, limits, initialSchemaTokens, replayTokens, maxSchemaTokens, discoveryPaused, completedOperations, focusedOperation, owedOperation)

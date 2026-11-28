@@ -160,7 +160,11 @@
     "Reject unreadable or semantically invalid saved task refinements before publication, merge stale writers without reopening completed choices, and preserve typed local persistence failures.",
     "Preserve the concurrent explicit-child GitHub selection repair and its regression test without granting an unselected connection or weakening explicit denials.",
     "Measure complete serialized replay envelopes before dispatch, retain mandatory choices, pending calls and owed source pages, and acknowledge only results in the final provider projection.",
-    "Give required round tool schemas one annotation-only compaction attempt before capacity rejection, preserving exact validation, authorization, reply and safety limits."
+    "Give required round tool schemas one annotation-only compaction attempt before capacity rejection, preserving exact validation, authorization, reply and safety limits.",
+    "Confirm interruption-recorder and recognizer retirement within one asynchronous observation budget, retain uncertain microphone ownership and reject stale or late handoff confirmations.",
+    "Preserve bound recovery schema contracts and invocation identity when other required schema descriptions compact.",
+    "Fit pending replay with measured serialized overhead and reserved result framing while retaining normalized mandatory controls through private saved-page projection.",
+    "Correct inherited active-evidence and foreign-task fixtures while preserving production criterion authorization and retained-task identity fences."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -1373,7 +1377,12 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicyChildSelectionTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudget.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudgetTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRoundSchemaDocumentationTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRoundSchemaDocumentationTest.kt",
+    "docs/repairs/voice-context-and-ci-recovery-2026-11-28-task.json",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitor.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitorTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
 /** Recognition has a separate lifecycle from reply playback and the selected chat model. */
 internal interface VoiceRecognitionInput {
     var languageTag: String
@@ -15,7 +18,43 @@ internal interface VoiceRecognitionInput {
         stop()
         released(true)
     }
+
+    /** Share the caller's remaining handoff budget with any earlier interruption recorder. */
+    fun stopCapture(timeoutMs: Long, released: (Boolean) -> Unit) = stopCapture(released)
     fun close()
+}
+
+/** Observe existing cleanup only; a deadline never returns or steals microphone ownership. */
+internal object VoiceCaptureHandoff {
+    const val TIMEOUT_MILLIS = 8000L
+
+    fun awaitRelease(
+        timeoutMs: Long,
+        state: () -> Boolean?,
+        schedule: (Long, () -> Unit) -> Unit,
+        released: (Boolean) -> Unit,
+        nowNanos: () -> Long = System::nanoTime
+    ) {
+        val budget = timeoutMs.coerceIn(0, TIMEOUT_MILLIS)
+        val started = nowNanos()
+        val completed = AtomicBoolean()
+        fun check(scheduledRemaining: Long, initial: Boolean = false) {
+            if (completed.get()) return
+            val observed = state()
+            val elapsedNanos = (nowNanos() - started).coerceAtLeast(0)
+            val remaining = minOf(scheduledRemaining, (budget - TimeUnit.NANOSECONDS.toMillis(elapsedNanos)).coerceAtLeast(0))
+            if (observed != null || remaining == 0L) {
+                // An already released input needs no wait, including with zero
+                // budget. A later observation cannot backdate release across expiry.
+                val confirmed = observed == true && (initial || elapsedNanos <= TimeUnit.MILLISECONDS.toNanos(budget))
+                if (completed.compareAndSet(false, true)) released(confirmed)
+            } else {
+                val delay = minOf(100, remaining)
+                schedule(delay) { check(remaining - delay) }
+            }
+        }
+        check(budget, initial = true)
+    }
 }
 
 /** Shared capture controls for every local decoder; Android keeps its service-owned policy. */

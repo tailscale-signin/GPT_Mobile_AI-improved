@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +53,8 @@ internal class VoicePluginAudio(
     private val local: VoiceRecognitionInput,
     private val kokoro: KokoroOutput?,
     private val captureOfflineSpeech: () -> VoiceOfflineSpeech,
-    private val releaseSystemRecognition: () -> Unit
+    private val releaseSystemRecognition: () -> Unit,
+    private val nowNanos: () -> Long = System::nanoTime
 ) : VoiceAudio {
     constructor(
         system: VoiceAudio,
@@ -252,6 +254,16 @@ internal class VoicePluginAudio(
         stopMonitoring()
         val ticket = ++playbackGeneration
         kokoro?.stop("microphone_started")
+        val handoffStarted = nowNanos()
+        val completed = AtomicBoolean()
+        fun remainingWait() = (VoiceCaptureHandoff.TIMEOUT_MILLIS - TimeUnit.NANOSECONDS.toMillis((nowNanos() - handoffStarted).coerceAtLeast(0))).coerceIn(0, VoiceCaptureHandoff.TIMEOUT_MILLIS)
+        fun failedRelease() {
+            listener.failure(
+                "The previous microphone session has not finished releasing. Your words are kept; wait before retrying or reopen Voice.",
+                "VOICE_MICROPHONE_BUSY",
+                cause = LocalVoiceCaptureException("Microphone release was not confirmed", "MICROPHONE_RELEASE_TIMEOUT", "capture_release")
+            )
+        }
         fun startRecognition() {
             if (closed || playbackGeneration != ticket) return
             when (recognitionBackend) {
@@ -267,21 +279,28 @@ internal class VoicePluginAudio(
         }
         fun releaseCapture() {
             if (closed || playbackGeneration != ticket) return
-            val completed = AtomicBoolean()
-            local.stopCapture { released ->
+            local.stopCapture(remainingWait()) { released ->
                 if (closed || playbackGeneration != ticket || !completed.compareAndSet(false, true)) return@stopCapture
                 if (released) {
                     startRecognition()
                 } else {
-                    listener.failure(
-                        "The previous microphone session has not finished releasing. Your words are kept; wait before retrying or reopen Voice.",
-                        "VOICE_MICROPHONE_BUSY",
-                        cause = LocalVoiceCaptureException("Microphone release was not confirmed", "MICROPHONE_RELEASE_TIMEOUT", "capture_release")
-                    )
+                    failedRelease()
                 }
             }
         }
-        if (interruption == null) releaseCapture() else interruption.afterInterruptionStopped(::releaseCapture)
+        if (interruption == null) {
+            releaseCapture()
+        } else {
+            val interruptionCompleted = AtomicBoolean()
+            interruption.stopInterruptionMonitoring(remainingWait()) { released ->
+                if (closed || playbackGeneration != ticket || !interruptionCompleted.compareAndSet(false, true)) return@stopInterruptionMonitoring
+                if (released) {
+                    releaseCapture()
+                } else if (completed.compareAndSet(false, true)) {
+                    failedRelease()
+                }
+            }
+        }
     }
 
     override fun finishListening() {

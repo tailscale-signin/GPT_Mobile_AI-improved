@@ -206,8 +206,14 @@ class GitHubVerifiedSessionTest {
         book.observe(source, AgentToolResult(source.callId, ToolResultContent.Json(buildJsonObject { put("branch", "main") }), false))
         val receipt = book.snapshot().first.keys.single()
         checkpoint = Json.parseToJsonElement(
-            """{"binding":"$binding","next_action_decision":{},"acceptance_ledger":{"requirements":[{"id":"$criterion","required":true,"state":"BLOCKED","criterion_contract":{"evidence_producer":"DIFF_REVIEW"},"receipt_ids":["$receipt"]}]},"unresolved_claims":[{"receipt_id":"$receipt","status":"STALE"}]}"""
+            """{"binding":"$binding","next_action_decision":{},"acceptance_ledger":{"requirements":[{"id":"$criterion","required":true,"state":"NOT_TESTED","criterion_contract":{"evidence_producer":"DIFF_REVIEW"},"receipt_ids":["$receipt"]}]},"unresolved_claims":[{"receipt_id":"$receipt","status":"STALE"}]}"""
         ).jsonObject
+        val decision = dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.activeDecision(book.diagnostic())
+        assertEquals(JsonPrimitive("ACQUIRE"), decision?.get("action"))
+        assertEquals(
+            JsonPrimitive(criterion),
+            dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.selectedCriterion(GitHubAcceptanceWork.outstanding(checkpoint), decision)?.get("id")
+        )
         val delegate = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("The application has the exact scoped read")
         }
@@ -215,6 +221,18 @@ class GitHubVerifiedSessionTest {
         val calls = session.streamRound(listOf(definition), emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
         assertEquals(definition.name, calls.single().name)
         assertEquals(JsonObject(args + ("verify_live" to JsonPrimitive(true))), calls.single().arguments)
+    }
+
+    @Test fun blockedOrUnauthorizedEvidenceCriteriaCannotSelectAnApplicationRead() {
+        fun report(state: String) = Json.parseToJsonElement(
+            """{"acceptance_ledger":{"requirements":[{"id":"diff-criterion","required":true,"state":"$state","criterion_contract":{"evidence_producer":"DIFF_REVIEW"}}]}}"""
+        ).jsonObject
+        val blocked = dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.decide(report("BLOCKED")) { _, _ -> true }
+        assertEquals(dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.Action.WAIT, blocked.action)
+        assertEquals(null, blocked.focus)
+        val unauthorized = dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.decide(report("NOT_TESTED")) { _, _ -> false }
+        assertEquals(dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.Action.DISCOVER, unauthorized.action)
+        assertEquals(null, unauthorized.focus)
     }
 
     @Test fun reservedProofRoundAdmitsOnlyReadCallsAndMarksDeclaredLiveVerification() = runBlocking {
@@ -1903,9 +1921,16 @@ class GitHubVerifiedSessionTest {
         val restored = GitHubEvidenceBook("status-budget", "o/r", "main", tools.map { it.name }.toSet(), load = { saved[it] }).stageBudget(emptyMap(), null, 0)
         for (key in listOf("effective_call_limit", "used_calls", "remaining_calls", "accepted_contract_identity")) assertEquals(budget[key], restored[key])
         assertEquals(JsonPrimitive("RETAINED_EXECUTION_CHECKPOINT"), restored["remaining_source"])
-        val unrelated = GitHubEvidenceBook("status-budget", "other/repo", "main", tools.map { it.name }.toSet(), load = { saved[it] }).stageBudget(emptyMap(), null, 0)
-        assertFalse(unrelated.containsKey("effective_call_limit"))
-        assertFalse(unrelated.containsKey("remaining_calls"))
+        val retainedBeforeForeignRead = saved.toMap()
+        val foreignRead = runCatching {
+            GitHubEvidenceBook("status-budget", "other/repo", "main", tools.map { it.name }.toSet(), load = { saved[it] }).stageBudget(emptyMap(), null, 0)
+        }.exceptionOrNull()
+        assertTrue(foreignRead is IllegalStateException)
+        assertTrue(foreignRead?.message.orEmpty().startsWith("GITHUB_TASK_IDENTITY_CHANGED:"))
+        assertEquals(retainedBeforeForeignRead, saved)
+        val absent = GitHubEvidenceBook("other-task", "other/repo", "main", tools.map { it.name }.toSet(), load = { null }).stageBudget(emptyMap(), null, 0)
+        assertFalse(absent.containsKey("effective_call_limit"))
+        assertFalse(absent.containsKey("remaining_calls"))
     }
 
     @Test fun runnerRetriesTransientFailuresBeforePublishingWithoutRepeatingCompletedTools() = runTest {

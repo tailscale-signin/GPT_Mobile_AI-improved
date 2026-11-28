@@ -23,6 +23,53 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerTest {
+    @Test fun mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch() = runBlocking {
+        val allowance = 2998
+        val instruction = buildJsonObject {
+            put("schema", "github.runner-instruction.v1")
+            put("instruction", "Finish from the retained evidence without asserting unverified results.")
+        }
+        val call = toolCall("retained-read", "read")
+        fun exchange(text: String) = AgentToolExchange(
+            listOf(call),
+            listOf(AgentToolResult(call.callId, ToolResultContent.Text(text), false, assistMetadata = listOf(instruction)))
+        )
+        val cache = ToolExchangeCompactor.RenderCache()
+        val fixed = ToolExchangeCompactor.estimateTokens(listOf(exchange("")), cache)
+        val probe = listOf(exchange("x x x "))
+        val overhead = SavedPageReading.projectionTokens(probe, cache) - ToolExchangeCompactor.estimateTokens(probe, cache)
+        val length = (allowance - overhead + 10 - fixed) * 3
+        val original = exchange("x ".repeat((length + 1) / 2).take(length))
+        assertEquals(allowance + 10, SavedPageReading.projectionTokens(listOf(original), cache))
+        var rounds = 0
+        var executions = 0
+        val provider = session { _, exchanges ->
+            flow {
+                rounds++
+                if (exchanges.isEmpty()) {
+                    emit(call)
+                } else {
+                    assertTrue(SavedPageReading.projectionTokens(exchanges, cache) <= allowance)
+                    assertEquals(original.calls, exchanges.single().calls)
+                    assertEquals(listOf(instruction), exchanges.single().results.single().assistMetadata)
+                    emit(ProviderEvent.TextDelta("The retained observation remains qualified."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val reader = tool("read") { _, _ ->
+            executions++
+            original.results.single()
+        }
+        val events = AgentRunner(AgentRunLimits(maxReplayTokens = allowance, maxReplayResultTokens = allowance, maxRounds = 3))
+            .run(provider, listOf(reader)).toList()
+        assertEquals(2, rounds)
+        assertEquals(1, executions)
+        assertTrue(events.filterIsInstance<AgentRunEvent.Provider>().none { it.event is ProviderEvent.Failed })
+        assertEquals(original.results.single().content, events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result.content)
+        assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
+    }
+
     @Test fun advancingIncompletePrFilePagesDoNotOpenFailureCircuitsOrForceFinalization() = runBlocking {
         val fixture = GitHubPartialReadProgressTest.Fixture()
         val pages = (1..6).map { fixture.page(it) }

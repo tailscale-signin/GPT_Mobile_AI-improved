@@ -33,6 +33,8 @@ The expanded recognition request remains subject to its exact-head CI and target
 
 ## Conversation intelligence diagnostic follow-up
 
+- Fit replay using complete serialized result envelopes, including escaped content and retained task context. Keep pending calls, owed pages and priority evidence intact, and acknowledge only results included in the final request.
+- Give oversized required tool schemas one annotation-only compaction attempt at the round admission gate. Validation, authorized actions, reply space and safety reserves remain unchanged; irreducible requests still explain their shortfall before dispatch.
 - Continue recovering missing GitHub pages when native receipts prove new files or records were received. Incomplete coverage stays incomplete, with the original source fences and task allowances intact.
 - Preserve the original accepted GitHub task while saving later criteria and decision timing separately. Resume validates those versions, retains answered choices, and reports unreadable or conflicting saved evidence without replaying work.
 - Retain unfinished acceptance details alongside the actual runner stop, and preserve typed local checkpoint failures in incident reports.

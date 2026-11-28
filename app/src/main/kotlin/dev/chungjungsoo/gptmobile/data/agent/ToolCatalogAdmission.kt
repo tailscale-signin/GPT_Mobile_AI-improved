@@ -150,7 +150,19 @@ internal fun githubSchemaPhaseComplete(name: String, result: AgentToolResult, ar
 }
 
 /** Recheck warm as well as cold discoveries against the current request's remaining room. */
-internal fun fitProviderToolSchemas(definitions: List<AgentToolDefinition>, limits: AgentRunLimits, initialSchemaTokens: Long, replayTokens: Long, maxSchemaTokens: Int? = null, discoveryPaused: Boolean = false, completedOperations: List<String> = emptyList(), focusedOperation: String? = null, owedOperation: String? = null): List<AgentToolDefinition> {
+internal fun fitProviderToolSchemas(definitions: List<AgentToolDefinition>, limits: AgentRunLimits, initialSchemaTokens: Long, replayTokens: Long, maxSchemaTokens: Int? = null, discoveryPaused: Boolean = false, completedOperations: List<String> = emptyList(), focusedOperation: String? = null, owedOperation: String? = null): List<AgentToolDefinition> = try {
+    fitProviderToolSchemasOnce(definitions, limits, initialSchemaTokens, replayTokens, maxSchemaTokens, discoveryPaused, completedOperations, focusedOperation, owedOperation)
+} catch (capacity: GitHubToolContextBudgetException) {
+    // This gate runs before final wire preparation. Give it the same single
+    // annotation-only replan without changing validation or any reserve.
+    val compacted = definitions.map { tool ->
+        if (tool.modelVisible) tool.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(tool.inputSchema)) else tool
+    }
+    if (compacted == definitions) throw capacity
+    fitProviderToolSchemasOnce(compacted, limits, initialSchemaTokens, replayTokens, maxSchemaTokens, discoveryPaused, completedOperations, focusedOperation, owedOperation)
+}
+
+private fun fitProviderToolSchemasOnce(definitions: List<AgentToolDefinition>, limits: AgentRunLimits, initialSchemaTokens: Long, replayTokens: Long, maxSchemaTokens: Int?, discoveryPaused: Boolean, completedOperations: List<String>, focusedOperation: String?, owedOperation: String?): List<AgentToolDefinition> {
     val visible = definitions.filter { it.modelVisible }
     if (limits.contextTokens == Int.MAX_VALUE && maxSchemaTokens == null) return visible
     val base = (limits.initialContextTokens.toLong() - initialSchemaTokens).coerceAtLeast(0)

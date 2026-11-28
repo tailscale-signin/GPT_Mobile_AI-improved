@@ -54,7 +54,9 @@ class GitHubDiscoveryHandoffTest {
     }
 
     @Test fun selectedActionThatCannotFitReportsItsActualSchemaShortfall() {
-        val required = listOf(recovery, action).sumOf { providerSchemaTokens(it, true) }
+        val required = listOf(recovery, action).sumOf {
+            providerSchemaTokens(it.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(it.inputSchema)), true)
+        }
         val failure = assertThrows(GitHubToolContextBudgetException::class.java) {
             fitProviderToolSchemas(listOf(recovery, directory, action), limits(required - 1, true), 0, 0, focusedOperation = action.name)
         }

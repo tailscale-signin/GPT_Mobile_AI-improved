@@ -169,10 +169,12 @@ internal object SavedPageReading {
     }
 
     fun projectionTokens(exchanges: List<AgentToolExchange>, cache: ToolExchangeCompactor.RenderCache): Int {
-        val overhead = exchanges.flatMap { it.results }.sumOf { result ->
-            if (result.savedPageReading == null && result.assistMetadata.isEmpty()) 0L else (bytes(result.modelText()).toLong() - bytes(cache.render(result.content))).coerceAtLeast(0)
+        val serializedDelta = exchanges.flatMap { it.results }.sumOf { result ->
+            // Count the same complete per-result serialization used by providers,
+            // including JSON escaping, annotations and empty-result fallbacks.
+            tokens(result.modelText()).toLong() - cache.measure(result.content).tokens
         }
-        val total = ToolExchangeCompactor.estimateTokens(exchanges, cache).toLong() + (overhead + 2) / 3 + instruction(exchanges)?.let { tokens(it) + 8 }.orZero()
+        val total = ToolExchangeCompactor.estimateTokens(exchanges, cache).toLong() + serializedDelta + instruction(exchanges)?.let { tokens(it) + 8 }.orZero()
         return total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
@@ -183,19 +185,22 @@ internal object SavedPageReading {
         noteBytes: Int?,
         allowance: Int,
         cache: ToolExchangeCompactor.RenderCache,
+        protectedCallIds: Set<String> = emptySet(),
+        continuationMemory: JsonObject? = null,
         ready: suspend (AgentToolResult) -> AgentToolResult
     ): Pair<List<AgentToolExchange>, Int> {
-        val projected = project(exchanges, reading, noteBytes)
-        val tokens = projectionTokens(projected, cache)
-        if (projected.none { exchange -> exchange.results.any { it.optionalAssistKey != null } }) return projected to tokens
-        if (tokens > allowance) {
-            if (projected.none { exchange -> exchange.results.any { it.optionalAssistKey != null && it.assistMetadata.isNotEmpty() } }) return projected to tokens
-            val required = projected.map { exchange ->
+        fun projected(value: List<AgentToolExchange>) = project(GitHubContinuationMemory.project(value, continuationMemory), reading, noteBytes)
+        val initial = projected(exchanges)
+        val required = if (projectionTokens(initial, cache) > allowance) {
+            exchanges.map { exchange ->
                 exchange.copy(results = exchange.results.map { if (it.optionalAssistKey != null) it.copy(assistMetadata = it.assistMetadata.filter(GitHubContinuationMemory::isRequiredAnnotation)) else it })
             }
-            return required to projectionTokens(required, cache)
+        } else {
+            exchanges
         }
-        val annotated = projected.map { exchange ->
+        val (fitted, tokens) = ToolReplayEnvelopeBudget.fit(required, allowance, cache, protectedCallIds, ::projected)
+        if (tokens > allowance || fitted.none { exchange -> exchange.results.any { it.optionalAssistKey != null } }) return fitted to tokens
+        val annotated = fitted.map { exchange ->
             exchange.copy(
                 results = exchange.results.map { result ->
                     val required = result.assistMetadata.filter(GitHubContinuationMemory::isRequiredAnnotation)
@@ -205,7 +210,7 @@ internal object SavedPageReading {
             )
         }
         val annotatedTokens = projectionTokens(annotated, cache)
-        return if (annotatedTokens <= allowance) annotated to annotatedTokens else projected to tokens
+        return if (annotatedTokens <= allowance) annotated to annotatedTokens else fitted to tokens
     }
 
     private fun Int?.orZero(): Int = this ?: 0

@@ -214,7 +214,9 @@ class GitHubStatusCatalogTest {
     @Test fun insufficientHealthSchemaRoomFailsWithTheMeasuredAllowance() {
         val task = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
         val required = definitions.filter { GitHubOperationTool.operationName(it.name) in setOf("github_context", "github_pr", "github_ci") }
-        val cost = required.sumOf { providerSchemaTokens(it, true) }
+        val cost = required.sumOf {
+            providerSchemaTokens(it.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(it.inputSchema)), true)
+        }
         val promptCeiling = RequestAdmission.maximumEstimatedPrompt(16_384L - 1024).toInt()
         val limits = AgentRunLimits(githubTask = true, githubMode = true, githubTaskRequest = task, contextTokens = 16_384, initialContextTokens = promptCeiling - cost.toInt() + 1, finalResponseReserveTokens = 1024)
         val error = assertThrows(GitHubToolContextBudgetException::class.java) { fitProviderToolSchemas(required, limits, 0, 0) }

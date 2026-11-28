@@ -84,7 +84,8 @@ private data class ReplayProjection(
     val exchanges: List<AgentToolExchange>,
     val rawTokens: Int,
     val compactedTokens: Int,
-    val compactionMicros: Long
+    val compactionMicros: Long,
+    val continuationMemory: JsonObject?
 )
 
 /**
@@ -169,11 +170,18 @@ class AgentRunner(
             priorityCallIds = if (limits.githubTask) replayPriorityCallIds() else emptySet(),
             requiredSavedPageDigests = requiredSavedPageDigests
         )
+        val fitted = ToolReplayEnvelopeBudget.fit(
+            compacted,
+            maxReplayTokens,
+            replayRenderCache,
+            ToolReplayEnvelopeBudget.pendingCallIds(exchanges) + requiredSavedPageDigests.keys + if (limits.githubTask) replayPriorityCallIds() else emptySet()
+        ) { GitHubContinuationMemory.project(it, memory) }
         ReplayProjection(
-            exchanges = GitHubContinuationMemory.project(compacted, memory),
+            exchanges = fitted.first,
             rawTokens = rawTokens,
-            compactedTokens = (ToolExchangeCompactor.estimateTokens(compacted, replayRenderCache).toLong() + memoryTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            compactionMicros = ((System.nanoTime() - started) / 1000).coerceAtLeast(0)
+            compactedTokens = fitted.second,
+            compactionMicros = ((System.nanoTime() - started) / 1000).coerceAtLeast(0),
+            continuationMemory = memory
         )
     }
 
@@ -2709,13 +2717,21 @@ class AgentRunner(
                 )
                 return@flow
             }
-            val (preparedExchanges, projectedTokens) = SavedPageReading.providerProjection(replayExchanges, savedPageReading, noteBytes, replayLimit, replayRenderCache) {
+            val (preparedExchanges, projectedTokens) = SavedPageReading.providerProjection(
+                replayExchanges,
+                savedPageReading,
+                noteBytes,
+                replayLimit,
+                replayRenderCache,
+                protectedCallIds = ToolReplayEnvelopeBudget.pendingCallIds(exchanges) + requiredSavedPageDigests.keys + if (limits.githubTask) replayPriorityCallIds() else emptySet(),
+                continuationMemory = replay.continuationMemory
+            ) {
                 dev.chungjungsoo.gptmobile.data.assist.OptionalAssistArtifacts.ready(it)
             }
             if (projectedTokens > replayLimit) {
                 emit(
-                    SavedPageDeliveryRound.blocked("The saved-page bodies and mandatory reading context exceed this request's replay allowance. No page was acknowledged.", "planning") {
-                        put("replay_budget_state", "SAVED_PAGE_EXCEEDS_ALLOWANCE")
+                    SavedPageDeliveryRound.blocked("The required tool results and retained task context exceed this request's replay allowance. No omitted result was acknowledged.", "planning") {
+                        put("replay_budget_state", if (requiredSavedPageDigests.isNotEmpty() || savedPageReading != null || noteBytes != null) "SAVED_PAGE_EXCEEDS_ALLOWANCE" else "COMPACTED_IDENTITIES_EXCEED_ALLOWANCE")
                         put("pending_saved_page_count", requiredSavedPageDigests.size)
                         put("replay_allowance", replayLimit)
                         put("replay_tokens", projectedTokens)
@@ -2739,6 +2755,9 @@ class AgentRunner(
                     return@flow
                 }
             }
+            val finalBodies = ToolResultDeliveryProof.capture(preparedExchanges.flatMap { it.results }, replayRenderCache)
+            deliveredBodies = deliveredBodies.filter { (id, digest) -> finalBodies[id] == digest }
+            deliveredCallIds = deliveredCallIds.intersect(ToolReplayEnvelopeBudget.retainedExactCallIds(exact, preparedExchanges))
             val exchangeError = AgentContractValidation.exchangeError(preparedExchanges)
             if (exchangeError != null) {
                 emit(

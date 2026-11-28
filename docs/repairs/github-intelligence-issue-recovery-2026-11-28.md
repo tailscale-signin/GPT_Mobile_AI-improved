@@ -14,6 +14,14 @@ language setup and native-memory lifecycle changes.
 Later admission reports #2848 and #2849 came from the earlier PR merge build
 `059ba19df004d6463df16cdf30fbd5a649bc4293`; their follow-up is based on the first
 published repair commit, `72a96a85b99f7c91f98c6b5e41df06d08d3bec18`.
+Reports #2850 through #2854 came from that same earlier merge build. Their
+follow-up starts from the published child-selection repair,
+`168747e7d19e65e2a9db4b707b5cfa5ca7821f2e`.
+Before publication, this follow-up also incorporated concurrent commit
+`af47042702433fd7b667d7f4b6f42976a8227fd4`, retaining its stricter native read
+evidence checks, partial-read progress handling and serialized task refinement
+publication. The affected host validation was refreshed against that combined
+source.
 
 The owner requested implementation on the latest PR branch, examination of every
 open issue, and closure after a concrete engineering action. Closure under that
@@ -57,6 +65,11 @@ limits remain fixed. Both writes retain the existing ownership fence. A remainin
 workspace conflict is reported as `WORKSPACE_EVIDENCE_CONFLICT` at
 `application_persistence`, rather than an unexplained `CHAT_FAILED`.
 
+The integrated concurrent repair also distinguishes unreadable retained records
+from absent legacy state. Refinement writers serialize publication and merge
+accepted criteria and completed Choice wait timing so a stale writer cannot
+reopen an answered choice or discard another writer's saved state.
+
 ## Request capacity and continuation
 
 Final request admission now reserves useful output for tool-driven and synthesis
@@ -75,6 +88,34 @@ content still fails before inference.
 Continuation keeps unresolved tool calls and results, accepted choices, findings
 and goals. A capacity failure no longer makes a later unbound run hide the
 original job-bound Gateway handoff.
+
+The later required-schema report exposed an earlier admission layer that could
+reject the request before final serialization had a chance to compact schema
+documentation. The round gate now tries that same annotation-only projection
+once, then repeats its unchanged fit. A focused fixture reproduces the report's
+5632-token context, 2297-token input, 1372-token reply reserve, 852-token safety
+allowance and 1111-token schema allowance. Its 1574-token required schema becomes
+535 tokens after optional annotations are removed. The resulting 5056-token total
+fits the existing ceiling. An irreducible 7374-token validation contract still
+fails at the same gate. Tool identity, action, validation and authorization remain
+unchanged. This fixture matches the reported arithmetic; the report does not
+contain the original schema bytes.
+
+Reports #2850 and #2852 exposed a replay accounting mismatch: raw result bodies
+could fit while their final serialized envelopes, escaping and annotations added
+another 1 or 10 estimated tokens. Replay selection and final projection now
+measure each complete serialized result consistently. A bounded fitter can remove
+whole optional historical call/result pairs from the provider projection, while
+leaving their saved receipts intact. It preserves the latest real pending batch,
+owed source pages, priority evidence, saved choices, task control instructions and
+reading notes, and remeasures after moving mandatory context to its retained
+carrier. It does not cut retained bodies or raise the allowance.
+
+Delivery bookkeeping follows the final projection. An omitted successful result
+cannot receive a new body acknowledgement, while an exact error response that
+was actually retained remains consumed. Irreducible mandatory content still
+blocks admission, and ordinary envelope pressure no longer gets mislabeled as an
+oversized saved page when no saved-page obligation exists.
 
 ## Investigation and feature use
 
@@ -114,6 +155,15 @@ profile opt-outs, workspace opt-outs, all-tools-off, and unselected siblings
 continue to block execution. This is a confirmed policy repair, not proof that
 the same configuration caused either late report.
 
+The subsequent incomplete-synthesis report #2851 provides neither the original
+causal invocation nor unmet criterion counts. Report #2853 identifies one
+remaining criterion and missing capability prerequisites, but omits the specific
+missing capability or configuration. Both were reviewed against the published
+recovery work. Acceptance verification still retains incomplete work, and the
+missing-prerequisite result still disallows continuation until its existing
+setup, access or approval requirements are met. Their issue closure follows the
+owner's action-based policy and does not declare the captured tasks complete.
+
 ## Diagnostics and external failures
 
 Small heaps capture diagnostic rows cooperatively and choose reduced capture
@@ -131,6 +181,17 @@ Recognition cooldown reports were reviewed against the existing shared start
 gate and its seven passing host behavioral tests; physical service recovery has
 not been observed.
 
+Four later voice reports, #2855 through #2858, also came from the earlier
+`059ba19d` build. The two local microphone reports match the existing shared-lease
+admission refusal, but do not identify the owner or a successful release/retry.
+The complete lease implementation passed its existing ownership and stale-release
+regression. The reviewed local capture and handoff sources are unchanged from
+that installed build; no new microphone repair is claimed. The two SYSTEM
+precheck reports match the existing 15/30-second app cooldown. That pacing is
+separate from an observed Android quota reset, and a rejected recognition capture
+does not imply that no support/binding request reached Android. Those reports
+were closed after source review and guard validation under the requested policy.
+
 ## Validation boundaries
 
 Focused host JVM slices use the repository-pinned Kotlin 2.4.20 compiler and JDK
@@ -138,6 +199,9 @@ Focused host JVM slices use the repository-pinned Kotlin 2.4.20 compiler and JDK
 where a slice requires them. The durable Choice suite uses the complete decision
 and repository state store implementations with real temporary-directory
 persistence. It does not qualify Android UI, Keystore or notification delivery.
+The refreshed journal suite exercises the complete journal and persistence
+exception; its failure event uses the exact production declaration with unused
+nullable deadline/provider-limit type boundaries.
 
 The canonical Android compile preflight returned `UNKNOWN`: cgroup headroom was
 unavailable and observed free memory was below the required 8960 MiB. No production
@@ -150,10 +214,13 @@ normal CI lane. The task record contains the final host results and their limits
 | Request admission, schema preservation and continuation | 26 |
 | Choice queue, map readiness, capture memory and recognition start gate | 16 |
 | Original Gateway selection and queue policy | 9 |
-| Tool and investigation planning | 13 |
+| Tool and investigation planning, including integrated native partial-read proof | 31 |
 | Complete durable Choice and state store suite | 12 |
-| Complete immutable task contract journal | 7 |
+| Complete integrated immutable task contract journal | 12 |
 | Explicit child selection and denial precedence | 4 |
+| Inner required-schema admission and strict irreducible rejection | 3 |
+| Serialized replay fitting and exact delivery proofs | 13 |
+| Existing shared microphone ownership regression | 1 |
 
 Book, Room, full-runner and Compose integration regressions are included in the
 normal test sources. Added tests are not counted as passed unless they were

@@ -20,6 +20,53 @@ class ToolReplayPreparationTest {
         assertReportedBudgetFits(3121, 1)
     }
 
+    @Test fun reportedSmallReplayAllowanceStillRetainsThePendingPairAndMandatoryControl() = runTest {
+        val cache = ToolExchangeCompactor.RenderCache()
+        val required = instruction()
+        fun pair(id: String, text: String, metadata: List<JsonObject> = emptyList()): AgentToolExchange {
+            val call = ProviderEvent.ToolCall(id, "workspace_read", buildJsonObject { put("path", "$id.kt") })
+            return AgentToolExchange(listOf(call), listOf(AgentToolResult(id, ToolResultContent.Text(text), false, assistMetadata = metadata)))
+        }
+        val historical = listOf(pair("first-observation", "Retained historical result.", listOf(required)), pair("second-observation", "Another retained observation."))
+        val probe = pair("pending-observation", "x")
+        val fixed = SavedPageReading.projectionTokens(historical + probe, cache)
+        val pending = pair("pending-observation", "x".repeat(1 + (824 - fixed) * 3))
+        val history = historical + pending
+        assertEquals(3, history.size)
+        assertEquals(824, SavedPageReading.projectionTokens(history, cache))
+
+        val replay = prepare(history, 704, cache = cache)
+        assertTrue("The reported 704-token ceiling includes the serialized control and source: ${replay.compactedTokens}", replay.compactedTokens <= 704)
+        assertTrue(pending.calls.single() in replay.exchanges.flatMap { it.calls })
+        assertTrue(required in replay.exchanges.flatMap { it.results }.flatMap { it.assistMetadata })
+        val final = SavedPageReading.providerProjection(replay.exchanges, null, null, 704, cache) { it }
+        assertEquals(replay.compactedTokens, final.second)
+        assertTrue(final.second <= 704)
+        val exact = ToolResultDeliveryProof.capture(final.first.flatMap { it.results })
+        history.flatMap { it.results }.forEach { original ->
+            val projected = final.first.flatMap { it.results }.singleOrNull { it.callId == original.callId }
+            if (projected?.content != original.content) assertFalse(ToolResultDeliveryProof.matches(original, exact))
+        }
+        assertEquals(824, SavedPageReading.projectionTokens(history, cache))
+    }
+
+    @Test fun reportedSmallAllowanceNeverRewritesAnIrreduciblePendingBatch() = runTest {
+        val calls = (1..3).map { index ->
+            ProviderEvent.ToolCall("pending-$index", "github_write", buildJsonObject { put("exact_proposal", "original $index ".repeat(100)) })
+        }
+        val results = calls.map { call ->
+            AgentToolResult(call.callId, ToolResultContent.Text("The remote outcome is unknown."), true, errorCode = "TOOL_OUTCOME_UNKNOWN")
+        }
+        val history = listOf(AgentToolExchange(calls, results))
+        val replay = prepare(history, 704)
+        assertTrue(replay.compactedTokens > 704)
+        assertEquals(calls, replay.exchanges.single().calls)
+        assertEquals(results.map { it.errorCode }, replay.exchanges.single().results.map { it.errorCode })
+        assertTrue(replay.exchanges.single().results.all { it.isError })
+        assertTrue(ToolResultDeliveryProof.capture(replay.exchanges.single().results).isEmpty())
+        assertEquals(results, history.single().results)
+    }
+
     @Test fun resultFramingIsReservedBeforeItsBodyInsteadOfEvictingTheWholePendingObservation() {
         val original = exchange("qualified source ".repeat(500), emptyList())
         val replay = ToolExchangeCompactor.compact(listOf(original), 256, 256)

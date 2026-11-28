@@ -1,5 +1,13 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Open issue diagnostic follow-up
+
+- Apply the accepted request projection to continuation searches, instruction reads and implementation replanning. Preserve literal quoted selectors and instruction filenames while excluding commands from pasted reports and fenced examples.
+- Preserve bounded GitHub review failure identity in sanitized incident reports through the existing review-input category. Input versus output exhaustion and remote acceptance remain unknown unless separately observed.
+- Add regression coverage for the reported 824-token replay envelope against a 704-token allowance, retaining mandatory control and honest delivery proof. Uncertain writes remain blocked when they cannot fit safely.
+
+The issue sweep records the action and evidence for all 24 reports in `docs/repairs/open-issue-sweep-2863-2886-2026-11-28.json`. Diagnostic or regression actions do not establish affected-device recovery, restored provider quota or authorization, a completed live fixture campaign, or full Android qualification.
+
 ## Review requests and saved answer recovery
 
 - Keep pasted implementation reports, quoted examples, elapsed-time captions and separators separate from the user's requested work. Preserve adopted checklists and explicit follow-up instructions.

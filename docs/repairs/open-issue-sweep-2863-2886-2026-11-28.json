@@ -1,0 +1,369 @@
+{
+  "schema": "engineering.task-checkpoint.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "pull_request": 2651,
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "inspected_head_sha": "11eda08a5e3c92bb8c30f6f9d3fac4d79cd87eaa",
+  "intent": "Inspect every open issue, repair reproduced defects on the latest PR branch, verify existing corrections, preserve concurrent commits and close each issue after documenting concrete action.",
+  "closure_policy": "The owner explicitly authorizes resolution after action. Each closure records the actual repair, regression qualification or diagnosis and its limits. Closure is not evidence of device recovery, account reconfiguration, full acceptance or release publication.",
+  "state": "ACTIONS_IMPLEMENTED_AND_HOST_VERIFIED_CLOSURE_AUTHORIZED",
+  "issue_count": 24,
+  "issues": [
+    {
+      "issue": 2863,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2863",
+      "reported_code": "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+      "reported_stage": "tool_admission",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "Investigated configuration absence; existing current behavior verified",
+      "action": "Compiled whole current capability readiness implementation and ran inventoriesDistinguishAbsentAuthorizationFromMissingAdvertisement.",
+      "code": "GitHubCapabilityReadiness.observe and guidance; RequiredToolReadiness fail-closed integration inspected.",
+      "existing_source_commit": "22443d5cc3ff45a8fe26cc6bf199a737b84177b6",
+      "limit": "Reviewed on the latest PR branch and verified current capability-readiness regression coverage. The report records zero authorized and advertised GitHub tools, so the required capability is unavailable before dispatch. Current behavior distinguishes absent authorization from a missing advertisement and retains RESTORE_AUTHORIZED_CONFIGURATION guidance. Closing after this investigation and validation action under the requested policy; no device configuration was changed or verified.",
+      "validation": [
+        "tool-admission-and-review"
+      ]
+    },
+    {
+      "issue": 2864,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2864",
+      "reported_code": "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+      "reported_stage": "tool_admission",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "Investigated configuration absence; existing current behavior verified",
+      "action": "Compiled whole current capability readiness implementation and ran inventoriesDistinguishAbsentAuthorizationFromMissingAdvertisement.",
+      "code": "GitHubCapabilityReadiness.observe and guidance; RequiredToolReadiness fail-closed integration inspected.",
+      "existing_source_commit": "22443d5cc3ff45a8fe26cc6bf199a737b84177b6",
+      "limit": "Reviewed on the latest PR branch and verified current capability-readiness regression coverage. The report records zero authorized and advertised GitHub tools, so the required capability is unavailable before dispatch. Current behavior distinguishes absent authorization from a missing advertisement and retains RESTORE_AUTHORIZED_CONFIGURATION guidance. Closing after this investigation and validation action under the requested policy; no device configuration was changed or verified.",
+      "validation": [
+        "tool-admission-and-review"
+      ]
+    },
+    {
+      "issue": 2865,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2865",
+      "reported_code": "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+      "reported_stage": "tool_admission",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "Investigated configuration absence; existing current behavior verified",
+      "action": "Compiled whole current capability readiness implementation and ran inventoriesDistinguishAbsentAuthorizationFromMissingAdvertisement.",
+      "code": "GitHubCapabilityReadiness.observe and guidance; RequiredToolReadiness fail-closed integration inspected.",
+      "existing_source_commit": "22443d5cc3ff45a8fe26cc6bf199a737b84177b6",
+      "limit": "Reviewed on the latest PR branch and verified current capability-readiness regression coverage. The report records zero authorized and advertised GitHub tools, so the required capability is unavailable before dispatch. Current behavior distinguishes absent authorization from a missing advertisement and retains RESTORE_AUTHORIZED_CONFIGURATION guidance. Closing after this investigation and validation action under the requested policy; no device configuration was changed or verified.",
+      "validation": [
+        "tool-admission-and-review"
+      ]
+    },
+    {
+      "issue": 2866,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2866",
+      "reported_code": "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+      "reported_stage": "tool_admission",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "Investigated configuration absence; existing current behavior verified",
+      "action": "Compiled whole current capability readiness implementation and ran inventoriesDistinguishAbsentAuthorizationFromMissingAdvertisement.",
+      "code": "GitHubCapabilityReadiness.observe and guidance; RequiredToolReadiness fail-closed integration inspected.",
+      "existing_source_commit": "22443d5cc3ff45a8fe26cc6bf199a737b84177b6",
+      "limit": "Reviewed on the latest PR branch and verified current capability-readiness regression coverage. The report records zero authorized and advertised GitHub tools, so the required capability is unavailable before dispatch. Current behavior distinguishes absent authorization from a missing advertisement and retains RESTORE_AUTHORIZED_CONFIGURATION guidance. Closing after this investigation and validation action under the requested policy; no device configuration was changed or verified.",
+      "validation": [
+        "tool-admission-and-review"
+      ]
+    },
+    {
+      "issue": 2867,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2867",
+      "reported_code": "GITHUB_EVIDENCE_REQUIRED",
+      "reported_stage": "acceptance_verification",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "CURRENT_SOURCE_VERIFICATION",
+      "action": "Reviewed current guarded initial repository observation recovery in GitHubVerifiedSession.completed-draft publication; reran current request/claim suite. Preserved the missing-evidence acceptance result.",
+      "limit": "Source verification and regression revalidation; full VerifiedSession/provider dispatch not executed.",
+      "validation": [
+        "request-scope-and-claims"
+      ],
+      "observed_detail": "GITHUB_EVIDENCE_REQUIRED; 7 unmet criteria; 0 retained receipts; 4 unmeasured claims."
+    },
+    {
+      "issue": 2868,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2868",
+      "reported_code": "GITHUB_EVIDENCE_REQUIRED",
+      "reported_stage": "acceptance_verification",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "CURRENT_SOURCE_VERIFICATION",
+      "action": "Reviewed the same initial observation/corrective path and retained strict evidence linkage; reran current request/claim suite.",
+      "limit": "Source verification and regression revalidation; no claim that this trace now acquires live evidence.",
+      "validation": [
+        "request-scope-and-claims"
+      ],
+      "observed_detail": "GITHUB_EVIDENCE_REQUIRED; 4 unmet criteria; 0 retained receipts; 5 unmeasured claims."
+    },
+    {
+      "issue": 2869,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2869",
+      "reported_code": "GITHUB_REVIEW_COMPARISON_REQUIRED",
+      "reported_stage": "review_comparison",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "Existing authorized status acquisition verified",
+      "action": "Compiled whole current GitHubReviewComparison; ran exact existing discovery acquisition, missing-head cause preservation, and unrelated-review intent methods.",
+      "code": "GitHubReviewComparison.plan, local call helper, status acquisition and missing-head diagnostics.",
+      "existing_source_commit": "eacec6fcea5b567a3e652d9d10766711f4f680c2",
+      "limit": "Verified the current review-status recovery on the latest PR branch. Authorized discovery reacquires the status tool on its exact connection, repeats are bounded, and absent or ambiguous authorization remains blocked. The existing discovery and missing-head regressions pass with the current implementation. Closing after the review and validation action; the report alone does not prove that the affected device now exposes a usable status capability.",
+      "validation": [
+        "tool-admission-and-review"
+      ]
+    },
+    {
+      "issue": 2870,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2870",
+      "reported_code": "GITHUB_EVIDENCE_REQUIRED",
+      "reported_stage": "acceptance_verification",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "CURRENT_SOURCE_VERIFICATION",
+      "action": "Checked revision/test criterion producer and exact implementation/test evidence linkage; verified current strict extraction/mapping and bounded repair tests.",
+      "limit": "No evidence was fabricated and a missing revision/test receipt still blocks acceptance; full CriterionAcceptance execution was not in this host slice.",
+      "validation": [
+        "request-scope-and-claims"
+      ],
+      "observed_detail": "UNSUPPORTED_CLAIMS; 1 unmet criterion; 0 retained receipts."
+    },
+    {
+      "issue": 2871,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2871",
+      "reported_code": "GITHUB_TASK_INCOMPLETE",
+      "reported_stage": "final_synthesis",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "DIAGNOSIS_AND_CURRENT_SOURCE_VERIFICATION",
+      "action": "Reviewed the schema-v1 final-synthesis incomplete report and qualified current retained finalization, prepared-turn and measured output admission behavior.",
+      "limit": "This report has no causal diagnostic payload. A specific original failure cause or completed task cannot be inferred.",
+      "validation": [
+        "replay",
+        "prepared-turn-admission"
+      ]
+    },
+    {
+      "issue": 2872,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2872",
+      "reported_code": "INVALID_ARGUMENTS",
+      "reported_stage": "tool_precheck",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "Required source-selector validation verified",
+      "action": "Compiled current exact production schema/validator; a harness-only regression rejects a selectorless read while accepting independently valid ranges and evidence_id alternatives.",
+      "code": "GitHubOperationTool.definition, GitHubOperationArguments schema alternatives, ToolArgumentValidator.errors/validate.",
+      "existing_source_commit": "22443d5cc3ff45a8fe26cc6bf199a737b84177b6",
+      "limit": "Reviewed the reported SOURCE_REQUIRED rejection against the latest PR branch and exercised the current schema and validator. A source read still requires an explicit source selector; valid ranges and retained evidence_id alternatives each pass, while a selectorless request is safely refused. No source path or authorization is guessed. Closing after this diagnosis and validation action; the original provider request was not replayed.",
+      "validation": [
+        "tool-admission-and-review"
+      ]
+    },
+    {
+      "issue": 2873,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2873",
+      "reported_code": "INVALID_ARGUMENTS",
+      "reported_stage": "tool_precheck",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "Existing exact saved-cursor repair verified",
+      "action": "Ran six existing cursor/recovery methods, including exact branches cursor repair and negatives for forged cursor, mismatched action/revision/query, different connection, and mutations; harness control confirms original mixed schema rejected, exact cursor-only form accepted.",
+      "code": "GitHubRecoveryCalls.resolve and savedReadWithoutCursor; GitHubAuthorizationBoundary.isReplayableRead; AgentRunner resolve before execution inspected.",
+      "existing_source_commit": "f0250cf0c82b0a1939af9721a814c89129be377a",
+      "limit": "Verified current recovery for the reported branches/action plus saved-cursor shape on the latest PR branch. The existing recovery removes only redundant context proven by the same authorized tool/connection and an exactly issued saved cursor, then preserves the original invocation. The branches fixture and forged/stale/cross-connection/mutation negative controls pass. Closing after concrete verification; no untrusted cursor is accepted and no affected-device replay was performed.",
+      "validation": [
+        "tool-admission-and-review"
+      ]
+    },
+    {
+      "issue": 2874,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2874",
+      "reported_code": "CONTEXT_CAPACITY_EXCEEDED",
+      "reported_stage": "final_synthesis",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "CURRENT_SOURCE_VERIFICATION",
+      "action": "Qualified current final serialized input/output admission and bounded replanning. Draft/evidence retention and changed-plan recovery remain available; an unchanged rejected capacity plan is not replayed.",
+      "limit": "The report omits prompt/output counts and original payload; the exact exhausted component and affected-device recovery remain unverified.",
+      "validation": [
+        "prepared-turn-admission"
+      ]
+    },
+    {
+      "issue": 2875,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2875",
+      "reported_code": "GITHUB_TASK_INCOMPLETE",
+      "reported_stage": "final_synthesis",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "DEPENDENCY_DIAGNOSIS_AND_CURRENT_SOURCE_VERIFICATION",
+      "action": "Verified existing prerequisite/fixture identity and pagination-scope changes on intake branch; reran 76 current pagination/checklist/integration checks, including complete IntegrationAcceptance source and explicit acceptance probes.",
+      "limit": "Does not qualify all 95 capabilities or live workflow behavior; approval/input/live prerequisites remain meaningful blockers.",
+      "validation": [
+        "pagination-and-acceptance"
+      ],
+      "observed_detail": "Incomplete integration suite; 95 unmet tool-action criteria with unavailable workflow/fixture/approval/input/live prerequisites."
+    },
+    {
+      "issue": 2876,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2876",
+      "reported_code": "GITHUB_TASK_INCOMPLETE",
+      "reported_stage": "acceptance_verification",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "CURRENT_SOURCE_VERIFICATION",
+      "action": "Checked that unrelated reads cannot satisfy revision/test delivery and preserved exact receipt linkage; reran current extraction/mapping/repair checks.",
+      "limit": "Five observations are not proof of a committed/tested implementation; no full CriterionAcceptance execution or handset reproduction.",
+      "validation": [
+        "request-scope-and-claims"
+      ],
+      "observed_detail": "UNSUPPORTED_CLAIMS; 1 unmet criterion despite 5 receipts; 3 of 8 claims unmeasured."
+    },
+    {
+      "issue": 2877,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2877",
+      "reported_code": "GITHUB_TASK_INCOMPLETE",
+      "reported_stage": "acceptance_verification",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "EXISTING_REPAIR_VERIFICATION",
+      "action": "Revalidated existing 11eda08a5e pagination qualification fix with 76 current pagination/checklist/integration tests covering full inventory versus explicit samples. New continuation scope fix keeps quoted source from silently expanding required coverage.",
+      "limit": "A pending continuation is not marked complete; no live remote cursor execution.",
+      "validation": [
+        "pagination-and-acceptance",
+        "request-scope-and-claims"
+      ],
+      "observed_detail": "Incomplete bounded-smoke acceptance with 3 receipts and 1 pending remote continuation."
+    },
+    {
+      "issue": 2878,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2878",
+      "reported_code": "REPLAY_EVIDENCE_REQUIRED",
+      "reported_stage": "planning",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "NEW_REGRESSION_AND_EXISTING_REPAIR_VERIFICATION",
+      "action": "Added a three-exchange regression with the reported 824-token replay size and unchanged 704-token allowance. Verified complete serialized envelope fitting, retained pending identity and mandatory instructions. Added an irreducible uncertain-write negative control that remains blocked without a delivery proof.",
+      "limit": "The numeric shape uses synthetic calls and bodies because the original phone payload is unavailable. No evidence, uncertain write identity, or capacity guard was relaxed.",
+      "validation": [
+        "replay",
+        "prepared-turn-admission"
+      ]
+    },
+    {
+      "issue": 2879,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2879",
+      "reported_code": "REPLAY_EVIDENCE_REQUIRED",
+      "reported_stage": "planning",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "NEW_REGRESSION_AND_EXISTING_REPAIR_VERIFICATION",
+      "action": "Added a three-exchange regression with the reported 824-token replay size and unchanged 704-token allowance. Verified complete serialized envelope fitting, retained pending identity and mandatory instructions. Added an irreducible uncertain-write negative control that remains blocked without a delivery proof.",
+      "limit": "The numeric shape uses synthetic calls and bodies because the original phone payload is unavailable. No evidence, uncertain write identity, or capacity guard was relaxed.",
+      "validation": [
+        "replay",
+        "prepared-turn-admission"
+      ]
+    },
+    {
+      "issue": 2880,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2880",
+      "reported_code": "GITHUB_EVIDENCE_REQUIRED",
+      "reported_stage": "acceptance_verification",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "CURRENT_SOURCE_VERIFICATION",
+      "action": "Reviewed current GitHubEvidencePolicy.verify exact retained pointer check and claim-correction guidance; reran strict claim schema/checkpoint/repair tests.",
+      "limit": "Missing pointer remains NOT_MEASURED; whole EvidencePolicy was source-reviewed, not executed in this slice.",
+      "validation": [
+        "request-scope-and-claims"
+      ],
+      "observed_detail": "POINTER_NOT_IN_EVIDENCE; 3 unresolved claims; 4 receipts."
+    },
+    {
+      "issue": 2881,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2881",
+      "reported_code": "GITHUB_EVIDENCE_REQUIRED",
+      "reported_stage": "acceptance_verification",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "CURRENT_SOURCE_VERIFICATION",
+      "action": "Reviewed current initial-read recovery and no-evidence publication guard; reran request/claim/repair regressions.",
+      "limit": "Source review and revalidation; no unsupported claim of successful live acquisition.",
+      "validation": [
+        "request-scope-and-claims"
+      ],
+      "observed_detail": "GITHUB_EVIDENCE_REQUIRED; 2 unmet criteria; 0 retained receipts; 2 unmeasured claims."
+    },
+    {
+      "issue": 2882,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2882",
+      "reported_code": "REPLAY_EVIDENCE_REQUIRED",
+      "reported_stage": "planning",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "NEW_REGRESSION_AND_EXISTING_REPAIR_VERIFICATION",
+      "action": "Added a three-exchange regression with the reported 824-token replay size and unchanged 704-token allowance. Verified complete serialized envelope fitting, retained pending identity and mandatory instructions. Added an irreducible uncertain-write negative control that remains blocked without a delivery proof.",
+      "limit": "The numeric shape uses synthetic calls and bodies because the original phone payload is unavailable. No evidence, uncertain write identity, or capacity guard was relaxed.",
+      "validation": [
+        "replay",
+        "prepared-turn-admission"
+      ]
+    },
+    {
+      "issue": 2883,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2883",
+      "reported_code": "CHAT_FAILED",
+      "reported_stage": "answer_review",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "CODE_REPAIR_AND_REGRESSION",
+      "action": "Matched the reported original-error hash to application-owned GITHUB_REVIEW_CAPACITY. Repaired public routing from generic CHAT_FAILED to existing REVIEW_INPUT_REQUIRED, retaining the original cause hash and answer_review phase without inventing dispatch or remote acceptance. Added Android integration and receiver regressions; reproduced the old route failure with the same routing controls.",
+      "limit": "Review capacity includes input and output allowances. This reporting fix does not claim which allowance was exhausted or remove the bounded review guard. Full Android report serialization tests await hosted execution.",
+      "validation": [
+        "review-report-routing",
+        "provider-classification",
+        "receiver"
+      ]
+    },
+    {
+      "issue": 2884,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2884",
+      "reported_code": "SOURCE_PAYMENT_REQUIRED",
+      "reported_stage": "response_stream",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "PROVIDER_CONFIGURATION_DIAGNOSIS_AND_CURRENT_SOURCE_VERIFICATION",
+      "action": "Both existing budget stream tests pass. Configuration recovery is required, retry/replay disabled, generation incomplete, HTTP/request context retained, raw private message not published.",
+      "code": "Whole ProviderStreamFailure, ProviderDispatchEvidence, ProviderFailure, ProviderBudgetEvidence, ProfileFailureRecord; exact complete OpenAIResponsesEventAssembler and whole ResponsesStreamEvent DTO.",
+      "existing_source_commit": "22443d5cc3ff45a8fe26cc6bf199a737b84177b6",
+      "limit": "The report records insufficient_quota inside a failed provider response. Provider quota was not changed; account recovery remains external. No raw transport, provider account, or affected-device execution was performed.",
+      "validation": [
+        "provider-stream"
+      ]
+    },
+    {
+      "issue": 2885,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2885",
+      "reported_code": "GITHUB_TASK_INCOMPLETE",
+      "reported_stage": "claim_extraction",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "EXISTING_REPAIR_VERIFICATION",
+      "action": "Verified existing 1991085651 bounded one-claim schema correction and cc491a3b43 durable output-reduction replay fence. Reran actual ClaimExtraction, ClaimRepair, ClaimWindows and checkpoint behavior in 80-check current suite.",
+      "limit": "One correction is bounded and durable; exhaustion remains actionable failure and schema remains strict. No live provider request.",
+      "validation": [
+        "request-scope-and-claims"
+      ],
+      "observed_detail": "Completed single-claim extraction rejected at CLAIM_COUNT / SCHEMA_REJECTED."
+    },
+    {
+      "issue": 2886,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2886",
+      "reported_code": "GITHUB_TASK_INCOMPLETE",
+      "reported_stage": "acceptance_verification",
+      "reported_commit": "9733682feec6677641ebccb7962efbfe19f02711",
+      "kind": "CODE_REPAIR_AND_REGRESSION",
+      "action": "Revalidated existing report-as-reference request projection and fixed remaining raw-material interpretation in ExecutionContinuation (exhaustive search, instruction reads, implementation replan). Added 9 regression methods including explicit directives, literal selectors, sample scope, report/fence boundaries, contractions, escapes and filename selectors.",
+      "limit": "Original baseline reproduced 3 scope failures; fixed suite80/80. Exact incident prompt is unavailable; stale mutable evidence stays unverified.",
+      "validation": [
+        "request-scope-and-claims"
+      ],
+      "observed_detail": "60 unmet requirements / NO_MATCHING_CLAIMS; 5 receipts; mutable freshness predicate."
+    }
+  ],
+  "reported_source_limitation": "The installed 9733682feec6677641ebccb7962efbfe19f02711 object is unavailable locally. The reports are not asserted to predate the verified existing fixes.",
+  "validation_record": "docs/repairs/evidence/issue-sweep-2863-2886-2026-11-28/validation.json",
+  "remaining_qualification": [
+    "Full local Android compilation was not admitted by the unchanged 8960 MiB verified-memory gate; complete current-head Android/Robolectric and required CI remain separate.",
+    "Portable Kotlin receipts identify exact whole files, declaration slices and excluded boundaries; passing subsets are not full application/device qualification.",
+    "No affected-device replay, provider-account quota restoration, live fixture campaign, merge or release publication was performed as part of this issue sweep."
+  ],
+  "updated_at": "2026-11-28T23:29:34.809167+00:00",
+  "reported_revision_qualification": "The installed report commit 9733682feec6677641ebccb7962efbfe19f02711 is unavailable in the local object store. Its ancestry relative to current repairs was not established."
+}

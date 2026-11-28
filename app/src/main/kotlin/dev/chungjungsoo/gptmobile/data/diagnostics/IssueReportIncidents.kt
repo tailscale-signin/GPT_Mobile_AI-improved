@@ -370,6 +370,7 @@ internal object IssueReportIncidents {
             code == "413" && input.httpStatus == 413 && input.provider != null -> "PROVIDER_PAYLOAD_ERROR"
             code == "TOOL_PROTOCOL_INVALID_FRAME" -> "TOOL_PROTOCOL_INVALID_FRAME"
             code == "GITHUB_REQUIRED_TOOL_CONTEXT_BUDGET" -> "GITHUB_TOOL_CONTEXT_BUDGET"
+            code == "GITHUB_REVIEW_CAPACITY" -> "REVIEW_INPUT_REQUIRED"
             code in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes -> code
             code == "tool_use_failed" && input.provider != null -> "PROVIDER_PAYLOAD_ERROR"
             else -> IssueReportCodes.known(code)?.takeUnless { it == "CHAT_FAILED" }
@@ -449,6 +450,14 @@ internal object IssueReportIncidents {
             )
         } else if (verificationReserveReached && publicCode == "GITHUB_TASK_INCOMPLETE") {
             fields + ("reason_code" to "VERIFICATION_RESERVE_REACHED")
+        } else if (code == "GITHUB_REVIEW_CAPACITY" && publicCode == "REVIEW_INPUT_REQUIRED") {
+            // Retain the owned review cause without publishing arbitrary provider
+            // text or inferring whether its request reached the model.
+            fields + mapOf(
+                "diagnostic_area" to "INCIDENT",
+                "diagnostic_capture_mode" to "INCIDENT",
+                "original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code)
+            )
         } else if (publicCode == "GITHUB_TASK_INCOMPLETE" && code == dev.chungjungsoo.gptmobile.data.github.GitHubAdaptiveSession.INCOMPLETE_CODE) {
             fields + ("original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code))
         } else if (publicCode in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes) {

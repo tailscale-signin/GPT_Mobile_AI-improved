@@ -190,9 +190,15 @@ internal object GitHubExecutionContinuation {
 
     fun requiresExhaustiveSearch(task: String, arguments: JsonObject? = null): Boolean {
         val query = (arguments?.get("query") as? JsonPrimitive)?.content.orEmpty().trim('*', '/')
+        // A quoted query is a literal selector, not an instruction. Preserve its
+        // reference while masking its content so it cannot supply coverage words.
+        val literal = "GITHUB_SEARCH_LITERAL_${GitHubEvidenceBook.digest(task + query).take(16)}"
+        val escaped = Regex.escape(query)
+        val request = GitHubRequestMaterial.replaceQuotedReferences(task) { value -> literal.takeIf { query.isNotBlank() && value.equals(query, ignoreCase = true) } }
+        fun namesQuery(clause: String) = query.isNotBlank() && (clause.contains(query, ignoreCase = true) || literal in clause)
         val clauses = mutableListOf<String>()
         val restrictedAuditClauses = mutableSetOf<Int>()
-        for (clause in GitHubTaskContinuity.request(task).split(Regex("""[\n;!?]|\.(?:\s|$)|,\s*(?:and\s+)?(?:then\s+)?(?=[a-z])"""))) {
+        for (clause in GitHubRequestCompletion.intentText(request).split(Regex("""[\n;!?]|\.(?:\s|$)|,\s*(?:and\s+)?(?:then\s+)?(?=[a-z])"""))) {
             if (clause.isBlank()) continue
             // Punctuation does not separate an audit from its attached scope restriction.
             // Named samples and independent operations keep their own clauses.
@@ -211,7 +217,7 @@ internal object GitHubExecutionContinuation {
             }
         }
         // An explicit sample of this query stays bounded even alongside a broad audit.
-        if (query.isNotBlank() && clauses.any { sampleScope.containsMatchIn(it) && it.contains(query, ignoreCase = true) }) return false
+        if (clauses.any { sampleScope.containsMatchIn(it) && namesQuery(it) }) return false
         return clauses.withIndex().any { (index, clause) ->
             // A broad matcher can still find the audit prefix after its restriction is attached.
             if (index in restrictedAuditClauses) return@any false
@@ -222,9 +228,9 @@ internal object GitHubExecutionContinuation {
             if (arguments == null) return@any true
             // A request to fix all issues does not ask for every path matching
             // an incidental instruction lookup. Bind automatic paging to its query.
-            val namedQuery = query.isNotBlank() && clause.contains(query, ignoreCase = true)
+            val namedQuery = namesQuery(clause)
             if (instructionLookup(arguments)) {
-                val target = "(?:instruction(?:s| files)?|guidelines?|(?:repository |project )?guides?|" + Regex.escape(query) + ")"
+                val target = "(?:instruction(?:s| files)?|guidelines?|(?:repository |project )?guides?|$escaped|$literal)"
                 return@any Regex("""(?i)\b(?:all|every|each)\s+(?:(?:matching|nested|repository|project|applicable)\s+)*$target\b""").containsMatchIn(clause) ||
                     Regex("""(?i)\b(?:exhaustive(?:ly)?|comprehensive(?:ly)?|complete)\s+(?:search|scan|review|audit|check|read)(?:\s+(?:for|of))?\s+(?:(?:the|all|every|matching|nested|repository|project|applicable)\s+)*$target\b""").containsMatchIn(clause) ||
                     namedQuery &&
@@ -240,7 +246,17 @@ internal object GitHubExecutionContinuation {
         }
     }
 
-    fun requestsInstructionRead(task: String): Boolean = instructionScope.containsMatchIn(GitHubTaskContinuity.request(task))
+    fun requestsInstructionRead(task: String): Boolean {
+        val literal = "GITHUB_INSTRUCTION_LITERAL_${GitHubEvidenceBook.digest(task).take(16)}"
+        val request = GitHubRequestMaterial.replaceQuotedReferences(task) { value ->
+            literal.takeIf {
+                value.all { it.isLetterOrDigit() || it in "._-/\\" } &&
+                    value.replace('\\', '/').substringAfterLast('/').lowercase() in setOf("agents.md", "contributing", "contributing.md")
+            }
+        }
+        val intent = GitHubRequestCompletion.intentText(request)
+        return literal in intent || instructionScope.containsMatchIn(intent)
+    }
 
     fun replanInstruction(task: String, current: String): String {
         val request = continuationRequest(task, current)
@@ -252,7 +268,7 @@ internal object GitHubExecutionContinuation {
         return "Recent source reads and searches have stopped adding actionable evidence. $next If a prepared task context has no source windows, read its pinned source/test candidates before another broad search. Prefer task-relevant authored source and tests over generated/vendor assets unless those assets are the requested target. Preserve established findings and distinguish searched coverage from the unsearched remainder. Resume an incomplete search only through its exact issued continuation when the accepted scope requires more coverage and the remaining budget allows it."
     }
 
-    private fun continuationRequest(task: String, current: String) = GitHubTaskContinuity.request(if (GitHubTaskContinuity.control(current)) task else current)
+    private fun continuationRequest(task: String, current: String) = GitHubRequestCompletion.intentText(if (GitHubTaskContinuity.control(current)) task else current)
 
     private fun implementationRequested(request: String): Boolean =
         !Regex("(?i)\\b(?:read.only|review.only|report.only|do not (?:change|modify|edit|implement))\\b").containsMatchIn(request) &&

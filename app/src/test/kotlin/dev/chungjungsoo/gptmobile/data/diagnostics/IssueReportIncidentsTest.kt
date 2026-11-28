@@ -43,6 +43,38 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportIncidentsTest {
+    @Test fun reviewCapacityRetainsItsCauseAndObservedPhaseWithoutInventingTransport() {
+        IssueReportIncidents.chatFailure(
+            "GITHUB_REVIEW_CAPACITY",
+            false,
+            null,
+            mapOf("run_id" to "review-capacity", "failed_stage" to "answer_review")
+        )
+        val report = IssueReportIncidents.pending.value.single()
+        assertEquals("REVIEW_INPUT_REQUIRED", report.errorCode)
+        assertEquals("answer_review", report.context?.stage)
+        assertNull(report.context?.dispatched)
+        assertNull(report.context?.remoteAcceptance)
+        assertEquals(
+            JsonPrimitive(IssueReportContext.identifierHash("chat-error-code", "GITHUB_REVIEW_CAPACITY")),
+            report.context?.diagnostics?.values?.get("original_error_code_hash")
+        )
+        assertFalse(report.approvedPayload().contains("UNRECOGNIZED"))
+    }
+
+    @Test fun reviewCapacityKeepsAnObservedUnsentAttemptDistinctFromUnknownTransport() {
+        IssueReportIncidents.chatFailure(
+            "GITHUB_REVIEW_CAPACITY",
+            false,
+            null,
+            mapOf("run_id" to "unsent-review-capacity", "failed_stage" to "answer_review", "dispatched" to false)
+        )
+        val report = IssueReportIncidents.pending.value.single()
+        assertEquals("REVIEW_INPUT_REQUIRED", report.errorCode)
+        assertEquals(false, report.context?.dispatched)
+        assertNull(report.context?.remoteAcceptance)
+    }
+
     @Test fun applicationOwnedAppendUncertaintyKeepsItsReviewEvidenceAndUnknownTransport() = runBlocking {
         LocalDiagnosticsPolicy.setEnabled(true)
         val checkpoint = CombinedRecordCheckpoint(snapshotDigest = "private-snapshot", revisionId = "private-revision", lastAttemptOutcome = "UNKNOWN")

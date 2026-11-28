@@ -12,6 +12,31 @@ from authentication.issue_reports import CONTEXT_ENUMS_V6, CONTEXT_ENUMS_V7, CON
 
 
 class IncidentReportContractTest(unittest.TestCase):
+    def test_review_allowance_failure_keeps_original_cause_without_inventing_transport(self):
+        digest = hashlib.sha256(b"gptmobile.issue-context.v1:chat-error-code:GITHUB_REVIEW_CAPACITY").hexdigest()
+        for dispatched in (None, False):
+            with self.subTest(dispatched=dispatched):
+                capture = self.capture("INCIDENT", {
+                    "incident_phase": "answer_review", "causal_failure_code": "REVIEW_INPUT_REQUIRED",
+                    "original_error_code_hash": digest, "causal_provenance": "UNAVAILABLE",
+                    "incident_evidence_status": "CAUSAL_EVIDENCE_UNAVAILABLE",
+                })
+                report = self.report(capture)
+                report.update(feature="chat", errorCode="REVIEW_INPUT_REQUIRED")
+                report["context"].update(source="CHAT_FAILURE", stage="answer_review")
+                if dispatched is not None:
+                    report["context"]["dispatched"] = dispatched
+                report["context"]["unavailableFields"] = sorted(CONTEXT_FIELDS_V5 - report["context"].keys())
+                approved = json.dumps(report, separators=(",", ":"))
+                _, issue = issue_from_report(report)
+                self.assertIn("REVIEW_INPUT_REQUIRED", issue["title"])
+                self.assertIn(digest, issue["body"])
+                self.assertIn("answer_review", issue["body"])
+                self.assertNotIn("remoteAcceptance", report["context"])
+                self.assertNotIn("retryable", report["context"])
+                self.assertEqual(dispatched is not None, "dispatched" in report["context"])
+                self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+
     def test_application_rejection_codes_preserve_approved_uncertain_outcomes(self):
         for code in ("COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN", "GATEWAY_CONVERSATION_READ_ONLY",
                      "TOOL_BATCH_REJECTED", "TOOL_BATCH_OVERSIZE"):

@@ -106,6 +106,49 @@ internal object GitHubRequestMaterial {
         return String(result)
     }
 
+    /** Preserve an exact inline reference without exposing commands inside quoted source. */
+    fun replaceQuotedReferences(request: String, replacement: (String) -> String?): String {
+        val result = StringBuilder()
+        var cursor = 0
+        var copied = 0
+        while (cursor < request.length) {
+            val match = quoteOpening.find(request, cursor) ?: break
+            val start = match.range.first
+            var prior = start - 1
+            while (prior >= 0 && request[prior] == '\\') prior--
+            if ((start - prior - 1) % 2 == 1) {
+                cursor = match.range.last + 1
+                continue
+            }
+            val contentStart = match.range.last + 1
+            val end = quoteEnd(request, start, contentStart)
+            val opening = request[start]
+            val delimiter = when (opening) {
+                '“' -> "”"
+                '‘' -> "’"
+                else -> request.substring(start, contentStart)
+            }
+            val closingStart = end - delimiter.length
+            val code = opening == '`' || opening == '~'
+            val fence = code && delimiter.length >= 3 && fenceStart(request, start)
+            var beforeClosing = closingStart - 1
+            while (beforeClosing >= contentStart && request[beforeClosing] == '\\') beforeClosing--
+            val escapedClosing = !code && (closingStart - beforeClosing - 1) % 2 == 1
+            val extraClosingCode = code && closingStart > contentStart && request[closingStart - 1] == opening
+            if (!fence && !escapedClosing && !extraClosingCode && closingStart >= contentStart && request.substring(closingStart, end) == delimiter) {
+                val value = request.substring(contentStart, closingStart)
+                if (value.none { it == '\r' || it == '\n' }) {
+                    replacement(value)?.let { reference ->
+                        result.append(request, copied, start).append(reference)
+                        copied = end
+                    }
+                }
+            }
+            cursor = end
+        }
+        return result.append(request, copied, request.length).toString()
+    }
+
     private fun quoteEnd(request: String, start: Int, contentStart: Int): Int {
         val opening = request[start]
         var cursor = contentStart

@@ -186,7 +186,8 @@
     "Qualify native speech sample-domain timing with exact paired-analysis-PCM token and word projection, independent clipping controls and retained cross-waveform differences; keep the fixture helper out of Android packages.",
     "Separate pasted review material from accepted work and planning; require pinned source for implementation-coverage assessments, preserve bounded durable claim-format recovery and present accurate read-only answer coverage.",
     "Persist dispatch ownership for output-reduced claim repairs before the provider opens; retain unknown outcomes through restart and preserve the original bounded wait only for a known rejection.",
-    "Honor explicit pending-pagination limits and allow fully qualified bounded operation samples to complete while preserving partial inventory, required continuation, source identity, authorized catalog and independent acceptance boundaries."
+    "Honor explicit pending-pagination limits and allow fully qualified bounded operation samples to complete while preserving partial inventory, required continuation, source identity, authorized catalog and independent acceptance boundaries.",
+    "Keep continuation searches, instruction reads and implementation replanning within the accepted request; preserve explicit quoted selectors, retain bounded-review failure identity, and verify reported replay capacity with mandatory control and honest delivery proof."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -1719,7 +1720,10 @@
     "docs/repairs/evidence/pagination-scope-fixtures-2026-11-28/scope-negative-sample/manifest.json",
     "docs/repairs/evidence/pagination-scope-fixtures-2026-11-28/wide-support.py",
     "docs/repairs/github-live-source-test-fixtures-2026-11-28-task.json",
-    "docs/repairs/pagination-scope-fixtures-2026-11-28-task.json"
+    "docs/repairs/pagination-scope-fixtures-2026-11-28-task.json",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContinuationRequestScopeTest.kt",
+    "docs/repairs/evidence/issue-sweep-2863-2886-2026-11-28/validation.json",
+    "docs/repairs/open-issue-sweep-2863-2886-2026-11-28.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

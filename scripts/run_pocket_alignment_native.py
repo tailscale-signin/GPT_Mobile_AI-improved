@@ -28,6 +28,13 @@ def validate_acoustic_receipt(acoustic, expected_audio, model_sha256, vocabulary
             acoustic.get("modelSha256") != model_sha256 or
             acoustic.get("vocabularySha256") != vocabulary_sha256):
         raise RuntimeError("Native output did not retain every verified input identity and alignment")
+    projection = acoustic.get("sourceDomainProjection", [])
+    if len(projection) != 1 or projection[0].get("basis") != "PAIRED_ANALYSIS_PCM" or projection[0].get("modelEmissionsCompared") is not False:
+        raise RuntimeError("Native output did not retain the paired analysis PCM projection evidence")
+    checks = ("exactTokenProjection", "exactDisplayedWordProjection", "missingScalingRejected",
+              "analysisDomainClippingRejected", "doubleScalingRejected")
+    if any(projection[0].get(key) is not True for key in checks):
+        raise RuntimeError("Native output did not prove exact original-domain projection and negative controls")
 
 
 def main():
@@ -45,9 +52,10 @@ def main():
         (args.output / name).unlink(missing_ok=True)
     spec = json.loads(MANIFEST.read_text())
     library = args.native_library_dir.resolve() / "libtimed_kokoro.so"
+    resampler = args.native_library_dir.resolve() / "pocket_resample_fixture"
     ort = args.ort.resolve() / "lib/libonnxruntime.so"
-    if not library.is_file() or not ort.is_file():
-        raise ValueError("The built production JNI and pinned ONNX runtime libraries are required")
+    if not library.is_file() or not ort.is_file() or not resampler.is_file():
+        raise ValueError("The built production JNI, host resampling fixture and pinned ONNX runtime libraries are required")
     for model in spec["models"]["files"]:
         if not verified(args.inputs / "model" / model["name"], model["bytes"], model["sha256"]):
             raise ValueError("Native test model does not match the production manifest")
@@ -74,7 +82,8 @@ def main():
     test = ROOT / "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java"
     sources = [java, test]
     sources += [ROOT / "local-kokoro-runtime/src/main/cpp" / name for name in [
-        "pocket_forced_alignment.cpp", "pocket_ctc_alignment.h", "pocket_ctc_alignment_test.cpp", "CMakeLists.txt"
+        "pocket_forced_alignment.cpp", "pocket_ctc_alignment.h", "pocket_ctc_alignment_test.cpp", "pocket_resample_fixture.cpp",
+        "streaming_asr_dependencies.json", "CMakeLists.txt"
     ]]
     sources += [Path(__file__).resolve(), ROOT / "scripts/prepare_pocket_alignment_inputs.py"]
     if generated:
@@ -89,6 +98,11 @@ def main():
         "source_sha256": {str(path.relative_to(ROOT)): digest(path) for path in sources},
         "inputs_manifest_sha256": digest(MANIFEST),
         "native_library_sha256": digest(library),
+        "resample_fixture_sha256": digest(resampler),
+        "resampling_contract": {"input_rate": 24000, "analysis_rate": 16000, "cutoff_hz": 7920,
+                                "filter_zeros": 6, "flush": True, "encoding": "float32LE",
+                                "dependency": "kaldi-native-fbank-core from streaming_asr_dependencies.json",
+                                "model_emissions_compared": False},
         "ort_library_sha256": digest(ort),
         "reference_count": len(fixture_args) // 3,
         "publisher_reference_count": sum(len(language["recordings"]) for language in spec["dataset"]["languages"]),
@@ -108,6 +122,7 @@ def main():
         if compilation.returncode:
             raise RuntimeError("Acoustic JNI integration source did not compile; inspect javac.log")
         command = [str(args.jdk / "bin/java"), "-Xcheck:jni", "-Xmx384m", "-Djava.library.path=" + str(library.parent),
+                   "-Dpocket.alignment.resampleFixture=" + str(resampler),
                    "-cp", str(classes), "dev.melo.kokoro.PocketForcedAlignmentNativeIntegration",
                    str((args.inputs / "model/model.int8.onnx").resolve()), str((args.inputs / "model/tokens.txt").resolve()),
                    str((args.output / "acoustic-receipt.json").resolve()), *fixture_args]
@@ -119,6 +134,10 @@ def main():
             raise RuntimeError("Acoustic JNI regression failed; inspect native.log and acoustic-receipt.json")
         acoustic = json.loads((args.output / "acoustic-receipt.json").read_text())
         validate_acoustic_receipt(acoustic, expected_audio, spec["models"]["files"][0]["sha256"], spec["models"]["files"][1]["sha256"])
+        projection = acoustic["sourceDomainProjection"][0]
+        for key, name in [("inputPcmSha256", "comparison-24k.f32"), ("analysisPcmSha256", "comparison-analysis16k.f32")]:
+            if projection.get(key) != digest(args.output / name):
+                raise RuntimeError("Paired analysis PCM evidence changed after native execution")
         receipt["status"] = "COMPLETE"
     finally:
         receipt["source_mismatches"] = [str(path.relative_to(ROOT)) for path in sources if digest(path) != receipt["source_sha256"][str(path.relative_to(ROOT))]]

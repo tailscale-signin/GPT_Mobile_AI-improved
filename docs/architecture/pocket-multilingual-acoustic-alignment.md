@@ -60,6 +60,21 @@ python scripts/run_pocket_alignment_native.py \
 
 The downloader independently verifies selected WAV members and the exact publisher transcript files. It streams only the required part of each immutable archive and does not claim to hash an unread whole archive. The runner checks all input identities, executes with checked JNI, records the actual library and source identities, and fails if a required case fails. Invalid prerequisites remove prior success receipts before returning. The existing speech-engine CI runs this path after building the real shared library.
 
+The host build uses `BUILD_TESTING=ON` and supplies `pocket_resample_fixture`
+beside `libtimed_kokoro.so`. This fixture helper is excluded from Android builds.
+It prepares the exact 16 kHz analysis PCM for a retained 24 kHz float32 input
+with the pinned filter configuration. Adjacent production JNI calls must then
+preserve the exact 3/2 original-domain conversion for every token and displayed
+word. Negative controls require rejection of missing scaling, double scaling
+and clipping at the shorter analysis length. Fixed-logit C++ cases independently
+check sample coordinates and clipping without another model inference.
+
+Original 16 kHz audio and audio that has passed through upsampling and filtering
+can produce different learned acoustic paths. The runner retains those timing
+differences separately from the exact projection check, along with both paired
+PCM files and their hashes. Paired analysis PCM does not establish bitwise model
+emission equality or human-annotated word-boundary accuracy.
+
 CI also installs the existing hash-pinned Pocket SDK into a dedicated environment and runs `scripts/capture_pocket_alignment_fixtures.py`. It captures two fixed source phrases per language as actual 24 kHz float PCM, preserving the SDK sample bits without trimming, normalization, resampling or ASR-derived reference text. A bounded child process owns synthesis and is retired on cancellation or timeout. The manifest binds all 14 WAV hashes, exact source phrases and voices, model revision and native SDK identity. The native runner's `--generated-audio` option validates this manifest and aligns these recordings alongside the independent FLEURS references, retaining their different transcript origins. The CI step requires successful inference; a blocked capture cannot qualify or silently skip it.
 
 The current local host lacks `/sys/devices/system/cpu/possible`, which the published SDK requires. The capture attempt stopped before importing native code or downloading its model and records `BLOCKED` with `inference_executed: false`. Therefore, actual Pocket-generated corpus qualification remains pending CI. Controlled capture-integrity tests establish byte preservation, manifest rejection and process retirement, not successful speech synthesis.

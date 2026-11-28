@@ -178,9 +178,11 @@ jobs:
             artifacts/pocket-alignment-inputs.log
             artifacts/pocket-alignment/*.json
             artifacts/pocket-alignment/*.log
+            artifacts/pocket-alignment/*.f32
             artifacts/pocket-generated-audio/
             artifacts/pocket-generated-alignment/*.json
             artifacts/pocket-generated-alignment/*.log
+            artifacts/pocket-generated-alignment/*.f32
           if-no-files-found: error
           retention-days: 14
   checkpoint:

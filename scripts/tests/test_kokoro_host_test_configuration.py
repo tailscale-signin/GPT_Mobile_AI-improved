@@ -30,6 +30,7 @@ REQUIRED_TESTS = {
     "speech_asr_checked_qnn_retirement",
 }
 FIXTURE_TARGETS = {
+    "pocket_resample_fixture",
     "streaming_asr_qnn_fixture",
     "streaming_asr_qnn_retirement_test",
     "streaming_asr_cancellation_fixture",

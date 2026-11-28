@@ -21,7 +21,9 @@ class NativeReceiptTest(unittest.TestCase):
     def receipt():
         return {"modelSha256": "model", "vocabularySha256": "vocabulary", "records": [
             {"wav": "source.wav", "wavSha256": "audio", "result": {"status": "ALIGNED"}}
-        ]}
+        ], "sourceDomainProjection": [{"basis": "PAIRED_ANALYSIS_PCM", "modelEmissionsCompared": False,
+            "exactTokenProjection": True, "exactDisplayedWordProjection": True, "missingScalingRejected": True,
+            "analysisDomainClippingRejected": True, "doubleScalingRejected": True}]}
 
     def test_missing_duplicate_changed_or_rejected_record_cannot_qualify(self):
         mutations = [
@@ -33,6 +35,25 @@ class NativeReceiptTest(unittest.TestCase):
             lambda value: value["records"][0].update(wavSha256="other"),
             lambda value: value["records"][0]["result"].update(status="TEXT_MISMATCH"),
         ]
+        for mutate in mutations:
+            receipt = self.receipt()
+            mutate(receipt)
+            with self.assertRaises(RuntimeError):
+                runner.validate_acoustic_receipt(receipt, {"source.wav": "audio"}, "model", "vocabulary")
+
+    def test_missing_partial_or_relabelled_projection_cannot_qualify(self):
+        mutations = [
+            lambda value: value.pop("sourceDomainProjection"),
+            lambda value: value["sourceDomainProjection"].clear(),
+            lambda value: value["sourceDomainProjection"].append(copy.deepcopy(value["sourceDomainProjection"][0])),
+            lambda value: value["sourceDomainProjection"][0].update(basis="DIFFERENT_WAVEFORMS"),
+            lambda value: value["sourceDomainProjection"][0].update(modelEmissionsCompared=True),
+        ]
+        for key in ("exactTokenProjection", "exactDisplayedWordProjection", "missingScalingRejected",
+                    "analysisDomainClippingRejected", "doubleScalingRejected"):
+            mutations.append(lambda value, key=key: value["sourceDomainProjection"][0].pop(key))
+            mutations.append(lambda value, key=key: value["sourceDomainProjection"][0].update({key: False}))
+            mutations.append(lambda value, key=key: value["sourceDomainProjection"][0].update({key: 1}))
         for mutate in mutations:
             receipt = self.receipt()
             mutate(receipt)

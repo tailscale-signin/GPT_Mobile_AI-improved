@@ -251,7 +251,7 @@
         "Compare playback only under the current controlled protocol, independent fixture coverage and observed provider execution.",
         "Benchmark/Auto ranking requires same-run CPU-reference duration, token timing and signal consistency, not perceptual-equivalence claims.",
         "Compact HTP keeps at most five exact shapes with 4 GiB free, a 2 GiB estimate ceiling and 512 MiB reserve. Unknown memory allows only the active shape; other provider bounds remain.",
-        "One quiet limiter spans each playback\u2019s callbacks/phrases. Validate raw PCM first; queue frames and cues count retained audio only.",
+        "One quiet limiter spans each playback’s callbacks/phrases. Validate raw PCM first; queue frames and cues count retained audio only.",
         "Observed cue prefixes may extend. Trimmed endings clear only the presented word during refill; never advance clocks, consume later onsets or bypass focus pause.",
         "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits. Keep one active/eight completed maxima and distinct phrase/word costs. Preserve queue/caption/pause/cancel bounds; host tests prove no acoustic continuity.",
         "Keep source identity and heard onsets. Apply original/correction/dependent cues in order through tempo/pause transforms. Expire intervals, freeze pauses; never reopen words or restart same-word emphasis.",
@@ -1852,7 +1852,7 @@
       "invariants": [
         "Use one incremental reply stream with exact source mapping, bounded text/PCM, backpressure and cancellation; retire before lease release.",
         "Apply token buckets through the SDK without truncation; resident identity includes model, backend, bucket and input mode.",
-        "Reuse immutable weights for supported voice changes; snapshot each utterance\u2019s voice. Model-variant changes retire the old store owner.",
+        "Reuse immutable weights for supported voice changes; snapshot each utterance’s voice. Model-variant changes retire the old store owner.",
         "Failed native close retains ownership and blocks replacement; cancellation or UI return proves no retirement.",
         "Auto CPU scheduling follows the shared governor; explicit/benchmark thread counts stay fixed. Hint only app-owned worker IDs.",
         "SDK chunks retain separators and source/UTF-8 ranges in playback/benchmarks. Synthetic replacements cannot consume adjacent text or exceed chunk bounds.",
@@ -3749,7 +3749,7 @@
         "GPU/Qualcomm NPU LM/vocoder requests forbid whole-model CPU fallback; Mimi transformer explicitly uses CPU. Requests/API success prove no hardware placement.",
         "Validate raw PCM before delivery; cancellation suppresses late output. Unconfirmed retirement retains the parent environment/model lease.",
         "Compiled graphs provide no native word alignment; timing needs separate evidence, never invented boundaries.",
-        "Rate/CPU-transformer thread changes retire incompatible warm engines. Compiled English choices preserve other engines\u2019 saved voices.",
+        "Rate/CPU-transformer thread changes retire incompatible warm engines. Compiled English choices preserve other engines’ saved voices.",
         "Pocket captions own bounded source phrases. Missing or rejected acoustic alignment uses whole-phrase post-tempo PCM cues; captions off keep incremental input.",
         "Universal CTC supports all seven languages in playback and benchmarks; the legacy attention pack stays English-only. Setup preserves voice packs; removal awaits install ownership."
       ],
@@ -4006,7 +4006,8 @@
         "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java",
         "scripts/tests/test_pocket_alignment_inputs.py",
         "scripts/tests/test_pocket_alignment_fixtures.py",
-        "scripts/tests/test_pocket_alignment_runner.py"
+        "scripts/tests/test_pocket_alignment_runner.py",
+        "local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp"
       ],
       "commands": [],
       "documents": [
@@ -4020,7 +4021,8 @@
         "Only complete valid FORCED_ALIGNMENT word cues qualify; preserve trim/queue clocks and explicit phrase fallback.",
         "Hash-check packs and memory; retain leases until native retirement. Reject unsupported text and weak acoustics.",
         "Cancel active work only; permit reuse. Distinguish memory, language and acoustic failures.",
-        "20 ms learned boundaries; controls do not establish annotated accuracy or phone performance."
+        "20 ms learned boundaries; controls do not establish annotated accuracy or phone performance.",
+        "Separate source-domain conversion from cross-waveform acoustic changes; retain paired float32 PCM, exact token/word projection and negative controls."
       ],
       "routing": {
         "role": "presentation",

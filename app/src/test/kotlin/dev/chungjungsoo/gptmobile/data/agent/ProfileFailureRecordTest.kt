@@ -253,6 +253,62 @@ class ProfileFailureRecordTest {
         }
     }
 
+    @Test fun exactEngineeringPrerequisiteOverridesIncidentalDiagnosticCodesAfterPersistence() {
+        for (code in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes) {
+            val action = dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.recoveryAction(code)
+            val details = kotlinx.serialization.json.buildJsonObject {
+                put("failed_stage", kotlinx.serialization.json.JsonPrimitive("admission"))
+                put("dispatched", kotlinx.serialization.json.JsonPrimitive(false))
+                put("remote_acceptance", kotlinx.serialization.json.JsonPrimitive("NO"))
+                put("request_replay_allowed", kotlinx.serialization.json.JsonPrimitive(false))
+                put("recovery_action", kotlinx.serialization.json.JsonPrimitive(action))
+            }
+            val failure = ProfileFailureRecord.fromProvider("Earlier ACCEPTANCE_PRODUCER_REQUIRED; TYPED_ACCEPTANCE_PRODUCER_REQUIRED; HTTP 429", code, details)
+            val restored = kotlinx.serialization.json.Json.decodeFromString(ProfileFailureRecord.serializer(), kotlinx.serialization.json.Json.encodeToString(ProfileFailureRecord.serializer(), failure))
+            assertEquals(code, restored.category)
+            assertEquals("admission", restored.phase)
+            assertTrue(restored.isEngineeringSetup)
+            assertTrue(restored.isUnsentSetup)
+            assertFalse(restored.isTaskVerification)
+            assertFalse(restored.retryAllowed)
+            assertEquals(false, restored.requestReplayAllowed)
+            assertEquals(listOf(action), restored.recoveryActions)
+        }
+    }
+
+    @Test fun prerequisiteTextMatchesCompleteCodesWithoutAcceptingUnknownExtensions() {
+        for (code in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes) {
+            for (text in listOf("[$code]: prerequisites missing", "(${code.lowercase(java.util.Locale.ROOT)}); prerequisites missing")) {
+                val failure = ProfileFailureRecord.classify(text)
+                assertEquals(code, failure.category)
+                assertEquals("admission", failure.phase)
+                assertFalse(failure.retryAllowed)
+            }
+            for (unknown in listOf("FUTURE_$code", "${code}_FUTURE", "X$code", "${code}9", "é$code", "${code}字")) {
+                assertFalse(ProfileFailureRecord.classify("[$unknown]").isEngineeringSetup)
+                assertFalse(ProfileFailureRecord.fromProvider("Unrecognized prerequisite", unknown).isEngineeringSetup)
+                assertEquals(code, ProfileFailureRecord.classify("$unknown; $code").category)
+            }
+        }
+    }
+
+    @Test fun exactEngineeringPrerequisiteCannotEraseAnEarlierUnknownOperation() {
+        val details = kotlinx.serialization.json.buildJsonObject {
+            put("failed_stage", kotlinx.serialization.json.JsonPrimitive("admission"))
+            put("dispatched", kotlinx.serialization.json.JsonPrimitive(false))
+            put("remote_acceptance", kotlinx.serialization.json.JsonPrimitive("NO"))
+            put("request_replay_allowed", kotlinx.serialization.json.JsonPrimitive(false))
+        }
+        for (unknown in listOf("GATEWAY_OUTCOME_UNKNOWN", "TOOL_OUTCOME_UNKNOWN")) {
+            val failure = ProfileFailureRecord.fromProvider("$unknown: reconcile the original operation", "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", details)
+            assertEquals(unknown, failure.category)
+            assertEquals(RemoteRequestAcceptance.UNKNOWN, failure.remoteAcceptance)
+            assertFalse(failure.isUnsentSetup)
+            assertFalse(failure.retryAllowed)
+            assertEquals(false, failure.requestReplayAllowed)
+        }
+    }
+
     @Test fun taskVerificationNeverCreatesProviderRetryOrCooldownEligibility() {
         for (code in listOf("GITHUB_TASK_INCOMPLETE", "GITHUB_EVIDENCE_REQUIRED", "GITHUB_EVIDENCE_RETENTION_INCOMPLETE", "REPLAY_EVIDENCE_REQUIRED")) {
             val failure = ProfileFailureRecord.fromProvider("Retained task evidence mentions a prior HTTP 429; cooldown remaining: 60000", code)

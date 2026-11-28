@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "task_id": "prerequisite-code-identity-2026-11-28",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "01d0bb07fcf72c9633005c0dd6be93288c514308",
+  "working_branch": "implementation/prerequisite-code-identity-01d",
+  "intent": "Repair the confirmed engineering prerequisite classifier suffix collision, preserve exact structured reasons, and restrict legacy text matching to complete code tokens without changing authority, unknown-operation or retry gates.",
+  "authorization": "Root assigned this isolated production/test fix and local commit. Root owns integrated references, release scope, workflow selection, remote publication and merge gates.",
+  "status": "PRODUCTION_FIX_WHOLE_FAILURE_CONTRACT_CLASS_VALIDATED_PENDING_INTEGRATED_CI",
+  "observed_failure": {
+    "head_sha": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+    "workflow_run_id": 46186216388,
+    "job_id": 141106680809,
+    "case": "ProfileFailureRecordTest.engineeringPreflightRetainsItsReasonAndRequiresChangedPrerequisites",
+    "line": 248,
+    "detail": "Partial diagnostic-audit log before cancellation contained a ComparisonFailure. The whole immutable01d0bb07 classifier reproduces expected TYPED_ACCEPTANCE_PRODUCER_REQUIRED but actual ACCEPTANCE_PRODUCER_REQUIRED.",
+    "excerpt_sha256": "1b38b8934dd31aa615442234e7b2ffb1bffe090feea00a53fe367d8625acf539"
+  },
+  "cause": "The ordered prerequisite set lists ACCEPTANCE_PRODUCER_REQUIRED before TYPED_ACCEPTANCE_PRODUCER_REQUIRED. Substring first-match classification therefore strips the typed distinction even when the provider adapter supplies the exact structured reason; unknown prefixed/suffixed tokens can also be mistaken for supported codes.",
+  "changes": [
+    "For an accepted structured engineering prerequisite code, construct its exact admission failure directly instead of reparsing it as diagnostic text.",
+    "Compile one fixed expression from the existing closed prerequisite vocabulary and require token boundaries excluding Unicode letters, digits and underscore. Legacy text accepts complete case-insensitive codes and surrounding punctuation; unknown identifier prefixes/suffixes cannot shadow them.",
+    "Keep the earlier unknown-remote-operation branch ahead of structured prerequisite classification. Retain existing field authority, admission stage, closed recovery-action vocabulary, retry=false and replay restrictions.",
+    "Retain every original test and add three full-contract regressions covering all12 prerequisite reasons, durable serialization, competing diagnostic codes, unknown ASCII/Unicode prefixes and suffixes, and original unknown-operation precedence."
+  ],
+  "validation": [
+    {
+      "name": "whole_failure_contract_class",
+      "result": "PASS",
+      "tests": 43,
+      "class": "ProfileFailureRecordTest",
+      "scope": "Whole production ProfileFailureRecord and complete test class with actual Kotlin serialization. Whole terminal/task failure contracts, circuit breaker, privacy rejection adapter and provider failure helpers; exact source declaration projections supply other closed vocabularies, retained evidence, hashes and DTOs.",
+      "manifest_sha256": "a028a36da198a6d0ce1fe13864e4f9262ffcd60a08711e91fd0864b210c61075",
+      "junit_sha256": "2ec6e824b6a3f6bd17c2333e6380b6b81f3fdc71d1b52c7ad5e94b8ae7662768"
+    },
+    {
+      "name": "immutable_baseline_negative_control",
+      "result": "EXPECTED_ASSERTION_FAILURE",
+      "tests": 43,
+      "failures": 3,
+      "baseline_sha": "01d0bb07fcf72c9633005c0dd6be93288c514308",
+      "detail": "The unchanged complete baseline classifier with identical current tests fails the original typed-reason case, new structured-reason persistence case and new unknown-token rejection case. Other40 cases pass, including unknown-outcome precedence.",
+      "manifest_sha256": "a68937aff428ab779a5e5b403e303b4b2d078f7d9fc54016bc5491379008656a",
+      "junit_sha256": "61ac7b4fcfa83ad013947b67c5cd259ca61c5e36962c00c6c7d82b15c0f1e933"
+    },
+    {
+      "name": "ktlint_1_3_1",
+      "result": "PASS",
+      "scope": "Changed production and test Kotlin files."
+    },
+    {
+      "name": "git_diff_check",
+      "result": "PASS"
+    },
+    {
+      "name": "canonical_fast",
+      "result": "BLOCKED_GENERATED_REFERENCE_STALE",
+      "passed": [
+        "CI policy"
+      ],
+      "detail": "Root owns final generated reference refresh and combined exact-head validation."
+    }
+  ],
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt": "a19d742b5946fd391c50201f6947be3b94b9ad9065cbe60178a1650e6d94ed2e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecordTest.kt": "8b73376a362f82e3897303c5a6a1e5c147cd08eae07a99d962a747b593c6e3ac",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "e2f11021f580947762af419269d78c778ea8165a4592717fe71ef96613bc009f"
+  },
+  "harness": {
+    "directory": "/workspace/scratch/9c78770f08b5/analysis/prerequisite-code-identity",
+    "build_sha256": "eaad302a731233e37f57b3467038162255b4eac5d4a39b8ee792f976545ae2da",
+    "task_context_sha256": "1fd4728c18db8c0965b70fd8687445b168c3d630d69bccac8bf0888539121d66",
+    "whole_sources": [
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskVerificationFailure.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnostics.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/CircuitBreaker.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/PrivacyAdmissionException.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterAdvancedOptions.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderContractFailure.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderBudgetEvidence.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/OutputProtocolFailure.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRequestIdentity.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecordTest.kt"
+    ],
+    "unused_nullable_api_error_ports": [
+      "ProgressDeadlineOutcome",
+      "RecoveryBlock",
+      "CombinedRecoveryFailure",
+      "ProviderLimitDecision"
+    ],
+    "log_format": "Retained logs have exactly one trailing newline."
+  },
+  "limits": [
+    "All43 methods in the real failure-contract test class execute; no test filter, timeout or gate is weakened.",
+    "Host compilation uses exact declarations for unrelated support contracts and four unused nullable API-error type ports. This does not qualify Android lifecycle, persistence I/O, provider HTTP or scheduler execution.",
+    "Full Android PR/main qualification and publication remain root-owned requirements."
+  ]
+}

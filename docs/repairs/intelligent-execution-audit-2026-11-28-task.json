@@ -8,7 +8,7 @@
   "working_branch": "feature/windows-native-benchmark-kit",
   "implementation_parent": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
   "intent": "Implement the complete diagnostic audit and intelligent execution design; preserve concurrent changes; qualify the latest draft PR, merge only after green checks, qualify main and verify release publication.",
-  "status": "CI_REPAIRS_HOST_VALIDATED_AWAITING_REMOTE_QUALIFICATION",
+  "status": "FOLLOWUP_HOST_VALIDATED_AWAITING_REMOTE_QUALIFICATION",
   "source_diagnostic_sha256": "814ec59f5c02ae697e615a1c0cb5d74f17fd3402cef3d7eac475d0200eaeb5b5",
   "authorization": {
     "implementation": true,
@@ -105,8 +105,8 @@
       "unchanged_byte_limit": 524288,
       "archived_unchanged_auxiliary_refs": 167,
       "boundary": "Archived unchanged auxiliary references retain immutable source identity; final 67-feature navigation generation preserves active changed paths, routing and positive/negative fixtures. Executed source coverage is not inferred from navigation.",
-      "previous_generated_bytes": 488187,
-      "generated_bytes": 501557,
+      "previous_generated_bytes": 501557,
+      "generated_bytes": 511186,
       "features": 67
     },
     {
@@ -224,6 +224,46 @@
       "result": "PASSED",
       "kotlin_files": 6,
       "boundary": "Canonical fast, all changed Kotlin formatting, complete branch whitespace checks and regenerated Gateway manifest pass. The isolated early-workflow check passed22 cases with the repository script import path. Full remote-history, Android, Windows, PR and main gates remain mandatory on the published follow-up."
+    },
+    {
+      "scope": "Exact engineering prerequisite classification and complete failure contracts",
+      "result": "PASSED_SCOPED",
+      "tests": 43,
+      "receipt": "docs/repairs/prerequisite-code-identity-2026-11-28-task.json",
+      "negative_control": "Immutable 01d0bb07 classifier with identical assertions fails three cases; fixed production classifier passes all 43.",
+      "boundary": "Whole classifier and whole failure-contract test class with actual Kotlin serialization and source-bound supporting declarations. All 40 manifest source hashes match the integrated tree. Full Android integration remains hosted.",
+      "concurrent_integration_revalidation": {
+        "parent": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+        "local_commit": "7f90db1574ca22251c257aa76c75e5bf26b6a4d1",
+        "result": "PASSED_SCOPED",
+        "tests": 43,
+        "source_manifest_sha256": "7e9d5c113d5eced89843243ab5e083b4dfea880a7540630180c79d82807c7d51",
+        "junit_sha256": "bfd71d1209a623bce54bede163eaeeaf60073ca75c2794bf1ebb1812e6773424",
+        "source_files_verified": 40,
+        "changed_supporting_source": "GitHubFailurePolicy.kt",
+        "boundary": "Same full test class and explicit host ports; new concurrent policy source included."
+      }
+    },
+    {
+      "scope": "Native speech original-sample-domain projection",
+      "result": "PASSED_SCOPED",
+      "receipt": "docs/repairs/pocket-resampling-projection-2026-11-28-task.json",
+      "publisher_references": 14,
+      "projected_tokens": 72,
+      "projected_displayed_words": 11,
+      "python_cmake_cases": 29,
+      "cpp_exhaustive_paths": 42,
+      "negative_controls": "Three mutated Java result controls and two copied-header C++ mutations are rejected.",
+      "boundary": "Actual production JNI with current test sources, cached source-matched alignment library and a current pinned host fixture. All 10 source identities match the integrated tree. Full current native rebuild, generated 28-reference invocation, Android/minified gates and physical device measurements remain separate."
+    },
+    {
+      "scope": "Combined classifier, native projection and concurrent conformance validation",
+      "result": "PASSED",
+      "canonical_fast_tests": 967,
+      "environment_skips": 7,
+      "kotlin_files": 3,
+      "concurrent_parent": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "boundary": "Final canonical fast, generated references, changed Kotlin formatting and complete branch whitespace checks pass. The unchanged full Android memory admission guard remains enforced. Current published-head PR, history scan, native rebuild, independent main and publication gates remain required."
     }
   ],
   "publication": {
@@ -234,7 +274,8 @@
   "concurrent_commits_preserved": [
     "527521ef05326079b02498a1b40ac012303ee5e8",
     "0808822b653368279a587bc9bd2d167080777a81",
-    "b535016b5f387005f45de56277a96a7c75bce64f"
+    "b535016b5f387005f45de56277a96a7c75bce64f",
+    "88c99eaaad141ec590bed4ec68687dd14896dc1a"
   ],
   "implementation_documents": [
     "docs/architecture/intelligent-execution-2026-11-28.md",
@@ -253,7 +294,9 @@
     "docs/repairs/speech-qualification-ci-fixtures-2026-11-28-task.json",
     "docs/repairs/gateway-maintenance-idle-fixture-2026-11-28-task.json",
     "docs/repairs/evidence/gateway-alignment-history-declarations-2026-11-28/receipt.json",
-    "docs/repairs/gateway-alignment-history-declaration-provenance-2026-11-28.json"
+    "docs/repairs/gateway-alignment-history-declaration-provenance-2026-11-28.json",
+    "docs/repairs/prerequisite-code-identity-2026-11-28-task.json",
+    "docs/repairs/pocket-resampling-projection-2026-11-28-task.json"
   ],
   "qualification_limits": [
     "The audit latency/request-reduction targets remain proposed matched-scenario goals.",
@@ -261,6 +304,6 @@
     "Runtime metadata revalidation is not an atomic server-side compare-and-generate transaction.",
     "PR and independent main checks and actual signed release publication remain mandatory before task completion."
   ],
-  "last_observed_remote_head": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
-  "next_gate": "Finish combined canonical fast and source generation; publish the corrected candidate with a protected head update; require its complete PR checks, independent main checks and actual Android/Gateway publication."
+  "last_observed_remote_head": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+  "next_gate": "Finish isolated added/changed-file scanner preflight, publish with protected current-head update and finalize PR metadata/review state. Require complete current PR checks, independent main checks and verified Android/Gateway publication."
 }

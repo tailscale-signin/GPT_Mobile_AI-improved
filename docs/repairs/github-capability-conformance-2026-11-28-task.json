@@ -115,11 +115,18 @@
   "publication_target": "Existing draft PR2651 branch feature/windows-native-benchmark-kit; retain latest parent and publish with expected-head comparison.",
   "evidence_sha256": {
     "docs/repairs/evidence/github-capability-conformance-2026-11-28/conformance-kotlin/compile.log": "8dc638587273e4a1fe15606bc6c7dc7dd852ba3664fe820a5c9487939dde79a2",
-    "docs/repairs/evidence/github-capability-conformance-2026-11-28/conformance-kotlin/junit.log": "d065eb60b165559897ec459c6254f3fa6f49713839c076b0bf4323c244646503",
+    "docs/repairs/evidence/github-capability-conformance-2026-11-28/conformance-kotlin/junit.log": "28298a9a13c9f0748715de904732025e453c1fa651ae7b0da94eac39f6ef0102",
     "docs/repairs/evidence/github-capability-conformance-2026-11-28/conformance-kotlin/receipt.json": "c33d0e3838db1231c6c9888bb7b1a26410abf4134ac15e5f0580398ea62f78a7",
     "docs/repairs/evidence/github-capability-conformance-2026-11-28/host-fast.log": "c7ac0df665e8743005866c5152b4c612540ee45faba044ca5d60ee2d0b9ca48b",
     "docs/repairs/evidence/github-capability-conformance-2026-11-28/transport-kotlin/compile.log": "4987aab20089ae958088337d086dbfca4f0a4dc2dd93e4be5fb6bc553c1ec0d5",
     "docs/repairs/evidence/github-capability-conformance-2026-11-28/transport-kotlin/junit.log": "911fa93f33f817d7d42eeea9bc4013e894d3febca0aa5d1bffdf3106e0c69194",
     "docs/repairs/evidence/github-capability-conformance-2026-11-28/transport-kotlin/receipt.json": "06a1e50e824c76e65b80f2b153bd257c9107ad08184b90a717d95ba549db63b8"
+  },
+  "retained_log_normalization": {
+    "path": "docs/repairs/evidence/github-capability-conformance-2026-11-28/conformance-kotlin/junit.log",
+    "change": "Removed one extra blank final line after the existing successful JUnit result; all test output is unchanged.",
+    "original_sha256": "d065eb60b165559897ec459c6254f3fa6f49713839c076b0bf4323c244646503",
+    "normalized_sha256": "28298a9a13c9f0748715de904732025e453c1fa651ae7b0da94eac39f6ef0102",
+    "reason": "Complete main-to-candidate whitespace check rejected the extra final blank line in concurrent commit 88c99eaa."
   }
 }

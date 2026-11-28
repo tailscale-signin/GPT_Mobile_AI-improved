@@ -184,8 +184,109 @@ public final class PocketForcedAlignmentNativeIntegration {
             "Rejected input exposed candidate word intervals");
     }
 
+    private static int[] wordInterval(PocketForcedAlignment.Result result, Target target, int word) {
+        int start = Integer.MAX_VALUE, end = -1;
+        for (int i = 0; i < target.tokens.length; ++i) {
+            if (target.owners[i] == word) {
+                start = Math.min(start, result.tokenStartFrames[i]);
+                end = Math.max(end, result.tokenEndFrames[i]);
+            }
+        }
+        return new int[]{start, end};
+    }
+
+    private static String timingComparison(String name, PocketForcedAlignment.Result analysis,
+                                           PocketForcedAlignment.Result source, Target target) {
+        List<String> differences = new ArrayList<>();
+        for (int i = 0; i < target.tokens.length; ++i) {
+            double start = source.tokenStartFrames[i] * 2.0 / 3 - analysis.tokenStartFrames[i];
+            double end = source.tokenEndFrames[i] * 2.0 / 3 - analysis.tokenEndFrames[i];
+            if (start != 0 || end != 0) {
+                int owner = target.owners[i];
+                differences.add("{\"tokenIndex\":" + i + ",\"tokenId\":" + target.tokens[i]
+                    + ",\"wordOwner\":" + owner + ",\"word\":" + json(owner < 0 ? "" : target.words[owner])
+                    + ",\"analysisStart\":" + analysis.tokenStartFrames[i] + ",\"analysisEnd\":" + analysis.tokenEndFrames[i]
+                    + ",\"sourceStart\":" + source.tokenStartFrames[i] + ",\"sourceEnd\":" + source.tokenEndFrames[i]
+                    + ",\"startDeltaAt16k\":" + start + ",\"endDeltaAt16k\":" + end + "}");
+            }
+        }
+        return "{\"name\":" + json(name) + ",\"modelEmissionsCompared\":false,\"tokenDifferences\":["
+            + String.join(",", differences) + "],\"analysisWords\":" + words(analysis, target)
+            + ",\"sourceWords\":" + words(source, target) + "}";
+    }
+
+    private static Wave prepareAnalysisPcm(Wave source, Path directory) throws Exception {
+        require(source.rate == 24000, "Expected 24 kHz comparison input");
+        String executable = System.getProperty("pocket.alignment.resampleFixture");
+        require(executable != null && Files.isRegularFile(Path.of(executable)), "Missing host resampling fixture");
+        Files.createDirectories(directory);
+        Path input = directory.resolve("comparison-24k.f32"), output = directory.resolve("comparison-analysis16k.f32");
+        ByteBuffer bytes = ByteBuffer.allocate(source.samples.length * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (float sample : source.samples) bytes.putFloat(sample);
+        Files.write(input, bytes.array());
+        Files.deleteIfExists(output);
+        Process process = new ProcessBuilder(executable, input.toString(), output.toString())
+            .redirectErrorStream(true).redirectOutput(directory.resolve("resample-fixture.log").toFile()).start();
+        try {
+            require(process.waitFor(10, TimeUnit.SECONDS) && process.exitValue() == 0,
+                "Host resampling fixture did not complete");
+        } finally {
+            if (process.isAlive()) process.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+        }
+        int frames = (source.samples.length * 2 + 2) / 3;
+        require(Files.size(output) == (long) frames * 4, "Incorrect paired analysis PCM length");
+        ByteBuffer data = ByteBuffer.wrap(Files.readAllBytes(output)).order(ByteOrder.LITTLE_ENDIAN);
+        float[] samples = new float[frames];
+        for (int i = 0; i < frames; ++i) {
+            samples[i] = data.getFloat();
+            require(Float.isFinite(samples[i]), "Nonfinite paired analysis PCM");
+        }
+        return new Wave(samples, 16000);
+    }
+
+    private static int expectedSourceFrame(int analysisFrame, int sourceFrames, boolean end) {
+        return (int) Math.min(sourceFrames, ((long) analysisFrame * 3 + (end ? 1 : 0)) / 2);
+    }
+
+    private static void exactProjection(PocketForcedAlignment.Result analysis, PocketForcedAlignment.Result source,
+                                        Target target) {
+        require(analysis.inputSampleRate == 16000 && source.inputSampleRate == 24000
+            && source.analysisFrames == analysis.inputFrames && source.analysisFrames == analysis.analysisFrames
+            && source.emissionFrames == analysis.emissionFrames, "Paired analysis domain changed");
+        for (int i = 0; i < target.tokens.length; ++i) {
+            int expectedStart = expectedSourceFrame(analysis.tokenStartFrames[i], source.inputFrames, false);
+            int expectedEnd = expectedSourceFrame(analysis.tokenEndFrames[i], source.inputFrames, true);
+            require(source.tokenStartFrames[i] == expectedStart && source.tokenEndFrames[i] == expectedEnd,
+                "Original-domain projection changed at token " + i + " id=" + target.tokens[i]
+                    + " owner=" + target.owners[i] + ": expected [" + expectedStart + "," + expectedEnd
+                    + "] actual [" + source.tokenStartFrames[i] + "," + source.tokenEndFrames[i] + "]");
+        }
+        for (int word = 0; word < target.words.length; ++word) {
+            int[] a = wordInterval(analysis, target, word), b = wordInterval(source, target, word);
+            require(b[0] == expectedSourceFrame(a[0], source.inputFrames, false)
+                && b[1] == expectedSourceFrame(a[1], source.inputFrames, true),
+                "Displayed word lost its original-domain acoustic interval: " + word);
+        }
+    }
+
+    private static PocketForcedAlignment.Result withIntervals(PocketForcedAlignment.Result source, int[] starts, int[] ends) {
+        return new PocketForcedAlignment.Result(source.status, starts, ends, source.tokenScores,
+            source.inputSampleRate, source.inputFrames, source.analysisFrames, source.emissionFrames,
+            source.pathScore, source.pathGap, source.textAgreement, source.minimumWordScore,
+            source.inferenceMicros, source.alignmentMicros);
+    }
+
+    private static void projectionMustReject(String defect, PocketForcedAlignment.Result analysis,
+                                            PocketForcedAlignment.Result changed, Target target) {
+        boolean rejected = false;
+        try { exactProjection(analysis, changed, target); }
+        catch (AssertionError expected) { rejected = true; }
+        require(rejected, "Original-domain oracle accepted " + defect);
+    }
+
     private static void controls(PocketForcedAlignment model, Fixture fixture, Map<Integer, Integer> vocabulary,
-                                 PocketForcedAlignment.Result reference, List<String> records) throws Exception {
+                                 PocketForcedAlignment.Result reference, List<String> records, List<String> comparisons,
+                                 List<String> projectionChecks, Path directory) throws Exception {
         Target target = fixture.target;
         Wave original = fixture.wave;
         rejected(align(model, new Wave(new float[original.samples.length], original.rate), target), "SILENCE");
@@ -243,16 +344,40 @@ public final class PocketForcedAlignmentNativeIntegration {
             upsampled[i] = (float) (original.samples[left] * (1 - source + left) + original.samples[right] * (source - left));
         }
         Wave at24k = new Wave(upsampled, 24000);
+        Wave pairedAnalysis = prepareAnalysisPcm(at24k, directory);
+        // Adjacent calls analyze the same float32 PCM through the actual JNI.
+        // This is separate from the fixed-logit C++ oracle: emissions themselves
+        // are not captured, so their bitwise equality is not claimed here.
         var resampled = align(model, at24k, target);
+        records.add(record("24k_interpolated_input", resampled, target));
         require(resampled.status.equals("ALIGNED"), "24 kHz real speech did not align");
         bounds(resampled, at24k, target);
+        comparisons.add(timingComparison("different_waveforms_original16k_vs_filtered24k", reference, resampled, target));
+        var paired = align(model, pairedAnalysis, target);
+        records.add(record("paired_analysis16k_input", paired, target));
+        require(paired.status.equals("ALIGNED"), "Paired analysis PCM did not align");
+        bounds(paired, pairedAnalysis, target);
+        comparisons.add(timingComparison("paired_analysis_pcm_original_domain_projection", paired, resampled, target));
+        exactProjection(paired, resampled, target);
+
+        projectionMustReject("missing 3/2 scaling", paired,
+            withIntervals(resampled, paired.tokenStartFrames.clone(), paired.tokenEndFrames.clone()), target);
+        int[] clippedStarts = resampled.tokenStartFrames.clone(), clippedEnds = resampled.tokenEndFrames.clone();
+        int[] doubledStarts = resampled.tokenStartFrames.clone(), doubledEnds = resampled.tokenEndFrames.clone();
         for (int i = 0; i < target.tokens.length; ++i) {
-            require(Math.abs(resampled.tokenStartFrames[i] / 1.5 - reference.tokenStartFrames[i]) <= 960,
-                "Resampling lost original-domain start timing");
-            require(Math.abs(resampled.tokenEndFrames[i] / 1.5 - reference.tokenEndFrames[i]) <= 960,
-                "Resampling lost original-domain end timing");
+            clippedStarts[i] = Math.min(clippedStarts[i], paired.inputFrames);
+            clippedEnds[i] = Math.min(clippedEnds[i], paired.inputFrames);
+            doubledStarts[i] = expectedSourceFrame(doubledStarts[i], resampled.inputFrames, false);
+            doubledEnds[i] = expectedSourceFrame(doubledEnds[i], resampled.inputFrames, true);
         }
-        records.add(record("24k_interpolated_input", resampled, target));
+        require(!Arrays.equals(clippedEnds, resampled.tokenEndFrames), "Fixture must expose premature analysis-domain clipping");
+        projectionMustReject("analysis-domain clipping", paired, withIntervals(resampled, clippedStarts, clippedEnds), target);
+        projectionMustReject("double 3/2 scaling", paired, withIntervals(resampled, doubledStarts, doubledEnds), target);
+        projectionChecks.add("{\"basis\":\"PAIRED_ANALYSIS_PCM\",\"modelEmissionsCompared\":false,"
+            + "\"exactTokenProjection\":true,\"exactDisplayedWordProjection\":true,\"missingScalingRejected\":true,"
+            + "\"analysisDomainClippingRejected\":true,\"doubleScalingRejected\":true,"
+            + "\"inputPcmSha256\":" + json(digest(directory.resolve("comparison-24k.f32")))
+            + ",\"analysisPcmSha256\":" + json(digest(directory.resolve("comparison-analysis16k.f32"))) + "}");
 
         model.cancel();
         var idleRecovery = align(model, original, target);
@@ -289,6 +414,7 @@ public final class PocketForcedAlignmentNativeIntegration {
             fixtures.add(new Fixture(args[i], path, args[i + 2], wave(path), target(args[i + 2], vocabulary)));
         }
         List<String> records = new ArrayList<>(), controls = new ArrayList<>(), failures = new ArrayList<>();
+        List<String> comparisons = new ArrayList<>(), projectionChecks = new ArrayList<>();
         long started = System.nanoTime();
         try (var model = new PocketForcedAlignment(modelPath.toAbsolutePath().toString(), 2)) {
             long loadMicros = (System.nanoTime() - started) / 1000;
@@ -310,7 +436,8 @@ public final class PocketForcedAlignmentNativeIntegration {
                 var repeat = align(model, firstFixture.wave, firstFixture.target);
                 require(repeat.status.equals("ALIGNED") && Arrays.equals(repeat.tokenStartFrames, first.tokenStartFrames)
                     && Arrays.equals(repeat.tokenEndFrames, first.tokenEndFrames), "Warm language alternation changed alignment");
-                controls(model, firstFixture, vocabulary, first, controls);
+                controls(model, firstFixture, vocabulary, first, controls, comparisons, projectionChecks,
+                    receipt.toAbsolutePath().getParent());
                 for (int i = 0; i < fixtures.size(); i += 2) {
                     Fixture fixture = fixtures.get(i);
                     String[] changed = fixture.text.split("\\s+");
@@ -335,7 +462,9 @@ public final class PocketForcedAlignmentNativeIntegration {
                     + "\"modelSha256\":" + json(digest(modelPath))
                     + ",\n\"vocabularySha256\":" + json(digest(vocabularyPath))
                     + ",\n\"modelLoadMicros\":" + loadMicros + ",\n\"records\":[" + String.join(",\n", records)
-                    + "],\n\"controls\":[" + String.join(",\n", controls) + "]\n}\n");
+                    + "],\n\"controls\":[" + String.join(",\n", controls)
+                    + "],\n\"timingComparisons\":[" + String.join(",\n", comparisons)
+                    + "],\n\"sourceDomainProjection\":[" + String.join(",\n", projectionChecks) + "]\n}\n");
             }
         }
         System.out.println("PASS: " + fixtures.size() + " provided references, warm reuse, mismatch, silence, "

@@ -103,6 +103,19 @@ void WordMismatch() {
         "rejected paths must not leak plausible-looking spans");
 }
 
+void OriginalDomainClipping() {
+  using pocket_alignment::OriginalSample;
+  // Independent golden coordinates for the same emission boundaries. The
+  // original-domain cap must not be replaced with the shorter analysis length.
+  Check(OriginalSample(0, 24000, 192000, false) == 60, "24 kHz fixed cell origin changed");
+  Check(OriginalSample(399, 24000, 192000, false) == 191580, "24 kHz last cell origin changed");
+  Check(OriginalSample(400, 24000, 192000, true) == 192000, "source end was not clipped to original PCM");
+  Check(OriginalSample(400, 24000, 191999, true) == 191999, "odd source length was lost during clipping");
+  Check(OriginalSample(3, 24000, 1001, false) == 1001, "source start was not clipped in its own domain");
+  Check(OriginalSample(3, 24000, 1600, true) == 1500, "source bound was clipped to analysis length");
+  Check(OriginalSample(400, 16000, 128000, true) == 128000, "16 kHz source end clipping changed");
+}
+
 void InvalidInputAndCancellation() {
   using pocket_alignment::ValidTargets;
   Check(ValidTargets({5, 4, 6, 4, 7}, {0, -1, 0, -1, 1}, 12), "hyphen word owner rejected");
@@ -130,6 +143,7 @@ int main() {
   try {
     ExhaustiveScores();
     RepetitionsAndSilence();
+    OriginalDomainClipping();
     WordMismatch();
     InvalidInputAndCancellation();
     std::cout << "PASS: 42 exhaustive CTC paths, repeated labels, acoustic gaps, source-domain bounds, "

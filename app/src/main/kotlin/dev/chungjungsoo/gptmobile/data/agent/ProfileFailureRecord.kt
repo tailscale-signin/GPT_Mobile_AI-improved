@@ -117,6 +117,10 @@ data class ProfileFailureRecord(
         private val capacityCodes = dev.chungjungsoo.gptmobile.data.context.RequestCapacityException.CODES + dev.chungjungsoo.gptmobile.data.network.RequestByteBudget.CODE
         private val readinessCodes = setOf("REQUIRED_TOOL_ACQUISITION_PENDING", "REQUIRED_TOOL_ACQUISITION_TIMED_OUT", "REQUIRED_TOOL_ACQUISITION_FAILED", "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", "REQUIRED_TOOL_AMBIGUOUS_CONFIGURATION", "REQUIRED_TOOL_AUTHORIZATION_REQUIRED")
         private val engineeringPreflightCodes = GatewayEngineeringPrerequisites.codes
+        private val engineeringPreflightCode = Regex(
+            "(?<![\\p{L}\\p{N}_])(?:${engineeringPreflightCodes.joinToString("|", transform = Regex::escape)})(?![\\p{L}\\p{N}_])",
+            RegexOption.IGNORE_CASE
+        )
         private val gatewayAdmissionCodes = dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionReason.entries.mapTo(hashSetOf()) { "GATEWAY_${it.name}" }
         private val continuationCodes = setOf("OUTPUT_CONTINUATION_PENDING_TOOLS", "OUTPUT_CONTINUATION_NO_PROGRESS", "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED", "OUTPUT_CONTINUATION_UNAVAILABLE", "FINAL_RESPONSE_REQUIRED")
         private val modelPreparationCodes = setOf("MODEL_PREPARATION_INCOMPLETE", "MODEL_PREPARATION_REJECTED", "MODEL_PREPARATION_STORAGE_UNAVAILABLE", "MODEL_PREPARATION_CONNECTION_FAILED")
@@ -174,6 +178,7 @@ data class ProfileFailureRecord(
                     it == "WORKSPACE_EVIDENCE_CONFLICT" -> ProfileFailureRecord(it, retryAllowed = false, phase = "application_persistence")
                     it in providerStreamCodes -> ProfileFailureRecord(it, retryAllowed = false, phase = "response_stream")
                     it in modelPreparationCodes -> ProfileFailureRecord(it, retryAllowed = false, phase = "model_preparation")
+                    it in engineeringPreflightCodes -> ProfileFailureRecord(it, retryAllowed = false, phase = "admission")
                     it == "ENGINEERING_STATE_OR_INPUT_CHANGED" -> ProfileFailureRecord(it, retryAllowed = false, phase = "engineering_guard")
                     it == "PROVIDER_INVOCATION_FAILED" -> ProfileFailureRecord(it, retryAllowed = false, phase = "model_invocation")
                     it == "GITHUB_VERIFICATION_INTERNAL_ERROR" -> ProfileFailureRecord(it, retryAllowed = false, phase = "verification")
@@ -323,7 +328,7 @@ data class ProfileFailureRecord(
             val reviewBudgetExhausted = details.contains("GITHUB_REVIEW_BUDGET_EXHAUSTED", true)
             val githubCode = dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.recordedCode(details)
             val contract = dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure.find(details)
-            val engineeringPreflight = engineeringPreflightCodes.firstOrNull { details.contains(it, true) }
+            val engineeringPreflight = engineeringPreflightCode.find(details)?.value?.uppercase(java.util.Locale.ROOT)
             val gatewayAdmission = gatewayAdmissionCodes.firstOrNull { details.contains(it, true) }
             val readinessCode = readinessCodes.firstOrNull { details.contains(it, true) }
             val repositoryAdmission = repositoryAdmissionCodes.firstOrNull { details.contains(it, true) }

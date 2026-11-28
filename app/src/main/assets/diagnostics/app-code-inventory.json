@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "052b43d914603992fe3a6456ef1aae77a4ae891f4557644763ecbea5c0a55d61",
-  "file_count": 3370,
-  "indexed_line_count": 580171,
+  "source_digest": "44aaf5ae1005009ca1ee934428a176dd4a589d9a220fd59e375d870953db72d6",
+  "file_count": 3371,
+  "indexed_line_count": 580263,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 285,
-      "indexed_line_count": 51112
+      "indexed_line_count": 51117
     },
     {
       "id": "agent_tools",
@@ -148,8 +148,8 @@
     {
       "id": "voice_and_media",
       "label": "Voice and media",
-      "file_count": 221,
-      "indexed_line_count": 38461
+      "file_count": 222,
+      "indexed_line_count": 38548
     },
     {
       "id": "portable_domain",
@@ -1971,8 +1971,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "ce8bacb2c760bd26a33f2168e7d068f9ff31148ae37d4f72f05999df993573e9",
-      "indexed_lines": 465
+      "sha256": "a19d742b5946fd391c50201f6947be3b94b9ad9065cbe60178a1650e6d94ed2e",
+      "indexed_lines": 470
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt",
@@ -23335,8 +23335,8 @@
       "path": "local-kokoro-runtime/src/main/cpp/CMakeLists.txt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "4b0b3f0d886e15c06c94729a438d7470dea8f41ee13af16d47e3a36b14492d2e",
-      "indexed_lines": 164
+      "sha256": "c064084455d373e7e6ce6b3031cf436734b7780bfeffe2d6835bb103d43346e4",
+      "indexed_lines": 168
     },
     {
       "path": "local-kokoro-runtime/src/main/cpp/kokoro_cancellation.h",
@@ -23510,8 +23510,8 @@
       "path": "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment_test.cpp",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "b449764fc7b19c86baba3160e3c10dbef03e30ac70783e7a43d7d7ecdae83bd7",
-      "indexed_lines": 142
+      "sha256": "a74085b695f9cc7929360796a4187ffd6357b588531f30e5bc7fc9ba298bb00e",
+      "indexed_lines": 156
     },
     {
       "path": "local-kokoro-runtime/src/main/cpp/pocket_forced_alignment.cpp",
@@ -23519,6 +23519,13 @@
       "kind": "source",
       "sha256": "97c8aa21c311ea3bd48b1d4712984fa2481b9c911c86aed8c629357a653fdb65",
       "indexed_lines": 356
+    },
+    {
+      "path": "local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp",
+      "area_id": "voice_and_media",
+      "kind": "source",
+      "sha256": "86e0acd73ae7c1ac34ddd20a61dcf791950f4a37775c3c87a57240c521b49adc",
+      "indexed_lines": 69
     },
     {
       "path": "local-kokoro-runtime/src/main/cpp/prepare_asr_qnn_headers.py",

@@ -14,10 +14,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal data class VoiceBackendPreference(
     val backend: VoiceSpeechBackend = VoiceSpeechBackend.DEFAULT,
@@ -31,7 +35,7 @@ internal data class VoiceBackendPreferenceState(val value: VoiceBackendPreferenc
 
 /** Application ownership lets a selected backend finish saving after its navigation entry closes. */
 @Singleton
-internal class VoiceBackendPreferenceStore internal constructor(private val open: () -> SharedPreferences, scope: CoroutineScope) {
+internal class VoiceBackendPreferenceStore internal constructor(private val open: () -> SharedPreferences, private val scope: CoroutineScope) {
     @Inject constructor(@ApplicationContext context: Context) : this(
         { context.getSharedPreferences("voice_speech_backend", Context.MODE_PRIVATE) },
         CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -39,7 +43,11 @@ internal class VoiceBackendPreferenceStore internal constructor(private val open
 
     private val mutable = MutableStateFlow<VoiceBackendPreferenceState?>(null)
     val state = mutable.asStateFlow()
-    private val writer = VoicePreferenceWriter<VoiceBackendPreference>(scope) { value ->
+    private val writes = Mutex()
+    private val writer = VoicePreferenceWriter<VoiceBackendPreference>(scope) { value -> persist(value) }
+
+    private suspend fun persist(value: VoiceBackendPreference): Boolean = writes.withLock {
+        if (mutable.value?.value != value) return@withLock false
         val error = try {
             check(
                 open().edit()
@@ -57,6 +65,7 @@ internal class VoiceBackendPreferenceStore internal constructor(private val open
         }
         // An older failed write cannot overwrite the outcome of a newer selection.
         mutable.update { current -> if (current?.value == value) current.copy(error = error) else current }
+        error == null && mutable.value?.value == value
     }
 
     init {
@@ -86,5 +95,20 @@ internal class VoiceBackendPreferenceStore internal constructor(private val open
     fun save(value: VoiceBackendPreference) {
         mutable.value = VoiceBackendPreferenceState(value)
         writer.save(value)
+    }
+
+    /** Shares ordering with ordinary saves, so an older queued write cannot undo a confirmed preset. */
+    suspend fun saveConfirmed(value: VoiceBackendPreference, expected: VoiceBackendPreferenceState): Boolean {
+        val next = VoiceBackendPreferenceState(value)
+        if (!scope.isActive || !mutable.compareAndSet(expected, next)) return false
+        val operation = scope.async {
+            val saved = persist(value)
+            if (!saved) mutable.update { current -> if (current?.value == value) expected.copy(error = current.error) else current }
+            saved
+        }
+        operation.invokeOnCompletion { failure ->
+            if (failure != null) mutable.update { current -> if (current?.value == value) expected.copy(error = current.error) else current }
+        }
+        return operation.await()
     }
 }

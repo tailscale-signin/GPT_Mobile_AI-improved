@@ -12,6 +12,53 @@ for the checks actually completed and the outstanding release gates. Host tests
 and native builds do not establish physical handset accelerator placement,
 acoustic accuracy, battery improvement or thermal behavior.
 
+## First-run language setup
+
+The first Voice entry offers two explicit download choices. Opening the screen
+does not start the historical Tiny/Pocket/Kokoro bundle. Existing saved voice
+configurations remain in manual setup until the user deliberately chooses a preset.
+
+| Choice | Recognition | Speech output | Download bytes |
+| --- | --- | --- | ---: |
+| English only | Moonshine Tiny Streaming, CPU | Pocket English streaming, CPU | 208,000,515 |
+| Multiple languages | Nemotron 3.5 ASR Streaming 0.6B, CPU | Pocket Multilingual streaming, CPU | 1,442,277,316 |
+
+Moonshine GPU was requested, but the pinned Moonshine Voice 0.1.6 Android artifact
+has no GPU provider or matching accelerator pack. The UI names CPU explicitly;
+it does not use the unsupported-compute fallback to claim GPU selection. See the
+[publisher's execution-provider explanation](https://github.com/moonshine-ai/moonshine/blob/main/docs/execution-providers.md).
+This limitation is separate from the existing compiled Pocket GPU/NPU and
+Nemotron accelerator choices in advanced settings.
+
+English setup selects English recognition and Alba. Multilingual setup preserves
+a recognition language supported by Nemotron and selects its matching Pocket
+voice when available (for example, French Canadian recognition with Estelle).
+Nemotron's 28 recognition languages exceed Pocket's seven reply languages.
+Unmatched reply languages start with English/Azelma, and the setup screen names
+the recognition and reply languages separately. An unsupported recognition
+locale starts in English. Presets enable spoken replies and ordinary local
+recognition; saved translation pairs remain available through Translation mode.
+
+`VoiceSetupCoordinator` journals a selection before confirming both preference
+stores, then clears the pending marker before scheduling the two selected packs.
+Only interrupted operations reconcile automatically; a completed preset never
+overwrites later manual changes or restarts a canceled download. Save failures
+retain the intended selection for explicit retry. Entering advanced setup clears
+the journal durably. Entry readiness also waits for the requested recognition
+configuration and output backend to agree.
+
+`VoiceInstallPlan` binds the durable job to exact catalog identities. Both Android
+download schedulers retain that plan, and changing a preset replaces its owner.
+Each stage must verify successfully before the next begins. Cancellation and old
+callbacks cannot start a replacement job's stage or cancel its network source.
+The new bundles contain only recognition and selected Pocket speech; verified
+files are reused, with explicit cancel/resume and no native Kokoro prerequisite.
+Progress and diagnostic pack names distinguish Nemotron and Pocket Multilingual.
+
+The [first-run task record](../repairs/voice-first-run-language-presets-2026-11-28-task.json)
+records scoped behavior checks and their limits. Download verification does not
+establish physical microphone accuracy, playback quality or accelerator execution.
+
 ## Model choices
 
 The catalog is

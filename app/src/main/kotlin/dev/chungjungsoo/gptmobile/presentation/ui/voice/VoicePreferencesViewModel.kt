@@ -27,7 +27,6 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import dev.chungjungsoo.gptmobile.data.voice.localStore
 import java.io.File
 import javax.inject.Inject
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -66,7 +65,9 @@ internal data class VoicePreferences(
     val synthesis: VoiceSynthesisPreferences = VoiceSynthesisPreferences().selectLanguage(language),
     val translationMode: Boolean = false,
     val translationPair: VoiceTranslationPair = VoiceTranslationPair(),
-    val translationSetupNotice: String? = null
+    val translationSetupNotice: String? = null,
+    val setupSelection: VoiceSetupSelection = VoiceSetupSelection.REQUIRED,
+    val setupOperationId: String? = null
 ) {
     val recognitionConfiguration: VoiceRecognitionConfiguration
         get() = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads.coerceIn(0, 8)).supported()
@@ -82,20 +83,31 @@ internal data class VoiceModelStores(
 
 /** No preference open/read/write may block composition or microphone startup. */
 @HiltViewModel
-internal class VoicePreferencesViewModel @Inject constructor(@ApplicationContext private val context: Context, private val store: VoicePreferenceStore) : ViewModel() {
+internal class VoicePreferencesViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val store: VoicePreferenceStore,
+    backendPreferences: VoiceBackendPreferenceStore
+) : ViewModel() {
     private val _modelStores = MutableStateFlow<VoiceModelStores?>(null)
     val modelStores = _modelStores.asStateFlow()
-    private val refreshedNativeModels = CompletableDeferred<Unit>()
     private val recognitionInstalls = mutableMapOf<String, Job>()
     private val kokoroInstalls = mutableMapOf<KokoroModelVariant, Job>()
     private var kokoroStores: Map<KokoroModelVariant, LocalVoiceModelStore> = emptyMap()
     val preferences = store.preferences
     val saveError = store.saveError
+    private val setup = VoiceSetupCoordinator(store, backendPreferences) { preset ->
+        VoicePluginInstall.startModels(context, preset.recognition, preset.engine)
+    }
+    val setupApplying = setup.applying
+    val setupError = setup.error
+    val setupTarget = setup.target
 
     init {
         viewModelScope.launch {
             // Resolve the saved variant before exposing a runtime. No temporary INT8
             // owner is created merely because preference hydration is asynchronous.
+            preferences.filterNotNull().first()
+            setup.resumePending()
             val saved = preferences.filterNotNull().first()
             val selected = saved.nativeModelVariant
             val stores = withContext(Dispatchers.IO) {
@@ -113,24 +125,26 @@ internal class VoicePreferencesViewModel @Inject constructor(@ApplicationContext
                 }
                 launch { stores.kokoro.refresh(forceVerification = false) }
             }
-            refreshedNativeModels.complete(Unit)
         }
     }
 
     suspend fun onVoiceLaunch() {
         val saved = preferences.filterNotNull().first()
-        if (saved.recognitionModel != VoiceRecognitionModel.MOONSHINE_TINY) {
-            modelStores.filterNotNull().first().recognition.store(saved.recognitionConfiguration).refresh(forceVerification = false)
+        if (saved.setupSelection == VoiceSetupSelection.REQUIRED || saved.setupOperationId != null) return
+        modelStores.filterNotNull().first().recognition.store(saved.recognitionConfiguration).refresh(forceVerification = false)
+    }
+
+    fun selectSetupPreset(preset: VoiceSetupPreset) {
+        if (setupApplying.value) return
+        viewModelScope.launch { setup.select(preset) }
+    }
+
+    fun abandonSetup(complete: (Boolean) -> Unit = {}) {
+        if (setupApplying.value) {
+            complete(false)
             return
         }
-        val streaming = modelStores.filterNotNull().first().defaultStreaming
-        streaming.refresh(forceVerification = false)
-        // A missing default pack already requires setup. Its download can start while
-        // the installed native pack is still undergoing its first digest check.
-        if (streaming.isInstalled()) refreshedNativeModels.await()
-        val stores = modelStores.filterNotNull().first()
-        val installed = streaming.isInstalled() && stores.moonshine.isInstalled() && stores.kokoro.isInstalled()
-        VoicePluginInstall.onFirstVoiceLaunch(context, stores.kokoroVariant, installed)
+        viewModelScope.launch { complete(setup.abandon()) }
     }
 
     fun save(value: VoicePreferences) {

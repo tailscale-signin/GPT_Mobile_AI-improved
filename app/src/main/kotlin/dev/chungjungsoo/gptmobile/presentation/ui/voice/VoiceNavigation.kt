@@ -6,6 +6,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -22,6 +25,8 @@ import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
+import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan
+import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallState
 import dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstall
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
@@ -44,6 +49,11 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         val backendOwner: VoiceBackendViewModel = hiltViewModel()
         val backend by backendOwner.state.collectAsStateWithLifecycle()
         val preferences by voiceSettings.preferences.collectAsStateWithLifecycle()
+        val setupApplying by voiceSettings.setupApplying.collectAsStateWithLifecycle()
+        val setupError by voiceSettings.setupError.collectAsStateWithLifecycle()
+        val setupTarget by voiceSettings.setupTarget.collectAsStateWithLifecycle()
+        var advancedSetup by rememberSaveable { mutableStateOf(false) }
+        var choosePreset by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(backendOwner, preferences) {
             preferences?.let { backendOwner.configureSpeech(it.synthesis.nativeVoice(it.kokoroVoice), it.rate, it.kokoroBucket, it.incrementalSpeech, it.nativeModelVariant, it.synthesis) }
         }
@@ -53,6 +63,9 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         val recognitionStore = stores?.recognition?.store(recognitionConfiguration)
         val recognition = recognitionStore?.state?.collectAsStateWithLifecycle()?.value
         LaunchedEffect(recognitionStore) { recognitionStore?.refresh(forceVerification = false) }
+        val setupRecognitionStore = setupTarget?.recognition?.takeUnless { it == recognitionConfiguration }?.let { stores?.recognition?.store(it) }
+        val setupRecognition = setupRecognitionStore?.state?.collectAsStateWithLifecycle()?.value ?: recognition
+        LaunchedEffect(setupRecognitionStore) { setupRecognitionStore?.refresh(forceVerification = false) }
         val kokoro = stores?.kokoro?.state?.collectAsStateWithLifecycle()?.value
         val defaultStreaming = stores?.defaultStreaming?.state?.collectAsStateWithLifecycle()?.value
         val context = LocalContext.current
@@ -64,6 +77,11 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                 android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
             }
         val modelsReady = preferences != null &&
+            preferences?.setupSelection != VoiceSetupSelection.REQUIRED &&
+            preferences?.setupOperationId == null &&
+            !setupApplying &&
+            setupError == null &&
+            (setupTarget == null || (preferences?.setupSelection == setupTarget?.selection && recognitionConfiguration == setupTarget?.recognition && backend.backend == setupTarget?.speechBackend)) &&
             (androidRecognition || recognitionConfiguration.model.supportsLanguage(preferences?.language.orEmpty())) &&
             voiceEntryModelsReady(recognition, kokoro, backend, preferences?.spokenReplies != false, if (androidRecognition) offlineService else null)
         val installation by VoicePluginInstall.state.collectAsStateWithLifecycle()
@@ -90,113 +108,166 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             modelPreparation = modelPreparation[state.selected],
             recheckModel = { model.recheckGatewayModel(state.selected) },
             modelsReady = modelsReady,
-            showInstallation = installation.pending || installation.phase in setOf("FAILED", "CANCELLED"),
+            showInstallation = setupTarget != null || preferences?.setupSelection?.preset != null || choosePreset || installation.pending || installation.phase in setOf("FAILED", "CANCELLED"),
             setup = {
-                preferences?.let { saved ->
-                    VoiceRecognitionModelChoices(
-                        saved.recognitionModel,
-                        saved.recognitionCompute,
-                        saved.recognitionThreads,
-                        saved.language,
-                        { selected -> voiceSettings.save(saved.copy(recognitionModel = selected, recognitionCompute = VoiceRecognitionCompute.CPU, recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE)) },
-                        { selected -> voiceSettings.save(saved.copy(recognitionCompute = selected)) },
-                        { selected -> voiceSettings.save(saved.copy(recognitionThreads = selected)) }
+                val savedSetup = preferences
+                val preset = setupTarget ?: savedSetup?.setupSelection?.preset
+                val presetMatches = preset != null && savedSetup?.recognitionConfiguration == preset.recognition && backend.backend == preset.speechBackend
+                val showPresets = setupApplying || setupError != null || !advancedSetup && (choosePreset || savedSetup?.setupSelection == VoiceSetupSelection.REQUIRED || setupTarget != null || savedSetup?.setupOperationId != null || presetMatches)
+                if (savedSetup == null) {
+                    androidx.compose.material3.LinearProgressIndicator()
+                } else if (showPresets) {
+                    val selectedInstall = preset?.let { selected ->
+                        installation.takeIf { it.planId == VoiceInstallPlan.models(selected.recognition, selected.engine).identity }
+                    } ?: VoiceInstallState()
+                    VoiceLanguageSetup(
+                        selected = preset.takeUnless { choosePreset },
+                        recognition = setupRecognition,
+                        speech = preset?.let { backend.streamingModels[it.engine] },
+                        installation = selectedInstall,
+                        applying = setupApplying,
+                        ready = modelsReady,
+                        error = setupError,
+                        recognitionLanguage = savedSetup.language,
+                        replyLanguage = if (backend.backend == preset?.speechBackend) backend.synthesisProfile(savedSetup.synthesis).tag else null,
+                        preparationMessage = backend.status,
+                        select = { selected ->
+                            choosePreset = false
+                            voiceSettings.selectSetupPreset(selected)
+                        },
+                        retry = {
+                            preset?.let { selected ->
+                                if (setupError != null || savedSetup.setupOperationId != null) {
+                                    voiceSettings.selectSetupPreset(selected)
+                                } else {
+                                    backendOwner.selectBackend(selected.speechBackend)
+                                    VoicePluginInstall.startModels(context, selected.recognition, selected.engine)
+                                }
+                            }
+                        },
+                        cancel = { VoicePluginInstall.cancel(context) },
+                        advanced = {
+                            VoicePluginInstall.cancel(context)
+                            voiceSettings.abandonSetup { saved ->
+                                if (saved) {
+                                    advancedSetup = true
+                                    choosePreset = false
+                                }
+                            }
+                        },
+                        report = onReportDownload
                     )
-                    RecognitionLanguageChoice(saved.language, saved.recognitionBackend, saved.recognitionModel) { tag, engine ->
-                        voiceSettings.save(saved.copy(language = tag, recognitionBackend = engine))
-                    }
-                    if (androidRecognition && !offlineService) androidx.compose.material3.Text("Android offline recognition is unavailable on this phone. Choose a local model that supports your recognition language.")
-                    if (!androidRecognition && saved.recognitionModel != VoiceRecognitionModel.MOONSHINE_TINY && recognition != null) {
-                        LocalVoiceSetupCard(
-                            recognition,
-                            { voiceSettings.installRecognitionModel(recognitionConfiguration) },
-                            { voiceSettings.cancelRecognitionModelInstall(recognitionConfiguration) },
-                            { voiceSettings.removeRecognitionModel(recognitionConfiguration) },
-                            showRemove = true,
-                            model = saved.recognitionModel,
-                            compute = saved.recognitionCompute
+                } else {
+                    androidx.compose.material3.TextButton(onClick = {
+                        choosePreset = true
+                        advancedSetup = false
+                    }) { androidx.compose.material3.Text("Choose language support") }
+                    preferences?.let { saved ->
+                        VoiceRecognitionModelChoices(
+                            saved.recognitionModel,
+                            saved.recognitionCompute,
+                            saved.recognitionThreads,
+                            saved.language,
+                            { selected -> voiceSettings.save(saved.copy(recognitionModel = selected, recognitionCompute = VoiceRecognitionCompute.CPU, recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE)) },
+                            { selected -> voiceSettings.save(saved.copy(recognitionCompute = selected)) },
+                            { selected -> voiceSettings.save(saved.copy(recognitionThreads = selected)) }
                         )
-                    }
-                    if (backend.backend.usesKokoroVoices) {
-                        SynthesisLanguageChoices(saved.synthesis, backend.backend.usesKokoroVoices) {
-                            val native = it.nativeVoice(saved.kokoroVoice)
-                            voiceSettings.save(saved.copy(synthesis = it, kokoroVoice = native))
+                        RecognitionLanguageChoice(saved.language, saved.recognitionBackend, saved.recognitionModel) { tag, engine ->
+                            voiceSettings.save(saved.copy(language = tag, recognitionBackend = engine))
+                        }
+                        if (androidRecognition && !offlineService) androidx.compose.material3.Text("Android offline recognition is unavailable on this phone. Choose a local model that supports your recognition language.")
+                        if (!androidRecognition && saved.recognitionModel != VoiceRecognitionModel.MOONSHINE_TINY && recognition != null) {
+                            LocalVoiceSetupCard(
+                                recognition,
+                                { voiceSettings.installRecognitionModel(recognitionConfiguration) },
+                                { voiceSettings.cancelRecognitionModelInstall(recognitionConfiguration) },
+                                { voiceSettings.removeRecognitionModel(recognitionConfiguration) },
+                                showRemove = true,
+                                model = saved.recognitionModel,
+                                compute = saved.recognitionCompute
+                            )
+                        }
+                        if (backend.backend.usesKokoroVoices) {
+                            SynthesisLanguageChoices(saved.synthesis, backend.backend.usesKokoroVoices) {
+                                val native = it.nativeVoice(saved.kokoroVoice)
+                                voiceSettings.save(saved.copy(synthesis = it, kokoroVoice = native))
+                            }
                         }
                     }
-                }
-                VoiceEntrySpeechSettings(backend, backendOwner::selectBackend, backendOwner::selectGateway)
-                if (moonshine != null && kokoro != null && defaultStreaming != null) {
-                    val engine = backend.backend.streamingEngine()
-                    val bundleSelected = recognitionConfiguration.model == VoiceRecognitionModel.MOONSHINE_TINY && preferences?.spokenReplies != false && !backend.backend.isCompiledPocket && (engine == null || engine == MediaPipeSpeechCatalog.DEFAULT_ENGINE)
-                    if (installation.pending || bundleSelected) {
-                        VoicePluginSetup(
-                            moonshine,
-                            kokoro,
-                            defaultStreaming,
-                            installation,
-                            { stores?.let { VoicePluginInstall.start(context, it.kokoroVariant) } },
-                            { VoicePluginInstall.cancel(context) }
-                        ) {
-                            VoicePluginInstall.refresh(context)
-                            VoicePluginInstall.captureReportObservation(moonshine.status, kokoro.status, defaultStreaming.status)
-                            onReportDownload()
+                    VoiceEntrySpeechSettings(backend, backendOwner::selectBackend, backendOwner::selectGateway)
+                    if (moonshine != null && kokoro != null && defaultStreaming != null) {
+                        val engine = backend.backend.streamingEngine()
+                        val bundleSelected = recognitionConfiguration.model == VoiceRecognitionModel.MOONSHINE_TINY && preferences?.spokenReplies != false && !backend.backend.isCompiledPocket && (engine == null || engine == MediaPipeSpeechCatalog.DEFAULT_ENGINE)
+                        if (installation.pending || bundleSelected) {
+                            VoicePluginSetup(
+                                moonshine,
+                                kokoro,
+                                defaultStreaming,
+                                installation,
+                                { stores?.let { VoicePluginInstall.start(context, it.kokoroVariant) } },
+                                { VoicePluginInstall.cancel(context) }
+                            ) {
+                                VoicePluginInstall.refresh(context)
+                                VoicePluginInstall.captureReportObservation(moonshine.status, kokoro.status, defaultStreaming.status)
+                                onReportDownload()
+                            }
+                        } else if (recognitionConfiguration.model == VoiceRecognitionModel.MOONSHINE_TINY) {
+                            LocalVoiceSetupCard(
+                                moonshine,
+                                voiceSettings::installLocalModel,
+                                voiceSettings::cancelLocalModelInstall,
+                                voiceSettings::removeLocalModel,
+                                compact = true
+                            )
                         }
-                    } else if (recognitionConfiguration.model == VoiceRecognitionModel.MOONSHINE_TINY) {
-                        LocalVoiceSetupCard(
-                            moonshine,
-                            voiceSettings::installLocalModel,
-                            voiceSettings::cancelLocalModelInstall,
-                            voiceSettings::removeLocalModel,
-                            compact = true
-                        )
-                    }
-                    if (!bundleSelected && !installation.pending && backend.factory.requiresKokoroAssets && preferences?.spokenReplies != false) {
-                        val saved = preferences
-                        KokoroPlaybackCard(
-                            state = kokoro,
-                            voice = saved?.kokoroVoice,
-                            threads = saved?.kokoroThreads ?: dev.chungjungsoo.gptmobile.data.voice.VoiceCpuSchedulingPolicy.AUTO,
-                            english = saved?.synthesis?.language?.startsWith("en") != false,
-                            previewError = null,
-                            selectThreads = { count -> saved?.let { voiceSettings.save(it.copy(kokoroThreads = count)) } },
-                            install = voiceSettings::installKokoroModel,
-                            cancel = voiceSettings::cancelKokoroInstall,
-                            remove = voiceSettings::removeKokoroModel,
-                            preview = {},
-                            setup = true
-                        )
-                    }
-                    if (engine != null && !bundleSelected && preferences?.spokenReplies != false) {
-                        StreamingVoiceModelCard(
-                            engine = engine,
-                            state = backend.streamingModels[engine],
-                            standardPack = backend.streamingModels[MediaPipeSpeechEngine.KOKORO],
-                            preparingNpuBase = backend.preparingNpuBase,
-                            npuBaseError = backend.npuBaseError,
-                            voiceId = backend.streamingVoiceId,
-                            selectVoice = backendOwner::selectStreamingVoice,
-                            enabled = backend.loaded,
-                            install = backendOwner::installStreamingModel,
-                            importCompiled = backendOwner::importSm8750Model,
-                            cancel = backendOwner::cancelStreamingInstall,
-                            remove = backendOwner::removeStreamingModel,
-                            preview = {},
-                            previewError = null,
-                            setup = true
-                        )
-                    }
-                    if (backend.backend.isCompiledPocket && preferences?.spokenReplies != false) {
-                        PocketCompiledModelCard(
-                            state = backend.compiledPocketModel,
-                            captionState = backend.pocketCaptionModel,
-                            voiceId = backend.streamingVoiceId,
-                            selectVoice = backendOwner::selectStreamingVoice,
-                            enabled = backend.loaded && !backend.removingCompiledPocket,
-                            install = backendOwner::installStreamingModel,
-                            cancel = backendOwner::cancelStreamingInstall,
-                            remove = backendOwner::removeStreamingModel,
-                            setup = true
-                        )
+                        if (!bundleSelected && !installation.pending && backend.factory.requiresKokoroAssets && preferences?.spokenReplies != false) {
+                            val saved = preferences
+                            KokoroPlaybackCard(
+                                state = kokoro,
+                                voice = saved?.kokoroVoice,
+                                threads = saved?.kokoroThreads ?: dev.chungjungsoo.gptmobile.data.voice.VoiceCpuSchedulingPolicy.AUTO,
+                                english = saved?.synthesis?.language?.startsWith("en") != false,
+                                previewError = null,
+                                selectThreads = { count -> saved?.let { voiceSettings.save(it.copy(kokoroThreads = count)) } },
+                                install = voiceSettings::installKokoroModel,
+                                cancel = voiceSettings::cancelKokoroInstall,
+                                remove = voiceSettings::removeKokoroModel,
+                                preview = {},
+                                setup = true
+                            )
+                        }
+                        if (engine != null && !bundleSelected && preferences?.spokenReplies != false) {
+                            StreamingVoiceModelCard(
+                                engine = engine,
+                                state = backend.streamingModels[engine],
+                                standardPack = backend.streamingModels[MediaPipeSpeechEngine.KOKORO],
+                                preparingNpuBase = backend.preparingNpuBase,
+                                npuBaseError = backend.npuBaseError,
+                                voiceId = backend.streamingVoiceId,
+                                selectVoice = backendOwner::selectStreamingVoice,
+                                enabled = backend.loaded,
+                                install = backendOwner::installStreamingModel,
+                                importCompiled = backendOwner::importSm8750Model,
+                                cancel = backendOwner::cancelStreamingInstall,
+                                remove = backendOwner::removeStreamingModel,
+                                preview = {},
+                                previewError = null,
+                                setup = true
+                            )
+                        }
+                        if (backend.backend.isCompiledPocket && preferences?.spokenReplies != false) {
+                            PocketCompiledModelCard(
+                                state = backend.compiledPocketModel,
+                                captionState = backend.pocketCaptionModel,
+                                voiceId = backend.streamingVoiceId,
+                                selectVoice = backendOwner::selectStreamingVoice,
+                                enabled = backend.loaded && !backend.removingCompiledPocket,
+                                install = backendOwner::installStreamingModel,
+                                cancel = backendOwner::cancelStreamingInstall,
+                                remove = backendOwner::removeStreamingModel,
+                                setup = true
+                            )
+                        }
                     }
                 }
             }

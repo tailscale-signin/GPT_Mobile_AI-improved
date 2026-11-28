@@ -40,6 +40,7 @@ internal class RecognitionModelStore internal constructor(
     fun modelDirectory(): File = store.modelDirectory()
     suspend fun refresh(forceVerification: Boolean = true) = store.refresh(forceVerification)
     suspend fun install() = store.install()
+    internal suspend fun install(waitForOwner: Boolean) = store.install(waitForOwner)
     suspend fun remove() = store.remove()
     fun cancelInstall() = store.cancelInstall()
 

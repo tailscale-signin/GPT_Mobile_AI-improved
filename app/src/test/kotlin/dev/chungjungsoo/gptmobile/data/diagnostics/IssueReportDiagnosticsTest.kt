@@ -429,7 +429,7 @@ class IssueReportDiagnosticsTest {
         assertFalse("voice_install_failure_kind" in snapshot.values)
         assertTrue("VOICE_INSTALL_EVIDENCE_V1" in snapshot.requiredServiceFeatures())
         assertFalse(IssueReportDiagnostics.VOICE_STREAMING_INSTALL_FEATURE in snapshot.requiredServiceFeatures())
-        for (observation in listOf("voice_install_streaming_status" to "DOWNLOADING", "voice_install_pack" to "LITERT_KOKORO", "voice_install_pack" to "POCKET")) {
+        for (observation in listOf("voice_install_streaming_status" to "DOWNLOADING", "voice_install_pack" to "LITERT_KOKORO", "voice_install_pack" to "POCKET", "voice_install_pack" to "POCKET_MULTILINGUAL")) {
             val streaming = capture("VOICE", mapOf(observation))
             assertTrue(IssueReportDiagnostics.VOICE_STREAMING_INSTALL_FEATURE in streaming.requiredServiceFeatures())
         }

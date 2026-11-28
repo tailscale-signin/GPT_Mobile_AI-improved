@@ -482,7 +482,8 @@ class VoicePreferenceStoreTest {
             val preferences = context.getSharedPreferences("voice-writer-test", Context.MODE_PRIVATE)
             preferences.edit().clear().commit()
             val store = VoicePreferenceStore({ preferences }, backgroundScope)
-            val model = VoicePreferencesViewModel(context, store)
+            val backend = VoiceBackendPreferenceStore({ context.getSharedPreferences("voice-writer-backend-test", Context.MODE_PRIVATE) }, backgroundScope)
+            val model = VoicePreferencesViewModel(context, store, backend)
             views.put("voice", model)
             model.save(VoicePreferences(spokenReplies = true, kokoroThreads = 2))
             val requested = VoicePreferences(

@@ -1,5 +1,12 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## First-run voice language choices
+
+- Offer English-only and multilingual setup before downloading voice models. English selects Moonshine Tiny Streaming CPU with Pocket streaming CPU; multilingual selects Nemotron 3.5 ASR Streaming 0.6B CPU with Pocket Multilingual CPU.
+- Download only the chosen recognition and Pocket packages, reuse verified files, show progress and provide cancel/resume. Preserve the exact selected packs across Android scheduling and reject stale cancellation or incompatible saved manifests.
+- Save recognition and speech settings together with recoverable pending operations. Preserve existing configurations, keep supported recognition locales and choose matching Pocket reply voices where available. Display recognition and reply languages separately.
+- The bundled Moonshine Android runtime is CPU-only; the English first-run preset names CPU honestly. First-run host checks do not qualify handset microphone accuracy, speech quality or accelerator execution.
+
 ## Streaming recognition integration
 
 - Add selectable Moonshine Streaming Small/Medium, streaming Zipformer English/French and Nemotron 3.5 recognition, with verified processor-specific packs, persistent model/language/thread selection, cancellation, prewarming and safe native retirement.

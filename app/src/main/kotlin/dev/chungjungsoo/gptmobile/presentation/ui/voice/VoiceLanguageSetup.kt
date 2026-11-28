@@ -1,0 +1,154 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.voice
+
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
+import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
+import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallState
+import java.util.Locale
+
+/** Opening setup only describes the choices. A deliberate selection owns the download. */
+@Composable
+internal fun VoiceLanguageSetup(
+    selected: VoiceSetupPreset?,
+    recognition: LocalVoiceModelState?,
+    speech: LocalVoiceModelState?,
+    installation: VoiceInstallState,
+    applying: Boolean,
+    ready: Boolean,
+    error: String?,
+    select: (VoiceSetupPreset) -> Unit,
+    retry: () -> Unit,
+    cancel: () -> Unit,
+    advanced: () -> Unit,
+    report: () -> Unit = {},
+    recognitionLanguage: String? = null,
+    replyLanguage: String? = null,
+    preparationMessage: String? = null
+) {
+    var changeSelection by rememberSaveable(selected) { mutableStateOf(false) }
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().testTag("voice_language_setup"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (selected == null || changeSelection) {
+            Text("Choose your voice languages", style = MaterialTheme.typography.titleLarge)
+            Text("Choose an option to download its speech recognition and Pocket streaming voice packs. Verified files already on this phone are reused.")
+            VoiceSetupPreset.entries.forEach { preset ->
+                OutlinedCard(
+                    onClick = {
+                        changeSelection = false
+                        select(preset)
+                    },
+                    enabled = !applying,
+                    modifier = Modifier.fillMaxWidth().testTag("voice_setup_${preset.name.lowercase()}"),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(preset.title, style = MaterialTheme.typography.titleMedium)
+                        Text("${preset.recognition.model.title} · ${preset.recognition.compute.title} recognition", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            if (preset == VoiceSetupPreset.ENGLISH) "Pocket streaming · CPU voice" else "Pocket Multilingual streaming · CPU voice",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (preset == VoiceSetupPreset.MULTILINGUAL) {
+                            Text("Recognizes 28 languages. Spoken replies support English, French, German, Spanish, Italian, Brazilian Portuguese and Dutch.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("Download · ${Formatter.formatShortFileSize(context, preset.downloadBytes)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            Text("Moonshine's Android runtime currently supports CPU recognition only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (selected != null) TextButton(onClick = { changeSelection = false }) { Text("Back to current download") }
+        } else {
+            Text(selected.title, style = MaterialTheme.typography.titleLarge)
+            if (!applying && error == null && recognitionLanguage != null && replyLanguage != null) {
+                Text("Recognition: ${Locale.forLanguageTag(recognitionLanguage).displayName}", style = MaterialTheme.typography.bodySmall)
+                Text("Spoken replies: ${Locale.forLanguageTag(replyLanguage).displayName}", style = MaterialTheme.typography.bodySmall)
+            }
+            VoiceSetupPackStatus(selected.recognition.model.title, recognition)
+            VoiceSetupPackStatus(if (selected == VoiceSetupPreset.ENGLISH) "Pocket streaming" else "Pocket Multilingual streaming", speech)
+            val models = listOfNotNull(recognition, speech)
+            val active = models.firstOrNull { it.status == LocalVoiceModelStatus.DOWNLOADING }
+            val checking = models.size < 2 || models.any { it.status == LocalVoiceModelStatus.CHECKING }
+            val message = error ?: models.firstNotNullOfOrNull { it.message }
+            when {
+                applying -> {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Saving your voice setup…")
+                }
+                error != null -> {
+                    Text(error, color = MaterialTheme.colorScheme.error)
+                    Button(onClick = retry, modifier = Modifier.testTag("voice_setup_retry")) { Text("Retry voice setup") }
+                }
+                ready && models.size == 2 && models.all { it.status == LocalVoiceModelStatus.READY } -> Text("Both voice packs are ready.", color = MaterialTheme.colorScheme.primary)
+                models.size == 2 && models.all { it.status == LocalVoiceModelStatus.READY } -> {
+                    Text(preparationMessage ?: "Applying the selected speech engine…")
+                    TextButton(onClick = retry, modifier = Modifier.testTag("voice_setup_retry")) { Text("Retry voice setup") }
+                }
+                active != null -> {
+                    val total = models.sumOf { it.totalBytes }
+                    val received = models.sumOf { it.downloadedBytes }
+                    VoiceTransferProgress(active.transferStage, received, total)
+                    Text("${Formatter.formatShortFileSize(context, received)} of ${Formatter.formatShortFileSize(context, total)}")
+                    TextButton(onClick = cancel, modifier = Modifier.testTag("voice_setup_cancel")) { Text("Cancel download") }
+                }
+                installation.pending -> {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(installation.waitingMessage())
+                    TextButton(onClick = cancel, modifier = Modifier.testTag("voice_setup_cancel")) { Text("Cancel download") }
+                }
+                checking && message == null -> {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Checking your selected voice packs…")
+                }
+                else -> {
+                    message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (installation.failure != null && message == null) {
+                        Text("The download did not finish. Resume to reuse verified files.", color = MaterialTheme.colorScheme.error)
+                    }
+                    if (installation.phase == "CANCELLED") Text("Download paused. Your verified files are kept.")
+                    Button(onClick = retry, modifier = Modifier.testTag("voice_setup_retry")) { Text("Resume download") }
+                }
+            }
+            if (!ready && (installation.failure != null || installation.pending || active != null)) {
+                TextButton(onClick = report) { Text("Report download problem") }
+            }
+            TextButton(onClick = { changeSelection = true }, enabled = !applying) { Text("Change language support") }
+        }
+        if (error != null && selected == null) Text(error, color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = advanced, enabled = !applying) { Text("Advanced voice settings") }
+    }
+}
+
+@Composable
+private fun VoiceSetupPackStatus(title: String, state: LocalVoiceModelState?) {
+    val status = when (state?.status) {
+        LocalVoiceModelStatus.READY -> "Verified and installed"
+        LocalVoiceModelStatus.DOWNLOADING -> voiceTransferLabel(state.transferStage)
+        LocalVoiceModelStatus.FAILED -> "Download needs attention"
+        LocalVoiceModelStatus.NOT_INSTALLED -> "Not installed"
+        LocalVoiceModelStatus.CHECKING, null -> "Checking files…"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge)
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

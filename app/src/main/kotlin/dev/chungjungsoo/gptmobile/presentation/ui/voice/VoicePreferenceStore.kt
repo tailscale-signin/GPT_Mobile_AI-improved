@@ -25,27 +25,43 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** One application-owned writer; navigation cannot cancel a queued settings change. */
 @Singleton
-internal class VoicePreferenceStore internal constructor(private val open: () -> SharedPreferences, scope: CoroutineScope, private val legacyReplyLanguage: () -> String? = { null }) {
+internal class VoicePreferenceStore internal constructor(
+    private val open: () -> SharedPreferences,
+    private val scope: CoroutineScope,
+    private val legacyReplyLanguage: () -> String? = { null },
+    private val hasSavedBackend: () -> Boolean = { false }
+) {
     @Inject constructor(@ApplicationContext context: Context) : this(
         { context.getSharedPreferences("voice_presentation", Context.MODE_PRIVATE) },
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
-        { legacyStreamingReplyLanguage(context.getSharedPreferences("voice_speech_backend", Context.MODE_PRIVATE).all) }
+        { legacyStreamingReplyLanguage(context.getSharedPreferences("voice_speech_backend", Context.MODE_PRIVATE).all) },
+        { context.getSharedPreferences("voice_speech_backend", Context.MODE_PRIVATE).all.isNotEmpty() }
     )
 
     private val mutable = MutableStateFlow<VoicePreferences?>(null)
     val preferences = mutable.asStateFlow()
     private val error = MutableStateFlow<String?>(null)
     val saveError = error.asStateFlow()
-    private val writer = VoicePreferenceWriter<VoicePreferences>(scope) { value ->
+    private val writes = Mutex()
+    private val writer = VoicePreferenceWriter<VoicePreferences>(scope) { value -> persist(value) }
+
+    private suspend fun persist(value: VoicePreferences): Boolean = writes.withLock {
+        if (mutable.value != value) return@withLock false
         try {
             check(
                 open().edit()
+                    .putString("voice_setup_selection", value.setupSelection.name)
+                    .putString("voice_setup_operation", value.setupOperationId)
                     .putString("synthesis_language", value.synthesis.profile.tag)
                     .putBoolean("translation_mode", value.translationMode)
                     .putString("translation_base_language", value.translationPair.baseLanguage)
@@ -76,11 +92,13 @@ internal class VoicePreferenceStore internal constructor(private val open: () ->
                     .putString("pronunciation_locales", org.json.JSONObject(value.tuning.pronunciationLocales).toString())
                     .putInt("caption_offset_ms", value.tuning.captionOffsetMs).commit()
             )
-            error.value = null
+            if (mutable.value == value) error.value = null
+            mutable.value == value
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            error.value = "Voice settings could not be saved. Your current session keeps them; try saving again."
+            if (mutable.value == value) error.value = "Voice settings could not be saved. Your current session keeps them; try saving again."
+            false
         }
     }
 
@@ -89,7 +107,7 @@ internal class VoicePreferenceStore internal constructor(private val open: () ->
             val loaded = try {
                 val saved = open().all
                 val legacy = if (saved.keys.none { it in TRANSLATION_PAIR_KEYS }) runCatching(legacyReplyLanguage).getOrNull() else null
-                readVoicePreferences(saved, legacy)
+                readVoicePreferences(saved, legacy, saved.isEmpty() && runCatching(hasSavedBackend).getOrDefault(false))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -101,14 +119,33 @@ internal class VoicePreferenceStore internal constructor(private val open: () ->
     }
 
     fun save(value: VoicePreferences) {
-        val normalized = value.copy(kokoroThreads = VoiceCpuSchedulingPolicy.choice(value.kokoroThreads), translationPair = value.translationPair.normalized())
+        val normalized = normalized(value)
         mutable.value = normalized
         writer.save(normalized)
     }
+
+    /** A preset may advance its journal only after this exact snapshot reaches disk. */
+    suspend fun saveConfirmed(value: VoicePreferences, expected: VoicePreferences): Boolean {
+        val normalized = normalized(value)
+        if (!scope.isActive || !mutable.compareAndSet(expected, normalized)) return false
+        val operation = scope.async {
+            val saved = persist(normalized)
+            if (!saved) mutable.compareAndSet(normalized, expected)
+            saved
+        }
+        operation.invokeOnCompletion { failure -> if (failure != null) mutable.compareAndSet(normalized, expected) }
+        return operation.await()
+    }
+
+    private fun normalized(value: VoicePreferences): VoicePreferences = value.copy(
+        kokoroThreads = VoiceCpuSchedulingPolicy.choice(value.kokoroThreads),
+        translationPair = value.translationPair.normalized(),
+        setupOperationId = voiceSetupOperationId(value.setupOperationId, value.setupSelection)
+    )
 }
 
 /** Recover each malformed field independently; never infer permission from an invalid value. */
-internal fun readVoicePreferences(saved: Map<String, *>, legacyReplyLanguage: String? = null): VoicePreferences {
+internal fun readVoicePreferences(saved: Map<String, *>, legacyReplyLanguage: String? = null, hasSavedBackend: Boolean = false): VoicePreferences {
     val defaults = VoicePreferences()
     val legacyVoice = KokoroVoice.fromSaved(saved["kokoro_voice"] as? String)
     val language = (saved["language"] as? String)?.takeIf { it.length <= 64 && java.util.Locale.forLanguageTag(it).language.isNotBlank() } ?: defaults.language
@@ -135,7 +172,10 @@ internal fun readVoicePreferences(saved: Map<String, *>, legacyReplyLanguage: St
     val unsupportedLegacyTranslation = !hasTranslationPair && legacyTarget != null && supportedLegacyTarget == null
     val translationMode = saved["translation_mode"] == true && !unsupportedLegacyTranslation
     val requestedRecognition = VoiceRecognitionBackend.fromSaved(saved["recognition_backend"] as? String)
+    val setupSelection = VoiceSetupSelection.restore(saved, hasSavedBackend)
     return VoicePreferences(
+        setupSelection = setupSelection,
+        setupOperationId = voiceSetupOperationId(saved["voice_setup_operation"], setupSelection),
         language = language,
         synthesis = synthesis,
         translationMode = translationMode,

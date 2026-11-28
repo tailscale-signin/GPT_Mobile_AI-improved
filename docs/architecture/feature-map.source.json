@@ -335,10 +335,7 @@
       "documents": [
         "docs/architecture/repository-guide.md",
         "docs/repairs/speech-playback-reliability-2026-11-23.md",
-        "docs/repairs/voice-stream-pause-2026-11-23-task.json",
-        "docs/repairs/pocket-caption-validation-2026-11-28.json",
-        "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md",
-        "docs/repairs/pocket-caption-pipeline-2026-11-28.json"
+        "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md"
       ],
       "invariants": [
         "Presented audio and reply identity own caption position.",
@@ -352,7 +349,7 @@
         "Compact HTP retains at most five exact token shapes only with 4 GiB free, a 2 GiB estimate ceiling and 512 MiB reserve. Unknown memory permits only the active shape; other providers keep their bounds.",
         "One quiet limiter spans each playback’s callbacks/phrases. Validate raw PCM first; queue frames and cues count retained audio only.",
         "An observed cue prefix may extend. Fully trimmed endings clear only the presented word during refill; never advance the clock, consume a later onset or bypass audio-focus pause.",
-        "Learn reserves from retained-PCM gaps before phrase completion, excluding callback/queue waits. Keep one active and eight completed-stream maxima; separate phrase-ratio/word-cost accounting. Preserve reserve, queue, caption, pause and cancellation bounds; synthetic tests prove no phone acoustic continuity.",
+        "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits. Keep one active/eight completed maxima and separate phrase-ratio/word costs. Preserve queue/caption/pause/cancel bounds; host tests prove no acoustic continuity.",
         "Retain source identity and heard onsets. Apply original, correction and dependent-word cues in order through tempo/pause transforms; clear expired intervals, freeze pauses and never reopen words or restart same-word emphasis."
       ],
       "routing": {
@@ -428,8 +425,6 @@
       ],
       "documents": [
         "docs/repairs/voice-pronunciation-vocabulary-2026-11-23-task.json",
-        "docs/repairs/voice-literal-pronunciation-order-2026-11-24-task.json",
-        "docs/repairs/literal-pronunciation-public-composition-2026-11-24-task.json",
         "docs/architecture/voice-streaming-quality-2026-11-27.md"
       ],
       "invariants": [
@@ -547,12 +542,9 @@
       "documents": [
         "docs/architecture/voice-streaming.md",
         "docs/architecture/repository-guide.md",
-        "docs/repairs/gateway-stream-ownership-2026-11-23-task.json",
         "docs/architecture/pocket-streaming-capabilities-2026-11-27.md",
         "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md",
-        "docs/licenses/pocket-compiled.md",
-        "docs/audits/pocket-compiled-runtime.json",
-        "docs/repairs/pocket-benchmark-validation-2026-11-28.json"
+        "docs/licenses/pocket-compiled.md"
       ],
       "invariants": [
         "Bound PCM backpressure; retire native handles before releasing model leases.",
@@ -562,7 +554,7 @@
         "Accelerator playback requires complete same-run CPU-reference consistency before native open. Recheck publishes the whole requested cohort; cancellation cannot grant partial admission.",
         "Numerical consistency and SDK smoke prove neither perceptual equivalence, arbitrary-utterance correctness nor phone accelerator performance.",
         "Gateway retirement binds the exact admitted Work lease. Cancellation and fixed timeout plus validated audio duration bound transport; never extend synthesis or retire a replacement request.",
-        "Learn reserves from retained-PCM gaps before phrase completion, excluding callback/queue waits. Keep one active and eight completed-stream maxima; separate phrase-ratio/word-cost accounting. Preserve reserve, queue, caption, pause and cancellation bounds; synthetic tests prove no phone acoustic continuity.",
+        "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits. Keep one active/eight completed maxima and separate phrase-ratio/word costs. Preserve queue/caption/pause/cancel bounds; host tests prove no acoustic continuity.",
         "Packs keep distinct voice/language identities. MediaPipe Pocket/Phonon are CPU-only; compiled Pocket GPU/NPU needs pinned English graphs and matching runtime. Requested placement stays unverified."
       ],
       "routing": {
@@ -586,7 +578,10 @@
         "first spoken answer",
         "profile warm-up",
         "search acknowledgement",
-        "speech on entry"
+        "speech on entry",
+        "first-run voice",
+        "English only",
+        "multilingual setup"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
@@ -599,7 +594,14 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBuffer.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoiceCapabilityUnavailable.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoiceCapabilityUnavailable.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstall.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallSequence.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/VoiceProfilePreparationTest.kt",
@@ -611,17 +613,24 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStoreTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceDiagnosticTraceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionAdmissionRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoiceCapabilityUnavailableTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoiceCapabilityUnavailableTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetupTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreferencesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlanTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallSequenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstallSelectionTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/architecture/voice-streaming.md"
+        "docs/architecture/voice-streaming.md",
+        "docs/architecture/streaming-recognition-and-timing-2026-11-28.md"
       ],
       "invariants": [
         "Room opening sends no prompt; preparation uses the selected profile and saved conversation policy.",
-        "Spoken lookup updates require a matching running search in the same accepted run. First-answer timing tracks actual answer playback."
+        "Spoken lookup updates require a matching running search in the same accepted run. First-answer timing tracks actual answer playback.",
+        "First-run selection explicitly installs only its verified recognition/Pocket pair. Preserve legacy choices, pending-save recovery, cancel/resume and exact job ownership; no automatic bundle or false Moonshine GPU claim."
       ],
       "routing": {
         "role": "user_control",
@@ -1743,11 +1752,9 @@
       ],
       "documents": [
         "docs/repairs/voice-cpu-gpu-npu-enhancements-2026-11-23.md",
-        "docs/repairs/voice-cpu-gpu-npu-enhancements-2026-11-23-task.json",
         "docs/repairs/evidence/voice-cpu-gpu-npu-enhancements/qnn-context-cache-investigation.json",
         "docs/repairs/intelligence-diagnostic-completion-2026-11-27.md",
-        "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md",
-        "docs/repairs/secret-history-finding-evidence-2026-11-24-task.json"
+        "docs/architecture/pocket-default-and-benchmark-coverage-2026-11-28.md"
       ],
       "invariants": [
         "Optional silent fixed-phrase CPU preparation binds one resident model/speaker/rate and known cool thermals. Live speech cancels it before queueing; its late deadline cannot cancel later work.",
@@ -2053,8 +2060,7 @@
         "bash scripts/validate-local.sh fast"
       ],
       "documents": [
-        "docs/repairs/voice-accelerator-rebuild-2026-11-24.md",
-        "docs/repairs/voice-rebuild-sdk-2026-11-24-task.json"
+        "docs/repairs/voice-accelerator-rebuild-2026-11-24.md"
       ],
       "invariants": [
         "Use one incremental reply stream with exact source mapping, bounded text/PCM, backpressure and cancellation; retire before lease release.",
@@ -3883,10 +3889,6 @@
         "docs/repairs/bidirectional-voice-translation-2026-11-28.md",
         "docs/repairs/bidirectional-voice-translation-2026-11-28-task.json",
         "docs/audits/voice-translation-language-model-2026-11-28.json",
-        "docs/repairs/voice-output-preference-restoration-2026-11-28-task.json",
-        "docs/repairs/voice-translation-playback-policy-2026-11-28-validation.json",
-        "docs/repairs/voice-translation-playback-integration-2026-11-28-validation.json",
-        "docs/repairs/voice-translation-model-lifetime-2026-11-28-validation.json",
         "docs/repairs/voice-session-readiness-restoration-2026-11-28-task.json"
       ],
       "invariants": [

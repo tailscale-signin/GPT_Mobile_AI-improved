@@ -102,7 +102,8 @@ internal data class VoiceInstallState(
     val stopReason: Int? = null,
     val progress: Int? = null,
     val elapsedMillis: Long? = null,
-    val transfer: VoiceInstallTransfer? = null
+    val transfer: VoiceInstallTransfer? = null,
+    val planId: String? = null
 ) {
     val pending: Boolean get() = phase in setOf("QUEUED", "RUNNING", "WAITING_NETWORK")
 

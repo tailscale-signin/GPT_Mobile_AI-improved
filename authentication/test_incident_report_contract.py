@@ -208,7 +208,7 @@ class IncidentReportContractTest(unittest.TestCase):
             "voice_engine": {"MEDIAPIPE", "COMPILED_POCKET"},
             "voice_selected_backend": {"LITERT_KOKORO_CPU", "LITERT_KOKORO_GPU", "LITERT_KOKORO_NPU", "LITERT_KOKORO_GPU_OPTIMIZED", "LITERT_KOKORO_SM8750", "PHONON_CPU", "POCKET_CPU", "POCKET_GPU", "POCKET_NPU", "POCKET_MULTILINGUAL_CPU"},
             "voice_failure_requested_backend": {"POCKET_GPU", "POCKET_NPU"},
-            "voice_install_pack": {"POCKET"},
+            "voice_install_pack": {"POCKET", "POCKET_MULTILINGUAL", "NEMOTRON", "ZIPFORMER"},
             "voice_fallback_source": {"LITERT_KOKORO", "PHONON", "POCKET"},
         }
         for field, choices in additions.items():

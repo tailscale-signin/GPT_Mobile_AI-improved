@@ -63,6 +63,7 @@ internal object GitHubIntegrationPreflight {
                 row.text("status") in setOf("PASSED", "RECOVERED") -> "ALREADY_OBSERVED"
                 !acquisitionAllowed -> "PAUSED_BY_ACCEPTED_BUDGET"
                 authorization in setOf("DENIED", "NOT_AUTHORIZED", "REVALIDATION_REQUIRED", "UNVERIFIED", "NOT_ADVERTISED") -> "REQUIRES_PERMISSION"
+                row["configuration_blocker"] == JsonPrimitive(GatewayGraphSharing.BLOCKER_CODE) -> "REQUIRES_CONFIGURATION"
                 context == null && (family != "github_context" || action != "status") -> "REQUIRES_REPOSITORY_CONTEXT"
                 "APPROVAL" in blocker || blocker == "USER_DECISION_REQUIRED" -> "REQUIRES_APPROVAL"
                 ready != null || owned != null -> "READY_NOW"
@@ -106,6 +107,10 @@ internal object GitHubIntegrationPreflight {
                 )
                 put("cleanup_requirement", if (read) "NOT_REQUIRED" else "VERIFY_OWNED_RESOURCE_FINAL_STATE")
                 put("blocker_code", row["blocker_code"] ?: JsonNull)
+                if (status == "REQUIRES_CONFIGURATION") {
+                    put("configuration_blocker", GatewayGraphSharing.BLOCKER_CODE)
+                    put("configuration_repair_action", GatewayGraphSharing.REPAIR_ACTION)
+                }
                 put("exclusion_reason", row["exclusion_reason"] ?: if (status == "EXCLUDED") row["next_action"] ?: JsonNull else JsonNull)
                 if (status == "READY_NOW") {
                     put(

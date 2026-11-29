@@ -101,9 +101,13 @@ class GatewayGraphRepository @Inject constructor(
         }
     }
 
-    /** Read-only admission; inference and engineering connections retain separate authority. */
-    suspend fun readiness(context: GitHubConversationContext): String? = try {
-        client.requireGraphReady(admission(context, null).gateway.engineeringConfig())
+    /** Human map browsing and model-facing source sharing have different prerequisites. */
+    suspend fun readiness(context: GitHubConversationContext, forModel: Boolean = false): String? = try {
+        val admitted = admission(context, null)
+        if (forModel) requireModelSharing(admitted, context)
+        client.requireGraphReady(admitted.gateway.engineeringConfig())
+        verifyAdmission(context, null, admitted)
+        if (forModel) requireModelSharing(admitted, context)
         null
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -168,13 +172,12 @@ class GatewayGraphRepository @Inject constructor(
         var dispatched = false
         try {
             val admitted = admission(context, expectedGatewayProfileUid)
-            fun requireSharing() {
-                if (forModel && !GatewayGraphSharing.allowed(admitted.profile, admitted.preferences, context)) {
-                    throw GatewayGraphAdmissionException("GRAPH_SOURCE_SHARING_REQUIRED", "Enable repository map sharing for this repository and AI profile in GitHub settings.")
-                }
-            }
-            requireSharing()
             gateway = admitted.gateway
+            fun requireSharing() {
+                if (forModel) requireModelSharing(admitted, context)
+            }
+
+            requireSharing()
             val config = admitted.gateway.engineeringConfig()
             val capability = if (refreshReadiness) client.refreshCapabilities(config) else client.capabilities(config)
             val principal = capability.requireGraphReadiness()
@@ -412,6 +415,12 @@ class GatewayGraphRepository @Inject constructor(
             ?: throw GatewayGraphAdmissionException("GRAPH_CONFIGURATION_REQUIRED", "Select an enabled private engineering gateway in GitHub settings. The AI connection remains separate.", "SELECT_CONFIGURED_ENGINEERING_SURFACE")
         if (expectedGatewayProfileUid != null && gateway.uid != expectedGatewayProfileUid) throw GatewayGraphAdmissionException("GRAPH_SELECTION_CHANGED", "The selected engineering gateway changed. Reopen the repository map to check that host.", "RECHECK_SELECTED_GATEWAY")
         return Admission(connection, selected, gateway, preferences)
+    }
+
+    private fun requireModelSharing(admitted: Admission, context: GitHubConversationContext) {
+        if (!GatewayGraphSharing.allowed(admitted.profile, admitted.preferences, context)) {
+            throw GatewayGraphAdmissionException(GatewayGraphSharing.BLOCKER_CODE, GatewayGraphSharing.GUIDANCE, GatewayGraphSharing.REPAIR_ACTION)
+        }
     }
 
     private suspend fun verifyAdmission(context: GitHubConversationContext, expectedGatewayProfileUid: String?, admitted: Admission) {

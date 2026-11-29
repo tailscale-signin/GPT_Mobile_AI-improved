@@ -46,6 +46,23 @@ internal object GitHubConformanceSummary {
         }
     }
 
+    /** A simple partition of requested capabilities; exclusions and cleanup retain independent evidence. */
+    fun verificationSummary(rows: List<JsonObject>, denominatorFinal: Boolean): JsonObject {
+        val requested = rows.filter { it["required"] == JsonPrimitive(true) }
+        val verified = requested.count { it.text("status") == "PASSED" && it["execution_observed"] == JsonPrimitive(true) }
+        val failed = requested.count { it.text("status") == "FAILED" && it["execution_observed"] == JsonPrimitive(true) }
+        return buildJsonObject {
+            put("verified", verified)
+            put("failed", failed)
+            put("not_verified", requested.size - verified - failed)
+            put("requested", requested.size)
+            put("excluded", rows.size - requested.size)
+            put("denominator_final", denominatorFinal)
+            put("cleanup_unverified_count", requested.count { it.text("status") == "CLEANUP_FAILED" })
+            put("configuration_blocked_count", requested.count { it.text("configuration_blocker") == GatewayGraphSharing.BLOCKER_CODE })
+        }
+    }
+
     fun snapshot(rows: List<JsonObject>, observations: List<JsonObject>, fixtures: List<JsonObject>, denominatorFinal: Boolean): JsonObject {
         fun inLane(row: JsonObject, laneName: String) = lane(row) == laneName
         val modes = lanes.map { name -> group(name, rows.filter { inLane(it, name) }, denominatorFinal) }
@@ -135,6 +152,7 @@ internal object GitHubConformanceSummary {
         return buildJsonObject {
             put("schema", "github.conformance-summary.v1")
             put("status_summary", statusSummary)
+            put("verification_summary", verificationSummary(rows, denominatorFinal))
             put("mode_counts", JsonArray(modes))
             put("health_dimensions", JsonArray(health))
             put("denominator_rule", "Each operation belongs to exactly one test lane. Requested, executed, passed and excluded counts are distinct; calls and HTTP requests do not enlarge capability counts.")

@@ -175,6 +175,16 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
             val repository = workspace.selection?.fullName
             if (inference != null && gateway != null && account != null && repository != null && !dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy.supportsSavedJobs(inference)) {
                 val consentKey = dev.chungjungsoo.gptmobile.data.github.GatewayGraphSharing.key(inference, account, repository, gateway.uid)
+                Text(
+                    when {
+                        state.privacyModeLocked != false -> "AI source sharing is unavailable under the current Privacy Mode policy."
+                        state.profileSettings.graphSharingConsent == consentKey -> "Repository map sharing allowed for the selected destination. Live source access still requires verification."
+                        else -> "Repository map sharing disabled for the selected destination. AI source inspection on this Gateway is blocked until you review and enable sharing."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("github_map_sharing_readiness")
+                )
+                Text("Destination: ${inference.model} through ${gateway.name} · $repository. Map sharing does not grant repository writes or CI execution.", style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Share repository map results from $repository with ${inference.model}", Modifier.weight(1f))
                     Switch(

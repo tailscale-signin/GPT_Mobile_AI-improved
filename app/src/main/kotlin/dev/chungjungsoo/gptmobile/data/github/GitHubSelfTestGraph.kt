@@ -50,8 +50,22 @@ internal object GitHubSelfTestGraph {
                 metadata.text("commit_sha").equals(sha, ignoreCase = true) &&
                 (metadata["branch"] == null || selected["branch"] == null || metadata["branch"] == selected["branch"])
         }
-        val owner = graphOwner ?: graph.lastOrNull { it.action() in setOf("status", "index") }
+        val owner = graphOwner ?: graph.lastOrNull { it.action() in setOf("status", "index") } ?: graph.lastOrNull()
         return Evidence(sha, observations, graph.filter { it["tool"] == owner?.get("tool") && it.mapSource() == owner?.mapSource() })
+    }
+
+    /** Only the current map's exact, trusted, pre-dispatch rejection can block its planned reads. */
+    fun sourceSharingBlocked(receipts: List<JsonObject>): Boolean = evidence(receipts)?.let(::sharingBlocked) == true
+
+    private fun sharingBlocked(evidence: Evidence): Boolean {
+        val receipt = evidence.graph.lastOrNull() ?: return false
+        val execution = receipt["execution"] as? JsonObject ?: return false
+        return receipt.mapSource() == "gateway" &&
+            receipt["success"] == JsonPrimitive(false) &&
+            receipt["dispatched"] == JsonPrimitive(false) &&
+            receipt.text("error_code") == GatewayGraphSharing.BLOCKER_CODE &&
+            execution.text("phase") == "PRECHECK_REJECTED" &&
+            execution.text("target_revision").equals(evidence.sha, ignoreCase = true)
     }
 
     /** A fresh Continue can observe the same attempt again. A single request cannot poll indefinitely. */
@@ -74,6 +88,7 @@ internal object GitHubSelfTestGraph {
     /** Acknowledged jobs keep running on the host. Each request observes them once without re-indexing. */
     fun statusForSavedIndex(tools: List<AgentToolDefinition>, receipts: List<JsonObject>, requestKey: String): ProviderEvent.ToolCall? {
         val evidence = evidence(receipts) ?: return null
+        if (sharingBlocked(evidence)) return null
         val observed = evidence.graph.lastOrNull { it["success"] == JsonPrimitive(true) && it.action() in setOf("status", "index") } ?: return null
         val job = GitHubInventoryObservation.planningRoot(observed)?.get("index_job") as? JsonObject ?: return null
         val needsSnapshot = observed.action() == "index" && job.text("state") == "COMPLETED" && evidence.state?.get("has_more") != JsonPrimitive(false)
@@ -90,6 +105,7 @@ internal object GitHubSelfTestGraph {
 
     fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): List<ProviderEvent.ToolCall> {
         val evidence = evidence(receipts) ?: return emptyList()
+        if (sharingBlocked(evidence)) return emptyList()
         // A failed index can have changed remote state. Only an independently
         // successful status reconciliation may unlock a subsequent preparation.
         // Read status once; never turn a missing mutation response into a replay.
@@ -279,6 +295,7 @@ internal object GitHubSelfTestGraph {
 
     fun requiredInputs(action: String, receipts: List<JsonObject>): List<String> {
         val evidence = evidence(receipts) ?: return listOf("Trusted selected repository status with the exact immutable commit SHA and task binding")
+        if (sharingBlocked(evidence)) return listOf(GatewayGraphSharing.GUIDANCE)
         if (action == "status") return listOf("Authorized graph status for the selected repository, branch and immutable revision")
         if (evidence.preparation == null) return listOf("Successful repository_graph status for the selected revision before preparing its index")
         if (evidence.preparation["success"] != JsonPrimitive(true)) return listOf("Resolve the recorded graph admission or transport failure; reconcile an uncertain index with status on the same gateway before continuing")

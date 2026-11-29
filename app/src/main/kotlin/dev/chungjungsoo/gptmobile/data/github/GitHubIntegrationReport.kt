@@ -27,6 +27,7 @@ internal object GitHubIntegrationReport {
         val exhaustiveInventory = GitHubChecklistScope.exhaustive(task)
         val unmet = capabilities.filter { it["required"] != JsonPrimitive(false) && it.text("status") !in setOf("PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED") }
         val blockers = unmet.groupingBy { it.text("blocker_code").ifBlank { "BLOCKER_DETAIL_NOT_RECORDED" } }.eachCount()
+        val graphSharingBlocked = unmet.any { it.text("configuration_blocker") == GatewayGraphSharing.BLOCKER_CODE }
         val graphInputs = unmet.count { it.text("id").startsWith("repository_graph:") && it.text("blocker_code") in GitHubSelfTestPrerequisites.graphInputBlockerCodes }
         val unindexedGraphInputs = unmet.count { it.text("repository_graph_observation") == "NOT_INDEXED" }
         val otherRepositoryInputs = unmet.count { !it.text("id").startsWith("repository_graph:") && it.text("blocker_code") == "REPOSITORY_INPUT_REQUIRED" }
@@ -54,6 +55,7 @@ internal object GitHubIntegrationReport {
             remaining != null && verificationReserve > 0 && remaining <= verificationReserve + cleanupReserve -> "VERIFICATION_RESERVE_REACHED" to "The remaining $remaining calls include $verificationReserve reserved for actionable proof and $cleanupReserve for owned cleanup. Continue those retained obligations within the accepted ceiling."
             admissions.isNotEmpty() -> "CANDIDATE_ADMISSION_BLOCKED" to "${admissions.size} planned calls remain unexecuted with explicit admission reasons: ${admissionReasons.entries.joinToString { "${it.key} (${it.value})" }}. Their exact recipes and discovery receipts remain retained."
             catalogRequested && GitHubAuthorizedCatalog.required(tools, receipts) && catalog["complete"] != JsonPrimitive(true) -> "AUTHORIZED_CATALOG_INCOMPLETE" to "Authorized discovery is ${catalog.text("status").lowercase()}; ${catalog.text("blocker").ifBlank { "the retained version-bound continuation must complete before the denominator is final" }}."
+            graphSharingBlocked -> "CAPABILITY_PREREQUISITES_MISSING" to "${GatewayGraphSharing.BLOCKER_CODE}: ${GatewayGraphSharing.GUIDANCE}"
             capabilities.any { it.text("status") in setOf("FAILED", "PREFLIGHT_REJECTED") } -> "RECORDED_OPERATION_BLOCKERS" to "Unresolved operation errors remain. The exact error codes, resources and receipt IDs identify the recovery prerequisites."
             pending.isNotEmpty() && exhaustiveInventory -> "INVENTORY_CONTINUATION_BLOCKED" to "Requested inventory traversal has ${pending.size} unfinished exact recipes; no executable authorized continuation was selected."
             unmet.isNotEmpty() -> "CAPABILITY_PREREQUISITES_MISSING" to buildString {
@@ -100,7 +102,7 @@ internal object GitHubIntegrationReport {
                     "WAITING_FOR_APPROVAL" -> "RESOLVE_BOUND_APPROVAL"
                     "FIXTURE_CLEANUP_UNVERIFIED" -> if (cleanupStoppedBeforeDispatch) "RECHECK_OWNED_FIXTURE_PREFLIGHT" else "RECONCILE_OWNED_FIXTURE"
                     "TOOL_BUDGET_EXHAUSTED", "VERIFICATION_RESERVE_REACHED" -> "REVIEW_REMAINING_SCOPE_AND_BUDGET"
-                    "CAPABILITY_PREREQUISITES_MISSING" -> "RESOLVE_CAPABILITY_PREREQUISITE"
+                    "CAPABILITY_PREREQUISITES_MISSING" -> if (graphSharingBlocked) GatewayGraphSharing.REPAIR_ACTION else "RESOLVE_CAPABILITY_PREREQUISITE"
                     "RECORDED_OPERATION_BLOCKERS" -> if (actionable) "RESUME_UNVERIFIED_REQUIREMENTS" else "RESOLVE_CAPABILITY_PREREQUISITE"
                     "ACCEPTANCE_COMPLETE" -> "NONE"
                     else -> "RESUME_UNVERIFIED_REQUIREMENTS"
@@ -315,6 +317,7 @@ internal object GitHubIntegrationReport {
             }
         }
         "RESOLVE_BOUND_APPROVAL" -> "Review the existing approval card for this task."
+        GatewayGraphSharing.REPAIR_ACTION -> GatewayGraphSharing.GUIDANCE
         "RESTORE_CANDIDATE_TOOL_ADMISSION" -> buildString {
             val candidates = stop.array("candidate_admissions").filter { it.text("admission") != "READY" }
             val selected = candidates.take(3).joinToString("; ") {
@@ -508,6 +511,10 @@ internal object GitHubIntegrationReport {
         val revision = report["revision_state"] as? JsonObject
         val counts = report["counts"] as? JsonObject ?: return
         val context = report["execution_context"] as? JsonObject
+        (report["verification_summary"] as? JsonObject)?.let { verification ->
+            append("**Verified:** ${verification.text("verified")} · **Failed:** ${verification.text("failed")} · **Not verified:** ${verification.text("not_verified")} of ${verification.text("requested")} requested capabilities. ${verification.text("excluded")} excluded.\n\n")
+            append("Configuration blocks, incomplete traversal, inconclusive evidence and unexecuted operations remain not verified. Cleanup obligations are reported separately.\n\n")
+        }
         append("**Authoritative suite result** · ${counts.text("PASSED")} passed, ${counts.text("FAILED")} failed, ${counts.text("BLOCKED_PREREQUISITE")} blocked, ${counts.text("NOT_AUTHORIZED")} explicitly denied, ${counts.text("SKIPPED_UNSAFE")} excluded, ${counts.text("INCONCLUSIVE")} inconclusive, ${counts.text("PARTIAL")} partial, ${counts.text("CLEANUP_FAILED")} cleanup failed. These terminal operation results determine suite qualification; response observations alone do not.\n\n")
         append("Repository `${safe(report.text("tested_repository").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`, branch `${safe(context?.text("branch").orEmpty().ifBlank { "not observed" })}`, exact SHA `${safe(report.text("exact_revision").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`. ")
         append("Suite ${safe(report.text("suite_version"))}; revision ${safe(revision?.text("state").orEmpty())}; cleanup ${safe(report.text("cleanup_status"))}; source changes ${safe(report.text("source_changes_made"))}.\n\n")

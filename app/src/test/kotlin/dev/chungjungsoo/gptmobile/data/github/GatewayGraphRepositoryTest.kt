@@ -178,6 +178,30 @@ class GatewayGraphRepositoryTest {
         }
     }
 
+    @Test fun modelSharingPreflightStopsBeforeTransportAndPreservesTheSelectedHost() = runTest {
+        var requests = 0
+        HttpClient(
+            MockEngine { request ->
+                requests++
+                assertTrue(request.url.toString().startsWith(host.apiUrl))
+                if (request.url.encodedPath.endsWith("capabilities")) respond(ready, HttpStatusCode.OK, headers) else respond(notIndexed, HttpStatusCode.OK, headers)
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val repository = repository(http)
+            assertTrue(repository.readiness(context, forModel = true).orEmpty().contains("Share repository map results"))
+            val failure = runCatching { repository.executeForMap(context, action("status"), host.uid, forModel = true) }.exceptionOrNull() as GatewayGraphOperationException
+            assertEquals(GatewayGraphSharing.BLOCKER_CODE, failure.failureCode)
+            assertEquals(GatewayGraphSharing.REPAIR_ACTION, failure.repairAction)
+            assertEquals(host.uid, failure.gatewayProfileUid)
+            assertEquals(context.commitSha, failure.targetRevision)
+            assertFalse(failure.currentIndexOutcomeUnknown)
+            assertEquals(0, requests)
+            authorizeGraphSharing()
+            assertEquals(null, repository.readiness(context, forModel = true))
+            assertTrue(requests > 0)
+        }
+    }
+
     @Test fun interruptedReadOnlyGraphStatusRetriesOnceWithoutIndexing() = runTest {
         var statusReads = 0
         var indexWrites = 0

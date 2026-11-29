@@ -220,7 +220,8 @@
     "Retain the separate desktop Piper Azorean pronunciation bridge, public-source research profiles and reproducible paired evaluation tooling alongside actual Android model, frontend, routing and lifecycle validation evidence.",
     "Reconcile exact previously implemented GitHub check-pagination, Gateway task scheduling and specialist context propagation, bounded graph traversal, and encrypted historical repair retrieval paths with the scoped candidate.",
     "Bind JVM compiler evidence and cached projections to the admitted source manifest, report partial comparison coverage without inventing method additions or removals, and bound selected-method expansion.",
-    "Index literal CMake target, source, include and link relationships, recognize native test paths, and refresh existing graph manifests while retaining compatible exact-blob source fragments."
+    "Index literal CMake target, source, include and link relationships, recognize native test paths, and refresh existing graph manifests while retaining compatible exact-blob source fragments.",
+    "Expose explicit Gateway source-sharing readiness for the selected repository, account, AI model and host; block repeated automatic source acquisition after an exact pre-dispatch sharing rejection; separate verified, failed and not-verified conformance counts."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -273,7 +274,8 @@
     "Portuguese speech uses a designed mainland European Portuguese model. São Miguel pronunciation is experimental final-R control; it cannot reproduce the unsupported [y]/[ø] vowels or establish a complete native Azorean accent. Other islands retain base Portuguese pronunciation.",
     "Portuguese host and CI native execution establish the tested model path. Full Android packaging, physical-phone playback, microphone accuracy, memory/thermal behavior and native-listener accent qualification remain separate requirements. Fully offline translation also requires an installed local AI model and supported local recognition.",
     "The desktop Piper bridge is a separate experimental evaluation tool, not the Android Portuguese speech backend. Its synthesis and rule checks do not establish native accent quality or physical-phone playback.",
-    "Gateway CMake relationships remain literal build candidates, not resolved conditional configurations or executed native builds. JVM impact uses the observed compiler artifact and admitted source manifest; incomplete comparisons do not establish changes outside that coverage. Hosted and physical-device qualification remain separate."
+    "Gateway CMake relationships remain literal build candidates, not resolved conditional configurations or executed native builds. JVM impact uses the observed compiler artifact and admitted source manifest; incomplete comparisons do not establish changes outside that coverage. Hosted and physical-device qualification remain separate.",
+    "The source-sharing check respects explicit consent and Privacy Mode. A blocked or incomplete graph does not establish a source-level defect; the updated report does not certify live mutation, CI execution, cleanup or physical-device behavior without corresponding observed evidence."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -2332,7 +2334,9 @@
     "gateway/v14/engineering_specialists.py",
     "gateway/v14/workspace_task_plan.py",
     "gateway/v14/code_graph/jvm_impact.py",
-    "gateway/tests/test_gateway_jvm_impact.py"
+    "gateway/tests/test_gateway_jvm_impact.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphResponse.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

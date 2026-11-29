@@ -406,3 +406,9 @@ Android-service automatic bilingual recognition requires Android 14 or later, a 
 - Index literal CMake target, source, include and link relationships, recognize native test paths, and refresh existing graph manifests while retaining compatible exact-blob source fragments.
 
 Gateway CMake relationships remain literal build candidates, not resolved conditional configurations or executed native builds. JVM impact uses the observed compiler artifact and admitted source manifest; incomplete comparisons do not establish changes outside that coverage. Hosted and physical-device qualification remain separate.
+
+### Gateway source-sharing and verification clarity
+
+- Expose explicit Gateway source-sharing readiness for the selected repository, account, AI model and host; block repeated automatic source acquisition after an exact pre-dispatch sharing rejection; separate verified, failed and not-verified conformance counts.
+
+The source-sharing check respects explicit consent and Privacy Mode. A blocked or incomplete graph does not establish a source-level defect; the updated report does not certify live mutation, CI execution, cleanup or physical-device behavior without corresponding observed evidence.

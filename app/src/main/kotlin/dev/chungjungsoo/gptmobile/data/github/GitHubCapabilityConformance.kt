@@ -73,6 +73,7 @@ internal object GitHubCapabilityConformance {
             val authorizationState = GitHubConformanceSummary.authorizationState(readiness, evidence)
             val denied = authorizationState == "DENIED"
             val authorizationUnverified = authorizationState in setOf("REVALIDATION_REQUIRED", "UNVERIFIED")
+            val configurationBlocked = row["configuration_blocker"] == JsonPrimitive(GatewayGraphSharing.BLOCKER_CODE)
             val fixtureBlocked = !read && evidence.isEmpty() && isolation["allow_create"] != JsonPrimitive(true)
             val fixtureIsolationRejected = evidence.lastOrNull()?.text("error_code") == "ISOLATED_FIXTURE_REPOSITORY_REQUIRED"
             val status = when {
@@ -82,6 +83,7 @@ internal object GitHubCapabilityConformance {
                 authorizationUnverified -> "BLOCKED_PREREQUISITE"
                 cleanupFailed -> "CLEANUP_FAILED"
                 cleanupMissing -> "INCONCLUSIVE"
+                configurationBlocked -> "BLOCKED_PREREQUISITE"
                 successEvidenceMissing -> "INCONCLUSIVE"
                 fixtureBlocked || fixtureIsolationRejected -> "BLOCKED_PREREQUISITE"
                 requiredPending.isNotEmpty() || explicitlyIncomplete -> "PARTIAL"
@@ -96,6 +98,7 @@ internal object GitHubCapabilityConformance {
                 authorizationUnverified -> "Revalidate the same connection and operation before dispatch. No explicit authorization denial has been established."
                 cleanupFailed -> "Reconcile the exact owned resources and verify their final cleanup state before accepting mutation coverage."
                 cleanupMissing -> "A successful mutation response has no matching owned-resource creation and verified cleanup lifecycle."
+                configurationBlocked -> GatewayGraphSharing.GUIDANCE
                 successEvidenceMissing -> "The claimed successful operation has no retained qualifying receipt."
                 fixtureIsolationRejected -> "The fresh mutation preflight did not verify a dedicated private fixture repository. Restore the fixture marker and access, then recheck the same repository before any new mutation."
                 fixtureBlocked -> isolation.text("reason")
@@ -127,6 +130,10 @@ internal object GitHubCapabilityConformance {
                 put("execution_observed", executed)
                 put("authorization_state", authorizationState)
                 put("blocker_code", row["blocker_code"] ?: JsonNull)
+                if (required && configurationBlocked) {
+                    put("configuration_blocker", GatewayGraphSharing.BLOCKER_CODE)
+                    put("configuration_repair_action", GatewayGraphSharing.REPAIR_ACTION)
+                }
                 put("exclusion_reason", if (!required) row["exclusion_reason"] ?: row["next_action"] ?: JsonPrimitive("OUTSIDE_ACCEPTED_SCOPE") else JsonNull)
                 put("terminal", true)
                 put("legacy_response_status", row["status"] ?: JsonNull)
@@ -186,7 +193,7 @@ internal object GitHubCapabilityConformance {
                         "PARTIAL" -> "RESUME_RETAINED_CONTINUATION"
                         "FAILED" -> "REVIEW_FAILURE_AND_RECONCILE_BEFORE_RETRY"
                         "INCONCLUSIVE" -> if (revision["state"] == JsonPrimitive("INVALIDATED")) "NEW_REVISION_LOCKED_RUN_REQUIRED" else "ACQUIRE_MISSING_IDENTITY_EVIDENCE"
-                        else -> "SATISFY_NAMED_PREREQUISITE"
+                        else -> if (configurationBlocked) GatewayGraphSharing.REPAIR_ACTION else "SATISFY_NAMED_PREREQUISITE"
                     }
                 )
             }
@@ -236,6 +243,7 @@ internal object GitHubCapabilityConformance {
             put("requested_counts", buildJsonObject { terminalStates.forEach { state -> put(state, required.count { it.text("status") == state }) } })
             put("per_operation_results", JsonArray(rows))
             put("status_summary", summary.getValue("status_summary"))
+            put("verification_summary", summary.getValue("verification_summary"))
             put("mode_counts", summary.getValue("mode_counts"))
             put("health_dimensions", summary.getValue("health_dimensions"))
             put("denominator_rule", summary.getValue("denominator_rule"))

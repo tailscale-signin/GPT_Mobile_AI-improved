@@ -309,6 +309,7 @@ internal fun RepositoryGraphStatusContent(
                     when (state.modelAccess) {
                         "PRIVATE_PROFILE_ELIGIBLE" -> "Your private AI profile can use this repository map."
                         "REMOTE_PROFILE_AUTHORIZED" -> "Your selected remote model can receive map results for this repository."
+                        "SHARING_DISABLED" -> "Map browsing is available, but AI source sharing is blocked. Review Share repository map results in GitHub settings for this repository, AI model and Gateway. Privacy Mode restrictions still apply."
                         "LOCAL_GITHUB_MAP" -> "Map browsing uses this phone’s GitHub connection."
                         "NATIVE_GITHUB_AUTHORIZED" -> "Your selected AI profile can use this phone’s repository map through its GitHub tools."
                         else -> "Map browsing is available. Check repository sharing and Privacy Mode in settings to enable model access."

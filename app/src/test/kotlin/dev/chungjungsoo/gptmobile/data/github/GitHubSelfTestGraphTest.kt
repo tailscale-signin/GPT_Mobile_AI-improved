@@ -26,6 +26,26 @@ class GitHubSelfTestGraphTest {
     private fun JsonObject.fromSource(source: String) = JsonObject(this + ("arguments" to JsonObject(getValue("arguments").jsonObject + ("map_source" to JsonPrimitive(source)))))
     private fun pendingGateway() = json("""{"tool":"${tool.name}","binding":"task","repository":"owner/repo","branch":"main","trusted":true,"call_id":"index-call","arguments":{"action":"index"},"execution":{"schema":"gptmobile.repository-graph.v1","call_id":"index-call","action":"index","phase":"UNKNOWN_OUTCOME","index_outcome_unknown":true,"graph_index_attempt_hash":"${"a".repeat(64)}"}}""")
 
+    @Test fun sourceSharingRejectionBlocksOnlyItsExactRevisionAndDoesNotInventAnIndexAttempt() {
+        val denied = JsonObject(
+            missing().fromSource("gateway") + mapOf(
+                "success" to JsonPrimitive(false),
+                "dispatched" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive(GatewayGraphSharing.BLOCKER_CODE),
+                "execution" to json("""{"phase":"PRECHECK_REJECTED","target_revision":"$sha","map_source":"gateway"}""")
+            )
+        )
+        val receipts = listOf(status(), denied)
+        assertTrue(GitHubSelfTestGraph.sourceSharingBlocked(receipts))
+        assertTrue(calls(denied).isEmpty())
+        assertEquals(listOf(GatewayGraphSharing.GUIDANCE), GitHubSelfTestGraph.requiredInputs("query", receipts))
+        val unrelated = JsonObject(denied + ("execution" to json("""{"phase":"PRECHECK_REJECTED","target_revision":"${"b".repeat(40)}","map_source":"gateway"}""")))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(listOf(status(), unrelated)))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(listOf(status(), denied.fromSource("phone"))))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(receipts + missing().fromSource("gateway")))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(receipts + indexed().fromSource("phone")))
+    }
+
     @Test fun pendingIndexUsesTheOriginalConnectionAndAttemptOncePerContinue() {
         val hash = "a".repeat(64)
         val pending = pendingGateway()

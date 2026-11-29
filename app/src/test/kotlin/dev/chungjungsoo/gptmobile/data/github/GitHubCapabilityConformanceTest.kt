@@ -70,6 +70,27 @@ class GitHubCapabilityConformanceTest {
         finalCatalog: Boolean = true
     ) = GitHubCapabilityConformance.snapshot(request, JsonArray(listOf(capability)), records, fixtures, buildJsonObject { put("denominator_final", finalCatalog) }, pending)
 
+    @Test fun verificationSummarySeparatesObservedFailuresFromUnverifiedAndExcludedOperations() {
+        fun observation(status: String, executed: Boolean, required: Boolean = true) = buildJsonObject {
+            put("status", status)
+            put("required", required)
+            put("execution_observed", executed)
+        }
+        val blocked = JsonObject(observation("BLOCKED_PREREQUISITE", false) + ("configuration_blocker" to JsonPrimitive(GatewayGraphSharing.BLOCKER_CODE)))
+        val summary = GitHubConformanceSummary.verificationSummary(
+            listOf(observation("PASSED", true), observation("FAILED", true), observation("FAILED", false), observation("PARTIAL", true), observation("INCONCLUSIVE", true), observation("CLEANUP_FAILED", true), blocked, observation("OUT_OF_SCOPE", false, required = false)),
+            denominatorFinal = false
+        )
+        assertEquals(JsonPrimitive(1), summary["verified"])
+        assertEquals(JsonPrimitive(1), summary["failed"])
+        assertEquals(JsonPrimitive(5), summary["not_verified"])
+        assertEquals(JsonPrimitive(7), summary["requested"])
+        assertEquals(JsonPrimitive(1), summary["excluded"])
+        assertEquals(JsonPrimitive(1), summary["configuration_blocked_count"])
+        assertEquals(JsonPrimitive(1), summary["cleanup_unverified_count"])
+        assertEquals(JsonPrimitive(false), summary["denominator_final"])
+    }
+
     @Test fun firstLiveStatusLocksRepositoryRevisionAndIdentity() {
         val record = source()
         val original = record.toString()

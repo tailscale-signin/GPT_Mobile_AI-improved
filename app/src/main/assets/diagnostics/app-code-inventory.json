@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "952c2cdf050d4469411171e85aea2279aa19ec99f4fbccacda8d230e3c9b2dec",
+  "source_digest": "c320cfd22dee596bc575b8b4a96254b2c9571a0b028bd99ee3f85f988bd1a075",
   "file_count": 3437,
-  "indexed_line_count": 592592,
+  "indexed_line_count": 592682,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -41,7 +41,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 652,
-      "indexed_line_count": 115277
+      "indexed_line_count": 115288
     },
     {
       "id": "accessibility_and_localization",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 369,
-      "indexed_line_count": 69729
+      "indexed_line_count": 69808
     },
     {
       "id": "research",
@@ -7319,15 +7319,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepository.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "7e80f11a8cc4214833bbd6382eabc65181f043918606543fbc13fb4a6e8ab7ba",
-      "indexed_lines": 460
+      "sha256": "4b46c4f7b86567559d6407e7eaf7c58a40c3174e171c03895f90992d33a9711b",
+      "indexed_lines": 469
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphResponse.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "f8a06815e505c88d5b6dae6b4d3ad8a570fc3fb0ea4da936c9628a480b1a2ed8",
-      "indexed_lines": 79
+      "sha256": "33cee8cb18dccacb0881e11c91e665f659a1f96619c1b2ca86e51f7da1d388da",
+      "indexed_lines": 83
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibility.kt",
@@ -7662,8 +7662,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformance.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "8297c4eb8ca3d2abc8ddb00061a42c7ec56d107cd64981d6dbef4b91b50a58e6",
-      "indexed_lines": 299
+      "sha256": "0a630c63888da5580e8a63bda62adf04de6018a6d3f586cd97d03712789188fd",
+      "indexed_lines": 307
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt",
@@ -7935,8 +7935,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceSummary.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "ab53b291bdf0392d9aff85af41510efd1bafbf66a02da74f8453ee2f1960866a",
-      "indexed_lines": 182
+      "sha256": "0b84f2c954dbdfdac7065a2de91f250bda038f697764ce10b51036d02ba9a2cd",
+      "indexed_lines": 200
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContentFixture.kt",
@@ -8320,8 +8320,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreflight.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "477f7482e06b7ae4d80927391f8dda6e5504fe361d1579c0b4a793f1232367b2",
-      "indexed_lines": 269
+      "sha256": "62b4976a02a2b02f0bc2930752cd490005e52e2162840878658299d222ae6a58",
+      "indexed_lines": 274
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparation.kt",
@@ -8334,8 +8334,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "0b2b6eeddc9eacb7244293d696fabd965057fb6034db828d455c677dd0657698",
-      "indexed_lines": 580
+      "sha256": "de7a7dfb46ab25064e62265e878914440de7281fb3482834dd74f921f0052389",
+      "indexed_lines": 587
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationRunContext.kt",
@@ -9027,8 +9027,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "28aac0b2aad51b659b7109dc2ed3a34579710e7999284c2e5e06b17b65c25be8",
-      "indexed_lines": 368
+      "sha256": "b00d2735306bce513981a6f80fba712bb80f94347926f3fc495c3bde0b7dcc56",
+      "indexed_lines": 385
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPrerequisites.kt",
@@ -9230,8 +9230,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "3b7d039067031cac3f13f9dd96a95b4a610087c3b7ed8b4e4e399109e0257f66",
-      "indexed_lines": 1630
+      "sha256": "78a4857cac25e0d495912107311acbec5e0194c51a873824b00f6c8dbb9b2f7e",
+      "indexed_lines": 1641
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt",
@@ -17217,8 +17217,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RepositoryGraphOverview.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "37d35128a57c4e66e1d28a9e0914e9e29d2570a44d534881335d423289f77508",
-      "indexed_lines": 461
+      "sha256": "127e02e5ce6c8d3e4d1cf87d0be65905ec52a577148b5b3b4e1e23ce34f19f9f",
+      "indexed_lines": 462
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RepositoryGraphPanel.kt",
@@ -18526,8 +18526,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgrammerSettings.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "8f9aa86ed28d6f5c69e69006342dd58a831104973f9af539048ef34881e9b640",
-      "indexed_lines": 636
+      "sha256": "818c5f42269b405f4754287dbf6cb8674889b906ca344fb56d3abfaf20d2c4e3",
+      "indexed_lines": 646
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgrammerViewModel.kt",

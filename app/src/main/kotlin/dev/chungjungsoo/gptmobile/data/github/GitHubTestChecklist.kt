@@ -652,6 +652,7 @@ internal object GitHubTestChecklist {
     /** Planning and dispatch use the same schema-valid initial inventory recipe. */
     private fun initialRead(capability: Capability, tools: List<AgentToolDefinition>, observations: List<JsonObject>, task: String): ProviderEvent.ToolCall? {
         if (!capability.automatic || observations.any { matches(it, capability) }) return null
+        if (capability.tool == "repository_graph" && GitHubSelfTestGraph.sourceSharingBlocked(observations)) return null
         val head = observations.asReversed().firstNotNullOfOrNull { receipt ->
             if (!matches(receipt, capabilities.first()) || receipt["success"] != JsonPrimitive(true)) null else data(receipt)?.get("commit_sha")
         }
@@ -762,7 +763,8 @@ internal object GitHubTestChecklist {
         val allTrusted = trusted(receipts)
         val boundedPages = if (GitHubChecklistScope.boundedConformance(task)) pendingPages(receipts) else emptyList()
         val knownPull = GitHubSelfTestReads.pullNumber(allTrusted)
-        val graphObservation = GitHubSelfTestPrerequisites.graphObservation(allTrusted)
+        val sharingBlocked = GitHubSelfTestGraph.sourceSharingBlocked(allTrusted)
+        val graphObservation = if (sharingBlocked) "SHARING_DISABLED" else GitHubSelfTestPrerequisites.graphObservation(allTrusted)
         val readyReads = GitHubSelfTestReads.available(tools, allTrusted, task).associateBy { it.name.githubOperationFamily() to it.arguments.text("action") }
         val pendingApprovals = GitHubPendingApproval.snapshot(receipts).filterIsInstance<JsonObject>()
         val fixtureCheckpoints = GitHubSelfTestFixtures.checkpoint(receipts).filterIsInstance<JsonObject>()
@@ -829,6 +831,7 @@ internal object GitHubTestChecklist {
                 val ciFixtureBlocker = fixtureWorkflow?.takeIf { ciActionWithoutRun && capability.action in setOf("dispatch", "cancel") && it.text("state") != "READY" }
                     ?.text("blocker_code")?.let(GitHubCriterionBlocker::from)
                 val repositoryPrerequisites = if (capability.tool == "github_repository") GitHubRepositoryReadiness.read(capability.action, tools, allTrusted) else null
+                val graphSharingBlocked = capability.tool == "repository_graph" && sharingBlocked && (successes.isEmpty() || latest?.get("success") == JsonPrimitive(false))
                 val graphPrerequisites = if (capability.tool == "repository_graph") GitHubSelfTestGraph.requiredInputs(capability.action, allTrusted) else emptyList()
                 val repositoryStatusWithoutOperation = repositoryPrerequisites?.conditional == true && eligible.isEmpty() && observed.isEmpty()
                 val testLane = GitHubIntegrationTestMode.lane(capability.tool, capability.action, readOnly(capability))
@@ -841,7 +844,7 @@ internal object GitHubTestChecklist {
                     }
                     ?: "EXCLUDED_BY_DECLINED_FIXTURE_PLAN".takeIf { !readOnly(capability) && (fixturePreflight?.get("exact_fixture_consent") as? JsonObject)?.get("state") == JsonPrimitive("DECLINED") }
                 val notRequested = modeExclusion != null || GitHubChecklistScope.readOnly(task) && !readOnly(capability) || GitHubChecklistScope.supportedFixturePlan(task) && unsupportedFixture
-                val readyCall = if (authorized && readOnly(capability) && (eligible.isEmpty() || graphIncomplete || sampleContinuation != null)) {
+                val readyCall = if (authorized && readOnly(capability) && !graphSharingBlocked && (eligible.isEmpty() || graphIncomplete || sampleContinuation != null)) {
                     sampleContinuation?.let { recipe ->
                         val args = recipe["arguments"] as JsonObject
                         call(recipe.text("tool"), args).takeIf { candidate -> tools.any { it.modelVisible && it.name == candidate.name && GitHubSelfTestReads.valid(it, args) } }
@@ -873,6 +876,7 @@ internal object GitHubTestChecklist {
                     approvedFixturePublication -> "The approved fixture is being published. The saved task resumes after native verification."
                     waitingApproval -> "The exact staged patch is waiting for its existing Approve & Commit card. Generic continuation cannot grant approval; preserve the task and fixture."
                     transportMissing -> "Saved, local or mocked responses cannot qualify this remote operation; an authorized live read or verified mutation is still required."
+                    graphSharingBlocked -> GatewayGraphSharing.GUIDANCE
                     graphIncomplete -> "The graph response is incomplete. " + graphPrerequisites.joinToString("; ")
                     incomplete -> "The endpoint responded but traversal or log availability remains incomplete; follow the saved continuation or wait for the recorded state change."
                     failures.isNotEmpty() && (successes.isEmpty() || latest?.get("success") == JsonPrimitive(false)) -> "Resolve recorded errors: " + failures.map { it.text("error_code") }.distinct().joinToString(", ") + ". " + GitHubVerificationRecovery.advice(failures)
@@ -897,6 +901,7 @@ internal object GitHubTestChecklist {
                     waitingApproval -> "WAITING_FOR_APPROVAL"
                     ciFixtureBlocker != null -> "BLOCKED"
                     fixtureApprovalUnknown || fixtureApprovalConditional || repositoryStatusWithoutOperation -> "CONDITIONAL"
+                    graphSharingBlocked && latest?.get("success") != JsonPrimitive(false) -> "BLOCKED"
                     incomplete || tools.isNotEmpty() && !authorized -> "BLOCKED"
                     latest?.get("success") == JsonPrimitive(false) -> if (latest["dispatched"] == JsonPrimitive(false)) "PREFLIGHT_REJECTED" else "FAILED"
                     transportMissing -> unqualifiedStatus
@@ -919,6 +924,7 @@ internal object GitHubTestChecklist {
                     fixtureApprovalConditional -> GitHubCriterionBlocker.FIXTURE_APPROVAL_MODE_REQUIRED
                     awaitingFixtureStart && authorized -> GitHubCriterionBlocker.EXECUTION_NOT_EXERCISED
                     repositoryStatusWithoutOperation -> GitHubCriterionBlocker.REPOSITORY_LIFECYCLE_REQUIRED
+                    graphSharingBlocked -> GitHubCriterionBlocker.PRECHECK_REJECTED
                     transportMissing -> GitHubCriterionBlocker.LIVE_EVIDENCE_REQUIRED
                     graphIncomplete -> GitHubSelfTestGraph.blocker(capability.action, allTrusted) ?: GitHubCriterionBlocker.CONTINUATION_REQUIRED
                     incomplete -> GitHubCriterionBlocker.CONTINUATION_REQUIRED
@@ -977,6 +983,11 @@ internal object GitHubTestChecklist {
                     put("status", status)
                     put("acceptance_state", if (waitingApproval) "WAITING_FOR_APPROVAL" else GitHubAcceptanceLedger.state(status).name)
                     blockerCode?.let { put("blocker_code", it.name) }
+                    if (graphSharingBlocked && !notRequested && !excluded && status !in setOf("PASSED", "RECOVERED")) {
+                        put("configuration_blocker", GatewayGraphSharing.BLOCKER_CODE)
+                        put("configuration_repair_action", GatewayGraphSharing.REPAIR_ACTION)
+                        put("repository_graph_observation", graphObservation)
+                    }
                     if (ciFixtureBlocker != null) put("fixture_workflow_prerequisite", requireNotNull(fixtureWorkflow))
                     repositoryPrerequisites?.requiredInputs?.takeIf { it.isNotEmpty() }?.let { put("required_inputs", JsonArray(it.map(::JsonPrimitive))) }
                     if (graphPrerequisites.isNotEmpty() && status !in setOf("PASSED", "RECOVERED") && readyCall == null) put("required_inputs", JsonArray(graphPrerequisites.map(::JsonPrimitive)))

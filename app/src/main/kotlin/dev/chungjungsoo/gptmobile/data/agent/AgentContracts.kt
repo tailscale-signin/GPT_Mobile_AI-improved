@@ -122,7 +122,10 @@ data class AgentToolDefinition(
     val contractVersion: AgentContractVersion = AgentContractVersion(),
     val schemaProjection: AgentToolSchemaProjection? = null,
     /** App-assigned discovery metadata from the installed preset or native producer. */
-    val discoveryPresetId: String? = null
+    val discoveryPresetId: String? = null,
+    /** Native executor selection, not a live access or revision receipt. Never supplied by model output. */
+    val githubSelectedRepository: String? = null,
+    val githubSelectedRef: String? = null
 ) {
     /** A later schema replacement invalidates the projection instead of hiding a real contract change. */
     val contractSchema: JsonObject get() = schemaProjection?.takeIf { it.wire == inputSchema }?.contract ?: inputSchema

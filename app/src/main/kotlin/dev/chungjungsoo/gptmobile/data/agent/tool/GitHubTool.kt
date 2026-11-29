@@ -107,6 +107,7 @@ class GitHubTool(
     internal val hasCredential get() = apiToken.isNotBlank()
     internal val hasRepositoryContext get() = planningTarget != null
     private var planningTarget = repositoryScope?.repository ?: repositoryContext
+    internal val planningRepository get() = planningTarget
     internal suspend fun planningContext(): dev.chungjungsoo.gptmobile.data.github.GitHubPlanningContext {
         planningTarget = selectedRepository()
         val snapshot = workspaceClient.taskSnapshot()?.takeIf { it.owner.equals(planningTarget?.owner, true) && it.repo.equals(planningTarget?.repo, true) && it.ref == planningTarget?.ref }

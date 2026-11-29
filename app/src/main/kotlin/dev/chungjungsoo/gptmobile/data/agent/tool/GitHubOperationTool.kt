@@ -35,7 +35,13 @@ internal class GitHubOperationTool(
 ) : AgentTool {
     override val managesExecutionBudget get() = backend.managesExecutionBudget
     override val definition = definition(if (modelName.substringBefore("__").endsWith("_inspect")) operation + "_inspect" else operation, modelName).let { definition ->
-        (backend as? GitHubTool)?.let { definition.copy(description = definition.description + it.planningDescription()) } ?: definition
+        (backend as? GitHubTool)?.let {
+            definition.copy(
+                description = definition.description + it.planningDescription(),
+                githubSelectedRepository = it.planningRepository?.fullName,
+                githubSelectedRef = it.planningRepository?.ref
+            )
+        } ?: definition
     }
     override val searchValidationOwner = if (operation == "github_search" && backend is GitHubTool) {
         dev.chungjungsoo.gptmobile.data.agent.GitHubSearchValidationEvidence.Owner.nativeDefinition(definition)

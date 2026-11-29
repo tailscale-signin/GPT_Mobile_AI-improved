@@ -319,7 +319,10 @@ class AgentRunner(
                 val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceIn(1, 1024) else limits.maxObservedToolCalls.coerceAtLeast(0)
                 val automaticRecovery = if (limits.githubTask && !session.handlesToolResultRecovery) savedResultRecovery else null
                 val pendingSavedPages = automaticRecovery?.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).orEmpty()
-                if (ciInvestigation.isActive &&
+                if (limits.githubTask &&
+                    restoredCalls.isEmpty() &&
+                    ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0 &&
+                    observedToolCalls < observedLimit &&
                     pendingSavedPages.isEmpty() &&
                     pendingInvestigationSchema == null &&
                     !session.handlesToolsInternally &&
@@ -329,10 +332,15 @@ class AgentRunner(
                     !finalResponseRequested
                 ) {
                     val authorized = investigationTools(state, dynamicTools())
-                    ciInvestigation.nextCall(authorized.map { it.definition })?.let { call ->
+                    val definitions = authorized.map { it.definition }
+                    fun admit(call: ProviderEvent.ToolCall): Boolean =
                         authorized.firstOrNull { it.definition.name == call.name }?.let { tool ->
                             admitInvestigationAction(state, tool, (call.arguments["action"] as? JsonPrimitive)?.content.orEmpty())
-                        }
+                        } == true
+                    if (ciInvestigation.isActive) {
+                        ciInvestigation.nextCall(definitions)?.let { admit(it) }
+                    } else {
+                        ciInvestigation.bootstrap(definitions, ::admit)
                     }
                 }
                 val authorizedPageTools = if (pendingSavedPages.isEmpty()) emptyList() else exposedDefinitions.filter { it.name in executableToolByName }

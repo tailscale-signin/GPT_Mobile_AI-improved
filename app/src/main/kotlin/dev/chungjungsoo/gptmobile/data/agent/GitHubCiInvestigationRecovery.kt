@@ -23,6 +23,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
     val isActive get() = active
     private val observations = linkedMapOf<String, Observation>()
     private val automaticCalls = linkedSetOf<String>()
+    private data class BootstrapTarget(val ciName: String, val scope: JsonObject)
+    private var bootstrapTarget: BootstrapTarget? = null
 
     private data class Observation(val call: ProviderEvent.ToolCall, val successful: Boolean, val scope: JsonObject, val data: JsonObject, val requestedRepository: Pair<String?, String?>?)
 
@@ -88,6 +90,43 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         return true
     }
 
+    /**
+     * A fresh explicit CI diagnosis must not need a model-generated call to start.
+     * The native selected target is not an observation. Require one unambiguous
+     * connection with both read contracts and admit the exact status action first.
+     */
+    fun bootstrap(tools: Collection<AgentToolDefinition>, admit: (ProviderEvent.ToolCall) -> Boolean = { true }): Boolean {
+        if (!diagnosisOnly || active || observations.values.any { it.call.name.substringBefore("__") == "github_ci" }) return false
+        val candidates = tools.filter { it.modelVisible && operationIdentity(it.name)?.substringBefore("__") == "github_ci" }
+            .mapNotNull { ci ->
+                val name = operationIdentity(ci.name) ?: return@mapNotNull null
+                val target = ci.githubSelectedRepository?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) } ?: return@mapNotNull null
+                val ref = ci.githubSelectedRef?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                if (tools.none {
+                        it.modelVisible && operationIdentity(it.name) == "github_context" + name.removePrefix("github_ci") &&
+                            it.githubSelectedRepository == target && it.githubSelectedRef == ref
+                    }
+                ) return@mapNotNull null
+                BootstrapTarget(
+                    name,
+                    buildJsonObject {
+                        put("owner", target.substringBefore('/'))
+                        put("repo", target.substringAfter('/'))
+                        put("ref", ref)
+                    }
+                )
+            }.distinct()
+        val target = candidates.singleOrNull() ?: return false
+        bootstrapTarget = target
+        val proposed = next(tools)
+        if (proposed == null || !admit(proposed)) {
+            bootstrapTarget = null
+            return false
+        }
+        active = true
+        return true
+    }
+
     fun nextCall(tools: Collection<AgentToolDefinition>): ProviderEvent.ToolCall? = if (active) next(tools) else null
 
     private fun next(tools: Collection<AgentToolDefinition>): ProviderEvent.ToolCall? {
@@ -101,23 +140,25 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                             expected == null || observation.scope.text(key).equals(expected, ignoreCase = true)
                         }
                     } == true
-            } ?: return null
-        val ciName = seed.call.name
+            }
+        val bootstrap = bootstrapTarget
+        val ciName = bootstrap?.ciName ?: seed?.call?.name ?: return null
+        val seedScope = bootstrap?.scope ?: seed?.scope ?: return null
         val contextName = "github_context" + ciName.removePrefix("github_ci")
         // A failed ID lookup is enough to start bounded discovery, but never supplies
         // a run/job identity. An explicitly requested commit remains the target.
-        val selectedRef = if (seed.call.arguments.text("action") == "workflows") {
-            seed.scope.reference()
+        val selectedRef = if (bootstrap != null || seed == null || seed.call.arguments.text("action") == "workflows") {
+            seedScope.reference()
         } else {
             listOf("commit_sha", "head_sha", "expected_head_sha").firstNotNullOfOrNull { key -> seed.call.arguments.text(key).takeIf(SHA::matches) }
-                ?: seed.scope.reference()
+                ?: seedScope.reference()
         }
         val scoped = observations.values.filter { observation ->
             observation.call.name in setOf(ciName, contextName) &&
                 listOf("owner", "repo").all { key ->
-                    val expected = seed.scope.text(key)
+                    val expected = seedScope.text(key)
                     val actual = observation.scope.text(key)
-                    expected.isBlank() || actual.isBlank() || expected.equals(actual, ignoreCase = true)
+                    if (bootstrap != null) expected.equals(actual, ignoreCase = true) else expected.isBlank() || actual.isBlank() || expected.equals(actual, ignoreCase = true)
                 } &&
                 (
                     selectedRef.isBlank() ||
@@ -131,7 +172,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 (observation.call.name != contextName || selectedRef.isBlank() || SHA.matches(selectedRef) || observation.data.text("branch").let { it.isBlank() || it == selectedRef })
         }
         fun call(name: String, values: JsonObject): ProviderEvent.ToolCall? {
-            val arguments = JsonObject(seed.scope.filterKeys { it in setOf("owner", "repo") } + values)
+            val arguments = JsonObject(seedScope.filterKeys { it in setOf("owner", "repo") } + values)
             val action = arguments.text("action")
             val selectedRepository = repository(arguments) ?: return null
             // A rejected, failed or previously completed read is not retried automatically.

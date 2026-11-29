@@ -71,6 +71,53 @@ class GitHubCiInvestigationRecoveryTest {
         put("conclusion", conclusion)
     }
 
+    private val selectedTools = tools.map {
+        it.copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+    }
+
+    @Test fun freshDiagnosisBootstrapsExactStatusWithoutPriorModelCall() {
+        val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        assertTrue(plan.bootstrap(selectedTools))
+        val status = requireNotNull(plan.nextCall(selectedTools))
+        assertEquals(context, status.name)
+        assertEquals(JsonPrimitive("owner"), status.arguments["owner"])
+        assertEquals(JsonPrimitive("repo"), status.arguments["repo"])
+        assertEquals(JsonPrimitive("main"), status.arguments["ref"])
+        observe(plan, status, buildJsonObject { put("commit_sha", head) })
+        val runs = requireNotNull(plan.nextCall(selectedTools))
+        assertEquals(ci, runs.name)
+        assertEquals(JsonPrimitive("runs"), runs.arguments["action"])
+        assertEquals(JsonPrimitive(head), runs.arguments["commit_sha"])
+    }
+
+    @Test fun bootstrapRequiresExactSelectionAdmissionAndDiagnosisIntent() {
+        assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(tools))
+        assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(selectedTools) { false })
+        assertFalse(GitHubCiInvestigationRecovery("Write a poem about CI failures").bootstrap(selectedTools))
+        assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(selectedTools.map {
+            if (it.name == ci) it.copy(githubSelectedRef = "other") else it
+        }))
+        val otherConnection = selectedTools.map { it.copy(name = it.name.replace("__selected", "__other")) }
+        assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(selectedTools + otherConnection))
+    }
+
+    @Test fun bootstrapFailureOrForeignStatusDoesNotInventHeadOrReplayStatus() {
+        for (error in listOf(true, false)) {
+            val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+            assertTrue(plan.bootstrap(selectedTools))
+            val status = requireNotNull(plan.nextCall(selectedTools))
+            observe(
+                plan,
+                status,
+                buildJsonObject { put("commit_sha", head) },
+                error = error,
+                observedScope = if (error) scope else JsonObject(scope + ("repo" to JsonPrimitive("other")))
+            )
+            assertNull(plan.nextCall(selectedTools))
+            assertFalse(plan.bootstrap(selectedTools))
+        }
+    }
+
     @Test fun utilityHeavyHistoryYieldsToPinnedFailureAndValidationReads() {
         val plan = pinned()
         val initial = requireNotNull(plan.nextCall(tools))

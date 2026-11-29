@@ -137,7 +137,8 @@ internal object GitHubPaginationConformance {
 
     fun snapshot(tool: String, action: String, observations: List<JsonObject>): JsonObject {
         val rows = observations.filter {
-            eligible(it) && GitHubConformanceSummary.executionObserved(it) &&
+            eligible(it) &&
+                GitHubConformanceSummary.executionObserved(it) &&
                 it.text("tool").githubOperationFamily() == tool.githubOperationFamily() &&
                 (it["arguments"] as? JsonObject)?.let { args -> args.text("action") == action && "view_cursor" !in args } == true
         }

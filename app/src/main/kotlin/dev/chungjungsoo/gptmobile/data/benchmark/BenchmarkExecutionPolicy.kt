@@ -214,18 +214,18 @@ data class BenchmarkReadinessReceipt(
     val independentCasesReady: Boolean get() = ready ||
         (
             finishedAt != null &&
-            policy == "benchmark-readiness-scoped-v1" &&
-            scopedBlockedCheckIds.isNotEmpty() &&
-            "initialization" in requiredCheckIds &&
-            scopedBlockedCheckIds.all { id ->
-                id in requiredCheckIds &&
-                    (id == "tools" || id.startsWith("json:")) &&
-                    checks.singleOrNull { it.id == id }?.let { check ->
-                        check.status == BenchmarkReadinessStatus.FAILED && check.sample?.let { benchmarkCanScopeReadinessFailure(id, it) } == true
-                    } == true
-            } &&
-            requiredCheckIds.all { id -> id in scopedBlockedCheckIds || checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
-        )
+                policy == "benchmark-readiness-scoped-v1" &&
+                scopedBlockedCheckIds.isNotEmpty() &&
+                "initialization" in requiredCheckIds &&
+                scopedBlockedCheckIds.all { id ->
+                    id in requiredCheckIds &&
+                        (id == "tools" || id.startsWith("json:")) &&
+                        checks.singleOrNull { it.id == id }?.let { check ->
+                            check.status == BenchmarkReadinessStatus.FAILED && check.sample?.let { benchmarkCanScopeReadinessFailure(id, it) } == true
+                        } == true
+                } &&
+                requiredCheckIds.all { id -> id in scopedBlockedCheckIds || checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
+            )
 }
 
 /** Legacy enrollment keys remain readable; each explicit policy owns a separate revision. */

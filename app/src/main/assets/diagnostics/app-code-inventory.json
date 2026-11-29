@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "026618bd4ff4f67d2cd2fd85b6cc03779cf89a4a804e9820f8780abd5e5b13a8",
+  "source_digest": "abb9fc785b8113d9e647c9f44852fd6ac4ca2b3ca114fd6b69657a68386fedae",
   "file_count": 3437,
-  "indexed_line_count": 594084,
+  "indexed_line_count": 594093,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,13 +53,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 51685
+      "indexed_line_count": 51688
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 104,
-      "indexed_line_count": 25396
+      "indexed_line_count": 25402
     },
     {
       "id": "mcp_plugins",
@@ -830,8 +830,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "3a88d9f0a86231e441353ae51f6e8c41e76a63ec8fccb94a792116722a9339d0",
-      "indexed_lines": 3426
+      "sha256": "2aa116a86fb38026f02843cc4f9e5e79ccd34607055ceb85cd0231708b6ed8bf",
+      "indexed_lines": 3429
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerSegmentChain.kt",
@@ -3105,8 +3105,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "15be234c363a394f5d07fe37d32a713823a654681007e7a6fa9ad08b657d31c5",
-      "indexed_lines": 1835
+      "sha256": "c9e67e8553a4f153872a6519692fa123deba5a861e2f06716cadf621bcf6f3f2",
+      "indexed_lines": 1841
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",

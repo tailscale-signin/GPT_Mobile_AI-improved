@@ -16,6 +16,8 @@ The desktop Piper bridge is a separate experimental evaluation tool, not the And
 
 ## GitHub conformance, transport and repository preparation
 
+- Qualify bounded pagination from exact successful retained dispatch progress, and require live consistent first-page evidence before reporting no remote continuation.
+
 - Bind all dependent self-test reads to the selected task and repository, including whether a prior action has already run. A continuation must follow its issuing page; repeated issuers do not multiply one attempt.
 - Serve full-detail source ranges through the existing code-first immutable pages. Preserve meaningful structural replay summaries, original source identity and exact retained continuation handles, with projected delivery kept distinct from full-source delivery.
 - Fit graph and search observations before repeated explanatory prose. Keep path-preview completeness separate from metadata omission and preserve actual replay limits.

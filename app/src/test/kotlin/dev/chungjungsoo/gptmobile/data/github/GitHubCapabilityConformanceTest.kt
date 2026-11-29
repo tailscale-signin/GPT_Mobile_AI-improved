@@ -91,6 +91,69 @@ class GitHubCapabilityConformanceTest {
         assertEquals(JsonPrimitive(false), summary["denominator_final"])
     }
 
+    @Test fun paginationExhaustionRequiresLiveFirstPageAndConsistentCanonicalCoverage() {
+        val first = JsonObject(branchPage() + ("result" to json("""{"items":[{"name":"main"}],"has_more":false}""")))
+        fun status(receipt: JsonObject) = GitHubPaginationConformance.snapshot("github_context", "branches", listOf(receipt))["status"]
+        assertEquals(JsonPrimitive("NO_CONTINUATION_AVAILABLE"), status(first))
+        val alternatives = listOf(
+            JsonObject(first + ("evidence_origin" to JsonPrimitive("CACHED"))),
+            JsonObject(first + ("dispatched" to JsonPrimitive(false))),
+            JsonObject(first + ("arguments" to json("""{"action":"branches","page":2}"""))),
+            JsonObject(first + ("arguments" to json("""{"action":"branches","after":"cursor"}"""))),
+            JsonObject(first + ("arguments" to json("""{"action":"branches","view_cursor":"local"}"""))),
+            JsonObject(first + ("result" to json("""{"items":[],"has_more":false,"pagination_inconsistent":true}"""))),
+            JsonObject(first + ("result" to json("""{"items":[],"has_more":false,"complete":false}"""))),
+            JsonObject(first + ("result" to json("""{"observationTruncated":true,"excerpt":{"items":[],"has_more":false}}"""))),
+            JsonObject(first + ("inventory_observation" to json("""{"schema":"github.inventory-observation.v1","has_more":true}""")))
+        )
+        alternatives.forEach { assertEquals(JsonPrimitive("NOT_OBSERVED"), status(it)) }
+    }
+
+    @Test fun retainedDispatchProgressQualifiesOnlyTheExactSuccessfulAdvancingPage() {
+        fun execution(page: Int, count: Int, rejected: Boolean = false, repeated: Boolean = false) = buildJsonObject {
+            put("schema", "github.dispatch.v1")
+            put("parent_result_successful", !rejected)
+            put(
+                "pagination_progress",
+                buildJsonObject {
+                    put("schema", "github.pagination-progress.v1")
+                    put("remote_page", page)
+                    put("remote_pages_observed", JsonArray((1..page).map(::JsonPrimitive)))
+                    put("unique_records_observed", count)
+                    put("upstream_rows_returned", 1)
+                    put("cursor_repeated", repeated)
+                    put("complete", false)
+                }
+            )
+        }
+        val first = JsonObject(
+            branchPage() + mapOf(
+                "result" to json("""{"observationTruncated":true,"excerpt":{}}"""),
+                "view" to buildJsonObject { put("continuation_call", remotePage()) },
+                "execution" to execution(1, 1)
+            )
+        )
+        val next = JsonObject(
+            first + mapOf(
+                "receipt_id" to JsonPrimitive("branches-2"),
+                "arguments" to json("""{"action":"branches","page":2}"""),
+                "view" to JsonObject(emptyMap()),
+                "execution" to execution(2, 2)
+            )
+        )
+        assertTrue(GitHubPaginationConformance.advanced(remotePage(), listOf(first, next)))
+        assertEquals(JsonPrimitive("ADVANCEMENT_VERIFIED"), GitHubPaginationConformance.snapshot("github_context", "branches", listOf(first, next))["status"])
+        val invalid = listOf(
+            JsonObject(next + ("execution" to execution(1, 2))),
+            JsonObject(next + ("execution" to execution(2, 2, rejected = true))),
+            JsonObject(next + ("execution" to execution(2, 2, repeated = true))),
+            JsonObject(next + ("execution" to execution(2, 1))),
+            JsonObject(next + ("evidence_origin" to JsonPrimitive("CACHED")))
+        )
+        invalid.forEach { assertFalse(GitHubPaginationConformance.advanced(remotePage(), listOf(first, it))) }
+        assertFalse(GitHubPaginationConformance.advanced(remotePage(), listOf(next, first)))
+    }
+
     @Test fun firstLiveStatusLocksRepositoryRevisionAndIdentity() {
         val record = source()
         val original = record.toString()

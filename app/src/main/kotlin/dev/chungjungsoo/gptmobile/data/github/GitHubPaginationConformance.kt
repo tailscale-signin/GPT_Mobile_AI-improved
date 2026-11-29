@@ -72,19 +72,21 @@ internal object GitHubPaginationConformance {
         val end = next.number("page")
         if (start != 1L || issuer["source_head_sha"] != child["source_head_sha"] || issuer["execution_context"] != child["execution_context"]) return false
         if (end != null && end <= start || end == null && (next["after"] == null || next["after"] == original["after"])) return false
-        val previous = before["pagination_progress"] as? JsonObject
-        val progress = after["pagination_progress"] as? JsonObject
-        if (listOf(before, after, previous, progress).filterNotNull().any { value ->
-                listOf("pagination_inconsistent", "upstream_changed_during_traversal", "cursor_repeated").any { value[it] == JsonPrimitive(true) }
-            }
-        ) {
+        // A compact response may retain the canonical progress only in the dispatch receipt.
+        // It cannot qualify a different page or turn an unsuccessful parent into evidence.
+        val previousDispatch = dispatchProgress(issuer, start)
+        val nextDispatch = end?.let { dispatchProgress(child, it) }
+        val previous = (before["pagination_progress"] as? JsonObject) ?: previousDispatch
+        val progress = (after["pagination_progress"] as? JsonObject) ?: nextDispatch
+        if (listOfNotNull(before, after, previous, progress, previousDispatch, nextDispatch).any(::inconsistent)) {
             return false
         }
         if (progress != null) {
             val pages = (progress["remote_pages_observed"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.longOrNull }
             if (progress.text("schema") != "github.pagination-progress.v1" || end == null || progress.number("remote_page") != end || start !in pages || end !in pages) return false
-            val count = progress.number("unique_records_observed") ?: return false
-            val prior = previous?.number("unique_records_observed") ?: GitHubInventoryObservation.of(issuer)?.number("fetched") ?: return false
+            val count = progress.number("unique_records_observed")?.takeIf { it >= 0 } ?: return false
+            if (previous != null && (previous.text("schema") != "github.pagination-progress.v1" || previous.number("remote_page") != start)) return false
+            val prior = (previous?.number("unique_records_observed") ?: GitHubInventoryObservation.of(issuer)?.number("fetched"))?.takeIf { it >= 0 } ?: return false
             val fetched = GitHubInventoryObservation.of(child)?.number("fetched")
             return count > prior || count == prior && fetched == 0L && progress["complete"] == JsonPrimitive(true)
         }
@@ -98,6 +100,35 @@ internal object GitHubPaginationConformance {
         return keys.any { it !in previousKeys } || keys.isEmpty() && after["has_more"] == JsonPrimitive(false)
     }
 
+    private fun inconsistent(value: JsonObject): Boolean =
+        listOf("pagination_inconsistent", "upstream_changed_during_traversal", "cursor_repeated").any { value[it] == JsonPrimitive(true) }
+
+    private fun dispatchProgress(receipt: JsonObject, expectedPage: Long): JsonObject? {
+        if (!eligible(receipt) || !GitHubConformanceSummary.executionObserved(receipt) || receipt["success"] != JsonPrimitive(true)) return null
+        val execution = receipt["execution"] as? JsonObject ?: return null
+        if (execution["schema"] != JsonPrimitive("github.dispatch.v1") || execution["parent_result_successful"] == JsonPrimitive(false)) return null
+        val progress = execution["pagination_progress"] as? JsonObject ?: return null
+        return progress.takeIf { it.text("schema") == "github.pagination-progress.v1" && it.number("remote_page") == expectedPage }
+    }
+
+    private fun exhaustedFirstPage(receipt: JsonObject): Boolean {
+        if (receipt["success"] != JsonPrimitive(true) || !GitHubConformanceSummary.executionObserved(receipt)) return false
+        val args = receipt["arguments"] as? JsonObject ?: return false
+        if ("view_cursor" in args || "page" in args && args.number("page") != 1L || !args.text("after").isBlank()) return false
+        val body = data(receipt) ?: return false
+        val envelope = receipt["result"] as? JsonObject ?: return false
+        val inventory = GitHubInventoryObservation.of(receipt)
+        val progress = (body["pagination_progress"] as? JsonObject) ?: dispatchProgress(receipt, 1)
+        val observations = listOfNotNull(body, inventory, progress)
+        if (observations.any { inconsistent(it) || it["complete"] == JsonPrimitive(false) || it["has_more"] == JsonPrimitive(true) }) return false
+        if (envelope["observationTruncated"] == JsonPrimitive(true) || receipt["review_projection"] != null) {
+            // A legacy excerpt's last visible row is not a canonical end-of-inventory receipt.
+            return (receipt["inventory_observation"] as? JsonObject)?.get("schema") == JsonPrimitive("github.inventory-observation.v1") &&
+                inventory?.get("has_more") == JsonPrimitive(false)
+        }
+        return body["has_more"] == JsonPrimitive(false) || inventory?.get("has_more") == JsonPrimitive(false)
+    }
+
     fun required(task: String, recipe: JsonObject, observations: List<JsonObject>): Boolean {
         val args = recipe["arguments"] as? JsonObject ?: return true
         if (!GitHubChecklistScope.boundedConformance(task) || "view_cursor" in args || !collection(recipe.text("tool"), args)) return true
@@ -105,7 +136,11 @@ internal object GitHubPaginationConformance {
     }
 
     fun snapshot(tool: String, action: String, observations: List<JsonObject>): JsonObject {
-        val rows = observations.filter { eligible(it) && it.text("tool").githubOperationFamily() == tool.githubOperationFamily() && (it["arguments"] as? JsonObject)?.text("action") == action }
+        val rows = observations.filter {
+            eligible(it) && GitHubConformanceSummary.executionObserved(it) &&
+                it.text("tool").githubOperationFamily() == tool.githubOperationFamily() &&
+                (it["arguments"] as? JsonObject)?.let { args -> args.text("action") == action && "view_cursor" !in args } == true
+        }
         val recipes = rows.flatMap(GitHubTestChecklist::issuedPages).filter { (it["arguments"] as? JsonObject)?.containsKey("view_cursor") == false }
         val proved = recipes.any { advanced(it, observations) }
         return buildJsonObject {
@@ -117,7 +152,7 @@ internal object GitHubPaginationConformance {
                 when {
                     proved -> "ADVANCEMENT_VERIFIED"
                     recipes.isNotEmpty() -> "CONTINUATION_NOT_VERIFIED"
-                    rows.any { it["success"] == JsonPrimitive(true) && data(it)?.get("has_more") == JsonPrimitive(false) } -> "NO_CONTINUATION_AVAILABLE"
+                    rows.any(::exhaustedFirstPage) -> "NO_CONTINUATION_AVAILABLE"
                     else -> "NOT_OBSERVED"
                 }
             )

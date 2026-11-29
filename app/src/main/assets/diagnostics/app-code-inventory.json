@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "357f846fdc90316333b87c34926772d5fc1e71c73e4bd31f61a4e29e3f4f3c43",
+  "source_digest": "026618bd4ff4f67d2cd2fd85b6cc03779cf89a4a804e9820f8780abd5e5b13a8",
   "file_count": 3437,
-  "indexed_line_count": 593904,
+  "indexed_line_count": 594084,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,13 +53,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 51643
+      "indexed_line_count": 51685
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 104,
-      "indexed_line_count": 25333
+      "indexed_line_count": 25396
     },
     {
       "id": "mcp_plugins",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 369,
-      "indexed_line_count": 69911
+      "indexed_line_count": 69965
     },
     {
       "id": "research",
@@ -131,7 +131,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 113,
-      "indexed_line_count": 18194
+      "indexed_line_count": 18195
     },
     {
       "id": "benchmark",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 301,
-      "indexed_line_count": 110181
+      "indexed_line_count": 110201
     },
     {
       "id": "authentication_service",
@@ -830,8 +830,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "2367fc4487d8a7a32c37d8e5e6eba8ef5e4bf43e6cb8cc5aeb6bf4a7095e972e",
-      "indexed_lines": 3394
+      "sha256": "3a88d9f0a86231e441353ae51f6e8c41e76a63ec8fccb94a792116722a9339d0",
+      "indexed_lines": 3426
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerSegmentChain.kt",
@@ -1985,7 +1985,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "3987653e0b4f371b14a5ed9273a11a9213ea92447fb5525e78e41ff62cd84bc3",
+      "sha256": "b7a9dda3acaef130a2568236cf75dd9304cb712262a0145ad2707a0a5af745e3",
       "indexed_lines": 470
     },
     {
@@ -2307,8 +2307,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "8af13a2681b37d8c8d2e2d0d82e40c7c2c8a7c24ba550bd1705b4b37b2521d10",
-      "indexed_lines": 736
+      "sha256": "262a7a37ebad948051be6ed5699717c3dca782df06eeb124d771865efc5a3593",
+      "indexed_lines": 746
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
@@ -3105,8 +3105,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "662a5113a2fa84114a952bbebfbdfeed3111976086c258f8752ed8e6373c0094",
-      "indexed_lines": 1809
+      "sha256": "15be234c363a394f5d07fe37d32a713823a654681007e7a6fa9ad08b657d31c5",
+      "indexed_lines": 1835
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
@@ -3462,8 +3462,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "47bc06d2488fcb901ae95ed4040b3b9952b1e98c07dc88119d90734b3f5272fa",
-      "indexed_lines": 609
+      "sha256": "f07d5c73f60e0243b368d974dde88dac420de67e0047b70497cab6c90006d387",
+      "indexed_lines": 646
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryWorkspaceTool.kt",
@@ -6598,8 +6598,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReceipt.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "f20c56778fcf0cad70a5cceb1cf4fa76878650dd51f3d18c33c0f636cc810279",
-      "indexed_lines": 402
+      "sha256": "af08de931a432f642d95869190c482ecac6a4c43a2467a5d4ecbe17173ace737",
+      "indexed_lines": 403
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReport.kt",
@@ -8502,8 +8502,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationConformance.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "f6bd4591c378cb73237c9183e3858462f26742fc5ce9ae43fd33c31d77de923b",
-      "indexed_lines": 167
+      "sha256": "ac3a84b7a16d94c8efa6bb1fb1e0043f06e144531d1ea12bc2e9f6bb4ded7fa9",
+      "indexed_lines": 195
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationJournal.kt",
@@ -8852,8 +8852,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPagination.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "2764737705c0e37ccc15780ff115f93482418c2364e0c9cea1bc0abc2699e41c",
-      "indexed_lines": 133
+      "sha256": "020d15d6f65139d3cb28410216f5e26dcb54da8857c0f06472380af45200e989",
+      "indexed_lines": 159
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResultProjection.kt",
@@ -23027,8 +23027,8 @@
       "path": "gateway/v14/engineering_backup.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "bbe2d0f723fe29faa62e4ab3854dfc328b3f1fbcd89c962f79fb3a5b351746d6",
-      "indexed_lines": 245
+      "sha256": "0955dd8bf5a56d75bf539abde427620f858ae0496e98311c9ae013225946c772",
+      "indexed_lines": 265
     },
     {
       "path": "gateway/v14/engineering_batch_plan.py",

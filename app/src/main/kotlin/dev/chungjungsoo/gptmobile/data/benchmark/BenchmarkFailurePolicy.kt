@@ -127,6 +127,9 @@ internal fun BenchmarkSample.recoveryAction(allowConfirmedRecovery: Boolean = tr
     if (failureCategory in unsupportedReasoning || failure?.code in unsupportedReasoning) return BenchmarkRecoveryAction.STOP_PROFILE
     if (!executionFailure() || failureCategory == "FIXTURE_INVALID") return BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES
     if (outcome in setOf(BenchmarkOutcome.QUOTA_BLOCKED, BenchmarkOutcome.POLICY_BLOCKED)) return BenchmarkRecoveryAction.STOP_PROFILE
+    if (allowConfirmedRecovery && failureCategory == BENCHMARK_TOOL_CALL_LIMIT && terminalReceived == true &&
+        (runtimeCleanup?.safeForSuccessor == true || fixtureRoundRetired == true && cleanupReceipt == "not_required" && runtimeExecutions.isEmpty() && runtimeCleanup == null)
+    ) return BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES
     if (allowConfirmedRecovery && runtimeCleanup?.safeForSuccessor == true) {
         if (outcome == BenchmarkOutcome.PARTIAL && (terminalReceived == true || runtimeExecutions.lastOrNull()?.hasNativeTerminal == true)) return BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES
         if (outcome in setOf(BenchmarkOutcome.TIMED_OUT, BenchmarkOutcome.ERROR) && runtimeExecutions.isNotEmpty()) return BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES
@@ -145,5 +148,5 @@ internal fun BenchmarkSample.withFailureScope(allowConfirmedRecovery: Boolean): 
         else -> BenchmarkFailureScope.PROFILE
     }
     val original = failure ?: if (outcome in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.UNSUPPORTED, BenchmarkOutcome.SKIPPED) && action == BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES) return this else BenchmarkFailure(failureCategory ?: "EXECUTION_FAILED", runtimeStage ?: "request", error ?: "The case did not complete successfully.")
-    return copy(failure = original.copy(failureScope = scope, recoveryAction = action, scope = scope.name.lowercase(), owner = if (scope == BenchmarkFailureScope.RUNTIME) "runtime" else original.owner))
+    return copy(failure = original.copy(failureScope = scope, recoveryAction = action, scope = scope.name.lowercase(), owner = if (scope == BenchmarkFailureScope.RUNTIME) "runtime" else original.owner, eventId = original.eventId ?: attemptId?.takeUnless { dispositionOnly }?.let { "$it:failure" }))
 }

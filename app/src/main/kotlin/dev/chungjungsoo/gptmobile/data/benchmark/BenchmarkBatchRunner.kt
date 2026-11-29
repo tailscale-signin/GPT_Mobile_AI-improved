@@ -352,6 +352,7 @@ class BenchmarkBatchRunner @Inject constructor(
             state = "RUNNING",
             canceled = false,
             engineeringPlan = engineering,
+            fixtureExecutionPolicy = if (previous != null && previous.samples.isNotEmpty() && previous.fixtureExecutionPolicy != BENCHMARK_FIXTURE_EXECUTION_POLICY) "mixed-legacy-fixture-execution" else BENCHMARK_FIXTURE_EXECUTION_POLICY,
             fixtureManifestHash = engineering?.fixtureManifestHash ?: benchmarkHash(plan.joinToString("\n") { it.id + it.prompt + it.expected })
         )
         var stage = "preflight"
@@ -460,6 +461,21 @@ class BenchmarkBatchRunner @Inject constructor(
             for ((index, test) in suite.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 if (engineering != null && run.samples.any { it.testId == test.id }) continue
+                // No admission lease, attempt identity or generation receipt for an unmet dependency.
+                val predecessor = test.dependsOn.firstOrNull { dependencyId ->
+                    run.samples.none { it.testId == dependencyId && it.completed && it.completionKind != "tool_round_limit" }
+                }
+                if (predecessor != null) {
+                    val previous = run.samples.firstOrNull { it.testId == predecessor }
+                    val cause = BenchmarkFailure(
+                        "SKIPPED_DEPENDENCY", "not_started", "Required predecessor $predecessor did not complete.",
+                        owner = "benchmark", scope = "dependency", failureScope = BenchmarkFailureScope.DEPENDENCY,
+                        eventId = previous?.failure?.eventId ?: previous?.causedByEventId
+                    )
+                    run = run.copy(samples = run.samples + benchmarkUnattemptedDisposition(test, cause))
+                    checkpointAfterCleanup(batch.id, run, event = "CASE_DEPENDENCY_SKIPPED")
+                    continue
+                }
                 stage = "request"
                 val attemptId = "${run.id}:${test.id}:0"
                 currentCaseFailureEventId = "$attemptId:failure"
@@ -516,10 +532,7 @@ class BenchmarkBatchRunner @Inject constructor(
                                     before = observeBenchmarkRuntime(runtime)
                                 }
                                 progress(BenchmarkProgress(item.profile.name, test.label, item.ordinal * suite.size + index, batch.items.size * suite.size))
-                                val dependency = test.dependsOn.mapNotNull { predecessor -> run.samples.firstOrNull { it.testId == predecessor } }.firstOrNull { !it.completed }
-                                if (dependency != null) {
-                                    BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.SKIPPED, error = "Required predecessor ${dependency.testId} did not complete.", workload = test.workload, warmup = test.warmup, requestDispatched = false, failureCategory = "SKIPPED_DEPENDENCY")
-                                } else if (test.workload in unsupportedBands) {
+                                if (test.workload in unsupportedBands) {
                                     BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.UNSUPPORTED, error = "Unsupported input band established by an earlier case; no request sent.", workload = test.workload, warmup = test.warmup, requestDispatched = false, failureCategory = "UNSUPPORTED_INPUT_BAND")
                                 } else if (externalEngineering) {
                                     benchmarkWithinDeadline("request", benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion)) {
@@ -966,6 +979,7 @@ class BenchmarkBatchRunner @Inject constructor(
             profile.compatibleType == ClientType.LITERT_LM, batch.mode, startedAt, finished = false,
             suiteVersion = batch.suiteVersion, measurementVersion = batch.measurementVersion, scoringVersion = batch.scoringVersion,
             plannedTrials = planned, appCommit = dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT,
+            fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY,
             runtimeVersion = "unreported", device = "${Build.MANUFACTURER} ${Build.MODEL}",
             thermalBefore = thermal(), batteryBefore = battery(), engineWasLoaded = false,
             batchId = batch.id, queueOrdinal = item.ordinal, state = "RUNNING", requestedAccelerator = if (batch.mode == BenchmarkMode.CPU_EXPERIMENT) "cpu" else profile.accelerator,

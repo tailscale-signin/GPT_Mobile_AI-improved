@@ -624,6 +624,46 @@ class BenchmarkRunnerTest {
     }
 
     @Test
+    fun overBudgetFixtureRoundRetainsTerminalAndRejectsWithoutDispatch() = runTest {
+        val fixture = GitHubEngineeringBenchmarkSuite.cases(autonomous = true).first()
+        var rounds = 0
+        val result = BenchmarkRunner({ _, supplied ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    rounds++
+                    repeat(11) { index ->
+                        emit(ProviderEvent.ToolCall("over-$index", supplied.single { it.definition.name == "benchmark_github_workflow" }.definition.name, buildJsonObject { put("action", "read") }))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        }).run(fixture, true)
+        assertEquals(1, rounds)
+        assertEquals(11, result.toolCalls)
+        assertEquals(0, result.successfulToolCalls)
+        assertEquals(1, result.rounds.size)
+        assertEquals(true, result.terminalReceived)
+        assertEquals(true, result.fixtureRoundRetired)
+        assertEquals(BENCHMARK_TOOL_CALL_LIMIT, result.failureCategory)
+        assertTrue(result.fixtureCallReceipts.all { it.disposition == "REJECTED_BUDGET" })
+        assertEquals(BenchmarkRecoveryAction.STOP_PROFILE, result.recoveryAction())
+        assertEquals(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, result.copy(cleanupReceipt = "not_required").recoveryAction())
+        assertEquals(BenchmarkRecoveryAction.QUARANTINE_RUNTIME, result.copy(cleanupReceipt = "cleanup_unconfirmed_local_blocked").recoveryAction())
+    }
+
+    @Test
+    fun fixtureDispatchFenceDoesNotAdmitDuplicateOrOverBudgetCalls() {
+        val fence = BenchmarkFixtureDispatchGate(2)
+        assertTrue(fence.reserve("first"))
+        assertFalse(fence.reserve("first"))
+        assertTrue(fence.reserve("second"))
+        assertFalse(fence.reserve("third"))
+        assertTrue(fence.wasAdmitted("first"))
+        assertFalse(fence.wasAdmitted("third"))
+        assertTrue(fence.wasDenied("third"))
+    }
+
+    @Test
     fun githubFixtureToolRoundExhaustionIsGradedAsModelFailureNotGatewayFailure() = runTest {
         val test = GitHubProfileAuditSuite.cases(allActions = false).first()
         val fixture = requireNotNull(GitHubProfileAuditSuite.fixture(test))

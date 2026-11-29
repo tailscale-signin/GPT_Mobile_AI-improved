@@ -71,6 +71,31 @@ internal class BenchmarkCaseExecution(
     private var requestedReasoningEffort: String? = null
     private var nativeMetrics: dev.chungjungsoo.gptmobile.data.localruntime.NativeInferenceMetrics? = null
     private val calls = linkedMapOf<String, ProviderEvent.ToolCall>()
+    private val fixtureCallReceipts = linkedMapOf<String, BenchmarkFixtureCallReceipt>()
+    private val maxToolCalls = test.engineeringBudget?.maxToolCalls ?: if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) 10 else 3
+    private val maxModelRounds = test.engineeringBudget?.maxModelRounds ?: if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) 10 else 3
+    private val dispatchGate = BenchmarkFixtureDispatchGate(maxToolCalls)
+    private var toolCallLimitReached = false
+    private var fixtureRoundRetired = false
+
+    private fun recordFixtureDisposition(callId: String, disposition: String, errorCode: String? = null) {
+        val receipt = fixtureCallReceipts[callId] ?: return
+        fixtureCallReceipts[callId] = receipt.copy(disposition = disposition, errorCode = errorCode)
+    }
+
+    private fun fixtureResult(call: ProviderEvent.ToolCall, result: AgentToolResult) {
+        if (scenario.valid(call) && !result.isError) successful.add(call.callId)
+        val expected = scenario.expectedError(call, result)
+        if (expected) expectedErrors.add(call.callId)
+        val disposition = when {
+            dispatchGate.wasDenied(call.callId) -> "REJECTED_BUDGET"
+            !dispatchGate.wasAdmitted(call.callId) -> "RESULT_OBSERVED_DISPATCH_UNCONFIRMED"
+            expected -> "EXECUTED_EXPECTED_ERROR"
+            result.isError -> "EXECUTED_ERROR"
+            else -> "EXECUTED_SUCCESS"
+        }
+        recordFixtureDisposition(call.callId, disposition, result.errorCode?.takeIf { it.matches(Regex("(?:BENCHMARK|SIMULATED|FIXTURE|MODEL_TOOL)_[A-Z0-9_]{1,64}")) })
+    }
     private val successful = mutableSetOf<String>()
     private val code = test.expected.takeIf { test.calculatorExpression != null || test.workload == "permanent_error_decision" } ?: "PKG-${UUID.randomUUID().toString().take(8)}"
     private val scenario = BenchmarkToolScenario(test, code)
@@ -137,7 +162,9 @@ internal class BenchmarkCaseExecution(
             },
             effectiveSettingsConfirmed = effectiveSettingsConfirmed,
             localSegments = segments.toList(),
-            rounds = rounds.toList(),
+            rounds = rounds.toList() + if (!roundAccounted && (roundInputUsage.value != null || roundOutputUsage.value != null || roundReasoningUsage.value != null || text.length > roundStart || roundCompleted || fixtureCallReceipts.values.any { it.round == rounds.size })) listOf(
+                BenchmarkRoundMetrics(rounds.size, roundInputTokens, roundTokens ?: ((text.length - roundStart + 3) / 4), !measuredUsageSource(roundOutputUsage.source, roundOutputUsage.phase), finishReason, roundCompleted, roundInputSource(), roundOutputSource(), benchmarkUsageConfidence(roundInputUsage), roundOutputConfidence(), roundReasoningUsage.value?.toInt(), if (roundReasoningUsage.value == null) "unknown" else roundReasoningUsage.source, benchmarkUsageConfidence(roundReasoningUsage))
+            ) else emptyList(),
             inputImageCount = configured?.inputImageCount,
             inputModalities = configured?.inputModalities.orEmpty(),
             languageBackend = configured?.languageBackend,
@@ -174,7 +201,7 @@ internal class BenchmarkCaseExecution(
             reportedCachedPromptTokens = reportedCachedPromptTokens,
             runtimeExecutions = executionReceipts.values.toList(),
             outputParts = output.parts,
-            finalAnswer = output.finalAnswer,
+            finalAnswer = output.finalAnswer.takeUnless { toolCallLimitReached || toolRoundLimitReached },
             repetitionDiagnostic = benchmarkRepetitionDiagnostic(output.finalAnswer),
             fixtureContentHash = test.contentHash,
             repeatIndex = test.repeatIndex,
@@ -189,6 +216,8 @@ internal class BenchmarkCaseExecution(
                 else -> "SYNTHETIC_BENCHMARK"
             },
             performanceTrial = test.performanceTrial,
+            fixtureCallReceipts = fixtureCallReceipts.values.toList(),
+            fixtureRoundRetired = fixtureRoundRetired.takeIf { test.category == "tools" },
             adapterRequestSettings = configured?.let { request ->
                 buildMap {
                     request.requestedOutputTokens?.let { put("requestedOutputTokens", it.toString()) }
@@ -210,6 +239,13 @@ internal class BenchmarkCaseExecution(
                     BenchmarkOutcome.TIMED_OUT,
                     "Exceeded ${limitMs / 1000}s remaining per-test limit"
                 ).copy(failureCategory = "REQUEST_DEADLINE_EXCEEDED", failure = BenchmarkFailure("REQUEST_DEADLINE_EXCEEDED", phases.phase, "Exceeded ${limitMs / 1000}s per-test deadline", owner = "request", retryable = true), runtimeStage = phases.phase, timingEligible = false, throughputExclusion = "REQUEST_DEADLINE_EXCEEDED")
+            }
+            if (toolCallLimitReached) {
+                val failure = BenchmarkFailure(BENCHMARK_TOOL_CALL_LIMIT, "fixture_tools", "Tool call budget exhausted; the provider round was retained and no further fixture operation was admitted.", owner = "request", scope = "request", failureScope = BenchmarkFailureScope.REQUEST)
+                return sample(BenchmarkOutcome.ERROR, failure.message).copy(
+                    failureCategory = failure.code, failure = failure, runtimeStage = failure.stage,
+                    completionKind = "tool_call_limit", timingEligible = false, throughputExclusion = failure.code
+                )
             }
             return validate()
         } catch (cancel: CancellationException) {
@@ -280,11 +316,11 @@ internal class BenchmarkCaseExecution(
             if (test.id == "context") add(ConversationTurn(message("Remember this parcel code: ORCHID-742."), message("I will remember ORCHID-742."), false))
             add(ConversationTurn(message(test.prompt).copy(attachments = test.attachments), null, true))
         }
-        val tools = if (test.category == "tools") scenario.tools else emptyList()
+        val tools = if (test.category == "tools") scenario.tools.map(dispatchGate::wrap) else emptyList()
         val session = openSession(turns, tools)
         val exchanges = mutableListOf<AgentToolExchange>()
         var done = false
-        repeat(test.engineeringBudget?.maxModelRounds ?: if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) 10 else 3) {
+        repeat(maxModelRounds) {
             if (done) return@repeat
             val roundCalls = linkedMapOf<String, ProviderEvent.ToolCall>()
             roundStart = text.length
@@ -295,6 +331,7 @@ internal class BenchmarkCaseExecution(
             roundReasoningUsage = ProviderUsageCounter()
             roundAccounted = false
             roundCompleted = false
+            fixtureRoundRetired = false
             terminalReceived = false
             nativeTerminalObserved = false
             roundNativeOperations.clear()
@@ -323,22 +360,39 @@ internal class BenchmarkCaseExecution(
             inputTokens += roundInputTokens
             rounds.add(BenchmarkRoundMetrics(rounds.size, roundInputTokens, roundTokens ?: ((text.length - roundStart + 3) / 4), !outputMeasured, finishReason, roundCompleted, roundInputSource(), roundOutputSource(), benchmarkUsageConfidence(roundInputUsage), roundOutputConfidence(), roundReasoningUsage.value?.toInt(), if (roundReasoningUsage.value == null) "unknown" else roundReasoningUsage.source, benchmarkUsageConfidence(roundReasoningUsage)))
             roundAccounted = true
+            fixtureRoundRetired = roundCompleted && providerFailure == null && !session.handlesToolsInternally
+            if (calls.size > maxToolCalls || calls.keys.any(dispatchGate::wasDenied)) {
+                toolCallLimitReached = true
+                roundCalls.values.filter { !dispatchGate.wasAdmitted(it.callId) }.forEach {
+                    recordFixtureDisposition(it.callId, "REJECTED_BUDGET", BENCHMARK_TOOL_CALL_LIMIT)
+                }
+                return true
+            }
             if (roundCalls.isEmpty() || session.handlesToolsInternally) {
                 done = true
             } else {
                 phases.transition("fixture_tools", rounds.size - 1)
-                val results = roundCalls.values.mapIndexed { position, call ->
-                    val operationCount = exchanges.sumOf { it.calls.size } + position + 1
-                    val withinBudget = test.engineeringBudget?.let { operationCount <= it.maxToolCalls } ?: true
-                    val tool = scenario.tools.singleOrNull { withinBudget && it.definition.name == call.name }
-                    val result = if (tool != null && scenario.valid(call)) {
-                        tool.execute(call.callId, call.arguments)
-                    } else {
-                        AgentToolResult(call.callId, ToolResultContent.Text("Unknown fixture tool or invalid arguments"), true)
+                val results = roundCalls.values.map { call ->
+                    val tool = tools.singleOrNull { it.definition.name == call.name }
+                    val errors = tool?.let { dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(call.arguments, it.definition.inputSchema) }.orEmpty()
+                    val rejection = when {
+                        tool == null -> "FIXTURE_TOOL_UNKNOWN"
+                        errors.isNotEmpty() -> "FIXTURE_SCHEMA_INVALID"
+                        !scenario.valid(call) -> "FIXTURE_ARGUMENTS_REJECTED"
+                        else -> null
                     }
-                    if (!result.isError) successful.add(call.callId)
-                    if (scenario.expectedError(call, result)) expectedErrors.add(call.callId)
-                    result
+                    if (rejection != null) {
+                        val receipt = fixtureCallReceipts.getValue(call.callId)
+                        val guidance = when (rejection) {
+                            "FIXTURE_TOOL_UNKNOWN" -> "Select an advertised fixture tool."
+                            "FIXTURE_SCHEMA_INVALID" -> "Correct the advertised schema. Missing required fields: ${receipt.missingFields.joinToString(", ").ifBlank { "none" }}. Unexpected field count: ${receipt.unexpectedFieldCount ?: "unknown"}. Check declared field types and allowed values."
+                            else -> "The tool or arguments do not satisfy this fixture's contract. Recheck the task and previously returned evidence."
+                        }
+                        recordFixtureDisposition(call.callId, "REJECTED_BEFORE_DISPATCH", rejection)
+                        AgentToolResult(call.callId, ToolResultContent.Text("$rejection: $guidance"), true, errorCode = rejection)
+                    } else {
+                        requireNotNull(tool).execute(call.callId, call.arguments).also { fixtureResult(call, it) }
+                    }
                 }
                 exchanges.add(AgentToolExchange(roundCalls.values.toList(), results))
                 // Preserve unsolicited prose so strict final-output checks can detect it.
@@ -377,13 +431,18 @@ internal class BenchmarkCaseExecution(
             is ProviderEvent.ToolCall -> {
                 check(test.category == "tools") { "Unexpected tool call in a text test" }
                 check(event.callId !in calls) { "Duplicate completed tool call ID" }
+                // Drain a normal over-budget round before stopping. Unbounded or corrupt
+                // event streams still have a finite retention ceiling and fail closed.
+                check(calls.size < maxToolCalls + 64) { "Fixture tool request receipt overflow" }
                 calls[event.callId] = event
                 roundCalls[event.callId] = event
-                check(calls.size <= if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) 10 else 3) { "Tool call limit reached" }
+                fixtureCallReceipts[event.callId] = benchmarkFixtureCallReceipt(
+                    calls.size, rounds.size, event.callId,
+                    scenario.tools.singleOrNull { it.definition.name == event.name }?.definition, event.arguments
+                )
             }
             is ProviderEvent.ToolResult -> {
-                if (scenario.valid(event.call) && !event.result.isError) successful.add(event.call.callId)
-                if (scenario.expectedError(event.call, event.result)) expectedErrors.add(event.call.callId)
+                fixtureResult(event.call, event.result)
             }
             is ProviderEvent.RequestConfigured -> {
                 configured = event
@@ -489,6 +548,7 @@ internal class BenchmarkCaseExecution(
         val result = sample(
             if (passed) BenchmarkOutcome.PASSED else BenchmarkOutcome.FAILED,
             when {
+                toolRoundLimitReached -> "Model round budget exhausted without a final answer."
                 insufficientTiming -> "Insufficient timing sample: $referenceUnits reference units produced; ${BenchmarkSuiteRegistry.MIN_TIMING_REFERENCE_UNITS} required."
                 intelligenceGrade != null && !intelligenceGrade.parseable -> "Semantic intelligence ungraded: output is not parseable JSON; raw JSON compliance failed."
                 intelligenceGrade != null -> "${intelligenceGrade.answers.values.count { it }}/${intelligenceGrade.answers.size} correct; raw JSON compliance: ${intelligenceGrade.formatCompliant}; parseable: ${intelligenceGrade.parseable}."
@@ -517,6 +577,7 @@ internal class BenchmarkCaseExecution(
             result
         } else {
             result.copy(
+                completionKind = if (toolRoundLimitReached) "tool_round_limit" else result.completionKind,
                 failureCategory = when {
                     toolRoundLimitReached -> "MODEL_TOOL_ROUND_LIMIT"
                     insufficientTiming -> "INSUFFICIENT_TIMING_SAMPLE"

@@ -42,6 +42,7 @@ internal fun UnifiedProfileBenchmarkPanel(
             run != null &&
                 it.configKey == run.configKey &&
                 it.executionPolicy == run.executionPolicy &&
+                it.fixtureExecutionPolicy == run.fixtureExecutionPolicy &&
                 it.suiteVersion == run.suiteVersion &&
                 it.fixtureRotationSeed == run.fixtureRotationSeed
         }?.let(::unifiedProfileBenchmarkScore)?.takeIf { it.comparable }

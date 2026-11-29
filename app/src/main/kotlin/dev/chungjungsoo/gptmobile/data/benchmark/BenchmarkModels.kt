@@ -207,7 +207,10 @@ data class BenchmarkSample(
     val contextReceipt: BenchmarkContextReceipt? = null,
     /** An unattempted manifest disposition, not an execution or provider failure. */
     val dispositionOnly: Boolean = false,
-    val causedByEventId: String? = null
+    val causedByEventId: String? = null,
+    val fixtureCallReceipts: List<BenchmarkFixtureCallReceipt> = emptyList(),
+    /** Host-managed provider round fully drained; this is not a remote worker cleanup receipt. */
+    val fixtureRoundRetired: Boolean? = null
 ) {
     val runtimeExecution: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? get() = runtimeExecutions.lastOrNull()
     val rawReferenceSpeed: Double? get() = firstTextMs?.let { first ->
@@ -328,7 +331,8 @@ data class BenchmarkRun(
     val engineeringPlan: BenchmarkEngineeringPlan? = null,
     val engineeringRepeatIndex: Int? = null,
     val engineeringContextVariant: String? = null,
-    val preparation: BenchmarkPreparationReceipt? = null
+    val preparation: BenchmarkPreparationReceipt? = null,
+    val fixtureExecutionPolicy: String? = null
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)

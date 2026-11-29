@@ -1,0 +1,1176 @@
+{
+  "schemaVersion": 1,
+  "kind": "azorean-dialect-bridge-validation",
+  "observedAtUtc": "2026-11-29T03:34:53.796983+00:00",
+  "scope": "Observed offline CPU synthesis, pronunciation-coverage rejection, focused host behavior tests and preparation/scoring of an unfilled human review. This is not acoustic accent qualification or an Android execution result.",
+  "artifactIdentities": {
+    "trialManifestSha256": "3325e26381633f255c60351088aef39267281748b53dc3ba473651a73b254b38",
+    "executionVerificationSha256": "664a34f87d54261e843e51abb8b19c6e03d985b11b43f5e59783f0ab7fbec427",
+    "reviewStatusSha256": "b35abb7269444045d1804251918fca74179556306fa4455c505b35c4b4bc02e8",
+    "runtimeAudit": {
+      "file": "docs/audits/azorean-dialect-bridge-runtime.json",
+      "sha256": "263f6cd5bd3482bc28998423d28c3b011760d6e8c59e118e07d3b7570139debe"
+    },
+    "retention": "WAV files and private review inputs are retained separately from the repository; only their measured identities and sanitized aggregate results are recorded here."
+  },
+  "model": {
+    "id": "rhasspy/piper-voices:pt_PT-tugão-medium",
+    "revision": "7d1912925c997866f80a3948d2122926c87a6058",
+    "onnxSha256": "f90d87efaa88ba0d24018f7e74a0ea3feeddeb407bf46332322a3824e9451219",
+    "configSha256": "511b014b3baeeb7dabc0c96b35ebdc1a039e9436f6912ec94cd85e6a7a6a533e",
+    "locale": "pt-PT",
+    "speakerId": 0,
+    "sameModelAndSpeakerAcrossArms": true
+  },
+  "publisherVerification": {
+    "method": "Downloaded exact wheels and model assets; matched wheels against official PyPI release SHA-256/size, ONNX against Hugging Face LFS SHA-256/size, text assets against published Git blob identity/size; SHA-256 pinned for all local reuse.",
+    "publisherTree": "https://huggingface.co/api/models/rhasspy/piper-voices/tree/7d1912925c997866f80a3948d2122926c87a6058/pt/pt_PT/tug%C3%A3o/medium?recursive=false&expand=true",
+    "modelAssets": [
+      {
+        "file": "MODEL_CARD",
+        "path": "pt/pt_PT/tugão/medium/MODEL_CARD",
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/7d1912925c997866f80a3948d2122926c87a6058/pt/pt_PT/tug%C3%A3o/medium/MODEL_CARD",
+        "bytes": 459,
+        "sha256": "81ef346f74b0f33b176435437bc345ab22efde5dccd87acf6f44afc0bc7a034d",
+        "publisherIdentity": {
+          "type": "gitBlobSha1",
+          "value": "d1925ef85f1ecc4870bc21535dc3508310b70187"
+        },
+        "publisherIdentityMatched": true
+      },
+      {
+        "file": "pt_PT-tugão-medium.onnx",
+        "path": "pt/pt_PT/tugão/medium/pt_PT-tugão-medium.onnx",
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/7d1912925c997866f80a3948d2122926c87a6058/pt/pt_PT/tug%C3%A3o/medium/pt_PT-tug%C3%A3o-medium.onnx",
+        "bytes": 63221984,
+        "sha256": "f90d87efaa88ba0d24018f7e74a0ea3feeddeb407bf46332322a3824e9451219",
+        "publisherIdentity": {
+          "type": "lfsSha256",
+          "value": "f90d87efaa88ba0d24018f7e74a0ea3feeddeb407bf46332322a3824e9451219"
+        },
+        "publisherIdentityMatched": true
+      },
+      {
+        "file": "pt_PT-tugão-medium.onnx.json",
+        "path": "pt/pt_PT/tugão/medium/pt_PT-tugão-medium.onnx.json",
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/7d1912925c997866f80a3948d2122926c87a6058/pt/pt_PT/tug%C3%A3o/medium/pt_PT-tug%C3%A3o-medium.onnx.json",
+        "bytes": 6280,
+        "sha256": "511b014b3baeeb7dabc0c96b35ebdc1a039e9436f6912ec94cd85e6a7a6a533e",
+        "publisherIdentity": {
+          "type": "gitBlobSha1",
+          "value": "881952d13357386f2013d3aa421bc30f90d9a54a"
+        },
+        "publisherIdentityMatched": true
+      }
+    ],
+    "packages": [
+      {
+        "name": "flatbuffers",
+        "version": "25.12.19",
+        "wheel": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+        "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+        "bytes": 26661,
+        "url": "https://files.pythonhosted.org/packages/e8/2d/d2a548598be01649e2d46231d151a6c56d10b964d94043a335ae56ea2d92/flatbuffers-25.12.19-py2.py3-none-any.whl",
+        "publisherMetadata": "https://pypi.org/pypi/flatbuffers/25.12.19/json",
+        "publisherIdentityMatched": true
+      },
+      {
+        "name": "numpy",
+        "version": "2.5.5",
+        "wheel": "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+        "sha256": "704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507",
+        "bytes": 15720599,
+        "url": "https://files.pythonhosted.org/packages/99/61/522b973ba38987b22a4a71beaed2ea6ac9fd4f687baaa2bc9a45100625e0/numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+        "publisherMetadata": "https://pypi.org/pypi/numpy/2.5.5/json",
+        "publisherIdentityMatched": true
+      },
+      {
+        "name": "onnxruntime",
+        "version": "1.32.0",
+        "wheel": "onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "sha256": "99e1074c4b2197accd5073052a465361be17b89c093b8ffb6e6bd8f986c52df8",
+        "bytes": 27780211,
+        "url": "https://files.pythonhosted.org/packages/a3/81/55845186c20cba59f614991f4065dea148e48eeb9749893768c85ce64327/onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "publisherMetadata": "https://pypi.org/pypi/onnxruntime/1.32.0/json",
+        "publisherIdentityMatched": true
+      },
+      {
+        "name": "packaging",
+        "version": "26.4",
+        "wheel": "packaging-26.4-py3-none-any.whl",
+        "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+        "bytes": 140049,
+        "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+        "publisherMetadata": "https://pypi.org/pypi/packaging/26.4/json",
+        "publisherIdentityMatched": true
+      },
+      {
+        "name": "pathvalidate",
+        "version": "3.3.1",
+        "wheel": "pathvalidate-3.3.1-py3-none-any.whl",
+        "sha256": "5263baab691f8e1af96092fa5137ee17df5bdfbd6cff1fcac4d6ef4bc2e1735f",
+        "bytes": 24305,
+        "url": "https://files.pythonhosted.org/packages/9a/70/875f4a23bfc4731703a5835487d0d2fb999031bd415e7d17c0ae615c18b7/pathvalidate-3.3.1-py3-none-any.whl",
+        "publisherMetadata": "https://pypi.org/pypi/pathvalidate/3.3.1/json",
+        "publisherIdentityMatched": true
+      },
+      {
+        "name": "piper-tts",
+        "version": "1.8.0",
+        "wheel": "piper_tts-1.8.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_28_x86_64.whl",
+        "sha256": "25b4d3f31ff70c8fa7151908e00aaa5650cbdf16bca8fcf21299f3941b89a7d3",
+        "bytes": 34131442,
+        "url": "https://files.pythonhosted.org/packages/84/81/0112a7d510911f33018dc24023d1655bb772f84a4e95fe7f0180f66bbd17/piper_tts-1.8.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_28_x86_64.whl",
+        "publisherMetadata": "https://pypi.org/pypi/piper-tts/1.8.0/json",
+        "publisherIdentityMatched": true
+      },
+      {
+        "name": "protobuf",
+        "version": "7.36.2",
+        "wheel": "protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl",
+        "sha256": "89f23aa53c24553a2416fd4fd1ec06f74fa42b14b546d8883128813f775bbfd2",
+        "bytes": 343223,
+        "url": "https://files.pythonhosted.org/packages/db/f3/3996583dd2906297a637af12114deddf7658af6e683fedb83be061983fb5/protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl",
+        "publisherMetadata": "https://pypi.org/pypi/protobuf/7.36.2/json",
+        "publisherIdentityMatched": true
+      }
+    ],
+    "licensing": {
+      "engine": "GPL-3.0-or-later (Piper)",
+      "dataset": "CC0 according to pinned model card",
+      "modelCardFile": "MODEL_CARD",
+      "scope": "Development CPU experiment; no Android packaging or distribution qualification."
+    },
+    "receiptIdentities": [
+      {
+        "file": "verified-packages.json",
+        "sha256": "76e8985bb9419b05df357f822a74d183562738ca4c6484094f0754553e566c88"
+      },
+      {
+        "file": "verified-model-assets.json",
+        "sha256": "9ed6ef850dde6cc71445aca6112fef7cf6ddbfa86fa123056d6a7eeed6b08744"
+      },
+      {
+        "file": "publisher-model-tree.json",
+        "sha256": "1571ce3317c195343d515cfdcbbfcb2ced36cace890755f3e99fdae53fe00051"
+      }
+    ]
+  },
+  "runtime": {
+    "packages": {
+      "flatbuffers": "25.12.19",
+      "numpy": "2.5.5",
+      "onnxruntime": "1.32.0",
+      "packaging": "26.4",
+      "pathvalidate": "3.3.1",
+      "piper-tts": "1.8.0",
+      "protobuf": "7.36.2"
+    },
+    "provider": "CPUExecutionProvider",
+    "python": "3.12.14",
+    "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+    "threads": 2,
+    "seed": 20261128,
+    "seedMethod": "onnxruntime.set_seed before session construction",
+    "noiseScale": 0.0,
+    "noiseWidthScale": 0.0,
+    "firstBaselineRepeatedExactly": true,
+    "crossPlatformDeterminismClaimed": false,
+    "baselineProsody": {
+      "lengthScale": 1.0,
+      "sentenceSilenceSeconds": 0.2
+    },
+    "elapsedSeconds": 1.3800646199961193,
+    "auditFile": "runtime-audit.json",
+    "auditSha256": "263f6cd5bd3482bc28998423d28c3b011760d6e8c59e118e07d3b7570139debe"
+  },
+  "inputs": {
+    "profile": {
+      "file": "docs/voice/azorean-sao-miguel-experimental.json",
+      "id": "sao-miguel-final-r-experiment-v1",
+      "sha256": "5b2a55e7d1a72df37dfc9b16d94a53dc91fbff7580afd31cae66316a8c5b13d1",
+      "targetIsland": "sao-miguel"
+    },
+    "corpus": {
+      "file": "docs/benchmarks/azorean-bridge-sentences.tsv",
+      "sha256": "b283168d34eadf3ea0e6e245e2b5901d1491585361aa75edb12a9901a36c71a7",
+      "selectedSentenceIds": [
+        "comer",
+        "passear",
+        "combined",
+        "control",
+        "front_vowels",
+        "word_boundary"
+      ],
+      "source": "Original repository prompts, not transcripts of uploaded or linked recordings"
+    },
+    "referenceAudioLoaded": false,
+    "referenceAudioUploaded": false
+  },
+  "supportedTrial": {
+    "manifestSha256": "3325e26381633f255c60351088aef39267281748b53dc3ba473651a73b254b38",
+    "createdAtUtc": "2026-11-29T03:28:13.618402+00:00",
+    "elapsedSynthesisSeconds": 1.3800646199961193,
+    "elapsedScope": "Generation loop including float conversion, WAV writes, model verification and provenance; excludes loading/planning; not an Android or comparative performance benchmark",
+    "exitCode": 0,
+    "sentenceCount": 6,
+    "wavCount": 12,
+    "changedSentenceCount": 3,
+    "unchangedControlCount": 3,
+    "firstBaselineRepeatedExactly": true,
+    "allUnchangedControlWavBytesEqual": true,
+    "sampleRateHz": 22050,
+    "pcm": "16-bit mono",
+    "sourceHashes": {
+      "runtimeScript": "997a069f8843e4c8d70c1e5b6085b76170d1669553136c55c4e5093e3a9df132",
+      "profileCompiler": "1098c0dd5f8d96c891928cf6c3ab3d0f5db80b156c0235b977baa898a384b8dc"
+    },
+    "profileSha256": "5b2a55e7d1a72df37dfc9b16d94a53dc91fbff7580afd31cae66316a8c5b13d1",
+    "corpusSha256": "b283168d34eadf3ea0e6e245e2b5901d1491585361aa75edb12a9901a36c71a7",
+    "allWavHeadersAndDigestsRechecked": true,
+    "profileId": "sao-miguel-final-r-experiment-v1",
+    "targetIsland": "sao-miguel",
+    "appliedPhonemeChanges": 4,
+    "changedSentenceIds": [
+      "comer",
+      "passear",
+      "combined"
+    ],
+    "unchangedControlIds": [
+      "control",
+      "front_vowels",
+      "word_boundary"
+    ]
+  },
+  "outputPairs": [
+    {
+      "id": "comer",
+      "text": "Quero comer contigo.",
+      "textSha256": "fb1e21f37ec0c74e7aa921e386054ad0167c797cf44b02a933d94b0cf96370a9",
+      "baseline": {
+        "file": "audio/comer.baseline.wav",
+        "sha256": "ceec9b5ca2985a2d1f853b53e5080046d3066f760f72cd17b9394ea5af6d1563",
+        "sampleRateHz": 22050,
+        "frames": 28672,
+        "durationSeconds": 1.3003174603174603,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "candidate": {
+        "file": "audio/comer.candidate.wav",
+        "sha256": "8d78477f07e7343d48615266d6a0ae82d7d2a3436328c13bfbd3124b7c3ca8d3",
+        "sampleRateHz": 22050,
+        "frames": 27904,
+        "durationSeconds": 1.2654875283446712,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "baselinePhonemeSentences": [
+        [
+          "k",
+          "ˈ",
+          "e",
+          "ɾ",
+          "ʊ",
+          " ",
+          "k",
+          "u",
+          "m",
+          "ˈ",
+          "e",
+          "ɾ",
+          " ",
+          "k",
+          "ˌ",
+          "o",
+          "̃",
+          "n",
+          "t",
+          "ˈ",
+          "i",
+          "ɡ",
+          "ʊ",
+          "."
+        ]
+      ],
+      "adaptedPhonemeSentences": [
+        [
+          "k",
+          "ˈ",
+          "e",
+          "ɾ",
+          "ʊ",
+          " ",
+          "k",
+          "u",
+          "m",
+          "ˈ",
+          "e",
+          " ",
+          "k",
+          "ˌ",
+          "o",
+          "̃",
+          "n",
+          "t",
+          "ˈ",
+          "i",
+          "ɡ",
+          "ʊ",
+          "."
+        ]
+      ],
+      "appliedRules": [
+        {
+          "ruleId": "infinitive-final-r",
+          "word": "comer",
+          "sourceStart": 6,
+          "sourceEnd": 11,
+          "evidenceIds": [
+            "leo-infinitive-discussion"
+          ],
+          "changes": [
+            {
+              "sentenceIndex": 0,
+              "phonemeIndex": 11,
+              "from": "ɾ",
+              "to": []
+            }
+          ]
+        }
+      ],
+      "prosody": {
+        "lengthScale": 1.0,
+        "sentenceSilenceSeconds": 0.2,
+        "evidenceStatus": "neutral_pending_listening"
+      },
+      "phonemeCoverage": {
+        "allSymbolsMapped": true,
+        "introducedSymbols": [],
+        "baselineSymbolsWithoutReportedTrainingOccurrences": [],
+        "learnedTargetPronunciationValidated": false,
+        "evidence": "Pinned publisher phoneme_counts; occurrence is not acoustic qualification"
+      },
+      "matchedGain": 1.0,
+      "unchangedControl": false,
+      "audioBytesEqual": false
+    },
+    {
+      "id": "passear",
+      "text": "Amanhã vamos passear depois do almoço.",
+      "textSha256": "5af187bf31910833fe18438e74696cafc76d22d700adf9cfb7037ea378f32624",
+      "baseline": {
+        "file": "audio/passear.baseline.wav",
+        "sha256": "ce8ae754a91c882eb8ae404c744718b4185143c0b6ca67716e4d275eef53bd90",
+        "sampleRateHz": 22050,
+        "frames": 51456,
+        "durationSeconds": 2.3336054421768706,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "candidate": {
+        "file": "audio/passear.candidate.wav",
+        "sha256": "0e71a2915816994d5984135274caa783879d7bd2d68d143983e68e14a995613b",
+        "sampleRateHz": 22050,
+        "frames": 50432,
+        "durationSeconds": 2.2871655328798184,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "baselinePhonemeSentences": [
+        [
+          "ɐ",
+          "m",
+          "ɐ",
+          "̃",
+          "ɲ",
+          "ˈ",
+          "ɐ",
+          "̃",
+          " ",
+          "v",
+          "ˌ",
+          "ɐ",
+          "̃",
+          "m",
+          "ʊ",
+          "ʃ",
+          " ",
+          "p",
+          "ˌ",
+          "ɐ",
+          "s",
+          "i",
+          "ʲ",
+          "ˈ",
+          "a",
+          "ɾ",
+          " ",
+          "d",
+          "ɨ",
+          "p",
+          "ˈ",
+          "o",
+          "ɪ",
+          "ʒ",
+          " ",
+          "d",
+          "w",
+          " ",
+          "ˌ",
+          "ɑ",
+          "l",
+          "m",
+          "ˈ",
+          "o",
+          "s",
+          "ʊ",
+          "."
+        ]
+      ],
+      "adaptedPhonemeSentences": [
+        [
+          "ɐ",
+          "m",
+          "ɐ",
+          "̃",
+          "ɲ",
+          "ˈ",
+          "ɐ",
+          "̃",
+          " ",
+          "v",
+          "ˌ",
+          "ɐ",
+          "̃",
+          "m",
+          "ʊ",
+          "ʃ",
+          " ",
+          "p",
+          "ˌ",
+          "ɐ",
+          "s",
+          "i",
+          "ʲ",
+          "ˈ",
+          "a",
+          " ",
+          "d",
+          "ɨ",
+          "p",
+          "ˈ",
+          "o",
+          "ɪ",
+          "ʒ",
+          " ",
+          "d",
+          "w",
+          " ",
+          "ˌ",
+          "ɑ",
+          "l",
+          "m",
+          "ˈ",
+          "o",
+          "s",
+          "ʊ",
+          "."
+        ]
+      ],
+      "appliedRules": [
+        {
+          "ruleId": "infinitive-final-r",
+          "word": "passear",
+          "sourceStart": 13,
+          "sourceEnd": 20,
+          "evidenceIds": [
+            "leo-infinitive-discussion"
+          ],
+          "changes": [
+            {
+              "sentenceIndex": 0,
+              "phonemeIndex": 25,
+              "from": "ɾ",
+              "to": []
+            }
+          ]
+        }
+      ],
+      "prosody": {
+        "lengthScale": 1.0,
+        "sentenceSilenceSeconds": 0.2,
+        "evidenceStatus": "neutral_pending_listening"
+      },
+      "phonemeCoverage": {
+        "allSymbolsMapped": true,
+        "introducedSymbols": [],
+        "baselineSymbolsWithoutReportedTrainingOccurrences": [],
+        "learnedTargetPronunciationValidated": false,
+        "evidence": "Pinned publisher phoneme_counts; occurrence is not acoustic qualification"
+      },
+      "matchedGain": 1.0,
+      "unchangedControl": false,
+      "audioBytesEqual": false
+    },
+    {
+      "id": "combined",
+      "text": "Podemos comer e depois passear.",
+      "textSha256": "4262ca996d54621b60714fd120a23db0ab99f6459c3b2f670e60d3df3c810057",
+      "baseline": {
+        "file": "audio/combined.baseline.wav",
+        "sha256": "b985bc00f1232b8dfd5df96b2e1952e050db37f28e156d0621b651b0610a76e9",
+        "sampleRateHz": 22050,
+        "frames": 41216,
+        "durationSeconds": 1.8692063492063493,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "candidate": {
+        "file": "audio/combined.candidate.wav",
+        "sha256": "caf718016dd6ed98c2c9bc66a04ea4d25f4e481a92a887ed96f96d83e0e63278",
+        "sampleRateHz": 22050,
+        "frames": 43264,
+        "durationSeconds": 1.9620861678004535,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "baselinePhonemeSentences": [
+        [
+          "p",
+          "u",
+          "d",
+          "ˌ",
+          "e",
+          "m",
+          "ʊ",
+          "ʃ",
+          " ",
+          "k",
+          "u",
+          "m",
+          "ˈ",
+          "e",
+          "ɾ",
+          " ",
+          "i",
+          " ",
+          "d",
+          "ɨ",
+          "p",
+          "ˈ",
+          "o",
+          "ɪ",
+          "ʃ",
+          " ",
+          "p",
+          "ˌ",
+          "ɐ",
+          "s",
+          "i",
+          "ʲ",
+          "ˈ",
+          "a",
+          "ɾ",
+          "."
+        ]
+      ],
+      "adaptedPhonemeSentences": [
+        [
+          "p",
+          "u",
+          "d",
+          "ˌ",
+          "e",
+          "m",
+          "ʊ",
+          "ʃ",
+          " ",
+          "k",
+          "u",
+          "m",
+          "ˈ",
+          "e",
+          " ",
+          "i",
+          " ",
+          "d",
+          "ɨ",
+          "p",
+          "ˈ",
+          "o",
+          "ɪ",
+          "ʃ",
+          " ",
+          "p",
+          "ˌ",
+          "ɐ",
+          "s",
+          "i",
+          "ʲ",
+          "ˈ",
+          "a",
+          "."
+        ]
+      ],
+      "appliedRules": [
+        {
+          "ruleId": "infinitive-final-r",
+          "word": "comer",
+          "sourceStart": 8,
+          "sourceEnd": 13,
+          "evidenceIds": [
+            "leo-infinitive-discussion"
+          ],
+          "changes": [
+            {
+              "sentenceIndex": 0,
+              "phonemeIndex": 14,
+              "from": "ɾ",
+              "to": []
+            }
+          ]
+        },
+        {
+          "ruleId": "infinitive-final-r",
+          "word": "passear",
+          "sourceStart": 23,
+          "sourceEnd": 30,
+          "evidenceIds": [
+            "leo-infinitive-discussion"
+          ],
+          "changes": [
+            {
+              "sentenceIndex": 0,
+              "phonemeIndex": 34,
+              "from": "ɾ",
+              "to": []
+            }
+          ]
+        }
+      ],
+      "prosody": {
+        "lengthScale": 1.0,
+        "sentenceSilenceSeconds": 0.2,
+        "evidenceStatus": "neutral_pending_listening"
+      },
+      "phonemeCoverage": {
+        "allSymbolsMapped": true,
+        "introducedSymbols": [],
+        "baselineSymbolsWithoutReportedTrainingOccurrences": [],
+        "learnedTargetPronunciationValidated": false,
+        "evidence": "Pinned publisher phoneme_counts; occurrence is not acoustic qualification"
+      },
+      "matchedGain": 1.0,
+      "unchangedControl": false,
+      "audioBytesEqual": false
+    },
+    {
+      "id": "control",
+      "text": "O café está pronto, mas o leite ainda está frio.",
+      "textSha256": "60ff2497d7dea1b90dad163b6b70cbdf7c807259c54e610355da69933abd85a8",
+      "baseline": {
+        "file": "audio/control.baseline.wav",
+        "sha256": "7106128b273bb945352aeaa45bfce96dfb09924d9eba2ac03b5247bdcb62bcbf",
+        "sampleRateHz": 22050,
+        "frames": 64512,
+        "durationSeconds": 2.9257142857142857,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "candidate": {
+        "file": "audio/control.candidate.wav",
+        "sha256": "7106128b273bb945352aeaa45bfce96dfb09924d9eba2ac03b5247bdcb62bcbf",
+        "sampleRateHz": 22050,
+        "frames": 64512,
+        "durationSeconds": 2.9257142857142857,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "baselinePhonemeSentences": [
+        [
+          "ʊ",
+          " ",
+          "k",
+          "ɐ",
+          "f",
+          "ˈ",
+          "ɛ",
+          " ",
+          "ɨ",
+          "ʃ",
+          "t",
+          "ˌ",
+          "ɐ",
+          " ",
+          "p",
+          "ɾ",
+          "ˈ",
+          "o",
+          "̃",
+          "n",
+          "t",
+          "ʊ",
+          ",",
+          " ",
+          "m",
+          "ɐ",
+          "z",
+          " ",
+          "ʊ",
+          " ",
+          "l",
+          "ˈ",
+          "eɪ",
+          "t",
+          "ɨ",
+          " ",
+          "ˌ",
+          "ɐ",
+          "ˈ",
+          "i",
+          "̃",
+          "n",
+          "d",
+          "ɐ",
+          " ",
+          "ɨ",
+          "ʃ",
+          "t",
+          "ˌ",
+          "ɐ",
+          " ",
+          "f",
+          "ɾ",
+          "ˈ",
+          "i",
+          "ʲ",
+          "ʊ",
+          "."
+        ]
+      ],
+      "adaptedPhonemeSentences": [
+        [
+          "ʊ",
+          " ",
+          "k",
+          "ɐ",
+          "f",
+          "ˈ",
+          "ɛ",
+          " ",
+          "ɨ",
+          "ʃ",
+          "t",
+          "ˌ",
+          "ɐ",
+          " ",
+          "p",
+          "ɾ",
+          "ˈ",
+          "o",
+          "̃",
+          "n",
+          "t",
+          "ʊ",
+          ",",
+          " ",
+          "m",
+          "ɐ",
+          "z",
+          " ",
+          "ʊ",
+          " ",
+          "l",
+          "ˈ",
+          "eɪ",
+          "t",
+          "ɨ",
+          " ",
+          "ˌ",
+          "ɐ",
+          "ˈ",
+          "i",
+          "̃",
+          "n",
+          "d",
+          "ɐ",
+          " ",
+          "ɨ",
+          "ʃ",
+          "t",
+          "ˌ",
+          "ɐ",
+          " ",
+          "f",
+          "ɾ",
+          "ˈ",
+          "i",
+          "ʲ",
+          "ʊ",
+          "."
+        ]
+      ],
+      "appliedRules": [],
+      "prosody": {
+        "lengthScale": 1.0,
+        "sentenceSilenceSeconds": 0.2,
+        "evidenceStatus": "neutral_pending_listening"
+      },
+      "phonemeCoverage": {
+        "allSymbolsMapped": true,
+        "introducedSymbols": [],
+        "baselineSymbolsWithoutReportedTrainingOccurrences": [],
+        "learnedTargetPronunciationValidated": false,
+        "evidence": "Pinned publisher phoneme_counts; occurrence is not acoustic qualification"
+      },
+      "matchedGain": 1.0,
+      "unchangedControl": true,
+      "audioBytesEqual": true
+    },
+    {
+      "id": "front_vowels",
+      "text": "Visitei as Furnas, provei uma uva.",
+      "textSha256": "1e14b455b2e3563757e44405ddc1eaacdb92842d0b011f36c29df9f86257e8e7",
+      "baseline": {
+        "file": "audio/front_vowels.baseline.wav",
+        "sha256": "b32a9d96e4ea72c344cf5455770db4d380ccdbf6c9290cea681a7c71646e7802",
+        "sampleRateHz": 22050,
+        "frames": 49408,
+        "durationSeconds": 2.2407256235827666,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "candidate": {
+        "file": "audio/front_vowels.candidate.wav",
+        "sha256": "b32a9d96e4ea72c344cf5455770db4d380ccdbf6c9290cea681a7c71646e7802",
+        "sampleRateHz": 22050,
+        "frames": 49408,
+        "durationSeconds": 2.2407256235827666,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "baselinePhonemeSentences": [
+        [
+          "v",
+          "ˌ",
+          "i",
+          "z",
+          "i",
+          "t",
+          "ˈ",
+          "eɪ",
+          "ʲ",
+          " ",
+          "ɐ",
+          "ʃ",
+          " ",
+          "f",
+          "ˈ",
+          "u",
+          "ɾ",
+          "n",
+          "ɐ",
+          "ʃ",
+          ",",
+          " ",
+          "p",
+          "ɾ",
+          "u",
+          "v",
+          "ˈ",
+          "eɪ",
+          "ʲ",
+          " ",
+          "ˌ",
+          "u",
+          "m",
+          "ɐ",
+          " ",
+          "ˈ",
+          "u",
+          "v",
+          "ɐ",
+          "."
+        ]
+      ],
+      "adaptedPhonemeSentences": [
+        [
+          "v",
+          "ˌ",
+          "i",
+          "z",
+          "i",
+          "t",
+          "ˈ",
+          "eɪ",
+          "ʲ",
+          " ",
+          "ɐ",
+          "ʃ",
+          " ",
+          "f",
+          "ˈ",
+          "u",
+          "ɾ",
+          "n",
+          "ɐ",
+          "ʃ",
+          ",",
+          " ",
+          "p",
+          "ɾ",
+          "u",
+          "v",
+          "ˈ",
+          "eɪ",
+          "ʲ",
+          " ",
+          "ˌ",
+          "u",
+          "m",
+          "ɐ",
+          " ",
+          "ˈ",
+          "u",
+          "v",
+          "ɐ",
+          "."
+        ]
+      ],
+      "appliedRules": [],
+      "prosody": {
+        "lengthScale": 1.0,
+        "sentenceSilenceSeconds": 0.2,
+        "evidenceStatus": "neutral_pending_listening"
+      },
+      "phonemeCoverage": {
+        "allSymbolsMapped": true,
+        "introducedSymbols": [],
+        "baselineSymbolsWithoutReportedTrainingOccurrences": [],
+        "learnedTargetPronunciationValidated": false,
+        "evidence": "Pinned publisher phoneme_counts; occurrence is not acoustic qualification"
+      },
+      "matchedGain": 1.0,
+      "unchangedControl": true,
+      "audioBytesEqual": true
+    },
+    {
+      "id": "word_boundary",
+      "text": "O comércio abre amanhã.",
+      "textSha256": "a397642554df46801d10904e6daf91337c7de87baf7fdede3918b42511115a2f",
+      "baseline": {
+        "file": "audio/word_boundary.baseline.wav",
+        "sha256": "a4a5c9bcedc0b572c408731940ccff890dc617691d4ce4ab28ff90919c7c9237",
+        "sampleRateHz": 22050,
+        "frames": 34304,
+        "durationSeconds": 1.555736961451247,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "candidate": {
+        "file": "audio/word_boundary.candidate.wav",
+        "sha256": "a4a5c9bcedc0b572c408731940ccff890dc617691d4ce4ab28ff90919c7c9237",
+        "sampleRateHz": 22050,
+        "frames": 34304,
+        "durationSeconds": 1.555736961451247,
+        "channels": 1,
+        "sampleWidthBytes": 2
+      },
+      "baselinePhonemeSentences": [
+        [
+          "ʊ",
+          " ",
+          "k",
+          "ˌ",
+          "u",
+          "m",
+          "ˈ",
+          "ɛ",
+          "ɾ",
+          "s",
+          "j",
+          "w",
+          " ",
+          "ˈ",
+          "a",
+          "b",
+          "ɾ",
+          "ɨ",
+          " ",
+          "ɐ",
+          "m",
+          "ɐ",
+          "̃",
+          "ɲ",
+          "ˈ",
+          "ɐ",
+          "̃",
+          "."
+        ]
+      ],
+      "adaptedPhonemeSentences": [
+        [
+          "ʊ",
+          " ",
+          "k",
+          "ˌ",
+          "u",
+          "m",
+          "ˈ",
+          "ɛ",
+          "ɾ",
+          "s",
+          "j",
+          "w",
+          " ",
+          "ˈ",
+          "a",
+          "b",
+          "ɾ",
+          "ɨ",
+          " ",
+          "ɐ",
+          "m",
+          "ɐ",
+          "̃",
+          "ɲ",
+          "ˈ",
+          "ɐ",
+          "̃",
+          "."
+        ]
+      ],
+      "appliedRules": [],
+      "prosody": {
+        "lengthScale": 1.0,
+        "sentenceSilenceSeconds": 0.2,
+        "evidenceStatus": "neutral_pending_listening"
+      },
+      "phonemeCoverage": {
+        "allSymbolsMapped": true,
+        "introducedSymbols": [],
+        "baselineSymbolsWithoutReportedTrainingOccurrences": [],
+        "learnedTargetPronunciationValidated": false,
+        "evidence": "Pinned publisher phoneme_counts; occurrence is not acoustic qualification"
+      },
+      "matchedGain": 1.0,
+      "unchangedControl": true,
+      "audioBytesEqual": true
+    }
+  ],
+  "unsupportedFrontVowelTrial": {
+    "profile": "docs/voice/azorean-sao-miguel-front-vowels-research.json",
+    "profileSha256": "89de0cac5826e37c6bd9b7d6b719d0684f33f6346ab508293ce4adcc02d674e6",
+    "corpusSha256": "b283168d34eadf3ea0e6e245e2b5901d1491585361aa75edb12a9901a36c71a7",
+    "exitCode": 2,
+    "error": "Bridge failed: Candidate introduces phonemes without positive reported training occurrences: ['y']",
+    "outputPublished": false,
+    "symbol": "y",
+    "mappedId": 37,
+    "reportedTrainingOccurrences": 0,
+    "selectedSentenceCount": 6,
+    "failureStage": "pronunciation-plan preflight before any WAV output is published",
+    "outputDirectoryAbsentRechecked": true
+  },
+  "reviewIntegration": {
+    "listenerSlotsPrepared": 3,
+    "assignedPairs": 18,
+    "targetIsland": "sao-miguel",
+    "sourceManifestSha256": "3325e26381633f255c60351088aef39267281748b53dc3ba473651a73b254b38",
+    "reviewSourceManifestSha256": "5e1b85b864da528a1354b7723b7ed950679c9bb55b987c49330bb3d6fce15748",
+    "status": "incomplete",
+    "coverage": {
+      "expectedPairs": 18,
+      "completed": 0,
+      "missing": 18,
+      "incomplete": 0,
+      "invalid": 0
+    },
+    "scores": {
+      "baseline": {
+        "intelligibility": {
+          "count": 0,
+          "mean": null
+        },
+        "naturalness": {
+          "count": 0,
+          "mean": null
+        },
+        "target_accent": {
+          "count": 0,
+          "mean": null
+        }
+      },
+      "candidate": {
+        "intelligibility": {
+          "count": 0,
+          "mean": null
+        },
+        "naturalness": {
+          "count": 0,
+          "mean": null
+        },
+        "target_accent": {
+          "count": 0,
+          "mean": null
+        }
+      }
+    },
+    "voiceIdentityPreservation": {
+      "count": 0,
+      "mean": null
+    },
+    "qualification": "not established; descriptive human ratings only",
+    "humanResponsesReceived": 0,
+    "meaning": "Three listener slots were prepared. Eighteen expected pairs remain unanswered. Null means represent absent evidence; no human accent or voice-identity result is claimed.",
+    "evaluator": {
+      "file": "scripts/azorean_bridge_evaluation.py",
+      "sha256": "f9abaea8ba9969f08a15dd3eff424df8080d5f7145543e44e69ec95f9398e8ba"
+    }
+  },
+  "focusedTests": {
+    "command": "python3 -m unittest scripts.tests.test_azorean_pronunciation_profile scripts.tests.test_azorean_dialect_bridge scripts.tests.test_azorean_bridge_evaluation -v",
+    "modules": [
+      "scripts.tests.test_azorean_pronunciation_profile",
+      "scripts.tests.test_azorean_dialect_bridge",
+      "scripts.tests.test_azorean_bridge_evaluation"
+    ],
+    "exitCode": 0,
+    "testsRun": 59,
+    "reportedSeconds": 1.036,
+    "result": "OK",
+    "fixtures": "Synthetic PCM and injected model boundaries; no model package installation is required to execute these tests.",
+    "sourceHashes": {
+      "scripts/tests/test_azorean_pronunciation_profile.py": "bd94f7620f4fcd7b2961c9fd2b0cde94d498d8847d535c3c7e1c55c1b26a6e9f",
+      "scripts/tests/test_azorean_dialect_bridge.py": "bdc31c1d3f42950a359fd4d89d842041faaf3fad2d60f4db8b1a857c1f923efb",
+      "scripts/tests/test_azorean_bridge_evaluation.py": "c802f7738b02df8a08abb44d4c961d53d7019e2e3fdb19407ca0b80ac805c058"
+    }
+  },
+  "qualification": {
+    "experimental": true,
+    "authenticAccentValidated": false,
+    "androidImportReady": false,
+    "voiceIdentityPreservationValidated": false,
+    "trainedAccentModel": false
+  },
+  "unmeasured": {
+    "accentAuthenticity": "not measured",
+    "naturalCadence": "not measured",
+    "perceivedVoiceIdentity": "not measured",
+    "androidExecution": "not measured"
+  },
+  "laterGates": {
+    "finalHostValidationGate": "not covered by this receipt",
+    "publication": "not covered by this receipt"
+  },
+  "limitations": [
+    "An audible phoneme edit is not acoustic authentication of São Miguel Portuguese.",
+    "Same speaker/model parameters do not prove perceived voice identity is preserved.",
+    "The selected model has no positive reported y training count; an enabled front-vowel rule introducing y is rejected.",
+    "No uploaded audio is loaded, cloned or sent to a service. No Android voice package is produced.",
+    "Positive publisher phoneme counts establish reported occurrence only, not target-accent acoustic correctness.",
+    "The enabled supported trial implements only bounded final-infinitive-R deletion for explicit words and preserves other baseline phones.",
+    "Contextual word pronunciation must match the isolated-word alignment check; ambiguous connected-speech cases are rejected."
+  ]
+}

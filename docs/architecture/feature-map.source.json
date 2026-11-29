@@ -4130,7 +4130,7 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portugal and Azores language identity and acoustic evaluation",
+      "title": "Portugal/Azores identity, phoneme bridge and acoustic evaluation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
@@ -4139,50 +4139,46 @@
         "PT-20",
         "Portuguese voice candidate",
         "text-only reply",
-        "island speech evaluation"
+        "island speech evaluation",
+        "mainland Portuguese bridge",
+        "dialect adaptation",
+        "Piper pt-PT"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettings.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailability.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationPair.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePlaybackSelection.kt",
         "scripts/pocket_portuguese_voice.py",
         "scripts/azorean_asr_evaluation.py",
-        "scripts/requirements-pocket-portuguese-voice.txt",
-        "scripts/azorean_voice_reference.py"
+        "scripts/azorean_voice_reference.py",
+        "scripts/azorean_pronunciation_profile.py",
+        "scripts/azorean_dialect_bridge.py",
+        "scripts/azorean_bridge_evaluation.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfileTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortuguesePreferenceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailabilityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePlaybackSelectionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyLanguageSelectionTest.kt",
         "scripts/tests/test_pocket_portuguese_voice.py",
-        "scripts/tests/test_azorean_asr_evaluation.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettingsTest.kt",
-        "scripts/tests/test_azorean_voice_reference.py"
+        "scripts/tests/test_azorean_voice_reference.py",
+        "scripts/tests/test_azorean_pronunciation_profile.py",
+        "scripts/tests/test_azorean_dialect_bridge.py",
+        "scripts/tests/test_azorean_bridge_evaluation.py"
       ],
       "commands": [
-        "python3 -m unittest scripts.tests.test_pocket_portuguese_voice scripts.tests.test_azorean_voice_reference scripts.tests.test_azorean_asr_evaluation"
+        "python3 -m unittest scripts.tests.test_azorean_pronunciation_profile scripts.tests.test_azorean_dialect_bridge scripts.tests.test_azorean_bridge_evaluation scripts.tests.test_azorean_voice_reference"
       ],
       "documents": [
         "docs/architecture/azorean-portuguese.md",
-        "docs/android/pocket-portuguese-custom-voice.md",
-        "docs/benchmarks/azorean-asr-evaluation.md",
-        "docs/android/azorean-video-reference-workflow.md"
+        "docs/android/azorean-video-reference-workflow.md",
+        "docs/android/azorean-dialect-bridge.md"
       ],
       "invariants": [
-        "pt-PT and pt-BR remain distinct. PT-20/island are app metadata; new Azores choices select São Miguel, legacy unspecified islands stay unspecified.",
-        "Reply locale is independent of voice. Missing speech stays text-only, without Brazilian/system substitution or a missing-pack wait.",
-        "Freeze accepted translation locale/output/region. Portugal/Brazil needs explicit source; migrate pt-PT@azores entries losslessly.",
-        "Text-only continuation requires accepted ownership and readiness; mute, Stop or access loss revokes it.",
-        "Pocket candidates require pinned CPU assets and permitted speech. Upstream state is neither Android-ready nor acoustically qualified.",
-        "ASR scores bind human/transcript declarations, files, splits, locale, processor and terminal evidence; missing/failed NPU is never CPU success.",
-        "Source/caption research is not acoustic evidence. Reviewed excerpts bind source, audio and speaker to separately permitted Pocket generation."
+        "pt-PT/pt-BR stay distinct. PT-20/island are metadata; new Azores selects São Miguel, legacy unspecified remains.",
+        "Missing speech stays text-only. Preserve accepted locale/output/region, ownership, mute and Stop; no Brazilian/system substitution.",
+        "Pocket needs pinned CPU assets and permitted speech. Reference and ASR evidence remain identity-bound; no invented device or acoustic qualification.",
+        "Bridge changes source-aligned phonemes, never display spelling. Unsupported/untrained target phones fail; timing controls do not prove native cadence.",
+        "Paired speech uses one pinned pt-PT model and exact text. Human A/B ratings bind artifacts; missing ratings stay incomplete. Host output is not an Android voice."
       ],
       "routing": {
         "role": "user_control",

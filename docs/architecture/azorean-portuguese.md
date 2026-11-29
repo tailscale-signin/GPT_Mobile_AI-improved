@@ -87,12 +87,25 @@ admission.
 
 ## Actual acoustic work remains explicit
 
+- [Mainland-to-São-Miguel bridge](../android/azorean-dialect-bridge.md):
+  a pinned, publisher-labeled `pt-PT` Piper baseline, contextual phoneme plans,
+  paired CPU synthesis on identical written sentences, and blinded human review.
+  The initial experiment removes the final rhotic only in `comer` and `passear`;
+  it preserves other phones and neutral timing. The broader research profile
+  requires front-rounded vowel support. The pinned baseline lists `y` but has
+  no reported training occurrences, so that substitution is rejected before
+  synthesis. No output is described as a complete, listener-qualified accent
+  or an Android-importable voice. Speaker identity remains a listening question
+  even though both arms use the same model and speaker.
 - [Supplied video reference workflow](../android/azorean-video-reference-workflow.md):
-  registers the user's three exact videos, keeps caption-derived research distinct
+  registers the user's six exact videos, keeps caption-derived research distinct
   from acoustic evidence, prepares explicitly reviewed local speech intervals,
   and binds source/stream/channel/speaker provenance into Pocket candidates.
   Original-audio confirmation matters because an automatic dub was exposed by
-  one source. Full source audio was not retrieved during this change.
+  one source. The original public retrieval checkpoint did not retrieve source
+  audio; later private uploads and their provisional analysis are not committed
+  as training data. Demonstrations, report narration and unresolved speaker
+  origins retain separate source roles.
 - [CPU Pocket candidate workflow](../android/pocket-portuguese-custom-voice.md):
   pinned local Portuguese model assets, separately supplied reference speech and
   permission, upstream voice-state export, exact PCM streaming, and blinded

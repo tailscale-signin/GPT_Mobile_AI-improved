@@ -30,7 +30,7 @@ else:
     )
 
 
-VIDEO_IDS = ("u7efyRaaTUU", "IeVHjELjR9s", "6IqeBcjK_fk")
+VIDEO_IDS = ("u7efyRaaTUU", "IeVHjELjR9s", "6IqeBcjK_fk", "hNpAJm2lhWA", "7BTcK35UI38", "LqAg6ZNUzIM")
 DEFAULT_CATALOG = Path(__file__).resolve().parents[1] / "docs/audits/azorean-video-reference-sources.json"
 MAX_INPUT_BYTES = 2 * 1024**3
 MAX_END_SECONDS = 3600
@@ -47,7 +47,7 @@ REVIEW_FIELDS = {
 
 
 def canonical_url(video_id):
-    require(video_id in VIDEO_IDS, "Choose one of the three requested source videos")
+    require(video_id in VIDEO_IDS, "Choose one of the requested source videos in the current catalogue")
     return f"https://www.youtube.com/watch?v={video_id}"
 
 
@@ -68,7 +68,8 @@ def checked_catalog(path):
     require(isinstance(catalog, dict) and type(catalog.get("schemaVersion")) is int and catalog["schemaVersion"] == 1,
             "Unknown source catalogue schema")
     sources = catalog.get("sources")
-    require(isinstance(sources, list) and len(sources) == len(VIDEO_IDS), "Catalogue must contain the three requested sources")
+    require(isinstance(sources, list) and len(sources) == len(VIDEO_IDS),
+            "Catalogue must contain every requested source; use the current shipped catalogue")
     by_id = {}
     for source in sources:
         require(isinstance(source, dict), "Invalid source entry")

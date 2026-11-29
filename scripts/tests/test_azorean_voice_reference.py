@@ -102,6 +102,31 @@ class AzoreanVoiceReferenceTest(unittest.TestCase):
             reference.review_template(args)
         self.assertEqual(target.read_bytes(), retained)
 
+    @unittest.skipUnless(MEDIA_AVAILABLE, "Real local FFmpeg is required for added-source integration")
+    def test_added_sources_reach_prepared_provenance_without_inventing_speaker_permissions(self):
+        for video in ("hNpAJm2lhWA", "7BTcK35UI38", "LqAg6ZNUzIM"):
+            with self.subTest(video=video):
+                target = self.root / f"{video}-review.json"
+                template = reference.review_template(SimpleNamespace(input=self.source, catalog=reference.DEFAULT_CATALOG,
+                    source_video_id=video, output=target))
+                self.assertEqual(template["sourceVideoId"], video)
+                self.assertFalse(template["singleSpeaker"])
+                review = {**self.review, "sourceVideoId": video, "targetIsland": "terceira"}
+                reference.write_json(target, review)
+                self.args.review = target
+                self.args.catalog = reference.DEFAULT_CATALOG
+                self.args.output = self.root / f"prepared-{video}"
+                result = self.prepare()
+                provenance = reference.validate_reference_provenance(self.args.output / "reference.json",
+                    self.args.output / "reference.wav", review["speakerId"])
+                self.assertEqual(provenance["source"]["videoId"], video)
+                self.assertEqual(provenance["source"]["url"], f"https://www.youtube.com/watch?v={video}")
+                self.assertEqual(provenance["targetIsland"], "terceira")  # Explicit evaluation target, not inferred origin.
+                self.assertEqual(result["voiceConditioningPermission"], "not established")
+                permission = reference.read_json(self.args.output / "consent.template.json")
+                for field in ("allowVoiceCloning", "allowCandidateEvaluation", "allowVoiceStateExport"):
+                    self.assertFalse(permission[field])
+
     @unittest.skipUnless(MEDIA_AVAILABLE, "Real local FFmpeg is required for PCM conversion")
     def test_real_media_selects_only_the_requested_channel_and_frame_window(self):
         result = self.prepare()
@@ -207,6 +232,13 @@ class AzoreanVoiceReferenceTest(unittest.TestCase):
                 reference.write_json(self.catalog, catalog)
                 with self.assertRaises(ValueError):
                     reference.checked_catalog(self.catalog)
+
+    def test_incomplete_older_source_catalogue_requires_explicit_refresh(self):
+        catalog = reference.read_json(self.catalog)
+        catalog["sources"] = catalog["sources"][:3]
+        reference.write_json(self.catalog, catalog)
+        with self.assertRaisesRegex(ValueError, "current shipped catalogue"):
+            reference.checked_catalog(self.catalog)
 
     def test_review_rejects_unreviewed_dubbed_sung_mixed_and_music_samples(self):
         for key in ("originalAudio", "speechOnly", "singleSpeaker", "noMusic"):

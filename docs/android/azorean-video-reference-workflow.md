@@ -1,11 +1,13 @@
 # Develop a Portuguese voice from the supplied accent references
 
-The three user-selected videos are registered in
+The six user-selected videos are registered in the current
 [`azorean-video-reference-sources.json`](../audits/azorean-video-reference-sources.json).
-They now have a local excerpt-preparation path into the existing
+They have a local excerpt-preparation path into the existing
 [CPU Pocket candidate workflow](pocket-portuguese-custom-voice.md).
+The later [experimental dialect bridge](azorean-dialect-bridge.md) uses the
+same sources as research references for controlled pronunciation experiments.
 
-## What was actually inspected
+## Initial three-source inspection checkpoint
 
 | Source | Recorded duration | Development use |
 | --- | --- | --- |
@@ -21,9 +23,11 @@ corrections to the host's explanations should remain visible in the review.
 These are caption-derived listening topics, not measured pronunciation rules.
 The catalogue records the caption digest without distributing the full transcript.
 
-The original audio was **not retrieved or listened to** during this implementation.
+At that initial checkpoint, original audio was **not retrieved or listened to**.
 The ordinary media request returned HTTP 403. No selected speech interval,
-phonetic measurement, trained model or generated Azorean voice is claimed.
+phonetic measurement, trained model or generated Azorean voice was established
+by that inspection. Later analysis of separately supplied media is a separate
+observation; private recordings and transcripts are not included in this guide.
 Chapter timestamps above are research leads with multiple speakers, not approved
 conditioning excerpts.
 
@@ -31,6 +35,13 @@ The first video's retrieved player exposed an automatic English dub as the
 default audio. Its platform locale label also did not agree with the uploader's
 regional description. Review the original track explicitly; a platform label
 does not determine the speaker's Portuguese variety.
+
+The expanded catalogue also includes the Rabo de Peixe fisherman video,
+Victor Rui Dores's explanation and demonstrations, and the Ribeira Quente
+report. The [bridge guide](azorean-dialect-bridge.md#reference-scope) records their
+separate roles. Use the current catalogue when preparing a new reference;
+an incomplete older catalogue is rejected rather than silently supplemented.
+Previously prepared references retain their recorded catalogue identity.
 
 ## 1. Prepare a listening review
 

@@ -503,6 +503,18 @@ internal class GitHubOperationTool(
         }
         val native = nativeArguments(operation, JsonObject(arguments - "response_detail"))
             ?: return AgentToolResult(callId, ToolResultContent.Text("Unsupported GitHub operation."), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
+        // A rejected commit-history continuation must offer a concrete, scoped restart
+        // rather than inviting the model to repeat the same blocked page indefinitely.
+        val commitRestart = if (operation == "github_context" &&
+            arguments["action"] == JsonPrimitive("commits") &&
+            ((arguments["page"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 1) > 1 &&
+            "view_cursor" !in arguments
+        ) {
+            JsonObject(arguments + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+                .takeIf { ToolArgumentValidator.errors(it, definition.inputSchema).isEmpty() && GitHubOperationArguments.errors(operation, it).isEmpty() }
+        } else {
+            null
+        }
         if (loadPaginationCheckpoint != null && pagination.needsRestore(operation, native)) {
             savedViewAuthorizationFailure(callId)?.let { return it }
             val restore = try {
@@ -522,6 +534,12 @@ internal class GitHubOperationTool(
                             put("complete", false)
                             put("has_more", false)
                             put("traversal_state", "INCOMPLETE")
+                            commitRestart?.let { candidate ->
+                                put("correction_call", buildJsonObject {
+                                    put("tool", definition.name)
+                                    put("arguments", candidate)
+                                })
+                            }
                             put("message", "The retained traversal cannot be resumed at this query and observation. Retain its earlier receipts and refresh page 1 with verify_live=true; no remote request was sent.")
                         }
                     ),
@@ -554,6 +572,14 @@ internal class GitHubOperationTool(
                             }
                         )
                         put("maximum_pages", dev.chungjungsoo.gptmobile.data.github.GitHubComparisonPage.MAX_COVERAGE_PAGES)
+                        if (error == "GITHUB_PAGINATION_INCOMPLETE") {
+                            commitRestart?.let { candidate ->
+                                put("correction_call", buildJsonObject {
+                                    put("tool", definition.name)
+                                    put("arguments", candidate)
+                                })
+                            }
+                        }
                         put(
                             "message",
                             if (error == "GITHUB_PAGINATION_LIMIT") {

@@ -177,5 +177,4 @@ class BenchmarkQueuePolicyTest {
         assertFalse(benchmarkCanResumeCommittedCases(batch.copy(stopOrigin = BenchmarkStopOrigin.USER_STOP), item, run, listOf(attempt), "revision"))
         assertFalse(benchmarkCanResumeCommittedCases(batch, item, run, emptyList(), "revision"))
     }
-
 }

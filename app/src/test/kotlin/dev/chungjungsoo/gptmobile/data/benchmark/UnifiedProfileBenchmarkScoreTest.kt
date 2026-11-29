@@ -181,5 +181,4 @@ class UnifiedProfileBenchmarkScoreTest {
         assertEquals(1, result.capabilityTiers.single { it.level == 7 }.ungraded)
         assertNull(result.overall)
     }
-
 }

@@ -775,5 +775,4 @@ class BenchmarkRunnerTest {
         assertEquals(500L, benchmarkChannelArrival(raw, output.parts, arrivals, BenchmarkOutputChannel.FINAL_ANSWER, split))
         assertNull(benchmarkChannelArrival(raw, output.parts, arrivals.take(1), BenchmarkOutputChannel.FINAL_ANSWER, split))
     }
-
 }

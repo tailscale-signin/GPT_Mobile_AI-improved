@@ -353,5 +353,4 @@ class GitHubProfileAuditSuiteTest {
         assertTrue(after.isError)
         assertFalse(after.dispatched)
     }
-
 }

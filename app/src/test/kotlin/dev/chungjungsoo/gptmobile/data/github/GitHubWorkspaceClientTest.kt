@@ -212,7 +212,7 @@ class GitHubWorkspaceClientTest {
                     }
                     val dispatch = boundary.preparePage(operation, arguments)
                     assertEquals(null, dispatch.errorCode)
-                    val first = boundary.assessPage(operation, arguments, client.execute(action, arguments), dispatch.observation)
+                    val first = boundary.assessPage(operation, arguments, client.execute(action, arguments).jsonObject, dispatch.observation)
                     assertEquals("$action first page (Link=$withLink)", null, first.errorCode)
                     assertEquals(JsonPrimitive(true), first.data["has_more"])
                     assertEquals(JsonPrimitive(2), first.data["next_page"])
@@ -220,7 +220,7 @@ class GitHubWorkspaceClientTest {
                     val next = JsonObject(arguments + mapOf("page" to JsonPrimitive(2)) + if (action == "list_commits") mapOf("ref" to JsonPrimitive(pinned), "commit_sha" to JsonPrimitive(pinned)) else emptyMap())
                     val nextDispatch = boundary.preparePage(operation, next)
                     assertEquals(null, nextDispatch.errorCode)
-                    val last = boundary.assessPage(operation, next, client.execute(action, next), nextDispatch.observation)
+                    val last = boundary.assessPage(operation, next, client.execute(action, next).jsonObject, nextDispatch.observation)
                     assertEquals(null, last.errorCode)
                     assertEquals(JsonPrimitive(true), last.data["complete"])
                     assertEquals(JsonPrimitive(101), last.data.getValue("pagination_progress").jsonObject["unique_records_observed"])

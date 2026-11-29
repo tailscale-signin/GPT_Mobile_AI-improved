@@ -46,9 +46,9 @@ class GitHubGraphQlPaginationRetryTest {
         )
         try {
             val client = GitHubWorkspaceClient("token", http, rateLimits = GitHubRateLimitManager { 1_800_000_000_125L + testScheduler.currentTime })
-            val first = client.execute("list_issues", arguments())
+            val first = client.execute("list_issues", arguments()).jsonObject
             val continuation = first.getValue("continuation").jsonObject
-            val second = client.execute("list_issues", JsonObject(arguments() + continuation))
+            val second = client.execute("list_issues", JsonObject(arguments() + continuation)).jsonObject
             assertEquals(3, requests.size)
             assertEquals(JsonNull, requests.first().getValue("variables").jsonObject["after"])
             assertEquals(JsonPrimitive("cursor-1"), requests[1].getValue("variables").jsonObject["after"])

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -27,10 +28,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.diagnostics.FrameEffectPressure
+import dev.chungjungsoo.gptmobile.data.voice.VoiceInputLevel
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 @Composable
 internal fun voiceMotionEnabled(): Boolean {
@@ -57,13 +61,18 @@ internal fun VoiceWave(
     val preparing = state.phase in setOf(VoicePhase.STARTING, VoicePhase.FINALIZING, VoicePhase.THINKING, VoicePhase.PREPARING)
     val playbackLevel = if (speaking) outputLevel?.collectAsStateWithLifecycle() else null
     val microphoneLevel = if (listening) inputLevel?.collectAsStateWithLifecycle() else null
-    val geometry = remember { FloatArray(32) { index -> sin(Math.PI * (index + 1) / 33).toFloat() * (.5f + .5f * abs(sin(index * 1.17f))) } }
-    val phase = if (preparing && animated) {
-        rememberInfiniteTransition(label = "Voice preparation").animateFloat(
+    val level = remember(state.phase, state.level, state.hasAudioLevel, microphoneLevel, playbackLevel) {
+        derivedStateOf { voiceWaveLevel(state, microphoneLevel?.value, playbackLevel?.value, hasOutputMeter = outputLevel != null) }
+    }
+    val hearingAudio by remember(level) { derivedStateOf { level.value > 0f } }
+    val movingAudio = animated && hearingAudio && (listening || speaking)
+    val geometry = remember { FloatArray(32) { index -> sin(Math.PI * (index + 1) / 33).toFloat().pow(.65f) * (.7f + .3f * abs(sin(index * 1.17f))) } }
+    val phase = if ((preparing || movingAudio) && animated) {
+        rememberInfiniteTransition(label = "Voice activity").animateFloat(
             0f,
             1f,
-            infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-            label = "Preparation pulse"
+            infiniteRepeatable(tween(if (movingAudio) 900 else 2400, easing = LinearEasing), RepeatMode.Restart),
+            label = "Voice wave motion"
         )
     } else {
         remember { mutableFloatStateOf(0f) }
@@ -83,28 +92,35 @@ internal fun VoiceWave(
         }
     ) {
         // Read fast State values in drawing, so amplitude updates never recompose the screen.
-        val input = microphoneLevel?.value
-        val output = playbackLevel?.value
-        val level = when {
-            listening -> if (input != null) {
-                input.level
-            } else if (state.hasAudioLevel) {
-                state.level
-            } else {
-                0f
-            }
-            speaking && output != null -> kotlin.math.sqrt(output)
-            else -> 0f
-        }.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
         val count = 32
         val gap = size.width * .9f / count
-        val width = gap * .53f
+        val width = gap * .66f
         val baseline = 4.dp.toPx()
         val breathing = if (preparing && animated) (.06f + .035f * sin(phase.value * 2f * Math.PI.toFloat())) else 0f
         repeat(count) { index ->
-            val height = baseline + size.height * .86f * (level + breathing).coerceAtMost(1f) * geometry[index]
+            val energy = voiceWaveBarLevel(level.value, index, phase.value, movingAudio)
+            val height = baseline + size.height * .94f * (energy + breathing).coerceAtMost(1f) * geometry[index]
             val x = size.width * .05f + (index + .5f) * gap - width / 2
             drawRoundRect(if (index % 3 == 0) secondary else primary, Offset(x, (size.height - height) / 2), Size(width, height), CornerRadius(width / 2))
         }
     }
+}
+
+/** Metered routes preserve real silence/refill; unmetered speech shows labelled activity instead. */
+internal fun voiceWaveLevel(state: VoiceState, input: VoiceInputLevel?, output: Float?, hasOutputMeter: Boolean = true): Float {
+    if (state.phase == VoicePhase.SPEAKING && !hasOutputMeter) return .7f
+    val measured = when (state.phase) {
+        VoicePhase.LISTENING -> input?.let { if (it.available) it.level else 0f } ?: if (state.hasAudioLevel) state.level else 0f
+        VoicePhase.SPEAKING -> output ?: 0f
+        else -> 0f
+    }.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
+    val gain = if (state.phase == VoicePhase.SPEAKING) 2.15f else 1.5f
+    return (sqrt(measured) * gain).coerceAtMost(1f)
+}
+
+/** A travelling ripple reshapes real activity without adding energy during silence or refill. */
+internal fun voiceWaveBarLevel(level: Float, index: Int, phase: Float, animate: Boolean): Float {
+    if (level <= 0f || !level.isFinite()) return 0f
+    val modulation = if (animate) .55f + .45f * abs(sin(index * .63f - phase * 2f * Math.PI.toFloat())) else 1f
+    return level.coerceAtMost(1f) * modulation
 }

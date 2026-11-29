@@ -33,18 +33,23 @@ import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
-import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
+import dev.chungjungsoo.gptmobile.data.voice.VoiceAzoresIsland
+import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseRegion
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
+import dev.chungjungsoo.gptmobile.data.voice.VoiceReplyLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import java.util.Locale
 
 @Composable
-internal fun RecognitionLanguageChoice(language: String, backend: VoiceRecognitionBackend, model: VoiceRecognitionModel = VoiceRecognitionModel.MOONSHINE_TINY, select: (String, VoiceRecognitionBackend) -> Unit) {
+internal fun RecognitionLanguageChoice(language: String, backend: VoiceRecognitionBackend, model: VoiceRecognitionModel = VoiceRecognitionModel.DEFAULT, select: (String, VoiceRecognitionBackend) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) {
         Text("Recognition language · ${Locale.forLanguageTag(language).displayName}")
@@ -97,7 +102,7 @@ internal fun RecognitionLanguageChoice(language: String, backend: VoiceRecogniti
 
 @Composable
 internal fun SynthesisLanguageChoices(value: VoiceSynthesisPreferences, kokoroVoices: Boolean, enabled: Boolean = true, change: (VoiceSynthesisPreferences) -> Unit) {
-    VoiceChoice("Reply speech language", value.profile.tag, SpeechLanguages.synthesis.map { it.tag to it.label }, { change(value.selectLanguage(it)) }, enabled)
+    VoiceChoice("Installed voice language", value.profile.tag, SpeechLanguages.synthesis.map { it.tag to it.label }, { change(value.selectLanguage(it)) }, enabled)
     if (kokoroVoices) {
         VoiceChoice("Voice for ${value.profile.label}", value.voiceId, value.profile.voices.map { it to it.substringAfter('_').replaceFirstChar(Char::uppercaseChar) }, { change(value.selectVoice(it)) }, enabled)
     }
@@ -118,6 +123,7 @@ internal fun VoiceReplyLanguageDialog(
     cancelTranslationModel: () -> Unit = {},
     translationSetupNotice: String? = null,
     translationRecognitionModel: LocalVoiceModelState? = null,
+    translationRecognitionConfiguration: VoiceRecognitionConfiguration? = VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU),
     recognitionBackend: VoiceRecognitionBackend = VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE,
     recognitionConfiguration: VoiceRecognitionConfiguration = VoiceRecognitionConfiguration(),
     useLocalTranslationRecognition: () -> Unit = {},
@@ -126,7 +132,9 @@ internal fun VoiceReplyLanguageDialog(
     forcedAlignmentEnabled: Boolean = true,
     installForcedAlignment: () -> Unit = {},
     cancelForcedAlignment: () -> Unit = {},
-    removeForcedAlignment: () -> Unit = {}
+    removeForcedAlignment: () -> Unit = {},
+    portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(),
+    changePortugueseProfile: (VoicePortugueseProfile) -> Unit = {}
 ) {
     AlertDialog(
         onDismissRequest = dismiss,
@@ -150,9 +158,9 @@ internal fun VoiceReplyLanguageDialog(
                     translationSetupNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp)) }
                     Text(
                         if (translationMode) {
-                            "Speak either language to translate into the other, using that language’s voice. Questions stay questions and commands stay commands; the app translates them without answering or carrying them out."
+                            "Speak either language to translate into the other. Speech is available when a matching voice is installed. Questions stay questions and commands stay commands; the app translates them without answering or carrying them out."
                         } else {
-                            "Answer in the selected language and use its voice for playback."
+                            "Answer in the selected language. Languages without a compatible installed voice produce text-only replies."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(bottom = 8.dp)
@@ -160,44 +168,58 @@ internal fun VoiceReplyLanguageDialog(
                 }
                 if (translationMode) {
                     val pair = translationPair.normalized()
-                    val choices = MediaPipeSpeechVoices.profiles(MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
+                    val choices = VoiceReplyLanguages.translationProfiles
                     val base = choices.first { it.tag == pair.baseLanguage }
                     val target = choices.first { it.tag == pair.translationLanguage }
                     item {
                         Column(Modifier.testTag("voice_translation_base_language")) {
                             VoiceChoice("Base language", base.tag, choices.filter { it.tag != target.tag }.map { it.tag to it.label }, { tag ->
-                                changeTranslationPair(pair.copy(baseLanguage = tag, sourceLanguage = if (pair.sourceLanguage == base.tag) tag else pair.sourceLanguage).normalized())
+                                changeTranslationPair(pair.copy(baseLanguage = tag, baseOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == base.tag) tag else pair.sourceLanguage).normalized())
                             })
                         }
                     }
                     item {
                         Column(Modifier.testTag("voice_translation_base_voice").padding(bottom = 12.dp)) {
-                            VoiceChoice("Voice for ${base.label}", pair.baseVoiceId, base.voices.map { it to it.replaceFirstChar(Char::uppercaseChar) }, {
-                                changeTranslationPair(pair.copy(baseVoiceId = it).normalized())
-                            })
+                            if (base.voices.isEmpty()) {
+                                Text("${base.label} · Text only; no compatible voice is installed.", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                VoiceChoice("Voice for ${base.label}", pair.baseVoiceId, base.voices.map { it to it.replaceFirstChar(Char::uppercaseChar) }, {
+                                    changeTranslationPair(pair.copy(baseVoiceId = it).normalized())
+                                })
+                            }
                         }
                     }
                     item {
                         Column(Modifier.testTag("voice_translation_target_language")) {
                             VoiceChoice("Translation language", target.tag, choices.filter { it.tag != base.tag }.map { it.tag to it.label }, { tag ->
-                                changeTranslationPair(pair.copy(translationLanguage = tag, sourceLanguage = if (pair.sourceLanguage == target.tag) tag else pair.sourceLanguage).normalized())
+                                changeTranslationPair(pair.copy(translationLanguage = tag, translationOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == target.tag) tag else pair.sourceLanguage).normalized())
                             })
                         }
                     }
                     item {
                         Column(Modifier.testTag("voice_translation_target_voice").padding(bottom = 12.dp)) {
-                            VoiceChoice("Voice for ${target.label}", pair.translationVoiceId, target.voices.map { it to it.replaceFirstChar(Char::uppercaseChar) }, {
-                                changeTranslationPair(pair.copy(translationVoiceId = it).normalized())
-                            })
+                            if (target.voices.isEmpty()) {
+                                Text("${target.label} · Text only; no compatible voice is installed.", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                VoiceChoice("Voice for ${target.label}", pair.translationVoiceId, target.voices.map { it to it.replaceFirstChar(Char::uppercaseChar) }, {
+                                    changeTranslationPair(pair.copy(translationVoiceId = it).normalized())
+                                })
+                            }
                         }
                     }
                     item {
                         Column(Modifier.testTag("voice_translation_source_language").padding(bottom = 12.dp)) {
-                            VoiceChoice("Spoken language", pair.sourceLanguage.orEmpty(), listOf("" to "Auto · either language", base.tag to base.label, target.tag to target.label), {
+                            val sourceChoices = if (pair.requiresExplicitSource) {
+                                listOf("" to "Choose the spoken variety", base.tag to base.label, target.tag to target.label)
+                            } else {
+                                listOf("" to "Auto · either language", base.tag to base.label, target.tag to target.label)
+                            }
+                            VoiceChoice("Spoken language", pair.sourceLanguage.orEmpty(), sourceChoices, {
                                 changeTranslationPair(pair.copy(sourceLanguage = it.takeIf(String::isNotEmpty)).normalized())
                             })
-                            Text("Auto can use local Nemotron recognition for both languages. Android offline recognition is also available when this phone supports both languages. Choosing a source language lets you use another local model that supports it.", style = MaterialTheme.typography.bodySmall)
+                            if (!pair.requiresExplicitSource) Text("Auto can use local Nemotron recognition for both languages. Android offline recognition is also available when this phone supports both languages. Choosing a source language lets you use another local model that supports it.", style = MaterialTheme.typography.bodySmall)
                             Text("If detection is unavailable or the words could belong to either language, choose the language you are speaking, then retry the saved text.", style = MaterialTheme.typography.bodySmall)
+                            if (pair.requiresExplicitSource) Text("These are varieties of the same language. Choose the spoken variety explicitly; automatic detection cannot choose the direction.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     item {
@@ -207,7 +229,8 @@ internal fun VoiceReplyLanguageDialog(
                             recognitionConfiguration,
                             useLocalTranslationRecognition,
                             cancelTranslationRecognition,
-                            Modifier.padding(bottom = 12.dp)
+                            Modifier.padding(bottom = 12.dp),
+                            targetConfiguration = translationRecognitionConfiguration
                         )
                     }
                     item {
@@ -218,15 +241,50 @@ internal fun VoiceReplyLanguageDialog(
                     }
                 } else {
                     items(profiles, key = { it.tag }) { language ->
+                        val checked = VoiceReplyLanguages.canonicalLanguage(language.tag) == VoiceReplyLanguages.canonicalLanguage(selected) &&
+                            (language.tag != "pt-PT" || portugueseProfile.region == VoicePortugueseRegion.STANDARD)
                         Row(
-                            Modifier.fillMaxWidth().selectable(language.tag == selected, role = Role.RadioButton, onClick = { select(language.tag) })
+                            Modifier.fillMaxWidth().selectable(checked, role = Role.RadioButton, onClick = {
+                                if (language.tag == "pt-PT") changePortugueseProfile(VoicePortugueseProfile())
+                                select(language.tag)
+                            })
                                 .testTag("voice_reply_language_${language.tag}").padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            RadioButton(selected = language.tag == selected, onClick = null)
-                            Text(language.label)
+                            RadioButton(selected = checked, onClick = null)
+                            Column {
+                                Text(language.label)
+                                if (language.voices.isEmpty()) Text("Text only · voice unavailable", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
+                    }
+                    if (profiles.any { it.tag == "pt-PT" }) {
+                        item(key = "azores") {
+                            val checked = selected == "pt-PT" && portugueseProfile.region == VoicePortugueseRegion.AZORES
+                            Row(
+                                Modifier.fillMaxWidth().selectable(checked, role = Role.RadioButton, onClick = {
+                                    changePortugueseProfile(
+                                        portugueseProfile.takeIf { it.region == VoicePortugueseRegion.AZORES }
+                                            ?: VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL)
+                                    )
+                                    select("pt-PT")
+                                }).testTag("voice_reply_language_azores").padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                RadioButton(checked, onClick = null)
+                                Column {
+                                    Text("Portuguese · Azores")
+                                    Text("Text only until a compatible voice is installed", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!translationMode && selected == "pt-PT" || translationMode && "pt-PT" in listOf(translationPair.baseLanguage, translationPair.translationLanguage)) {
+                    item(key = "portuguese_profile") {
+                        VoicePortugueseProfileChoices(portugueseProfile, changePortugueseProfile)
                     }
                 }
             }
@@ -249,7 +307,7 @@ private fun TranslationVoicePack(state: LocalVoiceModelState?, install: () -> Un
                 TextButton(onClick = cancel, modifier = Modifier.testTag("voice_translation_pack_cancel")) { Text("Cancel download") }
             }
             else -> {
-                Text("Both translation voices use this pack. The English-only pack does not provide both languages.", style = MaterialTheme.typography.bodySmall)
+                Text("Available translation voices use this pack. Portugal Portuguese and Azores replies remain text-only until a compatible voice is installed.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = install, modifier = Modifier.testTag("voice_translation_pack_install")) {
                     Text("Download multilingual voices · ${(model.downloadBytes + 524_288) / 1_048_576} MiB")
                 }

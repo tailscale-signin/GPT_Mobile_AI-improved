@@ -30,14 +30,14 @@ import java.util.Locale
 /** Opening setup only describes the choices. A deliberate selection owns the download. */
 @Composable
 internal fun VoiceLanguageSetup(
-    selected: VoiceSetupPreset?,
+    selected: VoiceSetupPlan?,
     recognition: LocalVoiceModelState?,
     speech: LocalVoiceModelState?,
     installation: VoiceInstallState,
     applying: Boolean,
     ready: Boolean,
     error: String?,
-    select: (VoiceSetupPreset) -> Unit,
+    select: (VoiceSetupPlan) -> Unit,
     retry: () -> Unit,
     cancel: () -> Unit,
     advanced: () -> Unit,
@@ -45,8 +45,8 @@ internal fun VoiceLanguageSetup(
     recognitionLanguage: String? = null,
     replyLanguage: String? = null,
     preparationMessage: String? = null,
-    includeForcedAlignment: Boolean = false,
-    forcedAlignmentModel: LocalVoiceModelState? = null
+    forcedAlignmentModel: LocalVoiceModelState? = null,
+    plans: Map<VoiceSetupPreset, VoiceSetupPlan>? = null
 ) {
     var changeSelection by rememberSaveable(selected) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -55,18 +55,25 @@ internal fun VoiceLanguageSetup(
             Text("Choose your voice languages", style = MaterialTheme.typography.titleLarge)
             Text("Choose recognition and Pocket streaming voice packs. Multiple languages also includes the word alignment pack. Verified files already on this phone are reused.")
             VoiceSetupPreset.entries.forEach { preset ->
+                val plan = plans?.get(preset)
                 OutlinedCard(
                     onClick = {
-                        changeSelection = false
-                        select(preset)
+                        plan?.let {
+                            changeSelection = false
+                            select(it)
+                        }
                     },
-                    enabled = !applying,
+                    enabled = !applying && plan != null,
                     modifier = Modifier.fillMaxWidth().testTag("voice_setup_${preset.name.lowercase()}"),
                     shape = RoundedCornerShape(20.dp)
                 ) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(preset.title, style = MaterialTheme.typography.titleMedium)
-                        Text("${preset.recognition.model.title} · ${preset.recognition.compute.title} recognition", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            plan?.let { "${it.recognition.model.title} · ${it.recognition.compute.title} recognition" }
+                                ?: "Checking recognition processor…",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                         Text(
                             if (preset == VoiceSetupPreset.ENGLISH) "Pocket streaming · CPU voice" else "Pocket Multilingual streaming · CPU voice",
                             style = MaterialTheme.typography.bodyMedium
@@ -75,21 +82,23 @@ internal fun VoiceLanguageSetup(
                             Text("Recognizes 28 languages. Spoken replies support English, French, German, Spanish, Italian, Brazilian Portuguese and Dutch.", style = MaterialTheme.typography.bodySmall)
                             Text("Includes multilingual word alignment · ${(PocketForcedAlignmentModelStore.TOTAL_BYTES + 524_288) / 1_048_576} MiB.", style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Download · ${Formatter.formatShortFileSize(context, preset.downloadBytes)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        plan?.let {
+                            Text("Download · ${Formatter.formatShortFileSize(context, it.downloadBytes)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
-            Text("Moonshine's Android runtime currently supports CPU recognition only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Recognition uses NPU on supported phones with the required Qualcomm runtime, or CPU on other phones. Only the selected processor pack is downloaded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (selected != null) TextButton(onClick = { changeSelection = false }) { Text("Back to current download") }
         } else {
-            Text(selected.title, style = MaterialTheme.typography.titleLarge)
+            Text(selected.preset.title, style = MaterialTheme.typography.titleLarge)
             if (!applying && error == null && recognitionLanguage != null && replyLanguage != null) {
                 Text("Recognition: ${Locale.forLanguageTag(recognitionLanguage).displayName}", style = MaterialTheme.typography.bodySmall)
                 Text("Spoken replies: ${Locale.forLanguageTag(replyLanguage).displayName}", style = MaterialTheme.typography.bodySmall)
             }
-            VoiceSetupPackStatus(selected.recognition.model.title, recognition)
-            VoiceSetupPackStatus(if (selected == VoiceSetupPreset.ENGLISH) "Pocket streaming" else "Pocket Multilingual streaming", speech)
-            val alignmentSelected = selected == VoiceSetupPreset.MULTILINGUAL && includeForcedAlignment
+            VoiceSetupPackStatus("${selected.recognition.model.title} · ${selected.recognition.compute.title} recognition", recognition)
+            VoiceSetupPackStatus(if (selected.preset == VoiceSetupPreset.ENGLISH) "Pocket streaming" else "Pocket Multilingual streaming", speech)
+            val alignmentSelected = selected.forcedAlignment
             if (alignmentSelected) VoiceSetupPackStatus(PocketForcedAlignmentModelStore.MODEL_NAME, forcedAlignmentModel)
             val models = listOfNotNull(recognition, speech, forcedAlignmentModel.takeIf { alignmentSelected })
             val expectedModels = if (alignmentSelected) 3 else 2

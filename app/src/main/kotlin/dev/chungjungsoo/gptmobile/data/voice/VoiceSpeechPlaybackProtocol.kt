@@ -91,7 +91,8 @@ internal data class VoiceSpeechCaptionManifest(val hash: String, val spans: Set<
 }
 
 internal object VoiceSpeechPlaybackProtocol {
-    const val VERSION = 8
+    // Audio streams independently of asynchronous caption refinement from version 9.
+    const val VERSION = 9
     const val COMPARISON_CACHE_BYTES = 512L * 1024 * 1024
     const val MAX_SAMPLES_PER_BACKEND = 100
     const val MAX_CHUNKS_PER_SAMPLE = 128

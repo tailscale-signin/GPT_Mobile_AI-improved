@@ -11,9 +11,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 internal data class VoiceRecognitionConfiguration(
-    val model: VoiceRecognitionModel = VoiceRecognitionModel.MOONSHINE_TINY,
+    val model: VoiceRecognitionModel = VoiceRecognitionModel.DEFAULT,
     val compute: VoiceRecognitionCompute = VoiceRecognitionCompute.CPU,
-    val threads: Int = 0
+    val threads: Int = 0,
+    val automaticCompute: Boolean = false
 ) {
     init {
         require(threads in 0..8)

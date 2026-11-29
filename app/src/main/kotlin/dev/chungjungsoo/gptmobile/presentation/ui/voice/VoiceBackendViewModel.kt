@@ -34,6 +34,7 @@ import dev.chungjungsoo.gptmobile.data.voice.UnavailableVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstall
+import dev.chungjungsoo.gptmobile.data.voice.VoiceReplyLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
@@ -95,21 +96,25 @@ internal fun VoiceBackendSettings.synthesisProfile(synthesis: VoiceSynthesisPref
         } ?: synthesis.profile
     }
 
-internal fun VoiceBackendSettings.replyLanguageProfiles(synthesis: VoiceSynthesisPreferences): List<SpeechLanguage> =
-    if (backend.isCompiledPocket) {
+internal fun VoiceBackendSettings.replyLanguageProfiles(synthesis: VoiceSynthesisPreferences): List<SpeechLanguage> {
+    val available = if (backend.isCompiledPocket) {
         listOf(synthesisProfile(synthesis))
     } else {
         backend.streamingEngine()?.takeUnless { it.isKokoro }?.let(MediaPipeSpeechVoices::profiles) ?: SpeechLanguages.synthesis
     }
+    return (available + listOfNotNull(VoiceReplyLanguages.profile("pt-PT"))).distinctBy { it.tag }
+}
 
-/** Language choices follow the active voice pack without rewriting another engine's saved voice. */
+/** Select a physical voice only when one exists; requested text language is owned separately. */
 internal fun VoiceBackendSettings.selectReplyLanguage(
     tag: String,
     synthesis: VoiceSynthesisPreferences,
     selectStreamingVoice: (String) -> Unit,
     selectSynthesis: (VoiceSynthesisPreferences) -> Unit
 ) {
-    val profile = replyLanguageProfiles(synthesis).firstOrNull { it.tag == tag } ?: return
+    val requested = VoiceReplyLanguages.canonicalLanguage(tag) ?: return
+    val profile = replyLanguageProfiles(synthesis).firstOrNull { VoiceReplyLanguages.canonicalLanguage(it.tag) == requested } ?: return
+    if (profile.voices.isEmpty()) return
     if (backend.isCompiledPocket) return
     val streaming = backend.streamingEngine()?.takeUnless { it.isKokoro }
     if (streaming != null) {

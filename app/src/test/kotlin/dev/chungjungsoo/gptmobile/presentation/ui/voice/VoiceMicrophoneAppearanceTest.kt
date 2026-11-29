@@ -26,17 +26,17 @@ class VoiceMicrophoneAppearanceTest {
         }
     }
 
-    @Test fun startingAndListeningHighlightImmediatelyAndFadeWithoutLookingIdle() {
-        for (phase in listOf(VoicePhase.STARTING, VoicePhase.LISTENING)) {
-            val action = VoiceState(phase = phase).microphoneAction
-            assertEquals(VoiceMicrophoneAction.FINISH_CAPTURE, action)
-            assertEquals(highlight, voiceMicrophoneContainerColor(action, neutral, highlight, 1f))
-            val quiet = voiceMicrophoneContainerColor(action, neutral, highlight, 0f)
-            assertNotEquals(highlight, quiet)
-            assertNotEquals(neutral, quiet)
-            assertTrue(quiet.luminance() > highlight.luminance())
-            assertTrue(quiet.luminance() < neutral.luminance())
-        }
+    @Test fun onlyActualListeningPulsesWhileStartingRemainsHighlighted() {
+        val action = VoiceState(phase = VoicePhase.LISTENING).microphoneAction
+        assertEquals(VoiceMicrophoneAction.FINISH_CAPTURE, action)
+        assertEquals(highlight, voiceMicrophoneContainerColor(action, neutral, highlight, 1f, listening = true))
+        val quiet = voiceMicrophoneContainerColor(action, neutral, highlight, 0f, listening = true)
+        assertNotEquals(highlight, quiet)
+        assertNotEquals(neutral, quiet)
+        assertTrue(quiet.luminance() > highlight.luminance())
+        assertTrue(quiet.luminance() < neutral.luminance())
+        val starting = VoiceState(phase = VoicePhase.STARTING).microphoneAction
+        for (pulse in listOf(0f, .5f, 1f)) assertEquals(highlight, voiceMicrophoneContainerColor(starting, neutral, highlight, pulse))
     }
 
     @Test fun queuedGeneratingAndPlayingRepliesKeepTheStopHighlightStatic() {
@@ -54,12 +54,43 @@ class VoiceMicrophoneAppearanceTest {
     @Test fun listeningFadeRetainsOpaqueIconContrastInLightAndDarkThemes() {
         for (scheme in listOf(lightColorScheme(), darkColorScheme())) {
             for (pulse in listOf(0f, .5f, 1f)) {
-                val background = voiceMicrophoneContainerColor(VoiceMicrophoneAction.FINISH_CAPTURE, scheme.surfaceContainerHigh, scheme.primary, pulse)
+                val background = voiceMicrophoneContainerColor(VoiceMicrophoneAction.FINISH_CAPTURE, scheme.surfaceContainerHigh, scheme.primary, pulse, listening = true)
                 val luminances = listOf(background.luminance(), scheme.onPrimary.luminance())
                 val contrast = (luminances.max() + .05f) / (luminances.min() + .05f)
                 assertTrue("The microphone must retain at least 3:1 contrast: $contrast", contrast >= 3f)
                 assertEquals(1f, background.alpha, 0f)
             }
+        }
+    }
+
+    @Test fun capturePreparationAndQueuedRepliesStayColorfulWhileIdleStatesAreNeutral() {
+        for (phase in VoicePhase.entries) {
+            val active = phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.THINKING, VoicePhase.PREPARING, VoicePhase.SPEAKING)
+            assertEquals("Activity for $phase", active, voiceActivityActive(VoiceState(phase = phase)))
+        }
+        assertTrue(voiceActivityActive(VoiceState(awaitingReply = true)))
+        assertTrue(voiceActivityActive(VoiceState(submittedDraftRequestId = "queued")))
+    }
+
+    @Test fun neutralColorsKeepThemeLuminanceAndActiveColorsReturnExactly() {
+        for (scheme in listOf(lightColorScheme(), darkColorScheme())) {
+            val neutralScheme = voiceActivityColorScheme(scheme, 0f)
+            val activeScheme = voiceActivityColorScheme(scheme, 1f)
+            for (color in listOf(scheme.background, scheme.primary, scheme.secondary, scheme.onSurface, scheme.onSurfaceVariant, scheme.error, scheme.onPrimary, scheme.onSecondaryContainer, scheme.onErrorContainer)) {
+                val grayscale = voiceActivityColor(color, 0f)
+                assertEquals(grayscale.red, grayscale.green, .001f)
+                assertEquals(grayscale.red, grayscale.blue, .001f)
+                assertEquals(color.luminance(), grayscale.luminance(), .004f)
+                assertEquals(color.alpha, grayscale.alpha, 0f)
+                assertEquals(color, voiceActivityColor(color, 1f))
+            }
+            assertEquals(voiceActivityColor(scheme.background, 0f), neutralScheme.background)
+            assertEquals(scheme.background, activeScheme.background)
+            assertEquals(scheme.primary, activeScheme.primary)
+            assertEquals(voiceActivityColor(scheme.error, 0f), neutralScheme.error)
+            assertEquals(voiceActivityColor(scheme.onPrimary, 0f), neutralScheme.onPrimary)
+            assertEquals(voiceActivityColor(scheme.onSecondaryContainer, 0f), neutralScheme.onSecondaryContainer)
+            assertEquals(voiceActivityColor(scheme.onErrorContainer, 0f), neutralScheme.onErrorContainer)
         }
     }
 }

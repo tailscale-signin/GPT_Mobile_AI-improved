@@ -18,6 +18,22 @@ class VoicePronunciationTransferTest {
         assertEquals(mapOf("AI" to "aa ie"), VoicePronunciationTransfer.decode(VoicePronunciationTransfer.encode("nl", mapOf("AI" to "aa ie")), "nl"))
     }
 
+    @Test fun legacyAzoresImportMigratesOnlyItsDictionaryIdentity() {
+        val old = "${VoicePronunciationTransfer.HEADER}\n# Language: pt-PT-azores\nR.A.A. = região autónoma dos Açores\n"
+        val entries = VoicePronunciationTransfer.decode(old, VoicePronunciationLocales.AZORES)
+        assertEquals(mapOf("R.A.A." to "região autónoma dos Açores"), entries)
+        val exported = VoicePronunciationTransfer.encode(VoicePronunciationLocales.AZORES, entries)
+        assertTrue(exported.contains("# Language: ${VoicePronunciationLocales.AZORES}"))
+        assertEquals(entries, VoicePronunciationTransfer.decode(exported, "pt-PT-azores"))
+        assertThrows(IllegalArgumentException::class.java) { VoicePronunciationTransfer.decode(old, "pt-PT") }
+        assertThrows(IllegalArgumentException::class.java) { VoicePronunciationTransfer.decode(old.replace("# Language: ", ""), VoicePronunciationLocales.AZORES) }
+        val original = "Eu ia a São Miguel. R.A.A."
+        val projected = VoicePronunciationDictionary(emptyMap(), VoicePronunciationLocales.AZORES).project(original)
+        assertEquals("Eu ia a São Miguel. região autónoma dos Açores", projected.text)
+        val start = projected.text.indexOf("região")
+        assertEquals("R.A.A.", original.substring(requireNotNull(projected.sourceRange(start, projected.text.length))))
+    }
+
     @Test fun canonicalMergeReplacesOnlyTheIntendedCorrection() {
         val current = mapOf("São" to "sow", "CPU" to "see pee you")
         val incoming = mapOf("SA\u0303O" to "são", "C++" to "see plus plus")

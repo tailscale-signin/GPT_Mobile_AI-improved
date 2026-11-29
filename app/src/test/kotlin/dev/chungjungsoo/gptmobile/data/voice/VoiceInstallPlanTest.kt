@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceInstallPlanTest {
-    private val english = VoiceInstallPlan.models(VoiceRecognitionConfiguration(), MediaPipeSpeechEngine.POCKET)
+    private val english = VoiceInstallPlan.models(VoiceRecognitionConfiguration(VoiceRecognitionModel.MOONSHINE_TINY), MediaPipeSpeechEngine.POCKET)
     private val multilingual = VoiceInstallPlan.models(VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5), MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
 
     @Test fun historicalQueuedPlansRetainTheirExactIdentityAndBytes() {
@@ -24,6 +24,15 @@ class VoiceInstallPlanTest {
         }
         assertEquals(oldEnglish, english.identity)
         assertEquals(oldMultilingual, multilingual.identity)
+    }
+
+    @Test fun newDefaultRecognitionPlanUsesNemotronWithoutRewritingExistingQueuedPlans() {
+        val fresh = VoiceInstallPlan.models(VoiceRecognitionConfiguration(), MediaPipeSpeechEngine.POCKET)
+        assertEquals(VoiceRecognitionModel.NEMOTRON_3_5, fresh.recognitionModel)
+        assertEquals(VoiceRecognitionCompute.CPU, fresh.recognitionCompute)
+        assertEquals(fresh, VoiceInstallPlan.restore(fresh.identity))
+        assertEquals(VoiceRecognitionModel.MOONSHINE_TINY, VoiceInstallPlan.restore(english.identity)?.recognitionModel)
+        assertNotEquals(english.identity, fresh.identity)
     }
 
     @Test fun newMultilingualPlanExplicitlyBindsTheThirdPackAndItsAdditionalBytes() {
@@ -67,7 +76,7 @@ class VoiceInstallPlanTest {
 
     @Test fun unsupportedMoonshineGpuCannotSilentlyTurnIntoCpu() {
         assertThrows(IllegalArgumentException::class.java) {
-            VoiceInstallPlan.models(VoiceRecognitionConfiguration(compute = VoiceRecognitionCompute.GPU), MediaPipeSpeechEngine.POCKET)
+            VoiceInstallPlan.models(VoiceRecognitionConfiguration(VoiceRecognitionModel.MOONSHINE_TINY, VoiceRecognitionCompute.GPU), MediaPipeSpeechEngine.POCKET)
         }
         assertNull(VoiceInstallPlan.restore(english.identity.replace("|CPU|", "|GPU|")))
     }

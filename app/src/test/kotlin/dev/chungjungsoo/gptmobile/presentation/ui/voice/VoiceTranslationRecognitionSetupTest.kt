@@ -78,7 +78,7 @@ class VoiceTranslationRecognitionSetupTest {
     }
 
     @Test fun onlyTheSelectedLocalCpuModelCanClaimThatItIsInUse() {
-        var configuration by mutableStateOf(VoiceRecognitionConfiguration())
+        var configuration by mutableStateOf(VoiceRecognitionConfiguration(VoiceRecognitionModel.MOONSHINE_TINY))
         render { setup(installed, VoiceRecognitionBackend.LOCAL_MOONSHINE, configuration) }
         compose.onNodeWithText("Using local translation recognition").assertDoesNotExist()
         compose.onNodeWithTag("voice_translation_recognition_use").assertIsDisplayed()

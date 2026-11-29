@@ -1,0 +1,15 @@
+{
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "test_classes": [
+    "MoonshineVoiceRecognizerTest",
+    "VoicePluginAudioTest",
+    "VoiceInterruptionMonitorTest",
+    "VoiceInterruptionRoutingTest",
+    "VoiceRecognitionControllerTest",
+    "VoiceRecognitionSelectionTest"
+  ],
+  "manifest_sha256": "fb3113468a89a35c017a5c57ae8e2855dbb3595b0b874e916ea769922378ea7d",
+  "full_android_qualification": false,
+  "physical_qualification": false
+}

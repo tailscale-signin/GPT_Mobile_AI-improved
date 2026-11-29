@@ -76,7 +76,7 @@ class VoiceRecognitionPreferenceTest {
                     "review" to true
                 )
             )
-            assertEquals(VoiceRecognitionConfiguration(), restored.recognitionConfiguration)
+            assertEquals(VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.GPU), restored.recognitionConfiguration)
             assertEquals("en-CA", restored.language)
             assertEquals(true, restored.review)
         }
@@ -106,6 +106,7 @@ class VoiceRecognitionPreferenceTest {
             recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE,
             recognitionModel = VoiceRecognitionModel.NEMOTRON_3_5,
             recognitionCompute = VoiceRecognitionCompute.GPU,
+            recognitionComputeAutomatic = false,
             recognitionThreads = 3,
             synthesis = VoiceSynthesisPreferences("pt-BR"),
             translationMode = true,

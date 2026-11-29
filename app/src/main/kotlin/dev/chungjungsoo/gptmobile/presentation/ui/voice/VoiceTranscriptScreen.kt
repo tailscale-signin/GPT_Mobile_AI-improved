@@ -77,7 +77,7 @@ internal fun VoiceTranscriptScreen(
                     if (captions && session.phase in setOf(VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.SPEAKING)) {
                         VoiceLiveCaptions(session, compact = true, modifier = Modifier.fillMaxWidth(), cursor = captionCursor)
                     }
-                    VoiceTranscriptOutputControls(status, session.copy(phase = controls.phase).microphoneAction, microphone)
+                    VoiceTranscriptOutputControls(status, session.copy(phase = controls.phase).microphoneAction, microphone, listening = controls.phase == VoicePhase.LISTENING)
                     bottomInteractionContent?.invoke()
                 }
             )
@@ -144,9 +144,9 @@ private fun VoiceTranscriptToolbar(
 }
 
 @Composable
-internal fun VoiceTranscriptOutputControls(status: String, action: VoiceMicrophoneAction, microphone: () -> Unit) {
+internal fun VoiceTranscriptOutputControls(status: String, action: VoiceMicrophoneAction, microphone: () -> Unit, listening: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        VoiceMicrophoneButton(action, microphone, Modifier.testTag("voice_transcript_microphone"), compact = true, stopLabel = "Stop reply")
+        VoiceMicrophoneButton(action, microphone, Modifier.testTag("voice_transcript_microphone"), compact = true, stopLabel = "Stop reply", listening = listening)
     }
 }

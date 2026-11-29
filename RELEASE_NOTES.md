@@ -1,5 +1,39 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Portugal and Azores language preferences
+
+- Separate the requested reply language from the installed speaking voice. Portugal keeps `pt-PT`, Brazil keeps `pt-BR`, and unavailable Portugal output remains visible text-only without selecting a Brazilian or Android system voice.
+- Add Portugal/Azores region and island choices. New Azores selections start with São Miguel; existing unspecified islands remain unspecified. Replies retain European Portuguese spelling and grounded regional vocabulary, while the preference makes no claim of an installed accent voice.
+- Preserve the requested variety through recognition, direct translation, saved preferences and replay. Portugal/Brazil translation requires an explicit source variety. Migrate the legacy Azores pronunciation dictionary without discarding saved entries.
+- Keep active conversation ownership for admitted text-only replies, with stop, mute and lifecycle cancellation respected. Skip unrelated speech preparation and show the answer even when speech captions are off.
+- Add an offline CPU Pocket Portuguese candidate/export and blinded listening-review workflow for separately supplied permitted speech, plus supplied-corpus ASR evaluation with per-island coverage and exact locale, processor, recording and run identities.
+
+Jorge Ferreira and Starlight's Tony de Melo are recorded as spoken-interview reference leads for São Miguel and diaspora evaluation.
+
+Portugal/Azores app output is text-only until a compatible speaking voice is installed. Artist interview links are reference leads, not acoustic observations or voice presets. No consented recording, real Pocket candidate, native-listener accent qualification or Android custom-state conversion was executed for this change.
+
+Azorean evaluation tools validate supplied file identities and declared permissions/recording provenance; they do not authenticate speakers, execute recognition, establish physical NPU placement or grant model-quality qualification. Missing, failed, cancelled and skipped observations remain explicit.
+
+## Voice volume, defaults and activity
+
+- Add saved speech volume from 0% to 200%, with 100% as the original level. Local and Gateway speech apply smooth live gain without changing speech rate, pitch, audio frames or captions. Android system speech applies its supported 0–100% level when the next utterance is queued.
+- Keep fresh, invalid and reset speech rates at 1.00x while preserving explicit saved rates.
+- Make Nemotron 3.5 ASR Streaming 0.6B the default recognition model for English and multilingual setup. Automatic processing selects NPU on the exact supported device/runtime, or CPU otherwise. Install only the selected recognition pack and report NPU failures without retrying on CPU; preserve manual processor choices.
+- Start admitted microphone capture while a cold recognition model prepares. Preserve early words and interruption pre-roll in bounded memory, keep cancellation and release ownership, and remove the startup-sound wait from microphone admission.
+- Fade the voice background and central text between idle grayscale and active theme colors over two seconds. Show Stop during listening and active preparation/speech, with a stronger button pulse only while listening.
+- Intensify the main visualization during microphone speech and audible AI output, with quiet/refill behavior and reduced-motion support retained.
+
+Host and Compose checks cover the new controls, ownership, processor selection and animation paths. Physical microphone startup time, speaker loudness, real NPU execution, acoustic quality and device performance remain unmeasured; full Android and current-revision hosted validation are still required.
+
+## Uninterrupted voice captions
+
+- Preserve continuous Pocket synthesis and its original text boundaries with captions enabled. Send audio immediately instead of holding up to eight seconds for SDK timestamps or pausing between short alignment phrases.
+- Refine English and multilingual captions on a bounded background CPU worker. Late results update current/future highlights on the presented-audio clock, while finished words and cancelled replies stay finished.
+- Keep synthesis estimates, phrase fallbacks and acoustic results distinct. Caption backlog discards obsolete analysis without dropping, stretching or inserting audio; native model retirement and observed memory admission remain enforced.
+- Publish Nemotron/Sherpa timing revisions even when the recognized text is unchanged, including late timing and previously unavailable boundaries that become valid as real input audio arrives.
+
+Host continuity and cancellation regressions validate these code paths. Physical handset synchronization, naturalness, latency and resource contention still require device measurements; no flawless acoustic or accelerator claim is made.
+
 ## Open issue diagnostic follow-up
 
 - Apply the accepted request projection to continuation searches, instruction reads and implementation replanning. Preserve literal quoted selectors and instruction filenames while excluding commands from pasted reports and fenced examples.
@@ -49,25 +83,25 @@ These changes do not establish the audit's proposed discovery, passive-request o
 
 - Add a separate verified 313 MiB CPU alignment pack for all seven Pocket Multilingual languages. Align known spoken text with actual generated audio, preserving accented words, repeated words, source spans, speech-rate changes and playback-clock ownership.
 - Include the pack in a fresh explicit multilingual setup. Keep existing queued downloads and saved configurations unchanged; offer an explicit upgrade in voice and translation settings, with progress, cancellation, retry and removal.
-- Require complete valid acoustic intervals before individual-word highlighting. Missing models, unsupported text, memory refusal and rejected matches retain timed phrase captions with explicit evidence. Caption-disabled streaming skips alignment.
+- Require complete valid acoustic intervals before a refinement is labeled acoustically aligned. Missing models, unsupported text, memory refusal and rejected matches retain native synthesis estimates or timed phrase captions with explicit evidence. Caption-disabled streaming skips alignment.
 - Report forced alignment independently from ASR/SDK timing and hardware execution. Preserve legacy report hashes and introduce Unicode caption manifests for current playback evidence.
 
-Real CPU JNI checks pass 14 public recordings across seven languages, plus mismatch, silence, sample-rate, warm reuse and cancellation controls. Learned CTC boundaries remain estimates on a 20 ms grid; human-annotated word-boundary accuracy and physical Android synchronization, latency, thermal and battery behavior remain unmeasured. Alignment adds preparation time. Full Android and current-revision CI qualification are still required.
+Real CPU JNI checks pass 14 public recordings across seven languages, plus mismatch, silence, sample-rate, warm reuse and cancellation controls. Learned CTC boundaries remain estimates on a 20 ms grid; human-annotated word-boundary accuracy and physical Android synchronization, latency, thermal and battery behavior remain unmeasured. Acoustic preparation and refinement run independently of audio delivery. Full Android and current-revision CI qualification are still required.
 
 ## Translation and Pocket caption device follow-up
 
 - Keep automatic bilingual recognition on the selected Nemotron model instead of forcing Android speech recognition. Offer **Use local translation** or its recognition download directly from the translation settings and Android service recovery screen, preserving the selected languages, voices and reviewed draft.
-- Drive Pocket CPU, multilingual and compiled GPU/NPU captions from the actual audio of short phrases. Caption-enabled playback owns phrase boundaries; SDK incremental input cannot bypass that timing path. Missing or mismatched English word alignment keeps a timed phrase caption.
+- Keep Pocket CPU, multilingual and compiled GPU/NPU captions on the emitted-audio timeline while preserving native synthesis boundaries and incremental input. Missing or mismatched alignment keeps synthesis timing or a whole-phrase caption.
 - Offer the optional English word timing pack for CPU Pocket as well as compiled Pocket. Keep phrase cues separate from per-word benchmark evidence and preserve legacy report imports.
 
-Pocket output without an available, accepted alignment uses audio-timed phrase captions. Both optional English alignment and multilingual acoustic alignment add preparation time. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.
+Pocket output without an available, accepted alignment keeps native synthesis estimates or audio-timed phrase captions. Optional English and multilingual alignment runs in the background and never gates speech delivery. Native host and regression results do not qualify physical handset microphone capture, audible synchronization, or GPU/NPU execution.
 
 ## First-run voice language choices
 
-- Offer English-only and multilingual setup before downloading voice models. English selects Moonshine Tiny Streaming CPU with Pocket streaming CPU; multilingual selects Nemotron 3.5 ASR Streaming 0.6B CPU with Pocket Multilingual CPU.
+- Offer English-only and multilingual setup before downloading voice models. Both choices select Nemotron 3.5 ASR Streaming 0.6B with one processor chosen before download: supported NPU or CPU. English uses Pocket streaming CPU; multilingual uses Pocket Multilingual CPU.
 - Download the chosen recognition and Pocket packages, plus the acoustic word-alignment pack for new multilingual selections. Reuse verified files, show progress and provide cancel/resume. Preserve old two-pack selections and exact selected identities across Android scheduling; reject stale cancellation or incompatible saved manifests.
 - Save recognition and speech settings together with recoverable pending operations. Preserve existing configurations, keep supported recognition locales and choose matching Pocket reply voices where available. Display recognition and reply languages separately.
-- The bundled Moonshine Android runtime is CPU-only; the English first-run preset names CPU honestly. First-run host checks do not qualify handset microphone accuracy, speech quality or accelerator execution.
+- Automatic Nemotron selection checks the exact supported SoC and trusted prepared QNN libraries. Supported devices select the NPU pack even when it still needs downloading; other devices select CPU. Accepted setup plans retain their exact processor across restart, and execution never switches processors automatically. First-run host checks do not qualify handset microphone accuracy, speech quality or accelerator execution.
 
 ## Streaming recognition integration
 
@@ -90,7 +124,7 @@ The expanded recognition request remains subject to its exact-head CI and target
 - Include the interruption recorder in microphone retirement and share one cleanup-observation deadline across handoffs. Failed destruction retains its recorder and lease; late or stale confirmations cannot restart capture.
 - Reuse the qualified Android speech service after quiet recognition turns, preserve rate-limit and service recovery reasons, and wait for confirmed microphone release when switching recognition engines.
 - Prepare the multilingual voice model while listening and retain it when the accepted translation selects another voice from the same model. Stop still cancels the owner performing preparation.
-- With captions enabled, hold a bounded amount of Pocket PCM until its supplied word timing can enter the caption queue before playback. Keep caption timing through supported playback recovery and require native smoke receipts to prove this packet ordering. SDK estimates remain separate from acoustic alignment.
+- With captions enabled, release Pocket PCM as it arrives and apply delayed metadata independently. Keep caption timing through supported playback recovery and verify with blocked-timestamp continuity regressions. SDK estimates remain separate from acoustic alignment.
 - Stage verified Qualcomm dependencies beside Pocket's private NPU compiler and dispatch libraries, and enable the context-backed LiteRT compiler cache. GPU/NPU preparation failures identify the failing component and remain failures; native status codes not exposed by the pinned SDK remain unavailable.
 - These repairs do not establish successful physical Pocket GPU/NPU playback, microphone or acoustic accuracy, sustained thermal behavior, or battery qualification. Full checks for the changed revision remain required.
 
@@ -119,7 +153,7 @@ New diagnostic cause values require an updated report receiver; clients verify s
 - Measure detected speech end to presented answer audio once per accepted captured turn, excluding replay and acknowledgment cues and preserving diagnostics privacy.
 - Retain typed size limits and compact diagnostic summaries for oversized checkpoints, preserve resumable capacity deferrals, and correct stale CI assertions while preserving failure and receipt checks.
 - Keep Pocket captions synchronized through word-end corrections, speech-rate changes, trimmed pauses and updated playback clocks. Require complete lexical cue coverage in native smoke checks. Corrections that move behind playback retain observed timing boundaries; unusable caption intervals are omitted without interrupting valid audio.
-- Add local final-audio caption alignment for compiled Pocket GPU/NPU with an explicitly installed caption pack, bounded short-phrase buffering and separate alignment provenance. Unmatched words remain untimed instead of receiving invented durations.
+- Add local final-audio caption alignment for compiled Pocket GPU/NPU with an explicitly installed caption pack, a bounded background analysis copy and separate alignment provenance. Unmatched words remain untimed instead of receiving invented durations.
 
 Android build **153** and Windows Gateway **18.1.6** use the Gateway 18 contract.
 
@@ -234,7 +268,7 @@ This version pair supersedes Android 0.9.66.18 (build 152) and Gateway 18.1.5 fo
 
 - Voice turn-cycle host tests and Android API compilation do not establish physical microphone/speaker behavior or full Android qualification; exact-revision hosted gates remain required.
 
-- Compiled Pocket GPU/NPU graphs have no native word timestamps. Optional English final-audio alignment adds phrase startup delay; other captions use observed audio at phrase granularity. Inferred word timings do not establish perfect acoustic alignment.
+- Compiled Pocket GPU/NPU graphs have no native word timestamps. Optional English final-audio alignment runs in the background and may arrive after a word has played; other captions use observed audio at phrase granularity. Inferred word timings do not establish perfect acoustic alignment.
 - GPU duration rejection is a conservative fallback guard, not proof that the underlying driver/model precision defect is repaired. Five-shape compact HTP admission requires fresh physical-device performance and memory qualification; estimated residency is not a hard allocator limit.
 - MediaPipe Pocket and Phonon packs remain CPU-only. Experimental compiled Pocket GPU/NPU uses a separate English graph pack; physical processor placement, audio quality and speed still require target-device qualification.
 - SDK caption timestamps remain estimates. Forced acoustic alignment, physical-device pitch/naturalness, translation faithfulness across providers, and output-route latency require independent device measurements.

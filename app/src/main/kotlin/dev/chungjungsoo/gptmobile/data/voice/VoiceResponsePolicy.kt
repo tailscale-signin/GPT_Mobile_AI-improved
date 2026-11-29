@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
-import java.util.Locale
 import kotlinx.serialization.Serializable
 
 /** Presentation intent frozen on one accepted turn, independent of profile and tool authority. */
@@ -44,7 +43,13 @@ enum class VoiceResponsePolicy(
     REPLY_GERMAN(languagePolicy = GERMAN),
     TRANSLATE_GERMAN(languagePolicy = GERMAN, translationOnly = true),
     REPLY_DUTCH(languagePolicy = DUTCH),
-    TRANSLATE_DUTCH(languagePolicy = DUTCH, translationOnly = true);
+    TRANSLATE_DUTCH(languagePolicy = DUTCH, translationOnly = true),
+    EUROPEAN_PORTUGUESE("European Portuguese"),
+    AZOREAN_PORTUGUESE("European Portuguese"),
+    REPLY_EUROPEAN_PORTUGUESE(languagePolicy = EUROPEAN_PORTUGUESE),
+    TRANSLATE_EUROPEAN_PORTUGUESE(languagePolicy = EUROPEAN_PORTUGUESE, translationOnly = true),
+    REPLY_AZOREAN_PORTUGUESE(languagePolicy = AZOREAN_PORTUGUESE),
+    TRANSLATE_AZOREAN_PORTUGUESE(languagePolicy = AZOREAN_PORTUGUESE, translationOnly = true);
 
     val fixesReplyLanguage: Boolean get() = languagePolicy != null
 
@@ -57,6 +62,7 @@ enum class VoiceResponsePolicy(
             FRENCH -> "fr-FR"
             ITALIAN -> "it-IT"
             BRAZILIAN_PORTUGUESE -> "pt-BR"
+            EUROPEAN_PORTUGUESE, AZOREAN_PORTUGUESE -> "pt-PT"
             HINDI -> "hi"
             MANDARIN -> "zh"
             JAPANESE -> "ja"
@@ -65,19 +71,32 @@ enum class VoiceResponsePolicy(
             else -> null
         }
 
+    /** The accepted policy retains a regional text preference even when current settings have changed. */
+    internal val portugueseProfile: VoicePortugueseProfile?
+        get() = when (languagePolicy ?: this) {
+            AZOREAN_PORTUGUESE -> VoicePortugueseProfile(VoicePortugueseRegion.AZORES)
+            EUROPEAN_PORTUGUESE -> VoicePortugueseProfile()
+            else -> null
+        }
+
     companion object {
-        internal fun forLanguage(tag: String?, translate: Boolean = false): VoiceResponsePolicy = when (Locale.forLanguageTag(tag.orEmpty()).language.takeIf { it == "de" || it == "nl" } ?: tag?.let(SpeechLanguages::forLocale)?.tag) {
+        internal fun forLanguage(tag: String?, translate: Boolean = false, portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile()): VoiceResponsePolicy = when (VoiceLanguageIdentity.reply(tag)) {
             "en-US" -> if (translate) TRANSLATE_AMERICAN_ENGLISH else REPLY_AMERICAN_ENGLISH
             "en-GB" -> if (translate) TRANSLATE_BRITISH_ENGLISH else REPLY_BRITISH_ENGLISH
-            "es" -> if (translate) TRANSLATE_SPANISH else REPLY_SPANISH
-            "fr" -> if (translate) TRANSLATE_FRENCH else REPLY_FRENCH
-            "it" -> if (translate) TRANSLATE_ITALIAN else REPLY_ITALIAN
+            "es-ES" -> if (translate) TRANSLATE_SPANISH else REPLY_SPANISH
+            "fr-FR" -> if (translate) TRANSLATE_FRENCH else REPLY_FRENCH
+            "it-IT" -> if (translate) TRANSLATE_ITALIAN else REPLY_ITALIAN
             "pt-BR" -> if (translate) TRANSLATE_BRAZILIAN_PORTUGUESE else REPLY_BRAZILIAN_PORTUGUESE
+            "pt-PT" -> if (portugueseProfile.region == VoicePortugueseRegion.AZORES || VoiceLanguageIdentity.isLegacyAzores(tag)) {
+                if (translate) TRANSLATE_AZOREAN_PORTUGUESE else REPLY_AZOREAN_PORTUGUESE
+            } else {
+                if (translate) TRANSLATE_EUROPEAN_PORTUGUESE else REPLY_EUROPEAN_PORTUGUESE
+            }
             "hi" -> if (translate) TRANSLATE_HINDI else REPLY_HINDI
             "zh" -> if (translate) TRANSLATE_MANDARIN else REPLY_MANDARIN
             "ja" -> if (translate) TRANSLATE_JAPANESE else REPLY_JAPANESE
-            "de" -> if (translate) TRANSLATE_GERMAN else REPLY_GERMAN
-            "nl" -> if (translate) TRANSLATE_DUTCH else REPLY_DUTCH
+            "de-DE" -> if (translate) TRANSLATE_GERMAN else REPLY_GERMAN
+            "nl-NL" -> if (translate) TRANSLATE_DUTCH else REPLY_DUTCH
             else -> if (translate) TRANSLATE_AMERICAN_ENGLISH else RESPONSIVE
         }
     }
@@ -85,11 +104,17 @@ enum class VoiceResponsePolicy(
     // The legacy conversational mode retains its original prompt; translation always uses the isolated contract.
     fun instruction(): String {
         val target = languagePolicy?.replyLanguage
+        val regional = if (portugueseProfile?.region == VoicePortugueseRegion.AZORES) {
+            val grounding = if (translationOnly) "source" else "source or conversation"
+            "\nThe selected regional preference is the Azores. Use standard Portuguese spelling. Preserve grounded regional vocabulary, names and the source's meaning; do not invent dialect words, imitate an accent with phonetic spellings, or add regional content that the $grounding does not establish. The island selection is metadata, not evidence of how a person speaks."
+        } else {
+            ""
+        }
         if (target != null) {
             if (translationOnly) {
-                return VoiceTranslationSource.instruction(target)
+                return VoiceTranslationSource.instruction(target) + regional
             }
-            return RESPONSIVE.instruction() + "\nUse $target for the entire reply, both written and spoken, regardless of the input language or a spoken request to switch languages. Preserve names and necessary quotations."
+            return RESPONSIVE.instruction() + "\nUse $target for the entire reply, both written and spoken, regardless of the input language or a spoken request to switch languages. Preserve names and necessary quotations." + regional
         }
         return if (this != CONVERSATIONAL) {
             """
@@ -98,7 +123,7 @@ enum class VoiceResponsePolicy(
             For a lookup, start the authorized tool promptly. Speak verified information as it becomes available. The app can announce a running search, so skip a separate search preamble. Never guess a result, claim unfinished work is complete, or speak private reasoning or tool arguments.
             Continue in natural short sentences. Preserve the selected profile, tool permissions, privacy rules, exact names, numbers, units and necessary qualifications. Use conversation context for imperfect recognition and ask if ambiguity changes the answer.
             Give the full answer the user requested. Keep Markdown decoration, tables, source URLs and long code out of spoken prose. Put optional visual material after the answer inside <details>...</details>, with pipe-prefixed table rows. Exact-output requests take precedence.
-            """.trimIndent() + replyLanguage?.let { "\nUse $it for the spoken answer unless the user asks for a different language. Preserve quotations and proper names." }.orEmpty()
+            """.trimIndent() + replyLanguage?.let { "\nUse $it for the spoken answer unless the user asks for a different language. Preserve quotations and proper names." }.orEmpty() + regional
         } else {
             legacyInstruction()
         }

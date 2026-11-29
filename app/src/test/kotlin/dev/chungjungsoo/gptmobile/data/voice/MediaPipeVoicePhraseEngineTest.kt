@@ -17,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaPipeVoicePhraseEngineTest {
-    @Test fun aCorrectedOpenEstimateKeepsBothCaptionsWithTimedAudioBuffering() {
+    @Test fun aCorrectedOpenEstimateKeepsBothCaptionsWithoutHoldingAudio() {
         for (speed in listOf(.5f, 1f, 1.5f, 2f)) {
             for (backend in listOf(VoiceSpeechBackend.POCKET_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU)) {
                 var reads = 0
@@ -52,7 +52,7 @@ class MediaPipeVoicePhraseEngineTest {
         }
     }
 
-    @Test fun aTimedWordDoesNotReleaseTheFollowingAudioBeforeItsOwnMetadataArrives() {
+    @Test fun aTimedWordNeverHoldsFollowingAudioForItsMissingMetadata() {
         var reads = 0
         var emittedFrames = 0
         val spoken = mutableListOf<VoiceWordCue>()
@@ -60,7 +60,7 @@ class MediaPipeVoicePhraseEngineTest {
             when (++reads) {
                 1 -> AudioChunk(FloatArray(9_600) { .2f }, wordTimestamps = listOf(WordTimestamp("one", 0, 3, 0f, .2f)))
                 2 -> {
-                    assertEquals(4_800, emittedFrames)
+                    assertEquals(9_600, emittedFrames)
                     assertEquals(0, spoken.single().startByte)
                     AudioChunk(FloatArray(0), chunkIndex = 1, isFinal = true, wordTimestamps = listOf(WordTimestamp("two", 4, 7, .2f, .4f)))
                 }
@@ -109,7 +109,7 @@ class MediaPipeVoicePhraseEngineTest {
         }
     }
 
-    @Test fun captionPreferenceSurvivesAcceleratorRecoveryAndCanBeDisabledForTheNextPlayback() {
+    @Test fun captionPreferenceNeverDelaysAudioAfterAcceleratorRecovery() {
         val accelerator = MediaPipeVoicePhraseEngine(
             TestTask { TestStream { error("Delegate unavailable") } },
             AutoCloseable {},
@@ -139,11 +139,10 @@ class MediaPipeVoicePhraseEngineTest {
         MediaPipePlaybackRecovery(accelerator, "freya", {}, { cpu }, {}).use { recovery ->
             recovery.setCaptionAlignmentEnabled(true)
             recovery.stream("word", 0, 1f) {
-                assertEquals(2, reads)
-                callbacks++
+                if (callbacks++ == 0) assertEquals(1, reads)
                 true
             }
-            assertEquals(1, callbacks)
+            assertEquals(2, callbacks)
             recovery.resetCancellation()
             recovery.setCaptionAlignmentEnabled(false)
             callbacks = 0
@@ -154,14 +153,14 @@ class MediaPipeVoicePhraseEngineTest {
         }
     }
 
-    @Test fun enabledCaptionsHoldAudioUntilTheSdkReturnsItsTrailingTiming() {
+    @Test fun enabledCaptionsPublishAudioBeforeTheSdkReturnsItsTrailingTiming() {
         var reads = 0
         val emitted = mutableListOf<VoicePcmChunk>()
         val stream = TestStream {
             when (++reads) {
                 1 -> AudioChunk(FloatArray(4_800) { .2f })
                 2 -> {
-                    assertTrue("Audio must wait for the next packet's timing", emitted.isEmpty())
+                    assertEquals("Speech must precede the next packet's timing", 4_800, emitted.sumOf { it.samples.size })
                     AudioChunk(FloatArray(0), chunkIndex = 1, isFinal = true, wordTimestamps = listOf(WordTimestamp("word", 0, 4, 0f, .2f)))
                 }
                 else -> null
@@ -172,7 +171,7 @@ class MediaPipeVoicePhraseEngineTest {
         engine(TestTask { stream }).use { engine ->
             engine.setCaptionAlignmentEnabled(true)
             engine.stream("word", 0, 1f) { chunk ->
-                assertEquals(2, reads)
+                if (emitted.isEmpty()) assertEquals(1, reads)
                 captions.appendStream(0, "word", 0, frames.accept(chunk), chunk.samples.size)
                 emitted += chunk
                 true
@@ -182,11 +181,11 @@ class MediaPipeVoicePhraseEngineTest {
         assertEquals(4_800, emitted.sumOf { it.samples.size })
         assertEquals(0..3, captions.consumed(1_200)?.range)
         assertEquals(IntRange.EMPTY, captions.consumed(4_800)?.range)
-        assertEquals(VoiceWordCueProvenance.ESTIMATED, emitted.single().wordCues.single().provenance)
+        assertEquals(VoiceWordCueProvenance.ESTIMATED, emitted.flatMap { it.wordCues }.single().provenance)
     }
 
-    @Test fun captionsWithoutSdkTimingKeepAudioIntactAndMakeProgressAtTheRetentionBound() {
-        val sampleCount = MediaPipeCaptionBuffer.MAX_BUFFERED_FRAMES + 1
+    @Test fun captionsWithoutSdkTimingKeepEveryNativePacketStreaming() {
+        val sampleCount = VOICE_PCM_SAMPLE_RATE * 8 + 1
         var reads = 0
         var emittedFrames = 0
         val stream = TestStream {
@@ -205,7 +204,7 @@ class MediaPipeVoicePhraseEngineTest {
         assertEquals(sampleCount, emittedFrames)
     }
 
-    @Test fun cancellationDiscardsCaptionAudioWaitingForAnSdkTimestamp() {
+    @Test fun cancellationStopsAfterPublishedAudioWithoutWaitingForCaptionTiming() {
         val waitingForTiming = CountDownLatch(1)
         val cancelled = CountDownLatch(1)
         var reads = 0
@@ -235,7 +234,7 @@ class MediaPipeVoicePhraseEngineTest {
             assertTrue(waitingForTiming.await(3, TimeUnit.SECONDS))
             engine.cancel()
             assertTrue(operation.get(3, TimeUnit.SECONDS) is CancellationException)
-            assertEquals(0, emitted.get())
+            assertEquals(1, emitted.get())
             engine.close()
         } finally {
             cancelled.countDown()

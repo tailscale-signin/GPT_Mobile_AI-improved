@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
@@ -18,9 +19,12 @@ import org.junit.Test
 class PocketSynthesisCaptionTest {
     private class Source(private val produce: (String, Float, (VoicePcmChunk) -> Boolean) -> Unit) : VoicePhraseEngine {
         val texts = mutableListOf<String>()
+        val inputDeltas = mutableListOf<String>()
         var incrementalCalls = 0
         var nativeCaptionBuffer = false
         var cancelled = false
+
+        @Volatile private var inputOwner: Thread? = null
         override val supportsStreaming = true
         override val supportsIncrementalInput = true
         override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
@@ -29,7 +33,19 @@ class PocketSynthesisCaptionTest {
         }
         override fun streamInput(nextText: () -> String?, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
             incrementalCalls++
-            while (true) produce(nextText() ?: break, speed, emit)
+            inputOwner = Thread.currentThread()
+            try {
+                while (true) {
+                    val text = nextText() ?: break
+                    inputDeltas += text
+                    produce(text, speed, emit)
+                }
+            } catch (failure: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw CancellationException("Native input owner cancelled").also { it.initCause(failure) }
+            } finally {
+                inputOwner = null
+            }
         }
         override fun setCaptionAlignmentEnabled(enabled: Boolean) {
             nativeCaptionBuffer = enabled
@@ -39,13 +55,13 @@ class PocketSynthesisCaptionTest {
         }
         override fun cancel() {
             cancelled = true
+            inputOwner?.takeUnless { it === Thread.currentThread() }?.interrupt()
         }
         override fun close() = Unit
     }
 
     @Test fun missingPackHighlightsTheWholeCurrentPhraseBeforeSynthesisFinishes() {
         val text = "Café est prêt. Bonjour à tous."
-        val parts = checkNotNull(PocketCaptionPolicy.parts(text))
         var receivedAudio = 0
         val source = Source { _, _, emit ->
             val before = receivedAudio
@@ -54,12 +70,13 @@ class PocketSynthesisCaptionTest {
             assertEquals(before + 3_000, receivedAudio)
             emit(VoicePcmChunk(FloatArray(2_000) { .3f }))
         }
-        val engine = PocketCaptionVoicePhraseEngine(source, { null })
+        val engine = PocketCaptionVoicePhraseEngine(source, { null }, sourceWordTiming = false)
         engine.setCaptionAlignmentEnabled(true)
         val stream = VoiceStreamPause(VoiceStreamFrames(text), null)
         val captions = VoicePcmCaptions()
         val finalCues = mutableListOf<VoiceStreamCue>()
-        engine.stream(text, 0, 1f) { chunk ->
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        engine.streamCaptioned(text, 0, 1f, { updates.add(it) }) { chunk ->
             val mapped = stream.accept(chunk)
             assertTrue(mapped.cues.all { it.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT })
             captions.appendStream(7, text, 0, mapped.cues, mapped.samples.size)
@@ -75,11 +92,12 @@ class PocketSynthesisCaptionTest {
             true
         }
         stream.finish()
-        assertEquals(parts.map { it.text }, source.texts)
-        assertEquals(parts.size, finalCues.size)
-        assertEquals((parts.size * 5_000).toLong(), finalCues.last().endFrame)
+        assertEquals(listOf(text), source.texts)
+        assertEquals(1, finalCues.size)
+        assertEquals(5_000L, finalCues.last().endFrame)
         assertEquals(IntRange.EMPTY, captions.consumed(receivedAudio.toLong(), advancing = false, completedThrough = receivedAudio.toLong())?.range)
         assertFalse(source.nativeCaptionBuffer)
+        assertTrue(checkNotNull(updates.poll(3, TimeUnit.SECONDS)).wordCues.isEmpty())
         assertEquals(PocketCaptionStatus.PACK_UNAVAILABLE, engine.captionStatus)
         engine.close()
     }
@@ -88,7 +106,7 @@ class PocketSynthesisCaptionTest {
         val text = "Bonjour à tous. Grüß Gott. 你好世界。"
         val original = FloatArray(7_891) { (it % 301 - 150) / 1_000f }
         val source = Source { _, _, emit -> emit(VoicePcmChunk(original)) }
-        val engine = PocketCaptionVoicePhraseEngine(source, { error("The English attention pack must not open for multilingual Pocket") }, wordAlignmentSupported = false)
+        val engine = PocketCaptionVoicePhraseEngine(source, { error("The English attention pack must not open for multilingual Pocket") }, wordAlignmentSupported = false, sourceWordTiming = false)
         engine.setCaptionAlignmentEnabled(true)
         val output = mutableListOf<Float>()
         val frames = VoiceStreamFrames(text)
@@ -114,7 +132,7 @@ class PocketSynthesisCaptionTest {
             emit(VoicePcmChunk(pcm.copyOfRange(4_000, 8_000)))
             emit(VoicePcmChunk(pcm.copyOfRange(8_000, 10_000)))
         }
-        val engine = PocketCaptionVoicePhraseEngine(source, { null }, wordAlignmentSupported = false)
+        val engine = PocketCaptionVoicePhraseEngine(source, { null }, wordAlignmentSupported = false, sourceWordTiming = false)
         engine.setCaptionAlignmentEnabled(true)
         val stream = VoiceStreamPause(VoiceStreamFrames(text), VoiceQuietLimiter(VOICE_PCM_SAMPLE_RATE, 0))
         val captions = VoicePcmCaptions()
@@ -154,7 +172,7 @@ class PocketSynthesisCaptionTest {
                 tempo.accept(VoicePcmChunk(pcm), sink)
                 tempo.finish(sink)
             }
-            val engine = PocketCaptionVoicePhraseEngine(source, { null }, wordAlignmentSupported = false)
+            val engine = PocketCaptionVoicePhraseEngine(source, { null }, wordAlignmentSupported = false, sourceWordTiming = false)
             engine.setCaptionAlignmentEnabled(true)
             val frames = VoiceStreamFrames(text)
             val actual = mutableListOf<Float>()
@@ -167,22 +185,23 @@ class PocketSynthesisCaptionTest {
             }
             frames.finish()
             assertArrayEquals("speed=$speed", expected.toFloatArray(), actual.toFloatArray(), 0f)
-            assertEquals(2, cues.size)
+            assertEquals(1, source.texts.size)
+            assertEquals(1, cues.size)
             assertEquals(0L, cues.first().startFrame)
-            assertEquals(cues.first().endFrame, cues.last().startFrame)
             assertEquals(actual.size.toLong(), cues.last().endFrame)
             engine.close()
         }
     }
 
-    @Test fun aPreviouslyChosenIncrementalEntryPointPreservesSplitWordsAndGlobalUtf8Frames() {
+    @Test fun captionsPreserveTheIncrementalEntryPointAndEverySplitWordDelta() {
         val text = "Café one two three four five six seven. Bonjour à tous."
         val source = Source { _, _, emit -> emit(VoicePcmChunk(FloatArray(4_000) { .15f })) }
-        val engine = PocketCaptionVoicePhraseEngine(source, { null }, wordAlignmentSupported = false)
+        val engine = PocketCaptionVoicePhraseEngine(source, { null }, wordAlignmentSupported = false, sourceWordTiming = false)
         assertTrue(engine.supportsIncrementalInput)
         engine.setCaptionAlignmentEnabled(true)
-        assertFalse(engine.supportsIncrementalInput)
-        val chunks = ArrayDeque(listOf("Ca", "fé one two three four five ", "six seven. Bon", "jour à tous."))
+        assertTrue(engine.supportsIncrementalInput)
+        val deltas = listOf("Ca", "fé one two three four five ", "six seven. Bon", "jour à tous.")
+        val chunks = ArrayDeque(deltas)
         val projection = VoiceIncrementalTextMap()
         val frames = VoiceStreamFrames.incremental(projection)
         val finished = mutableListOf<VoiceWordCue>()
@@ -192,20 +211,21 @@ class PocketSynthesisCaptionTest {
             true
         }
         frames.finish()
-        assertEquals(0, source.incrementalCalls)
-        assertEquals(text, source.texts.joinToString(""))
-        assertEquals(2, source.texts.size)
-        assertEquals(listOf(0L to 4_000L, 4_000L to 8_000L), finished.map { it.startFrame to it.endFrame })
-        assertEquals(source.texts.map(String::trim), finished.map { text.toByteArray().copyOfRange(it.startByte, it.endByte).decodeToString() })
+        assertEquals(1, source.incrementalCalls)
+        assertEquals(deltas, source.inputDeltas)
+        assertTrue(source.texts.isEmpty())
+        assertEquals(text, source.inputDeltas.joinToString(""))
+        assertEquals(16_000L, frames.frames)
+        assertTrue(finished.all { it.endFrame <= frames.frames })
         engine.setCaptionAlignmentEnabled(false)
         assertTrue(engine.supportsIncrementalInput)
         val off = ArrayDeque(listOf("plain", " text"))
         engine.streamInput({ off.removeFirstOrNull() }, 0, 1f) { true }
-        assertEquals(1, source.incrementalCalls)
+        assertEquals(2, source.incrementalCalls)
         engine.close()
     }
 
-    @Test fun nativeAlignmentFailureFallsBackAndNeverLosesLaterPhrases() {
+    @Test fun nativeAlignmentFailureDoesNotInterruptTheCompleteUnsplitUtterance() {
         var closed = false
         val source = Source { _, _, emit -> emit(VoicePcmChunk(FloatArray(2_000) { .2f })) }
         val engine = PocketCaptionVoicePhraseEngine(source, {
@@ -215,22 +235,25 @@ class PocketSynthesisCaptionTest {
                     closed = true
                 }
             }
-        })
+        }, sourceWordTiming = false)
         engine.setCaptionAlignmentEnabled(true)
         val text = "Hello there. Another phrase."
         val frames = VoiceStreamFrames(text)
         val cues = mutableListOf<VoiceWordCue>()
-        engine.stream(text, 0, 1f) {
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        engine.streamCaptioned(text, 0, 1f, { updates.add(it) }) {
             frames.accept(it)
             cues += it.wordCues.filter(VoiceWordCue::finalEnd)
             true
         }
         frames.finish()
+        assertTrue(checkNotNull(updates.poll(3, TimeUnit.SECONDS)).wordCues.isEmpty())
         assertTrue(closed)
         assertEquals(PocketCaptionStatus.NATIVE_ERROR, engine.captionStatus)
-        assertEquals(2, cues.size)
+        assertEquals(listOf(text), source.texts)
+        assertEquals(1, cues.size)
         assertTrue(cues.all { it.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT })
-        assertEquals(4_000L, frames.frames)
+        assertEquals(2_000L, frames.frames)
         engine.close()
     }
 
@@ -239,7 +262,7 @@ class PocketSynthesisCaptionTest {
             emit(VoicePcmChunk(FloatArray(3_000) { .2f }))
             error("Playback rejected the first packet")
         }
-        val engine = PocketCaptionVoicePhraseEngine(source, { null })
+        val engine = PocketCaptionVoicePhraseEngine(source, { null }, sourceWordTiming = false)
         engine.setCaptionAlignmentEnabled(true)
         var callbacks = 0
         assertThrows(CancellationException::class.java) {
@@ -259,7 +282,7 @@ class PocketSynthesisCaptionTest {
         val release = CountDownLatch(1)
         val failure = AtomicReference<Throwable?>()
         val source = Source { _, _, _ -> error("Cancelled pending text must not synthesize") }
-        val engine = PocketCaptionVoicePhraseEngine(source, { null })
+        val engine = PocketCaptionVoicePhraseEngine(source, { null }, sourceWordTiming = false)
         engine.setCaptionAlignmentEnabled(true)
         val worker = Thread {
             try {

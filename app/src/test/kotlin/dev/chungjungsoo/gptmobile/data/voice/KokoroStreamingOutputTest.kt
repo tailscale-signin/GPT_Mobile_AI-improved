@@ -46,6 +46,110 @@ import org.robolectric.shadows.ShadowSystemClock
 class KokoroStreamingOutputTest {
     @Test
     @Config(shadows = [PausePcmTrack::class])
+    fun speechVolumeChangesQueuedPcmWithoutChangingTheSynthesisOrCaptionTimeline() {
+        val source = FloatArray(9_600) { .1f }
+        val completed = CountDownLatch(1)
+        val failures = CopyOnWriteArrayList<VoicePlaybackFailure>()
+        val timings = CopyOnWriteArrayList<VoiceCaptionTiming>()
+        val calls = AtomicInteger()
+        val engine = object : VoicePhraseEngine {
+            override val supportsStreaming = true
+            override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
+                calls.incrementAndGet()
+                assertEquals(1f, speed, 0f)
+                check(emit(VoicePcmChunk(source, wordCues = listOf(VoiceWordCue(0, 5, 0, 4_800), VoiceWordCue(6, 11, 4_800, 9_600)))))
+            }
+            override fun resetCancellation() = Unit
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+        withStreamingOutput(false, VoicePauseDuration.NATURAL, engine) { output ->
+            PausePcmTrack.writeLimit.set(2_400)
+            output.bindTimedSpokenRange { _, _, _, timing -> timings += timing }
+            output.speakWithFailure("hello voice.", KokoroVoice.HEART, { completed.countDown() }, { failure, _ -> failures += failure })
+            assertTrue(awaitMainCondition { PausePcmTrack.writes.sumOf { it.size } == 2_400 })
+            output.configureSpeechVolume(2f)
+            assertEquals(1, calls.get())
+            assertEquals(1L, completed.count)
+            PausePcmTrack.writeLimit.set(Int.MAX_VALUE)
+            awaitMain(completed, advancePlaybackClock = true)
+            assertEquals(0L, completed.count)
+            assertTrue(failures.isEmpty())
+            val written = PausePcmTrack.writes.flatMap { it.toList() }
+            assertEquals(source.size, written.size)
+            assertTrue(written.take(2_400).all { it == .1f })
+            assertTrue(written.takeLast(2_400).all { it > .18f && it < .19f })
+            assertTrue(source.all { it == .1f })
+            assertTrue(timings.any { it.wordStartFrame == 4_800L && it.wordEndFrame == 9_600L })
+            assertEquals(1, calls.get())
+        }
+    }
+
+    @Test
+    @Config(shadows = [PausePcmTrack::class])
+    fun acousticCaptionCallbacksRefineLivePlaybackAndCannotReviveStoppedReplies() {
+        for (incremental in listOf(false, true)) {
+            val callback = AtomicReference<((VoiceCaptionUpdate) -> Unit)?>()
+            val timings = CopyOnWriteArrayList<Pair<IntRange, VoiceCaptionTiming>>()
+            val evidence = CopyOnWriteArrayList<VoiceCaptionAlignmentEvidence>()
+            val failures = CopyOnWriteArrayList<VoicePlaybackFailure>()
+            val engine = object : VoicePhraseEngine {
+                override val supportsStreaming = true
+                override val supportsIncrementalInput = incremental
+                private fun produce(onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                    callback.set(onCaptionUpdate)
+                    check(emit(VoicePcmChunk(FloatArray(4_800) { .1f }, wordCues = listOf(VoiceWordCue(0, 5, 0, 2_400), VoiceWordCue(6, 11, 2_400, 4_800)))))
+                }
+                override fun streamCaptioned(text: String, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                    assertEquals("hello voice.", text)
+                    produce(onCaptionUpdate, emit)
+                }
+                override fun streamInputCaptioned(nextText: () -> String?, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                    assertEquals("hello voice.", nextText())
+                    assertEquals(null, nextText())
+                    produce(onCaptionUpdate, emit)
+                }
+                override fun resetCancellation() = Unit
+                override fun cancel() = Unit
+                override fun close() = Unit
+            }
+            val observer = object : VoicePlaybackMeasurementObserver {
+                override fun captionAlignmentObserved(update: VoiceCaptionAlignmentEvidence) {
+                    evidence += update
+                }
+            }
+            withStreamingOutput(false, VoicePauseDuration.NATURAL, engine, observer) { output ->
+                PausePcmTrack.presentedLimit.set(1_200)
+                output.bindTimedSpokenRange { _, _, range, timing -> timings += range to timing }
+                output.speakWithFailure("hello voice.", KokoroVoice.HEART, {}, { failure, _ -> failures += failure })
+                assertTrue("PCM must reach the audio worker without acoustic results", awaitMainCondition { PausePcmTrack.writes.sumOf { it.size } == 4_800 && timings.any { it.first == 0..4 } })
+                assertTrue(failures.isEmpty())
+                val observed = VoiceCaptionAlignmentEvidence(91, "fixture-acoustic", "a".repeat(64), "en-US", "ALIGNED", 2, 0, 15)
+                val update = VoiceCaptionUpdate(0, 11, 0, 4_800, listOf(VoiceWordCue(0, 5, 400, 2_800, VoiceWordCueProvenance.FORCED_ALIGNMENT), VoiceWordCue(6, 11, 3_200, 4_800, VoiceWordCueProvenance.FORCED_ALIGNMENT)), observed)
+                requireNotNull(callback.get()).invoke(update)
+                assertTrue(awaitMainCondition { timings.any { it.second.cueProvenance == VoiceWordCueProvenance.FORCED_ALIGNMENT } })
+                val corrected = timings.last { it.second.cueProvenance == VoiceWordCueProvenance.FORCED_ALIGNMENT }
+                assertEquals(0..4, corrected.first)
+                assertEquals("A word already heard retains its onset", 0L, corrected.second.wordStartFrame)
+                assertEquals(2_800L, corrected.second.wordEndFrame)
+                assertEquals(1_200L, corrected.second.presentedFrame)
+                assertEquals(listOf(observed), evidence)
+                assertEquals(4_800, PausePcmTrack.writes.sumOf { it.size })
+                output.stop("user_stop")
+                shadowOf(Looper.getMainLooper()).idle()
+                val stoppedCaptions = timings.size
+                requireNotNull(callback.get()).invoke(update.copy(alignmentEvidence = observed.copy(attemptId = 92)))
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(stoppedCaptions, timings.size)
+                assertEquals("Retired replies cannot publish later alignment evidence", listOf(observed), evidence)
+                assertEquals(4_800, PausePcmTrack.writes.sumOf { it.size })
+                assertTrue(failures.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    @Config(shadows = [PausePcmTrack::class])
     fun cpuCaptionEvidenceSurvivesFinalMetadataAndFailureWithoutHardwareEvidence() {
         for (failsBeforePcm in listOf(false, true)) {
             val observed = CopyOnWriteArrayList<VoiceCaptionAlignmentEvidence>()
@@ -1420,6 +1524,7 @@ class KokoroStreamingOutputTest {
             }
         }
         withStreamingOutput(false, VoicePauseDuration.NATURAL, engine, observer) { output ->
+            PausePcmTrack.presentedLimit.set(1_200)
             output.bindTimedSpokenRange { _, _, range, timing ->
                 timings += range to timing
                 if (!range.isEmpty()) caption.countDown()
@@ -1431,8 +1536,9 @@ class KokoroStreamingOutputTest {
                 })
                 awaitMain(timingRequested)
                 assertEquals(0L, timingRequested.count)
-                assertEquals("Untimed Pocket PCM must wait for its bounded caption metadata", 0, queuedPackets.get())
-                assertTrue(PausePcmTrack.writes.isEmpty())
+                assertEquals("Caption metadata must never hold ready PCM", 1, queuedPackets.get())
+                assertTrue("The audio worker must write PCM while the timestamp read is blocked", awaitMainCondition { PausePcmTrack.writes.sumOf { it.size } == 4_800 })
+                assertTrue(timings.none { !it.first.isEmpty() })
                 releaseTiming.countDown()
                 awaitMain(caption)
                 assertEquals("Late metadata must produce a live caption while the native stream is still open", 0L, caption.count)
@@ -1444,6 +1550,7 @@ class KokoroStreamingOutputTest {
                 assertTrue(first.second.presentedFrame in 1L until first.second.wordEndFrame)
                 assertEquals(1L, finished.count)
             } finally {
+                PausePcmTrack.presentedLimit.set(Int.MAX_VALUE)
                 releaseTiming.countDown()
                 releaseFinish.countDown()
             }
@@ -1671,6 +1778,8 @@ class KokoroStreamingOutputTest {
         val output = KokoroVoiceOutput(context, models, { AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build() }, { 1f }, measurements = observer)
         PausePcmTrack.writes.clear()
         PausePcmTrack.headReads.set(0)
+        PausePcmTrack.presentedLimit.set(Int.MAX_VALUE)
+        PausePcmTrack.writeLimit.set(Int.MAX_VALUE)
         try {
             output.configureEngine(factory)
             output.configurePacing(pause, VoicePerformanceMode.FAST)
@@ -1682,6 +1791,8 @@ class KokoroStreamingOutputTest {
             ShadowAudioTrack.resetTest()
             PausePcmTrack.writes.clear()
             PausePcmTrack.headReads.set(0)
+            PausePcmTrack.presentedLimit.set(Int.MAX_VALUE)
+            PausePcmTrack.writeLimit.set(Int.MAX_VALUE)
             directory.deleteRecursively()
         }
     }
@@ -1693,14 +1804,16 @@ class KokoroStreamingOutputTest {
 
         @Implementation fun write(samples: FloatArray, offset: Int, size: Int, mode: Int): Int {
             require(offset >= 0 && size > 0 && offset <= samples.size - size)
-            writes += samples.copyOfRange(offset, offset + size)
-            frames += size
-            return size
+            val accepted = minOf(size, (writeLimit.get() - frames).coerceAtLeast(0))
+            if (accepted == 0) return 0
+            writes += samples.copyOfRange(offset, offset + accepted)
+            frames += accepted
+            return accepted
         }
 
         @Implementation override fun getPlaybackHeadPosition(): Int {
             headReads.incrementAndGet()
-            return frames
+            return minOf(frames, presentedLimit.get())
         }
 
         @Implementation fun getBufferCapacityInFrames(): Int = 2_400
@@ -1716,6 +1829,8 @@ class KokoroStreamingOutputTest {
         companion object {
             val writes = CopyOnWriteArrayList<FloatArray>()
             val headReads = AtomicInteger()
+            val presentedLimit = AtomicInteger(Int.MAX_VALUE)
+            val writeLimit = AtomicInteger(Int.MAX_VALUE)
         }
     }
 

@@ -73,6 +73,7 @@ internal class SherpaNativeSpeechDecoder internal constructor(
     private var streamId = 0L
     private var revision = 0L
     private var previousText = ""
+    private var previousTranscript: VoiceRecognitionTranscript? = null
     private var endpointReported = false
     private var finalReported = false
     private var lastEvidence: StreamingAsr.Evidence? = null
@@ -139,6 +140,7 @@ internal class SherpaNativeSpeechDecoder internal constructor(
         streamId = streamIds.incrementAndGet()
         revision = 0
         previousText = ""
+        previousTranscript = null
         endpointReported = false
         finalReported = false
         failureCode = null
@@ -150,12 +152,23 @@ internal class SherpaNativeSpeechDecoder internal constructor(
         check(events != null && !finalReported)
         val result = checkNotNull(native).accept(samples)
         observeEvidence()
-        if (result.text != previousText) publish(result, final = false)
+        // A streaming decoder may revise token spans/times without changing its spelling.
+        // Compare the validated projection so late timing and recovered boundaries reach the
+        // reader, while additional audio with an unchanged caption does not churn the UI.
+        val timed = transcript(result, final = false)
+        if (timed.text != previousText ||
+            timed.text.isNotBlank() &&
+            (timed.timings != previousTranscript?.timings || timed.timingIssue != previousTranscript?.timingIssue)
+        ) {
+            publish(result, final = false, timed = timed)
+        }
         if (result.endpoint && result.text.isNotBlank() && !endpointReported) {
             endpointReported = true
             // This asks the capture owner to stop and drain its existing PCM
             // queue. Only finish() emits a terminal transcript revision.
-            events?.invoke(LocalSpeechEvent.Final(result.text, transcript(result, final = false)))
+            val endpoint = transcript(result, final = false)
+            revision = endpoint.revision
+            events?.invoke(LocalSpeechEvent.Final(endpoint.text, endpoint))
         }
     }
 
@@ -168,10 +181,11 @@ internal class SherpaNativeSpeechDecoder internal constructor(
         }
     }
 
-    private fun publish(result: StreamingAsr.Result, final: Boolean) {
+    private fun publish(result: StreamingAsr.Result, final: Boolean, timed: VoiceRecognitionTranscript = transcript(result, final)) {
         if (result.text.isNotBlank() && previousText.isBlank()) events?.invoke(LocalSpeechEvent.Speech)
-        previousText = result.text
-        val timed = transcript(result, final)
+        previousText = timed.text
+        previousTranscript = timed
+        revision = timed.revision
         if (final) events?.invoke(LocalSpeechEvent.Final(timed.text, timed)) else events?.invoke(LocalSpeechEvent.Partial(timed.text, timed))
     }
 
@@ -181,7 +195,7 @@ internal class SherpaNativeSpeechDecoder internal constructor(
         tokenStartSeconds = result.timestampsSeconds.map(Float::toDouble),
         segmentStartSeconds = result.segmentStartSeconds.toDouble(),
         streamId = streamId,
-        revision = ++revision,
+        revision = revision + 1,
         isFinal = final,
         sampleRate = StreamingAsr.SAMPLE_RATE,
         audioFrames = result.acceptedAudioFrames
@@ -221,6 +235,7 @@ internal class SherpaNativeSpeechDecoder internal constructor(
     override fun releaseStream() {
         events = null
         previousText = ""
+        previousTranscript = null
         finalReported = false
     }
 

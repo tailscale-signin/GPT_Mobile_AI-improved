@@ -18,17 +18,24 @@ The first Voice entry offers two explicit download choices. Opening the screen
 does not start the historical Tiny/Pocket/Kokoro bundle. Existing saved voice
 configurations remain in manual setup until the user deliberately chooses a preset.
 
-| Choice | Recognition | Speech output | Download bytes |
-| --- | --- | --- | ---: |
-| English only | Moonshine Tiny Streaming, CPU | Pocket English streaming, CPU | 208,000,515 |
-| Multiple languages | Nemotron 3.5 ASR Streaming 0.6B, CPU | Pocket Multilingual streaming, CPU | 1,442,277,316 |
+| Choice | Recognition | Speech output | CPU download bytes | Supported NPU download bytes |
+| --- | --- | --- | ---: | ---: |
+| English only | Nemotron 3.5 ASR Streaming 0.6B | Pocket English streaming, CPU | 844,982,212 | 605,211,646 |
+| Multiple languages | Nemotron 3.5 ASR Streaming 0.6B | Pocket Multilingual streaming, CPU, with word alignment | 1,770,462,297 | 1,530,691,731 |
 
-Moonshine GPU was requested, but the pinned Moonshine Voice 0.1.6 Android artifact
-has no GPU provider or matching accelerator pack. The UI names CPU explicitly;
-it does not use the unsupported-compute fallback to claim GPU selection. See the
-[publisher's execution-provider explanation](https://github.com/moonshine-ai/moonshine/blob/main/docs/execution-providers.md).
-This limitation is separate from the existing compiled Pocket GPU/NPU and
-Nemotron accelerator choices in advanced settings.
+Both presets select Nemotron and resolve one recognition processor before the
+user accepts the download. The exact supported SoC and trusted prepared QNN
+runtime select the NPU pack; other device/runtime configurations select CPU.
+The screen shows the resolved processor and combined download size. Missing files
+on a supported NPU device remain an NPU installation requirement. There is no
+additional CPU pack or automatic NPU-to-CPU execution recovery.
+
+Explicit saved model/processor choices remain unchanged. An accepted pending
+setup retains the exact selected plan across restart rather than reprobing the
+device and changing its download. See [voice options and readiness](voice-options-and-readiness.md).
+
+The bundled Moonshine Voice 0.1.6 Android runtime remains CPU-only for users who
+explicitly select it; its model menu does not claim an unsupported GPU route.
 
 English setup selects English recognition and Alba. Multilingual setup preserves
 a recognition language supported by Nemotron and selects its matching Pocket
@@ -40,7 +47,7 @@ locale starts in English. Presets enable spoken replies and ordinary local
 recognition; saved translation pairs remain available through Translation mode.
 
 `VoiceSetupCoordinator` journals a selection before confirming both preference
-stores, then clears the pending marker before scheduling the two selected packs.
+stores, then clears the pending marker before scheduling the selected recognition and speech packs, plus word alignment for a new multilingual selection.
 Only interrupted operations reconcile automatically; a completed preset never
 overwrites later manual changes or restarts a canceled download. Save failures
 retain the intended selection for explicit retry. Entering advanced setup clears

@@ -9,7 +9,7 @@ internal class VoiceStreamPause(private val raw: VoiceStreamFrames, private val 
     var retainedFrames = 0L
         private set
 
-    fun accept(chunk: VoicePcmChunk): VoiceStreamAudio {
+    @Synchronized fun accept(chunk: VoicePcmChunk): VoiceStreamAudio {
         val rawStart = raw.frames.toInt()
         // Reject invalid raw PCM/cues before the shared limiter or retained timeline can change.
         val cues = raw.accept(chunk)
@@ -52,7 +52,23 @@ internal class VoiceStreamPause(private val raw: VoiceStreamFrames, private val 
         return VoiceStreamAudio(samples, ready)
     }
 
-    fun finish() {
+    /** Late metadata uses the same retained-frame history without filtering or replaying PCM. */
+    @Synchronized fun captionUpdate(update: VoiceCaptionUpdate): VoiceStreamCaptionUpdate? {
+        val mapped = raw.captionUpdate(update) ?: return null
+        val history = removed ?: return mapped
+        fun retained(frame: Long): Long = history.retainedAt(frame.toInt()).toLong()
+        return mapped.copy(
+            startFrame = retained(mapped.startFrame),
+            endFrame = retained(mapped.endFrame),
+            cues = mapped.cues.mapNotNull { cue ->
+                val start = retained(cue.startFrame)
+                val end = retained(cue.endFrame)
+                if (end > start) cue.copy(startFrame = start, endFrame = end) else null
+            }
+        ).takeIf { it.endFrame > it.startFrame && it.cues.isNotEmpty() }
+    }
+
+    @Synchronized fun finish() {
         raw.finish()
         check(pending.isEmpty()) { "STREAM_INCOMPLETE" }
     }

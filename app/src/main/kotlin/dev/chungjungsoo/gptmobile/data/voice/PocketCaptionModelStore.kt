@@ -15,6 +15,7 @@ class PocketCaptionModelStore internal constructor(
     private val store: LocalVoiceModelStore,
     private val recognitionStore: LocalVoiceModelStore,
     private val reusableAssets: List<LocalVoiceAsset> = LocalVoiceModelStore.MODEL_ASSETS,
+    private val memoryAdmission: ((Boolean) -> Boolean)? = null,
     private val sourceFactory: () -> LocalVoiceAssetSource = { HttpsVoiceAssetSource() }
 ) {
     constructor(context: Context) : this(
@@ -24,7 +25,8 @@ class PocketCaptionModelStore internal constructor(
             revision = "$IMPLEMENTATION_ID:$MODEL_SHA256",
             sourceFactory = { HttpsVoiceAssetSource() }
         ),
-        LocalVoiceModelStore(context.applicationContext)
+        LocalVoiceModelStore(context.applicationContext),
+        memoryAdmission = PocketForcedAlignmentMemoryPolicy(context.applicationContext)::admit
     )
 
     val state = store.state
@@ -48,6 +50,10 @@ class PocketCaptionModelStore internal constructor(
 
     internal fun acquire(): ModelLease? =
         if (store.acquireUse()) ModelLease(store.modelDirectory(), store::releaseUse) else null
+
+    // Alignment runs beside TTS. Reuse the conservative shared acoustic reserve rather than
+    // assuming a small English model can allocate without observing available memory.
+    internal fun admitAlignment(resident: Boolean): Boolean = memoryAdmission?.invoke(resident) == true
 
     internal class ModelLease(val directory: File, private val release: () -> Unit) : AutoCloseable {
         private val closed = AtomicBoolean()

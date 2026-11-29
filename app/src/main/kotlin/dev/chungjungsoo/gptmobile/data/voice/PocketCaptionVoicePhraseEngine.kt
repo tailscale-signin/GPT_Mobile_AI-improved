@@ -5,10 +5,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Pocket captions use the PCM owned by each short source phrase. An installed audio aligner
- * may replace that phrase cue with source-matching word cues. Otherwise the phrase
- * follows actual playback without inventing individual word durations. Only alignment buffers
- * audio; captions off preserve the delegate's incremental-input path.
+ * Audio owns the stream. Native synthesis and its input boundaries are unchanged by captions;
+ * optional acoustic refinement uses a bounded background copy and a metadata-only callback.
  */
 internal class PocketCaptionVoicePhraseEngine internal constructor(
     private val delegate: VoicePhraseEngine,
@@ -17,71 +15,52 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     private val nanoTime: () -> Long = System::nanoTime,
     private val wordAlignmentSupported: Boolean = true,
     private val captionImplementationId: String? = null,
-    private val captionModelSha256: String? = null
+    private val captionModelSha256: String? = null,
+    private val sourceWordTiming: Boolean = delegate.supportsIncrementalInput
 ) : VoicePhraseEngine by delegate {
     constructor(delegate: VoicePhraseEngine, modelStore: PocketCaptionModelStore, onNativeCleanupFailed: (Any) -> Unit = {}) : this(
         delegate,
         { checkActive -> PocketCaptionAligner.open(modelStore, checkActive, onNativeCleanupFailed) },
         onNativeCleanupFailed,
         captionImplementationId = PocketCaptionModelStore.IMPLEMENTATION_ID,
-        captionModelSha256 = PocketCaptionModelStore.MODEL_SHA256
+        captionModelSha256 = PocketCaptionModelStore.MODEL_SHA256,
+        sourceWordTiming = false
     )
 
     private val owner = Any()
     private val cancelled = AtomicBoolean()
-    private val attempts = AtomicLong()
-    private val inputWaitLock = Any()
-    private var waitingInput: Thread? = null
-    private val alignmentLock = Any()
-    private var activeAlignment: PocketCaptionAlignmentEngine? = null
+    private val generation = AtomicLong()
+    private var closed = false
 
     @Volatile private var enabled = false
-    private var closed = false
-    private var aligner: PocketCaptionAlignmentEngine? = null
-    private var cleanupFailure: Throwable? = null
-    private var captionAttemptId = 0L
-    private var captionLanguageTag: String? = null
 
-    @Volatile private var captionEvidence: VoiceCaptionAlignmentEvidence? = null
-    override val captionAlignmentEvidence: VoiceCaptionAlignmentEvidence? get() = captionEvidence
+    @Volatile private var cleanupFailure: Throwable? = null
 
-    @Volatile private var status = PocketCaptionStatus.DISABLED
+    @Volatile private var attempt: CaptionAttempt? = null
 
-    @Volatile private var alignedWords = 0
+    private val worker = PocketCaptionWorker(openAligner, ::quarantine, nanoTime)
 
-    @Volatile private var timedSegments = 0
-
-    @Volatile private var alignmentMs = 0L
-
-    private data class Progress(val attempt: Long, val started: Long, val phaseStarted: Long, val sequence: Long, val stage: VoiceSpeechStage, val active: Boolean)
-
-    @Volatile private var progress: Progress? = null
-
-    internal val captionStatus get() = status
-
-    // A delegated streamInput would bypass source phrase ownership and the acoustic aligner.
-    override val supportsIncrementalInput: Boolean get() = !enabled && delegate.supportsIncrementalInput
-
-    override val executionProgress: VoiceSpeechProgress?
-        get() = progress?.let { current ->
-            val now = nanoTime()
-            VoiceSpeechProgress(current.stage, current.attempt, current.sequence, (now - current.phaseStarted).coerceAtLeast(0) / 1_000_000, (now - current.started).coerceAtLeast(0) / 1_000_000, cancelled.get(), current.active)
-        } ?: delegate.executionProgress
+    override val supportsIncrementalInput: Boolean get() = delegate.supportsIncrementalInput
+    override val executionProgress: VoiceSpeechProgress? get() = delegate.executionProgress
+    override val captionAlignmentEvidence: VoiceCaptionAlignmentEvidence? get() = attempt?.evidence()
+    internal val captionStatus: PocketCaptionStatus get() = attempt?.status ?: if (enabled) PocketCaptionStatus.BUFFERING else PocketCaptionStatus.DISABLED
 
     override val executionEvidence: VoiceSpeechExecutionEvidence?
         get() = delegate.executionEvidence?.let { evidence ->
-            val receipt = "caption_status=${status.name};caption_words=$alignedWords;caption_segments=$timedSegments;caption_ms=$alignmentMs"
-            // The underlying compiled receipt and these scalar fields fit the existing
-            // 512-character allowlist. No recognized words, input text or PCM are logged.
+            val current = attempt
+            val receipt = "caption_status=${captionStatus.name};caption_words=${current?.alignedWords ?: 0};caption_segments=${current?.timedSegments ?: 0};caption_ms=${current?.alignmentMs ?: 0}"
             evidence.copy(discoverySummary = listOfNotNull(evidence.discoverySummary, receipt).joinToString(";"))
         }
 
     override fun setCaptionAlignmentEnabled(enabled: Boolean) = synchronized(owner) {
-        check(!closed)
+        check(!closed && cleanupFailure == null)
         this.enabled = enabled
-        status = if (enabled) PocketCaptionStatus.BUFFERING else PocketCaptionStatus.DISABLED
-        captionEvidence = null
-        // The wrapper owns cue production. Do not also buffer the SDK's provisional estimates.
+        if (!enabled) {
+            generation.incrementAndGet()
+            worker.cancel()
+        }
+        attempt = null
+        // The SDK may publish native timing, but it must never hold PCM for timestamps.
         delegate.setCaptionAlignmentEnabled(false)
     }
 
@@ -90,322 +69,186 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         prepare(delegate)
     }
 
-    override fun streamInput(nextText: () -> String?, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) = synchronized(owner) {
-        check(!closed && cleanupFailure == null)
-        checkActive()
-        if (!enabled) {
-            delegate.streamInput(nextText, speaker, speed) { forward(it, emit) }
-            checkActive()
-            return@synchronized
-        }
-        // The normal playback owner sees supportsIncrementalInput=false. Still handle a caller
-        // that chose this entry point before captions were enabled, without leaking SDK cues or
-        // cutting a word that arrives in two text deltas.
-        val pending = StringBuilder()
-        var inputBytes = 0
-        var sourceBytes = 0
-        var outputFrames = 0L
-        fun flush(text: String) {
-            val startFrame = outputFrames
-            stream(text, speaker, speed) { chunk ->
-                val shifted = chunk.copy(
-                    wordCues = chunk.wordCues.map { cue ->
-                        cue.copy(startByte = cue.startByte + sourceBytes, endByte = cue.endByte + sourceBytes, startFrame = cue.startFrame + startFrame, endFrame = cue.endFrame + startFrame)
-                    }
-                )
-                forward(shifted, emit)
-                outputFrames += chunk.samples.size
-                true
-            }
-            sourceBytes += text.toByteArray(Charsets.UTF_8).size
-        }
-        while (true) {
-            checkActive()
-            val inputOwner = Thread.currentThread()
-            synchronized(inputWaitLock) {
-                checkActive()
-                check(waitingInput == null)
-                waitingInput = inputOwner
-            }
-            val next = try {
-                checkActive()
-                nextText()
-            } catch (failure: InterruptedException) {
-                inputOwner.interrupt()
-                throw CancellationException("Pocket caption input cancelled").also { it.initCause(failure) }
-            } finally {
-                synchronized(inputWaitLock) {
-                    waitingInput = null
-                }
-            } ?: break
-            checkActive()
-            val bytes = next.toByteArray(Charsets.UTF_8).size
-            require(bytes <= VoiceIncrementalStreamLimits.MAX_INPUT_BYTES - inputBytes) { "STREAM_INPUT_LIMIT" }
-            inputBytes += bytes
-            pending.append(next)
-            while (pending.length > PocketCaptionPolicy.MAX_INPUT_CHARACTERS) {
-                val cut = (PocketCaptionPolicy.MAX_INPUT_CHARACTERS - 1 downTo 0).firstOrNull { pending[it].isWhitespace() }?.plus(1)
-                require(cut != null) { "POCKET_CAPTION_TEXT_LIMIT" }
-                flush(pending.substring(0, cut))
-                pending.delete(0, cut)
-            }
-            val complete = PocketCaptionPolicy.parts(pending.toString())?.dropLast(1).orEmpty()
-            if (complete.isNotEmpty()) {
-                val count = complete.sumOf { it.text.length }
-                flush(pending.substring(0, count))
-                pending.delete(0, count)
-            }
-        }
-        if (pending.isNotEmpty()) flush(pending.toString())
-        checkActive()
-    }
+    override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) =
+        produce(text, null, speaker, speed, null, emit)
 
-    override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) = synchronized(owner) {
+    override fun streamCaptioned(text: String, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) =
+        produce(text, null, speaker, speed, onCaptionUpdate, emit)
+
+    override fun streamInput(nextText: () -> String?, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) =
+        produce(null, nextText, speaker, speed, null, emit)
+
+    override fun streamInputCaptioned(nextText: () -> String?, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) =
+        produce(null, nextText, speaker, speed, onCaptionUpdate, emit)
+
+    private fun produce(
+        text: String?,
+        nextText: (() -> String?)?,
+        speaker: Int,
+        speed: Float,
+        onCaptionUpdate: ((VoiceCaptionUpdate) -> Unit)?,
+        emit: (VoicePcmChunk) -> Boolean
+    ): Unit = synchronized(owner) {
         check(!closed && cleanupFailure == null)
         checkActive()
-        val began = nanoTime()
-        progress = Progress(attempts.incrementAndGet(), began, began, 1, VoiceSpeechStage.SYNTHESIS, true)
+        val ticket = generation.get()
+        val current = CaptionAttempt(if (enabled) captionAttempts.incrementAndGet() else 0, delegate.synthesisLanguageTag, enabled)
+        attempt = current
+        val analysis = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
+            PocketCaptionCapture(sourceWordTiming, { source, startByte, startFrame, samples ->
+                worker.submit(
+                    PocketCaptionWorker.Request(
+                        source,
+                        current.languageTag,
+                        samples,
+                        checkActive = { checkAttempt(ticket) },
+                        completed = { result, elapsed ->
+                            checkAttempt(ticket)
+                            current.completed(result, elapsed)
+                            val cues = result.cues.map { cue ->
+                                cue.copy(startByte = cue.startByte + startByte, endByte = cue.endByte + startByte, startFrame = cue.startFrame + startFrame, endFrame = cue.endFrame + startFrame)
+                            }
+                            onCaptionUpdate(VoiceCaptionUpdate(startByte, startByte + source.toByteArray(Charsets.UTF_8).size, startFrame, startFrame + samples.size, cues, current.evidence()))
+                        },
+                        discarded = { current.unavailable(PocketCaptionStatus.BACKLOG) }
+                    )
+                )
+            }, current::unavailable)
+        } else {
+            if (enabled) current.unavailable(PocketCaptionStatus.PHRASE_TIMING)
+            null
+        }
+        if (text != null) analysis?.appendText(text)
+        var frames = 0L
+        // Cue-less compiled Pocket still has exact ownership of its complete input phrase.
+        // This fallback does not invent individual word boundaries or change native prosody.
+        val fallback = if (enabled && !sourceWordTiming && text != null) PocketCaptionPart(text, 0) else null
+        fun forward(chunk: VoicePcmChunk): Boolean {
+            checkActive()
+            require(chunk.sampleRate == VOICE_PCM_SAMPLE_RATE) { "POCKET_CAPTION_SAMPLE_RATE" }
+            require(chunk.samples.all(Float::isFinite)) { "STREAM_PCM_INVALID" }
+            val end = frames + chunk.samples.size
+            val output = if (fallback != null) {
+                chunk.copy(wordCues = listOfNotNull(PocketCaptionPolicy.segment(fallback, 0, end, finalEnd = false)))
+            } else {
+                chunk
+            }
+            if (!emit(output)) {
+                cancel()
+                throw CancellationException("Pocket caption playback cancelled")
+            }
+            frames = end
+            // Only a copied analysis window is retained. The original PCM is already queued.
+            analysis?.accept(chunk)
+            return true
+        }
         try {
-            alignedWords = 0
-            timedSegments = 0
-            alignmentMs = 0
-            captionAttemptId = if (enabled) captionAttempts.incrementAndGet() else 0L
-            captionLanguageTag = delegate.synthesisLanguageTag
-            status = if (enabled) PocketCaptionStatus.BUFFERING else PocketCaptionStatus.DISABLED
-            if (!enabled) {
-                delegate.stream(text, speaker, speed) { forward(it, emit) }
-                checkActive()
-                return@synchronized
-            }
-            val boundedParts = PocketCaptionPolicy.parts(text)
-            val parts = boundedParts ?: listOf(PocketCaptionPart(text, 0))
-            phase(VoiceSpeechStage.PREPARING)
-            val ready = try {
-                when {
-                    boundedParts == null -> {
-                        status = PocketCaptionStatus.TEXT_LIMIT
-                        null
-                    }
-                    !wordAlignmentSupported -> {
-                        status = PocketCaptionStatus.PHRASE_TIMING
-                        null
-                    }
-                    else -> aligner ?: openAligner(::checkActive).also { aligner = it }
-                }
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: PocketCaptionCleanupFailure) {
-                quarantine(failure)
-            } catch (failure: PocketCaptionUnavailable) {
-                status = failure.status
-                null
-            } catch (_: LinkageError) {
-                status = PocketCaptionStatus.NATIVE_ERROR
-                null
-            } catch (_: Exception) {
-                status = PocketCaptionStatus.NATIVE_ERROR
-                null
-            }
-            if (ready == null && status == PocketCaptionStatus.BUFFERING) status = PocketCaptionStatus.PACK_UNAVAILABLE
-            val held = if (ready == null) FloatArray(0) else FloatArray(PocketCaptionPolicy.MAX_PHRASE_FRAMES)
-            // Read the selected delegate voice after prepareForPlayback/selectVoice succeeded.
-            // A resident multilingual engine deliberately survives a change of output language.
-            val languageTag = captionLanguageTag
-            var streamFrames = 0L
-            var nativeAvailable = ready != null
-            fun note(next: PocketCaptionStatus) {
-                if (status == PocketCaptionStatus.BUFFERING || status == PocketCaptionStatus.ALIGNED) status = next
-            }
-            fun flush(count: Int, cues: List<VoiceWordCue>) {
-                var offset = 0
-                while (offset < count) {
-                    val end = minOf(count, offset + PocketCaptionPolicy.OUTPUT_PACKET_FRAMES)
-                    forward(VoicePcmChunk(held.copyOfRange(offset, end), wordCues = if (offset == 0) cues else emptyList()), emit)
-                    streamFrames += end - offset
-                    offset = end
-                }
-            }
-            fun segmentPcm(part: PocketCaptionPart, partStart: Long, samples: FloatArray) {
-                var offset = 0
-                while (offset < samples.size) {
-                    val end = minOf(samples.size, offset + PocketCaptionPolicy.OUTPUT_PACKET_FRAMES)
-                    val endFrame = streamFrames + end - offset
-                    val cue = PocketCaptionPolicy.segment(part, partStart, endFrame, finalEnd = false)
-                    forward(VoicePcmChunk(samples.copyOfRange(offset, end), wordCues = listOfNotNull(cue)), emit)
-                    streamFrames = endFrame
-                    offset = end
-                }
-            }
-            fun finishSegment(part: PocketCaptionPart, partStart: Long) {
-                PocketCaptionPolicy.segment(part, partStart, streamFrames)?.let { cue ->
-                    timedSegments++
-                    forward(VoicePcmChunk(FloatArray(0), wordCues = listOf(cue)), emit)
-                }
-            }
-            fun validate(chunk: VoicePcmChunk) {
-                require(chunk.sampleRate == VOICE_PCM_SAMPLE_RATE) { "POCKET_CAPTION_SAMPLE_RATE" }
-                require(chunk.samples.all(Float::isFinite)) { "STREAM_PCM_INVALID" }
-            }
-            try {
-                for (part in parts) {
+            if (nextText == null) {
+                delegate.stream(checkNotNull(text), speaker, speed, ::forward)
+            } else {
+                // Preserve the exact text deltas, including words split across two arrivals.
+                // The delegate retains its original continuous input worker and cancellation.
+                delegate.streamInput({
                     checkActive()
-                    phase(VoiceSpeechStage.SYNTHESIS)
-                    val partStart = streamFrames
-                    if (!nativeAvailable) {
-                        delegate.stream(part.text, speaker, speed) { chunk ->
-                            checkActive()
-                            validate(chunk)
-                            segmentPcm(part, partStart, chunk.samples)
-                            true
-                        }
+                    nextText().also { delta ->
                         checkActive()
-                        finishSegment(part, partStart)
-                        continue
+                        if (delta != null) analysis?.appendText(delta)
                     }
-                    var heldFrames = 0
-                    var overflow = false
-                    delegate.stream(part.text, speaker, speed) { chunk ->
-                        checkActive()
-                        validate(chunk)
-                        if (!overflow && heldFrames.toLong() + chunk.samples.size > held.size) {
-                            overflow = true
-                            note(PocketCaptionStatus.AUDIO_LIMIT)
-                            segmentPcm(part, partStart, held.copyOf(heldFrames))
-                            heldFrames = 0
-                        }
-                        if (overflow) {
-                            segmentPcm(part, partStart, chunk.samples)
-                        } else {
-                            chunk.samples.copyInto(held, heldFrames)
-                            heldFrames += chunk.samples.size
-                        }
-                        true
-                    }
-                    checkActive()
-                    if (overflow) {
-                        finishSegment(part, partStart)
-                        continue
-                    }
-                    val samples = held.copyOf(heldFrames)
-                    val started = nanoTime()
-                    phase(VoiceSpeechStage.VALIDATING)
-                    val alignment = try {
-                        val current = checkNotNull(ready)
-                        synchronized(alignmentLock) {
-                            checkActive()
-                            check(activeAlignment == null)
-                            activeAlignment = current
-                        }
-                        try {
-                            current.align(part.text, samples, languageTag, ::checkActive)
-                        } finally {
-                            synchronized(alignmentLock) { activeAlignment = null }
-                        }
-                    } catch (failure: CancellationException) {
-                        throw failure
-                    } catch (failure: PocketCaptionCleanupFailure) {
-                        quarantine(failure)
-                    } catch (_: LinkageError) {
-                        nativeAvailable = false
-                        PocketCaptionAlignment(PocketCaptionStatus.NATIVE_ERROR)
-                    } catch (_: Exception) {
-                        nativeAvailable = false
-                        PocketCaptionAlignment(PocketCaptionStatus.NATIVE_ERROR)
-                    } finally {
-                        alignmentMs += (nanoTime() - started).coerceAtLeast(0) / 1_000_000
-                        samples.fill(0f)
-                    }
-                    checkActive()
-                    if (alignment.status == PocketCaptionStatus.MEMORY_NOT_ADMITTED || alignment.status == PocketCaptionStatus.NATIVE_ERROR) nativeAvailable = false
-                    if (!nativeAvailable) {
-                        try {
-                            checkNotNull(ready).close()
-                            aligner = null
-                        } catch (failure: Throwable) {
-                            quarantine(failure)
-                        }
-                    }
-                    note(alignment.status)
-                    val cues = alignment.cues.map { cue ->
-                        cue.copy(startByte = cue.startByte + part.startByte, endByte = cue.endByte + part.startByte, startFrame = cue.startFrame + partStart, endFrame = cue.endFrame + partStart)
-                    }
-                    alignedWords += cues.size
-                    phase(VoiceSpeechStage.READY)
-                    val timed = cues.ifEmpty {
-                        listOfNotNull(PocketCaptionPolicy.segment(part, partStart, partStart + heldFrames)).also { timedSegments += it.size }
-                    }
-                    flush(heldFrames, timed)
-                }
-            } finally {
-                held.fill(0f)
+                }, speaker, speed, ::forward)
             }
+            checkActive()
+            if (fallback != null) {
+                PocketCaptionPolicy.segment(fallback, 0, frames)?.let { cue ->
+                    current.segment()
+                    if (!emit(VoicePcmChunk(FloatArray(0), wordCues = listOf(cue)))) {
+                        cancel()
+                        throw CancellationException("Pocket caption playback cancelled")
+                    }
+                }
+            }
+            analysis?.finish()
+        } catch (failure: Throwable) {
+            cancel()
+            throw failure
         } finally {
-            progress = progress?.copy(active = false)
-            publishCaptionEvidence()
+            analysis?.close()
         }
     }
 
     override fun resetCancellation() = synchronized(owner) {
         check(!closed && cleanupFailure == null)
+        generation.incrementAndGet()
+        worker.cancel()
         cancelled.set(false)
         delegate.resetCancellation()
     }
 
     override fun cancel() {
         cancelled.set(true)
-        // Keep the ownership check and interrupt atomic with releasing this wait. A pooled
-        // synthesis thread may otherwise start another playback before a delayed interrupt.
-        synchronized(inputWaitLock) {
-            waitingInput?.takeIf { it !== Thread.currentThread() }?.interrupt()
-        }
-        // Retirement cannot clear this owner and start another invocation between the
-        // ownership check and cancellation. Never take the long synthesis lock here.
-        synchronized(alignmentLock) { activeAlignment?.cancel() }
+        generation.incrementAndGet()
+        worker.cancel()
         delegate.cancel()
     }
 
     override fun close() {
         cancel()
         synchronized(owner) {
-            cleanupFailure?.let { throw PocketCaptionCleanupFailure(this, it) }
             if (closed) return
-            val failures = listOfNotNull(aligner, delegate).mapNotNull { runCatching { it.close() }.exceptionOrNull() }
+            // Attempt both retirements; a failed destructor retains the entire owning wrapper.
+            val failures = listOf(worker, delegate).mapNotNull { runCatching { it.close() }.exceptionOrNull() }
             if (failures.isNotEmpty()) quarantine(failures.first())
-            aligner = null
+            cleanupFailure?.let { throw PocketCaptionCleanupFailure(this, it) }
             closed = true
         }
     }
 
     private fun checkActive() {
-        if (cancelled.get() || Thread.currentThread().isInterrupted) throw CancellationException("Pocket caption alignment cancelled")
+        if (cancelled.get() || Thread.currentThread().isInterrupted) throw CancellationException("Pocket caption playback cancelled")
     }
 
-    private fun forward(chunk: VoicePcmChunk, emit: (VoicePcmChunk) -> Boolean): Boolean {
+    private fun checkAttempt(ticket: Long) {
         checkActive()
-        publishCaptionEvidence()
-        if (!emit(chunk)) {
-            cancel()
-            throw CancellationException("Pocket caption playback cancelled")
-        }
-        return true
+        if (ticket != generation.get()) throw CancellationException("Pocket caption attempt retired")
     }
 
-    private fun phase(stage: VoiceSpeechStage) {
-        progress = progress?.let { it.copy(phaseStarted = nanoTime(), sequence = it.sequence + 1, stage = stage) }
-    }
-
-    private fun publishCaptionEvidence() {
-        captionEvidence = if (enabled && captionAttemptId > 0 && captionImplementationId != null && captionModelSha256 != null) {
-            VoiceCaptionAlignmentEvidence(captionAttemptId, captionImplementationId, captionModelSha256, captionLanguageTag, status.name, alignedWords, timedSegments, alignmentMs)
-        } else {
-            null
-        }
-    }
-
-    private fun quarantine(failure: Throwable): Nothing {
+    private fun quarantine(failure: Throwable) {
         cleanupFailure = failure
         onNativeCleanupFailed(this)
-        throw PocketCaptionCleanupFailure(this, failure)
+    }
+
+    private inner class CaptionAttempt(val id: Long, val languageTag: String?, enabled: Boolean) {
+        @Volatile var status = if (enabled) PocketCaptionStatus.BUFFERING else PocketCaptionStatus.DISABLED
+            private set
+
+        @Volatile var alignedWords = 0
+            private set
+
+        @Volatile var timedSegments = 0
+            private set
+
+        @Volatile var alignmentMs = 0L
+            private set
+
+        @Synchronized fun completed(result: PocketCaptionAlignment, elapsedMs: Long) {
+            alignedWords += result.cues.size
+            alignmentMs += elapsedMs
+            status = result.status
+        }
+
+        @Synchronized fun unavailable(reason: PocketCaptionStatus) {
+            status = reason
+        }
+
+        @Synchronized fun segment() {
+            timedSegments++
+        }
+
+        @Synchronized fun evidence(): VoiceCaptionAlignmentEvidence? =
+            if (id > 0 && captionImplementationId != null && captionModelSha256 != null) {
+                VoiceCaptionAlignmentEvidence(id, captionImplementationId, captionModelSha256, languageTag, status.name, alignedWords, timedSegments, alignmentMs)
+            } else {
+                null
+            }
     }
 
     private companion object {

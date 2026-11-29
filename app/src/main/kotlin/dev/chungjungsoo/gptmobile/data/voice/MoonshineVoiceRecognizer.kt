@@ -210,7 +210,15 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val capturedChunks = AtomicInteger()
         val captureAttempts = AtomicInteger()
         val failure = AtomicReference<RecognitionFailure?>()
-        val audio = ArrayBlockingQueue<CapturedAudio>(4000 / batchMs)
+
+        // A cold model can initialize while the already requested microphone captures
+        // the beginning of the turn. Never drop its first words or grow without bound.
+        val audio = ArrayBlockingQueue<CapturedAudio>(STARTUP_AUDIO_MILLIS / batchMs)
+        val steadyAudioCapacity = STEADY_AUDIO_MILLIS / batchMs
+        val audioCapacity = AtomicInteger(STARTUP_AUDIO_MILLIS / batchMs)
+        val decoderReady = AtomicBoolean()
+        val captureReadyAttempt = AtomicInteger()
+        val silenceDeadlineAttempt = AtomicInteger()
         val audioOrEnd = Semaphore(0)
         val captureEnding = CountDownLatch(1)
         val finalQueued = AtomicBoolean()
@@ -234,9 +242,20 @@ internal class MoonshineVoiceRecognizer internal constructor(
         var revisions: VoiceRecognitionRevisions? = null
 
         fun offerAudio(chunk: CapturedAudio): Boolean {
-            if (!audio.offer(chunk)) return false
+            if (audio.size >= audioCapacity.get() || !audio.offer(chunk)) return false
             audioOrEnd.release()
             return true
+        }
+
+        fun decodingStarted() {
+            decoderReady.set(true)
+            // Allow the initial backlog to drain, then restore the normal four-second
+            // limit. A warm decoder receives only that normal budget from the start.
+            audioCapacity.set((audio.size + steadyAudioCapacity).coerceAtMost(STARTUP_AUDIO_MILLIS / batchMs))
+        }
+
+        fun shrinkAudioCapacity() {
+            if (audio.size < steadyAudioCapacity) audioCapacity.set(steadyAudioCapacity)
         }
     }
 
@@ -366,6 +385,11 @@ internal class MoonshineVoiceRecognizer internal constructor(
             decoder.configure(run.style)
             decoder.configureAutomaticLanguages(run.automaticLanguages)
             decoder.configureRecognition(run.languageTag, run.vocabulary)
+            // Asset admission and native ownership are already confirmed. Capture need
+            // not wait for the cold decoder to construct its model/stream.
+            val recording = Thread({ record(run) }, "LocalVoiceCapture").apply { isDaemon = true }
+            run.captureThread = recording
+            recording.start()
             engineEvent(run, "model_load_start", mapOf("warm" to warm))
             val loadStarted = System.nanoTime()
             run.diagnostics?.warmupStarted()
@@ -421,11 +445,10 @@ internal class MoonshineVoiceRecognizer internal constructor(
             run.diagnostics?.preparation("MODEL_LOAD", elapsedMillis(loadStarted))
             run.diagnostics?.engineReady(warm = warm)
             if (run.cancelled.get()) return
-            val recording = Thread({ record(run) }, "LocalVoiceCapture").apply { isDaemon = true }
-            run.captureThread = recording
-            recording.start()
+            run.decodingStarted()
+            armSilenceDeadline(run)
             for (chunk in run.preRoll) {
-                if (run.cancelled.get() || run.ending.get()) break
+                if (run.cancelled.get() || run.failure.get()?.code?.let { it != "MICROPHONE_CAPTURE_SILENCED" } == true) break
                 acceptAudio(run, decoder, CapturedAudio(chunk.samples, chunk.capturedNanos) {})
             }
             while (!run.cancelled.get() && run.failure.get() == null && (!run.ending.get() || run.audio.isNotEmpty())) {
@@ -576,6 +599,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
             run.acceptedChunks.incrementAndGet()
         } finally {
             chunk.recycle(chunk.samples)
+            run.shrinkAudioCapacity()
         }
     }
 
@@ -756,12 +780,8 @@ internal class MoonshineVoiceRecognizer internal constructor(
         engineEvent(run, "capture_ready")
         run.diagnostics?.microphoneReady()
         val attempt = run.captureAttempts.get()
-        run.cancelSilenceDeadline = schedule(12_000) {
-            if (run.capture === capture && run.captureAttempts.get() == attempt && !run.cancelled.get() && !run.ending.get() && !run.speechDetected.get()) {
-                recordFailure(run, "NO_SPEECH", "No speech was detected. Tap the microphone and try again.")
-                requestEnd(run)
-            }
-        }
+        run.captureReadyAttempt.set(attempt)
+        armSilenceDeadline(run)
         run.cancelTurnDeadline = schedule(30_000) {
             if (run.capture === capture && run.captureAttempts.get() == attempt && !run.cancelled.get()) requestEnd(run)
         }
@@ -784,6 +804,20 @@ internal class MoonshineVoiceRecognizer internal constructor(
             }
             val rms = sqrt(samples.sumOf { (it * it).toDouble() } / samples.size).toFloat()
             deliver(run) { run.listener.level((rms * 4).coerceIn(0f, 1f)) }
+        }
+    }
+
+    /** A cold model cannot classify silence yet; its loading time is not user silence. */
+    private fun armSilenceDeadline(run: CaptureRun) {
+        if (!run.decoderReady.get() || run.cancelled.get() || run.ending.get()) return
+        val capture = run.capture ?: return
+        val attempt = run.captureAttempts.get()
+        if (run.captureReadyAttempt.get() != attempt || run.silenceDeadlineAttempt.getAndUpdate { maxOf(it, attempt) } >= attempt) return
+        run.cancelSilenceDeadline = schedule(12_000) {
+            if (run.capture === capture && run.captureAttempts.get() == attempt && !run.cancelled.get() && !run.ending.get() && !run.speechDetected.get()) {
+                recordFailure(run, "NO_SPEECH", "No speech was detected. Tap the microphone and try again.")
+                requestEnd(run)
+            }
         }
     }
 
@@ -974,6 +1008,8 @@ internal class MoonshineVoiceRecognizer internal constructor(
     private fun elapsedMillis(started: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started).coerceAtLeast(0)
 
     companion object {
+        private const val STARTUP_AUDIO_MILLIS = 30_000
+        private const val STEADY_AUDIO_MILLIS = 4_000
         private val main by lazy { Handler(Looper.getMainLooper()) }
         private val nativeBoundaryStages = setOf("model_load_start", "decoder_finish_start", "decoder_close_start")
     }

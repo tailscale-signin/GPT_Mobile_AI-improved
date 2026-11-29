@@ -1,13 +1,19 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
 import com.google.mediapipe.tasks.audio.texttospeech.AudioChunk
+import com.google.mediapipe.tasks.audio.texttospeech.WordTimestamp
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +36,7 @@ import org.mockito.Mockito
 class PocketCaptionFactoryTest {
     @get:Rule val files = TemporaryFolder()
 
-    @Test fun cpuBenchmarkUsesInstalledEnglishAlignmentInsideMeasuredStreamingAndRetainsItUntilClose() = runBlocking {
+    @Test fun cpuBenchmarkRefinesEnglishCaptionsAfterImmediatePcmAndRetainsTheAlignerUntilClose() = runBlocking {
         benchmarkCaptions(installed = true, matches = true, enabled = true)
     }
 
@@ -129,20 +135,22 @@ class PocketCaptionFactoryTest {
                 factory.create(files.root, "unused", 2).use { engine ->
                     engine.setCaptionAlignmentEnabled(true)
                     val cues = mutableListOf<VoiceWordCue>()
+                    val completed = CountDownLatch(1)
                     var frames = 0
-                    engine.stream("Bonjour", 0, 1f) { chunk ->
+                    engine.streamCaptioned("Bonjour", 0, 1f, { completed.countDown() }) { chunk ->
                         frames += chunk.samples.size
                         cues += chunk.wordCues.filter(VoiceWordCue::finalEnd)
                         true
                     }
-                    assertEquals(listOf(false), admission)
                     assertEquals(4_800, frames)
-                    assertEquals(VoiceWordCueProvenance.SYNTHESIS_SEGMENT, cues.single().provenance)
+                    assertTrue(completed.await(3, TimeUnit.SECONDS))
+                    assertEquals(listOf(false), admission)
+                    assertTrue(cues.isEmpty())
                     assertEquals("MEMORY_NOT_ADMITTED", engine.captionAlignmentEvidence?.status)
                     assertEquals("fr-FR", engine.captionAlignmentEvidence?.languageTag)
                     assertEquals(PocketForcedAlignmentModelStore.MODEL_SHA256, engine.captionAlignmentEvidence?.modelSha256)
                     assertEquals(0, engine.captionAlignmentEvidence?.alignedWords)
-                    assertEquals(1, engine.captionAlignmentEvidence?.fallbackSegments)
+                    assertEquals(0, engine.captionAlignmentEvidence?.fallbackSegments)
                     assertNull(engine.executionEvidence)
                 }
             }
@@ -181,23 +189,27 @@ class PocketCaptionFactoryTest {
             models.install(model.engine)
             val downloadsBeforeBenchmark = downloads
             val configuration = benchmarkConfiguration(model.engine)
-            var now = 0L
-            var loads = 0
-            var aligns = 0
-            var frees = 0
-            var emittedFrames = 0
+            val now = AtomicLong()
+            val loads = AtomicInteger()
+            val aligns = AtomicInteger()
+            val frees = AtomicInteger()
+            val emittedFrames = AtomicInteger()
+            val alignmentEntered = CountDownLatch(1)
+            val releaseAlignment = CountDownLatch(1)
             every { native.load(any()) } answers {
                 assertEquals(captions.modelDirectory(), firstArg<File>())
-                assertEquals(0, emittedFrames)
-                loads++
-                now += 11_000_000L
+                assertEquals(4_800, emittedFrames.get())
+                alignmentEntered.countDown()
+                check(releaseAlignment.await(3, TimeUnit.SECONDS))
+                loads.incrementAndGet()
+                now.addAndGet(11_000_000L)
                 42
             }
             every { native.transcribe(any(), any(), any()) } answers {
                 assertEquals(42, firstArg<Int>())
                 assertEquals(24_000, thirdArg<Int>())
-                aligns++
-                now += 19_000_000L
+                aligns.incrementAndGet()
+                now.addAndGet(19_000_000L)
                 PocketCaptionTranscript(
                     if (matches) listOf(PocketCaptionWord("hello", 0.0, .1), PocketCaptionWord("world", .1, .2)) else listOf(PocketCaptionWord("different", 0.0, .2)),
                     true
@@ -206,36 +218,61 @@ class PocketCaptionFactoryTest {
             every { native.free(any()) } answers {
                 assertEquals(42, firstArg<Int>())
                 assertTrue(captions.modelDirectory().isDirectory)
-                frees++
+                frees.incrementAndGet()
             }
             Mockito.mockConstruction(AndroidMediaPipeSpeechTask::class.java) { task, _ ->
                 Mockito.`when`(task.voiceIds()).thenReturn(setOf(model.defaultVoice))
                 Mockito.`when`(task.openStream(anyString(), anyString())).thenAnswer {
                     var sent = false
                     object : MediaPipeSpeechStream {
-                        override fun readNext(): AudioChunk? = if (sent) null else AudioChunk(FloatArray(4_800) { .2f }, 24_000, isFinal = true).also { sent = true }
+                        override fun readNext(): AudioChunk? = if (sent) {
+                            null
+                        } else {
+                            AudioChunk(
+                                FloatArray(4_800) { .2f },
+                                24_000,
+                                isFinal = true,
+                                wordTimestamps = listOf(WordTimestamp("hello", 0, 5, 0f, .1f), WordTimestamp("world", 6, 11, .1f, .2f))
+                            ).also { sent = true }
+                        }
                         override fun cancel() = Unit
                         override fun close() = Unit
                     }
                 }
             }.use {
                 val factory = mediaPipeSpeechBenchmarkFactory(models, captions, configuration, VoiceSpeechBackend.POCKET_CPU)
-                val measurement = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.POCKET_CPU, 0, nanoTime = { now })
+                val measurement = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.POCKET_CPU, 0, nanoTime = now::get)
                 // This is the actual benchmark's factory type and preparation-observer attachment.
                 factory.playbackMeasurement = measurement
-                assertEquals(0, loads)
+                assertEquals(0, loads.get())
                 factory.create(files.root, "unused", 2).use { engine ->
-                    assertEquals(0, loads)
+                    assertEquals(0, loads.get())
                     engine.setCaptionAlignmentEnabled(enabled)
-                    assertEquals(!enabled, engine.supportsIncrementalInput)
+                    assertTrue(engine.supportsIncrementalInput)
                     val cues = mutableListOf<VoiceWordCue>()
-                    engine.stream("hello world", 0, 1f) { chunk ->
-                        emittedFrames += chunk.samples.size
-                        cues += chunk.wordCues.filter(VoiceWordCue::finalEnd)
-                        if (chunk.samples.isNotEmpty()) measurement.pcmReady(now / 1_000_000, chunk.samples.size, chunk.sampleRate, engine.executionEvidence)
-                        true
+                    val updates = CopyOnWriteArrayList<VoiceCaptionUpdate>()
+                    val completed = CountDownLatch(1)
+                    try {
+                        engine.streamCaptioned("hello world", 0, 1f, { update ->
+                            updates += update
+                            update.alignmentEvidence?.let(measurement::captionAlignmentObserved)
+                            completed.countDown()
+                        }) { chunk ->
+                            emittedFrames.addAndGet(chunk.samples.size)
+                            cues += chunk.wordCues.filter(VoiceWordCue::finalEnd)
+                            if (chunk.samples.isNotEmpty()) measurement.pcmReady(now.get() / 1_000_000, chunk.samples.size, chunk.sampleRate, engine.executionEvidence)
+                            true
+                        }
+                        assertEquals("Every PCM frame must leave synthesis before acoustic preparation completes", 4_800, emittedFrames.get())
+                        if (installed && enabled) {
+                            assertTrue(alignmentEntered.await(3, TimeUnit.SECONDS))
+                            assertEquals(1L, completed.count)
+                            assertTrue(updates.isEmpty())
+                        }
+                    } finally {
+                        releaseAlignment.countDown()
                     }
-                    assertEquals(4_800, emittedFrames)
+                    if (enabled) assertTrue(completed.await(3, TimeUnit.SECONDS))
                     val aligned = installed && enabled && matches
                     val attempted = installed && enabled
                     val status = when {
@@ -244,34 +281,30 @@ class PocketCaptionFactoryTest {
                         matches -> PocketCaptionStatus.ALIGNED
                         else -> PocketCaptionStatus.TEXT_MISMATCH
                     }
-                    assertEquals(if (attempted) 1 else 0, loads)
-                    assertEquals(if (attempted) 1 else 0, aligns)
-                    assertEquals(0, frees)
+                    assertEquals(if (attempted) 1 else 0, loads.get())
+                    assertEquals(if (attempted) 1 else 0, aligns.get())
+                    assertEquals(0, frees.get())
                     assertEquals(status, (engine as PocketCaptionVoicePhraseEngine).captionStatus)
-                    assertEquals(
-                        if (!enabled) {
-                            0
-                        } else if (aligned) {
-                            2
-                        } else {
-                            1
-                        },
-                        cues.size
-                    )
-                    assertTrue(cues.all { cue -> cue.provenance == if (aligned) VoiceWordCueProvenance.ASR_ALIGNMENT else VoiceWordCueProvenance.SYNTHESIS_SEGMENT })
+                    assertEquals(2, cues.size)
+                    assertTrue(cues.all { cue -> cue.provenance == VoiceWordCueProvenance.ESTIMATED })
+                    assertEquals(if (enabled) 1 else 0, updates.size)
+                    assertEquals(if (aligned) 2 else 0, updates.flatMap { it.wordCues }.size)
+                    assertTrue(updates.flatMap { it.wordCues }.all { it.provenance == VoiceWordCueProvenance.ASR_ALIGNMENT })
                     val row = measurement.result(VoiceSpeechPlaybackState.COMPLETE, 0)
-                    assertEquals(if (attempted) 30L else 0L, row.firstPcmMs)
+                    assertEquals("Acoustic preparation cannot be charged as a pre-PCM delay", 0L, row.firstPcmMs)
                     assertTrue(row.preparationPhases.keys.containsAll(listOf("MODEL_LEASE", "SDK_TASK_OPEN")))
                     // SDK kernel evidence is unavailable; alignment must not invent such a receipt.
                     assertNull(engine.executionEvidence)
-                    assertTrue(row.captionAlignmentStatuses.isEmpty())
+                    assertEquals(if (enabled) setOf(status.name) else emptySet<String>(), row.captionAlignmentStatuses)
                     if (attempted) {
-                        engine.stream("hello world", 0, 1f) { true }
-                        assertEquals(1, loads)
-                        assertEquals(2, aligns)
+                        val reused = CountDownLatch(1)
+                        engine.streamCaptioned("hello world", 0, 1f, { reused.countDown() }) { true }
+                        assertTrue(reused.await(3, TimeUnit.SECONDS))
+                        assertEquals(1, loads.get())
+                        assertEquals(2, aligns.get())
                     }
                 }
-                assertEquals(if (installed && enabled) 1 else 0, frees)
+                assertEquals(if (installed && enabled) 1 else 0, frees.get())
             }
             assertEquals(downloadsBeforeBenchmark, downloads)
             captions.remove()
@@ -288,6 +321,7 @@ class PocketCaptionFactoryTest {
             LocalVoiceModelStore(files.newFolder(), listOf(asset), revision = "verified-caption-fixture", sourceFactory = source),
             LocalVoiceModelStore(files.newFolder(), listOf(asset), revision = "uninstalled-recognition-fixture", sourceFactory = source),
             reusableAssets = emptyList(),
+            memoryAdmission = { true },
             sourceFactory = source
         )
     }
@@ -334,11 +368,13 @@ class PocketCaptionFactoryTest {
     @Test fun compiledGpuAndNpuPathsTimePhrasesAfterTheirRealTempoProcessor() {
         for (backend in listOf(VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU)) {
             for (speed in listOf(.5f, 1f, 2f)) {
+                val synthesized = mutableListOf<String>()
                 val session = object : PocketCompiledSession {
                     override val tokenCount = 4
                     override fun receipt() = "host_injected_pcm;kernel_attribution=NOT_MEASURED"
                     override fun resetMeasurements() = Unit
                     override fun synthesize(text: String, voice: String, emit: (FloatArray) -> Unit) {
+                        synthesized += text
                         emit(FloatArray(9_000) { (.25 * sin(2 * PI * 180 * it / VOICE_PCM_SAMPLE_RATE)).toFloat() })
                     }
                     override fun close() = Unit
@@ -355,9 +391,9 @@ class PocketCaptionFactoryTest {
                     true
                 }
                 frames.finish()
-                assertEquals(2, final.size)
+                assertEquals(listOf(text), synthesized)
+                assertEquals(1, final.size)
                 assertEquals(0L, final.first().startFrame)
-                assertEquals(final.first().endFrame, final.last().startFrame)
                 assertEquals(frames.frames, final.last().endFrame)
                 assertTrue(final.all { it.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT })
                 assertEquals(false, checkNotNull(engine.executionEvidence).profileAvailable)
@@ -366,7 +402,7 @@ class PocketCaptionFactoryTest {
         }
     }
 
-    @Test fun everyCpuPocketFactoryUsesOwnedPhraseTimingAndWarmReuseRefreshesTheObserver() = runBlocking {
+    @Test fun everyCpuPocketFactoryPreservesContinuousInputAndWarmReuseRefreshesTheObserver() = runBlocking {
         for ((type, backend) in listOf(MediaPipeSpeechEngine.POCKET to VoiceSpeechBackend.POCKET_CPU, MediaPipeSpeechEngine.POCKET_MULTILINGUAL to VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU)) {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
             try {
@@ -390,7 +426,16 @@ class PocketCaptionFactoryTest {
                         override fun openStream(text: String, voiceId: String): MediaPipeSpeechStream {
                             var sent = false
                             return object : MediaPipeSpeechStream {
-                                override fun readNext(): AudioChunk? = if (sent) null else AudioChunk(samples = FloatArray(2_400) { .2f }, sampleRateHz = 24_000, isFinal = true).also { sent = true }
+                                override fun readNext(): AudioChunk? = if (sent) {
+                                    null
+                                } else {
+                                    AudioChunk(
+                                        samples = FloatArray(2_400) { .2f },
+                                        sampleRateHz = 24_000,
+                                        isFinal = true,
+                                        wordTimestamps = listOf(WordTimestamp(text, 0, text.toByteArray(Charsets.UTF_8).size, 0f, .1f))
+                                    ).also { sent = true }
+                                }
                                 override fun cancel() = Unit
                                 override fun close() = Unit
                             }
@@ -409,24 +454,28 @@ class PocketCaptionFactoryTest {
                     // This is the same ordering used by KokoroVoiceOutput.synthesize().
                     engine.resetCancellation()
                     engine.setCaptionAlignmentEnabled(true)
-                    assertFalse(engine.supportsIncrementalInput)
+                    assertTrue(engine.supportsIncrementalInput)
                     val frames = VoiceStreamFrames("Bonjour")
                     val final = mutableListOf<VoiceWordCue>()
-                    engine.stream("Bonjour", 0, 1f) {
+                    val caption = CountDownLatch(1)
+                    engine.streamCaptioned("Bonjour", 0, 1f, { caption.countDown() }) {
                         frames.accept(it)
                         final += it.wordCues.filter(VoiceWordCue::finalEnd)
                         true
                     }
                     frames.finish()
+                    assertTrue(caption.await(3, TimeUnit.SECONDS))
                     assertEquals(1, final.size)
-                    assertEquals(VoiceWordCueProvenance.SYNTHESIS_SEGMENT, final.single().provenance)
+                    assertEquals(VoiceWordCueProvenance.ESTIMATED, final.single().provenance)
                     assertEquals(2_400L, final.single().endFrame)
                     assertEquals(listOf(model.defaultVoice), first)
                     assertEquals("en-US", engine.synthesisLanguageTag)
                     assertEquals("PACK_UNAVAILABLE", engine.captionAlignmentEvidence?.status)
-                    assertEquals(1, engine.captionAlignmentEvidence?.fallbackSegments)
+                    assertEquals(0, engine.captionAlignmentEvidence?.fallbackSegments)
                     other.prepareForPlayback(engine)
-                    engine.stream("Again", 0, 1f) { true }
+                    val nextCaption = CountDownLatch(1)
+                    engine.streamCaptioned("Again", 0, 1f, { nextCaption.countDown() }) { true }
+                    assertTrue(nextCaption.await(3, TimeUnit.SECONDS))
                     assertEquals(listOf(model.defaultVoice), first)
                     assertEquals(listOf(nextVoice), reused)
                     val language = if (type == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) "fr-FR" else "en-US"

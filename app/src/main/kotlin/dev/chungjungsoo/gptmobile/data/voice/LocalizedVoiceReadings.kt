@@ -28,14 +28,14 @@ internal object LocalizedVoiceReadings {
         "fr-CA" to mapOf("boul." to "boulevard"),
         "pt-BR" to mapOf("cel." to "coronel", "apto." to "apartamento", "rod." to "rodovia"),
         "pt-PT" to mapOf("ex.º" to "excelentíssimo", "ex.ª" to "excelentíssima"),
-        "pt-PT-azores" to mapOf("r.a.a." to "região autónoma dos Açores")
+        VoicePronunciationLocales.AZORES to mapOf("r.a.a." to "região autónoma dos Açores")
     )
 
     fun forLanguage(language: String): Map<String, String> {
-        val locale = Locale.forLanguageTag(language)
+        val locale = Locale.forLanguageTag(VoicePronunciationLocales.languageTag(language))
         val tag = locale.toLanguageTag()
         val country = listOf(locale.language, locale.country).filter(String::isNotEmpty).joinToString("-")
-        return dictionaries[locale.language].orEmpty() + regional[country].orEmpty() + regional[tag].orEmpty()
+        return dictionaries[locale.language].orEmpty() + regional[country].orEmpty() + regional[tag].orEmpty() + regional[VoicePronunciationLocales.canonical(language)].orEmpty()
     }
 
     fun numberSign(language: String) = when (language) {

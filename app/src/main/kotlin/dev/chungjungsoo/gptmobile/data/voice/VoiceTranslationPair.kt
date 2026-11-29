@@ -1,71 +1,123 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
-import java.util.Locale
 import kotlinx.serialization.Serializable
 
-/** Saved language choices are preferences; only a validated pair can resolve an accepted turn. */
+/** Saved text languages are preferences; only a validated pair can resolve an accepted turn. */
 @Serializable
 internal data class VoiceTranslationPair(
     val baseLanguage: String = "en-US",
     val translationLanguage: String = "fr-FR",
     val baseVoiceId: String = "azelma",
     val translationVoiceId: String = "estelle",
-    val sourceLanguage: String? = null
+    val sourceLanguage: String? = null,
+    val baseOutput: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(baseLanguage),
+    val translationOutput: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(translationLanguage),
+    val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile()
 ) {
+    /** A language detector identifies Portuguese, not whether the speaker uses a Portuguese regional variety. */
+    val requiresExplicitSource: Boolean
+        get() = VoiceLanguageIdentity.locale(baseLanguage)?.language == VoiceLanguageIdentity.locale(translationLanguage)?.language
+
     fun validated(): VoiceTranslationPair? {
         val base = canonicalLanguage(baseLanguage) ?: return null
         val translation = canonicalLanguage(translationLanguage)?.takeUnless { it == base } ?: return null
-        val baseVoice = baseVoiceId.trim().takeIf { it in profile(base).voices } ?: return null
-        val translationVoice = translationVoiceId.trim().takeIf { it in profile(translation).voices } ?: return null
-        val source = sourceLanguage?.let { canonicalLanguage(it)?.takeIf { tag -> tag == base || tag == translation } ?: return null }
-        return copy(baseLanguage = base, translationLanguage = translation, baseVoiceId = baseVoice, translationVoiceId = translationVoice, sourceLanguage = source)
+        val baseVoice = validatedVoice(base, baseVoiceId, baseOutput) ?: return null
+        val translationVoice = validatedVoice(translation, translationVoiceId, translationOutput) ?: return null
+        val source = sourceLanguage?.let { languageSide(it, base, translation) ?: return null }
+        return copy(baseLanguage = base, translationLanguage = translation, baseVoiceId = baseVoice, translationVoiceId = translationVoice, sourceLanguage = source, portugueseProfile = normalizedPortugueseProfile())
     }
 
-    /** Restore usable preferences without turning corrupt or stale source choices into an explicit direction. */
+    /** Restore each output independently. An unavailable Portuguese voice becomes text-only, never Brazilian speech. */
     fun normalized(): VoiceTranslationPair {
         val savedBase = canonicalLanguage(baseLanguage)
         val savedTranslation = canonicalLanguage(translationLanguage)
         val base = savedBase ?: if (savedTranslation == "en-US") "fr-FR" else "en-US"
         val translation = savedTranslation?.takeUnless { it == base } ?: if (base == "fr-FR") "en-US" else "fr-FR"
-        val baseVoice = baseVoiceId.trim().takeIf { it in profile(base).voices } ?: defaultVoice(base)
-        val translationVoice = translationVoiceId.trim().takeIf { it in profile(translation).voices } ?: defaultVoice(translation)
-        val source = canonicalLanguage(sourceLanguage)?.takeIf { it in listOf(savedBase, savedTranslation) && (it == base || it == translation) }
-        return copy(baseLanguage = base, translationLanguage = translation, baseVoiceId = baseVoice, translationVoiceId = translationVoice, sourceLanguage = source)
+        val firstOutput = normalizedOutput(base, baseOutput)
+        val secondOutput = normalizedOutput(translation, translationOutput)
+        val baseVoice = normalizedVoice(base, baseVoiceId, firstOutput)
+        val translationVoice = normalizedVoice(translation, translationVoiceId, secondOutput)
+        val source = sourceLanguage?.let { languageSide(it, savedBase, savedTranslation) }
+            ?.takeIf { it == base || it == translation }
+        return copy(baseLanguage = base, translationLanguage = translation, baseVoiceId = baseVoice, translationVoiceId = translationVoice, sourceLanguage = source, baseOutput = firstOutput, translationOutput = secondOutput, portugueseProfile = normalizedPortugueseProfile())
     }
 
-    /** An explicit source is the user's choice. Auto accepts only a detected language from this pair. */
+    /** An explicit source is the user's choice. Auto accepts only a distinguishable language from this pair. */
     fun resolve(detectedLanguage: String?): VoiceTranslationTarget? {
         val pair = validated() ?: return null
-        val source = pair.sourceLanguage ?: canonicalLanguage(detectedLanguage) ?: return null
-        return when (source) {
-            pair.baseLanguage -> VoiceTranslationTarget(source, pair.translationLanguage, pair.translationVoiceId)
-            pair.translationLanguage -> VoiceTranslationTarget(source, pair.baseLanguage, pair.baseVoiceId)
+        val source = pair.sourceLanguage ?: run {
+            if (pair.requiresExplicitSource) return null
+            languageSide(detectedLanguage, pair.baseLanguage, pair.translationLanguage) ?: return null
+        }
+        return pair.targetFor(if (source == pair.baseLanguage) pair.translationLanguage else pair.baseLanguage)
+    }
+
+    /** Freeze destination, exact output choice and regional metadata for one accepted turn or replay. */
+    fun targetFor(language: String): VoiceTranslationTarget? {
+        val pair = validated() ?: return null
+        return when (canonicalLanguage(language)) {
+            pair.baseLanguage -> VoiceTranslationTarget(pair.translationLanguage, pair.baseLanguage, pair.baseVoiceId, pair.baseOutput, pair.portugueseProfile)
+            pair.translationLanguage -> VoiceTranslationTarget(pair.baseLanguage, pair.translationLanguage, pair.translationVoiceId, pair.translationOutput, pair.portugueseProfile)
             else -> null
         }
     }
 
+    private fun normalizedPortugueseProfile(): VoicePortugueseProfile =
+        if (VoiceLanguageIdentity.isLegacyAzores(baseLanguage) || VoiceLanguageIdentity.isLegacyAzores(translationLanguage)) {
+            portugueseProfile.copy(region = VoicePortugueseRegion.AZORES).normalized()
+        } else {
+            portugueseProfile.normalized()
+        }
+
     companion object {
         private val profiles get() = MediaPipeSpeechVoices.profiles(MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
 
-        /** Regional recognition tags identify a language family; the voice pack owns its canonical locale. */
-        fun canonicalLanguage(tag: String?): String? {
-            val value = tag?.trim()?.takeIf { it.isNotEmpty() && it.length <= 63 } ?: return null
-            val language = try {
-                Locale.Builder().setLanguageTag(value).build().language
-            } catch (_: java.util.IllformedLocaleException) {
-                return null
+        fun canonicalLanguage(tag: String?): String? = VoiceLanguageIdentity.translation(tag)
+
+        private fun languageSide(tag: String?, base: String?, translation: String?): String? {
+            val locale = VoiceLanguageIdentity.locale(tag) ?: return null
+            if (locale.language == "pt" && locale.country.isEmpty()) {
+                return listOfNotNull(base, translation).filter { VoiceLanguageIdentity.locale(it)?.language == "pt" }.distinct().singleOrNull()
             }
-            return profiles.firstOrNull { Locale.forLanguageTag(it.tag).language == language }?.tag
+            return canonicalLanguage(tag)?.takeIf { it == base || it == translation }
         }
 
-        private fun profile(tag: String): SpeechLanguage = profiles.first { it.tag == tag }
+        private fun profile(tag: String): SpeechLanguage? = profiles.firstOrNull { it.tag == tag }
 
-        private fun defaultVoice(tag: String): String = if (tag == "en-US") "azelma" else profile(tag).voices.first()
+        internal fun validatedVoice(tag: String, voice: String, output: VoiceLanguageOutput): String? = when (output) {
+            VoiceLanguageOutput.TEXT_ONLY -> voice.trim().takeIf(String::isEmpty)
+            VoiceLanguageOutput.SPOKEN -> voice.trim().takeIf { it in profile(tag)?.voices.orEmpty() }
+        }
+
+        private fun normalizedOutput(tag: String, output: VoiceLanguageOutput): VoiceLanguageOutput =
+            if (profile(tag)?.voices.isNullOrEmpty()) VoiceLanguageOutput.TEXT_ONLY else output
+
+        private fun normalizedVoice(tag: String, voice: String, output: VoiceLanguageOutput): String =
+            if (output == VoiceLanguageOutput.TEXT_ONLY) {
+                ""
+            } else {
+                voice.trim().takeIf { it in profile(tag)?.voices.orEmpty() }
+                    ?: if (tag == "en-US") "azelma" else profile(tag)?.voices?.firstOrNull().orEmpty()
+            }
     }
 }
 
-/** One draft's resolved direction and voice. Later preference changes cannot change this value. */
+/** One draft's resolved direction, output and regional preference survive later settings changes. */
 @Serializable
-internal data class VoiceTranslationTarget(val sourceLanguage: String, val targetLanguage: String, val voiceId: String) {
-    val responsePolicy: VoiceResponsePolicy get() = VoiceResponsePolicy.forLanguage(targetLanguage, translate = true)
+internal data class VoiceTranslationTarget(
+    val sourceLanguage: String,
+    val targetLanguage: String,
+    val voiceId: String,
+    val output: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(targetLanguage),
+    val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile()
+) {
+    val canSpeak: Boolean get() = output == VoiceLanguageOutput.SPOKEN
+    val responsePolicy: VoiceResponsePolicy get() = VoiceResponsePolicy.forLanguage(targetLanguage, translate = true, portugueseProfile = portugueseProfile)
+
+    fun validated(): VoiceTranslationTarget? {
+        val source = VoiceTranslationPair.canonicalLanguage(sourceLanguage)?.takeIf { it == sourceLanguage } ?: return null
+        val target = VoiceTranslationPair.canonicalLanguage(targetLanguage)?.takeIf { it == targetLanguage && it != source } ?: return null
+        val voice = VoiceTranslationPair.validatedVoice(target, voiceId, output) ?: return null
+        return copy(voiceId = voice, portugueseProfile = portugueseProfile.normalized())
+    }
 }

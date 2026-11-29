@@ -33,7 +33,7 @@ internal object VoicePronunciationTransfer {
         val ordered = entries.entries.sortedBy { VoicePronunciationOverrides.key(it.key) }.associate { it.toPair() }
         val text = editor(ordered)
         require(parseEntries(text) != null) { "Correct the pronunciation entries before exporting." }
-        return "$HEADER\n# Language: $language\n$text\n"
+        return "$HEADER\n# Language: ${VoicePronunciationLocales.canonical(language)}\n$text\n"
     }
 
     fun decode(text: String, language: String): Map<String, String> {
@@ -41,7 +41,9 @@ internal object VoicePronunciationTransfer {
         require(text.length <= VoicePronunciationOverrides.MAX_EDITOR_CHARS + 128) { "The pronunciation file is too large." }
         val lines = text.removePrefix("\uFEFF").lineSequence().iterator()
         require(lines.hasNext() && lines.next() == HEADER) { "Choose a GPT Mobile pronunciation file." }
-        require(lines.hasNext() && lines.next() == "# Language: $language") { "This file belongs to another pronunciation language. Select that language before importing." }
+        val metadata = if (lines.hasNext()) lines.next() else ""
+        val imported = metadata.removePrefix("# Language: ")
+        require(metadata.startsWith("# Language: ") && VoicePronunciationLocales.valid(imported) && VoicePronunciationLocales.canonical(imported) == VoicePronunciationLocales.canonical(language)) { "This file belongs to another pronunciation language. Select that language before importing." }
         return requireNotNull(parseEntries(lines.asSequence().joinToString("\n"))) { "The file contains invalid, duplicate or excessive pronunciation entries." }
     }
 

@@ -26,8 +26,8 @@ class VoiceTranslationPairTest {
         }
     }
 
-    @Test fun localeVariantsCanonicalizeOnlyToSupportedPocketLanguageFamilies() {
-        val expected = mapOf("EN-gb" to "en-US", " fr-CA " to "fr-FR", "de-AT" to "de-DE", "es-MX" to "es-ES", "it" to "it-IT", "pt-PT" to "pt-BR", "nl-BE" to "nl-NL")
+    @Test fun localeVariantsKeepPortugalDistinctFromBrazilIndependentlyOfVoiceSupport() {
+        val expected = mapOf("EN-gb" to "en-US", " fr-CA " to "fr-FR", "de-AT" to "de-DE", "es-MX" to "es-ES", "it" to "it-IT", "pt-PT" to "pt-PT", "pt-BR" to "pt-BR", "pt-PT-azores" to "pt-PT", "nl-BE" to "nl-NL")
         for ((input, canonical) in expected) assertEquals(canonical, VoiceTranslationPair.canonicalLanguage(input))
         for (input in listOf(null, "", "und", "ja-JP", "xx-ZZ", "en_US", "en-<system>", "en-" + "a".repeat(80))) {
             assertNull(input, VoiceTranslationPair.canonicalLanguage(input))
@@ -96,12 +96,61 @@ class VoiceTranslationPairTest {
             val restored = Json.decodeFromString<VoiceResponsePolicy>(Json.encodeToString(policy))
             if (policy.fixesReplyLanguage) {
                 assertNotNull(restored.targetLanguageTag)
-                assertEquals(policy, VoiceResponsePolicy.forLanguage(restored.targetLanguageTag, policy.translationOnly))
+                assertEquals(policy, VoiceResponsePolicy.forLanguage(restored.targetLanguageTag, policy.translationOnly, policy.portugueseProfile ?: VoicePortugueseProfile()))
             } else {
                 assertNull(restored.targetLanguageTag)
             }
         }
         assertEquals("en-US", VoiceResponsePolicy.TRANSLATE_AMERICAN_ENGLISH.targetLanguageTag)
         assertEquals("fr-FR", VoiceResponsePolicy.TRANSLATE_FRENCH.targetLanguageTag)
+    }
+
+    @Test fun portugalDefaultsToTextOnlyWithoutBorrowingTheBrazilianVoice() {
+        val selected = VoiceTranslationPair(translationLanguage = "pt-PT", translationVoiceId = "rafael").normalized()
+        assertEquals("pt-PT", selected.translationLanguage)
+        assertEquals(VoiceLanguageOutput.TEXT_ONLY, selected.translationOutput)
+        assertEquals("", selected.translationVoiceId)
+        val target = requireNotNull(selected.resolve("en"))
+        assertEquals("pt-PT", target.targetLanguage)
+        assertFalse(target.canSpeak)
+        assertEquals(VoiceResponsePolicy.TRANSLATE_EUROPEAN_PORTUGUESE, target.responsePolicy)
+        assertNull(selected.copy(translationVoiceId = "rafael", translationOutput = VoiceLanguageOutput.SPOKEN).validated())
+        assertNull(target.copy(voiceId = "rafael", output = VoiceLanguageOutput.SPOKEN).validated())
+        assertEquals(selected, selected.copy(translationVoiceId = "rafael", translationOutput = VoiceLanguageOutput.SPOKEN).normalized())
+    }
+
+    @Test fun genericPortugueseChoosesTheUniqueSideButExplicitLocaleNeverCrossesTheAtlantic() {
+        for (locale in listOf("pt-PT", "pt-BR")) {
+            val pair = VoiceTranslationPair(translationLanguage = locale, translationVoiceId = "rafael").normalized()
+            assertEquals(locale, requireNotNull(pair.resolve("pt")).sourceLanguage)
+            assertEquals("en-US", requireNotNull(pair.resolve("pt")).targetLanguage)
+            assertEquals(pair.resolve("pt"), pair.resolve(locale))
+            val other = if (locale == "pt-PT") "pt-BR" else "pt-PT"
+            assertNull(pair.resolve(other))
+        }
+    }
+
+    @Test fun portugueseVarietyPairRequiresExplicitDirectionEvenIfDetectorClaimsARegion() {
+        val pair = VoiceTranslationPair("pt-PT", "pt-BR", "", "rafael").normalized()
+        assertNotNull(pair.validated())
+        assertTrue(pair.requiresExplicitSource)
+        for (detected in listOf(null, "pt", "pt-PT", "pt-BR")) assertNull(pair.resolve(detected))
+        assertNull(pair.copy(sourceLanguage = "pt").validated())
+        assertEquals("pt-BR", requireNotNull(pair.copy(sourceLanguage = "pt-PT").resolve(null)).targetLanguage)
+        assertFalse(requireNotNull(pair.copy(sourceLanguage = "pt-BR").resolve(null)).canSpeak)
+    }
+
+    @Test fun acceptedAzoreanRegionAndIslandSurviveSerializationAndSettingsChanges() {
+        val profile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL)
+        val original = VoiceTranslationPair(translationLanguage = "pt-PT", portugueseProfile = profile).normalized()
+        val target = requireNotNull(original.resolve("en"))
+        assertEquals(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, target.responsePolicy)
+        assertEquals(profile, target.portugueseProfile)
+        assertEquals(original, Json.decodeFromString<VoiceTranslationPair>(Json.encodeToString(original)))
+        assertEquals(target, Json.decodeFromString<VoiceTranslationTarget>(Json.encodeToString(target)))
+        assertEquals(VoiceResponsePolicy.TRANSLATE_EUROPEAN_PORTUGUESE, requireNotNull(original.copy(portugueseProfile = VoicePortugueseProfile()).resolve("en")).responsePolicy)
+        assertEquals(profile, target.portugueseProfile)
+        assertEquals(VoiceAzoresIsland.UNSPECIFIED, VoiceTranslationPair(translationLanguage = "pt-PT-azores").normalized().portugueseProfile.island)
+        assertEquals(VoicePortugueseRegion.AZORES, VoiceTranslationPair(translationLanguage = "pt-PT-azores").normalized().portugueseProfile.region)
     }
 }

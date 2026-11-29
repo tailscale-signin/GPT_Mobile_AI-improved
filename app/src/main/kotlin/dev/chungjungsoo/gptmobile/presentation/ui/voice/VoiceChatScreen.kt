@@ -94,19 +94,24 @@ import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage
 import dev.chungjungsoo.gptmobile.data.voice.VoiceCpuSchedulingPolicy
 import dev.chungjungsoo.gptmobile.data.voice.VoiceDraftPreparation
+import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMicrophoneAction
 import dev.chungjungsoo.gptmobile.data.voice.VoicePauseDuration
 import dev.chungjungsoo.gptmobile.data.voice.VoicePerformanceMode
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngineFactory
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseRegion
 import dev.chungjungsoo.gptmobile.data.voice.VoicePreparation
 import dev.chungjungsoo.gptmobile.data.voice.VoicePreparationPolicy
+import dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationLocales
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecoveryAction
+import dev.chungjungsoo.gptmobile.data.voice.VoiceReplyLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
@@ -266,6 +271,7 @@ private class VoiceChatSessionSavedState(
     val recognitionBackend: MutableState<VoiceRecognitionBackend>,
     val recognitionModel: MutableState<VoiceRecognitionModel>,
     val recognitionCompute: MutableState<VoiceRecognitionCompute>,
+    val recognitionComputeAutomatic: MutableState<Boolean>,
     val recognitionThreads: MutableIntState,
     val kokoroVoice: MutableState<KokoroVoice?>,
     val kokoroThreads: MutableIntState,
@@ -304,8 +310,9 @@ private fun rememberVoiceChatSessionState(initialChatView: Boolean, stores: Voic
     draft = rememberSaveable { mutableStateOf("") },
     language = rememberSaveable { mutableStateOf(SpeechLanguages.recognitionDefault()) },
     recognitionBackend = rememberSaveable { mutableStateOf(VoiceRecognitionBackend.LOCAL_MOONSHINE) },
-    recognitionModel = rememberSaveable { mutableStateOf(VoiceRecognitionModel.MOONSHINE_TINY) },
+    recognitionModel = rememberSaveable { mutableStateOf(VoiceRecognitionModel.DEFAULT) },
     recognitionCompute = rememberSaveable { mutableStateOf(VoiceRecognitionCompute.CPU) },
+    recognitionComputeAutomatic = rememberSaveable { mutableStateOf(true) },
     recognitionThreads = rememberSaveable { mutableIntStateOf(0) },
     kokoroVoice = rememberSaveable { mutableStateOf<KokoroVoice?>(null) },
     kokoroThreads = rememberSaveable { mutableIntStateOf(VoiceCpuSchedulingPolicy.AUTO) },
@@ -332,11 +339,13 @@ private class VoiceChatSessionTransientState(
     val preferencesApplied: MutableState<Boolean>,
     val permission: MutableState<Boolean>,
     val synthesis: MutableState<VoiceSynthesisPreferences>,
+    val replyLanguage: MutableState<String>,
+    val replyOutput: MutableState<VoiceLanguageOutput>,
+    val portugueseProfile: MutableState<VoicePortugueseProfile>,
     val translationMode: MutableState<Boolean>,
     val translationPair: MutableState<VoiceTranslationPair>,
     val translationSetupNotice: MutableState<String?>,
     val translationFactories: MutableState<VoiceTranslationFactoryCache>,
-    val microphoneCuePrepared: MutableState<Boolean>,
     val modelChangeRunning: MutableState<Boolean>,
     val modelChangeError: MutableState<String?>,
     val tuning: MutableState<VoiceTuningPreferences>,
@@ -362,12 +371,14 @@ private fun rememberVoiceChatTransientState(
     val preferencesApplied = remember(runtime) { mutableStateOf(false) }
     val permission = remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val synthesis = remember { mutableStateOf(VoiceSynthesisPreferences()) }
+    val replyLanguage = remember { mutableStateOf(SpeechLanguages.default.tag) }
+    val replyOutput = remember { mutableStateOf(VoiceLanguageOutput.SPOKEN) }
+    val portugueseProfile = remember { mutableStateOf(VoicePortugueseProfile()) }
     val translationMode = remember { mutableStateOf(false) }
     val translationPair = remember { mutableStateOf(VoiceTranslationPair()) }
     val translationSetupNotice = remember { mutableStateOf<String?>(null) }
     val translationFactories = remember(runtime) { mutableStateOf(VoiceTranslationFactoryCache()) }
     val feedback = remember(context) { VoiceButtonFeedback(context.applicationContext) }
-    val microphoneCuePrepared = remember(feedback) { mutableStateOf(false) }
     val modelChangeRunning = remember { mutableStateOf(false) }
     val modelChangeError = remember { mutableStateOf<String?>(null) }
     val tuning = remember { mutableStateOf(VoiceTuningPreferences()) }
@@ -384,11 +395,13 @@ private fun rememberVoiceChatTransientState(
         preferencesApplied = preferencesApplied,
         permission = permission,
         synthesis = synthesis,
+        replyLanguage = replyLanguage,
+        replyOutput = replyOutput,
+        portugueseProfile = portugueseProfile,
         translationMode = translationMode,
         translationPair = translationPair,
         translationSetupNotice = translationSetupNotice,
         translationFactories = translationFactories,
-        microphoneCuePrepared = microphoneCuePrepared,
         modelChangeRunning = modelChangeRunning,
         modelChangeError = modelChangeError,
         tuning = tuning,
@@ -470,6 +483,7 @@ private fun VoiceChatSessionScreen(
     val recognitionEvidence by localRecognition.executionEvidence.collectAsStateWithLifecycle()
     val kokoroOutput = runtime.kokoro
     val audio = runtime.audio
+    val playbackHasMeter by audio.playbackHasMeter.collectAsStateWithLifecycle()
     val session = runtime.session
     SideEffect { session.holdAudio(benchmarkOwnership.value != null) }
     val tuningConfiguration = runtime.tuningConfiguration
@@ -496,6 +510,7 @@ private fun VoiceChatSessionScreen(
     }
     val enabled = features.isToolPluginEnabled(ToolPluginId.VOICE_CHAT)
     val savedPreferences by voiceSettings.preferences.collectAsStateWithLifecycle()
+    val setupPlans by voiceSettings.setupPlans.collectAsStateWithLifecycle()
     var preferencesApplied by transientState.preferencesApplied
     val currentEnabled by rememberUpdatedState(enabled && loaded && roomReady && backend.loaded)
     val currentReadyForNewWork by rememberUpdatedState(preferencesApplied)
@@ -515,31 +530,44 @@ private fun VoiceChatSessionScreen(
     var recognitionBackend by savedState.recognitionBackend
     var recognitionModel by savedState.recognitionModel
     var recognitionCompute by savedState.recognitionCompute
+    var recognitionComputeAutomatic by savedState.recognitionComputeAutomatic
     var recognitionThreads by savedState.recognitionThreads
-    val recognitionConfiguration = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads).supported()
+    val recognitionConfiguration = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads, recognitionComputeAutomatic).supported()
     val recognitionStore = remember(stores, recognitionConfiguration) { stores.recognition.store(recognitionConfiguration) }
     val localModel by recognitionStore.state.collectAsStateWithLifecycle()
     LaunchedEffect(recognitionStore) { recognitionStore.refresh(forceVerification = false) }
     var synthesis by transientState.synthesis
+    var replyLanguage by transientState.replyLanguage
+    var replyOutput by transientState.replyOutput
+    var portugueseProfile by transientState.portugueseProfile
     fun activeSpeechProfile() = backend.synthesisProfile(synthesis)
+    fun ordinaryCanSpeak() = voiceReplyCanSpeak(replyLanguage, replyOutput, activeSpeechProfile())
     var translationMode by transientState.translationMode
     var translationPair by transientState.translationPair
     var translationSetupNotice by transientState.translationSetupNotice
     var translationFactories by transientState.translationFactories
     var translationOutput by runtime.translationOutput
     val translationModel = backend.streamingModels[MediaPipeSpeechEngine.POCKET_MULTILINGUAL]
-    val translationRecognitionConfiguration = VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU)
-    val translationRecognitionStore = remember(stores) { stores.recognition.store(translationRecognitionConfiguration) }
-    val translationRecognitionModel by translationRecognitionStore.state.collectAsStateWithLifecycle()
-    LaunchedEffect(translationRecognitionStore, translationMode) {
-        if (translationMode) translationRecognitionStore.refresh(forceVerification = false)
+    val translationRecognitionConfiguration = if (recognitionBackend == VoiceRecognitionBackend.LOCAL_MOONSHINE && recognitionModel == VoiceRecognitionModel.NEMOTRON_3_5 && !recognitionComputeAutomatic) {
+        recognitionConfiguration
+    } else {
+        setupPlans?.get(VoiceSetupPreset.MULTILINGUAL)?.recognition
     }
-    fun outputSelection() = selectVoicePlayback(backend.factory, activeSpeechProfile(), translationOutput)
+    val translationRecognitionStore = remember(stores, translationRecognitionConfiguration) { translationRecognitionConfiguration?.let(stores.recognition::store) }
+    val translationRecognitionModel = translationRecognitionStore?.state?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(translationRecognitionStore, translationMode) {
+        if (translationMode) translationRecognitionStore?.refresh(forceVerification = false)
+    }
+    fun outputSelection() = selectVoicePlayback(backend.factory, activeSpeechProfile(), translationOutput, replyLanguage, replyOutput)
     fun outputSpeechProfile() = outputSelection().profile
     fun captureLanguage() = if (translationMode) translationPair.sourceLanguage ?: translationPair.baseLanguage else language
-    fun captureLanguages() = if (translationMode && translationPair.sourceLanguage == null) listOf(translationPair.baseLanguage, translationPair.translationLanguage) else emptyList()
+    fun captureLanguages() = if (translationMode && translationPair.sourceLanguage == null && !translationPair.requiresExplicitSource) listOf(translationPair.baseLanguage, translationPair.translationLanguage) else emptyList()
     fun captureBackend() = if (translationMode) {
-        SpeechLanguages.translationRecognitionBackend(translationPair.sourceLanguage, recognitionBackend, recognitionModel, captureLanguages())
+        if (translationPair.requiresExplicitSource && translationPair.sourceLanguage == null) {
+            recognitionBackend
+        } else {
+            SpeechLanguages.translationRecognitionBackend(translationPair.sourceLanguage, recognitionBackend, recognitionModel, captureLanguages())
+        }
     } else {
         SpeechLanguages.recognitionBackend(language, recognitionBackend, recognitionModel)
     }
@@ -559,11 +587,8 @@ private fun VoiceChatSessionScreen(
     var spokenReplies by savedState.spokenReplies
     var buttonSounds by savedState.buttonSounds
     val feedback = transientState.feedback
-    var microphoneCuePrepared by transientState.microphoneCuePrepared
     LaunchedEffect(feedback, buttonSounds) {
-        microphoneCuePrepared = false
         if (buttonSounds) feedback.prepareStart()
-        microphoneCuePrepared = true
     }
     DisposableEffect(session, feedback) {
         onDispose {
@@ -607,19 +632,23 @@ private fun VoiceChatSessionScreen(
             profilePreflightError = "Could not check this AI profile. Open chat to review its connection, or choose another profile."
         }
     }
-    LaunchedEffect(savedPreferences, runtime) {
+    LaunchedEffect(savedPreferences, runtime, backend.loaded) {
         val saved = savedPreferences ?: return@LaunchedEffect
-        if (!preferencesApplied) {
+        if (!preferencesApplied && backend.loaded) {
             tuning = saved.tuning
             synthesis = saved.synthesis
+            replyLanguage = if (saved.replyLanguageExplicit) saved.replyLanguage else backend.synthesisProfile(saved.synthesis).tag
+            replyOutput = if (saved.replyLanguageExplicit) saved.replyOutput else VoiceLanguageOutput.defaultForLanguage(replyLanguage)
+            portugueseProfile = saved.portugueseProfile
             translationMode = saved.translationMode
-            translationPair = saved.translationPair
+            translationPair = saved.translationPair.copy(portugueseProfile = portugueseProfile).normalized()
             translationSetupNotice = saved.translationSetupNotice
             if (!preferencesInitialized) {
                 language = saved.language
                 recognitionBackend = saved.recognitionBackend
                 recognitionModel = saved.recognitionModel
                 recognitionCompute = saved.recognitionCompute
+                recognitionComputeAutomatic = saved.recognitionComputeAutomatic
                 recognitionThreads = saved.recognitionThreads
                 captions = saved.captions
                 editBeforeSend = saved.review
@@ -638,7 +667,7 @@ private fun VoiceChatSessionScreen(
             }
             audio.recognitionBackend = captureBackend()
             audio.requireLocalOutput = outputSelection().requireLocalOutput
-            localRecognition.configure(VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads).supported())
+            localRecognition.configure(VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads, recognitionComputeAutomatic).supported())
             localRecognition.languageTag = captureLanguage()
             localRecognition.automaticLanguages = captureLanguages()
             systemAudio.translationLanguages = captureLanguages()
@@ -649,10 +678,11 @@ private fun VoiceChatSessionScreen(
             kokoroOutput?.configureCaptionAlignment(captions)
             session.performanceMode = performance
             session.speakWhileGenerating = speakWhileGenerating
-            if (session.states.value.speaker != spokenReplies) session.speaker()
+            if (session.states.value.speaker != (spokenReplies && outputSelection().canSpeak)) session.speaker()
             // Configure before permitting the first listen, including after restoring the screen.
             systemAudio.synthesisLanguageTag = outputSpeechProfile().tag
-            model.voiceReplyPolicy = VoiceResponsePolicy.forLanguage(activeSpeechProfile().tag, translationMode)
+            model.voiceReplyPolicy = translationOutput?.target?.responsePolicy?.takeIf { translationMode }
+                ?: VoiceResponsePolicy.forLanguage(replyLanguage, translationMode, portugueseProfile)
             systemAudio.languageTag = captureLanguage()
             systemAudio.allowOnlineSpeech = false
             systemAudio.speechRate = rate
@@ -661,7 +691,9 @@ private fun VoiceChatSessionScreen(
             preferencesApplied = true
         }
     }
-    val recognitionReady = if (captureBackend() == VoiceRecognitionBackend.LOCAL_MOONSHINE) {
+    val recognitionReady = if (translationMode && translationPair.requiresExplicitSource && translationPair.sourceLanguage == null) {
+        false
+    } else if (captureBackend() == VoiceRecognitionBackend.LOCAL_MOONSHINE) {
         localModel.status == LocalVoiceModelStatus.READY &&
             if (captureLanguages().isEmpty()) {
                 recognitionModel.supportsLanguage(captureLanguage())
@@ -674,7 +706,7 @@ private fun VoiceChatSessionScreen(
     fun applyAudioConfiguration() {
         val onlineAllowed = false
         // A setup click can change the selected model before Compose recomposes this screen.
-        val captureConfiguration = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads).supported()
+        val captureConfiguration = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads, recognitionComputeAutomatic).supported()
         if (
             audio.recognitionBackend != captureBackend() ||
             localRecognition.configuration != captureConfiguration ||
@@ -686,8 +718,10 @@ private fun VoiceChatSessionScreen(
         ) {
             session.recognitionConfigurationChanged()
         }
-        audio.synthesisSupported = translationOutput != null || translationMode || backend.backend.forSynthesis(synthesis) == backend.backend
-        audio.requireLocalOutput = outputSelection().requireLocalOutput
+        val output = outputSelection()
+        audio.synthesisSupported = output.canSpeak && (translationOutput != null || backend.backend.forSynthesis(synthesis) == backend.backend)
+        audio.requireLocalOutput = output.requireLocalOutput
+        if (!manualMessage && session.states.value.speaker != (spokenReplies && output.canSpeak)) session.speaker()
         audio.recognitionBackend = captureBackend()
         localRecognition.configure(captureConfiguration)
         localRecognition.languageTag = captureLanguage()
@@ -695,7 +729,8 @@ private fun VoiceChatSessionScreen(
         systemAudio.translationLanguages = captureLanguages()
         tuningConfiguration.apply(tuning, outputSpeechProfile().dictionaryLanguage, java.util.Locale.forLanguageTag(captureLanguage()).language)
         systemAudio.synthesisLanguageTag = outputSpeechProfile().tag
-        model.voiceReplyPolicy = VoiceResponsePolicy.forLanguage(activeSpeechProfile().tag, translationMode)
+        model.voiceReplyPolicy = translationOutput?.target?.responsePolicy?.takeIf { translationMode }
+            ?: VoiceResponsePolicy.forLanguage(replyLanguage, translationMode, portugueseProfile)
         systemAudio.languageTag = captureLanguage()
         systemAudio.allowOnlineSpeech = onlineAllowed
         systemAudio.speechRate = rate
@@ -721,11 +756,14 @@ private fun VoiceChatSessionScreen(
         backendOwner.configureSpeech(kokoroVoice, rate, kokoroBucket, incrementalSpeech, nativeModelVariant, synthesis)
     }
     fun translationVoiceKey(target: VoiceTranslationTarget) = "${target.targetLanguage}:${target.voiceId}"
-    fun applyTranslationOutput(target: VoiceTranslationTarget, factory: VoicePhraseEngineFactory) {
+    fun applyTranslationOutput(target: VoiceTranslationTarget, factory: VoicePhraseEngineFactory?) {
         translationOutput = VoiceTranslationPlayback(target, factory)
         // Configure the destination before any translated phrase can open an audio stream.
-        kokoroOutput?.configureEngine(factory)
-        audio.synthesisSupported = true
+        kokoroOutput?.configureEngine(outputSelection().factory)
+        val canSpeak = outputSelection().canSpeak
+        if (!canSpeak) kokoroOutput?.cancelPrewarm()
+        audio.synthesisSupported = canSpeak
+        if (session.states.value.speaker != (spokenReplies && canSpeak)) session.speaker()
         // A different system voice cannot fulfill this turn's selected language/voice pair.
         audio.requireLocalOutput = true
         systemAudio.synthesisLanguageTag = target.targetLanguage
@@ -752,10 +790,7 @@ private fun VoiceChatSessionScreen(
         if (!preferencesApplied || !translationPlaybackNeeded || translationModel?.status != LocalVoiceModelStatus.READY) return@LaunchedEffect
         val request = translationFactories.preparation(translationFactorySettings(), pair)
         try {
-            val targets = listOf(
-                VoiceTranslationTarget(pair.translationLanguage, pair.baseLanguage, pair.baseVoiceId),
-                VoiceTranslationTarget(pair.baseLanguage, pair.translationLanguage, pair.translationVoiceId)
-            )
+            val targets = listOfNotNull(pair.targetFor(pair.baseLanguage), pair.targetFor(pair.translationLanguage)).filter { it.canSpeak }
             val prepared = targets.associate { target ->
                 translationVoiceKey(target) to backendOwner.translationFactory(target.targetLanguage, target.voiceId)
             }
@@ -773,6 +808,8 @@ private fun VoiceChatSessionScreen(
                 val pair = translationPair.validated()
                 if (pair == null) {
                     complete(VoiceDraftPreparation(rejection = "Choose two different languages in Translation languages, then send your saved words."))
+                } else if (pair.requiresExplicitSource && pair.sourceLanguage == null) {
+                    complete(VoiceDraftPreparation(rejection = "Choose which Portuguese variety you are speaking in Translation languages, then send your saved words."))
                 } else {
                     settingsScope.launch {
                         try {
@@ -790,7 +827,11 @@ private fun VoiceChatSessionScreen(
                             if (target == null) {
                                 complete(VoiceDraftPreparation(rejection = "The spoken language is unclear. Choose the spoken language in Translation languages, then send your saved words."))
                             } else {
-                                val factory = translationFactories[translationVoiceKey(target)] ?: backendOwner.translationFactory(target.targetLanguage, target.voiceId)
+                                val factory = if (target.canSpeak) {
+                                    translationFactories[translationVoiceKey(target)] ?: backendOwner.translationFactory(target.targetLanguage, target.voiceId)
+                                } else {
+                                    null
+                                }
                                 currentCoroutineContext().ensureActive()
                                 complete(
                                     VoiceDraftPreparation(commit = {
@@ -839,7 +880,7 @@ private fun VoiceChatSessionScreen(
     LaunchedEffect(state.transcript) { draft = state.transcript }
     val voiceScreenActive = enabled && lifecycleState == Lifecycle.State.RESUMED && !settingsOpen && !routeOpen && !benchmarkRunning
     val foregroundVoice = voiceScreenActive && roomReady
-    val automaticListeningReady = foregroundVoice && voiceReady && preferencesApplied && recognitionReady && microphoneCuePrepared && approvals.isEmpty() && inputs.isEmpty() && consent == null
+    val automaticListeningReady = foregroundVoice && voiceReady && preferencesApplied && recognitionReady && approvals.isEmpty() && inputs.isEmpty() && consent == null
     SideEffect {
         session.automaticListeningAvailable = { automaticListeningReady && !runtimeOwner.background.playingElsewhere(runtime) }
         if (chatView || settingsOpen || routeOpen) listeningEntry.cancel()
@@ -872,6 +913,7 @@ private fun VoiceChatSessionScreen(
     val prepareSpeech = voiceScreenActive &&
         preferencesApplied &&
         spokenReplies &&
+        (translationPreparationFactory != null || outputSelection().canSpeak) &&
         backend.loaded &&
         (if (translationOutput != null || translationMode) preparingTranslation && translationModel?.status == LocalVoiceModelStatus.READY else backend.speechModelReady(kokoroModel)) &&
         (preparingTranslation || backend.backend.forSynthesis(synthesis) == backend.backend) &&
@@ -898,7 +940,7 @@ private fun VoiceChatSessionScreen(
             kokoroOutput?.prewarm(voice, assetsOnly = preparation == VoicePreparation.ASSETS)
         } else {
             kokoroOutput?.cancelPrewarm()
-            if (!enabled || !roomReady || translationOutput == null && !translationMode && backend.backend.forSynthesis(synthesis) != backend.backend) kokoroOutput?.releaseWarmModel()
+            if (!enabled || !roomReady || !outputSelection().canSpeak && translationPreparationFactory == null || translationOutput == null && !translationMode && backend.backend.forSynthesis(synthesis) != backend.backend) kokoroOutput?.releaseWarmModel()
         }
     }
     LaunchedEffect(localRecognition, recognitionConfiguration, captureLanguage(), captureLanguages(), recognitionReady, preferencesApplied, voiceScreenActive, state.phase, captureBackend()) {
@@ -924,7 +966,7 @@ private fun VoiceChatSessionScreen(
     fun listen() {
         listeningEntry.cancel()
         session.holdAudio(benchmarkOwnership.value != null)
-        if (benchmarkOwnership.value != null || !enabled || !voiceReady || !preferencesApplied || !microphoneCuePrepared || !recognitionReady && !state.hasDraft) return
+        if (benchmarkOwnership.value != null || !enabled || !voiceReady || !preferencesApplied || !recognitionReady && !state.hasDraft) return
         if (runtimeOwner.background.playingElsewhere(runtime)) {
             runtimeOwner.background.stopCurrent()
         }
@@ -940,22 +982,39 @@ private fun VoiceChatSessionScreen(
         }
     }
     fun savePreferences() {
-        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionThreads = recognitionThreads, synthesis = synthesis, translationMode = translationMode, translationPair = translationPair, captions = captions, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
+        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionComputeAutomatic = recognitionComputeAutomatic, recognitionThreads = recognitionThreads, synthesis = synthesis, replyLanguage = replyLanguage, replyOutput = replyOutput, replyLanguageExplicit = true, portugueseProfile = portugueseProfile, translationMode = translationMode, translationPair = translationPair, captions = captions, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
     }
     fun useLocalTranslationRecognition() {
         if (!preferencesApplied || !translationMode) return
+        val selectedConfiguration = translationRecognitionConfiguration ?: return
         val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
         cancelListeningIntent()
         session.recognitionConfigurationChanged()
-        recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
-        recognitionModel = VoiceRecognitionModel.NEMOTRON_3_5
-        recognitionCompute = VoiceRecognitionCompute.CPU
-        applyAudioConfiguration()
-        savePreferences()
-        if (translationRecognitionModel.status != LocalVoiceModelStatus.READY) {
-            voiceSettings.installRecognitionModel(translationRecognitionConfiguration)
+        val owner = session.playbackPreparationOwner() ?: return
+        val ticket = translationReplayGeneration
+        settingsScope.launch {
+            completeVoiceRecognitionSelection(
+                resolve = { selectedConfiguration.compute },
+                current = {
+                    ticket == translationReplayGeneration &&
+                        session.ownsPlaybackPreparation(owner) &&
+                        translationMode &&
+                        lifecycle.currentState == Lifecycle.State.RESUMED &&
+                        benchmarkOwnership.value == null
+                }
+            ) { selectedCompute ->
+                recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
+                recognitionModel = VoiceRecognitionModel.NEMOTRON_3_5
+                recognitionCompute = selectedCompute
+                recognitionComputeAutomatic = selectedConfiguration.automaticCompute
+                applyAudioConfiguration()
+                savePreferences()
+                if (translationRecognitionModel?.status != LocalVoiceModelStatus.READY) {
+                    voiceSettings.installRecognitionModel(selectedConfiguration)
+                }
+                if (reviewing) session.resume()
+            }
         }
-        if (reviewing) session.resume()
     }
     fun changeSynthesis(selected: VoiceSynthesisPreferences) {
         if (synthesis == selected) return
@@ -966,7 +1025,33 @@ private fun VoiceChatSessionScreen(
         backendOwner.configureSpeech(kokoroVoice, rate, synthesis = selected)
         savePreferences()
     }
+    fun changeReplyLanguage(tag: String) {
+        val selected = VoiceReplyLanguages.canonicalLanguage(tag) ?: return
+        val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
+        cancelListeningIntent()
+        session.pause("reply_language_changed")
+        replyLanguage = selected
+        replyOutput = VoiceLanguageOutput.defaultForLanguage(selected)
+        translationOutput = null
+        backend.selectReplyLanguage(selected, synthesis, backendOwner::selectStreamingVoice, ::changeSynthesis)
+        applyAudioConfiguration()
+        if (reviewing) session.resume()
+        savePreferences()
+    }
+    fun changePortugueseProfile(selected: VoicePortugueseProfile) {
+        val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
+        cancelListeningIntent()
+        session.pause("portuguese_region_changed")
+        portugueseProfile = selected.normalized()
+        tuning = tuning.copy(pronunciationLocales = tuning.pronunciationLocales + ("pt" to if (portugueseProfile.region == VoicePortugueseRegion.AZORES) VoicePronunciationLocales.AZORES else "pt-PT"))
+        translationPair = translationPair.copy(portugueseProfile = portugueseProfile).normalized()
+        translationOutput = null
+        applyAudioConfiguration()
+        if (reviewing) session.resume()
+        savePreferences()
+    }
     fun previewSpeech(selected: KokoroVoice, report: (String?) -> Unit) {
+        cancelListeningIntent()
         audio.stop()
         backendOwner.configureSpeech(selected, rate, synthesis = synthesis)
         val selectedBackend = backendOwner.state.value
@@ -982,16 +1067,19 @@ private fun VoiceChatSessionScreen(
     }
     fun setSpokenReplies(value: Boolean) {
         spokenReplies = value
-        if (session.states.value.speaker != value) session.speaker()
+        if (!value) session.revokeTextOnlyContinuation()
+        if (session.states.value.speaker != (value && outputSelection().canSpeak)) session.speaker()
         savePreferences()
     }
     fun end() {
+        cancelListeningIntent()
         if (preferencesApplied) savePreferences()
         session.close()
         model.cancelActiveRuns()
         onEnd()
     }
     fun leaveTranscript() {
+        cancelListeningIntent()
         if (preferencesApplied) savePreferences()
         if (room.isTemporary || !runtimeOwner.background.owns(runtime)) session.close()
         model.leaveConversation(onEnd)
@@ -1006,6 +1094,7 @@ private fun VoiceChatSessionScreen(
         chatView = true
     }
     fun closeSettings() {
+        cancelListeningIntent()
         benchmarkOwner.cancel()
         audio.stop()
         savePreferences()
@@ -1055,10 +1144,10 @@ private fun VoiceChatSessionScreen(
             runtimeOwner.pause(runtime)
         }
     }
-    LaunchedEffect(currentEnabled, currentReadyForNewWork, voiceReady, lifecycleState, permission, listenAfterPermission, recognitionReady, microphoneCuePrepared, settingsOpen, routeOpen, benchmarkRunning) {
+    LaunchedEffect(currentEnabled, currentReadyForNewWork, voiceReady, lifecycleState, permission, listenAfterPermission, recognitionReady, settingsOpen, routeOpen, benchmarkRunning) {
         session.holdAudio(benchmarkOwnership.value != null)
         session.access(currentEnabled, permission, lifecycleState == Lifecycle.State.RESUMED, readyForNewWork = currentReadyForNewWork)
-        if (listenAfterPermission && permission && lifecycleState == Lifecycle.State.RESUMED && voiceReady && preferencesApplied && microphoneCuePrepared) {
+        if (listenAfterPermission && permission && lifecycleState == Lifecycle.State.RESUMED && voiceReady && preferencesApplied) {
             listenAfterPermission = false
             if (!settingsOpen && !routeOpen && recognitionReady && session.state.microphoneAction == VoiceMicrophoneAction.LISTEN) listen()
         }
@@ -1078,6 +1167,7 @@ private fun VoiceChatSessionScreen(
         voiceReady &&
         preferencesApplied &&
         spokenReplies &&
+        ordinaryCanSpeak() &&
         speakWhileGenerating &&
         !translationMode &&
         tuning.spokenAcknowledgments &&
@@ -1089,11 +1179,11 @@ private fun VoiceChatSessionScreen(
         consent == null &&
         !runtimeOwner.background.playingElsewhere(runtime) &&
         (state.phase == VoicePhase.THINKING && state.awaitingReply || chatView && state.phase == VoicePhase.PAUSED)
-    val openingPlan = remember(canOfferOpening, room.id, selectedProfile?.uid, admission, state.transcript, chatView, messages, runs, toolEvents, activeSpeechProfile().tag) {
-        if (canOfferOpening) voiceOpeningPlan(admission, state.transcript, chatView, room.id, selectedProfile.uid, messages, runs, toolEvents, activeSpeechProfile().tag) else null
+    val openingPlan = remember(canOfferOpening, room.id, selectedProfile?.uid, admission, state.transcript, chatView, messages, runs, toolEvents, replyLanguage) {
+        if (canOfferOpening) voiceOpeningPlan(admission, state.transcript, chatView, room.id, selectedProfile.uid, messages, runs, toolEvents, replyLanguage) else null
     }
     val dueOpening = rememberDueVoiceOpening(openingPlan)
-    LaunchedEffect(loaded, roomReady, messages, runs, stoppedRuns, admission, dueOpening, speakingNotification?.token, enabled, backend.loaded, spokenReplies, speakWhileGenerating, preferencesApplied, lifecycleState, state.phase, state.awaitingReply, settingsOpen, routeOpen, refreshMutedBaseline, playbackTick, benchmarkRunning, approvals.isEmpty(), inputs.isEmpty(), consent, chatView, translationFactories, translationMode, translationPair) {
+    LaunchedEffect(loaded, roomReady, messages, runs, stoppedRuns, admission, dueOpening, speakingNotification?.token, enabled, backend.loaded, spokenReplies, speakWhileGenerating, preferencesApplied, lifecycleState, state.phase, state.awaitingReply, settingsOpen, routeOpen, refreshMutedBaseline, playbackTick, benchmarkRunning, approvals.isEmpty(), inputs.isEmpty(), consent, chatView, translationFactories, translationMode, translationPair, replyLanguage, replyOutput) {
         if (!loaded || !roomReady || benchmarkOwnership.value != null) return@LaunchedEffect
         // Restoration publishes messages before loaded=true. Read the current flow snapshot so
         // separate Compose collectors cannot accidentally prime from an empty history.
@@ -1125,7 +1215,7 @@ private fun VoiceChatSessionScreen(
         if (playback.active == null) {
             // Recheck live ownership after the grace period. A filled reply always wins admission.
             val opening = dueOpening?.takeIf {
-                voiceOpeningPlan(model.voiceAdmission.value, currentSession.transcript, chatView, room.id, selectedProfile?.uid, messageSnapshot, runSnapshot, model.toolEventsByRun.value, activeSpeechProfile().tag) == it
+                voiceOpeningPlan(model.voiceAdmission.value, currentSession.transcript, chatView, room.id, selectedProfile?.uid, messageSnapshot, runSnapshot, model.toolEventsByRun.value, replyLanguage) == it
             }
             val candidate = playback.peek(opening?.identity) ?: return@LaunchedEffect
             if (candidate.readAloud) {
@@ -1138,18 +1228,22 @@ private fun VoiceChatSessionScreen(
                         val acceptedOutput = translationOutput?.takeIf { it.target == target }
                         val factory = acceptedOutput?.factory ?: translationFactories[translationVoiceKey(target)]
                         // Preparation cannot consume this generation or open the previous language's voice.
-                        if (factory == null) return@LaunchedEffect
+                        if (target.canSpeak && factory == null) return@LaunchedEffect
                         applyTranslationOutput(target, factory)
                     }
                     VoiceTranslationPlaybackSelection.Ordinary -> {
                         translationOutput = null
                         applyAudioConfiguration()
-                        kokoroOutput?.configureEngine(backend.factory)
+                        kokoroOutput?.configureEngine(outputSelection().factory)
                     }
                 }
             }
             val next = playback.next(opening?.identity) ?: return@LaunchedEffect
-            val source = if (translationMode) {
+            val acceptedPolicy = acceptedVoicePolicy(next.identity)
+            val readAloud = next.readAloud &&
+                outputSelection().canSpeak &&
+                (acceptedPolicy?.targetLanguageTag?.let { voiceReplyCanSpeak(it, VoiceLanguageOutput.SPOKEN, outputSpeechProfile()) } ?: true)
+            val source = if (acceptedPolicy?.translationOnly == true) {
                 val run = runSnapshot[next.identity.runId]
                 messageSnapshot.userMessages.firstOrNull { user ->
                     run != null &&
@@ -1162,13 +1256,13 @@ private fun VoiceChatSessionScreen(
             } else {
                 null
             }
-            if (!session.beginMessage(next.identity.key, diagnosticRunId = next.identity.runId, readAloud = next.readAloud, translationSource = source)) {
+            if (!session.beginMessage(next.identity.key, diagnosticRunId = next.identity.runId, readAloud = readAloud, translationSource = source, continueListeningAfterTextOnly = spokenReplies && next.readAloud && !readAloud)) {
                 playback.finish()
                 return@LaunchedEffect
             }
-            activeMessage = next.identity.takeIf { next.readAloud }
+            activeMessage = next.identity.takeIf { readAloud }
             retainMessage(next.identity)
-            if (opening != null && next.identity == opening.identity && next.text.isBlank() && !next.complete && next.readAloud) {
+            if (opening != null && next.identity == opening.identity && next.text.isBlank() && !next.complete && readAloud) {
                 session.offerOpening(next.identity.key, opening.cue)
             }
         }
@@ -1242,7 +1336,7 @@ private fun VoiceChatSessionScreen(
         !recognitionReady -> if (translationMode) "Set up speech languages" else "Set up local speech"
         remaining > 0 -> "Retry in $remaining seconds"
         state.recoveryAction != null -> "Speech setup needs attention"
-        state.phase == VoicePhase.STARTING -> "Starting microphone"
+        state.phase == VoicePhase.STARTING -> "Preparing microphone"
         state.phase == VoicePhase.FINALIZING -> if (translationMode && state.hasDraft) "Preparing translation" else "Finishing your words"
         state.phase == VoicePhase.THINKING && admission?.stage == VoiceAdmissionStage.CHECKING -> "Checking your AI profile"
         state.phase == VoicePhase.THINKING && admission?.stage == VoiceAdmissionStage.QUEUED -> "Message queued"
@@ -1291,7 +1385,8 @@ private fun VoiceChatSessionScreen(
                 session.reply(identity.key, text)
             }
         }
-        val selection = selectTranslationPlayback(acceptedVoicePolicy(identity), translationPair, translationOutput?.target)
+        val acceptedPolicy = acceptedVoicePolicy(identity)
+        val selection = selectTranslationPlayback(acceptedPolicy, translationPair, translationOutput?.target)
         if (selection == VoiceTranslationPlaybackSelection.MissingPolicy) {
             session.fail("The saved reply's language is still unavailable. Wait for the conversation to finish loading before replaying.", reportFailure = false)
             return
@@ -1302,6 +1397,10 @@ private fun VoiceChatSessionScreen(
         }
         if (selection is VoiceTranslationPlaybackSelection.Translated) {
             val target = selection.target
+            if (!target.canSpeak) {
+                session.fail("This translation is text-only. A compatible voice for ${voiceReplyLanguageLabel(target.targetLanguage, target.portugueseProfile)} is not installed.", reportFailure = false)
+                return
+            }
             session.pause("translation_replay_preparing")
             val owner = session.playbackPreparationOwner() ?: return
             val ticket = ++translationReplayGeneration
@@ -1323,6 +1422,11 @@ private fun VoiceChatSessionScreen(
                 }
             }
         } else {
+            val savedLanguage = acceptedPolicy?.targetLanguageTag ?: replyLanguage
+            if (!ordinaryCanSpeak() || !voiceReplyCanSpeak(savedLanguage, VoiceLanguageOutput.SPOKEN, activeSpeechProfile())) {
+                session.fail("This reply is text-only with the selected voice. Choose a compatible voice for ${voiceReplyLanguageLabel(savedLanguage, portugueseProfile)} before replaying.", reportFailure = false)
+                return
+            }
             translationReplayGeneration++
             translationOutput = null
             applyAudioConfiguration()
@@ -1345,7 +1449,7 @@ private fun VoiceChatSessionScreen(
         preferencesApplied &&
         loaded &&
         roomReady &&
-        (backend.speechModelReady(kokoroModel) || translationPlaybackNeeded && translationModel?.status == LocalVoiceModelStatus.READY)
+        (ordinaryCanSpeak() && backend.speechModelReady(kokoroModel) || translationPlaybackNeeded && translationModel?.status == LocalVoiceModelStatus.READY)
     // Meter ticks do not replace controls or invalidate every transcript message.
     val messageControls = remember(activeMessage, state.phase, outputAvailable, serviceReply) {
         VoiceMessageControls(
@@ -1374,6 +1478,8 @@ private fun VoiceChatSessionScreen(
                     language = language,
                     recognitionBackend = recognitionBackend,
                     recognitionConfiguration = recognitionConfiguration,
+                    recognitionComputeAutomatic = recognitionComputeAutomatic,
+                    recognitionAutomaticReady = setupPlans != null,
                     recognitionEvidence = recognitionEvidence,
                     synthesis = synthesis,
                     kokoroVoice = kokoroVoice,
@@ -1403,7 +1509,10 @@ private fun VoiceChatSessionScreen(
                         model.selectVoiceProfile(uid) { changed -> if (changed) closeSettings() }
                     },
                     installLocalModel = { voiceSettings.installRecognitionModel(recognitionConfiguration) },
-                    cancelLocalModelInstall = { voiceSettings.cancelRecognitionModelInstall(recognitionConfiguration) },
+                    cancelLocalModelInstall = {
+                        cancelListeningIntent()
+                        voiceSettings.cancelRecognitionModelInstall(recognitionConfiguration)
+                    },
                     removeLocalModel = {
                         session.pause("model_removed")
                         val retiring = recognitionConfiguration
@@ -1416,16 +1525,30 @@ private fun VoiceChatSessionScreen(
                         savePreferences()
                     },
                     selectRecognitionModel = { selected ->
-                        session.recognitionConfigurationChanged()
-                        recognitionModel = selected
-                        recognitionCompute = VoiceRecognitionCompute.CPU
-                        recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
-                        savePreferences()
+                        val selectedCompute = voiceAutomaticRecognitionCompute(selected, setupPlans?.get(VoiceSetupPreset.MULTILINGUAL))
+                        if (selected != recognitionModel && selectedCompute != null) {
+                            session.recognitionConfigurationChanged()
+                            recognitionModel = selected
+                            recognitionCompute = selectedCompute
+                            recognitionComputeAutomatic = true
+                            recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
+                            savePreferences()
+                        }
                     },
                     selectRecognitionCompute = { selected ->
                         session.recognitionConfigurationChanged()
                         recognitionCompute = selected
+                        recognitionComputeAutomatic = false
                         savePreferences()
+                    },
+                    selectAutomaticRecognitionCompute = {
+                        val selectedCompute = voiceAutomaticRecognitionCompute(recognitionModel, setupPlans?.get(VoiceSetupPreset.MULTILINGUAL))
+                        if (selectedCompute != null && (!recognitionComputeAutomatic || recognitionCompute != selectedCompute)) {
+                            session.recognitionConfigurationChanged()
+                            recognitionCompute = selectedCompute
+                            recognitionComputeAutomatic = true
+                            savePreferences()
+                        }
                     },
                     selectRecognitionThreads = { selected ->
                         session.recognitionConfigurationChanged()
@@ -1526,6 +1649,14 @@ private fun VoiceChatSessionScreen(
                     }) { Text("Audio output · $route") }
                     if (backend.backend.usesKokoroVoices) {
                         SynthesisLanguageChoices(synthesis, backend.backend.usesKokoroVoices, enabled = !session.state.awaitingReply, change = ::changeSynthesis)
+                    }
+                    if (replyLanguage == "pt-PT" || translationMode && "pt-PT" in listOf(translationPair.baseLanguage, translationPair.translationLanguage)) {
+                        VoicePortugueseProfileChoices(portugueseProfile, ::changePortugueseProfile, enabled = !session.state.awaitingReply)
+                    }
+                    if (!translationMode) {
+                        voiceReplyAvailabilityNotice(replyLanguage, replyOutput, activeSpeechProfile())?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("voice_reply_availability"))
+                        }
                     }
                     VoiceSpeechBackendSettings(
                         value = backend,
@@ -1639,7 +1770,7 @@ private fun VoiceChatSessionScreen(
                                 tuning = tuning.copy(captionOffsetMs = milliseconds)
                                 savePreferences()
                             },
-                            language = activeSpeechProfile()
+                            language = VoiceReplyLanguages.profile(replyLanguage) ?: activeSpeechProfile()
                         )
                     }
                 }
@@ -1690,23 +1821,27 @@ private fun VoiceChatSessionScreen(
                     language = captureLanguage(),
                     recognitionReady = recognitionReady,
                     recognitionBackend = captureBackend(),
-                    replyLanguage = activeSpeechProfile().tag,
+                    replyLanguage = replyLanguage,
+                    portugueseProfile = portugueseProfile,
+                    textOnlyReply = !outputSelection().canSpeak,
+                    replyAvailabilityNotice = if (translationMode) null else voiceReplyAvailabilityNotice(replyLanguage, replyOutput, activeSpeechProfile()),
                     recognitionConfiguration = recognitionConfiguration,
                     replyLanguageProfiles = backend.replyLanguageProfiles(synthesis),
                     translationMode = translationMode,
                     translationPair = translationPair,
                     translationModel = translationModel,
                     translationRecognitionModel = translationRecognitionModel,
+                    translationRecognitionConfiguration = translationRecognitionConfiguration,
                     forcedAlignmentModel = backend.pocketForcedAlignmentModel,
                     forcedAlignmentEnabled = backend.loaded && !backend.removingPocketForcedAlignment && !benchmarkRunning,
                     translationSetupNotice = translationSetupNotice,
                     enabled = enabled,
-                    voiceReady = voiceReady && microphoneCuePrepared,
+                    voiceReady = voiceReady,
                     profileError = profilePreflightError,
                     preferencesApplied = preferencesApplied,
                     waitingApproval = waitingApproval,
                     draft = draft,
-                    outputLevel = kokoroOutput?.outputLevel,
+                    outputLevel = kokoroOutput?.outputLevel.takeIf { playbackHasMeter },
                     inputLevel = session.inputLevels,
                     captionCursor = session.captionCursors,
                     handsFreeInterruption = tuning.handsFreeInterruption,
@@ -1731,7 +1866,10 @@ private fun VoiceChatSessionScreen(
                         settingsOpen = true
                     },
                     installLocalModel = { voiceSettings.installRecognitionModel(recognitionConfiguration) },
-                    cancelLocalModelInstall = { voiceSettings.cancelRecognitionModelInstall(recognitionConfiguration) },
+                    cancelLocalModelInstall = {
+                        cancelListeningIntent()
+                        voiceSettings.cancelRecognitionModelInstall(recognitionConfiguration)
+                    },
                     changeDraft = {
                         draft = it.take(8000)
                         session.editDraft(draft)
@@ -1755,9 +1893,8 @@ private fun VoiceChatSessionScreen(
                     replay = { readResponse(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision), state.reply) },
                     openChat = ::openChat,
                     toggleMicrophone = ::toggleMicrophone,
-                    changeReplyLanguage = { tag ->
-                        backend.selectReplyLanguage(tag, synthesis, backendOwner::selectStreamingVoice, ::changeSynthesis)
-                    },
+                    changeReplyLanguage = ::changeReplyLanguage,
+                    changePortugueseProfile = ::changePortugueseProfile,
                     changeTranslationMode = { value ->
                         val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
                         cancelListeningIntent()
@@ -1765,7 +1902,7 @@ private fun VoiceChatSessionScreen(
                         translationMode = value
                         translationOutput = null
                         translationSetupNotice = null
-                        if (!value) kokoroOutput?.configureEngine(backend.factory)
+                        if (!value) kokoroOutput?.configureEngine(outputSelection().factory)
                         applyAudioConfiguration()
                         if (reviewing) session.resume()
                         savePreferences()
@@ -1775,7 +1912,7 @@ private fun VoiceChatSessionScreen(
                         val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
                         cancelListeningIntent()
                         session.pause("translation_pair_changed")
-                        translationPair = selected.normalized()
+                        translationPair = selected.copy(portugueseProfile = portugueseProfile).normalized()
                         translationOutput = null
                         translationSetupNotice = null
                         applyAudioConfiguration()
@@ -1785,7 +1922,10 @@ private fun VoiceChatSessionScreen(
                     installTranslationModel = backendOwner::installTranslationModel,
                     cancelTranslationModel = backendOwner::cancelTranslationModel,
                     useLocalTranslationRecognition = ::useLocalTranslationRecognition,
-                    cancelTranslationRecognition = { voiceSettings.cancelRecognitionModelInstall(translationRecognitionConfiguration) },
+                    cancelTranslationRecognition = {
+                        cancelListeningIntent()
+                        translationRecognitionConfiguration?.let(voiceSettings::cancelRecognitionModelInstall)
+                    },
                     installForcedAlignment = backendOwner::installPocketForcedAlignmentModel,
                     cancelForcedAlignment = backendOwner::cancelPocketForcedAlignmentModel,
                     removeForcedAlignment = {
@@ -1800,7 +1940,7 @@ private fun VoiceChatSessionScreen(
             VoiceRouteDialog(
                 route = route,
                 routes = systemAudio.routes(),
-                speaker = state.speaker,
+                speaker = spokenReplies,
                 dismiss = { routeOpen = false },
                 selectRoute = { id ->
                     if (systemAudio.selectRoute(id)) route = systemAudio.routeName()
@@ -1851,6 +1991,8 @@ private data class VoiceSettingsUiState(
     val language: String,
     val recognitionBackend: VoiceRecognitionBackend,
     val recognitionConfiguration: VoiceRecognitionConfiguration,
+    val recognitionComputeAutomatic: Boolean,
+    val recognitionAutomaticReady: Boolean,
     val recognitionEvidence: Map<String, String>,
     val synthesis: VoiceSynthesisPreferences,
     val kokoroVoice: KokoroVoice?,
@@ -1882,6 +2024,7 @@ private class VoiceSettingsActions(
     val changeLanguage: (String, VoiceRecognitionBackend) -> Unit,
     val selectRecognitionModel: (VoiceRecognitionModel) -> Unit,
     val selectRecognitionCompute: (VoiceRecognitionCompute) -> Unit,
+    val selectAutomaticRecognitionCompute: () -> Unit,
     val selectRecognitionThreads: (Int) -> Unit,
     val changeReview: (Boolean) -> Unit,
     val changeCaptions: (Boolean) -> Unit,
@@ -1937,7 +2080,10 @@ private fun VoiceSettingsScreen(
                 state.language,
                 actions.selectRecognitionModel,
                 actions.selectRecognitionCompute,
-                actions.selectRecognitionThreads
+                actions.selectRecognitionThreads,
+                automaticCompute = state.recognitionComputeAutomatic,
+                selectAutomaticCompute = actions.selectAutomaticRecognitionCompute,
+                automaticComputeReady = state.recognitionAutomaticReady
             )
             if (state.recognitionBackend == VoiceRecognitionBackend.LOCAL_MOONSHINE) {
                 LocalVoiceSetupCard(state.localModel, actions.installLocalModel, actions.cancelLocalModelInstall, actions.removeLocalModel, showRemove = true, model = state.recognitionConfiguration.model, compute = state.recognitionConfiguration.compute)
@@ -2010,7 +2156,7 @@ private fun VoiceSettingsScreen(
             Text("Speech rate · ${String.format(LocalLocale.current.platformLocale, "%.2f", sliderRate)}×")
             Text("Speech rate changes how quickly the voice talks. Performance mode changes how soon speech starts.", style = MaterialTheme.typography.bodySmall)
             if (state.speechBackend.isCompiledPocket) {
-                Text("Streaming speed preserves the voice's pitch. With live captions on, each short phrase waits for local alignment of its adjusted audio. Unmatched words remain readable without a timed highlight.", style = MaterialTheme.typography.bodySmall)
+                Text("Streaming speed preserves the voice's pitch. Live captions follow the adjusted audio and refine word timing as local alignment becomes available. Unmatched words remain readable without a timed highlight.", style = MaterialTheme.typography.bodySmall)
             } else if (state.speechBackend.isStreamingLocal) {
                 Text("Streaming speed preserves the voice's pitch. Captions follow the adjusted audio timing.", style = MaterialTheme.typography.bodySmall)
             }

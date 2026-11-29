@@ -92,6 +92,8 @@ enum class VoiceRecognitionModel(
     }
 
     companion object {
-        fun fromSaved(value: String?): VoiceRecognitionModel = entries.firstOrNull { it.id == value || it.name == value } ?: MOONSHINE_TINY
+        val DEFAULT: VoiceRecognitionModel = NEMOTRON_3_5
+
+        fun fromSaved(value: String?): VoiceRecognitionModel = entries.firstOrNull { it.id == value || it.name == value } ?: DEFAULT
     }
 }

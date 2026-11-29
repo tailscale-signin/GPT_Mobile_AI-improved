@@ -1,0 +1,75 @@
+{
+  "repository_head": "d8f21619252ccd47ff88999f0772656700166dec",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityAppearance.kt": "4ba2c8117a9c7012105a609057b6d2cb439bbf0809001f9620b48105b0bd692a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButton.kt": "e3439c90945a9e983e1e644e73d49f104ee54309f060c1a56acc08f5b8686f82",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSelection.kt": "36a4f1ce61cdebb9235c9ea7e64c6b418245b22dfd21c8f4caf80379fdb4c60e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSettings.kt": "e1010e957cf3e2587924be387515c39854f22945571c9744a9554fcc4a761635",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWave.kt": "7c5eab93d7b1c633e5440e96368a8ca49de492ed311342596200167c4c7c5c49",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetup.kt": "560802ea48848a27e0313e96ec2cb7cc54dfb57f8d4e95b4593fafc3f28a44d9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTransferProgress.kt": "c6eff3c66e7cded35e01fe207a30a7f709956137ef4f1d40902a747d27ea4b17",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/LocalVoiceSetupCard.kt": "3e05c8306179e4a959c1fedde2a336b7aa40740adf36e032676f4440e91cb13e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/KokoroPlaybackCard.kt": "5a2846ca8e2a242757a60e26d30a251045128444c06b95298a02baa9820aa76f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt": "d16c28a4ad2d3d1bd2e676ba51487ea638e1a456d111cd78e34fa7e4efd64256",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSettings.kt": "e9fce48ce5e5e7d6cbf740863c2db2feeffb3d21f51cdff83a18cb508ba199a5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCard.kt": "cc48c440a8dd88a4e7d36cd188ea9178d81a5cf4fd640fb4ff5114316bf7dc59",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettings.kt": "ce9bb9dad653cdbffb3331914e1c1e0ba4e4234653c4661c6c3dcd606b8e370c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationContent.kt": "d7491e22575cd01a4317f45ce4bd3d2d185ce3f2fad0b931eeeffe45b404282f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt": "28d33438a7d27bd47ef4d40f352fbb91515a035964c4dee44a5a04d72aaa80fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLine.kt": "540b07dbbb7210049638aee829dfd8c98166b64d7703a1e86d1a5e62f71308cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionDrawnLine.kt": "deb398f2e5fa9d41104eadee1a33c244453d3d9968e373485ddd18a44041dc66",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionMotion.kt": "cc96f042a5bbfc177497acd57861c1be95ba60faaf9bd5028dde7a50028c65c4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLayoutCache.kt": "f6bbd2116099c04edf09cc2753120848ec571d9065f01268507a37b58de77c9e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionTimingsDialog.kt": "238af8046696a3b49aff9460c4b000c76e9e9cd4477c5f7eb5ae004467d5dd4d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailability.kt": "6234f2bd6a3ff0d747fe5431a06245a47e59cfb365183b3e579899680ce36787",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRepairAction.kt": "9b8b5d5d85b92ad9e6dc55cc9e3f285e9eb4a107ab47d60ecc9a668cebb633a2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameEffectsGuard.kt": "c189f17bbfbe37383777a897ca47749465e133aeb02c9bacb681be4bd7f6954d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneAppearanceTest.kt": "c977ca0d1cb2b3f78b3feb66b163e63241be6de2806fe18207e3cfa3814bde94",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityMotionTest.kt": "272617ae6a7600e816c94cf82943c2ef8243c7502848acf86ca8023cc939e5eb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionProcessorChoiceTest.kt": "1235a4b35124c22a4809167dc0cd5f45e3da117412f092da7bff298fd952c5ee",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWaveActivityTest.kt": "fd3ae06dcb3608281a7609d8037b3857401ce67576b087e1290ad6e32d5cb8ff",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSelectionTest.kt": "7155835e577ec33d32ed3c6fa1a403ec2d518e7f238f39eaa4ddea6c3313e8c6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetupTest.kt": "8c2574d15456ad21d29216c55cfea1ac7452dd633383e08ab71897c81b27e239",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettingsTest.kt": "c5b246f6e6a47eaaf338b48f8314bfd8af3b41569a24d76eee76986887180673",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetupTest.kt": "f528af105c89b45763b27c796ba4f13b3f42e5bc110dd5255352aa51f6473bef"
+  },
+  "extractions": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "d5e41248a886a6af173636fbc11795b84c78ec8434510d8547e9cb89265d1566",
+      "declaration_sha256": "8c5a1730e62884c1288ea7eed54af46552407c1463b4cf3fb20f2c76fe0fe859"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "d5e41248a886a6af173636fbc11795b84c78ec8434510d8547e9cb89265d1566",
+      "declaration_sha256": "3a151c2af0842570ff7f5d6feff41f3f2f0a2db1bf8d136b2c6af8f64113ed75",
+      "name": "private data class VoiceSettingsUiState("
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "d5e41248a886a6af173636fbc11795b84c78ec8434510d8547e9cb89265d1566",
+      "declaration_sha256": "16756d820857bb59606c64c50f608c6021b521b159d6cb563cc4045c3f956560",
+      "name": "VoiceSettingsPage + VoiceSettingsSection"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "d5e41248a886a6af173636fbc11795b84c78ec8434510d8547e9cb89265d1566",
+      "declaration_sha256": "03b81933a4072bdb8f7b6103ab15a1f18423a988c6fc65697e9bce6fed4cd728",
+      "name": "VoiceSettingSwitch"
+    }
+  ],
+  "ports_sha256": {
+    "VoiceChoice.kt": "ef0e01626507c4322446028fbc8b5b47b55fa706f73451df289b0a4f144075ed",
+    "PopupPort.kt": "01b19642d2f2bb921d2aa0516c1e952fa9248c67666792d13bdc3ccd4f227189",
+    "SettingsSlice.kt": "72654176d238c88f7e515bef93be4f04a7f15f1b768e6ff6856d9c36d324739a",
+    "ProfilePort.kt": "9ef1df0900f982f6a0ad74831c756000d0dcd195d06bb3c8b425ebac515a7436"
+  },
+  "support_jar": "/workspace/scratch/07001a4706e2/validation/portuguese-core/session/production.jar",
+  "support_sha256": "22da4c6f49010b140a3b013e46d0d4a3361f0c1d3bc347dd3d40cc51a5a7b755",
+  "core_manifest_sha256": "a7d60e33922abaf5a6a9f2dc9125bdb87cd822b020fbb7cb98d7d0a7472b7f34",
+  "scope": "Whole current Portuguese profile/language dialog, conversation presenter, live captions/render helpers, activity/microphone/waveform, recognition and setup UI sources. Current complete Portuguese/core preferences jar supplies actual locale/translation/profile/session contracts with its documented unrelated native/reporting ports; no native execution. Exact VoiceChoice and settings state/actions/screen plus setting/page helpers from VoiceChatScreen are extracted unchanged. Actual Compose/Material and cached AAPT resources with Robolectric SDK34 exercise click/render semantics. Profile DTO and dropdown wrapper are explicit ports. Includes all earlier selected appearance/motion/processor/selection/setup tests, now full translation recognition setup test, plus new Portuguese UI regressions. No whole VoiceChatScreen or navigation host compilation, full Android APK, physical audio or accent qualification.",
+  "production-compile_exit": 0,
+  "test-compile_exit": 0,
+  "junit_exit": 0,
+  "tests_passed": 56
+}

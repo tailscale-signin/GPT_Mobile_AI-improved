@@ -213,6 +213,11 @@ class AndroidVoiceAudio internal constructor(
     var translationLanguages: List<String> = emptyList()
     var allowOnlineSpeech: Boolean = false
     var speechRate: Float = 1f
+
+    @Volatile private var speechVolume = VoiceSpeechVolume.DEFAULT
+    override fun configureSpeechVolume(value: Float) {
+        speechVolume = VoiceSpeechVolume.platform(value)
+    }
     var selectedVoice: String? = null
     val processingLocation: String get() = if (translationLanguages.isEmpty() && allowOnlineSpeech && conversationPrivacy()?.enabled != true) "System speech service may use the network" else "On device speech only"
     fun routeName(): String = runCatching { audioManager?.communicationDevice?.productName?.toString() }.getOrNull() ?: "System audio route"
@@ -954,7 +959,8 @@ class AndroidVoiceAudio internal constructor(
                             fail("Choose an installed offline voice. Captions are still available.", retireEngine = true, code = "OFFLINE_VOICE_UNAVAILABLE", stage = VoicePlaybackFailureStage.CATALOG)
                             return@work
                         }
-                        if (engine.speak(chunk, TextToSpeech.QUEUE_ADD, null, "$ticket:$index") == TextToSpeech.ERROR) {
+                        val parameters = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, speechVolume) }
+                        if (engine.speak(chunk, TextToSpeech.QUEUE_ADD, parameters, "$ticket:$index") == TextToSpeech.ERROR) {
                             fail("Could not play this response. Captions are still available.", retireEngine = true, code = "AUDIO_FAILED", stage = VoicePlaybackFailureStage.PLAYBACK, platformErrorCode = TextToSpeech.ERROR)
                             break
                         }

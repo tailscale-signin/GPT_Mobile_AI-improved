@@ -1,0 +1,25 @@
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest#playbackMeterFollowsTheActualRouteAcrossSilenceFallbackAndRetiredCallbacks
+.
+Time: 0.051
+
+OK (1 test)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest#speechVolumeReachesSystemAndDeferredLocalPlaybackWithoutRestartingEither
+.
+Time: 0.004
+
+OK (1 test)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest#streamingFallbackStartsOnceAndRetiredProducerCannotFinishOrReplaceItsFailure
+.
+Time: 0.003
+
+OK (1 test)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest#stoppedStreamingFallbackRejectsBothProducersAndTheDeferredFinish
+.
+Time: 0.001
+
+OK (1 test)
+
+TOTAL tests=4 failures=0

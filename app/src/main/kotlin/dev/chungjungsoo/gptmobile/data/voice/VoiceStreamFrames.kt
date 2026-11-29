@@ -15,6 +15,16 @@ internal data class VoiceStreamCue(
     val endByte: Int = -1
 )
 
+/** The source-projected form of an asynchronous acoustic window. */
+internal data class VoiceStreamCaptionUpdate(
+    val startByte: Int,
+    val endByte: Int,
+    val startFrame: Long,
+    val endFrame: Long,
+    val range: IntRange,
+    val cues: List<VoiceStreamCue>
+)
+
 internal const val VOICE_CUE_PUNCTUATION = ".,;:!?。，、；：！？"
 
 /** A Tasks word timestamp can include the punctuation closing a clause. Keep symbols and internal punctuation. */
@@ -30,12 +40,17 @@ internal fun VoiceStreamCue.lexicalRange(source: String): VoiceStreamCue {
 }
 
 /** Never close a producer from a playback callback; its synthesis owner retires it after this returns. */
-internal fun consumeVoiceStream(engine: VoicePhraseEngine, text: String, speaker: Int, speed: Float, active: () -> Boolean, emit: (VoicePcmChunk) -> Boolean) {
+internal fun consumeVoiceStream(engine: VoicePhraseEngine, text: String, speaker: Int, speed: Float, active: () -> Boolean, onCaptionUpdate: ((VoiceCaptionUpdate) -> Unit)? = null, emit: (VoicePcmChunk) -> Boolean) {
     try {
         if (!active()) throw CancellationException("Speech stream cancelled")
-        engine.stream(text, speaker, speed) { chunk ->
+        val sink: (VoicePcmChunk) -> Boolean = { chunk ->
             if (!active() || !emit(chunk)) throw CancellationException("Speech stream cancelled")
             true
+        }
+        if (onCaptionUpdate == null) {
+            engine.stream(text, speaker, speed, sink)
+        } else {
+            engine.streamCaptioned(text, speaker, speed, { if (active()) onCaptionUpdate(it) }, sink)
         }
         if (!active()) throw CancellationException("Speech stream cancelled")
     } catch (failure: Throwable) {
@@ -44,15 +59,21 @@ internal fun consumeVoiceStream(engine: VoicePhraseEngine, text: String, speaker
     }
 }
 
-internal fun consumeVoiceInputStream(engine: VoicePhraseEngine, nextText: () -> String?, speaker: Int, speed: Float, active: () -> Boolean, emit: (VoicePcmChunk) -> Boolean) {
+internal fun consumeVoiceInputStream(engine: VoicePhraseEngine, nextText: () -> String?, speaker: Int, speed: Float, active: () -> Boolean, onCaptionUpdate: ((VoiceCaptionUpdate) -> Unit)? = null, emit: (VoicePcmChunk) -> Boolean) {
     try {
         if (!active()) throw CancellationException("Speech stream cancelled")
-        engine.streamInput({
+        val input: () -> String? = {
             if (!active()) throw CancellationException("Speech stream cancelled")
             nextText().also { if (!active()) throw CancellationException("Speech stream cancelled") }
-        }, speaker, speed) { chunk ->
+        }
+        val sink: (VoicePcmChunk) -> Boolean = { chunk ->
             if (!active() || !emit(chunk)) throw CancellationException("Speech stream cancelled")
             true
+        }
+        if (onCaptionUpdate == null) {
+            engine.streamInput(input, speaker, speed, sink)
+        } else {
+            engine.streamInputCaptioned(input, speaker, speed, { if (active()) onCaptionUpdate(it) }, sink)
         }
         if (!active()) throw CancellationException("Speech stream cancelled")
     } catch (failure: Throwable) {
@@ -132,21 +153,7 @@ internal class VoiceStreamFrames(
             }
             require(cue.endFrame > cue.startFrame && cue.endFrame <= frameLimit) { "STREAM_CUE_FRAME_RANGE" }
             if (previous != null || !cue.finalEnd) require(cue.endFrame <= frames + chunk.samples.size) { "STREAM_CUE_UNOBSERVED" }
-            val range = if (incrementalText != null) {
-                incrementalText.range(cue.startByte, cue.endByte)
-            } else {
-                val start = byteBoundaries.getOrNull(cue.startByte)?.takeIf { it >= 0 } ?: error("STREAM_CUE_BYTE_BOUNDARY")
-                val end = byteBoundaries.getOrNull(cue.endByte)?.takeIf { it >= 0 } ?: error("STREAM_CUE_BYTE_BOUNDARY")
-                if (sourceCharacters != null) {
-                    val selected = sourceCharacters.subList(start, end).filterNot(IntRange::isEmpty)
-                    if (selected.isEmpty()) IntRange.EMPTY else selected.minOf { it.first }..selected.maxOf { it.last }
-                } else if (sourceRanges == null) {
-                    start until end
-                } else {
-                    val selected = words.indices.filter { words[it].first < end && words[it].last >= start }.map { sourceRanges[it] }.filterNot(IntRange::isEmpty)
-                    if (selected.isEmpty()) IntRange.EMPTY else selected.minOf { it.first }..selected.maxOf { it.last }
-                }
-            }
+            val range = sourceRange(cue.startByte, cue.endByte)
             if (cue.revision == 0) {
                 lastCueByte = cue.startByte
                 lastCueFrame = cue.endFrame
@@ -166,12 +173,65 @@ internal class VoiceStreamFrames(
         return mapped
     }
 
+    /** Validate a whole acoustic result before it can change caption state. PCM state is untouched. */
+    fun captionUpdate(update: VoiceCaptionUpdate): VoiceStreamCaptionUpdate? {
+        if (update.startByte < 0 ||
+            update.endByte <= update.startByte ||
+            update.startFrame < 0 ||
+            update.endFrame <= update.startFrame ||
+            update.endFrame > frames ||
+            update.wordCues.isEmpty() ||
+            update.wordCues.size > cueLimit
+        ) {
+            return null
+        }
+        return try {
+            val range = sourceRange(update.startByte, update.endByte)
+            var endByte = update.startByte
+            var endFrame = update.startFrame
+            val mapped = update.wordCues.map { cue ->
+                require(cue.startByte >= endByte && cue.endByte > cue.startByte && cue.endByte <= update.endByte)
+                require(cue.startFrame >= endFrame && cue.endFrame > cue.startFrame && cue.endFrame <= update.endFrame)
+                require(cue.finalEnd && cue.revision == 0 && cue.provenance in ACOUSTIC_PROVENANCE)
+                endByte = cue.endByte
+                endFrame = cue.endFrame
+                VoiceStreamCue(sourceRange(cue.startByte, cue.endByte), cue.startFrame, cue.endFrame, cue.provenance, startByte = cue.startByte, endByte = cue.endByte)
+            }
+            VoiceStreamCaptionUpdate(update.startByte, update.endByte, update.startFrame, update.endFrame, range, mapped)
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
+    private fun sourceRange(startByte: Int, endByte: Int): IntRange {
+        require(startByte >= 0 && endByte > startByte)
+        return if (incrementalText != null) {
+            incrementalText.range(startByte, endByte)
+        } else {
+            val start = byteBoundaries.getOrNull(startByte)?.takeIf { it >= 0 } ?: error("STREAM_CUE_BYTE_BOUNDARY")
+            val end = byteBoundaries.getOrNull(endByte)?.takeIf { it >= 0 } ?: error("STREAM_CUE_BYTE_BOUNDARY")
+            if (sourceCharacters != null) {
+                val selected = sourceCharacters.subList(start, end).filterNot(IntRange::isEmpty)
+                if (selected.isEmpty()) IntRange.EMPTY else selected.minOf { it.first }..selected.maxOf { it.last }
+            } else if (sourceRanges == null) {
+                start until end
+            } else {
+                val selected = words.indices.filter { words[it].first < end && words[it].last >= start }.map { sourceRanges[it] }.filterNot(IntRange::isEmpty)
+                if (selected.isEmpty()) IntRange.EMPTY else selected.minOf { it.first }..selected.maxOf { it.last }
+            }
+        }
+    }
+
     fun finish() {
         require(frames > 0 && maximumCueEnd <= frames && openCue == null) { "STREAM_INCOMPLETE" }
         require(nonSilent) { "STREAM_SILENT" }
     }
 
     companion object {
+        private val ACOUSTIC_PROVENANCE = setOf(VoiceWordCueProvenance.ASR_ALIGNMENT, VoiceWordCueProvenance.FORCED_ALIGNMENT)
+
         fun incremental(text: VoiceIncrementalTextMap): VoiceStreamFrames = VoiceStreamFrames(
             "",
             incrementalText = text,

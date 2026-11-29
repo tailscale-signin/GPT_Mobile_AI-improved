@@ -11,7 +11,7 @@ internal data class VoicePronunciationProjection(val text: String, val sourceCha
 
 /** Indexed once per settings change. Each speech operation keeps its own immutable dictionary. */
 internal class VoicePronunciationDictionary @JvmOverloads constructor(overrides: Map<String, String>, languageTag: String = "en") {
-    private val language = Locale.forLanguageTag(languageTag).language
+    private val language = VoicePronunciationLocales.base(languageTag)
     private val readings = LocalizedVoiceReadings.forLanguage(languageTag)
     private val personal = VoicePronunciationOverrides.clean(overrides)
     private fun index(entries: Map<String, String>) = entries.entries.sortedByDescending { it.key.length }.groupBy { it.key.first() }

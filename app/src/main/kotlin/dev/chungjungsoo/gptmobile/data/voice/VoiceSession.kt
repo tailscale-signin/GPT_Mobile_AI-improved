@@ -49,6 +49,7 @@ interface VoiceAudio {
     fun finishListening() = Unit
     fun configureInterruption(enabled: Boolean, interrupted: (() -> Unit)?) = Unit
     fun configurePronunciation(overrides: Map<String, String>, language: String = "en") = Unit
+    fun configureSpeechVolume(value: Float) = Unit
     fun speak(text: String, complete: () -> Unit, error: (String) -> Unit)
 
     /** Older backends keep their message-only contract; typed producers retain their actual cause. */
@@ -209,6 +210,8 @@ class VoiceSession(
     private var playbackFinished = false
     private var manualPlayback = false
     private var includeSpeechDetails = false
+    private data class TextOnlyContinuation(val messageId: String, val generation: Long)
+    private var textOnlyContinuation: TextOnlyContinuation? = null
     private fun resetStream(prompt: String = "") {
         skipPreamble = !translationOnly && VoiceSpokenLead.forQuestion(prompt)
         streamId = null
@@ -224,6 +227,7 @@ class VoiceSession(
         playbackFinished = false
         manualPlayback = false
         replyAudioCompleted = false
+        textOnlyContinuation = null
     }
     internal var translationOnly = false
         set(value) {
@@ -253,6 +257,12 @@ class VoiceSession(
 
     fun stopAutomaticListening() {
         listenAfterSpokenReply = false
+        textOnlyContinuation = null
+    }
+
+    /** The user's speech opt-out may revoke text-only continuation even when output was already silent. */
+    fun revokeTextOnlyContinuation() {
+        textOnlyContinuation = null
     }
 
     fun finishListening() {
@@ -283,10 +293,10 @@ class VoiceSession(
         val edited = text.take(8000)
         update(state.copy(phase = VoicePhase.REVIEWING, transcript = edited, translationPrompt = translationPrompt(edited), recognitionTranscript = state.recognitionTranscript?.withText(edited), recognitionLanguage = state.recognitionLanguage?.takeIf { it.text == edited }, notice = null))
     }
-    private fun continueTurn(completedSpokenReply: Boolean = false) {
+    private fun continueTurn(completedSpokenReply: Boolean = false, completedTextOnlyReply: Boolean = false) {
         diagnosticTrace.retain()
         if (state.phase in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) update(state.copy(phase = VoicePhase.PAUSED))
-        if (foreground && (autoContinue || completedSpokenReply && listenAfterSpokenReply && automaticListeningAvailable())) resume() else pause()
+        if (foreground && (autoContinue || (completedSpokenReply || completedTextOnlyReply) && listenAfterSpokenReply && automaticListeningAvailable())) resume() else pause()
     }
     fun tick() {
         if (state.phase != VoicePhase.CLOSED && state.retryAtMillis > 0 && now() >= state.retryAtMillis) {
@@ -462,7 +472,7 @@ class VoiceSession(
     }
 
     /** Adopt a typed or explicitly selected reply without acquiring microphone permission. */
-    fun beginMessage(id: String, manual: Boolean = false, diagnosticRunId: String = id, readAloud: Boolean = true, includeDetails: Boolean = false, translationSource: String? = null): Boolean {
+    fun beginMessage(id: String, manual: Boolean = false, diagnosticRunId: String = id, readAloud: Boolean = true, includeDetails: Boolean = false, translationSource: String? = null, continueListeningAfterTextOnly: Boolean = false): Boolean {
         if (!accessAllowed()) return false
         if (!manual && waiting && streamId == id) return true
         if (!manual && waiting && streamId == null) {
@@ -471,6 +481,7 @@ class VoiceSession(
             streamId = id
             streamDiagnosticId = diagnosticRunId
             streamAudio = playbackAllowed() && state.speaker && readAloud
+            if (continueListeningAfterTextOnly && !readAloud && listenAfterSpokenReply && engaged) textOnlyContinuation = TextOnlyContinuation(id, generation)
             audio.bindReply(diagnosticRunId)
             return true
         }
@@ -488,6 +499,7 @@ class VoiceSession(
         streamId = id
         streamDiagnosticId = diagnosticRunId
         streamAudio = playbackAllowed() && (state.speaker || manualPlayback) && (readAloud || manualPlayback)
+        if (continueListeningAfterTextOnly && !readAloud && !manual && listenAfterSpokenReply) textOnlyContinuation = TextOnlyContinuation(id, generation)
         audio.bindReply(diagnosticRunId)
         val source = if (!manual && state.phase == VoicePhase.PAUSED && !draftPending && translationSource != null) {
             translationPrompt(translationSource.take(8000), generation)
@@ -534,6 +546,7 @@ class VoiceSession(
     }
     private fun stopAudio(reason: String = "session_reset") {
         cancelDraftPreparation()
+        textOnlyContinuation = null
         preparingPlaybackOwner = null
         activeCaptureFeedback?.cancel()
         activeCaptureFeedback = null
@@ -926,8 +939,10 @@ class VoiceSession(
         if (!streamAudio || !playbackAllowed() || !state.speaker && !manualPlayback) {
             queuedSpeech.clear()
             if (streamComplete) {
+                val continueText = textOnlyContinuation?.let { it.messageId == streamId && it.generation == generation } == true && !streamAudio && !manualPlayback
+                textOnlyContinuation = null
                 waiting = false
-                if (engaged) continueTurn() else pause()
+                if (engaged) continueTurn(completedTextOnlyReply = continueText) else pause()
             }
             return
         }

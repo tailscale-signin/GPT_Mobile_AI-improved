@@ -52,6 +52,31 @@ class SherpaNativeSpeechDecoderTest {
         decoder.close()
     }
 
+    @Test fun selectedCpuAndNpuRoutesConditionAzoreanMetadataAsPortugalWithoutChangingProcessors() {
+        for (compute in listOf(VoiceRecognitionCompute.CPU, VoiceRecognitionCompute.NPU)) {
+            val pack = checkNotNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.NEMOTRON_3_5, compute))
+            val native = FakeNative()
+            val configurations = mutableListOf<SherpaNativeConfiguration>()
+            val decoder = SherpaNativeSpeechDecoder(pack, compute, temporary.root, 2, { "libraries" }, {
+                configurations += it
+                native
+            })
+            decoder.configureRecognition("pt-PT-azores", emptyList())
+            decoder.start(File("model")) {}
+            assertEquals("pt-PT", configurations.single().language)
+            decoder.releaseStream()
+            decoder.configureRecognition("pt-PT", emptyList())
+            decoder.start(File("model")) {}
+            decoder.releaseStream()
+            decoder.configureRecognition("pt-BR", emptyList())
+            decoder.start(File("model")) {}
+            assertEquals(listOf("pt-PT", "pt-BR"), native.resetLanguages)
+            assertEquals(1, configurations.size)
+            decoder.close()
+            assertEquals(1, native.closes)
+        }
+    }
+
     @Test fun endpointRequestsDrainAndOnlyFinishPublishesTerminalTiming() {
         val native = FakeNative()
         val decoder = decoder(native)
@@ -118,6 +143,91 @@ class SherpaNativeSpeechDecoderTest {
         decoder.close()
         decoder.close()
         assertEquals(1, native.closes)
+    }
+
+    @Test fun nemotronPublishesRevisedTokenTimesWhenRecognizedTextDoesNotChange() {
+        val native = FakeNative()
+        val pack = checkNotNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU))
+        val decoder = decoder(native, pack)
+        val events = mutableListOf<LocalSpeechEvent>()
+        decoder.start(File("model"), events::add)
+        native.next = result("bonjour", listOf("▁bonjour"), listOf(.1f), frames = 8_000)
+        decoder.accept(FloatArray(640))
+        native.next = result("bonjour", listOf("▁bonjour"), listOf(.2f), frames = 12_000)
+        decoder.accept(FloatArray(640))
+
+        val partials = events.filterIsInstance<LocalSpeechEvent.Partial>().map { checkNotNull(it.transcript) }
+        assertEquals(2, partials.size)
+        assertEquals(listOf(1_600L, 3_200L), partials.map { it.timings.single().startFrame })
+        assertEquals(listOf(8_000L, 12_000L), partials.map { it.audioFrames })
+        assertTrue(partials[1].revision > partials[0].revision)
+        assertEquals(partials[0].streamId, partials[1].streamId)
+        assertTrue(partials.all { it.timings.single().endFrame == null })
+        assertEquals(1, events.filterIsInstance<LocalSpeechEvent.Speech>().size)
+        decoder.close()
+    }
+
+    @Test fun sameTextGainsLateTimingWithoutPublishingUnchangedAudioOnlyUpdates() {
+        val native = FakeNative()
+        val decoder = decoder(native)
+        val events = mutableListOf<LocalSpeechEvent>()
+        decoder.start(File("model"), events::add)
+        native.next = result("hello", emptyList(), emptyList(), frames = 8_000)
+        decoder.accept(FloatArray(640))
+        native.next = result("hello", listOf("▁hello"), listOf(.1f), frames = 12_000)
+        decoder.accept(FloatArray(640))
+        native.next = result("hello", listOf("▁hello"), listOf(.1f), frames = 16_000)
+        decoder.accept(FloatArray(640))
+
+        val partials = events.filterIsInstance<LocalSpeechEvent.Partial>().map { checkNotNull(it.transcript) }
+        assertEquals(2, partials.size)
+        assertTrue(partials.first().timings.isEmpty())
+        assertEquals(1_600L, partials.last().timings.single().startFrame)
+        assertEquals(3, native.accepts)
+        decoder.finish()
+        val final = checkNotNull(events.filterIsInstance<LocalSpeechEvent.Final>().single().transcript)
+        assertEquals(16_000L, final.audioFrames)
+        assertTrue(final.revision > partials.last().revision)
+        decoder.close()
+    }
+
+    @Test fun unchangedNativeTimingIsRepublishedWhenCapturedAudioMakesItValid() {
+        val native = FakeNative()
+        val decoder = decoder(native)
+        val events = mutableListOf<LocalSpeechEvent>()
+        decoder.start(File("model"), events::add)
+        native.next = result("hello", listOf("▁hello"), listOf(.6f), frames = 8_000)
+        decoder.accept(FloatArray(640))
+        native.next = result("hello", listOf("▁hello"), listOf(.6f), frames = 16_000)
+        decoder.accept(FloatArray(640))
+
+        val partials = events.filterIsInstance<LocalSpeechEvent.Partial>().map { checkNotNull(it.transcript) }
+        assertEquals(2, partials.size)
+        assertEquals(VoiceRecognitionTimingIssue.INVALID_BOUNDARY, partials.first().timingIssue)
+        assertTrue(partials.first().timings.isEmpty())
+        assertEquals(null, partials.last().timingIssue)
+        assertEquals(9_600L, partials.last().timings.single().startFrame)
+        decoder.close()
+    }
+
+    @Test fun sameTextWithRevisedTokenSpansAndSegmentOffsetReachesCaptions() {
+        val native = FakeNative()
+        val decoder = decoder(native)
+        val events = mutableListOf<LocalSpeechEvent>()
+        decoder.start(File("model"), events::add)
+        native.next = result("hello", listOf("▁hel", "lo"), listOf(.1f, .2f), frames = 16_000)
+        decoder.accept(FloatArray(640))
+        native.next = result("hello", listOf("▁hello"), listOf(.1f), frames = 16_000)
+        decoder.accept(FloatArray(640))
+        native.next = StreamingAsr.Result("hello", arrayOf("▁hello"), floatArrayOf(.1f), 1f, 1, false, 32_000)
+        decoder.accept(FloatArray(640))
+
+        val partials = events.filterIsInstance<LocalSpeechEvent.Partial>().map { checkNotNull(it.transcript) }
+        assertEquals(3, partials.size)
+        assertEquals(listOf(0 until 3, 3 until 5), partials[0].timings.map { it.range })
+        assertEquals(listOf(0 until 5), partials[1].timings.map { it.range })
+        assertEquals(17_600L, partials[2].timings.single().startFrame)
+        decoder.close()
     }
 
     @Test fun explicitGpuFailureIsActionableAndCannotBecomeCpuSuccess() {

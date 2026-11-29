@@ -1,8 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
-import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -14,8 +15,10 @@ import org.junit.Test
 class PocketCaptionVoicePhraseEngineTest {
     private class Source(private val produce: (String, (VoicePcmChunk) -> Boolean) -> Unit) : VoicePhraseEngine {
         val texts = ArrayList<String>()
-        var closed = false
-        var cancelled = false
+
+        @Volatile var closed = false
+
+        @Volatile var cancelled = false
         override val supportsStreaming = true
         override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
             texts += text
@@ -40,8 +43,7 @@ class PocketCaptionVoicePhraseEngineTest {
         override fun close() = Unit
     }
 
-    @Test
-    fun captionsOffPreserveImmediateUnsplitPcm() {
+    @Test fun captionsOffPreserveImmediateUnsplitPcm() {
         val original = VoicePcmChunk(floatArrayOf(.1f, -.2f))
         val source = Source { _, emit -> emit(original) }
         var opens = 0
@@ -61,8 +63,27 @@ class PocketCaptionVoicePhraseEngineTest {
         engine.close()
     }
 
-    @Test
-    fun finalFutureCuesMapThroughRealPauseFilteringAndFrameValidation() {
+    @Test fun captionsOnPreserveOneUnsplitSynthesisAndNeverOpenAlignmentWithoutAConsumer() {
+        val pcm = FloatArray(9_000) { (it % 71 - 35) / 100f }
+        val source = Source { _, emit -> emit(VoicePcmChunk(pcm)) }
+        val engine = PocketCaptionVoicePhraseEngine(source, { error("No acoustic consumer exists") })
+        engine.setCaptionAlignmentEnabled(true)
+        val text = "Café one two three four five six seven eight nine. A whole second sentence."
+        val chunks = mutableListOf<VoicePcmChunk>()
+        engine.stream(text, 0, 1f) {
+            chunks += it
+            true
+        }
+        assertEquals(listOf(text), source.texts)
+        assertArrayEquals(pcm, chunks.flatMap { it.samples.toList() }.toFloatArray(), 0f)
+        val finished = chunks.flatMap { it.wordCues }.filter(VoiceWordCue::finalEnd)
+        assertEquals(1, finished.size)
+        assertEquals(0L to pcm.size.toLong(), finished.single().let { it.startFrame to it.endFrame })
+        assertEquals(text, text.toByteArray().copyOfRange(finished.single().startByte, finished.single().endByte).decodeToString())
+        engine.close()
+    }
+
+    @Test fun delayedAcousticCuesMapThroughTheAlreadyEmittedPauseFilteredAudio() {
         val pcm = FloatArray(20_000) { if (it < 4_000 || it >= 16_000) .25f else 0f }
         val source = Source { _, emit -> emit(VoicePcmChunk(pcm)) }
         val engine = PocketCaptionVoicePhraseEngine(source, {
@@ -75,16 +96,16 @@ class PocketCaptionVoicePhraseEngineTest {
         val timeline = VoiceStreamPause(VoiceStreamFrames("Hello world"), VoiceQuietLimiter(24_000, 100))
         val raw = ArrayList<Float>()
         val retained = ArrayList<Float>()
-        val finalCues = ArrayList<VoiceStreamCue>()
-        engine.stream("Hello world", 0, .5f) { chunk ->
-            assertTrue(chunk.samples.size <= PocketCaptionPolicy.OUTPUT_PACKET_FRAMES)
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        engine.streamCaptioned("Hello world", 0, .5f, { updates.add(it) }) { chunk ->
             raw.addAll(chunk.samples.toList())
             val mapped = timeline.accept(chunk)
             retained.addAll(mapped.samples.toList())
-            finalCues.addAll(mapped.cues.filter { it.finalEnd })
             true
         }
         timeline.finish()
+        val update = checkNotNull(updates.poll(3, TimeUnit.SECONDS))
+        val finalCues = checkNotNull(timeline.captionUpdate(update)).cues
         assertArrayEquals(pcm, raw.toFloatArray(), 0f)
         assertTrue(retained.size < pcm.size)
         assertEquals(listOf(0..4, 6..10), finalCues.map { it.range })
@@ -95,122 +116,206 @@ class PocketCaptionVoicePhraseEngineTest {
         engine.close()
     }
 
-    @Test
-    fun subphrasesKeepCumulativeUtf8AndAudioOffsetsWithoutChangingSamples() {
-        val sourcePcm = ArrayList<Float>()
-        val source = Source { text, emit ->
-            val pcm = FloatArray(12_000) { text.length / 100f }
-            sourcePcm.addAll(pcm.toList())
-            emit(VoicePcmChunk(pcm))
-        }
+    @Test fun wholeUtteranceAcousticUpdateRetainsUtf8OffsetsWithoutSplittingSynthesis() {
+        val pcm = FloatArray(12_000) { .25f }
+        val source = Source { _, emit -> emit(VoicePcmChunk(pcm)) }
         val engine = PocketCaptionVoicePhraseEngine(source, {
             aligner { text, audio ->
                 val tokens = Regex("\\S+").findAll(text).map { it.value }.toList()
-                // Controlled fake boundaries exercise transport, not an acoustic accuracy claim.
                 PocketCaptionPolicy.align(text, audio.size, PocketCaptionTranscript(tokens.mapIndexed { index, word -> PocketCaptionWord(word, index * .05, (index + 1) * .05) }, true))
             }
         })
         engine.setCaptionAlignmentEnabled(true)
         val text = "Café one two three four five six seven eight nine"
         val chunks = ArrayList<VoicePcmChunk>()
-        engine.stream(text, 0, 1f) {
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        engine.streamCaptioned(text, 0, 1f, { updates.add(it) }) {
             chunks += it
             true
         }
-        assertEquals(text, source.texts.joinToString(""))
-        assertEquals(2, source.texts.size)
-        assertArrayEquals(sourcePcm.toFloatArray(), chunks.flatMap { it.samples.toList() }.toFloatArray(), 0f)
-        val cues = chunks.flatMap { it.wordCues }
-        assertEquals(10, cues.size)
-        assertEquals(12_000L, cues[8].startFrame)
-        assertEquals("eight", text.toByteArray().copyOfRange(cues[8].startByte, cues[8].endByte).decodeToString())
+        assertEquals(listOf(text), source.texts)
+        assertArrayEquals(pcm, chunks.flatMap { it.samples.toList() }.toFloatArray(), 0f)
+        val update = checkNotNull(updates.poll(3, TimeUnit.SECONDS))
+        assertEquals(10, update.wordCues.size)
+        assertEquals(9_600L, update.wordCues[8].startFrame)
+        assertEquals("eight", text.toByteArray().copyOfRange(update.wordCues[8].startByte, update.wordCues[8].endByte).decodeToString())
         val frames = VoiceStreamFrames(text)
         chunks.forEach { frames.accept(it) }
         frames.finish()
+        assertEquals(10, checkNotNull(frames.captionUpdate(update)).cues.size)
         engine.close()
     }
 
-    @Test
-    fun mismatchAndAudioLimitReleaseEverySampleExactlyOnceWithOnlyPhraseCues() {
-        for (overflow in listOf(false, true)) {
-            val size = if (overflow) PocketCaptionPolicy.MAX_PHRASE_FRAMES + 1 else 4_000
-            val pcm = FloatArray(size) { .125f }
-            val source = Source { _, emit ->
-                emit(VoicePcmChunk(pcm.copyOfRange(0, size - 1)))
-                emit(VoicePcmChunk(pcm.copyOfRange(size - 1, size)))
-            }
-            var calls = 0
-            val engine = PocketCaptionVoicePhraseEngine(source, {
-                aligner { _, _ ->
-                    calls++
-                    PocketCaptionAlignment(PocketCaptionStatus.TEXT_MISMATCH)
+    @Test fun blockedModelOpeningCannotHoldAnyPcmOrTheSynthesisOwner() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val returned = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>()
+        val observed = AtomicInteger()
+        val source = Source { _, emit ->
+            emit(VoicePcmChunk(FloatArray(4_000) { .2f }))
+            emit(VoicePcmChunk(FloatArray(4_000) { .3f }))
+        }
+        val engine = PocketCaptionVoicePhraseEngine(source, {
+            entered.countDown()
+            check(release.await(3, TimeUnit.SECONDS))
+            null
+        })
+        engine.setCaptionAlignmentEnabled(true)
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        val owner = Thread {
+            try {
+                engine.streamCaptioned("hello", 0, 1f, { updates.add(it) }) {
+                    observed.addAndGet(it.samples.size)
+                    true
                 }
-            })
-            engine.setCaptionAlignmentEnabled(true)
-            val observed = ArrayList<Float>()
-            val frames = VoiceStreamFrames("hello")
-            val finalCues = ArrayList<VoiceWordCue>()
-            engine.stream("hello", 0, .5f) {
-                frames.accept(it)
-                assertTrue(it.wordCues.all { cue -> cue.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT })
-                finalCues.addAll(it.wordCues.filter { cue -> cue.finalEnd })
-                observed.addAll(it.samples.toList())
-                true
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                returned.countDown()
             }
-            frames.finish()
-            assertArrayEquals(pcm, observed.toFloatArray(), 0f)
-            assertEquals(listOf(0L to size.toLong()), finalCues.map { it.startFrame to it.endFrame })
-            assertEquals(if (overflow) 0 else 1, calls)
-            assertEquals(if (overflow) PocketCaptionStatus.AUDIO_LIMIT else PocketCaptionStatus.TEXT_MISMATCH, engine.captionStatus)
+        }.also(Thread::start)
+        try {
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            assertTrue(returned.await(3, TimeUnit.SECONDS))
+            assertEquals(null, failure.get())
+            assertEquals(8_000, observed.get())
+            assertEquals(1L, release.count)
+            release.countDown()
+            assertTrue(checkNotNull(updates.poll(3, TimeUnit.SECONDS)).wordCues.isEmpty())
+            assertEquals(PocketCaptionStatus.PACK_UNAVAILABLE, engine.captionStatus)
+        } finally {
+            release.countDown()
+            owner.join(3_000)
             engine.close()
         }
     }
 
-    @Test
-    fun cancellationDuringAlignmentSuppressesPcmAndCloseWaitsForNativeReturn() {
+    @Test fun aSlowAlignmentCannotBlockLaterSpeechOrAccumulateUnboundedPendingWindows() {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val source = Source { _, emit -> emit(VoicePcmChunk(FloatArray(4_000) { .2f })) }
+        val engine = PocketCaptionVoicePhraseEngine(source, {
+            aligner { _, _ ->
+                if (calls.incrementAndGet() == 1) {
+                    entered.countDown()
+                    check(release.await(3, TimeUnit.SECONDS))
+                }
+                PocketCaptionAlignment(PocketCaptionStatus.TEXT_MISMATCH)
+            }
+        })
+        engine.setCaptionAlignmentEnabled(true)
+        val completed = LinkedBlockingQueue<Int>()
+        var frames = 0
+        try {
+            engine.streamCaptioned("first", 0, 1f, { completed.add(0) }) {
+                frames += it.samples.size
+                true
+            }
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            for (index in 1..5) {
+                engine.streamCaptioned("later $index", 0, 1f, { completed.add(index) }) {
+                    frames += it.samples.size
+                    true
+                }
+            }
+            assertEquals(24_000, frames)
+            assertEquals(6, source.texts.size)
+            assertEquals(1L, release.count)
+            release.countDown()
+            assertEquals(0, completed.poll(3, TimeUnit.SECONDS))
+            assertEquals(5, completed.poll(3, TimeUnit.SECONDS))
+            assertTrue(completed.isEmpty())
+            assertEquals(2, calls.get())
+        } finally {
+            release.countDown()
+            engine.close()
+        }
+    }
+
+    @Test fun mismatchedAcousticsLeaveEveryAlreadyEmittedSampleAndPhraseCueIntact() {
+        val pcm = FloatArray(4_000) { .125f }
+        val source = Source { _, emit -> emit(VoicePcmChunk(pcm)) }
+        val engine = PocketCaptionVoicePhraseEngine(source, { aligner { _, _ -> PocketCaptionAlignment(PocketCaptionStatus.TEXT_MISMATCH) } })
+        engine.setCaptionAlignmentEnabled(true)
+        val output = ArrayList<Float>()
+        val cues = ArrayList<VoiceWordCue>()
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        engine.streamCaptioned("hello", 0, .5f, { updates.add(it) }) {
+            output.addAll(it.samples.toList())
+            cues.addAll(it.wordCues.filter(VoiceWordCue::finalEnd))
+            true
+        }
+        assertArrayEquals(pcm, output.toFloatArray(), 0f)
+        assertEquals(listOf(0L to 4_000L), cues.map { it.startFrame to it.endFrame })
+        assertTrue(cues.all { it.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT })
+        assertTrue(checkNotNull(updates.poll(3, TimeUnit.SECONDS)).wordCues.isEmpty())
+        assertEquals(PocketCaptionStatus.TEXT_MISMATCH, engine.captionStatus)
+        engine.close()
+    }
+
+    @Test fun cancellationSuppressesLateMetadataAndCloseWaitsForNativeReturnAfterAudioCompleted() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val nativeReturned = CountDownLatch(1)
         val closed = CountDownLatch(1)
+        val closeStarted = CountDownLatch(1)
         val failure = AtomicReference<Throwable?>()
+        val updates = AtomicInteger()
         val source = Source { _, emit -> emit(VoicePcmChunk(FloatArray(4_000) { .2f })) }
         val engine = PocketCaptionVoicePhraseEngine(source, {
             object : PocketCaptionAlignmentEngine {
                 override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
                     entered.countDown()
-                    check(release.await(3, TimeUnit.SECONDS))
-                    checkActive()
-                    return PocketCaptionAlignment(PocketCaptionStatus.TEXT_MISMATCH)
+                    try {
+                        check(release.await(3, TimeUnit.SECONDS))
+                        return PocketCaptionAlignment(PocketCaptionStatus.TEXT_MISMATCH)
+                    } finally {
+                        nativeReturned.countDown()
+                    }
                 }
                 override fun close() {
+                    check(nativeReturned.count == 0L) { "Native owner was freed while align was still running" }
                     closed.countDown()
                 }
             }
         })
         engine.setCaptionAlignmentEnabled(true)
-        val worker = Thread {
+        var emitted = 0
+        engine.streamCaptioned("hello", 0, 1f, { updates.incrementAndGet() }) {
+            emitted += it.samples.size
+            true
+        }
+        assertEquals(4_000, emitted)
+        assertTrue(entered.await(3, TimeUnit.SECONDS))
+        engine.cancel()
+        val closer = Thread {
             try {
-                engine.stream("hello", 0, 1f) { error("Cancelled PCM must not escape") }
+                closeStarted.countDown()
+                engine.close()
             } catch (error: Throwable) {
                 failure.set(error)
             }
         }.also(Thread::start)
-        assertTrue(entered.await(3, TimeUnit.SECONDS))
-        assertEquals(VoiceSpeechStage.VALIDATING, engine.executionProgress?.stage)
-        assertTrue(engine.executionProgress?.active == true)
-        engine.cancel()
-        val closer = Thread { engine.close() }.also(Thread::start)
-        assertFalse(closed.await(30, TimeUnit.MILLISECONDS))
-        assertFalse(source.closed)
-        release.countDown()
-        worker.join(3_000)
-        closer.join(3_000)
-        assertTrue(failure.get() is CancellationException)
-        assertTrue(source.closed)
-        assertEquals(0L, closed.count)
+        try {
+            assertTrue(closeStarted.await(3, TimeUnit.SECONDS))
+            assertEquals(1L, nativeReturned.count)
+            assertEquals(1L, closed.count)
+            release.countDown()
+            closer.join(3_000)
+            assertFalse(closer.isAlive)
+            assertEquals(null, failure.get())
+            assertEquals(0, updates.get())
+            assertTrue(source.closed)
+            assertEquals(0L, closed.count)
+        } finally {
+            release.countDown()
+            closer.join(3_000)
+        }
     }
 
-    @Test
-    fun failedAlignmentRetirementQuarantinesWrapperButStillClosesDelegate() {
+    @Test fun failedAlignmentRetirementQuarantinesWrapperButStillClosesDelegate() {
         val source = Source { _, emit -> emit(VoicePcmChunk(FloatArray(4_000) { .2f })) }
         var quarantined: Any? = null
         val engine = PocketCaptionVoicePhraseEngine(source, {
@@ -220,7 +325,9 @@ class PocketCaptionVoicePhraseEngineTest {
             }
         }, { quarantined = it })
         engine.setCaptionAlignmentEnabled(true)
-        engine.stream("hello", 0, 1f) { true }
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        engine.streamCaptioned("hello", 0, 1f, { updates.add(it) }) { true }
+        checkNotNull(updates.poll(3, TimeUnit.SECONDS))
         assertThrows(PocketCaptionCleanupFailure::class.java) { engine.close() }
         assertTrue(quarantined === engine)
         assertTrue(source.closed)

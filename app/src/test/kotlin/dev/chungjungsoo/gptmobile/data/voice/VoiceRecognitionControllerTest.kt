@@ -219,7 +219,12 @@ class VoiceRecognitionControllerTest {
                 ).also(inputs::add)
             },
             scheduleReleaseCheck = { checks.addLast(it) }
-        ).apply { languageTag = "en-US" }
+        ).apply {
+            // These ownership fixtures install only the legacy Tiny model. Fresh
+            // product defaults are exercised separately by the preference tests.
+            configure(VoiceRecognitionConfiguration(VoiceRecognitionModel.MOONSHINE_TINY))
+            languageTag = "en-US"
+        }
 
         val listener = object : VoiceAudio.Listener {
             override fun ready() = Unit

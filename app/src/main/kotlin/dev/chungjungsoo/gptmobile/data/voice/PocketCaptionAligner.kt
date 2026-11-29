@@ -21,17 +21,19 @@ internal class PocketCaptionCleanupFailure(val retained: Any, cause: Throwable) 
 /** A bounded preparation reason is visible without exposing model paths or source text. */
 internal class PocketCaptionUnavailable(val status: PocketCaptionStatus) : IllegalStateException(status.name)
 
-/** One synthesis owner serializes the loaded aligner, inference, and retirement. */
+/** One caption owner serializes its independent CPU session, inference and retirement. */
 internal class PocketCaptionAligner private constructor(
     private val lease: PocketCaptionModelStore.ModelLease,
     private val native: PocketCaptionNativeApi,
-    private val onNativeCleanupFailed: (Any) -> Unit
+    private val onNativeCleanupFailed: (Any) -> Unit,
+    private val admission: ((Boolean) -> Boolean)?
 ) : PocketCaptionAlignmentEngine {
+    private val operationLock = Any()
     private var handle = -1
     private var closed = false
     private var retirementFailure: Throwable? = null
 
-    override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
+    override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment = synchronized(operationLock) {
         check(!closed && handle >= 0)
         require(samples.size in 1..PocketCaptionPolicy.MAX_PHRASE_FRAMES)
         checkActive()
@@ -40,21 +42,22 @@ internal class PocketCaptionAligner private constructor(
         val analysisFrames = ((samples.size + ANALYSIS_BLOCK_FRAMES - 1) / ANALYSIS_BLOCK_FRAMES + 1) * ANALYSIS_BLOCK_FRAMES
         val analysis = samples.copyOf(analysisFrames)
         val transcript = try {
-            VoiceNativeEngineGate.exclusive {
+            PocketCaptionNativeGate.exclusive {
                 checkActive()
+                if (admission?.invoke(true) != true) return@exclusive null
                 native.transcribe(handle, analysis, VOICE_PCM_SAMPLE_RATE).also { checkActive() }
             }
         } finally {
             analysis.fill(0f)
         }
-        return PocketCaptionPolicy.align(text, samples.size, transcript)
+        if (transcript == null) PocketCaptionAlignment(PocketCaptionStatus.MEMORY_NOT_ADMITTED) else PocketCaptionPolicy.align(text, samples.size, transcript)
     }
 
-    override fun close() {
+    override fun close() = synchronized(operationLock) {
         retirementFailure?.let { throw PocketCaptionCleanupFailure(this, it) }
-        if (closed) return
+        if (closed) return@synchronized
         try {
-            if (handle >= 0) VoiceNativeEngineGate.exclusive { native.free(handle) }
+            if (handle >= 0) PocketCaptionNativeGate.exclusive { native.free(handle) }
         } catch (failure: Throwable) {
             retirementFailure = failure
             onNativeCleanupFailed(this)
@@ -72,23 +75,26 @@ internal class PocketCaptionAligner private constructor(
             store: PocketCaptionModelStore,
             checkActive: () -> Unit,
             onNativeCleanupFailed: (Any) -> Unit = {},
-            native: PocketCaptionNativeApi = JniPocketCaptionNativeApi
+            native: PocketCaptionNativeApi = JniPocketCaptionNativeApi,
+            admission: ((Boolean) -> Boolean)? = store::admitAlignment
         ): PocketCaptionAligner? {
             checkActive()
             val lease = store.acquire() ?: return null
-            return open(lease, checkActive, onNativeCleanupFailed, native)
+            return open(lease, checkActive, onNativeCleanupFailed, native, admission)
         }
 
         internal fun open(
             lease: PocketCaptionModelStore.ModelLease,
             checkActive: () -> Unit,
             onNativeCleanupFailed: (Any) -> Unit,
-            native: PocketCaptionNativeApi
+            native: PocketCaptionNativeApi,
+            admission: ((Boolean) -> Boolean)? = null
         ): PocketCaptionAligner {
-            val aligner = PocketCaptionAligner(lease, native, onNativeCleanupFailed)
+            val aligner = PocketCaptionAligner(lease, native, onNativeCleanupFailed, admission)
             try {
-                VoiceNativeEngineGate.exclusive {
+                PocketCaptionNativeGate.exclusive {
                     checkActive()
+                    if (admission?.invoke(false) != true) throw PocketCaptionUnavailable(PocketCaptionStatus.MEMORY_NOT_ADMITTED)
                     aligner.handle = native.load(lease.directory)
                     check(aligner.handle >= 0) { "POCKET_CAPTION_MODEL_LOAD" }
                     checkActive()

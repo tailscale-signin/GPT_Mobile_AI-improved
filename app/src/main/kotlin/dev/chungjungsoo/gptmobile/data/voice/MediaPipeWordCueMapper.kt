@@ -28,7 +28,7 @@ internal class MediaPipeWordCueMapper(
 
     fun appendText(text: String) = boundaries.append(text)
 
-    /** Validated SDK metadata may precede the PCM released by the caption buffer. */
+    /** Observed SDK timing horizon; this metadata never authorizes or delays PCM delivery. */
     val timestampedThroughFrame: Long
         get() = maxOf(
             lastEndFrame,

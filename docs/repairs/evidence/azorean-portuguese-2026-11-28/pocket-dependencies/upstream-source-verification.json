@@ -1,0 +1,50 @@
+{
+  "kind": "actual small upstream wheel/source/config check; no inference",
+  "wheel": {
+    "name": "pocket-tts",
+    "version": "4.0.1",
+    "wheel": "pocket_tts-4.0.1-py3-none-any.whl",
+    "sha256": "a6baf5fd9195399a632d7ef1cb75d4ee772b8d3534c85b90164b39c687a69961",
+    "url": "https://files.pythonhosted.org/packages/6c/33/e95df6d67fac720836b8240cb2512a253c0e64da85b9c485df31aad0ce71/pocket_tts-4.0.1-py3-none-any.whl",
+    "publisherMetadata": "https://pypi.org/pypi/pocket-tts/4.0.1/json"
+  },
+  "sourceHashes": {
+    "pocket_tts/config/portuguese.yaml": "80e1ad86c2e6e1ae0ba979cebc0c9b9964f2e976c9774ebe4df9cabf85787399",
+    "pocket_tts/models/tts_model.py": "e76f622aa734eec9ffd806f136b70a7f028abf0cc7b5fc51e948e853d37e879d",
+    "pocket_tts/models/model_state.py": "b55655e887e83ff529cfbccf748d94a23cfa8f6e4917fc96c4cfe403abde8848",
+    "pocket_tts/models/mimi.py": "0c8c0dd1d45923a271c1e0b8a4f83d9ed1ef44bf20795fe9f92fc05e19e4ef92"
+  },
+  "apiParameters": {
+    "load_model": [
+      "cls",
+      "language",
+      "config",
+      "temp",
+      "sampler_decode_steps",
+      "noise_clamp",
+      "eos_threshold",
+      "quantize",
+      "checkpoint",
+      "lsd_decode_steps"
+    ],
+    "generate_audio_stream": [
+      "self",
+      "model_state",
+      "text_to_generate",
+      "max_tokens",
+      "frames_after_eos",
+      "copy_state",
+      "stop"
+    ],
+    "get_state_for_audio_prompt": [
+      "self",
+      "audio_conditioning",
+      "truncate"
+    ],
+    "export_model_state": [
+      "model_state",
+      "dest"
+    ]
+  },
+  "configCheckExitCode": 0
+}

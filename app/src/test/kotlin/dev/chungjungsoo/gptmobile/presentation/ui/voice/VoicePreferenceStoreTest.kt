@@ -21,6 +21,7 @@ import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.VoiceCpuSchedulingPolicy
 import dev.chungjungsoo.gptmobile.data.voice.VoicePauseDuration
 import dev.chungjungsoo.gptmobile.data.voice.VoicePerformanceMode
+import dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationLocales
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
@@ -147,7 +148,10 @@ class VoicePreferenceStoreTest {
         assertEquals("pt-BR", migrated.translationPair.translationLanguage)
         assertEquals("rafael", migrated.translationPair.translationVoiceId)
         assertEquals("en-US", migrated.synthesis.language)
-        store.save(migrated)
+        assertEquals("pt-BR", migrated.replyLanguage)
+        assertFalse(migrated.replyLanguageExplicit)
+        // Hydration confirms the active backend's language independently of the already migrated pair.
+        store.save(migrated.copy(replyLanguageExplicit = true))
         runCurrent()
         var legacyReads = 0
         val restored = VoicePreferenceStore({ saved }, backgroundScope, legacyReplyLanguage = {
@@ -157,6 +161,8 @@ class VoicePreferenceStoreTest {
         runCurrent()
         assertEquals(0, legacyReads)
         assertEquals(migrated.translationPair, restored.preferences.value?.translationPair)
+        assertEquals("pt-BR", restored.preferences.value?.replyLanguage)
+        assertTrue(restored.preferences.value?.replyLanguageExplicit == true)
         assertNull(restored.saveError.value)
     }
 
@@ -186,7 +192,7 @@ class VoicePreferenceStoreTest {
             "pronunciation_locales" to """{"pt":"pt-PT-azores","fr":"pt-BR"}"""
         )
         val restored = readVoiceTuningPreferences(saved)
-        assertEquals("pt-PT-azores", restored.pronunciationLanguage("pt-BR"))
+        assertEquals(VoicePronunciationLocales.AZORES, restored.pronunciationLanguage("pt-BR"))
         assertEquals(mapOf("São" to "são", "Melo" to "mê lo"), restored.dictionary("pt"))
         assertEquals("fr", restored.pronunciationLanguage("fr-CA"))
         assertTrue(restored.dictionary("fr").isEmpty())
@@ -435,10 +441,46 @@ class VoicePreferenceStoreTest {
     }
 
     @Test fun speechRateStartsAtNormalSpeedAndKeepsExplicitChoicesAcrossUpgrades() {
+        assertEquals(1f, STANDARD_SPEECH_RATE)
+        assertEquals(1f, VoicePreferences().rate)
         assertEquals(1f, readVoicePreferences(emptyMap<String, Any>()).rate)
-        for (saved in listOf(0.9f, 1.1f, 1.25f)) {
+        for (saved in listOf(0.9f, 1.1f, 1.2f, 1.25f)) {
             assertEquals(saved, readVoicePreferences(mapOf("rate" to saved)).rate)
         }
+        for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, "1.2")) {
+            assertEquals(1f, readVoicePreferences(mapOf("rate" to invalid)).rate)
+        }
+    }
+
+    @Test fun speechVolumeDefaultsToNeutralAndRecoversOnlyTheMalformedField() {
+        assertEquals(1f, VoicePreferences().tuning.speechVolume)
+        for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, "200%")) {
+            val restored = readVoicePreferences(mapOf("speech_volume" to invalid, "rate" to 1.2f))
+            assertEquals(1f, restored.tuning.speechVolume)
+            assertEquals(1.2f, restored.rate)
+        }
+        assertEquals(0f, readVoicePreferences(mapOf("speech_volume" to -5f)).tuning.speechVolume)
+        assertEquals(2f, readVoicePreferences(mapOf("speech_volume" to 8f)).tuning.speechVolume)
+    }
+
+    @Test fun speechVolumeAndExplicitRateSurviveSaveAndRestoreWithoutChangingDefaults() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val preferences = context.getSharedPreferences("voice-volume-test", Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+        val store = VoicePreferenceStore({ preferences }, backgroundScope)
+        runCurrent()
+        assertEquals(1f, requireNotNull(store.preferences.value).rate)
+        assertEquals(1f, requireNotNull(store.preferences.value).tuning.speechVolume)
+        store.save(requireNotNull(store.preferences.value).copy(rate = 1.2f, tuning = VoiceTuningPreferences(speechVolume = 1.6f)))
+        runCurrent()
+        val restored = VoicePreferenceStore({ preferences }, backgroundScope)
+        runCurrent()
+        assertEquals(1.2f, requireNotNull(restored.preferences.value).rate)
+        assertEquals(1.6f, requireNotNull(restored.preferences.value).tuning.speechVolume)
+        restored.save(requireNotNull(restored.preferences.value).copy(rate = Float.NaN, tuning = VoiceTuningPreferences(speechVolume = Float.NaN)))
+        runCurrent()
+        assertEquals(1f, preferences.getFloat("rate", -1f))
+        assertEquals(1f, preferences.getFloat("speech_volume", -1f))
     }
 
     @Test fun singleThreadCalibrationChoiceSurvivesPreferenceRestore() {
@@ -507,7 +549,7 @@ class VoicePreferenceStoreTest {
                     pronunciationLocales = mapOf("pt" to "pt-PT-azores")
                 )
             )
-            val expected = requested.copy(kokoroThreads = VoiceCpuSchedulingPolicy.deviceLimit())
+            val expected = requested.copy(kokoroThreads = VoiceCpuSchedulingPolicy.deviceLimit(), tuning = requested.tuning.normalizedPronunciationLocales())
             model.save(requested)
             views.clear()
             runCurrent()

@@ -18,6 +18,106 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MoonshineVoiceRecognizerTest {
+    @Test fun coldModelCapturesFirstWordsAndFinishesCaptureBeforeLoadingCompletes() {
+        val loading = CountDownLatch(1)
+        val finishLoading = CountDownLatch(1)
+        val captured = CountDownLatch(1)
+        val decoder = FakeDecoder(beforeStart = {
+            loading.countDown()
+            assertTrue(finishLoading.await(3, TimeUnit.SECONDS))
+        }).apply { finalOnFinish = "The first words are preserved" }
+        val capture = FakeCapture(beforeRead = { captured.countDown() }).apply {
+            repeat(80) { index -> chunks.add(FloatArray(1600) { index / 100f }) }
+        }
+        val fixture = Fixture(decoder, capture = capture)
+        try {
+            fixture.audio.captureBatchMs = 100
+            // Seed the separately tested interruption handoff; its prefix must precede
+            // the new recorder even when the user finishes during cold initialization.
+            @Suppress("UNCHECKED_CAST")
+            val preRoll = fixture.audio.javaClass.getDeclaredField("pendingPreRoll").apply { isAccessible = true }
+                .get(fixture.audio) as AtomicReference<List<VoicePreRoll>>
+            preRoll.set(listOf(VoicePreRoll(FloatArray(1600) { -.1f }, System.nanoTime())))
+            fixture.audio.listen(fixture.listener)
+            assertTrue(loading.await(3, TimeUnit.SECONDS))
+            assertTrue(capture.started.await(3, TimeUnit.SECONDS))
+            assertTrue(captured.await(3, TimeUnit.SECONDS))
+            fixture.drain()
+            assertEquals(1, fixture.readyEvents.get())
+            assertTrue(decoder.firstSamples.isEmpty())
+            assertFalse(fixture.deadlines.any { it.first == 12_000L })
+            fixture.audio.finishListening()
+            assertTrue(capture.released.await(3, TimeUnit.SECONDS))
+            finishLoading.countDown()
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(listOf(-.1f) + (0 until 80).map { it / 100f }, decoder.firstSamples.toList())
+            assertEquals(listOf("The first words are preserved"), fixture.finals)
+            assertTrue(fixture.codes.isEmpty())
+        } finally {
+            finishLoading.countDown()
+            fixture.close()
+        }
+    }
+
+    @Test fun startupCaptureHasABoundedThirtySecondBudgetWhileTheDecoderLoads() {
+        val loading = CountDownLatch(1)
+        val finishLoading = CountDownLatch(1)
+        val decoder = FakeDecoder(beforeStart = {
+            loading.countDown()
+            assertTrue(finishLoading.await(3, TimeUnit.SECONDS))
+        })
+        val capture = FakeCapture().apply {
+            repeat(305) { chunks.add(FloatArray(1600) { .1f }) }
+        }
+        val fixture = Fixture(decoder, capture = capture)
+        try {
+            fixture.audio.captureBatchMs = 100
+            fixture.audio.listen(fixture.listener)
+            assertTrue(loading.await(3, TimeUnit.SECONDS))
+            assertTrue(capture.released.await(3, TimeUnit.SECONDS))
+            finishLoading.countDown()
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(listOf("VOICE_AUDIO_QUEUE_OVERFLOW"), fixture.codes)
+            assertTrue(fixture.finals.isEmpty())
+            assertTrue(decoder.firstSamples.isEmpty())
+            assertEquals(1, capture.closeCount.get())
+        } finally {
+            finishLoading.countDown()
+            fixture.close()
+        }
+    }
+
+    @Test fun cancellationDuringModelLoadingStopsCaptureAndDiscardsEarlyAudio() {
+        val loading = CountDownLatch(1)
+        val finishLoading = CountDownLatch(1)
+        val decoder = FakeDecoder(beforeStart = {
+            loading.countDown()
+            assertTrue(finishLoading.await(3, TimeUnit.SECONDS))
+        }).apply { finalOnFinish = "Cancelled words" }
+        val capture = FakeCapture().apply { chunks.add(FloatArray(1600) { .1f }) }
+        val fixture = Fixture(decoder, capture = capture)
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(loading.await(3, TimeUnit.SECONDS))
+            assertTrue(capture.started.await(3, TimeUnit.SECONDS))
+            fixture.audio.stop()
+            assertTrue(capture.released.await(3, TimeUnit.SECONDS))
+            finishLoading.countDown()
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertTrue(decoder.firstSamples.isEmpty())
+            assertTrue(fixture.finals.isEmpty())
+            assertTrue(fixture.codes.isEmpty())
+            assertEquals(1, capture.closeCount.get())
+            assertEquals(1, fixture.releases.get())
+        } finally {
+            finishLoading.countDown()
+            fixture.close()
+        }
+    }
+
     @Test fun aHeldMicrophoneLeaseReportsAdmissionWithoutCreatingCaptureAndExplicitRetryRecovers() {
         val owner = "independent-active-capture"
         val created = AtomicInteger()
@@ -764,6 +864,37 @@ class MoonshineVoiceRecognizerTest {
         }
     }
 
+    @Test fun selectedNpuInitializationAndExecutionFailuresDoNotCreateAReplacementDecoder() {
+        for (duringExecution in listOf(false, true)) {
+            val failure = VoiceRecognitionRuntimeException("ASR_NPU_EXECUTION_FAILED", "Selected NPU runtime failed")
+            val decoder = FakeDecoder(
+                beforeStart = { if (!duringExecution) throw failure },
+                accept = { throw failure }
+            )
+            val fixture = Fixture(decoder)
+            try {
+                fixture.audio.listen(fixture.listener)
+                if (duringExecution) {
+                    assertTrue(fixture.capture.started.await(3, TimeUnit.SECONDS))
+                    fixture.capture.chunks.add(FloatArray(1600))
+                }
+                assertTrue(decoder.closed.await(3, TimeUnit.SECONDS))
+                fixture.worker.shutdown()
+                assertTrue(fixture.worker.awaitTermination(3, TimeUnit.SECONDS))
+                fixture.drain()
+                assertEquals(1, fixture.decoderFactoryCalls.get())
+                assertEquals(listOf("VOICE_RECOGNIZER_FAILED"), fixture.codes)
+                assertSame(failure, fixture.causes.single())
+                assertEquals(listOf(VoiceRecoveryAction.LOCAL_MODEL), fixture.repairs)
+                assertTrue(fixture.retryableErrors.isEmpty())
+                assertTrue(fixture.finals.isEmpty())
+                assertEquals(1, fixture.releases.get())
+            } finally {
+                fixture.close()
+            }
+        }
+    }
+
     @Test fun nativeAllocationFailureIsReportedAndReleasesModelAndMicrophoneOwnership() {
         val failure = OutOfMemoryError("Private allocation detail")
         val fixture = Fixture(FakeDecoder(), decoderFactoryFailure = failure)
@@ -1238,6 +1369,8 @@ class MoonshineVoiceRecognizerTest {
         val callbacks = ConcurrentLinkedQueue<() -> Unit>()
         val worker = Executors.newSingleThreadExecutor()
         val releases = AtomicInteger()
+        val readyEvents = AtomicInteger()
+        val decoderFactoryCalls = AtomicInteger()
         val finals = mutableListOf<String>()
         val partials = mutableListOf<String>()
         val detectedLanguages = mutableListOf<String?>()
@@ -1268,6 +1401,7 @@ class MoonshineVoiceRecognizerTest {
                 cancel
             },
             decoderFactory = {
+                decoderFactoryCalls.incrementAndGet()
                 decoderFactoryFailure?.let { throw it }
                 decoder
             },
@@ -1277,7 +1411,9 @@ class MoonshineVoiceRecognizerTest {
             supportsAutomaticLanguages = automaticLanguageSupport
         ).apply { languageTag = "en-CA" }
         val listener = object : VoiceAudio.Listener {
-            override fun ready() = Unit
+            override fun ready() {
+                readyEvents.incrementAndGet()
+            }
             override fun level(value: Float) = Unit
             override fun detectedLanguage(language: String?) {
                 detectedLanguages += language
@@ -1334,6 +1470,7 @@ class MoonshineVoiceRecognizerTest {
         val recognitionConfigurations = ConcurrentLinkedQueue<Pair<String, List<String>>>()
         val automaticConfigurations = ConcurrentLinkedQueue<List<String>>()
         val styles = ConcurrentLinkedQueue<VoiceListeningStyle>()
+        val firstSamples = ConcurrentLinkedQueue<Float>()
         override fun configure(style: VoiceListeningStyle) {
             styles.add(style)
         }
@@ -1357,6 +1494,7 @@ class MoonshineVoiceRecognizerTest {
         }
         override fun accept(samples: FloatArray) {
             threads.add(Thread.currentThread())
+            samples.firstOrNull()?.let(firstSamples::add)
             accept.invoke(this)
         }
         override fun finish() {

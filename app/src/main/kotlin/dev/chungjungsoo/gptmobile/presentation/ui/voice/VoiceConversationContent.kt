@@ -38,12 +38,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -75,8 +77,11 @@ import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionStatus
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMicrophoneAction
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionTranscript
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecoveryAction
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
@@ -110,12 +115,16 @@ internal data class VoiceConversationUiState(
     val recognitionBackend: VoiceRecognitionBackend = SpeechLanguages.recognitionBackend(language),
     val recognitionConfiguration: VoiceRecognitionConfiguration = VoiceRecognitionConfiguration(),
     val replyLanguage: String = SpeechLanguages.default.tag,
+    val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(),
+    val textOnlyReply: Boolean = false,
+    val replyAvailabilityNotice: String? = null,
     val translationMode: Boolean = false,
     val replyLanguageProfiles: List<SpeechLanguage> = SpeechLanguages.synthesis,
     val translationPair: VoiceTranslationPair = VoiceTranslationPair(),
     val translationModel: LocalVoiceModelState? = null,
     val translationSetupNotice: String? = null,
     val translationRecognitionModel: LocalVoiceModelState? = null,
+    val translationRecognitionConfiguration: VoiceRecognitionConfiguration? = VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU),
     val forcedAlignmentModel: LocalVoiceModelState? = null,
     val forcedAlignmentEnabled: Boolean = true
 )
@@ -139,6 +148,7 @@ internal class VoiceConversationActions(
     val changeTranslationMode: (Boolean) -> Unit,
     val end: () -> Unit,
     val changeTranslationPair: (VoiceTranslationPair) -> Unit = {},
+    val changePortugueseProfile: (VoicePortugueseProfile) -> Unit = {},
     val installTranslationModel: () -> Unit = {},
     val cancelTranslationModel: () -> Unit = {},
     val useLocalTranslationRecognition: () -> Unit = {},
@@ -150,7 +160,8 @@ internal class VoiceConversationActions(
 
 @Composable
 internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: VoiceConversationActions, roomId: Int = 0) = key(roomId) {
-    val colors = MaterialTheme.colorScheme
+    val activity by rememberVoiceActivityColorFraction(voiceActivityActive(state.session))
+    val colors = voiceActivityColorScheme(MaterialTheme.colorScheme, activity)
     Column(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(
@@ -161,19 +172,26 @@ internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: V
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         VoiceConversationHeader(state, actions)
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val density = LocalDensity.current
-            val compact = maxHeight < 420.dp || density.fontScale > 1.3f
-            val typography = MaterialTheme.typography
-            // The scrollable prompt must initially show its label and at least one line of dictation.
-            val firstSourceLine = with(density) { typography.labelMedium.lineHeight.toDp() + typography.bodyLarge.lineHeight.toDp() } + 8.dp
-            val sourceHeight = maxOf(maxHeight * .30f, firstSourceLine.coerceAtMost(maxHeight))
-            val replyHeight = maxHeight * .48f
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                VoiceTranslationSource(state.session.translationPrompt.takeIf { state.translationMode }, state.session.recognitionTranscript, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = sourceHeight))
-                VoiceConversationStatus(state, actions, compact, Modifier.weight(1f).fillMaxWidth())
-                if (state.translationMode) {
-                    VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight))
+        MaterialTheme(colorScheme = colors) {
+            CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val density = LocalDensity.current
+                    val compact = maxHeight < 420.dp || density.fontScale > 1.3f
+                    val typography = MaterialTheme.typography
+                    // The scrollable prompt must initially show its label and at least one line of dictation.
+                    val firstSourceLine = with(density) { typography.labelMedium.lineHeight.toDp() + typography.bodyLarge.lineHeight.toDp() } + 8.dp
+                    val sourceHeight = maxOf(maxHeight * .30f, firstSourceLine.coerceAtMost(maxHeight))
+                    val replyHeight = maxHeight * .48f
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        VoiceTranslationSource(state.session.translationPrompt.takeIf { state.translationMode }, state.session.recognitionTranscript, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = sourceHeight))
+                        VoiceConversationStatus(state, actions, compact, Modifier.weight(1f).fillMaxWidth())
+                        if (state.translationMode || state.textOnlyReply) {
+                            VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight))
+                        }
+                        state.replyAvailabilityNotice?.let {
+                            Text(it, Modifier.widthIn(max = 560.dp).testTag("voice_reply_availability"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                        }
+                    }
                 }
             }
         }
@@ -289,7 +307,10 @@ private fun VoiceConversationStatus(state: VoiceConversationUiState, actions: Vo
             VoiceWave(state.session, Modifier.widthIn(max = 420.dp).fillMaxWidth().height(if (compact) 64.dp else 104.dp).clearAndSetSemantics {}, state.outputLevel, state.inputLevel)
         }
         val content: @Composable () -> Unit = {
-            if (state.captions && !state.translationMode) VoiceLiveCaptions(state.session, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth(), state.captionCursor)
+            val showingInput = state.session.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING) || state.session.hasDraft
+            if (state.captions && !state.translationMode && (!state.textOnlyReply || showingInput)) {
+                VoiceLiveCaptions(state.session, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth(), state.captionCursor)
+            }
             VoiceConversationSetup(state, actions)
             VoiceConversationRecovery(state, actions)
         }
@@ -340,6 +361,10 @@ private fun VoiceConversationSetup(state: VoiceConversationUiState, actions: Voi
         TextButton(onClick = actions.openSettings) { Text("Choose another AI profile") }
         TextButton(onClick = actions.openChat) { Text("Review profile in chat") }
     }
+    if (state.translationMode && state.translationPair.requiresExplicitSource && state.translationPair.sourceLanguage == null) {
+        Text("Choose the spoken Portuguese variety in Translation languages before starting the microphone.", Modifier.testTag("voice_translation_source_required"), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        return
+    }
     if (state.translationMode && state.recognitionBackend == VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE) {
         VoiceTranslationRecognitionSetup(
             state.translationRecognitionModel,
@@ -348,7 +373,8 @@ private fun VoiceConversationSetup(state: VoiceConversationUiState, actions: Voi
             actions.useLocalTranslationRecognition,
             actions.cancelTranslationRecognition,
             Modifier.padding(top = 16.dp),
-            enabled = state.preferencesApplied
+            enabled = state.preferencesApplied,
+            targetConfiguration = state.translationRecognitionConfiguration
         )
     }
     if (!state.recognitionReady) {
@@ -387,7 +413,7 @@ private fun VoiceConversationRecovery(state: VoiceConversationUiState, actions: 
         TextButton(onClick = actions.openVoiceConfiguration) { Text("Change voice configuration") }
         TextButton(onClick = actions.listen, enabled = state.remaining == 0) { Text("Try microphone after repair") }
     }
-    if (state.session.reply.isNotBlank() && state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.ERROR)) TextButton(onClick = actions.replay) { Text("Replay reply") }
+    if (!state.textOnlyReply && state.session.reply.isNotBlank() && state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.ERROR)) TextButton(onClick = actions.replay) { Text("Replay reply") }
     if (state.waitingApproval || state.session.phase == VoicePhase.ERROR || !state.enabled || !state.recognitionReady) TextButton(onClick = actions.openChat) { Text("Continue in chat") }
 }
 
@@ -415,16 +441,17 @@ private fun VoiceConversationControls(state: VoiceConversationUiState, actions: 
             onClick = actions.toggleMicrophone,
             enabled = action != VoiceMicrophoneAction.LISTEN || state.enabled && state.voiceReady && state.preferencesApplied && state.recognitionReady && state.session.phase != VoicePhase.REVIEWING,
             modifier = Modifier.size(88.dp).testTag("voice_microphone_toggle"),
-            iconSize = 44.dp
+            iconSize = 44.dp,
+            listening = state.session.phase == VoicePhase.LISTENING
         )
         Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Spacer(Modifier.weight(1f))
             VoiceControl("Text chat", Icons.Rounded.ChatBubbleOutline, actions.openChat, Modifier.weight(1f))
             val language = if (state.translationMode) {
                 val pair = state.translationPair.normalized()
-                "${java.util.Locale.forLanguageTag(pair.baseLanguage).displayLanguage} ↔ ${java.util.Locale.forLanguageTag(pair.translationLanguage).displayLanguage}"
+                "${voiceReplyLanguageLabel(pair.baseLanguage, pair.portugueseProfile)} ↔ ${voiceReplyLanguageLabel(pair.translationLanguage, pair.portugueseProfile)}"
             } else {
-                state.replyLanguageProfiles.firstOrNull { it.tag == state.replyLanguage }?.label ?: java.util.Locale.forLanguageTag(state.replyLanguage).displayName
+                voiceReplyLanguageLabel(state.replyLanguage, state.portugueseProfile)
             }
             VoiceControl(
                 language,
@@ -450,6 +477,7 @@ private fun VoiceConversationControls(state: VoiceConversationUiState, actions: 
             cancelTranslationModel = actions.cancelTranslationModel,
             translationSetupNotice = state.translationSetupNotice,
             translationRecognitionModel = state.translationRecognitionModel,
+            translationRecognitionConfiguration = state.translationRecognitionConfiguration,
             recognitionBackend = state.recognitionBackend,
             recognitionConfiguration = state.recognitionConfiguration,
             useLocalTranslationRecognition = actions.useLocalTranslationRecognition,
@@ -458,7 +486,9 @@ private fun VoiceConversationControls(state: VoiceConversationUiState, actions: 
             forcedAlignmentEnabled = state.forcedAlignmentEnabled,
             installForcedAlignment = actions.installForcedAlignment,
             cancelForcedAlignment = actions.cancelForcedAlignment,
-            removeForcedAlignment = actions.removeForcedAlignment
+            removeForcedAlignment = actions.removeForcedAlignment,
+            portugueseProfile = state.portugueseProfile,
+            changePortugueseProfile = actions.changePortugueseProfile
         )
     } else if (choosingLanguage) {
         androidx.compose.runtime.LaunchedEffect(Unit) { choosingLanguage = false }

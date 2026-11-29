@@ -15,12 +15,16 @@ import dev.chungjungsoo.gptmobile.data.voice.RecognitionModelRegistry
 import dev.chungjungsoo.gptmobile.data.voice.RecognitionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceCpuSchedulingPolicy
+import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageIdentity
+import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoicePauseDuration
 import dev.chungjungsoo.gptmobile.data.voice.VoicePerformanceMode
 import dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstall
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionDefaults
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
@@ -48,8 +52,9 @@ internal data class VoicePreferences(
     val rate: Float = STANDARD_SPEECH_RATE,
     val voice: String = "",
     val recognitionBackend: VoiceRecognitionBackend = SpeechLanguages.recognitionBackend(language),
-    val recognitionModel: VoiceRecognitionModel = VoiceRecognitionModel.MOONSHINE_TINY,
+    val recognitionModel: VoiceRecognitionModel = VoiceRecognitionModel.DEFAULT,
     val recognitionCompute: VoiceRecognitionCompute = VoiceRecognitionCompute.CPU,
+    val recognitionComputeAutomatic: Boolean = true,
     val recognitionThreads: Int = 0,
     val kokoroVoice: KokoroVoice? = null,
     val spokenReplies: Boolean = true,
@@ -68,10 +73,15 @@ internal data class VoicePreferences(
     val translationSetupNotice: String? = null,
     val setupSelection: VoiceSetupSelection = VoiceSetupSelection.REQUIRED,
     val setupOperationId: String? = null,
-    val setupForcedAlignment: Boolean = false
+    val setupForcedAlignment: Boolean = false,
+    val setupInstallPlan: String? = null,
+    val replyLanguage: String = VoiceLanguageIdentity.reply(synthesis.language) ?: "en-US",
+    val replyOutput: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(replyLanguage),
+    val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(),
+    val replyLanguageExplicit: Boolean = false
 ) {
     val recognitionConfiguration: VoiceRecognitionConfiguration
-        get() = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads.coerceIn(0, 8)).supported()
+        get() = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads.coerceIn(0, 8), recognitionComputeAutomatic).supported()
 }
 
 internal data class VoiceModelStores(
@@ -96,15 +106,22 @@ internal class VoicePreferencesViewModel @Inject constructor(
     private var kokoroStores: Map<KokoroModelVariant, LocalVoiceModelStore> = emptyMap()
     val preferences = store.preferences
     val saveError = store.saveError
-    private val setup = VoiceSetupCoordinator(store, backendPreferences) { preset, forcedAlignment ->
-        VoicePluginInstall.startModels(context, preset.recognition, preset.engine, forcedAlignment)
+    private val setup = VoiceSetupCoordinator(store, backendPreferences) { plan ->
+        VoicePluginInstall.startPlan(context, plan.install)
     }
     val setupApplying = setup.applying
     val setupError = setup.error
     val setupTarget = setup.target
     val setupForcedAlignmentTarget = setup.forcedAlignmentTarget
+    val setupTargetPlan = setup.targetPlan
+    private val mutableSetupPlans = MutableStateFlow<Map<VoiceSetupPreset, VoiceSetupPlan>?>(null)
+    val setupPlans = mutableSetupPlans.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            val compute = defaultRecognitionCompute(VoiceRecognitionModel.DEFAULT)
+            mutableSetupPlans.value = VoiceSetupPreset.entries.associateWith { it.plan(compute) }
+        }
         viewModelScope.launch {
             // Resolve the saved variant before exposing a runtime. No temporary INT8
             // owner is created merely because preference hydration is asynchronous.
@@ -131,14 +148,26 @@ internal class VoicePreferencesViewModel @Inject constructor(
     }
 
     suspend fun onVoiceLaunch() {
-        val saved = preferences.filterNotNull().first()
-        if (saved.setupSelection == VoiceSetupSelection.REQUIRED || saved.setupOperationId != null) return
+        val current = preferences.filterNotNull().first()
+        if (current.setupSelection == VoiceSetupSelection.REQUIRED || current.setupOperationId != null) return
+        val saved = store.refreshRecognitionDefault() ?: return
         modelStores.filterNotNull().first().recognition.store(saved.recognitionConfiguration).refresh(forceVerification = false)
     }
 
+    suspend fun defaultRecognitionCompute(model: VoiceRecognitionModel): VoiceRecognitionCompute = VoiceRecognitionDefaults.compute(context, model)
+
+    fun refreshRecognitionDefault() {
+        viewModelScope.launch { store.refreshRecognitionDefault() }
+    }
+
     fun selectSetupPreset(preset: VoiceSetupPreset, forcedAlignment: Boolean = preset == VoiceSetupPreset.MULTILINGUAL) {
+        val plan = setupPlans.value?.get(preset)?.withForcedAlignment(forcedAlignment) ?: return
+        selectSetupPlan(plan)
+    }
+
+    fun selectSetupPlan(plan: VoiceSetupPlan) {
         if (setupApplying.value) return
-        viewModelScope.launch { setup.select(preset, forcedAlignment) }
+        viewModelScope.launch { setup.select(plan) }
     }
 
     fun abandonSetup(complete: (Boolean) -> Unit = {}) {

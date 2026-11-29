@@ -90,6 +90,32 @@ class VoicePluginInstallSelectionTest {
         }
     }
 
+    @Test fun resolvedNpuPlanSchedulesOnlyItsSelectedPackAndRetiredCancellationCannotReplaceIt() {
+        val cpu = multilingualAligned
+        val npu = cpu.copy(recognitionCompute = VoiceRecognitionCompute.NPU)
+        start(cpu)
+        val previous = owner()
+        install.startPlan(context, npu)
+        val selected = owner()
+        val job = requireNotNull(scheduler.getPendingJob(install.JOB_ID))
+        assertNotEquals(previous, selected)
+        assertEquals(npu, install.scheduledPlan(job.extras))
+        assertEquals(npu.identity, job.extras.getString(install.PLAN))
+        assertEquals(1_530_691_731L, job.estimatedNetworkDownloadBytes)
+        assertEquals(setOf("NEMOTRON", "POCKET_MULTILINGUAL", "POCKET_FORCED_ALIGNMENT"), npu.packs)
+        install.startPlan(context, npu)
+        assertEquals(selected, owner())
+        install.cancel(context, previous)
+        install.observe("FAILED", "ASSET_FAILURE", owner = previous)
+        assertEquals(selected, owner())
+        assertEquals(npu.identity, install.state.value.planId)
+        assertEquals("QUEUED", install.state.value.phase)
+        install.cancel(context, selected)
+        assertNull(scheduler.getPendingJob(install.JOB_ID))
+        assertEquals(npu.identity, install.state.value.planId)
+        assertEquals("CANCELLED", install.state.value.phase)
+    }
+
     @Test fun duplicateTapJoinsTheJobAndSelectionSwitchRetiresItsOwner() {
         start(english)
         val old = owner()

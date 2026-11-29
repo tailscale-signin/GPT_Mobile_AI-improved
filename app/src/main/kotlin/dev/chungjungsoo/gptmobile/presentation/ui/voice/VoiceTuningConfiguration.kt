@@ -21,6 +21,7 @@ internal class VoiceTuningConfiguration(
         if (before == value && previousLanguage == language && previousRecognitionLanguage == recognitionLanguage) return
         if (before?.listeningStyle != value.listeningStyle) audio.listeningStyle = value.listeningStyle
         if (before?.captureBatchMs != value.captureBatchMs) audio.captureBatchMs = value.captureBatchMs
+        if (before?.speechVolume != value.speechVolume) audio.configureSpeechVolume(value.speechVolume)
         if (before?.handsFreeInterruption != value.handsFreeInterruption) session.configureInterruption(value.handsFreeInterruption)
         if (previousLanguage != language || before?.dictionary(language) != value.dictionary(language) || before?.pronunciationLanguage(language) != value.pronunciationLanguage(language)) {
             val entries = value.dictionary(language)

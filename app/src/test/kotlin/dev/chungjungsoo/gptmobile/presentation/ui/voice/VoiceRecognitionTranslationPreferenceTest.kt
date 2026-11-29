@@ -53,7 +53,7 @@ class VoiceRecognitionTranslationPreferenceTest {
                 "recognition_backend" to VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE.name
             )
         )
-        assertEquals(VoiceRecognitionConfiguration(), restored.recognitionConfiguration)
+        assertEquals(VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.NPU), restored.recognitionConfiguration)
         assertEquals(VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE, restored.recognitionBackend)
         assertEquals(VoiceTranslationPair("fr-FR", "en-US", "estelle", "eponine", "fr-FR"), restored.translationPair)
         assertTrue(restored.translationMode)

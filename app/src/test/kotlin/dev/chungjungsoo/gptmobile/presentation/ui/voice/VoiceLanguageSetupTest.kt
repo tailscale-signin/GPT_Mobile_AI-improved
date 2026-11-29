@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import android.app.Application
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,16 +11,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallState
+import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTransferStage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -41,8 +46,8 @@ class VoiceLanguageSetupTest {
             setup(select = selections::add, retry = { retries++ }, cancel = { cancellations++ })
         }
         compose.onNodeWithText("Choose your voice languages").assertIsDisplayed()
-        compose.onNodeWithText("Moonshine Tiny Streaming · CPU recognition").assertIsDisplayed()
-        compose.onNodeWithText("Moonshine's Android runtime currently supports CPU recognition only.").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Nemotron 3.5 ASR Streaming 0.6B · CPU recognition").assertCountEquals(2)
+        compose.onNodeWithText("Only the selected processor pack is downloaded.", substring = true).performScrollTo().assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(emptyList<VoiceSetupPreset>(), selections)
             assertEquals(0, retries)
@@ -51,6 +56,57 @@ class VoiceLanguageSetupTest {
         compose.onNodeWithTag("voice_setup_english").performScrollTo().performClick()
         compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(VoiceSetupPreset.ENGLISH, VoiceSetupPreset.MULTILINGUAL), selections) }
+    }
+
+    @Test fun aSupportedPhoneShowsAndSelectsTheExactNpuPlanAndItsSingleProcessorDownloadSize() {
+        val plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.NPU) }
+        val selected = mutableListOf<VoiceSetupPlan>()
+        render {
+            VoiceLanguageSetup(null, missing, missing, VoiceInstallState(), false, false, null, selected::add, {}, {}, {}, plans = plans)
+        }
+        compose.onAllNodesWithText("Nemotron 3.5 ASR Streaming 0.6B · Qualcomm NPU recognition").assertCountEquals(2)
+        compose.onNodeWithText("Nemotron 3.5 ASR Streaming 0.6B · CPU recognition").assertDoesNotExist()
+        val english = plans.getValue(VoiceSetupPreset.ENGLISH)
+        val size = Formatter.formatShortFileSize(ApplicationProvider.getApplicationContext<Application>(), english.downloadBytes)
+        compose.onNodeWithText("Download · $size").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(emptyList<VoiceSetupPlan>(), selected) }
+        compose.onNodeWithTag("voice_setup_english").performClick()
+        compose.runOnIdle { assertEquals(listOf(english), selected) }
+    }
+
+    @Test fun anUnresolvedProcessorCannotSelectOrDownloadAndAClosedSetupIgnoresLatePlans() {
+        var plans by mutableStateOf<Map<VoiceSetupPreset, VoiceSetupPlan>?>(null)
+        var open by mutableStateOf(true)
+        var selected = 0
+        render {
+            if (open) VoiceLanguageSetup(null, missing, missing, VoiceInstallState(), false, false, null, { selected++ }, {}, {}, {}, plans = plans)
+        }
+        compose.onAllNodesWithText("Checking recognition processor…").assertCountEquals(2)
+        compose.onNodeWithTag("voice_setup_english").assertIsNotEnabled().performClick()
+        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().assertIsNotEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(0, selected)
+            open = false
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.NPU) } }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(0, selected) }
+    }
+
+    @Test fun theAcceptedProcessorStaysVisibleWhenAvailablePlansChangeBeforeRetry() {
+        val accepted = VoiceSetupPreset.ENGLISH.plan(VoiceRecognitionCompute.NPU)
+        var retried: VoiceSetupPlan? = null
+        render {
+            VoiceLanguageSetup(
+                accepted, missing, missing, VoiceInstallState("CANCELLED"), false, false, null, {},
+                { retried = accepted }, {}, {}, plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.CPU) }
+            )
+        }
+        compose.onNodeWithText("Nemotron 3.5 ASR Streaming 0.6B · Qualcomm NPU recognition").assertIsDisplayed()
+        compose.onNodeWithText("Nemotron 3.5 ASR Streaming 0.6B · CPU recognition").assertDoesNotExist()
+        compose.onNodeWithTag("voice_setup_retry").performClick()
+        compose.runOnIdle { assertEquals(accepted, retried) }
     }
 
     @Test fun applyingASelectionDisablesOtherPresetAndAdvancedActions() {
@@ -299,6 +355,10 @@ class VoiceLanguageSetupTest {
         includeForcedAlignment: Boolean = false,
         forcedAlignment: LocalVoiceModelState? = null
     ) {
-        VoiceLanguageSetup(selected, recognition, speech, installation, applying, ready, error, select, retry, cancel, advanced, report, includeForcedAlignment = includeForcedAlignment, forcedAlignmentModel = forcedAlignment)
+        VoiceLanguageSetup(
+            selected?.plan(forcedAlignment = includeForcedAlignment && selected == VoiceSetupPreset.MULTILINGUAL), recognition, speech, installation, applying, ready, error,
+            { select(it.preset) }, retry, cancel, advanced, report, forcedAlignmentModel = forcedAlignment,
+            plans = VoiceSetupPreset.entries.associateWith { it.plan() }
+        )
     }
 }

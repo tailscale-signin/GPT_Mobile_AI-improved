@@ -1,11 +1,121 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePluginAudioTest {
+    @Test fun playbackMeterFollowsTheActualRouteAcrossSilenceFallbackAndRetiredCallbacks() {
+        for (streaming in listOf(false, true)) {
+            for (hasMeter in listOf(false, true)) {
+                val meter = if (hasMeter) MutableStateFlow<Float?>(null) else null
+                var localStarted: (() -> Unit)? = null
+                var localComplete: (() -> Unit)? = null
+                var localError: ((VoicePlaybackFailure, Boolean) -> Unit)? = null
+                val output = object : KokoroOutput {
+                    override val outputLevel = meter
+                    override fun bindPlaybackStarted(started: (() -> Unit)?) {
+                        localStarted = started
+                    }
+                    override fun speak(text: String, voice: KokoroVoice, complete: () -> Unit, error: (String, Boolean) -> Unit) = error("Use the typed playback path", false)
+                    override fun speakProjectedWithFailure(text: String, voice: KokoroVoice, complete: () -> Unit, error: (VoicePlaybackFailure, Boolean) -> Unit) {
+                        localComplete = complete
+                        localError = error
+                    }
+                    override fun openReplyWithFailure(voice: KokoroVoice, complete: () -> Unit, error: (VoicePlaybackFailure, Boolean) -> Unit): VoiceReplyPlayback {
+                        localComplete = complete
+                        localError = error
+                        return object : VoiceReplyPlayback {
+                            override fun enqueue(text: String) = Unit
+                            override fun finish() = Unit
+                        }
+                    }
+                    override fun stop() = Unit
+                    override fun close() = Unit
+                }
+                val system = SystemAudio()
+                var fallbackComplete: (() -> Unit)? = null
+                val plugin = VoicePluginAudio(system, local, output, { _, complete, _ ->
+                    fallbackComplete = complete
+                    requireNotNull(system.onPlaybackStarted)()
+                }) {}.apply { kokoroVoice = KokoroVoice.HEART }
+                fun beginLocal() {
+                    if (streaming) {
+                        val reply = requireNotNull(plugin.openReplyWithFailure({}, { error(it) }))
+                        reply.enqueue("Retained answer.")
+                        reply.finish()
+                    } else {
+                        plugin.speakWithFailure("Retained answer.", {}, { error(it) })
+                    }
+                    assertFalse(plugin.playbackHasMeter.value)
+                    requireNotNull(localStarted)()
+                    assertEquals(hasMeter, plugin.playbackHasMeter.value)
+                }
+                beginLocal()
+                meter?.value = 0f
+                plugin.configureInterruption(false, null)
+                assertEquals("Silence and disabled interruption do not remove a meter", hasMeter, plugin.playbackHasMeter.value)
+                meter?.value = null
+                assertEquals("A temporarily unavailable sample remains a metered route", hasMeter, plugin.playbackHasMeter.value)
+                requireNotNull(localComplete)()
+                assertFalse(plugin.playbackHasMeter.value)
+                beginLocal()
+                val retiredLocalStart = requireNotNull(localStarted)
+                requireNotNull(localError)(VoicePlaybackFailure("Local output failed"), true)
+                assertFalse("Android fallback has no local PCM meter", plugin.playbackHasMeter.value)
+                retiredLocalStart()
+                assertFalse(plugin.playbackHasMeter.value)
+                requireNotNull(fallbackComplete)()
+                assertFalse(plugin.playbackHasMeter.value)
+                plugin.kokoroVoice = null
+                plugin.speak("System reply", {}, { error(it) })
+                requireNotNull(system.onPlaybackStarted)()
+                assertFalse(plugin.playbackHasMeter.value)
+                plugin.kokoroVoice = KokoroVoice.HEART
+                beginLocal()
+                val stoppedStart = requireNotNull(localStarted)
+                plugin.stop()
+                stoppedStart()
+                assertFalse(plugin.playbackHasMeter.value)
+                beginLocal()
+                val closedStart = requireNotNull(localStarted)
+                plugin.close()
+                closedStart()
+                assertFalse(plugin.playbackHasMeter.value)
+            }
+        }
+    }
+
+    @Test fun speechVolumeReachesSystemAndDeferredLocalPlaybackWithoutRestartingEither() {
+        val output = LocalOutput()
+        var creations = 0
+        val plugin = VoicePluginAudio(
+            system,
+            local,
+            DeferredKokoroOutput {
+                creations++
+                output
+            }
+        ) {}.apply { kokoroVoice = KokoroVoice.HEART }
+        plugin.configureSpeechVolume(2f)
+        assertEquals(2f, system.speechVolume, 0f)
+        assertEquals(0, creations)
+        plugin.speak("Keep speaking.", {}, { error(it) })
+        assertEquals(2f, output.speechVolume, 0f)
+        assertEquals(1, creations)
+        val systemStops = system.stops
+        val localStops = output.stopped
+        plugin.configureSpeechVolume(.4f)
+        assertEquals(.4f, system.speechVolume, 0f)
+        assertEquals(.4f, output.speechVolume, 0f)
+        assertEquals(systemStops, system.stops)
+        assertEquals(localStops, output.stopped)
+        assertEquals(1, creations)
+        plugin.close()
+    }
+
     @Test fun pronunciationSettingsReachSystemAndLocalOutputsWithTheSameValidatedTerms() {
         val output = LocalOutput()
         val plugin = VoicePluginAudio(system, local, output) {}
@@ -69,6 +179,14 @@ class VoicePluginAudioTest {
     }
 
     private class SystemAudio : VoiceAudio {
+        var onPlaybackStarted: (() -> Unit)? = null
+        override fun bindPlaybackStarted(started: (() -> Unit)?) {
+            onPlaybackStarted = started
+        }
+        var speechVolume = 1f
+        override fun configureSpeechVolume(value: Float) {
+            speechVolume = value
+        }
         var pronunciations: Map<String, String> = emptyMap()
         override fun configurePronunciation(overrides: Map<String, String>, language: String) {
             pronunciations = overrides
@@ -131,6 +249,10 @@ class VoicePluginAudioTest {
     }
 
     private class LocalOutput : KokoroOutput {
+        var speechVolume = 1f
+        override fun configureSpeechVolume(value: Float) {
+            speechVolume = value
+        }
         var pronunciations: Map<String, String> = emptyMap()
         override fun configurePronunciation(overrides: Map<String, String>, language: String) {
             pronunciations = overrides

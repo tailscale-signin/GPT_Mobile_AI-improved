@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "implementationParent": "b535016b5f387005f45de56277a96a7c75bce64f",
+  "targetBranch": "feature/windows-native-benchmark-kit",
+  "workingBranch": "fix/voice-audio-caption-continuity",
+  "intent": "Repair Nemotron recognition caption revisions and remove caption-driven audio buffering, synthesis restarts and alignment waits from Pocket streaming. Preserve concurrent changes and publish on the existing PR branch.",
+  "state": "implemented_locally_verified_publication_blocked",
+  "observedCauses": [
+    "MediaPipeCaptionBuffer holds PCM until late SDK timestamps arrive.",
+    "PocketCaptionVoicePhraseEngine disables incremental input, splits synthesis every eight words and runs alignment before forwarding PCM.",
+    "Sherpa decoder suppresses timing-only transcript revisions."
+  ],
+  "validation": [
+    {
+      "scope": "caption core, async wrapper, capture, mapping, timing, worker ownership and native boundary policies",
+      "testsPassed": 183,
+      "receipt": "evidence/voice-caption-continuity-2026-11-28/caption-core-manifest.json",
+      "overlap": "Includes lifecycle tests; not added to their separate count."
+    },
+    {
+      "scope": "Nemotron/Sherpa adapter and validated transcript revisions",
+      "testsPassed": 27,
+      "receipt": "evidence/voice-caption-continuity-2026-11-28/nemotron-manifest.json"
+    },
+    {
+      "scope": "actual Android output worker under Robolectric with injected native/audio boundaries",
+      "testsPassed": 10,
+      "receipt": "evidence/voice-caption-continuity-2026-11-28/playback-source-receipt.json"
+    },
+    {
+      "scope": "benchmark adapter and playback protocol 9, preserving legacy protocol 8 imports as historical",
+      "testsPassed": 46,
+      "receipt": "evidence/voice-caption-continuity-2026-11-28/benchmark-protocol-manifest.json",
+      "overlap": "Includes the 11 streaming benchmark-adapter cases; counts are not summed."
+    },
+    {
+      "scope": "canonical repository fast validation",
+      "command": "bash scripts/validate-local.sh fast",
+      "testsRun": 914,
+      "testsPassed": 907,
+      "skipped": 7,
+      "result": "PASS",
+      "log": "evidence/voice-caption-continuity-2026-11-28/host-fast.log"
+    },
+    {
+      "scope": "changed Kotlin formatting",
+      "files": 34,
+      "result": "PASS"
+    },
+    {
+      "scope": "Pocket CPU, multilingual and compiled factory wiring with current protocol 9 dependency",
+      "testsPassed": 7,
+      "receipt": "evidence/voice-caption-continuity-2026-11-28/factory-manifest.json"
+    }
+  ],
+  "limitations": [
+    "Full local Android compilation was not started because the unchanged memory preflight could not establish the required 8960 MiB RAM/cgroup headroom.",
+    "Focused JVM/Robolectric tests use injected native boundaries; they do not establish physical Nemotron/Pocket model inference, handset synchronization, CPU contention, accelerator placement, acoustic accuracy, thermal behavior or battery performance.",
+    "The modified source requires current-head hosted checks before any merge or publication."
+  ],
+  "integratedParent": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+  "implementation": [
+    "Forward SDK PCM immediately and preserve continuous input and original native synthesis boundaries.",
+    "Run optional acoustic analysis on an independent, memory-admitted CPU lane with at most one active and one pending window.",
+    "Validate late metadata against the original emitted audio, preserve trimming/source mappings and heard-word progress, and discard stale replies.",
+    "Publish Nemotron/Sherpa timing-only transcript revisions.",
+    "Retain per-request privacy, cancellation, confirmed native retirement and explicit provisional/fallback evidence.",
+    "Invalidate buffered-path benchmark qualification with playback protocol 9 and Pocket implementation v3 while preserving legacy report readability."
+  ],
+  "sourceReconciliation": {
+    "captionCore": "All 66 recorded input files match the final production/test source after the formatted worker recheck.",
+    "concurrentChanges": "Integrated all source changes from 53a9bc and the documentation-only whitespace repair 8e186.",
+    "playback": "Protocol 9 changes are outside the exact VoiceSpeechPrewarmMode declaration compiled by the output-worker harness; that declaration remains byte-identical. Protocol 9 itself is validated by the separate 46-case metrics/adapter/export suite.",
+    "compilerAndDeviceBoundary": "This is focused host validation with injected native dependencies, not a full APK or physical-device execution result.",
+    "finalReceipt": "evidence/voice-caption-continuity-2026-11-28/integrated-validation.json"
+  },
+  "publication": {
+    "status": "blocked_by_automatic_approval_review",
+    "action": "Normal non-force git push to the existing PR branch",
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "branch": "feature/windows-native-benchmark-kit",
+    "reason": "Automatic approval review requires explicit user-authored authorization to publish this local source, documentation and evidence to GitHub; retrieved prior authorization was not accepted by the reviewer.",
+    "remoteHeadAfterFirstRejection": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+    "nextStep": "Obtain approval for this specific push, then verify the remote commit and current-head hosted checks."
+  }
+}

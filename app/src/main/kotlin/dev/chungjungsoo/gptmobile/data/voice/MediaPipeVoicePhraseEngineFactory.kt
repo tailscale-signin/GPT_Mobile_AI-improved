@@ -151,7 +151,8 @@ internal class MediaPipeVoicePhraseEngineFactory(
                 },
                 retain,
                 captionImplementationId = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) PocketForcedCaptionAligner.IMPLEMENTATION_ID else PocketCaptionModelStore.IMPLEMENTATION_ID,
-                captionModelSha256 = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) PocketForcedAlignmentModelStore.MODEL_SHA256 else PocketCaptionModelStore.MODEL_SHA256
+                captionModelSha256 = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) PocketForcedAlignmentModelStore.MODEL_SHA256 else PocketCaptionModelStore.MODEL_SHA256,
+                sourceWordTiming = true
             )
         }
         return if (onPlaybackDelegate != null && prepared.configuredBackend.isMediaPipeAccelerator) {

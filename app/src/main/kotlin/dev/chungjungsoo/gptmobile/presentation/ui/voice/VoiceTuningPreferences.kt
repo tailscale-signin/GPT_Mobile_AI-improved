@@ -2,9 +2,11 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceListeningStyle
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
 import dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationLocales
 import dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationOverrides
 import dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationTransfer
+import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechVolume
 import org.json.JSONObject
 
 internal data class VoiceTuningPreferences(
@@ -15,7 +17,8 @@ internal data class VoiceTuningPreferences(
     val captionOffsetMs: Int = 0,
     val localizedPronunciations: Map<String, Map<String, String>> = emptyMap(),
     val spokenAcknowledgments: Boolean = true,
-    val pronunciationLocales: Map<String, String> = emptyMap()
+    val pronunciationLocales: Map<String, String> = emptyMap(),
+    val speechVolume: Float = VoiceSpeechVolume.DEFAULT
 ) {
     fun pronunciationLanguage(language: String) = VoicePronunciationLocales.selected(language, pronunciationLocales)
 
@@ -50,6 +53,22 @@ internal data class VoiceTuningPreferences(
             else -> copy(localizedPronunciations = localizedPronunciations + (selected to entries))
         }
     }
+
+    /** Migrate only spelling-dictionary identities; no text or voice is rewritten to imitate an accent. */
+    fun normalizedPronunciationLocales(): VoiceTuningPreferences {
+        val legacy = localizedPronunciations[VoicePortugueseProfile.LEGACY_AZORES_TAG].orEmpty()
+        val current = localizedPronunciations[VoicePronunciationLocales.AZORES].orEmpty()
+        val migrated = linkedMapOf<String, String>()
+        val seen = mutableSetOf<String>()
+        for ((word, reading) in current.entries + legacy.entries) {
+            if (migrated.size == VoicePronunciationOverrides.MAX_ENTRIES) break
+            if (seen.add(VoicePronunciationOverrides.key(word))) migrated[word] = reading
+        }
+        val dictionaries = (localizedPronunciations - VoicePortugueseProfile.LEGACY_AZORES_TAG).let {
+            if (migrated.isEmpty()) it else it + (VoicePronunciationLocales.AZORES to migrated)
+        }
+        return copy(localizedPronunciations = dictionaries, pronunciationLocales = pronunciationLocales.mapValues { VoicePronunciationLocales.canonical(it.value) })
+    }
 }
 
 internal fun readVoiceTuningPreferences(saved: Map<String, *>): VoiceTuningPreferences {
@@ -73,18 +92,19 @@ internal fun readVoiceTuningPreferences(saved: Map<String, *>): VoiceTuningPrefe
         pronunciation = pronunciation,
         spokenAcknowledgments = saved["spoken_acknowledgments"] as? Boolean ?: true,
         localizedPronunciations = buildMap {
-            (SpeechLanguages.synthesis.map { it.dictionaryLanguage } + listOf("de", "nl", "fr-FR", "fr-CA", "pt-BR", "pt-PT", "pt-PT-azores")).distinct().filter { it != "en" }.forEach { language ->
+            (SpeechLanguages.synthesis.map { it.dictionaryLanguage } + listOf("de", "nl", "fr-FR", "fr-CA", "pt-BR", "pt-PT", VoicePortugueseProfile.LEGACY_AZORES_TAG, VoicePronunciationLocales.AZORES)).distinct().filter { it != "en" }.forEach { language ->
                 entries(localized?.optJSONObject(language)).takeIf { it.isNotEmpty() }?.let { put(language, it) }
             }
         },
         pronunciationLocales = buildMap {
             for (base in listOf("fr", "pt")) {
-                val selected = locales?.opt(base) as? String
+                val selected = (locales?.opt(base) as? String)?.let(VoicePronunciationLocales::canonical)
                 if (selected != null && VoicePronunciationLocales.choices(base).any { it.first == selected }) put(base, selected)
             }
         },
-        captionOffsetMs = (saved["caption_offset_ms"] as? Int)?.coerceIn(-500, 500) ?: 0
-    )
+        captionOffsetMs = (saved["caption_offset_ms"] as? Int)?.coerceIn(-500, 500) ?: 0,
+        speechVolume = VoiceSpeechVolume.normalize((saved["speech_volume"] as? Float) ?: VoiceSpeechVolume.DEFAULT)
+    ).normalizedPronunciationLocales()
 }
 
 internal fun validPronunciation(word: String, replacement: String): Boolean = VoicePronunciationOverrides.valid(word, replacement)

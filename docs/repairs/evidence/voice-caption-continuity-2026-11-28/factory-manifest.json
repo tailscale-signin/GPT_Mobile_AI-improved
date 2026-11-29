@@ -1,0 +1,44 @@
+{
+  "baseline_wrapper_and_mediapipe_factory_ref": null,
+  "head": "ca4a65e53bd7c92fdfd8f0845b79b0abedebdcb5",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseEngine.kt": "0828ef9656698aa0191f03396cde036b0b3f29a21e0827601ed5b0cfedf87b8c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt": "720eae748e1441ba06207315752504a1774be8fd9b1be2a83b90ece331096abb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechModelStore.kt": "041f6d8d07a92e21f9ad0418eb2768964dce19b60f14a324258200684bb819a1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVocoderPatch.kt": "14a62e46e5d1d58bbc555a84c7618a941e912896009d883affb62a0a0357984b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt": "58dbf4b8895485e57b1b198ea634a0c0d572374d43fa76a15b59de658dc3f358",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelVariant.kt": "38f375f0ebcd31a3069ca611704e188a25b138b4b363dc7ee991d217f6321fb4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledVoicePhraseEngineFactory.kt": "02f20530242f9d556bdf78bfc44ce5128bb51b89836eb71e004486562063fd87",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledSpeechModelStore.kt": "834a9b725773e49bbc8359af4abf3359c5d64642664bd1e5f99606d001f22c92",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledVoicePhraseEngine.kt": "95d7c5d4587bef8faf49df5879a8d6640b4b47ebe1573c8f1e34ffac35ea4e41",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledLibraryLayout.kt": "7f4a3920f0da6d391637da28103ec0cb8e880dd0830215afed0eb2673767f241",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledPreparationFailure.kt": "b1fcb9d4473fc5b353e62bdd323eb3168919942d7ca4823a0270ae0d7357a90c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledRuntime.kt": "7e63fe75d3e085c7996f927f76d0c72a830c87c416c577a5d92aed2987bb1301",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledOptions.kt": "a1aea09554dc37163547b13b408bdb6716ec4436de638411a6a70471d72124fa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledSpeechCatalog.kt": "cdbbe16af27aacefa5e0c4b01b61d9df254f3c5c253a92d2260f512bd3ec993c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledDecoder.kt": "4e258ab645ea0fa0d7cfcf38dd62861a4deabdbb64783298a0728afbc28d6be0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledTokenizer.kt": "557e169710ab0410c39eb69824a1b7da7d6524187acd9b31b0e5d20f0395f9d4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledSynthesizer.kt": "0e30265cec005dff0446e713a13ae856acc93770bb7ab94a4334c6fded90a7b6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechNpu.kt": "24d6827db69014dfb71fc27d8ab7efe032335fb1c254d1aac8ec37a95d7add0d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechVoiceEvidence.kt": "bb31c7e02dc2ac1e8e2d0a95a1e157ab6a6b1543d631b3c93434a560e5e8839e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localmodel/PackageDigest.kt": "a698d72766ba90ace013f153963770c6460cc9b16d7af04e1ae0e84b386b35fa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/QualcommSocSupport.kt": "8d04f5d5618d2012a3d69398be7442d6fd4255976eda11374eab58ff0d3caf7e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt": "dc8251ce5787788b7ff2ae65efb3542bd0d36407d1c3771b1317c07f737a4cac"
+  },
+  "ports_sha256": {
+    "QnnPort.kt": "0ff99f9743de0639f47141933423ae2bf0e909e5a7dd7894f3411163faa8048d",
+    "BuildConfigPort.kt": "a1b36f82d8e6ca83ce9617c201a34e5ee618196f8e2e062761f5b2e3c1fdfa61",
+    "RuntimeDiagnosticPort.kt": "d0f527e2e1ce3b34f9d162096158ced8d53bce7d4e6f66cdbe54669bad60233a"
+  },
+  "dependencies": {
+    "/workspace/scratch/07001a4706e2/validation/async-wrapper/current/tests.jar": "95cb92309c5238b9460f8692828e23f8f1f3446276f2718f6a242801afcbea4f",
+    "/workspace/scratch/07001a4706e2/validation/benchmark-adapter/protocol-nine/production.jar": "8be3f9d56b86bcb79b393b1b7bc1378d3449c15da790756f036b413f3df4822a"
+  },
+  "scope": "Whole current MediaPipe and compiled Pocket factories, model stores, compiled engine/runtime, source/PCM implementation contracts and named tests. CPU native SDK injection is tested with actual store leases and verified fixture bytes. QNN preflight, native graph creation, GPU/NPU and full Android application are not executed. Physical environment and incidental runtime diagnostic sinks are explicit ports; real model-store/engine/caption behavior is compiled from complete production files. Dependency core manifest and measurement manifest identify their exact source scopes.",
+  "production_compile_exit": 0,
+  "tests_compile_exit": 0,
+  "junit_exit": 0,
+  "tests": [
+    "PocketCaptionFactoryTest"
+  ]
+}

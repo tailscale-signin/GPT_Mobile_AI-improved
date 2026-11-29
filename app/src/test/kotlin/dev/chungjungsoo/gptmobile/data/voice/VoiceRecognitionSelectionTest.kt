@@ -24,7 +24,7 @@ class VoiceRecognitionSelectionTest {
             assertSame(pack, automatic.pack)
             assertFalse(automatic.modelDirectory().exists())
         }
-        val selectedTiny = registry.store(VoiceRecognitionConfiguration())
+        val selectedTiny = registry.store(VoiceRecognitionConfiguration(VoiceRecognitionModel.MOONSHINE_TINY))
         assertSame(tiny.state, selectedTiny.state)
         assertEquals(tiny.modelDirectory(), selectedTiny.modelDirectory())
         assertEquals(registry.all.size, registry.all.map { it.modelDirectory() }.toSet().size)

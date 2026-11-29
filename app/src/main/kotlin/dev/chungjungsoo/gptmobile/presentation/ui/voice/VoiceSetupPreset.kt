@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
 import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
+import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
@@ -43,14 +44,14 @@ internal enum class VoiceSetupPreset(
 ) {
     ENGLISH(
         "English only",
-        VoiceRecognitionConfiguration(VoiceRecognitionModel.MOONSHINE_TINY, VoiceRecognitionCompute.CPU),
+        VoiceRecognitionConfiguration(VoiceRecognitionModel.DEFAULT, VoiceRecognitionCompute.CPU, automaticCompute = true),
         VoiceSpeechBackend.POCKET_CPU,
         MediaPipeSpeechEngine.POCKET,
         "alba"
     ),
     MULTILINGUAL(
         "Multiple languages",
-        VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU),
+        VoiceRecognitionConfiguration(VoiceRecognitionModel.DEFAULT, VoiceRecognitionCompute.CPU, automaticCompute = true),
         VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU,
         MediaPipeSpeechEngine.POCKET_MULTILINGUAL,
         "azelma"
@@ -58,6 +59,10 @@ internal enum class VoiceSetupPreset(
 
     val language: String get() = "en-US"
     val selection: VoiceSetupSelection get() = VoiceSetupSelection.valueOf(name)
+
+    fun plan(compute: VoiceRecognitionCompute = VoiceRecognitionCompute.CPU, forcedAlignment: Boolean = this == MULTILINGUAL): VoiceSetupPlan =
+        VoiceSetupPlan(this, VoiceInstallPlan.models(recognition.copy(compute = compute), engine, forcedAlignment))
+
     val downloadBytes: Long
         get() = requireNotNull(VoiceRecognitionModelCatalog.pack(recognition.model, recognition.compute)).downloadBytes +
             MediaPipeSpeechCatalog.model(engine).downloadBytes + if (this == MULTILINGUAL) PocketForcedAlignmentModelStore.TOTAL_BYTES else 0
@@ -86,6 +91,7 @@ internal enum class VoiceSetupPreset(
             recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE,
             recognitionModel = recognition.model,
             recognitionCompute = recognition.compute,
+            recognitionComputeAutomatic = recognition.automaticCompute,
             recognitionThreads = recognition.threads,
             synthesis = current.synthesis.selectLanguage(outputLanguageTag(recognitionLanguage)),
             setupSelection = selection,

@@ -220,4 +220,118 @@ class VoiceConversationListeningTest {
         assertEquals(0, f.cues)
         f.session.close()
     }
+
+    @Test fun admittedTextOnlyAnswerContinuesAnActiveConversationOnlyAfterItsTerminalText() {
+        for (streaming in listOf(false, true)) {
+            val f = Fixture(streaming)
+            f.session.speaker()
+            f.capture()
+            assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
+            val partial = "A primeira frase está escrita em português. "
+            f.session.streamReply("text-only", partial)
+            assertEquals(1, f.audio.listeners.size)
+            assertTrue(f.audio.spoken.isEmpty())
+            assertTrue(f.audio.completed.isEmpty())
+            f.session.reply("text-only", partial + "A resposta está completa e mantém a grafia portuguesa.")
+            assertEquals(2, f.audio.listeners.size)
+            assertEquals(VoicePhase.STARTING, f.session.state.phase)
+            assertEquals(1, f.cues)
+            f.audio.listeners.last().ready()
+            assertEquals(2, f.cues)
+            f.session.reply("text-only", "Late duplicate text.")
+            f.audio.listeners.first().final("Late old capture")
+            assertEquals(2, f.audio.listeners.size)
+            assertEquals(1, f.submissions)
+            assertTrue(f.audio.spoken.isEmpty())
+            assertFalse(f.session.autoContinue)
+            f.session.close()
+        }
+    }
+
+    @Test fun textOnlyCompletionCannotStartListeningWithoutAnActiveConversationOrUpgradeAnAcceptedMute() {
+        val typed = Fixture()
+        assertTrue(typed.session.beginMessage("typed", readAloud = false, continueListeningAfterTextOnly = true))
+        typed.session.reply("typed", "A text-only reply to a typed question.")
+        assertTrue(typed.audio.listeners.isEmpty())
+        assertTrue(typed.audio.spoken.isEmpty())
+        assertEquals(VoicePhase.PAUSED, typed.session.state.phase)
+        typed.session.close()
+
+        val muted = Fixture()
+        muted.session.speaker()
+        muted.capture()
+        assertTrue(muted.session.beginMessage("muted", readAloud = false))
+        assertTrue(muted.session.beginMessage("muted", readAloud = false, continueListeningAfterTextOnly = true))
+        muted.session.reply("muted", "The user's silent-answer choice stays silent and paused.")
+        assertEquals(1, muted.audio.listeners.size)
+        assertEquals(VoicePhase.PAUSED, muted.session.state.phase)
+        muted.session.close()
+    }
+
+    @Test fun textOnlyContinuationIsRevokedByStopsOwnershipChangesAndAnExplicitSpeechOptOut() {
+        val stops: List<(VoiceSession) -> Unit> = listOf(
+            VoiceSession::stopTurn,
+            VoiceSession::stopSpeaking,
+            VoiceSession::revokeTextOnlyContinuation,
+            VoiceSession::stopAutomaticListening,
+            { it.pause() },
+            { it.access(true, true, false) },
+            { it.access(false, true, true) },
+            { it.access(true, false, true) },
+            { it.access(true, true, true, readyForNewWork = false) },
+            { it.holdAudio(true) },
+            { it.supersedeMessage("text-only") },
+            VoiceSession::close
+        )
+        for (stop in stops) {
+            val f = Fixture()
+            f.session.speaker()
+            f.capture()
+            assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
+            f.session.streamReply("text-only", "Partial answer.")
+            stop(f.session)
+            f.session.reply("text-only", "The late terminal answer must not reopen capture.")
+            assertEquals(1, f.audio.listeners.size)
+            assertEquals(1, f.submissions)
+            assertTrue(f.audio.spoken.isEmpty())
+            f.session.close()
+        }
+    }
+
+    @Test fun textOnlyCompletionRechecksReadinessAndMicrophoneMuteInsteadOfSchedulingARetry() {
+        for (mute in listOf(false, true)) {
+            val f = Fixture()
+            f.session.speaker()
+            f.capture()
+            assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
+            if (mute) f.session.mute() else f.session.automaticListeningAvailable = { false }
+            f.session.reply("text-only", "Completed text with unavailable next-capture permission.")
+            f.now = 1000
+            f.session.tick()
+            assertEquals(1, f.audio.listeners.size)
+            assertEquals(VoicePhase.PAUSED, f.session.state.phase)
+            assertFalse(f.session.autoContinue)
+            f.session.close()
+        }
+    }
+
+    @Test fun failedOrRevisedTextOnlyAnswersDoNotReopenTheMicrophone() {
+        for (failure in listOf(false, true)) {
+            val f = Fixture()
+            f.session.speaker()
+            f.capture()
+            assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
+            val original = "The original first sentence is complete and contains enough words to emit. "
+            f.session.streamReply("text-only", original)
+            if (failure) {
+                f.session.reply("text-only", "The request failed.", failed = true)
+            } else {
+                f.session.streamReply("text-only", "An incompatible revision replaces the original emitted sentence. ")
+                f.session.reply("text-only", "An incompatible revision replaces the original emitted sentence. Done.")
+            }
+            assertEquals(1, f.audio.listeners.size)
+            assertTrue(f.audio.spoken.isEmpty())
+            f.session.close()
+        }
+    }
 }

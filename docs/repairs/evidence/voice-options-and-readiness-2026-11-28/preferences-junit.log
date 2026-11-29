@@ -1,0 +1,118 @@
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPreferencesTest
+.................
+Time: 3.008
+
+OK (17 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRecognitionPreferenceTest
+......
+Time: 0.078
+
+OK (6 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRecognitionTranslationPreferenceTest
+.....
+Time: 0.02
+
+OK (5 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePreferenceStoreTest
+..........................OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+Time: 3.324
+
+OK (26 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRecognitionPreferenceDefaultsTest
+.............
+Time: 0.196
+
+OK (13 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPlanTest
+........
+Time: 0.017
+
+OK (8 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPlanPreferencesTest
+.........
+Time: 0.224
+
+OK (9 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.SpeechLanguagesTest
+......
+Time: 0.004
+
+OK (6 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionDefaultsTest
+.......
+Time: 0.002
+
+OK (7 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlanTest
+.......
+Time: 0.005
+
+OK (7 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstallSelectionTest
+.OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+...........
+Time: 2.088
+
+OK (12 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceInstallSequenceTest
+....
+Time: 0.06
+
+OK (4 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceInstallObservationTest
+...........
+Time: 0.003
+
+OK (11 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechVolumeTest
+....
+Time: 0.008
+
+OK (4 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceAudioTest
+.OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+...................
+Time: 1.029
+
+OK (20 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.AndroidVoicePrivacyTest
+..
+Time: 0.674
+
+OK (2 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.AndroidSpeechCatalogRecoveryTest
+.......
+Time: 0.085
+
+OK (7 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest#speechVolumeReachesSystemAndDeferredLocalPlaybackWithoutRestartingEither
+.
+Time: 0.008
+
+OK (1 test)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest#playbackMeterFollowsTheActualRouteAcrossSilenceFallbackAndRetiredCallbacks
+.
+Time: 0.006
+
+OK (1 test)
+
+TOTAL tests=166 failures=0

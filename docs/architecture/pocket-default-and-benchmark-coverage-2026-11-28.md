@@ -43,13 +43,7 @@ multilingual Pocket artifact in a benchmark.
 
 ## Caption synchronization
 
-Pocket CPU, multilingual and compiled routes share a source-phrase caption owner.
-With captions enabled, bounded phrase synthesis replaces the native incremental
-input path. Each whole-phrase cue starts and extends only with observed post-tempo
-PCM, then closes at the actual audio end. This streams immediately when word
-alignment is unavailable. SDK syllable-weight estimates do not drive these phrase
-highlights. The presentation queue owns the heard watermark; trimming, refill,
-focus pauses, route changes and cancellation retain their existing clock rules.
+Pocket CPU, multilingual and compiled routes preserve native speech boundaries. Captions never disable the SDK's incremental input, wait for timestamps before releasing PCM, or restart synthesis every eight words. Native SDK word estimates reach the presentation queue as they arrive. Cue-less compiled output uses a whole-phrase cue tied to emitted audio until a valid acoustic refinement arrives. The presented-audio clock controls highlights; caption work never controls AudioTrack pause, resume or buffering.
 
 CPU English and compiled Pocket use the existing Moonshine 0.1.6 runtime with an independently
 installed English attention decoder when captions are requested. The model pack
@@ -58,24 +52,11 @@ lease when available; the additional decoder is 32,515,016 bytes. Installation i
 explicit in CPU caption settings or alongside the compiled speech pack. It does not modify the microphone
 recognizer's installation or initiate a download during playback.
 
-The wrapper splits text into short phrases, retains bounded actual 24 kHz
-post-tempo PCM, and requests final audio-derived word timings before releasing
-that phrase to playback. It maps exact normalized source tokens to their UTF-8
-spans and marks accepted cues `ASR_ALIGNMENT`. The runtime's constant confidence
-value is not a quality measurement and is never used to qualify a cue. Missing
-assets, unmatched text, invalid timing, or the audio buffer bound keep whole-phrase
-audio timing with `SYNTHESIS_SEGMENT` provenance. Multilingual output always uses
-this phrase path; its voices never open the English attention decoder. With captions off,
-the wrapper delegates directly without alignment inference or buffering.
+A rolling eight-second analysis copy follows emitted post-tempo PCM. A separate CPU worker aligns bounded known-source windows; it has one running and one pending job, observed memory admission and its own native-session gate. It cannot block speech inference or queueing. Slow analysis drops obsolete metadata work while preserving every original PCM sample. Cancellation invalidates the original attempt, and model close retains native leases until the worker returns.
 
-English word alignment increases phrase startup latency. Audio-derived
-alignment is model inference, not independently measured perfect acoustic
-boundaries. SDK estimates, native-duration cues, ASR word alignment and synthesis
-segments remain distinct in benchmark exports. Phrase cues cannot satisfy the
-individual-word manifest, including a phrase containing only one word. Raw SDK
-smoke gates still validate lexical metadata coverage separately. Physical listening
-and output-route measurements remain separate from
-structural source coverage and playback-clock validation.
+English results retain `ASR_ALIGNMENT` provenance; the separately installed multilingual CTC pack supplies `FORCED_ALIGNMENT`. Valid results update current/future word intervals through the same trimming and source projections. Completed words never reappear, and native-duration cues remain authoritative. Unavailable or rejected analysis retains original SDK estimates or whole-phrase timing without manufactured word durations.
+
+Acoustic refinements may arrive after a word has played and are then omitted from visible replay. SDK estimates, native durations, ASR/forced alignment and provisional synthesis segments remain distinct in benchmark exports. Source coverage, host continuity regressions and playback-clock consistency do not establish physical-device audible synchronization or annotated acoustic accuracy. See [the multilingual alignment guide](pocket-multilingual-acoustic-alignment.md) for lifecycle and measurement details.
 
 ## Benchmark completeness and recognition recovery
 

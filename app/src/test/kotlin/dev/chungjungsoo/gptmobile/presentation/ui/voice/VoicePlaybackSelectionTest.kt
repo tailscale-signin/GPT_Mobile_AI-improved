@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
+import dev.chungjungsoo.gptmobile.data.voice.UnavailableVoicePhraseEngineFactory
+import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngine
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngineFactory
@@ -123,7 +125,7 @@ class VoicePlaybackSelectionTest {
         assertSame(accepted.factory, selected.factory)
         assertEquals("fr-FR", selected.profile.tag)
         assertTrue(selected.requireLocalOutput)
-        val warmCache = VoiceTranslationFactoryCache(factories = mapOf("fr-FR:estelle" to accepted.factory))
+        val warmCache = VoiceTranslationFactoryCache(factories = mapOf("fr-FR:estelle" to requireNotNull(accepted.factory)))
         assertSame(warmCache, warmCache.afterSettingsChange(settings, settings.copy()))
         assertSame(accepted.factory, warmCache["fr-FR:estelle"])
     }
@@ -180,6 +182,63 @@ class VoicePlaybackSelectionTest {
         assertSame(cache, cache.publish(request, settings.copy(bucket = MediaPipeKokoroBucket.TOKENS_128), pair, prepared))
         assertSame(cache, cache.publish(request, settings, pair.copy(sourceLanguage = "en-US"), prepared))
         assertSame(cache, cache.publish(request, settings, null, prepared))
+    }
+
+    @Test fun textOnlyTranslationRetainsPortugalAndCannotReuseAnOrdinaryBrazilianFactory() {
+        val ordinary = factory("ordinary-rafael")
+        val brazil = requireNotNull(MediaPipeSpeechVoices.forVoice("rafael"))
+        val target = requireNotNull(VoiceTranslationPair(translationLanguage = "pt-PT").normalized().resolve("en-US"))
+        val selected = selectVoicePlayback(ordinary, brazil, VoiceTranslationPlayback(target, null))
+        assertEquals("pt-PT", selected.profile.tag)
+        assertTrue(selected.profile.voices.isEmpty())
+        assertFalse(selected.canSpeak)
+        assertTrue(selected.requireLocalOutput)
+        assertTrue(selected.factory is UnavailableVoicePhraseEngineFactory)
+    }
+
+    @Test fun ordinaryPortugalSelectionCannotReuseAnyInstalledBrazilianVoiceOrSystemFallback() {
+        val selected = selectVoicePlayback(
+            factory("ordinary-rafael"),
+            requireNotNull(MediaPipeSpeechVoices.forVoice("rafael")),
+            null,
+            requestedLanguage = "pt-PT",
+            requestedOutput = VoiceLanguageOutput.SPOKEN
+        )
+        assertFalse(selected.canSpeak)
+        assertTrue(selected.requireLocalOutput)
+        assertEquals("pt-PT", selected.profile.tag)
+        assertTrue(selected.factory is UnavailableVoicePhraseEngineFactory)
+    }
+
+    @Test fun textOnlyDestinationDoesNotPrewarmEvenIfACacheContainsAnOldVoice() {
+        val pair = VoiceTranslationPair(translationLanguage = "pt-PT", sourceLanguage = "en-US").normalized()
+        val cache = VoiceTranslationFactoryCache(factories = mapOf("pt-PT:" to factory("unexpected-portugal"), "pt-BR:rafael" to factory("brazil")))
+        for (phase in listOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING)) {
+            assertNull(selectTranslationPreparationFactory(true, pair, cache, null, phase, false))
+        }
+        val english = factory("english")
+        val englishCache = VoiceTranslationFactoryCache(factories = mapOf("en-US:azelma" to english))
+        assertSame(english, selectTranslationPreparationFactory(true, pair.copy(sourceLanguage = "pt-PT"), englishCache, null, VoicePhase.LISTENING, false))
+    }
+
+    @Test fun malformedPortugalTargetCannotBorrowBrazilianAudioEvenWithAFactory() {
+        val invalid = VoiceTranslationPlayback(VoiceTranslationTarget("en-US", "pt-PT", "rafael", VoiceLanguageOutput.SPOKEN), factory("wrong-brazil"))
+        val selected = selectVoicePlayback(factory("ordinary"), requireNotNull(MediaPipeSpeechVoices.forVoice("alba")), invalid)
+        assertFalse(selected.canSpeak)
+        assertTrue(selected.requireLocalOutput)
+        assertTrue(selected.factory is UnavailableVoicePhraseEngineFactory)
+    }
+
+    @Test fun textOnlyFactoryIsStableAcrossPresentationUpdatesAndVoiceChanges() {
+        val brazil = requireNotNull(MediaPipeSpeechVoices.forVoice("rafael"))
+        val english = requireNotNull(MediaPipeSpeechVoices.forVoice("alba"))
+        val before = selectVoicePlayback(factory("before"), brazil, null, "pt-PT")
+        val after = selectVoicePlayback(factory("after"), english, null, "pt-PT")
+        val target = requireNotNull(VoiceTranslationPair(translationLanguage = "pt-PT").normalized().resolve("en-US"))
+        val translated = selectVoicePlayback(factory("translation"), brazil, VoiceTranslationPlayback(target, null))
+        assertSame(before.factory, after.factory)
+        assertSame(before.factory, translated.factory)
+        assertFalse(before.factory.isReady())
     }
 
     private fun factory(name: String) = object : VoicePhraseEngineFactory {

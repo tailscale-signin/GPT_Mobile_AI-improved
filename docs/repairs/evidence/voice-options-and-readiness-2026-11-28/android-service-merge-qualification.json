@@ -1,0 +1,12 @@
+{
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "selected_tests": [
+    "dev.chungjungsoo.gptmobile.data.voice.AndroidSpeechQualificationTest"
+  ],
+  "manifest_sha256": "1568f0d517fa0da109223767339d567e215acad8350e91a22707a50246d26039",
+  "tests_jar_sha256": "be0cc426c91023af053a0f9b180421c91948588aa6820d7be09007d67f0b5fb8",
+  "all_source_bindings_current_after_run": true,
+  "full_android_qualification": false,
+  "physical_qualification": false
+}

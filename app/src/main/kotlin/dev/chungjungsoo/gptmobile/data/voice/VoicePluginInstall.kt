@@ -326,6 +326,9 @@ internal object VoicePluginInstall {
     fun startModels(context: Context, configuration: VoiceRecognitionConfiguration, engine: MediaPipeSpeechEngine, forcedAlignment: Boolean = false) =
         start(context, VoiceInstallPlan.models(configuration, engine, forcedAlignment))
 
+    /** Setup passes the exact plan shown and committed before scheduling any transfer. */
+    fun startPlan(context: Context, plan: VoiceInstallPlan) = start(context, plan)
+
     @Synchronized
     private fun start(context: Context, plan: VoiceInstallPlan) {
         markFirstLaunchHandled(context)

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
 import android.media.AudioManager
+import android.os.Bundle
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -13,9 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentCaptor
+import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
-import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
@@ -28,6 +29,37 @@ import org.robolectric.annotation.LooperMode
 @Config(manifest = Config.NONE, sdk = [34])
 @LooperMode(LooperMode.Mode.PAUSED)
 class AndroidVoiceAudioTest {
+    @Test fun volumeAppliesToTheNextUtteranceWithoutRestartingActiveSystemSpeech() {
+        var initialized: TextToSpeech.OnInitListener? = null
+        val engine = mock(TextToSpeech::class.java)
+        val audio = AndroidVoiceAudio(RuntimeEnvironment.getApplication(), java.util.concurrent.Executor { it.run() }) { _, callback ->
+            initialized = callback
+            engine
+        }
+        audio.allowOnlineSpeech = true
+        try {
+            audio.configureSpeechVolume(.4f)
+            audio.speak("First reply", {}, { error(it) })
+            requireNotNull(initialized).onInit(TextToSpeech.SUCCESS)
+            shadowOf(Looper.getMainLooper()).idle()
+            val first = ArgumentCaptor.forClass(Bundle::class.java)
+            verify(engine).speak(eq<CharSequence>("First reply"), eq(TextToSpeech.QUEUE_ADD), first.capture(), anyString())
+            assertEquals(.4f, first.value.getFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME), 0f)
+            org.mockito.Mockito.clearInvocations(engine)
+            audio.configureSpeechVolume(2f)
+            verify(engine, org.mockito.Mockito.never()).stop()
+            verify(engine, org.mockito.Mockito.never()).speak(any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), anyString())
+            audio.speak("Next reply", {}, { error(it) })
+            shadowOf(Looper.getMainLooper()).idle()
+            val next = ArgumentCaptor.forClass(Bundle::class.java)
+            verify(engine).speak(eq<CharSequence>("Next reply"), eq(TextToSpeech.QUEUE_ADD), next.capture(), anyString())
+            assertEquals(1f, next.value.getFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME), 0f)
+            assertEquals(.4f, first.value.getFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME), 0f)
+        } finally {
+            audio.close()
+        }
+    }
+
     @Test fun modernPlatformFailureKeepsItsTypedCodeAndRejectsStaleCallbacks() {
         var initialized: TextToSpeech.OnInitListener? = null
         val engine = mock(TextToSpeech::class.java)
@@ -45,7 +77,7 @@ class AndroidVoiceAudioTest {
             val listener = ArgumentCaptor.forClass(UtteranceProgressListener::class.java)
             val utterance = ArgumentCaptor.forClass(String::class.java)
             verify(engine).setOnUtteranceProgressListener(listener.capture())
-            verify(engine).speak(eq<CharSequence>("Saved reply"), eq(TextToSpeech.QUEUE_ADD), isNull(), utterance.capture())
+            verify(engine).speak(eq<CharSequence>("Saved reply"), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), utterance.capture())
             listener.value.onError("stale-private-id", TextToSpeech.ERROR_NETWORK)
             main.idle()
             assertTrue(failures.isEmpty())
@@ -82,7 +114,7 @@ class AndroidVoiceAudioTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals("OFFLINE_VOICE_UNAVAILABLE", failures.single().code)
             assertEquals(VoicePlaybackFailureStage.CATALOG, failures.single().stage)
-            verify(engine, org.mockito.Mockito.never()).speak(org.mockito.ArgumentMatchers.any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), isNull(), anyString())
+            verify(engine, org.mockito.Mockito.never()).speak(org.mockito.ArgumentMatchers.any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), anyString())
         } finally {
             audio.close()
         }
@@ -127,7 +159,7 @@ class AndroidVoiceAudioTest {
                 audio.speak(prepared, {}, { error(it) })
                 requireNotNull(initialized).onInit(TextToSpeech.SUCCESS)
                 shadowOf(Looper.getMainLooper()).idle()
-                verify(engine).speak(eq<CharSequence>(expected), eq(TextToSpeech.QUEUE_ADD), isNull(), anyString())
+                verify(engine).speak(eq<CharSequence>(expected), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), anyString())
             } finally {
                 audio.close()
             }
@@ -156,7 +188,7 @@ class AndroidVoiceAudioTest {
             val callbacks = ArgumentCaptor.forClass(UtteranceProgressListener::class.java)
             verify(engine).setOnUtteranceProgressListener(callbacks.capture())
             val utterance = ArgumentCaptor.forClass(String::class.java)
-            verify(engine).speak(eq<CharSequence>("Read custom and release."), eq(TextToSpeech.QUEUE_ADD), isNull(), utterance.capture())
+            verify(engine).speak(eq<CharSequence>("Read custom and release."), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), utterance.capture())
             callbacks.value.onRangeStart(utterance.value, 5, 11, 0)
             callbacks.value.onRangeStart(utterance.value, 16, 23, 1)
             shadowOf(Looper.getMainLooper()).idle()
@@ -191,7 +223,7 @@ class AndroidVoiceAudioTest {
             val callbacks = ArgumentCaptor.forClass(UtteranceProgressListener::class.java)
             verify(engine).setOnUtteranceProgressListener(callbacks.capture())
             val utterance = ArgumentCaptor.forClass(String::class.java)
-            verify(engine).speak(eq<CharSequence>("sow uses see plus plus."), eq(TextToSpeech.QUEUE_ADD), isNull(), utterance.capture())
+            verify(engine).speak(eq<CharSequence>("sow uses see plus plus."), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), utterance.capture())
             callbacks.value.onRangeStart(utterance.value, 9, 12, 0)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(listOf(Triple(0, original, 9..11)), ranges)
@@ -230,7 +262,7 @@ class AndroidVoiceAudioTest {
             val callbacks = ArgumentCaptor.forClass(UtteranceProgressListener::class.java)
             verify(engine).setOnUtteranceProgressListener(callbacks.capture())
             val utterance = ArgumentCaptor.forClass(String::class.java)
-            verify(engine).speak(eq<CharSequence>("Measured words."), eq(TextToSpeech.QUEUE_ADD), isNull(), utterance.capture())
+            verify(engine).speak(eq<CharSequence>("Measured words."), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), utterance.capture())
             time = 200
             callbacks.value.onBeginSynthesis(utterance.value, 24000, 2, 1)
             time = 400
@@ -329,7 +361,7 @@ class AndroidVoiceAudioTest {
             worker.join(3000)
             assertTrue(!worker.isAlive)
             shadowOf(Looper.getMainLooper()).idle()
-            verify(engine, org.mockito.Mockito.never()).speak(org.mockito.ArgumentMatchers.any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), isNull(), anyString())
+            verify(engine, org.mockito.Mockito.never()).speak(org.mockito.ArgumentMatchers.any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), anyString())
             assertTrue(failures.isEmpty())
         } finally {
             release.countDown()
@@ -356,7 +388,7 @@ class AndroidVoiceAudioTest {
             val listener = ArgumentCaptor.forClass(UtteranceProgressListener::class.java)
             verify(engine).setOnUtteranceProgressListener(listener.capture())
             val utterance = ArgumentCaptor.forClass(String::class.java)
-            verify(engine).speak(eq<CharSequence>("Finished sentence."), eq(TextToSpeech.QUEUE_ADD), isNull(), utterance.capture())
+            verify(engine).speak(eq<CharSequence>("Finished sentence."), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), utterance.capture())
             listener.value.onStart(utterance.value)
             main.idle()
             listener.value.onDone(utterance.value)
@@ -401,7 +433,7 @@ class AndroidVoiceAudioTest {
             assertTrue(failures.isEmpty())
             verify(engine, org.mockito.Mockito.never()).shutdown()
             val utterance = ArgumentCaptor.forClass(String::class.java)
-            verify(engine).speak(eq<CharSequence>("Current reply"), eq(TextToSpeech.QUEUE_ADD), isNull(), utterance.capture())
+            verify(engine).speak(eq<CharSequence>("Current reply"), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), utterance.capture())
             listener.value.onDone(utterance.value)
             main.idle()
             assertEquals(1, completions)
@@ -427,7 +459,7 @@ class AndroidVoiceAudioTest {
             val listener = ArgumentCaptor.forClass(UtteranceProgressListener::class.java)
             verify(engine).setOnUtteranceProgressListener(listener.capture())
             val utterance = ArgumentCaptor.forClass(String::class.java)
-            verify(engine).speak(eq<CharSequence>("First reply"), eq(TextToSpeech.QUEUE_ADD), isNull(), utterance.capture())
+            verify(engine).speak(eq<CharSequence>("First reply"), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), utterance.capture())
             listener.value.onDone(utterance.value)
             main.idle()
             verify(engine, org.mockito.Mockito.never()).stop()
@@ -470,7 +502,7 @@ class AndroidVoiceAudioTest {
             callbacks[1].onInit(TextToSpeech.SUCCESS)
             shadowOf(Looper.getMainLooper()).idle()
             verify(engines[1]).setLanguage(Locale.getDefault())
-            verify(engines[1]).speak(eq<CharSequence>("Next reply"), eq(TextToSpeech.QUEUE_ADD), isNull(), anyString())
+            verify(engines[1]).speak(eq<CharSequence>("Next reply"), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), anyString())
             assertEquals(1, failures.size)
         } finally {
             audio.close()
@@ -534,7 +566,7 @@ class AndroidVoiceAudioTest {
             val listener = ArgumentCaptor.forClass(UtteranceProgressListener::class.java)
             verify(engine).setOnUtteranceProgressListener(listener.capture())
             val utterance = ArgumentCaptor.forClass(String::class.java)
-            verify(engine).speak(eq<CharSequence>("Recovered reply"), eq(TextToSpeech.QUEUE_ADD), isNull(), utterance.capture())
+            verify(engine).speak(eq<CharSequence>("Recovered reply"), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), utterance.capture())
             listener.value.onStart(utterance.value)
             main.idle()
             listener.value.onDone(utterance.value)
@@ -563,7 +595,7 @@ class AndroidVoiceAudioTest {
         shadowOf(Looper.getMainLooper()).idle()
         verify(engine, org.mockito.Mockito.never()).stop()
         verify(engine, org.mockito.Mockito.times(1)).shutdown()
-        verify(engine, org.mockito.Mockito.never()).speak(org.mockito.ArgumentMatchers.any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), isNull(), anyString())
+        verify(engine, org.mockito.Mockito.never()).speak(org.mockito.ArgumentMatchers.any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), anyString())
         assertTrue(failures.isEmpty())
     }
 
@@ -592,7 +624,7 @@ class AndroidVoiceAudioTest {
             mock(TextToSpeech::class.java).also { engine ->
                 engines += engine
                 if (engines.size == 1) {
-                    org.mockito.Mockito.`when`(engine.speak(org.mockito.ArgumentMatchers.any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), isNull(), anyString())).thenReturn(TextToSpeech.ERROR)
+                    org.mockito.Mockito.`when`(engine.speak(org.mockito.ArgumentMatchers.any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), anyString())).thenReturn(TextToSpeech.ERROR)
                 }
             }
         }
@@ -609,7 +641,7 @@ class AndroidVoiceAudioTest {
             assertEquals(2, engines.size)
             callbacks[1].onInit(TextToSpeech.SUCCESS)
             shadowOf(Looper.getMainLooper()).idle()
-            verify(engines[1]).speak(eq<CharSequence>("Recovered reply"), eq(TextToSpeech.QUEUE_ADD), isNull(), anyString())
+            verify(engines[1]).speak(eq<CharSequence>("Recovered reply"), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), anyString())
             assertEquals(1, failures.size)
         } finally {
             audio.close()

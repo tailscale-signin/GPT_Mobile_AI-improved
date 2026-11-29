@@ -1,0 +1,25 @@
+{
+  "repository_head": "539b27955b1a18281c84ec28209131f463ab70bc",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechVolumeSettings.kt": "04b15ecb62f0092c062a21b7f890991c9d1993f94adbe73a3232e41976ad2741",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechVolume.kt": "e23439b00bb0f8c00750cb649a1bc5a6bc7ac1d03d90f37d2b50654fbca776bb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechVolumeSettingsTest.kt": "9f211368c9a2a5fc21d165075e3b21f67803b384d2e041557f111636f47e345d"
+  },
+  "extractions": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "b1621952b47d6c2435747b01880615bfe9906c16559165e0e494a7f322957621",
+      "declaration_sha256": "6b5648bfb8e9a9b852f3a61636399b8ebfd58a8c7b15cb7efa76b81281bf3027"
+    }
+  ],
+  "ports_sha256": {
+    "VoiceSettingsSection.kt": "1fa8875bbc9f77fc04f0bb6d1bf71b052e609f4e4ba915b343dd8c0d08b8940f"
+  },
+  "support_jar": "/workspace/scratch/69634ea7e93f/validation/voice-setup-preferences/verified/production.jar",
+  "support_sha256": "a80129c05e9a727480ed56b2911aa74ee61b642a1ea3e4a8018f395b7dc9eee5",
+  "scope": "Whole current speech volume control and policy with exact section composable, plus actual Compose gesture/semantics/reset test. Real Material/Compose and cached merged Android resources under Robolectric SDK34. No source replacements for gain/slider behavior; no handset speaker or whole Android APK qualification.",
+  "production-compile_exit": 0,
+  "test-compile_exit": 0,
+  "junit_exit": 0,
+  "tests_passed": 1
+}

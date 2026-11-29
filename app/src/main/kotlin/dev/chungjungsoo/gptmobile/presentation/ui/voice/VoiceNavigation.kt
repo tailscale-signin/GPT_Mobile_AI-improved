@@ -25,11 +25,9 @@ import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
-import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallState
 import dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstall
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
-import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
@@ -51,8 +49,9 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         val preferences by voiceSettings.preferences.collectAsStateWithLifecycle()
         val setupApplying by voiceSettings.setupApplying.collectAsStateWithLifecycle()
         val setupError by voiceSettings.setupError.collectAsStateWithLifecycle()
-        val setupTarget by voiceSettings.setupTarget.collectAsStateWithLifecycle()
-        val setupForcedAlignmentTarget by voiceSettings.setupForcedAlignmentTarget.collectAsStateWithLifecycle()
+        val setupPlans by voiceSettings.setupPlans.collectAsStateWithLifecycle()
+        val setupTargetPlan by voiceSettings.setupTargetPlan.collectAsStateWithLifecycle()
+        val acceptedSetupPlan = setupTargetPlan ?: preferences?.let(VoiceSetupPlan::restore)
         var advancedSetup by rememberSaveable { mutableStateOf(false) }
         var choosePreset by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(backendOwner, preferences) {
@@ -64,8 +63,8 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         val recognitionStore = stores?.recognition?.store(recognitionConfiguration)
         val recognition = recognitionStore?.state?.collectAsStateWithLifecycle()?.value
         LaunchedEffect(recognitionStore) { recognitionStore?.refresh(forceVerification = false) }
-        val setupRecognitionStore = setupTarget?.recognition?.takeUnless { it == recognitionConfiguration }?.let { stores?.recognition?.store(it) }
-        val setupRecognition = setupRecognitionStore?.state?.collectAsStateWithLifecycle()?.value ?: recognition
+        val setupRecognitionStore = acceptedSetupPlan?.recognition?.let { stores?.recognition?.store(it) }
+        val setupRecognition = if (acceptedSetupPlan == null) recognition else setupRecognitionStore?.state?.collectAsStateWithLifecycle()?.value
         LaunchedEffect(setupRecognitionStore) { setupRecognitionStore?.refresh(forceVerification = false) }
         val kokoro = stores?.kokoro?.state?.collectAsStateWithLifecycle()?.value
         val defaultStreaming = stores?.defaultStreaming?.state?.collectAsStateWithLifecycle()?.value
@@ -82,7 +81,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             preferences?.setupOperationId == null &&
             !setupApplying &&
             setupError == null &&
-            (setupTarget == null || (preferences?.setupSelection == setupTarget?.selection && recognitionConfiguration == setupTarget?.recognition && backend.backend == setupTarget?.speechBackend)) &&
+            (setupTargetPlan == null || (preferences?.setupSelection == setupTargetPlan?.preset?.selection && setupTargetPlan?.matchesRecognition(recognitionConfiguration) == true && backend.backend == setupTargetPlan?.preset?.speechBackend)) &&
             (androidRecognition || recognitionConfiguration.model.supportsLanguage(preferences?.language.orEmpty())) &&
             voiceEntryModelsReady(recognition, kokoro, backend, preferences?.spokenReplies != false, if (androidRecognition) offlineService else null)
         val installation by VoicePluginInstall.state.collectAsStateWithLifecycle()
@@ -109,21 +108,22 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             modelPreparation = modelPreparation[state.selected],
             recheckModel = { model.recheckGatewayModel(state.selected) },
             modelsReady = modelsReady,
-            showInstallation = setupTarget != null || preferences?.setupSelection?.preset != null || choosePreset || installation.pending || installation.phase in setOf("FAILED", "CANCELLED"),
+            showInstallation = setupTargetPlan != null || preferences?.setupSelection?.preset != null || choosePreset || installation.pending || installation.phase in setOf("FAILED", "CANCELLED"),
             setup = {
                 val savedSetup = preferences
-                val preset = setupTarget ?: savedSetup?.setupSelection?.preset
-                val presetMatches = preset != null && savedSetup?.recognitionConfiguration == preset.recognition && backend.backend == preset.speechBackend
-                val showPresets = setupApplying || setupError != null || !advancedSetup && (choosePreset || savedSetup?.setupSelection == VoiceSetupSelection.REQUIRED || setupTarget != null || savedSetup?.setupOperationId != null || presetMatches)
+                val selectedPlan = acceptedSetupPlan
+                val preset = selectedPlan?.preset
+                val presetMatches = selectedPlan != null && savedSetup?.recognitionConfiguration?.let(selectedPlan::matchesRecognition) == true && backend.backend == preset?.speechBackend
+                val showPresets = setupApplying || setupError != null || !advancedSetup && (choosePreset || savedSetup?.setupSelection == VoiceSetupSelection.REQUIRED || setupTargetPlan != null || savedSetup?.setupOperationId != null || presetMatches)
                 if (savedSetup == null) {
                     androidx.compose.material3.LinearProgressIndicator()
                 } else if (showPresets) {
-                    val includeForcedAlignment = preset == VoiceSetupPreset.MULTILINGUAL && (setupForcedAlignmentTarget ?: savedSetup.setupForcedAlignment)
-                    val selectedInstall = preset?.let { selected ->
-                        installation.takeIf { it.planId == VoiceInstallPlan.models(selected.recognition, selected.engine, includeForcedAlignment).identity }
+                    val includeForcedAlignment = selectedPlan?.forcedAlignment == true
+                    val selectedInstall = selectedPlan?.let { selected ->
+                        installation.takeIf { it.planId == selected.install.identity }
                     } ?: VoiceInstallState()
                     VoiceLanguageSetup(
-                        selected = preset.takeUnless { choosePreset },
+                        selected = selectedPlan.takeUnless { choosePreset },
                         recognition = setupRecognition,
                         speech = preset?.let { backend.streamingModels[it.engine] },
                         installation = selectedInstall,
@@ -133,19 +133,19 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         recognitionLanguage = savedSetup.language,
                         replyLanguage = if (backend.backend == preset?.speechBackend) backend.synthesisProfile(savedSetup.synthesis).tag else null,
                         preparationMessage = backend.status,
-                        includeForcedAlignment = includeForcedAlignment,
                         forcedAlignmentModel = backend.pocketForcedAlignmentModel,
+                        plans = setupPlans,
                         select = { selected ->
                             choosePreset = false
-                            voiceSettings.selectSetupPreset(selected)
+                            voiceSettings.selectSetupPlan(selected)
                         },
                         retry = {
-                            preset?.let { selected ->
+                            selectedPlan?.let { selected ->
                                 if (setupError != null || savedSetup.setupOperationId != null) {
-                                    voiceSettings.selectSetupPreset(selected, includeForcedAlignment)
+                                    voiceSettings.selectSetupPlan(selected)
                                 } else {
-                                    backendOwner.selectBackend(selected.speechBackend)
-                                    VoicePluginInstall.startModels(context, selected.recognition, selected.engine, includeForcedAlignment)
+                                    backendOwner.selectBackend(selected.preset.speechBackend)
+                                    VoicePluginInstall.startPlan(context, selected.install)
                                 }
                             }
                         },
@@ -181,9 +181,20 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                             saved.recognitionCompute,
                             saved.recognitionThreads,
                             saved.language,
-                            { selected -> voiceSettings.save(saved.copy(recognitionModel = selected, recognitionCompute = VoiceRecognitionCompute.CPU, recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE)) },
-                            { selected -> voiceSettings.save(saved.copy(recognitionCompute = selected)) },
-                            { selected -> voiceSettings.save(saved.copy(recognitionThreads = selected)) }
+                            { selected ->
+                                voiceAutomaticRecognitionCompute(selected, setupPlans?.get(VoiceSetupPreset.MULTILINGUAL))?.let { compute ->
+                                    voiceSettings.save(saved.copy(recognitionModel = selected, recognitionCompute = compute, recognitionComputeAutomatic = true, recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE))
+                                }
+                            },
+                            { selected -> voiceSettings.save(saved.copy(recognitionCompute = selected, recognitionComputeAutomatic = false)) },
+                            { selected -> voiceSettings.save(saved.copy(recognitionThreads = selected)) },
+                            automaticCompute = saved.recognitionComputeAutomatic,
+                            selectAutomaticCompute = {
+                                voiceAutomaticRecognitionCompute(saved.recognitionModel, setupPlans?.get(VoiceSetupPreset.MULTILINGUAL))?.let { compute ->
+                                    voiceSettings.save(saved.copy(recognitionCompute = compute, recognitionComputeAutomatic = true))
+                                }
+                            },
+                            automaticComputeReady = setupPlans != null
                         )
                         RecognitionLanguageChoice(saved.language, saved.recognitionBackend, saved.recognitionModel) { tag, engine ->
                             voiceSettings.save(saved.copy(language = tag, recognitionBackend = engine))

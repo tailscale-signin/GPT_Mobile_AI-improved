@@ -24,6 +24,7 @@ internal interface KokoroOutput {
     fun configureThreads(value: Int) = Unit
     fun configurePacing(pause: VoicePauseDuration, performance: VoicePerformanceMode) = Unit
     fun configurePronunciation(overrides: Map<String, String>, language: String = "en") = Unit
+    fun configureSpeechVolume(value: Float) = Unit
     fun configureCaptionOffset(milliseconds: Int) = Unit
     fun configureCaptionAlignment(enabled: Boolean) = Unit
     fun calibrateCaptionOffset(milliseconds: Int) = configureCaptionOffset(milliseconds)
@@ -81,6 +82,10 @@ internal class VoicePluginAudio(
     private var interruptionEpoch = 0L
     private var playingTicket: Long? = null
     private var playbackLevel: () -> Float? = { null }
+    private val mutablePlaybackHasMeter = MutableStateFlow(false)
+
+    /** Route capability, not the latest sample: a quiet or refilling local meter stays metered. */
+    val playbackHasMeter: StateFlow<Boolean> get() = mutablePlaybackHasMeter
     var listeningStyle: VoiceListeningStyle
         get() = (local as? LocalVoiceRecognitionInput)?.listeningStyle ?: VoiceListeningStyle.NATURAL
         set(value) {
@@ -98,10 +103,11 @@ internal class VoicePluginAudio(
         if (!enabled) stopMonitoring(clearPlayback = false) else playingTicket?.let(::startMonitoring)
     }
 
-    private fun playbackBegan(ticket: Long, level: () -> Float? = { null }) {
+    private fun playbackBegan(ticket: Long, meter: StateFlow<Float?>? = null) {
         if (closed || playbackGeneration != ticket) return
         playingTicket = ticket
-        playbackLevel = level
+        playbackLevel = { meter?.value }
+        mutablePlaybackHasMeter.value = meter != null
         playbackStarted?.invoke()
         startMonitoring(ticket)
     }
@@ -122,7 +128,10 @@ internal class VoicePluginAudio(
     private fun stopMonitoring(clearPlayback: Boolean = true) {
         interruptionEpoch++
         monitoringTicket = null
-        if (clearPlayback) playingTicket = null
+        if (clearPlayback) {
+            playingTicket = null
+            mutablePlaybackHasMeter.value = false
+        }
         interruption?.stopInterruptionMonitoring()
     }
 
@@ -145,6 +154,13 @@ internal class VoicePluginAudio(
         val cleaned = VoicePronunciationOverrides.clean(overrides)
         system.configurePronunciation(cleaned, language)
         kokoro?.configurePronunciation(cleaned, language)
+    }
+
+    override fun configureSpeechVolume(value: Float) {
+        if (closed) return
+        val volume = VoiceSpeechVolume.normalize(value)
+        system.configureSpeechVolume(volume)
+        kokoro?.configureSpeechVolume(volume)
     }
 
     /** Recognition receives the written forms, not output phonetic substitutions. */
@@ -201,7 +217,7 @@ internal class VoicePluginAudio(
         val origin = diagnosticProbe
         var finished = false
         fun current() = !closed && playbackGeneration == ticket
-        output.bindPlaybackStarted { if (current() && !useFallback) playbackBegan(ticket) { output.outputLevel?.value } }
+        output.bindPlaybackStarted { if (current() && !useFallback) playbackBegan(ticket, output.outputLevel) }
         system.bindPlaybackStarted { if (current() && useFallback) playbackBegan(ticket) }
         fun finishFallback() {
             if (!current() || fallbackStarted) return
@@ -341,7 +357,7 @@ internal class VoicePluginAudio(
             return
         }
         system.stop()
-        kokoro.bindPlaybackStarted { if (current()) playbackBegan(ticket) { kokoro.outputLevel?.value } }
+        kokoro.bindPlaybackStarted { if (current()) playbackBegan(ticket, kokoro.outputLevel) }
         kokoro.speakProjectedWithFailure(text, voice, complete = {
             if (!closed && ticket == playbackGeneration) {
                 stopMonitoring()

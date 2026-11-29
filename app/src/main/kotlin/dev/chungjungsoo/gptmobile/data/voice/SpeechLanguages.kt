@@ -42,7 +42,7 @@ internal object SpeechLanguages {
     fun recognitionBackend(
         tag: String,
         englishBackend: VoiceRecognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE,
-        model: VoiceRecognitionModel = VoiceRecognitionModel.MOONSHINE_TINY
+        model: VoiceRecognitionModel = VoiceRecognitionModel.DEFAULT
     ) = if (model.supportsLanguage(tag)) {
         englishBackend
     } else {

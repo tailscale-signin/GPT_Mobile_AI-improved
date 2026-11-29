@@ -70,7 +70,7 @@ class VoiceRecognitionModelCatalogTest {
         assertFalse(VoiceRecognitionModel.ZIPFORMER_FR.supportsLanguage("en-US"))
         assertNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.MOONSHINE_SMALL, VoiceRecognitionCompute.GPU))
         assertNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.ZIPFORMER_FR, VoiceRecognitionCompute.NPU))
-        assertEquals(VoiceRecognitionModel.MOONSHINE_TINY, VoiceRecognitionModel.fromSaved("removed-model"))
+        assertEquals(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionModel.fromSaved("removed-model"))
         assertEquals(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionModel.fromSaved("nemotron-3.5"))
         assertEquals(VoiceRecognitionCompute.CPU, VoiceRecognitionCompute.fromSaved("removed-provider"))
     }

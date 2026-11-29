@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "evidenceKind": "host workflow/API boundary and dependency metadata; no model inference or acoustic qualification",
+  "sourceFiles": {
+    "scripts/pocket_portuguese_voice.py": "6ed7775fde575eea80dc5c1da1d5a6b3319a5715f9aa3330f7d344e6b804c358",
+    "scripts/tests/test_pocket_portuguese_voice.py": "41de2c5d6285307afb6155afad4f497e16a3f0266f48406ef3c32acfe6ce7d8b",
+    "scripts/requirements-pocket-portuguese-voice.txt": "fa14eb1d7bc9bfc52839166ac93f29184cfc20fc9b52327a96a0b54f1a9ae01c",
+    "docs/audits/pocket-portuguese-voice-python.json": "c7b70d9872d043faa5628c76de30dc12a525fc23d115c98ef259536bec48057f",
+    "docs/android/pocket-portuguese-custom-voice.md": "144927522f888992719c159ce8035ac0a2066aecd72e92e4b5d3bb00b97e0fad"
+  },
+  "commands": [
+    {
+      "name": "unittest",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-m",
+        "unittest",
+        "scripts.tests.test_pocket_portuguese_voice",
+        "-v"
+      ],
+      "exitCode": 0,
+      "logSha256": "b3a0c84e16be01496f229f045408ee75a68a69e01ee38bec0354d5f9ce249fd9"
+    },
+    {
+      "name": "syntax",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-m",
+        "py_compile",
+        "scripts/pocket_portuguese_voice.py",
+        "scripts/tests/test_pocket_portuguese_voice.py"
+      ],
+      "exitCode": 0,
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "cli-help",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "scripts/pocket_portuguese_voice.py",
+        "--help"
+      ],
+      "exitCode": 0,
+      "logSha256": "eac7e18a2766fdfdd89780e00af3a038283e679bb323e29181a1ca5f7cbbb5b7"
+    }
+  ],
+  "reusedUnchangedDependencyAndUpstreamEvidence": {
+    "manifest": "/workspace/scratch/07001a4706e2/validation/pocket-portuguese/final/manifest.json",
+    "manifestSha256": "41f4969f8907b3898f483426ca45a8821f98e56d9bd4f6a9627816ce5afeed25",
+    "requirementsSha256": "fa14eb1d7bc9bfc52839166ac93f29184cfc20fc9b52327a96a0b54f1a9ae01c",
+    "publisherAuditSha256": "c7b70d9872d043faa5628c76de30dc12a525fc23d115c98ef259536bec48057f",
+    "scope": "Exact unchanged CPU requirement lock dry run and actual official small wheel/API/config verification; no model inference"
+  }
+}

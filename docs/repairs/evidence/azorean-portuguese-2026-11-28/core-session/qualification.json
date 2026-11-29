@@ -1,0 +1,25 @@
+{
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "selected_tests": [
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePreferenceStoreTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRecognitionTranslationPreferenceTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePortuguesePreferenceTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceTuningPreferencesTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceConversationListeningTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceDraftPreparationTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceContinuousListeningTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceSessionAdmissionRecoveryTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceSessionTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceMessagePlaybackTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPairTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPlaybackPolicyTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationSourceTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfileTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationTransferTest",
+    "dev.chungjungsoo.gptmobile.data.voice.SpeechLanguagesTest"
+  ],
+  "manifest_sha256": "a7d60e33922abaf5a6a9f2dc9125bdb87cd822b020fbb7cb98d7d0a7472b7f34",
+  "full_android_qualification": false,
+  "physical_qualification": false
+}

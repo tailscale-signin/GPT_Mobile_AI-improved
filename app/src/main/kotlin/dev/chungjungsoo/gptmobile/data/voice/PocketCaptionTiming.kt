@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.roundToLong
 
-internal enum class PocketCaptionStatus { DISABLED, BUFFERING, PHRASE_TIMING, PACK_UNAVAILABLE, ALIGNED, TEXT_MISMATCH, INVALID_TIMING, AUDIO_LIMIT, TEXT_LIMIT, NATIVE_ERROR, UNSUPPORTED_LANGUAGE, UNSUPPORTED_TEXT, ACOUSTIC_REJECTION, MEMORY_NOT_ADMITTED }
+internal enum class PocketCaptionStatus { DISABLED, BUFFERING, PHRASE_TIMING, PACK_UNAVAILABLE, ALIGNED, TEXT_MISMATCH, INVALID_TIMING, AUDIO_LIMIT, TEXT_LIMIT, NATIVE_ERROR, UNSUPPORTED_LANGUAGE, UNSUPPORTED_TEXT, ACOUSTIC_REJECTION, MEMORY_NOT_ADMITTED, BACKLOG }
 
 /** These are inferred boundaries from audio, not calibrated confidence or pronunciation proof. */
 internal data class PocketCaptionWord(val text: String, val startSeconds: Double, val endSeconds: Double)
@@ -15,9 +15,9 @@ internal data class PocketCaptionAlignment(val status: PocketCaptionStatus, val 
 
 internal data class PocketCaptionPart(val text: String, val startByte: Int)
 
-/** Short phrase buffering is bounded independently of both the TTS graph and the ASR model. */
+/** Acoustic analysis windows are bounded independently of the uninterrupted synthesis stream. */
 internal object PocketCaptionPolicy {
-    const val IMPLEMENTATION_ID = "pocket-source-phrase-v2"
+    const val IMPLEMENTATION_ID = "pocket-audio-first-v3"
     const val MAX_INPUT_CHARACTERS = 2_048
     const val MAX_PHRASE_CHARACTERS = 128
     const val MAX_PHRASE_WORDS = 8

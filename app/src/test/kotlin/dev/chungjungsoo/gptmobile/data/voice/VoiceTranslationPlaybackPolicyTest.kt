@@ -94,4 +94,36 @@ class VoiceTranslationPlaybackPolicyTest {
             selectTranslationPlayback(VoiceResponsePolicy.TRANSLATE_FRENCH, VoiceTranslationPair(baseVoiceId = "estelle"))
         )
     }
+
+    @Test fun textOnlyPortugueseReplayKeepsItsAcceptedRegionAndIslandWithoutAnAudioVoice() {
+        val profile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.TERCEIRA)
+        val original = VoiceTranslationPair(translationLanguage = "pt-PT", portugueseProfile = profile).normalized()
+        val accepted = requireNotNull(original.resolve("en"))
+        val changed = VoiceTranslationPair(translationLanguage = "pt-BR", translationVoiceId = "rafael")
+        assertEquals(
+            VoiceTranslationPlaybackSelection.Translated(accepted),
+            selectTranslationPlayback(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, changed, accepted)
+        )
+        assertEquals(VoiceTranslationPlaybackSelection.IncompatiblePair, selectTranslationPlayback(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, changed))
+        assertEquals(VoiceLanguageOutput.TEXT_ONLY, accepted.output)
+        assertEquals("", accepted.voiceId)
+    }
+
+    @Test fun savedRegionalPolicyOverridesNewPreferenceRegionWithoutInventingAnIsland() {
+        val current = VoiceTranslationPair(translationLanguage = "pt-PT").normalized()
+        val replay = requireNotNull(translationPlaybackTarget(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, current))
+        assertEquals(VoicePortugueseProfile(VoicePortugueseRegion.AZORES), replay.portugueseProfile)
+        assertEquals(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, replay.responsePolicy)
+        val later = current.copy(portugueseProfile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL))
+        assertEquals(VoicePortugueseProfile(), requireNotNull(translationPlaybackTarget(VoiceResponsePolicy.TRANSLATE_EUROPEAN_PORTUGUESE, later)).portugueseProfile)
+    }
+
+    @Test fun retainedBrazilianVoiceCannotAuthorizeSpokenPortugalReplay() {
+        val pair = VoiceTranslationPair(translationLanguage = "pt-PT").normalized()
+        val invalid = VoiceTranslationTarget("en-US", "pt-PT", "rafael", VoiceLanguageOutput.SPOKEN)
+        val selected = selectTranslationPlayback(VoiceResponsePolicy.TRANSLATE_EUROPEAN_PORTUGUESE, pair, invalid) as VoiceTranslationPlaybackSelection.Translated
+        assertEquals(VoiceLanguageOutput.TEXT_ONLY, selected.target.output)
+        assertEquals("", selected.target.voiceId)
+        assertEquals("pt-PT", selected.target.targetLanguage)
+    }
 }

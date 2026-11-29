@@ -29,7 +29,7 @@ internal fun PocketForcedAlignmentModelCard(state: LocalVoiceModelState?, enable
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(PocketForcedAlignmentModelStore.MODEL_NAME, style = MaterialTheme.typography.titleMedium)
             Text("Word timing for Pocket Multilingual in English, French, German, Spanish, Italian, Portuguese and Dutch.", style = MaterialTheme.typography.bodySmall)
-            Text("Aligns the spoken text with the generated audio on this phone before playback. This adds preparation time. If word alignment cannot be verified, captions follow each spoken phrase.", style = MaterialTheme.typography.bodySmall)
+            Text("Refines captions from the generated audio on this phone during playback without holding speech. Until word timing is available, captions keep the available text or phrase timing.", style = MaterialTheme.typography.bodySmall)
             when (current.status) {
                 LocalVoiceModelStatus.READY -> {
                     Text("Pack installed and verified", color = MaterialTheme.colorScheme.primary)

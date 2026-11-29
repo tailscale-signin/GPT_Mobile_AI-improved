@@ -63,7 +63,9 @@ class VoiceSetupPreferencesTest {
         val backend = VoiceBackendPreferenceStore({ backendDisk }, scope.backgroundScope)
         val downloads = mutableListOf<VoiceSetupPreset>()
         val alignmentDownloads = mutableListOf<Boolean>()
-        val coordinator = VoiceSetupCoordinator(voice, backend) { preset, forcedAlignment ->
+        val coordinator = VoiceSetupCoordinator(voice, backend) { plan ->
+            val preset = plan.preset
+            val forcedAlignment = plan.forcedAlignment
             // Downloads cannot begin from optimistic, partially saved configurations.
             val saved = readVoicePreferences(voiceDisk.all)
             assertEquals(preset.selection, saved.setupSelection)
@@ -183,9 +185,9 @@ class VoiceSetupPreferencesTest {
         val restoredBackend = VoiceBackendPreferenceStore({ f.backendDisk }, backgroundScope)
         val resumed = mutableListOf<VoiceSetupPreset>()
         val resumedAlignment = mutableListOf<Boolean>()
-        val coordinator = VoiceSetupCoordinator(restoredVoice, restoredBackend) { preset, alignment ->
-            resumed += preset
-            resumedAlignment += alignment
+        val coordinator = VoiceSetupCoordinator(restoredVoice, restoredBackend) { plan ->
+            resumed += plan.preset
+            resumedAlignment += plan.forcedAlignment
         }
         runCurrent()
         assertTrue(coordinator.resumePending())
@@ -234,7 +236,7 @@ class VoiceSetupPreferencesTest {
         val previous = requireNotNull(f.voice.preferences.value)
         assertTrue(f.coordinator.abandon())
         val manual = requireNotNull(f.voice.preferences.value)
-        assertEquals(previous.copy(setupSelection = VoiceSetupSelection.EXISTING, setupOperationId = null, setupForcedAlignment = false), manual)
+        assertEquals(previous.copy(setupSelection = VoiceSetupSelection.EXISTING, setupOperationId = null, setupForcedAlignment = false, setupInstallPlan = null), manual)
         assertNull(f.coordinator.target.value)
         assertNull(f.coordinator.forcedAlignmentTarget.value)
         assertNull(f.coordinator.error.value)
@@ -331,7 +333,7 @@ class VoiceSetupPreferencesTest {
             val restoredVoice = VoicePreferenceStore({ f.voiceDisk }, backgroundScope)
             val restoredBackend = VoiceBackendPreferenceStore({ f.backendDisk }, backgroundScope)
             val downloads = mutableListOf<Pair<VoiceSetupPreset, Boolean>>()
-            val restored = VoiceSetupCoordinator(restoredVoice, restoredBackend) { preset, alignment -> downloads += preset to alignment }
+            val restored = VoiceSetupCoordinator(restoredVoice, restoredBackend) { plan -> downloads += plan.preset to plan.forcedAlignment }
             runCurrent()
             assertFalse(requireNotNull(restoredVoice.preferences.value).setupForcedAlignment)
             assertEquals(pending, restored.resumePending())

@@ -26,6 +26,7 @@ internal fun VoiceTuningSettings(
     adjustCaptionOffset: (Int) -> Unit,
     language: SpeechLanguage
 ) {
+    VoiceSpeechVolumeSettings(value.speechVolume) { change(value.copy(speechVolume = it)) }
     VoiceSettingsSection("Conversation pacing")
     VoiceSettingSwitch("Speak a brief acknowledgment while thinking", value.spokenAcknowledgments) { change(value.copy(spokenAcknowledgments = it)) }
     VoiceSettingsSection("Listening response")

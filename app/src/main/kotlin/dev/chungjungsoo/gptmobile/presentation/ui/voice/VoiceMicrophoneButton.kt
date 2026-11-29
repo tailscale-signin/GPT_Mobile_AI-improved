@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,47 +36,54 @@ internal fun VoiceMicrophoneButton(
     compact: Boolean = false,
     iconSize: Dp = 24.dp,
     stopLabel: String = "Stop",
+    listening: Boolean = false,
     motionEnabled: Boolean = voiceMotionEnabled()
 ) {
-    val pulse by if (enabled && action == VoiceMicrophoneAction.FINISH_CAPTURE && motionEnabled) {
+    val pulsing = enabled && listening && action == VoiceMicrophoneAction.FINISH_CAPTURE && motionEnabled
+    val pulse by if (pulsing) {
         rememberInfiniteTransition(label = "Listening microphone").animateFloat(
             initialValue = 1f,
             targetValue = 0f,
-            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
             label = "Microphone highlight"
         )
     } else {
         rememberUpdatedState(1f)
     }
     val colors = MaterialTheme.colorScheme
-    val container = voiceMicrophoneContainerColor(action, colors.surfaceContainerHigh, colors.primary, pulse)
-    // Only the background breathes; the microphone stays opaque and readable.
+    val container = voiceMicrophoneContainerColor(action, colors.surfaceContainerHigh, colors.primary, pulse, listening)
+    val buttonModifier = modifier.graphicsLayer {
+        val scale = if (pulsing) 1f + .08f * pulse else 1f
+        scaleX = scale
+        scaleY = scale
+    }
+    // Keep the stop icon opaque; capture alone adds the stronger color and size pulse.
     val foreground = if (action == VoiceMicrophoneAction.LISTEN) colors.onSurfaceVariant else colors.onPrimary
     val (icon, description) = when (action) {
         VoiceMicrophoneAction.LISTEN -> Icons.Rounded.Mic to "Start listening"
-        VoiceMicrophoneAction.FINISH_CAPTURE -> Icons.Rounded.Mic to "Finish speaking"
+        VoiceMicrophoneAction.FINISH_CAPTURE -> Icons.Rounded.Stop to "Finish speaking"
         VoiceMicrophoneAction.STOP -> Icons.Rounded.Stop to stopLabel
     }
     if (compact) {
         FilledTonalButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier,
+            modifier = buttonModifier,
             colors = ButtonDefaults.filledTonalButtonColors(containerColor = container, contentColor = foreground)
         ) { Icon(icon, description, Modifier.size(iconSize)) }
     } else {
         FilledIconButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier,
+            modifier = buttonModifier,
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = foreground)
         ) { Icon(icon, description, Modifier.size(iconSize)) }
     }
 }
 
-/** A capture remains visibly active at the quiet end of its pulse. Stop never fades. */
-internal fun voiceMicrophoneContainerColor(action: VoiceMicrophoneAction, neutral: Color, highlight: Color, pulse: Float): Color = when (action) {
+/** Startup and replies stay highlighted without pretending that capture has begun. */
+internal fun voiceMicrophoneContainerColor(action: VoiceMicrophoneAction, neutral: Color, highlight: Color, pulse: Float, listening: Boolean = false): Color = when (action) {
     VoiceMicrophoneAction.LISTEN -> neutral
     VoiceMicrophoneAction.STOP -> highlight
-    VoiceMicrophoneAction.FINISH_CAPTURE -> lerp(neutral, highlight, .78f + .22f * (pulse.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 1f))
+    VoiceMicrophoneAction.FINISH_CAPTURE -> if (listening) lerp(neutral, highlight, .78f + .22f * (pulse.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 1f)) else highlight
 }

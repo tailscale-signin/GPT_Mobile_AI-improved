@@ -75,6 +75,7 @@ internal class DeferredKokoroOutput(
     private var pronunciationLanguage = "en"
     private var captionOffset = 0
     private var captionAlignmentEnabled = true
+    private var speechVolume = VoiceSpeechVolume.DEFAULT
     private var pendingCaptionCalibration: Int? = null
     private var speechFactory: VoicePhraseEngineFactory = TimedKokoroPhraseEngineFactory
 
@@ -114,6 +115,7 @@ internal class DeferredKokoroOutput(
                 output.configureThreads(threads)
                 output.configurePacing(pause, performance)
                 output.configurePronunciation(pronunciations, pronunciationLanguage)
+                output.configureSpeechVolume(speechVolume)
                 output.configureCaptionOffset(captionOffset)
                 output.configureCaptionAlignment(captionAlignmentEnabled)
                 pendingCaptionCalibration?.let(output::calibrateCaptionOffset)
@@ -178,6 +180,14 @@ internal class DeferredKokoroOutput(
             captionOffset = milliseconds.coerceIn(-500, 500)
             if (pendingCaptionCalibration != captionOffset) pendingCaptionCalibration = null
             delegate?.configureCaptionOffset(captionOffset)
+        }
+    }
+
+    override fun configureSpeechVolume(value: Float) {
+        synchronized(lock) {
+            if (closed) return
+            speechVolume = VoiceSpeechVolume.normalize(value)
+            delegate?.configureSpeechVolume(speechVolume)
         }
     }
 
@@ -336,6 +346,8 @@ internal class KokoroVoiceOutput(
     @Volatile private var captionOffset = 0
 
     @Volatile private var captionAlignmentEnabled = true
+
+    @Volatile private var speechVolume = VoiceSpeechVolume.DEFAULT
     private val captionCalibration = VoiceCaptionCalibration()
     private val routeCalibration = VoiceCaptionRouteCalibration()
 
@@ -396,6 +408,10 @@ internal class KokoroVoiceOutput(
 
     override fun configurePronunciation(overrides: Map<String, String>, language: String) {
         pronunciations = VoicePronunciationDictionary(overrides, language)
+    }
+
+    override fun configureSpeechVolume(value: Float) {
+        speechVolume = VoiceSpeechVolume.normalize(value)
     }
 
     /** Capture this preference for the next playback without resetting an active word or engine. */
@@ -1262,44 +1278,58 @@ internal class KokoroVoiceOutput(
         playback.synthesizing = true
         playback.diagnostics?.synthesisStarted()
         try {
-            consumeVoiceInputStream(engine, {
-                var next: String? = null
-                while (active === playback && next == null) {
-                    val phrase = plan?.next(playback.adaptive.phraseWords(bufferedAudioMs(playback)))
-                    if (phrase != null) {
-                        playback.awaitingIncrementalText = false
-                        next = text.append(segmentIndex, segment, phrase)
-                    } else {
-                        playback.awaitingIncrementalText = true
-                        val queued = playback.segments.next() ?: break
-                        playback.awaitingIncrementalText = false
-                        playback.lastProgress = SystemClock.elapsedRealtime()
-                        segmentIndex++
-                        segment = queued
-                        plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = true)
+            consumeVoiceInputStream(
+                engine,
+                {
+                    var next: String? = null
+                    while (active === playback && next == null) {
+                        val phrase = plan?.next(playback.adaptive.phraseWords(bufferedAudioMs(playback)))
+                        if (phrase != null) {
+                            playback.awaitingIncrementalText = false
+                            next = text.append(segmentIndex, segment, phrase)
+                        } else {
+                            playback.awaitingIncrementalText = true
+                            val queued = playback.segments.next() ?: break
+                            playback.awaitingIncrementalText = false
+                            playback.lastProgress = SystemClock.elapsedRealtime()
+                            segmentIndex++
+                            segment = queued
+                            plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = true)
+                        }
                     }
+                    if (playback.sealed) playback.awaitingIncrementalText = false
+                    next
+                },
+                playback.voice.speakerId,
+                speed,
+                { active === playback },
+                if (timedCaptions) {
+                    { update -> updateStreamCaptions(playback, stream, streamStart, update, text::captions) }
+                } else {
+                    null
                 }
-                if (playback.sealed) playback.awaitingIncrementalText = false
-                next
-            }, playback.voice.speakerId, speed, { active === playback }) { chunk ->
+            ) { chunk ->
                 runCatching { engine.captionAlignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
                 val callbackStarted = SystemClock.elapsedRealtime()
                 val productionMs = (callbackStarted - lastProducedAt).coerceAtLeast(0)
                 val delivery = text.deliveryClockMs()
-                val retained = stream.accept(chunk)
-                text.observeRenderedText(chunk.wordCues, frames.frames)
-                playback.adaptive.observeStreamDelivery((delivery - lastDelivery).coerceAtLeast(0), retained.samples.size)
-                val captions = if (timedCaptions) text.captions(retained.cues) else emptyList()
-                if (captions.isEmpty()) {
-                    playback.captions.appendStream(0, "", streamStart, emptyList(), retained.samples.size)
-                } else {
-                    captions.forEachIndexed { index, caption ->
-                        playback.captions.appendStream(caption.segment, caption.text, streamStart, listOf(caption.cue), if (index == 0) retained.samples.size else 0)
-                        runCatching {
-                            playback.measurements?.captionsPrepared(caption.segment, listOf(caption.cue.range))
-                            playback.measurements?.captionTimingObserved(caption.segment, caption.cue.range, caption.cue.provenance, caption.cue.revision)
+                val retained = synchronized(stream) {
+                    val retained = stream.accept(chunk)
+                    text.observeRenderedText(chunk.wordCues, frames.frames)
+                    playback.adaptive.observeStreamDelivery((delivery - lastDelivery).coerceAtLeast(0), retained.samples.size)
+                    val captions = if (timedCaptions) text.captions(retained.cues) else emptyList()
+                    if (captions.isEmpty()) {
+                        playback.captions.appendStream(0, "", streamStart, emptyList(), retained.samples.size)
+                    } else {
+                        captions.forEachIndexed { index, caption ->
+                            playback.captions.appendStream(caption.segment, caption.text, streamStart, listOf(caption.cue), if (index == 0) retained.samples.size else 0)
+                            runCatching {
+                                playback.measurements?.captionsPrepared(caption.segment, listOf(caption.cue.range))
+                                playback.measurements?.captionTimingObserved(caption.segment, caption.cue.range, caption.cue.provenance, caption.cue.revision)
+                            }
                         }
                     }
+                    retained
                 }
                 measuredSynthesis.update {
                     it.copy(synthesisMs = (callbackStarted - started - callbackMs).coerceAtLeast(0), generatedAudioMs = stream.retainedFrames * 1_000 / chunk.sampleRate, executionProvider = engine.executionProvider)
@@ -1340,21 +1370,39 @@ internal class KokoroVoiceOutput(
         playback.adaptive.beginStream()
         playback.diagnostics?.synthesisStarted()
         try {
-            consumeVoiceStream(engine, text, playback.voice.speakerId, speed, { active === playback }) { chunk ->
+            consumeVoiceStream(
+                engine,
+                text,
+                playback.voice.speakerId,
+                speed,
+                { active === playback },
+                if (timedCaptions) {
+                    { update ->
+                        updateStreamCaptions(playback, stream, streamStart, update) { cues ->
+                            cues.map { VoiceReplyStreamCaption(segmentIndex, segment, it.lexicalRange(segment)) }
+                        }
+                    }
+                } else {
+                    null
+                }
+            ) { chunk ->
                 runCatching { engine.captionAlignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
                 val callbackStarted = SystemClock.elapsedRealtime()
                 val productionMs = (callbackStarted - lastProducedAt).coerceAtLeast(0)
-                val retained = stream.accept(chunk)
-                playback.adaptive.observeStreamDelivery(productionMs, retained.samples.size)
-                // Native text projection omits source ranges when captions are disabled. Its
-                // expanded speech offsets then belong to the normalized input, not the segment.
-                val captions = if (timedCaptions) retained.cues.map { it.lexicalRange(segment) } else emptyList()
-                playback.captions.appendStream(segmentIndex, segment, streamStart, captions, retained.samples.size)
-                if (timedCaptions) {
-                    runCatching {
-                        playback.measurements?.captionsPrepared(segmentIndex, captions.map { it.range })
-                        captions.forEach { playback.measurements?.captionTimingObserved(segmentIndex, it.range, it.provenance, it.revision) }
+                val retained = synchronized(stream) {
+                    val retained = stream.accept(chunk)
+                    playback.adaptive.observeStreamDelivery(productionMs, retained.samples.size)
+                    // Native text projection omits source ranges when captions are disabled. Its
+                    // expanded speech offsets then belong to the normalized input, not the segment.
+                    val captions = if (timedCaptions) retained.cues.map { it.lexicalRange(segment) } else emptyList()
+                    playback.captions.appendStream(segmentIndex, segment, streamStart, captions, retained.samples.size)
+                    if (timedCaptions) {
+                        runCatching {
+                            playback.measurements?.captionsPrepared(segmentIndex, captions.map { it.range })
+                            captions.forEach { playback.measurements?.captionTimingObserved(segmentIndex, it.range, it.provenance, it.revision) }
+                        }
                     }
+                    retained
                 }
                 measuredSynthesis.update {
                     it.copy(synthesisMs = (callbackStarted - started - callbackMs).coerceAtLeast(0), generatedAudioMs = stream.retainedFrames * 1_000 / chunk.sampleRate, executionProvider = engine.executionProvider)
@@ -1383,6 +1431,38 @@ internal class KokoroVoiceOutput(
         publishExecution(playback, engine, completedPhrase = true)
         publishFeedback(playback)
         return true
+    }
+
+    /** Caption workers can refine a live reply, but cannot enter PCM, focus or track control. */
+    private fun updateStreamCaptions(
+        playback: Playback,
+        stream: VoiceStreamPause,
+        streamStart: Long,
+        update: VoiceCaptionUpdate,
+        project: (List<VoiceStreamCue>) -> List<VoiceReplyStreamCaption>
+    ) {
+        synchronized(stream) {
+            if (active !== playback || closed) return
+            runCatching { update.alignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
+            val mapped = stream.captionUpdate(update) ?: return
+            val captions = try {
+                project(mapped.cues)
+            } catch (_: IllegalArgumentException) {
+                return
+            } catch (_: IllegalStateException) {
+                return
+            }
+            val replacement = captions.map { (segment, text, cue) ->
+                VoicePcmCue(streamStart + cue.startFrame, segment, text, cue.range, streamStart + cue.endFrame, cue.provenance, streamStart, cue.startByte, cue.endByte)
+            }
+            if (!playback.captions.replaceStream(streamStart, mapped.startByte, mapped.endByte, replacement)) return
+            runCatching {
+                for ((segment, _, cue) in captions) {
+                    playback.measurements?.captionsPrepared(segment, listOf(cue.range))
+                    playback.measurements?.captionTimingObserved(segment, cue.range, cue.provenance)
+                }
+            }
+        }
     }
 
     /** The synthesis worker owns the phrase. A full queue applies backpressure off main. */
@@ -1510,6 +1590,11 @@ internal class KokoroVoiceOutput(
     }
 
     private fun writeReply(track: AudioTrack, playback: Playback, sampleRate: Int) {
+        var gain: VoiceSpeechGain? = null
+        // Transform only the next 20 ms on this worker. Captions analyze the original
+        // synthesis amplitude; trimming and timing are finalized before this stage.
+        // Frame coordinates stay untouched; edits reach a partially written batch.
+        val audible = FloatArray((sampleRate / 50).coerceAtLeast(1))
         var framesWritten = 0L
         var playing = false
         var drainedAt: Long? = null
@@ -1567,10 +1652,19 @@ internal class KokoroVoiceOutput(
             }
             for (batch in batches) {
                 var offset = 0
+                var preparedSize = 0
+                var preparedOffset = 0
                 while (offset < batch.size) {
+                    if (preparedOffset == preparedSize) {
+                        preparedSize = minOf(audible.size, batch.size - offset)
+                        preparedOffset = 0
+                        val volume = speechVolume
+                        val processor = gain ?: VoiceSpeechGain(volume, sampleRate).also { gain = it }
+                        processor.apply(batch.samples, batch.offset + offset, preparedSize, volume, audible)
+                    }
                     val written = playback.trackLock.withLock {
                         if (active !== playback) return
-                        track.write(batch.samples, batch.offset + offset, batch.size - offset, AudioTrack.WRITE_NON_BLOCKING).also { count ->
+                        track.write(audible, preparedOffset, preparedSize - preparedOffset, AudioTrack.WRITE_NON_BLOCKING).also { count ->
                             if (count > 0 && !playback.firstTrackWrite) {
                                 playback.firstTrackWrite = true
                                 runCatching { playback.measurements?.firstAudioTrackWrite() }
@@ -1602,12 +1696,13 @@ internal class KokoroVoiceOutput(
                         var squared = 0.0
                         var measured = 0
                         val stride = (written / 64).coerceAtLeast(1)
-                        for (i in batch.offset + offset until batch.offset + offset + written step stride) {
-                            val sample = batch.samples[i].takeIf(Float::isFinite)?.coerceIn(-1f, 1f) ?: 0f
+                        for (i in preparedOffset until preparedOffset + written step stride) {
+                            val sample = audible[i]
                             squared += sample * sample
                             measured++
                         }
                         val startFrame = framesWritten
+                        preparedOffset += written
                         offset += written
                         primeWritten += written
                         framesWritten += written

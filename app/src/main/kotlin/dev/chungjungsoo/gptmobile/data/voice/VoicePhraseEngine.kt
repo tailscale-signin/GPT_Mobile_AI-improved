@@ -31,6 +31,20 @@ internal data class VoicePcmChunk(
     val wordCues: List<VoiceWordCue> = emptyList()
 )
 
+/**
+ * An immutable acoustic correction for an already-emitted PCM window. Byte/frame offsets use
+ * the owning stream's exact input and post-tempo PCM. This metadata never contains audio and
+ * cannot hold its producer. The playback owner ignores updates from retired replies.
+ */
+internal data class VoiceCaptionUpdate(
+    val startByte: Int,
+    val endByte: Int,
+    val startFrame: Long,
+    val endFrame: Long,
+    val wordCues: List<VoiceWordCue>,
+    val alignmentEvidence: VoiceCaptionAlignmentEvidence? = null
+)
+
 /** Cumulative observations for one caption attempt; separate from speech kernel attribution. */
 internal data class VoiceCaptionAlignmentEvidence(
     val attemptId: Long,
@@ -90,6 +104,13 @@ internal interface VoicePhraseEngine : AutoCloseable {
      */
     fun streamInput(nextText: () -> String?, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean): Unit =
         throw UnsupportedOperationException("This engine accepts complete phrase input")
+
+    /** Optional acoustic metadata arrives independently; PCM callbacks retain their synthesis owner. */
+    fun streamCaptioned(text: String, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) =
+        stream(text, speaker, speed, emit)
+
+    fun streamInputCaptioned(nextText: () -> String?, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) =
+        streamInput(nextText, speaker, speed, emit)
 
     /** Selected only while the previous synthesis owner has retired. */
     fun selectVoice(voiceId: String): Unit = throw UnsupportedOperationException("This engine uses numeric speakers")

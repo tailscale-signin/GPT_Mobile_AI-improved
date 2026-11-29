@@ -37,6 +37,7 @@ class VoiceMicrophoneButtonInstrumentedTest {
                     },
                     modifier = Modifier.size(88.dp).testTag("microphone"),
                     iconSize = 44.dp,
+                    listening = action.value == VoiceMicrophoneAction.FINISH_CAPTURE,
                     motionEnabled = true
                 )
             }
@@ -53,10 +54,10 @@ class VoiceMicrophoneButtonInstrumentedTest {
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
         // Finish the press ripple and one full pulse before comparing its two ends.
-        compose.mainClock.advanceTimeBy(1800)
+        compose.mainClock.advanceTimeBy(1400)
         button.assertContentDescriptionEquals("Finish speaking")
         val listening = background()
-        compose.mainClock.advanceTimeBy(900)
+        compose.mainClock.advanceTimeBy(700)
         val faded = background()
         assertNotEquals(neutral, listening)
         assertNotEquals(neutral, faded)
@@ -78,7 +79,7 @@ class VoiceMicrophoneButtonInstrumentedTest {
         val enabled = mutableStateOf(true)
         compose.setContent {
             MaterialTheme {
-                VoiceMicrophoneButton(action.value, {}, Modifier.testTag("microphone"), enabled = enabled.value, compact = true, stopLabel = "Stop reply", motionEnabled = false)
+                VoiceMicrophoneButton(action.value, {}, Modifier.testTag("microphone"), enabled = enabled.value, compact = true, stopLabel = "Stop reply", listening = true, motionEnabled = false)
             }
         }
         val button = compose.onNodeWithTag("microphone")

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationLocales
 import dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationOverrides
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,7 +28,7 @@ class VoiceTuningPreferencesTest {
         assertEquals(mapOf("São" to "são", "nome" to "nome"), original.dictionary("pt-BR"))
         val regional = original.copy(pronunciationLocales = mapOf("pt" to "pt-PT-azores"))
             .withDictionary("pt", mapOf("SA\u0303O" to "sow", "Melo" to "mê lo"))
-        assertEquals("pt-PT-azores", regional.pronunciationLanguage("pt-BR"))
+        assertEquals(VoicePronunciationLocales.AZORES, regional.pronunciationLanguage("pt-BR"))
         assertEquals(mapOf("nome" to "nome", "SA\u0303O" to "sow", "Melo" to "mê lo"), regional.dictionary("pt"))
         assertEquals(mapOf("SA\u0303O" to "sow", "Melo" to "mê lo"), regional.editableDictionary("pt"))
         assertEquals(mapOf("São" to "são", "nome" to "nome"), regional.inheritedDictionary("pt"))
@@ -40,5 +41,17 @@ class VoiceTuningPreferencesTest {
         val invalid = VoiceTuningPreferences(pronunciationLocales = mapOf("pt" to "fr-CA"))
         assertEquals("pt", invalid.pronunciationLanguage("pt-PT"))
         assertEquals("fr", invalid.pronunciationLanguage("fr-CA"))
+    }
+
+    @Test fun canonicalAzoreanDictionaryWinsConflictsAndRetainsUnrelatedLegacyEntries() {
+        val saved = readVoiceTuningPreferences(
+            mapOf(
+                "localized_pronunciations" to """{"pt-PT-azores":{"São":"old","Melo":"mê lo"},"pt-PT@azores":{"SÃO":"new","Pico":"Pico"}}""",
+                "pronunciation_locales" to """{"pt":"pt-PT-azores"}"""
+            )
+        )
+        assertEquals(mapOf("SÃO" to "new", "Pico" to "Pico", "Melo" to "mê lo"), saved.editableDictionary("pt"))
+        assertEquals(saved, saved.normalizedPronunciationLocales())
+        assertEquals(setOf(VoicePronunciationLocales.AZORES), saved.localizedPronunciations.keys)
     }
 }

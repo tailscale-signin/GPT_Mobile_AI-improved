@@ -16,12 +16,26 @@ internal fun VoiceRecognitionModelChoices(
     language: String,
     selectModel: (VoiceRecognitionModel) -> Unit,
     selectCompute: (VoiceRecognitionCompute) -> Unit,
-    selectThreads: (Int) -> Unit
+    selectThreads: (Int) -> Unit,
+    automaticCompute: Boolean = false,
+    selectAutomaticCompute: () -> Unit = {},
+    automaticComputeReady: Boolean = true
 ) {
-    VoiceChoice("Local recognition model", model.id, VoiceRecognitionModel.entries.map { it.id to it.title }, { selectModel(VoiceRecognitionModel.fromSaved(it)) })
+    VoiceChoice("Local recognition model", model.id, VoiceRecognitionModel.entries.map { it.id to it.title }, { selectModel(VoiceRecognitionModel.fromSaved(it)) }, enabled = automaticComputeReady)
     val routes = VoiceRecognitionModelCatalog.computes(model)
     if (routes.size > 1) {
-        VoiceChoice("Recognition processor", compute.name, routes.map { it.name to it.title }, { selectCompute(VoiceRecognitionCompute.fromSaved(it)) })
+        VoiceChoice(
+            "Recognition processor",
+            if (automaticCompute) "automatic" else compute.name,
+            listOf("automatic" to "Automatic (NPU if supported, CPU otherwise)") + routes.map { it.name to it.title },
+            { if (it == "automatic") selectAutomaticCompute() else selectCompute(VoiceRecognitionCompute.fromSaved(it)) },
+            enabled = automaticComputeReady
+        )
+        if (!automaticComputeReady) {
+            Text("Checking recognition processor…", style = MaterialTheme.typography.bodySmall)
+        } else if (automaticCompute) {
+            Text("Automatic selects ${compute.title} for this phone. Download this processor's model pack to use it.", style = MaterialTheme.typography.bodySmall)
+        }
     }
     val explanation = when (model) {
         VoiceRecognitionModel.MOONSHINE_TINY -> "Small English model for a quick start and low storage use."

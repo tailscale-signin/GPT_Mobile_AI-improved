@@ -257,7 +257,8 @@ class GitHubWorkspaceClientTest {
             }
             val boundary = GitHubPaginationBoundary()
             val dispatch = boundary.preparePage("github_release", args)
-            val result = boundary.assessPage("github_release", args, GitHubWorkspaceClient("token", http).execute("list_tags", args), dispatch.observation)
+            val page = GitHubWorkspaceClient("token", http).execute("list_tags", args).jsonObject
+            val result = boundary.assessPage("github_release", args, page, dispatch.observation)
             assertEquals("GITHUB_PAGINATION_INCOMPLETE", result.errorCode)
             assertEquals(JsonPrimitive(false), result.data["complete"])
             assertEquals(JsonPrimitive(1), result.data.getValue("pagination_progress").jsonObject["unique_records_observed"])

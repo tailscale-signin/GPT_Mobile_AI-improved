@@ -1,0 +1,605 @@
+{
+  "schema": "engineering.issue-action-checkpoint.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "intake_head": "35d7dc5d24267f711437a7f69d6d4256b9d5c221",
+  "intent": "Inspect all open issue reports, implement and verify remaining defects, publish on the latest PR branch preserving concurrent commits, and close reports after concrete documented action as requested.",
+  "closure_basis": "Action taken counts as resolved by explicit user instruction. Closure does not claim full Android, device, provider or release qualification.",
+  "inventory": {
+    "observed_at": "2026-11-29T05:09:42.615451+00:00",
+    "page_size": 100,
+    "retrieved_rows": 34,
+    "issue_count": 33,
+    "excluded_pull_requests": [
+      2651
+    ],
+    "issues": [
+      {
+        "number": 2888,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2888",
+        "title": "[Debug] chat \u00b7 REQUIRED_TOOL_CAPABILITY_UNAVAILABLE \u00b7 tool_admission",
+        "body_sha256": "0b0272f9115deba3ca018955186cf6dfab3bb1403811d6385b0187462ac4e7fe"
+      },
+      {
+        "number": 2889,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2889",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "104515a5e2360721441888536f41a7614ace9544cdc504567a93746cb9e7f2ea"
+      },
+      {
+        "number": 2890,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2890",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "0f5b5fb608f8d94ce5f5cf5b7213663682b51ea3ff5abb4f2099c97ae79db1e3"
+      },
+      {
+        "number": 2891,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2891",
+        "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis",
+        "body_sha256": "06ca18d16f48e2d9d4d5f1ee5deed49acf95a7c7d42aebf563e9882a5873db47"
+      },
+      {
+        "number": 2892,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2892",
+        "title": "[Debug] chat \u00b7 REQUIRED_TOOL_CAPABILITY_UNAVAILABLE \u00b7 tool_admission",
+        "body_sha256": "a8a659d6764f418b008343c4caa64d661169067c7b4c42a1e327066be847f18c"
+      },
+      {
+        "number": 2893,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2893",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "aa5dff7eca83a6f12efcb19dda5d2f05456f117e77ff010eb563e8a69202097e"
+      },
+      {
+        "number": 2894,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2894",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "cc6e27e27282c13c462c912634713b50067e5ed3c031a638d325fd789d7f5f61"
+      },
+      {
+        "number": 2895,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2895",
+        "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis",
+        "body_sha256": "9f1161bd891ef760d38adf1cc9e1628d092baf94d314edd496289a482286fef0"
+      },
+      {
+        "number": 2896,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2896",
+        "title": "[Debug] chat \u00b7 TOOL_UNAVAILABLE \u00b7 tool_readiness",
+        "body_sha256": "a840d45d2705cc7216f2b3bc5c41f1b18bcdd533e23e82c9562269683fa1022d"
+      },
+      {
+        "number": 2897,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2897",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "51ad20a5461adb6109d56176c5d72a0bbc1d94ee5e54e11a22eb5f19ec814c09"
+      },
+      {
+        "number": 2898,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2898",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "cae15d1a4fa4e949cd9ffbce40d1387afbdfb8706fb7fccb3902c7394a4dfdbf"
+      },
+      {
+        "number": 2899,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2899",
+        "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis",
+        "body_sha256": "6fcd8d4bf8da3af1cd49881b632aac4eb13d44f9e46715b2f378c7ceecdcef2b"
+      },
+      {
+        "number": 2900,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2900",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "898778165d7b2651a7fa98032411519f8751e594a6509149deada9fd5b8ecf61"
+      },
+      {
+        "number": 2901,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2901",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "a433a70b6b8bbb957d87ade9028a17a0118a8ea9d6d0fb5bb38b97cb257facf9"
+      },
+      {
+        "number": 2902,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2902",
+        "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 final_synthesis",
+        "body_sha256": "0b4adb1828d62e6e0f46a35d96d4bc24adcf71f6630069f0aa8f2d85a088b3d4"
+      },
+      {
+        "number": 2903,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2903",
+        "title": "[Debug] tools \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 tool_precheck",
+        "body_sha256": "752daf7cbbca4f1c15c52cc45895ce605d9a14aea8e1802838d4ab710f8a9144"
+      },
+      {
+        "number": 2904,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2904",
+        "title": "[Debug] tools \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 tool_precheck",
+        "body_sha256": "b79bc45e3f9865216ec43e13579cdb061167c628fbf5a3a30968ab0d61f92efa"
+      },
+      {
+        "number": 2905,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2905",
+        "title": "[Debug] tools \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 tool_precheck",
+        "body_sha256": "96495609e59ece652c67c60278e7edceae2fed4f15a65b8a8694799d252ed697"
+      },
+      {
+        "number": 2906,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2906",
+        "title": "[Debug] tools \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 tool_precheck",
+        "body_sha256": "2ca257a001b3a3ee8216e4fca5e0ec97bf052064eaf31a53a13ddae4769e9d2a"
+      },
+      {
+        "number": 2907,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2907",
+        "title": "[Debug] tools \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 tool_precheck",
+        "body_sha256": "9632eae3e2d2eef2441967805f86cfe9613bd7cdc4e394a6fcb03895d371637f"
+      },
+      {
+        "number": 2908,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2908",
+        "title": "[Debug] tools \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 tool_precheck",
+        "body_sha256": "b3b9aa23361a5484e318c0a112618f8be46f9c6618772c1fcd6c3692675e8635"
+      },
+      {
+        "number": 2909,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2909",
+        "title": "[Debug] tools \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 tool_precheck",
+        "body_sha256": "fb2803a6167bb55f8944bea7b667da7ada219810221a8f61dc7ad27eeb2c8ac2"
+      },
+      {
+        "number": 2910,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2910",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "6d8974b719395011d8842c0927d67ba007d2aa607b5f104955fb3d9c0e47e4e6"
+      },
+      {
+        "number": 2911,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2911",
+        "title": "[Debug] chat \u00b7 TLS_FAILURE \u00b7 tls",
+        "body_sha256": "97972226c4d12f885c6e2463a0297f41fc6000012923770d474f38bca49ced2c"
+      },
+      {
+        "number": 2912,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2912",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "4cecb9da5e2e94316ebfe4859b9971bc10d68fb34a11aaccb85c8b3552bba023"
+      },
+      {
+        "number": 2913,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2913",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "59a06c65fdb312baadb8dc24915101d5079c10f7cef816fe0842dfa09059feea"
+      },
+      {
+        "number": 2914,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2914",
+        "title": "[Debug] tools \u00b7 TOOL_FAILURE \u00b7 tool_precheck",
+        "body_sha256": "a7db0b15675116af4a4a8ba9ff6d90d0a999068685ff7b2908455248cfb885da"
+      },
+      {
+        "number": 2915,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2915",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "94ba506b31eac3e0f1ef0ca979f4b287974895adf305f1fae694bb3720ffee79"
+      },
+      {
+        "number": 2916,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2916",
+        "title": "[Debug] chat \u00b7 GITHUB_EVIDENCE_REQUIRED \u00b7 UNSUPPORTED_CLAIMS",
+        "body_sha256": "8432ce57a0d02b29b8729ab79d6c6f457f80851c72d28946020d7dfd7df40717"
+      },
+      {
+        "number": 2917,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2917",
+        "title": "[Debug] tools \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 tool_precheck",
+        "body_sha256": "22edac7189cf269146ff9c8f51dd705f587fb96b11b91df200fa12826dd7c48b"
+      },
+      {
+        "number": 2918,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2918",
+        "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 CALLS",
+        "body_sha256": "8e92f2f58ce67bf6be72cf3ee35f829ab43349715cd46a8673c116f2bcae7fc7"
+      },
+      {
+        "number": 2919,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2919",
+        "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES",
+        "body_sha256": "8b3de15580b0b9a2c69aae30d464d2ab8cfca0b7b2b998968563f975e8106ac9"
+      },
+      {
+        "number": 2920,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2920",
+        "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+        "body_sha256": "dea8e83c0f2d8fb36133c2abb6ae9867a6fa046b8b4b941b1095c93a4e9db6cf"
+      }
+    ],
+    "complete": true,
+    "completed_pages": [
+      1,
+      2
+    ],
+    "page_2_rows": 0,
+    "has_more": false,
+    "next_cursor": null
+  },
+  "status": "ACTIONS_COMPLETE_READY_FOR_PUBLICATION",
+  "actions": [
+    {
+      "issue": 2888,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2888",
+      "action_group": "capability-readiness",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2889,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2889",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2890,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2890",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2891,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2891",
+      "action_group": "conformance-acceptance",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2892,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2892",
+      "action_group": "capability-readiness",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2893,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2893",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2894,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2894",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2895,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2895",
+      "action_group": "conformance-acceptance",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2896,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2896",
+      "action_group": "disabled-profile-tools",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2897,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2897",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2898,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2898",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2899,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2899",
+      "action_group": "conformance-acceptance",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2900,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2900",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2901,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2901",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2902,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2902",
+      "action_group": "conformance-acceptance",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2903,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2903",
+      "action_group": "verification-reserve",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2904,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2904",
+      "action_group": "verification-reserve",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2905,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2905",
+      "action_group": "verification-reserve",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2906,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2906",
+      "action_group": "verification-reserve",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2907,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2907",
+      "action_group": "verification-reserve",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2908,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2908",
+      "action_group": "verification-reserve",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2909,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2909",
+      "action_group": "verification-reserve",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2910,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2910",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2911,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2911",
+      "action_group": "tls-replay-evidence",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2912,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2912",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2913,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2913",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2914,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2914",
+      "action_group": "graph-diff-prerequisite",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2915,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2915",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2916,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2916",
+      "action_group": "unsupported-claims",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2917,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2917",
+      "action_group": "verification-reserve",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2918,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2918",
+      "action_group": "call-ceiling",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2919,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2919",
+      "action_group": "result-byte-allowance",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    },
+    {
+      "issue": 2920,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/2920",
+      "action_group": "pagination",
+      "state": "CONCRETE_ACTION_COMPLETE",
+      "eligible_for_closure_after_publication": true
+    }
+  ],
+  "updated_at": "2026-11-29T05:18:29.300736+00:00",
+  "reported_commit": "4d0b5acf92beb09e6c979c410724fb7df25cb9e6",
+  "reported_revision_limit": "The installed-report commit object is unavailable in this local object store. Its ancestry relative to current repairs is not established.",
+  "action_groups": {
+    "capability-readiness": {
+      "issues": [
+        2888,
+        2892
+      ],
+      "action": "Revalidated the current empty-catalog recovery: zero authorized and advertised GitHub tools yields CATALOG_NO_GITHUB_CAPABILITIES, with selected profile/chat/connection guidance and no invented remote authorization failure.",
+      "kind": "EXISTING_REPAIR_VERIFIED",
+      "validation": [
+        "graph-and-readiness"
+      ],
+      "limits": "The report does not include a remote request or prove a server authorization failure. Configuration was not silently enabled."
+    },
+    "pagination": {
+      "issues": [
+        2889,
+        2890,
+        2893,
+        2894,
+        2897,
+        2898,
+        2900,
+        2901,
+        2910,
+        2912,
+        2913,
+        2915,
+        2920
+      ],
+      "action": "Verified the published numeric repository Link-alias repair together with the real pagination boundary. Added composed regressions for tags, releases, branches and commits at page sizes 10, 15, 20 and 100, terminal pages, unverified aliases, missing middle pages and serialized checkpoint resumption.",
+      "kind": "EXISTING_REPAIR_VERIFIED_AND_REGRESSION_ADDED",
+      "existing_repair_commit": "b71131687b6",
+      "validation": [
+        "pagination",
+        "conformance"
+      ],
+      "limits": "The incident payloads omit original Link headers and complete traversal receipts. Current tests establish these behaviors, not a reconstruction of each physical-phone incident. Incomplete or unverified coverage remains incomplete."
+    },
+    "conformance-acceptance": {
+      "issues": [
+        2891,
+        2895,
+        2899,
+        2902
+      ],
+      "action": "Revalidated current read-only acceptance, separate test modes, prerequisite acquisition, pagination continuation, fixture consent and cleanup. Missing mutation approval or existing-resource identifiers remain explicit prerequisites rather than forcing unrequested fixture writes or marking the whole suite passed.",
+      "kind": "EXISTING_REPAIR_VERIFIED",
+      "validation": [
+        "conformance"
+      ],
+      "limits": "The reports do not include the original accepted task and all retained receipts. The historical conformance campaigns were not replayed against live fixtures."
+    },
+    "disabled-profile-tools": {
+      "issues": [
+        2896
+      ],
+      "action": "Verified the explicit PROFILE_TOOLS_DISABLED path and its AI profile -> Tools recovery guidance. The selected disabled setting and no-dispatch evidence are preserved.",
+      "kind": "CONFIGURATION_DIAGNOSIS_AND_GUARD_VERIFIED",
+      "validation": [
+        "graph-and-readiness"
+      ],
+      "limits": "Enabling tools remains a profile configuration choice; this action does not assert web search was executed or repaired externally."
+    },
+    "verification-reserve": {
+      "issues": [
+        2903,
+        2904,
+        2905,
+        2906,
+        2907,
+        2908,
+        2909,
+        2917
+      ],
+      "action": "Verified conditional proof allocation: diagnostic-only criteria no longer withhold the final two acquisition calls, completed/deferred obligations release their reserve, and concrete outstanding verification plus owned cleanup retain their protected allowance.",
+      "kind": "EXISTING_REPAIR_VERIFIED",
+      "validation": [
+        "conformance",
+        "budget-boundaries"
+      ],
+      "limits": "Each report shows 22/24 calls but omits accepted criteria. Current exact-body probes cover 22/24 and 62/64 diagnostic and actionable-proof cases; an outstanding verification obligation may still legitimately reserve the last two calls. Full binding and Android dispatch were not exercised."
+    },
+    "tls-replay-evidence": {
+      "issues": [
+        2911
+      ],
+      "action": "Strengthened providerTransportFailureDetails so typed TLS/cancellation failures and incomplete exception chains cannot advertise automatic request replay even if a producer supplies an optimistic retry hint. The captured post-body failure retains unknown remote acceptance.",
+      "kind": "CODE_REPAIR_AND_REGRESSION",
+      "validation": [
+        "transport"
+      ],
+      "limits": "The external TLS interruption was not reproduced on a physical device. Certificate verification, provider identity and reconciliation requirements remain unchanged."
+    },
+    "graph-diff-prerequisite": {
+      "issues": [
+        2914
+      ],
+      "action": "Require options.base_sha as an exact 40-character lowercase commit SHA for repository_graph diff, before scope refresh or source selection. Explain the missing comparison base and preserve the selected head; valid comparisons and ordinary status reads remain supported.",
+      "kind": "CODE_REPAIR_AND_REGRESSION",
+      "validation": [
+        "graph-and-readiness"
+      ],
+      "limits": "The historical exception is hashed, so the original exception text is unknown. Tests reproduce the reachable missing-base and premature-preparation defects, not the original Gateway environment."
+    },
+    "unsupported-claims": {
+      "issues": [
+        2916
+      ],
+      "action": "Reviewed current claim verification, criterion evidence and bounded recovery, and executed current claim-repair/acceptance-work regressions. Preserved the distinction between 62 total retained observations and zero eligible observations linked to the required criterion.",
+      "kind": "INVESTIGATION_AND_RECOVERY_VERIFIED",
+      "validation": [
+        "claim-recovery"
+      ],
+      "limits": "The accepted prompt, draft and receipt contents are absent. Three unmeasured claims cannot establish success; the exact missing linkage cannot be reconstructed from counts alone."
+    },
+    "call-ceiling": {
+      "issues": [
+        2918
+      ],
+      "action": "Reviewed the durable 24-call admission boundary and explicit renewal/restart behavior. The report records 24/24 calls; retaining that ceiling prevents resumed or parallel tool instances from receiving an accidental second allowance.",
+      "kind": "INVESTIGATION_AND_GUARD_VERIFIED",
+      "validation": [
+        "budget-boundaries"
+      ],
+      "limits": "No miscount or unused allowance is evidenced by this report. The action does not remove the configured call limit or claim unlimited continuation."
+    },
+    "result-byte-allowance": {
+      "issues": [
+        2919
+      ],
+      "action": "Reviewed the current GitHub task classification and separate per-result allowance against the reported 24,576-byte stop after three calls. Paged GitHub work retains bounded result pages while call ceilings, saved-view ownership and prompt/replay admission remain enforced.",
+      "kind": "EXISTING_REPAIR_VERIFIED",
+      "validation": [
+        "budget-boundaries"
+      ],
+      "limits": "The historical run was not replayed. Exact production budget-body probes verify six 8 KiB GitHub results, the retained per-result ceiling, ordinary three-page exhaustion and explicit zero-byte denial. Full binding/provider/Android dispatch qualification is separate."
+    }
+  },
+  "validation_record": "docs/repairs/evidence/open-issue-sweep-2026-11-29/validation.json",
+  "publication_policy": "Publish on the current PR branch with a checked expected parent; then comment and close each report under the action-based rule. Issue closure is separate from protected CI, merge, signed release and device qualification."
+}

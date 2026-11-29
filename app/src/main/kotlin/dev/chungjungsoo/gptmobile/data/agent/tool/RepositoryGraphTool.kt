@@ -51,8 +51,7 @@ internal class RepositoryGraphTool(
     )
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-        val errors = dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, definition.inputSchema)
-        if (errors.isNotEmpty()) return AgentToolResult(callId, ToolResultContent.Text(errors.joinToString("; ")), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
+        invalidArguments(callId, arguments)?.let { return it }
         val requestedOptions = (arguments["options"] as? JsonObject).orEmpty()
         val action = (arguments["action"] as? JsonPrimitive)?.content.orEmpty()
         // Assertions are checked before preparation and removed before graph dispatch.
@@ -570,8 +569,15 @@ internal class RepositoryGraphTool(
 
     companion object {
         val schema = Json.parseToJsonElement(
-            """{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diff","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string","maxLength":2000},"symbol":{"type":"string","maxLength":2000},"options":{"type":"object"}}}"""
+            """{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diff","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string","maxLength":2000},"symbol":{"type":"string","maxLength":2000},"options":{"type":"object","properties":{"base_sha":{"type":"string","minLength":40,"maxLength":40,"pattern":"^[a-f0-9]{40}$","description":"Exact observed comparison base commit. Required for diff; both revisions must be indexed by the selected Gateway."}}}},"anyOf":[{"properties":{"action":{"enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]}}},{"properties":{"action":{"const":"diff"},"options":{"type":"object","required":["base_sha"]}},"required":["options"]}]}"""
         ) as JsonObject
+
+        /** Run before current-ref refresh as well as direct graph dispatch. */
+        internal fun invalidArguments(callId: String, arguments: JsonObject): AgentToolResult? {
+            val errors = dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, schema)
+            if (errors.isEmpty()) return null
+            return AgentToolResult(callId, ToolResultContent.Text(errors.joinToString("; ")), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
+        }
 
         const val RECEIPT_SCHEMA = "gptmobile.repository-graph.v1"
         private val HASH = Regex("[a-f0-9]{64}")

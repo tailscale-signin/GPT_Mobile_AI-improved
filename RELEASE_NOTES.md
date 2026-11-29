@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Current issue sweep and integrated candidate scope
+
+- Reject repository graph comparisons missing an exact base commit before scope refresh, with actionable correction guidance.
+- Keep terminal TLS/cancellation evidence and incomplete exception chains from advertising automatic request replay.
+- Verify current pagination repairs across tags, releases, branches and commits, including gap recovery and checkpoint restoration. Preserve proof, call-budget and explicit configuration boundaries when resolving reports.
+- Include the existing optional Portuguese CPU backend and its experimental Sao Miguel pronunciation in the candidate scope. See `docs/android/portuguese-android-speech.md` for installation, supported pronunciation and pending qualification.
+
+The optional Portuguese CPU voice pack and experimental Sao Miguel rules have host/native evidence from their implementation work; this issue sweep does not qualify physical handset playback, a complete native Azorean accent, or full current-head Android execution.
+
 ## GitHub conformance, source delivery and background preparation
 
 - Use bounded read-only health checks with a small first page and one verified continuation per collection. Keep complete inventory as an explicit selection and preserve previously accepted scopes and unfinished pages.

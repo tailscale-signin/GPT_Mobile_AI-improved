@@ -55,6 +55,12 @@ internal object ToolArgumentValidator {
                     "github_search does not accept it. max_new_blobs must be 1..100 (omit for the default); it is not a remote page size. " +
                     "pattern_match is not a supported field. Select a declared mode explicitly; unsupported search semantics are never silently discarded. " +
                     "For another page, use the last result's exact continuation_call. "
+            "repository_graph" -> if (arguments?.get("action") == JsonPrimitive("diff")) {
+                "Diff requires options.base_sha with the exact observed 40-character lowercase commit SHA. " +
+                    "Resolve the intended comparison base first; both revisions must be indexed on the selected Gateway. Do not guess a base or replace the selected head. "
+            } else {
+                ""
+            }
             else -> ""
         }
         val declared = (schema["properties"] as? JsonObject).orEmpty().keys.sorted().joinToString(", ").take(1000)

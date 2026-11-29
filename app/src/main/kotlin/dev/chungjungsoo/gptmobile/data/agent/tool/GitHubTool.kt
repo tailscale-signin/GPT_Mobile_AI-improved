@@ -278,8 +278,10 @@ class GitHubTool(
         // successful native resolve/branch transitions supersede it for map reads.
         object : AgentTool {
             override val definition = forScope(bound).definition
-            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
-                forScope(scopeForRead(arguments)).execute(callId, arguments)
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                RepositoryGraphTool.invalidArguments(callId, arguments)?.let { return it }
+                return forScope(scopeForRead(arguments)).execute(callId, arguments)
+            }
         }
     }
 

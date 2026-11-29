@@ -1946,7 +1946,7 @@ class AgentRunner(
                     put("names", JsonArray(listOf(JsonPrimitive(call.name))))
                     put("catalog_only", true)
                 }.takeIf { candidate ->
-                    availableCatalog[suggested]?.inputSchema?.let { ToolArgumentValidator.errors(candidate, it).isEmpty() } == true
+                    availableCatalog[ProgressiveToolCatalog.NAME]?.inputSchema?.let { ToolArgumentValidator.errors(candidate, it).isEmpty() } == true
                 }
             } else {
                 null

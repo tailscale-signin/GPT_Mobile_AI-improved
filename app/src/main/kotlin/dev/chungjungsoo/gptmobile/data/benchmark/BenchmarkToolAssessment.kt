@@ -143,7 +143,10 @@ internal fun benchmarkFixtureCallReceipt(
     }
     val properties = (schema?.get("properties") as? JsonObject)?.keys
     return BenchmarkFixtureCallReceipt(
-        ordinal, round, benchmarkHash(callId), definition?.name,
+        ordinal,
+        round,
+        benchmarkHash(callId),
+        definition?.name,
         schema?.let { ToolArgumentValidator.errors(arguments, it).isEmpty() },
         required.filter { it !in arguments }.sorted().take(32),
         properties?.let { (arguments.keys - it).size }

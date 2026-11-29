@@ -70,23 +70,26 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
         // The retained plan and receipt must both match the canonical versioned
         // fixture. Matching a changed receipt to a changed imported plan is insufficient.
         if (accepted != test) return null
+        val evidenceScope = if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) {
+            "OFFLINE_ENGINEERING_SIMULATION"
+        } else {
+            "SYNTHETIC_BENCHMARK"
+        }
         return samples[test.id]?.singleOrNull()?.takeIf {
             it.fixtureContentHash == accepted.contentHash &&
                 it.validatorVersion == accepted.validatorVersion &&
                 !it.warmup &&
                 it.category == accepted.category &&
                 it.workload == accepted.workload &&
-                (it.dispositionOnly && it.requestDispatched == false || it.evidenceScope == if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) {
-                    "OFFLINE_ENGINEERING_SIMULATION"
-                } else {
-                    "SYNTHETIC_BENCHMARK"
-                })
+                (it.dispositionOnly && it.requestDispatched == false || it.evidenceScope == evidenceScope)
         }
     }
 
     fun sample(test: BenchmarkCase): BenchmarkSample? = matchingSample(test)?.takeIf {
-        !it.dispositionOnly && it.outcome in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED) &&
-            it.terminalReceived == true && it.knownExecuted()
+        !it.dispositionOnly &&
+            it.outcome in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED) &&
+            it.terminalReceived == true &&
+            it.knownExecuted()
     }
     fun Boolean?.points(): Double? = this?.let { if (it) 100.0 else 0.0 }
     fun grade(test: BenchmarkCase, observed: BenchmarkSample?): Double? = observed?.validation
@@ -149,11 +152,17 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
         val executed = retained.filter { !it.dispositionOnly && it.knownExecuted() }
         val notStarted = retained.count { it.requestDispatched == false && !it.knownExecuted() }
         UnifiedBenchmarkCategoryScore(
-            category, known.takeIf { it.isNotEmpty() }?.average(), known.size, values.size,
+            category,
+            known.takeIf { it.isNotEmpty() }?.average(),
+            known.size,
+            values.size,
             UnifiedCategoryExecution(
-                plannedCases.size, executed.size, executed.count { it.outcome == BenchmarkOutcome.PASSED && it.terminalReceived == true },
+                plannedCases.size,
+                executed.size,
+                executed.count { it.outcome == BenchmarkOutcome.PASSED && it.terminalReceived == true },
                 executed.count { it.outcome != BenchmarkOutcome.PASSED || it.terminalReceived != true },
-                notStarted, (plannedCases.size - executed.size - notStarted).coerceAtLeast(0)
+                notStarted,
+                (plannedCases.size - executed.size - notStarted).coerceAtLeast(0)
             )
         )
     }

@@ -418,3 +418,9 @@ Gateway CMake relationships remain literal build candidates, not resolved condit
 - Expose explicit Gateway source-sharing readiness for the selected repository, account, AI model and host; block repeated automatic source acquisition after an exact pre-dispatch sharing rejection; separate verified, failed and not-verified conformance counts.
 
 The source-sharing check respects explicit consent and Privacy Mode. A blocked or incomplete graph does not establish a source-level defect; the updated report does not certify live mutation, CI execution, cleanup or physical-device behavior without corresponding observed evidence.
+
+### Benchmark execution and evidence
+
+- Separate intelligent engineering reasoning from raw capability and saved-profile benchmark cohorts, retain tool attempt evidence, and continue independent fixtures after confirmed retirement.
+
+Offline benchmark fixture recovery and the intelligent execution policy require current-head Android and provider qualification; no new live provider score, resolved model revision, physical device performance or release qualification is established by source changes.

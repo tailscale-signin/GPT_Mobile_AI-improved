@@ -158,8 +158,12 @@ internal fun benchmarkUnmetDependency(test: BenchmarkCase, samples: Collection<B
     } ?: return null
     val previous = samples.firstOrNull { it.testId == predecessor }
     val cause = BenchmarkFailure(
-        "SKIPPED_DEPENDENCY", "not_started", "Required predecessor $predecessor did not complete.",
-        owner = "benchmark", scope = "dependency", failureScope = BenchmarkFailureScope.DEPENDENCY,
+        "SKIPPED_DEPENDENCY",
+        "not_started",
+        "Required predecessor $predecessor did not complete.",
+        owner = "benchmark",
+        scope = "dependency",
+        failureScope = BenchmarkFailureScope.DEPENDENCY,
         eventId = previous?.failure?.eventId ?: previous?.causedByEventId
     )
     return benchmarkUnattemptedDisposition(test, cause)

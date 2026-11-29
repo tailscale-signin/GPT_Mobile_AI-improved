@@ -165,9 +165,13 @@ internal class BenchmarkCaseExecution(
             },
             effectiveSettingsConfirmed = effectiveSettingsConfirmed,
             localSegments = segments.toList(),
-            rounds = rounds.toList() + if (!roundAccounted && (roundInputUsage.value != null || roundOutputUsage.value != null || roundReasoningUsage.value != null || text.length > roundStart || roundCompleted || fixtureCallReceipts.values.any { it.round == rounds.size })) listOf(
-                BenchmarkRoundMetrics(rounds.size, roundInputTokens, roundTokens ?: ((text.length - roundStart + 3) / 4), !measuredUsageSource(roundOutputUsage.source, roundOutputUsage.phase), finishReason, roundCompleted, roundInputSource(), roundOutputSource(), benchmarkUsageConfidence(roundInputUsage), roundOutputConfidence(), roundReasoningUsage.value?.toInt(), if (roundReasoningUsage.value == null) "unknown" else roundReasoningUsage.source, benchmarkUsageConfidence(roundReasoningUsage))
-            ) else emptyList(),
+            rounds = rounds.toList() + if (!roundAccounted && (roundInputUsage.value != null || roundOutputUsage.value != null || roundReasoningUsage.value != null || text.length > roundStart || roundCompleted || fixtureCallReceipts.values.any { it.round == rounds.size })) {
+                listOf(
+                    BenchmarkRoundMetrics(rounds.size, roundInputTokens, roundTokens ?: ((text.length - roundStart + 3) / 4), !measuredUsageSource(roundOutputUsage.source, roundOutputUsage.phase), finishReason, roundCompleted, roundInputSource(), roundOutputSource(), benchmarkUsageConfidence(roundInputUsage), roundOutputConfidence(), roundReasoningUsage.value?.toInt(), if (roundReasoningUsage.value == null) "unknown" else roundReasoningUsage.source, benchmarkUsageConfidence(roundReasoningUsage))
+                )
+            } else {
+                emptyList()
+            },
             inputImageCount = configured?.inputImageCount,
             inputModalities = configured?.inputModalities.orEmpty(),
             languageBackend = configured?.languageBackend,
@@ -248,11 +252,17 @@ internal class BenchmarkCaseExecution(
                     if (toolCallLimitReached) BENCHMARK_TOOL_CALL_LIMIT else BENCHMARK_TOOL_NO_PROGRESS,
                     "fixture_tools",
                     if (toolCallLimitReached) "Tool call budget exhausted; the provider round was retained and no further fixture operation was admitted." else "Engineering fixture made no progress within its bounded repair attempts; independent cases may continue after retirement.",
-                    owner = "request", scope = "request", failureScope = BenchmarkFailureScope.REQUEST
+                    owner = "request",
+                    scope = "request",
+                    failureScope = BenchmarkFailureScope.REQUEST
                 )
                 return sample(BenchmarkOutcome.ERROR, failure.message).copy(
-                    failureCategory = failure.code, failure = failure, runtimeStage = failure.stage,
-                    completionKind = if (toolCallLimitReached) "tool_call_limit" else "tool_no_progress", timingEligible = false, throughputExclusion = failure.code
+                    failureCategory = failure.code,
+                    failure = failure,
+                    runtimeStage = failure.stage,
+                    completionKind = if (toolCallLimitReached) "tool_call_limit" else "tool_no_progress",
+                    timingEligible = false,
+                    throughputExclusion = failure.code
                 )
             }
             return validate()
@@ -460,8 +470,11 @@ internal class BenchmarkCaseExecution(
                 calls[event.callId] = event
                 roundCalls[event.callId] = event
                 fixtureCallReceipts[event.callId] = benchmarkFixtureCallReceipt(
-                    calls.size, rounds.size, event.callId,
-                    scenario.tools.singleOrNull { it.definition.name == event.name }?.definition, event.arguments
+                    calls.size,
+                    rounds.size,
+                    event.callId,
+                    scenario.tools.singleOrNull { it.definition.name == event.name }?.definition,
+                    event.arguments
                 )
             }
             is ProviderEvent.ToolResult -> {

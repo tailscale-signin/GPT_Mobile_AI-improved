@@ -15,7 +15,8 @@ enum class BenchmarkExecutionPolicy(val label: String) {
 /** Keep assistance in a distinct request cohort; do not alter the accepted fixture manifest. */
 internal fun BenchmarkCase.requestCategoryFor(policy: BenchmarkExecutionPolicy): String =
     if (policy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 &&
-        workload == GitHubEngineeringBenchmarkSuite.WORKLOAD && engineeringBudget == null
+        workload == GitHubEngineeringBenchmarkSuite.WORKLOAD &&
+        engineeringBudget == null
     ) {
         "engineering_tools_output_4096"
     } else {
@@ -26,7 +27,6 @@ internal fun benchmarkReasoningRequested(policy: BenchmarkExecutionPolicy, categ
     policy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 ||
         category?.startsWith(IntelligenceBenchmark.CATEGORY) == true ||
         (policy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 && category?.let(::benchmarkEngineeringOutputBudget) != null)
-
 
 /** Saved-profile fidelity is default; strict mode is an explicit benchmark opt-in. */
 internal fun githubAuditExecutionPolicy(strictDeterministic: Boolean): BenchmarkExecutionPolicy =

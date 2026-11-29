@@ -367,7 +367,8 @@ fun benchmarkConfigKey(profile: PlatformV2, localEnvironment: String = "", execu
             BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1 -> "benchmark-effective-v4"
             BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 -> "benchmark-profile-settings-v1"
             BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 -> "benchmark-intelligent-execution-v1"
-        }, effective.compatibleType.name, effective.model, effective.apiUrl,
+        },
+        effective.compatibleType.name, effective.model, effective.apiUrl,
         effective.accelerator.orEmpty(), effective.temperature.toString(), effective.maxTokens.toString(),
         effective.timeout.toString(), effective.stream.toString(), effective.topP.toString(), effective.topK.toString(),
         effective.openRouterRouting.orEmpty(), effective.ollamaOptions.orEmpty(), effective.providerConnectionUid.orEmpty(),

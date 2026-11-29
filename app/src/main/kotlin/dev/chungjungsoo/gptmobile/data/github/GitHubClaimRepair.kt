@@ -42,7 +42,8 @@ internal class GitHubClaimRepair(
                 savedLimit !in 1..original.maxClaims ||
                 reserved !in 0..MAX_SCHEMA_REPAIRS ||
                 savedAttempt !in setOf("READY", "IN_FLIGHT", "BLOCKED", "OUTPUT_LIMIT_EXHAUSTED") ||
-                savedAttempt == "OUTPUT_LIMIT_EXHAUSTED" && savedLimit != 1 ||
+                savedAttempt == "OUTPUT_LIMIT_EXHAUSTED" &&
+                savedLimit != 1 ||
                 flags.any { saved[it] !in setOf(JsonPrimitive(true), JsonPrimitive(false)) } ||
                 "validation_kind" in saved &&
                 savedKind !in GitHubClaimBatches.invalidKinds ||

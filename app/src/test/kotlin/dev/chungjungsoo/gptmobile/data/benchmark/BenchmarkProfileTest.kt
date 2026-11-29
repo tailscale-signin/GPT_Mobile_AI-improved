@@ -17,8 +17,11 @@ class BenchmarkProfileTest {
         val profile = PlatformV2(name = "Remote", compatibleType = ClientType.OPENROUTER, reasoning = true)
         val policy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
         val fixture = BenchmarkCase(
-            id = "engineering", label = "Engineering", category = "tools",
-            prompt = "Test", workload = GitHubEngineeringBenchmarkSuite.WORKLOAD
+            id = "engineering",
+            label = "Engineering",
+            category = "tools",
+            prompt = "Test",
+            workload = GitHubEngineeringBenchmarkSuite.WORKLOAD
         )
         val category = fixture.requestCategoryFor(policy)
         assertEquals("tools", fixture.requestCategoryFor(BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1))

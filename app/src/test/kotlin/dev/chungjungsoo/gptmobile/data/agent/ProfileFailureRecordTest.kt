@@ -6,6 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileFailureRecordTest {
+    @Test fun providerPayloadRejectionIsTypedAndDoesNotAuthorizeRetry() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"response_stream","provider_tool_rejection":"TOOL_USE_FAILED","remote_acceptance":"YES","generation_completed":false,"retryable":true,"request_replay_allowed":false}""") as kotlinx.serialization.json.JsonObject
+        val failure = ProfileFailureRecord.fromProvider("Tool use failed", "PROVIDER_PAYLOAD_ERROR", details)
+        assertEquals("PROVIDER_PAYLOAD_ERROR", failure.category)
+        assertEquals("response_stream", failure.phase)
+        assertFalse(failure.retryAllowed)
+        assertEquals(false, failure.requestReplayAllowed)
+        assertFalse(ProfileFailureRecord.classify("PROVIDER_PAYLOAD_ERROR").retryAllowed)
+    }
+
     @Test fun ownedClaimCheckpointRetainsItsRecoveryWithoutAuthorizingPrimaryReplay() {
         val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"claim_extraction","review_stage":"claim_extraction","http_status":429,"remote_acceptance":"NO","request_replay_allowed":true,"retry_at_ms":2103,"recovery_action":"RESUME_UNFINISHED_EXTRACTION_BATCHES_AFTER_RETRY_AT","provider_wait_no_wait_reason":"CLAIM_EXTRACTION_CHECKPOINT_REQUIRED","provider_wait_decision_state":"NOT_SCHEDULED","provider_wait_scheduler_state":"NOT_SCHEDULED","provider_wait_persisted":false,"private_data":"discard"}""") as kotlinx.serialization.json.JsonObject
         val record = ProfileFailureRecord.fromProvider("Provider rate limit", "429", details)

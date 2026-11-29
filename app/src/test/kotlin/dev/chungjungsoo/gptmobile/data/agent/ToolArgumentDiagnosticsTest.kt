@@ -299,11 +299,15 @@ class ToolArgumentDiagnosticsTest {
             assertEquals(JsonPrimitive("ranges"), fixed["action"])
             assertFalse("ref" in fixed)
             assertEquals(
-                JsonArray(listOf(buildJsonObject {
-                    put("path", "docs/README.md")
-                    put("start_line", 9)
-                    put("max_lines", 12)
-                })),
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("path", "docs/README.md")
+                            put("start_line", 9)
+                            put("max_lines", 12)
+                        }
+                    )
+                ),
                 fixed["ranges"]
             )
             assertTrue(ToolArgumentValidator.errors(fixed, schema).isEmpty())

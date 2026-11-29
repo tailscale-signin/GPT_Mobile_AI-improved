@@ -477,6 +477,43 @@ class GraphServiceTests(unittest.TestCase):
         self.assertEqual('Not measured', metrics['token_savings'])
         self.assertGreater(metrics['measurements'][0]['requests'], 0)
 
+    def test_repair_lookup_reaches_old_encrypted_notes_and_resolves_distant_supersession(self):
+        self.call('index')
+        old = self.call('note', kind='repair', content='CONTEXT_OVERFLOW distinctive ancient symptom', paths=['a.py'])
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        store = self.service.store
+        for index in range(520):
+            store.note(namespace, {'kind': 'decision', 'content': 'Unrelated note ' + str(index),
+                                   'sha': self.head, 'sources': {}})
+        found = self.call('diagnose', log='CONTEXT_OVERFLOW')
+        self.assertEqual([old['note_id']], [row['id'] for row in found['previous_repairs']])
+        self.assertTrue(found['previous_repairs'][0]['supersession_verified'])
+        self.assertNotIn(b'distinctive ancient symptom', self.database.read_bytes())
+        self.assertNotIn(b'context_overflow', self.database.read_bytes().lower())
+        replacement = self.call('note', kind='repair', content='Use the replacement implementation',
+                                paths=['a.py'], supersedes=old['note_id'])
+        self.assertNotEqual(old['note_id'], replacement['note_id'])
+        self.assertEqual([], self.call('diagnose', log='CONTEXT_OVERFLOW')['previous_repairs'])
+        self.assertFalse(store.has_note(scope('other', self.actor, 'owner/repo', 'feature'), old['note_id']))
+
+    def test_legacy_note_lookup_migrates_bounded_rows_and_discloses_incomplete_index(self):
+        self.call('index')
+        old = self.call('note', kind='repair', content='Legacy distinctive exception', paths=['a.py'])
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        for index in range(25):
+            self.service.store.note(namespace, {'kind': 'decision', 'content': 'Legacy unrelated ' + str(index),
+                                                'sha': self.head, 'sources': {}})
+        self.storage.tx(lambda db: (db.execute('DELETE FROM code_graph_note_terms'),
+                                    db.execute('DELETE FROM code_graph_note_index')))
+        result = self.call('diagnose', log='Legacy distinctive')
+        self.assertEqual([old['note_id']], [row['id'] for row in result['previous_repairs']])
+        note = result['previous_repairs'][0]
+        self.assertGreater(note['history_index_pending'], 0)
+        self.assertFalse(note['supersession_verified'])
+        self.assertTrue(note['review_required'])
+        count = self.storage.tx(lambda db: db.execute('SELECT COUNT(*) FROM code_graph_note_index').fetchone()[0])
+        self.assertLessEqual(count, 16)
+
     def test_notes_supersession_requirement_links_and_changed_source_review(self):
         self.call('index')
         first = self.call('note', kind='decision', content='Keep this decision private', paths=['a.py'])

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fe4c32a2d289750a886bae30c683fc607912f90ed1ad01ee370d501c9d231ed7",
+  "source_digest": "382e4c32000aa18531f8aeddb26be24a7c9d561cb36a911cb5d86ad57e2ddf46",
   "file_count": 3437,
-  "indexed_line_count": 592295,
+  "indexed_line_count": 592421,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 301,
-      "indexed_line_count": 109729
+      "indexed_line_count": 109855
     },
     {
       "id": "authentication_service",
@@ -22824,8 +22824,8 @@
       "path": "gateway/v14/code_graph/engine.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "5e1203b57a3eee47a63b0613ed401093760cf3b908fd4a854390f84d049d2c59",
-      "indexed_lines": 753
+      "sha256": "4f3e703b6a020af50cb99c3e881072052d2b4c3c8670e102885839f4713e7dd8",
+      "indexed_lines": 846
     },
     {
       "path": "gateway/v14/code_graph/extract.py",
@@ -22880,8 +22880,8 @@
       "path": "gateway/v14/code_graph/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c700421deb0ccb8847168afaee6072981600faa5aaeff6c150658b392b280273",
-      "indexed_lines": 787
+      "sha256": "0094046809312c94a3fd5998587c53bb6819c26c5c1e653cacbf36fcd5de9b22",
+      "indexed_lines": 788
     },
     {
       "path": "gateway/v14/code_graph/sync.py",
@@ -23076,8 +23076,8 @@
       "path": "gateway/v14/engineering_memory.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "334a8446c902ba9b10b71fa53d8394985a41175fbb797e28fffe4ddb02bcc2e8",
-      "indexed_lines": 280
+      "sha256": "31b3c5b9f30a9eafff8b1be712e62efdee2f9e7fd75c9cd21aad415eb6dace35",
+      "indexed_lines": 312
     },
     {
       "path": "gateway/v14/engineering_operations.py",

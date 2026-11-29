@@ -16,8 +16,8 @@ from cryptography.exceptions import InvalidTag
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
-from v14.engineering_memory import EngineeringMemory, embedding_configuration, requirements
-from v14.evidence import EvidenceLedger
+from v14.engineering_memory import EngineeringMemory, embedding_configuration, hybrid_history_order, requirements
+from v14.evidence import EvidenceLedger, canonical
 from v14.engineering_backup import backup, restore
 
 
@@ -196,6 +196,27 @@ class EngineeringMemoryTests(unittest.TestCase):
                     server.shutdown()
                     server.server_close()
                     thread.join(2)
+
+    def test_hybrid_history_preserves_exact_incidents_and_ignores_envelope_keywords(self):
+        rows = [('irrelevant', {'content': 'Other work', 'source_receipt': 'CONTEXT_OVERFLOW'}),
+                ('exact', {'content': 'Repair CONTEXT_OVERFLOW before sending'}),
+                ('semantic', {'content': 'Admission limit'})]
+        ranked = hybrid_history_order(rows, 'CONTEXT_OVERFLOW', {'irrelevant': .99, 'semantic': .95, 'exact': .02})
+        self.assertEqual('exact', ranked[0][0])
+        self.assertEqual('exact', hybrid_history_order(rows, 'CONTEXT_OVERFLOW')[0][0])
+        self.assertEqual('semantic', hybrid_history_order(rows, 'unrelatedquery', {'semantic': .9, 'exact': -.1})[0][0])
+
+    def test_recall_counts_utf8_envelopes_and_keeps_small_relevant_history(self):
+        self.memory.remember(self.job, 'decision', {'content': 'repair multilingual ' + '語' * 5000})
+        self.memory.remember(self.job, 'decision', {'content': 'repair multilingual exact hint'})
+        self.job['execution_binding'] = None
+        with patch.object(self.memory, 'semantic_scores', return_value=None):
+            result = self.memory.recall(self.job, 'repair multilingual')
+        self.assertEqual(1, len(result['records']))
+        self.assertIn('exact hint', result['records'][0]['record']['content'])
+        self.assertEqual(len(canonical(result['records']).encode()), result['records_byte_length'])
+        self.assertLessEqual(result['records_byte_length'], result['records_budget_bytes'])
+        self.assertFalse(result['current_evidence'])
 
     def test_old_architecture_is_found_beyond_the_recent_record_window(self):
         self.memory.remember(self.job, 'decision', {'content': 'The neutron scheduler owns repository arbitration.'})

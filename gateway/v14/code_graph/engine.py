@@ -1,6 +1,8 @@
 """Bounded graph traversal, provenance, architecture analysis, and encrypted snapshots."""
 import collections
 import base64
+import hashlib
+import hmac
 import json
 import re
 import time
@@ -34,6 +36,12 @@ class GraphStore:
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_snapshots (scope TEXT NOT NULL, sha TEXT NOT NULL, updated REAL NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,sha))')
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_snapshot_summaries (scope TEXT NOT NULL, sha TEXT NOT NULL, updated REAL NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,sha))')
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_notes (scope TEXT NOT NULL, id TEXT NOT NULL, created REAL NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,id))')
+        # Derived lookup metadata contains only opaque note IDs, keyed terms and
+        # bounded weights. Authenticated encrypted notes remain the source of truth.
+        db.execute('CREATE TABLE IF NOT EXISTS code_graph_note_index (scope TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, supersedes TEXT, PRIMARY KEY(scope,id))')
+        db.execute('CREATE INDEX IF NOT EXISTS code_graph_note_supersession ON code_graph_note_index(scope,supersedes)')
+        db.execute('CREATE TABLE IF NOT EXISTS code_graph_note_terms (scope TEXT NOT NULL, id TEXT NOT NULL, term TEXT NOT NULL, weight INTEGER NOT NULL, PRIMARY KEY(scope,id,term))')
+        db.execute('CREATE INDEX IF NOT EXISTS code_graph_note_term_lookup ON code_graph_note_terms(scope,term)')
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_metrics (scope TEXT NOT NULL, operation TEXT NOT NULL, count INTEGER NOT NULL, total_ms REAL NOT NULL, output_bytes INTEGER NOT NULL, PRIMARY KEY(scope,operation))')
 
     def load(self, namespace, sha=None, exclude_sha=None, *, refresh_summary=False):
@@ -118,6 +126,43 @@ class GraphStore:
             db.execute('DELETE FROM code_graph_snapshot_summaries WHERE (scope,sha) NOT IN (SELECT scope,sha FROM code_graph_snapshots)')
         self.store.tx(write)
 
+    @staticmethod
+    def _note_term(key, namespace, term):
+        return hmac.new(key, ('graph-note-term-v1:' + namespace + ':' + term).encode(), hashlib.sha256).hexdigest()
+
+    @staticmethod
+    def _note_weight(term):
+        return 4 if re.search(r'[0-9_]', term) else 1
+
+    @staticmethod
+    def _decode_note(db, namespace, identity_key, payload):
+        raw = EngineeringCipher.decrypt(db, 'graph-note:' + namespace + ':' + identity_key, payload)
+        if identity(raw) != identity_key:
+            raise ValueError('Graph note identity mismatch')
+        return json.loads(raw)
+
+    @classmethod
+    def _index_note(cls, db, namespace, identity_key, value, key):
+        terms = history_terms(value.get('content', '') + ' ' + ' '.join(value.get('sources', {})))
+        # Prefer distinctive error signatures before ordinary search words.
+        words = sorted(terms, key=lambda term: (-cls._note_weight(term), term))[:512]
+        db.execute('DELETE FROM code_graph_note_terms WHERE scope=? AND id=?', (namespace, identity_key))
+        db.executemany('INSERT INTO code_graph_note_terms VALUES(?,?,?,?)',
+                       [(namespace, identity_key, cls._note_term(key, namespace, term), cls._note_weight(term)) for term in words])
+        db.execute('INSERT OR REPLACE INTO code_graph_note_index VALUES(?,?,?,?)',
+                   (namespace, identity_key, value['kind'], value.get('supersedes')))
+
+    def has_note(self, namespace, identity_key):
+        def read(db):
+            self.schema(db)
+            row = db.execute('SELECT payload FROM code_graph_notes WHERE scope=? AND id=?',
+                             (namespace, identity_key)).fetchone()
+            if row is None:
+                return False
+            self._decode_note(db, namespace, identity_key, row[0])
+            return True
+        return self.store.tx(read)
+
     def note(self, namespace, value):
         raw = encoded(value)
         if len(raw.encode()) > 24000:
@@ -131,31 +176,79 @@ class GraphStore:
                 raise ValueError('Graph note capacity reached')
             payload = EngineeringCipher.encrypt(db, 'graph-note:' + namespace + ':' + key, raw)
             db.execute('INSERT INTO code_graph_notes VALUES(?,?,?,?)', (namespace, key, time.time(), payload))
+            self._index_note(db, namespace, key, value, EngineeringCipher.key(db))
         self.store.tx(write)
         return key
 
     def notes(self, namespace, snapshot, query='', *, relevant_only=False, kind=None):
+        # Only note contents and source paths supply search terms; IDs and
+        # evidence envelopes never qualify a historical observation.
+        terms = history_terms(query)
+
         def read(db):
             self.schema(db)
-            rows = db.execute('SELECT id,payload FROM code_graph_notes WHERE scope=? ORDER BY created DESC LIMIT 512', (namespace,)).fetchall()
-            return [dict(json.loads(EngineeringCipher.decrypt(db, 'graph-note:' + namespace + ':' + key, payload)), id=key) for key, payload in rows]
-        rows = self.store.tx(read)
-        superseded = {row.get('supersedes') for row in rows}
-        # Only note contents and their source paths can connect two symptoms.
-        # IDs, receipt envelopes and generated labels are never retrieval terms.
-        terms = history_terms(query)
+            count = db.execute('SELECT COUNT(*) FROM code_graph_notes WHERE scope=?', (namespace,)).fetchone()[0]
+            if not count:
+                return [], set(), 0
+            key = EngineeringCipher.key(db)
+            # Upgrade legacy records incrementally without dropping ciphertext.
+            unindexed = ('FROM code_graph_notes n LEFT JOIN code_graph_note_index i '
+                         'ON n.scope=i.scope AND n.id=i.id WHERE n.scope=? AND i.id IS NULL')
+            deadline = time.monotonic() + .1
+            for note_id, payload in db.execute('SELECT n.id,n.payload ' + unindexed +
+                                                ' ORDER BY n.created,n.id LIMIT 16', (namespace,)).fetchall():
+                value = self._decode_note(db, namespace, note_id, payload)
+                self._index_note(db, namespace, note_id, value, key)
+                if time.monotonic() >= deadline:
+                    break
+            pending = db.execute('SELECT COUNT(*) ' + unindexed, (namespace,)).fetchone()[0]
+            words = sorted(terms, key=lambda term: (-self._note_weight(term), term))[:64]
+            hashes = [self._note_term(key, namespace, term) for term in words]
+            ranked = []
+            if hashes:
+                marks = ','.join('?' for _ in hashes)
+                ranked = db.execute(
+                    'SELECT n.id,n.payload FROM code_graph_notes n '
+                    'JOIN (SELECT id,SUM(weight) score FROM code_graph_note_terms WHERE scope=? AND term IN (' + marks + ') GROUP BY id) t ON n.id=t.id '
+                    'JOIN code_graph_note_index i ON i.scope=n.scope AND i.id=n.id '
+                    'WHERE n.scope=? AND (? IS NULL OR i.kind=?) ORDER BY t.score DESC,n.created DESC,n.id LIMIT 64',
+                    (namespace, *hashes, namespace, kind, kind)).fetchall()
+            recent = db.execute(
+                'SELECT n.id,n.payload FROM code_graph_notes n LEFT JOIN code_graph_note_index i ON n.scope=i.scope AND n.id=i.id '
+                'WHERE n.scope=? AND (? IS NULL OR i.kind=? OR i.id IS NULL) ORDER BY n.created DESC,n.id LIMIT 64',
+                (namespace, kind, kind)).fetchall()
+            rows = [dict(self._decode_note(db, namespace, note_id, payload), id=note_id)
+                    for note_id, payload in dict(ranked + recent).items()]
+            superseded = {row.get('supersedes') for row in rows}
+            # Resolve supersession outside the returned search window. Reopen
+            # the encrypted successor before using a derived index link.
+            for row in rows:
+                if row['id'] in superseded:
+                    continue
+                successor = db.execute(
+                    'SELECT n.id,n.payload FROM code_graph_note_index i JOIN code_graph_notes n ON n.scope=i.scope AND n.id=i.id '
+                    'WHERE i.scope=? AND i.supersedes=? ORDER BY n.created DESC,n.id LIMIT 1',
+                    (namespace, row['id'])).fetchone()
+                if successor and self._decode_note(db, namespace, *successor).get('supersedes') == row['id']:
+                    superseded.add(row['id'])
+            return rows, superseded, pending
+
+        rows, superseded, pending = self.store.tx(read)
         selected = []
         for row in rows:
             row['superseded'] = row['id'] in superseded
+            row['supersession_verified'] = row['superseded'] or pending == 0
+            row['history_index_pending'] = pending
             row['historical'] = True
-            row['review_required'] = any(snapshot['manifest'].get(path, {}).get('sha') != blob for path, blob in row.get('sources', {}).items())
+            row['review_required'] = not row['supersession_verified'] or any(
+                snapshot['manifest'].get(path, {}).get('sha') != blob for path, blob in row.get('sources', {}).items())
             row['same_commit'] = row.get('sha') == snapshot['sha']
             if kind and row['kind'] != kind:
                 continue
             matched = terms & history_terms(row.get('content', '') + ' ' + ' '.join(row.get('sources', {})))
             if relevant_only and (row['superseded'] or not matched):
                 continue
-            row['retrieval_score'] = sum(4 if re.search(r'[0-9_]', term) else 1 for term in matched)
+            row['retrieval_score'] = sum(self._note_weight(term) for term in matched)
             selected.append(row)
         return sorted(selected, key=lambda row: (not row['superseded'], row['retrieval_score']), reverse=True)[:32]
 

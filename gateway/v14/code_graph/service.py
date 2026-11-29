@@ -467,8 +467,8 @@ class GraphService:
             elif action == 'notes':
                 result = {'notes': notes(), 'limit': 32}
             elif action == 'requirements':
-                all_notes = self.store.notes(namespace, snapshot)
-                requirements = [n for n in all_notes if n['kind'] == 'requirement' and not n['superseded']]
+                all_notes = self.store.notes(namespace, snapshot, kind='requirement')
+                requirements = [n for n in all_notes if not n['superseded']]
                 result = {'requirements': [dict(n, implementation_paths=list(n.get('sources', {})),
                                                 test_candidates=graph.impact(list(n.get('sources', {})), 2)['tests'],
                                                 validation=self.requirement_evidence(n, snapshot)) for n in requirements],
@@ -500,7 +500,7 @@ class GraphService:
         if any(path not in snapshot['manifest'] for path in paths):
             raise ValueError('Link notes to paths in the selected source revision')
         supersedes = request.get('supersedes')
-        if supersedes and supersedes not in {n['id'] for n in self.store.notes(namespace, snapshot)}:
+        if supersedes and not self.store.has_note(namespace, supersedes):
             raise ValueError('Superseded note is outside the selected memory scope')
         value = {'kind': kind, 'content': content, 'sha': snapshot['sha'], 'supersedes': supersedes,
                  'sources': {path: snapshot['manifest'][path]['sha'] for path in paths}, 'confidence': 'RECORDED_NOTE_NOT_CURRENT_PROOF'}
@@ -768,7 +768,8 @@ class GraphService:
                 current = [path for path, sha in note['sources'].items() if snapshot['manifest'].get(path, {}).get('sha') == sha]
                 focus.extend(current[:4])
                 history.append({'id': note['id'], 'source_commit': note['sha'], 'review_required': note['review_required'],
-                                'historical': True, 'current_evidence': False})
+                                'historical': True, 'current_evidence': False,
+                                'history_index_pending': note.get('history_index_pending', 0)})
         result = rank_graph(dict(graph.query(query, 36, 1, focus), graph=graph.metadata()), query, focus)
         if history:
             result['previous_repairs'] = history

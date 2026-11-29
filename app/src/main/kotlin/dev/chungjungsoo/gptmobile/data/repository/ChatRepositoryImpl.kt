@@ -854,7 +854,7 @@ class ChatRepositoryImpl(
                 llamaReasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
             } else if (schema != null && local) {
                 false
-            } else if (requested.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) {
+            } else if (requested.executionPolicy != BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) {
                 target.reasoning
             } else {
                 benchmarkCategory.startsWith(dev.chungjungsoo.gptmobile.data.benchmark.IntelligenceBenchmark.CATEGORY)

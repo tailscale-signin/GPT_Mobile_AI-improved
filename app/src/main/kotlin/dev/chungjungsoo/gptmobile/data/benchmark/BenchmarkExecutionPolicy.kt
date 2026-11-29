@@ -6,7 +6,27 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class BenchmarkExecutionPolicy(val label: String) { DETERMINISTIC_CAPABILITY_V1("Deterministic capability"), PROFILE_SETTINGS_V1("Saved profile settings") }
+enum class BenchmarkExecutionPolicy(val label: String) {
+    DETERMINISTIC_CAPABILITY_V1("Deterministic capability"),
+    PROFILE_SETTINGS_V1("Saved profile settings"),
+    INTELLIGENT_EXECUTION_V1("Intelligent execution")
+}
+
+/** Keep assistance in a distinct request cohort; do not alter the accepted fixture manifest. */
+internal fun BenchmarkCase.requestCategoryFor(policy: BenchmarkExecutionPolicy): String =
+    if (policy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 &&
+        workload == GitHubEngineeringBenchmarkSuite.WORKLOAD && engineeringBudget == null
+    ) {
+        "engineering_tools_output_4096"
+    } else {
+        requestCategory
+    }
+
+internal fun benchmarkReasoningRequested(policy: BenchmarkExecutionPolicy, category: String?): Boolean =
+    policy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 ||
+        category?.startsWith(IntelligenceBenchmark.CATEGORY) == true ||
+        (policy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 && category?.let(::benchmarkEngineeringOutputBudget) != null)
+
 
 /** Saved-profile fidelity is default; strict mode is an explicit benchmark opt-in. */
 internal fun githubAuditExecutionPolicy(strictDeterministic: Boolean): BenchmarkExecutionPolicy =
@@ -86,7 +106,7 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
     val original = benchmarkProfileSettings(profile)
     val local = profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM
     val schemaSafety = local && test.responseSchemaJson != null
-    val requested = benchmarkProfile(profile, test.category == "tools", test.requestCategory, policy)
+    val requested = benchmarkProfile(profile, test.category == "tools", test.requestCategoryFor(policy), policy)
     val sent = benchmarkProfileSettings(if (schemaSafety) requested.copy(reasoning = false) else requested)
     val changed = buildSet {
         if (original.model != sent.model) add("model")

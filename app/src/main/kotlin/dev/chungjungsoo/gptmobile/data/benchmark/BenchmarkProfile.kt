@@ -81,7 +81,7 @@ internal fun benchmarkProfile(profile: PlatformV2, allowTools: Boolean, category
         model = benchmarkModel,
         // Throughput has a fixed window; correctness reserves enough space for a final answer.
         // Mandatory-reasoning GPT-OSS uses supported low effort, recorded with the sample.
-        reasoning = category.startsWith(IntelligenceBenchmark.CATEGORY) && profile.reasoning,
+        reasoning = benchmarkReasoningRequested(executionPolicy, category) && profile.reasoning,
         disableAllTools = !allowTools, temperature = 0f, maxTokens = outputBudget, stream = true,
         openRouterRouting = openRouter, ollamaOptions = ollama, batchMode = false,
         systemPrompt = "Follow the benchmark instruction exactly. Use only the provided fixture tool when requested."

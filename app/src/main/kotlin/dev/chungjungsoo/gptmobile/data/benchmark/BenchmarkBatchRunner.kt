@@ -337,7 +337,7 @@ class BenchmarkBatchRunner @Inject constructor(
             else -> benchmarkSuiteForVersion(batch.suiteVersion, batch.mode, batch.fixtureRotationSeed ?: 0)
         }
         require(plan.isNotEmpty()) { "FIXTURE_INVALID: Unknown suite ${batch.suiteVersion}" }
-        val preflightContext = BenchmarkRequestContext(policy, plannedRequestCategories = plan.map { it.requestCategory }.toSet())
+        val preflightContext = BenchmarkRequestContext(policy, plannedRequestCategories = plan.map { it.requestCategoryFor(policy) }.toSet())
         // Persist the exact accepted suite before admission. A canceled 14-case smoke
         // audit must never be reconstructed as the default 114-action full audit.
         val previous = if (engineering != null) store.history.value.firstOrNull { it.id == item.runId } else null
@@ -568,7 +568,7 @@ class BenchmarkBatchRunner @Inject constructor(
                                         timeoutMs = benchmarkCaseDeadlineMs(batch.mode, test, batch.suiteVersion),
                                         openSession = { turns, tools ->
                                             val create: suspend () -> dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession = {
-                                                chats.openBenchmarkSession(primary, turns, tools, requestId, test.requestCategory, onInvocation = { invocations.addIfAbsent(it) }, onPhysicalRequest = { physicalRequests.addIfAbsent(it) })
+                                                chats.openBenchmarkSession(primary, turns, tools, requestId, test.requestCategoryFor(policy), onInvocation = { invocations.addIfAbsent(it) }, onPhysicalRequest = { physicalRequests.addIfAbsent(it) })
                                             }
                                             auditSession?.open(create) ?: create()
                                         },
@@ -815,7 +815,7 @@ class BenchmarkBatchRunner @Inject constructor(
                 timeoutMs = request.requestDeadlineMs ?: BenchmarkReadinessRunner.PROBE_DEADLINE_MS,
                 openSession = { turns, tools ->
                     val create: suspend () -> dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession = {
-                        chats.openBenchmarkSession(profile, turns, tools, logical, test.requestCategory, onInvocation = { invocations.addIfAbsent(it) }, onPhysicalRequest = { physical.addIfAbsent(it) })
+                        chats.openBenchmarkSession(profile, turns, tools, logical, test.requestCategoryFor(request.executionPolicy), onInvocation = { invocations.addIfAbsent(it) }, onPhysicalRequest = { physical.addIfAbsent(it) })
                     }
                     auditSession?.open(create) ?: create()
                 },

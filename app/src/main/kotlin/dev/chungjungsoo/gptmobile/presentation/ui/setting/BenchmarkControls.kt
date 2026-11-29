@@ -127,6 +127,7 @@ internal fun BenchmarkPolicyPicker(policy: BenchmarkExecutionPolicy, enabled: Bo
         when (policy) {
             BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1 -> "Uses recorded benchmark overrides for comparable capability tests. Saved chat settings stay unchanged."
             BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 -> "Uses each selected profile's saved chat settings. Results have a separate policy and comparison population."
+            BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 -> "Uses bounded fixture settings with additional engineering reasoning allowance when enabled in the profile. Scores remain separate from raw and saved-profile runs."
         },
         style = MaterialTheme.typography.bodySmall
     )

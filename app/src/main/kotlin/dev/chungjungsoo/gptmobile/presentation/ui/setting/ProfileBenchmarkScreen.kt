@@ -417,15 +417,19 @@ fun ProfileBenchmarkScreen(
                 }
             }
             if (tab == STANDARD_BENCHMARK_TAB) {
+                item(key = "standard_execution_policy") {
+                    BenchmarkPolicyPicker(executionPolicy, enabled = session == null && progress == null) { executionPolicy = it }
+                }
                 item(key = "standard_profile_benchmark") {
+                    val policyHistory = standardHistory.filter { it.executionPolicy == executionPolicy }
                     UnifiedProfileBenchmarkPanel(
-                        run = standardHistory.firstOrNull(),
-                        previous = standardHistory.drop(1).firstOrNull(),
+                        run = policyHistory.firstOrNull(),
+                        previous = policyHistory.drop(1).firstOrNull(),
                         enabled = selectedEligible && ready && session == null && progress == null,
-                        onRun = { viewModel.start(BenchmarkMode.STANDARD) },
+                        onRun = { viewModel.start(BenchmarkMode.STANDARD, executionPolicy = executionPolicy) },
                         onExport = { requestExport(false, null) },
                         exportEnabled = ready && !exporting && !choosingExportDestination,
-                        currentConfigKey = selected?.let { benchmarkConfigKey(it, localEnvironment, BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) },
+                        currentConfigKey = selected?.let { benchmarkConfigKey(it, localEnvironment, executionPolicy) },
                         configurationIssue = configurationIssue
                     )
                 }

@@ -86,6 +86,7 @@ class ModelDelegationTool(
         }
         val task = (arguments["task"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
         if (task.isBlank() || task.length > config.maxInputCharacters) return error("Task must contain 1–${config.maxInputCharacters} characters.")
+        if (config.selectionMode == dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.FIXED && config.targetProfileUid.isBlank()) return error("The fixed helper selection is missing. Choose an eligible helper before delegating.")
         val availableProfiles = profiles()
         val reserved = reservedReviewer(config, availableProfiles, source)
         val eligibleTargets = dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.ranked(availableProfiles, config, source, reserved)
@@ -93,7 +94,7 @@ class ModelDelegationTool(
         val route = dev.chungjungsoo.gptmobile.core.InferenceRouting.choose(
             eligibleTargets.map { dev.chungjungsoo.gptmobile.core.InferenceCandidate(it.uid, it.compatibleType == ClientType.LITERT_LM) },
             config.targetProfileUid,
-            config.fallbackToAnotherProfile,
+            dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.allowsAutomaticFallback(config),
             hardware().isThrottlingRequired,
             config.processingOwnership >= 50 && (task.toByteArray(Charsets.UTF_8).size / 3 > 2000 || Regex("(?i)architecture|migration|multi.file|comprehensive").containsMatchIn(task))
         )

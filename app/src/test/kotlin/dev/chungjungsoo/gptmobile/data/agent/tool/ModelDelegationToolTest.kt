@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback
+import dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import kotlinx.coroutines.CancellationException
@@ -132,6 +134,44 @@ class ModelDelegationToolTest {
         val config = dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings(true, "missing").applyTo(enabled)
         val tool = ModelDelegationTool(source, { config }, { listOf(target) }) { _, _, _ -> error("A different helper must not receive this task") }
         assertTrue(tool.execute("chat-choice", task).isError)
+    }
+
+    @Test
+    fun explicitFallbackRestrictionsPreventUnapprovedDispatch() = runTest {
+        val configurations = listOf(
+            enabled.copy(targetProfileUid = "missing", fallbackPolicy = DelegationFallback.NONE),
+            enabled.copy(targetProfileUid = "missing", fallbackPolicy = DelegationFallback.ASK),
+            enabled.copy(targetProfileUid = "missing", fallbackPolicy = DelegationFallback.APPROVED_ORDER, fallbackToAnotherProfile = false),
+            enabled.copy(targetProfileUid = "", selectionMode = WorkerSelectionMode.FIXED)
+        )
+        for ((index, config) in configurations.withIndex()) {
+            var dispatched = 0
+            val tool = ModelDelegationTool(source, { config }, { listOf(target) }) { _, _, _ ->
+                dispatched++
+                "Unexpected dispatch"
+            }
+            val result = tool.execute("restricted-$index", task)
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            assertEquals(0, dispatched)
+        }
+    }
+
+    @Test
+    fun thermalPressureDoesNotOverrideExplicitFallbackRestrictions() = runTest {
+        val local = target.copy(uid = "on-device", compatibleType = ClientType.LITERT_LM, model = "local-fixture")
+        val hardware = { dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState(thermalState = dev.chungjungsoo.gptmobile.data.localruntime.DeviceThermalState.SEVERE) }
+        for (policy in listOf(DelegationFallback.NONE, DelegationFallback.ASK, DelegationFallback.APPROVED_ORDER)) {
+            val config = enabled.copy(targetProfileUid = local.uid, approvedWorkerUids = listOf(target.uid), fallbackPolicy = policy)
+            val dispatched = mutableListOf<String>()
+            val tool = ModelDelegationTool(source, { config }, { listOf(local, target) }, hardware) { profile, _, _ ->
+                dispatched += profile.uid
+                "Done"
+            }
+            val result = tool.execute("thermal-${policy.name}", task)
+            assertEquals(policy != DelegationFallback.APPROVED_ORDER, result.isError)
+            assertEquals(if (policy == DelegationFallback.APPROVED_ORDER) listOf(target.uid) else emptyList<String>(), dispatched)
+        }
     }
 
     @Test

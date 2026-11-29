@@ -234,7 +234,8 @@
     "Provide read-only authenticated Gateway history backup verification, preserve original request reconciliation at the hard history limit, and identify the admission-capacity blocker without deleting retained execution identities.",
     "For hosted remote Standard benchmarks, scope positively retired JSON/tool readiness failures to their exact dependent fixtures, preserve all probe evidence, continue independent cases, and keep full readiness unverified.",
     "Register authenticated offline snapshots of exact terminal engineering jobs to release admission slots without deleting original identities or evidence; reject active, changed, leased, foreign-installation and duplicate archival credit.",
-    "Validate frozen case identities and dependency ordering before benchmark dispatch; retain per-round adapter settings, cache observations, and positive provider confirmations without inferring an immutable serving revision."
+    "Validate frozen case identities and dependency ordering before benchmark dispatch; retain per-round adapter settings, cache observations, and positive provider confirmations without inferring an immutable serving revision.",
+    "Apply the same automatic fallback consent to direct and coordinated model delegation, including explicit ask/none policies, pinned helpers and device-pressure recovery."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -2370,7 +2371,12 @@
     "gateway/v14/engineering_backup.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunnerTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIncident2930AcceptanceRegressionTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIncident2930AcceptanceRegressionTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolver.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationTool.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolverTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationToolTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

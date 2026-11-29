@@ -346,9 +346,16 @@ internal object GitHubReviewComparison {
             return state("HEAD_REQUIRED", "More than one authorized repository/ref is selected. Select the exact review target before resolving its revisions.", observation = "STATUS_CONNECTION_AMBIGUOUS")
         }
         val context = eligible.lastOrNull {
+            val selectedMatch = nativeTarget?.let { selected ->
+                val matchesRef = if (sha.matches(selected.second)) {
+                    data(it).text("commit_sha").equals(selected.second, ignoreCase = true)
+                } else {
+                    data(it).text("branch") == selected.second
+                }
+                it.text("tool").substringAfter("__", "") == selected.third && matchesRef
+            } ?: true
             targetReceipt(it) &&
-                (nativeTarget == null || it.text("tool").substringAfter("__", "") == nativeTarget.third &&
-                    (data(it).text("branch") == nativeTarget.second || sha.matches(nativeTarget.second) && data(it).text("commit_sha").equals(nativeTarget.second, ignoreCase = true))) &&
+                selectedMatch &&
                 operation(it) == "github_context" &&
                 args(it).text("action") == "status" &&
                 sha.matches(data(it).text("commit_sha")) &&

@@ -43,7 +43,9 @@ internal object GitHubReadRetry {
     }
 
     fun safeEndpoint(path: String?): String? = path?.substringBefore('?')?.substringBefore('#')?.takeIf {
-        it.startsWith("/") && !it.startsWith("//") && it.length <= 512 &&
+        it.startsWith("/") &&
+            !it.startsWith("//") &&
+            it.length <= 512 &&
             it.none { character -> character.isWhitespace() || character.code < 32 || character.code == 127 || character == '\\' }
     }
 

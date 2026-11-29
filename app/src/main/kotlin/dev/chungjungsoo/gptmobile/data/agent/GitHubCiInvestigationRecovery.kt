@@ -86,7 +86,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     (requested.first ?: bound?.first) to (requested.second ?: bound?.second)
                 },
                 scope?.text("owner").orEmpty().isNotBlank() && scope?.text("repo").orEmpty().isNotBlank(),
-                result.dispatched && !result.sharedResult &&
+                result.dispatched &&
+                    !result.sharedResult &&
                     result.executionReceipt?.get("live_read_status") in setOf(null, JsonPrimitive("PERFORMED"))
             )
             while (observations.size > 128) observations.remove(observations.keys.first())
@@ -114,11 +115,13 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 val name = operationIdentity(ci.name) ?: return@mapNotNull null
                 val target = ci.githubSelectedRepository?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) } ?: return@mapNotNull null
                 val ref = ci.githubSelectedRef?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-                if (tools.none {
-                        it.modelVisible && operationIdentity(it.name) == "github_context" + name.removePrefix("github_ci") &&
-                            it.githubSelectedRepository == target && it.githubSelectedRef == ref
-                    }
-                ) return@mapNotNull null
+                val matchingContext = tools.any {
+                    it.modelVisible &&
+                        operationIdentity(it.name) == "github_context" + name.removePrefix("github_ci") &&
+                        it.githubSelectedRepository == target &&
+                        it.githubSelectedRef == ref
+                }
+                if (!matchingContext) return@mapNotNull null
                 BootstrapTarget(
                     name,
                     buildJsonObject {
@@ -170,7 +173,11 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 listOf("owner", "repo").all { key ->
                     val expected = seedScope.text(key)
                     val actual = observation.scope.text(key)
-                    if (bootstrap != null) observation.boundResource && expected.equals(actual, ignoreCase = true) else expected.isBlank() || actual.isBlank() || expected.equals(actual, ignoreCase = true)
+                    if (bootstrap != null) {
+                        observation.boundResource && expected.equals(actual, ignoreCase = true)
+                    } else {
+                        expected.isBlank() || actual.isBlank() || expected.equals(actual, ignoreCase = true)
+                    }
                 } &&
                 (
                     selectedRef.isBlank() ||
@@ -213,10 +220,11 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         // Workflow discovery ignores SHA filters; echoed request fields are not a
         // revision observation. Only a matching successful status supplies the head.
         val head = scoped.lastOrNull {
+            val liveStatus = it.boundResource && it.liveRead && it.call.arguments["verify_live"] == JsonPrimitive(true)
             it.successful &&
                 it.call.name == contextName &&
                 it.call.arguments.text("action") == "status" &&
-                (bootstrap == null || it.boundResource && it.liveRead && it.call.arguments["verify_live"] == JsonPrimitive(true)) &&
+                (bootstrap == null || liveStatus) &&
                 (!SHA.matches(selectedRef) || it.data.text("commit_sha").equals(selectedRef, ignoreCase = true))
         }
             ?.data?.text("commit_sha")?.takeIf(SHA::matches)

@@ -107,9 +107,10 @@ class GitHubCiInvestigationRecoveryTest {
         assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(tools))
         assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(selectedTools) { false })
         assertFalse(GitHubCiInvestigationRecovery("Write a poem about CI failures").bootstrap(selectedTools))
-        assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(selectedTools.map {
+        val mismatchedRef = selectedTools.map {
             if (it.name == ci) it.copy(githubSelectedRef = "other") else it
-        }))
+        }
+        assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(mismatchedRef))
         val otherConnection = selectedTools.map { it.copy(name = it.name.replace("__selected", "__other")) }
         assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(selectedTools + otherConnection))
     }

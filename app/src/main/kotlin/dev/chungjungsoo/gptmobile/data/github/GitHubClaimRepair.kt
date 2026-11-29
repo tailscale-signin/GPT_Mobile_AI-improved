@@ -24,6 +24,8 @@ internal class GitHubClaimRepair(
     private var exhausted = false
     private var invalidState = false
     private var attemptState = "READY"
+    private var outputCapacityAtExhaustion: Int? = null
+    private var capacityRecoveryUsed = false
     var rejectionWaitUsed = false
         private set
     private var kind: String? = null
@@ -38,6 +40,8 @@ internal class GitHubClaimRepair(
             val savedAttempt = (saved["attempt_state"] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content
             val savedKind = (saved["validation_kind"] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content
             val savedStage = (saved["validation_stage"] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content
+            val savedCapacity = saved.integer("output_capacity_at_exhaustion")
+            val savedCapacityRecovery = saved["capacity_recovery_used"]
             invalidState = saved["schema"] != JsonPrimitive(SCHEMA) ||
                 savedLimit !in 1..original.maxClaims ||
                 reserved !in 0..MAX_SCHEMA_REPAIRS ||
@@ -45,6 +49,9 @@ internal class GitHubClaimRepair(
                 savedAttempt == "OUTPUT_LIMIT_EXHAUSTED" &&
                 savedLimit != 1 ||
                 flags.any { saved[it] !in setOf(JsonPrimitive(true), JsonPrimitive(false)) } ||
+                ("output_capacity_at_exhaustion" in saved && (savedCapacity == null || savedCapacity <= 0)) ||
+                (savedCapacityRecovery != null && savedCapacityRecovery !in setOf(JsonPrimitive(true), JsonPrimitive(false))) ||
+                (savedCapacityRecovery == JsonPrimitive(true) && savedCapacity == null) ||
                 "validation_kind" in saved &&
                 savedKind !in GitHubClaimBatches.invalidKinds ||
                 "validation_stage" in saved &&
@@ -56,6 +63,8 @@ internal class GitHubClaimRepair(
                 correction = saved["schema_correction"] == JsonPrimitive(true)
                 exhausted = saved["exhausted"] == JsonPrimitive(true)
                 attemptState = requireNotNull(savedAttempt)
+                outputCapacityAtExhaustion = savedCapacity
+                capacityRecoveryUsed = savedCapacityRecovery == JsonPrimitive(true)
                 rejectionWaitUsed = saved["rejection_wait_used"] == JsonPrimitive(true)
                 kind = savedKind
                 stage = savedStage
@@ -63,13 +72,30 @@ internal class GitHubClaimRepair(
         }
     }
 
-    fun request(): GitHubClaimBatches.Request {
+    /** A confirmed output-limit stop may recover once under a larger admitted allowance. */
+    fun reserveCapacityRecovery(admittedOutputTokens: Int?): Boolean {
+        val previous = outputCapacityAtExhaustion ?: return false
+        if (invalidState || exhausted || capacityRecoveryUsed || attemptState != "OUTPUT_LIMIT_EXHAUSTED") return false
+        if (admittedOutputTokens == null || admittedOutputTokens <= previous) return false
+        capacityRecoveryUsed = true
+        attemptState = "READY"
+        return true
+    }
+
+    fun request(admittedOutputTokens: Int? = null): GitHubClaimBatches.Request {
         if (invalidState) throw GitHubClaimExtraction.Failure("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", observations = observations())
         if (exhausted) throw exhaustedFailure()
-        if (attemptState == "OUTPUT_LIMIT_EXHAUSTED") {
+        val recoveryCapacityInsufficient = attemptState == "READY" && capacityRecoveryUsed && (admittedOutputTokens ?: 0) <= (outputCapacityAtExhaustion ?: 0)
+        if (attemptState == "OUTPUT_LIMIT_EXHAUSTED" || recoveryCapacityInsufficient) {
             throw GitHubClaimExtraction.Failure(
                 "GITHUB_EXTRACTION_OUTPUT_LIMIT",
-                observations = observations()
+                observations = JsonObject(
+                    observations() + mapOf(
+                        "claim_extraction_max_claims" to JsonPrimitive(limit),
+                        "claim_extraction_repair_blocker" to JsonPrimitive("MINIMUM_CLAIM_OUTPUT_LIMIT"),
+                        "retryable_without_new_input" to JsonPrimitive(false)
+                    )
+                )
             )
         }
         if (attemptState != "READY") {
@@ -89,7 +115,7 @@ internal class GitHubClaimRepair(
     /** Persist before dispatch. A crash cannot replay a reserved correction or output reduction. */
     fun beginAttempt(): Boolean {
         check(attemptState == "READY" && !invalidState && !exhausted)
-        if (schemaRepairs == 0 && !outputReduced) return false
+        if (schemaRepairs == 0 && !outputReduced && !capacityRecoveryUsed) return false
         attemptState = "IN_FLIGHT"
         return true
     }
@@ -102,13 +128,14 @@ internal class GitHubClaimRepair(
     }
 
     /** Only locally validated terminal dispositions can reserve a new tool-free extraction. */
-    fun advance(failure: GitHubClaimExtraction.Failure): Boolean {
+    fun advance(failure: GitHubClaimExtraction.Failure, admittedOutputTokens: Int? = null): Boolean {
         if (invalidState || exhausted || !failure.repairAllowed) return false
         if (failure.code == "GITHUB_EXTRACTION_OUTPUT_LIMIT") {
             if (limit <= 1) {
                 // The collector permits repair only after a confirmed terminal
                 // disposition. At one claim there is no smaller safe payload.
                 attemptState = "OUTPUT_LIMIT_EXHAUSTED"
+                outputCapacityAtExhaustion = admittedOutputTokens?.takeIf { it > 0 } ?: outputCapacityAtExhaustion
                 return false
             }
             limit = 1
@@ -159,6 +186,8 @@ internal class GitHubClaimRepair(
         put("schema_correction", correction)
         put("exhausted", exhausted)
         put("attempt_state", attemptState)
+        outputCapacityAtExhaustion?.let { put("output_capacity_at_exhaustion", it) }
+        put("capacity_recovery_used", capacityRecoveryUsed)
         put("rejection_wait_used", rejectionWaitUsed)
         kind?.let { put("validation_kind", it) }
         stage?.let { put("validation_stage", it) }
@@ -183,6 +212,8 @@ internal class GitHubClaimRepair(
         put("claim_extraction_repair_exhausted", exhausted)
         put("claim_extraction_repair_state_valid", !invalidState)
         put("claim_extraction_repair_attempt_state", attemptState)
+        outputCapacityAtExhaustion?.let { put("claim_extraction_output_capacity_at_exhaustion", it) }
+        put("claim_extraction_capacity_recovery_used", capacityRecoveryUsed)
         if (attemptState == "OUTPUT_LIMIT_EXHAUSTED") {
             put("claim_extraction_max_claims", limit)
             put("claim_extraction_repair_blocker", "MINIMUM_CLAIM_OUTPUT_LIMIT")

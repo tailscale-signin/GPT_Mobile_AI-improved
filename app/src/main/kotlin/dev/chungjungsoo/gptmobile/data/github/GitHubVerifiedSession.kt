@@ -63,7 +63,8 @@ internal class GitHubVerifiedSession(
     private val workspaceHead: String? = null,
     private val continuationBudget: (() -> GitHubContinuationBudget)? = null,
     private val sourceDeliveryRecords: suspend () -> List<String> = { emptyList() },
-    private val verificationBudgetChanged: (Int, Int) -> Unit = { _, _ -> }
+    private val verificationBudgetChanged: (Int, Int) -> Unit = { _, _ -> },
+    private val claimOutputAllowance: () -> Int? = { null }
 ) : AgentProviderSession by delegate {
     override val handlesToolResultRecovery: Boolean = GitHubTestChecklist.integration(task) ||
         GitHubTaskContinuity.reportOnly(currentRequest) ||
@@ -2297,7 +2298,7 @@ internal class GitHubVerifiedSession(
             } else {
                 when (code) {
                     "GITHUB_EXTRACTION_OUTPUT_LIMIT" -> if (GitHubClaimExtraction.outputLimitRecovery(observations) == "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST") {
-                        "Claim verification reached its output limit even with one claim. Inspect the selected profile's reasoning setting and output allowance or revise the remaining request. Continuing the unchanged exhausted batch cannot renew its allowance. The repository observations and completed claim batches are saved."
+                        "Claim verification reached its output limit even with one claim. Inspect the selected profile's reasoning setting and output allowance or revise the remaining request. An explicit resume with a larger admitted output allowance may recover once; unchanged or unknown capacity cannot renew the allowance. The repository observations and completed claim batches are saved."
                     } else {
                         "Claim verification reached its output limit. The repository observations and completed claim batches are saved."
                     }
@@ -2346,7 +2347,9 @@ internal class GitHubVerifiedSession(
                             },
                             retainedRepair = batchRepairs[index],
                             initialMaxClaims = if (singleClaimBatch == index + 1) 1 else request.maxClaims,
-                            now = now
+                            now = now,
+                            admittedOutputTokens = claimOutputAllowance,
+                            allowCapacityRecovery = GitHubTaskContinuity.control(currentRequest)
                         )
                         validatePublication()
                         completed[index] = result

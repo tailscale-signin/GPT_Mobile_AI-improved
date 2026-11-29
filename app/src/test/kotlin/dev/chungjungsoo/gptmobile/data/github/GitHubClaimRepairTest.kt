@@ -48,6 +48,8 @@ class GitHubClaimRepairTest {
         val checkpoints = mutableListOf<JsonObject>()
         var retained: JsonObject? = null
         var inputLimit = 8192
+        var outputAllowance: Int? = null
+        var allowCapacityRecovery = false
         var validate: suspend () -> Unit = {}
         var onSaved: suspend (JsonObject) -> Unit = {}
 
@@ -74,7 +76,9 @@ class GitHubClaimRepairTest {
             },
             retainedRepair = retained,
             initialMaxClaims = initialMaxClaims,
-            now = { 1000 }
+            now = { 1000 },
+            admittedOutputTokens = { outputAllowance },
+            allowCapacityRecovery = allowCapacityRecovery
         )
 
         fun limits() = prompts.map { it.getValue("claim_limit").jsonPrimitive.content.toInt() }
@@ -230,6 +234,93 @@ class GitHubClaimRepairTest {
         assertFalse(repeated.repairAllowed)
         assertTrue(resumed.prompts.isEmpty())
         assertTrue(resumed.checkpoints.isEmpty())
+    }
+
+    @Test fun explicitLargerAllowanceRecoversTheSameExhaustedBatchOnce() = runBlocking {
+        val harness = Harness(request()).also { it.outputAllowance = 1536 }
+        val limited = ProviderEvent.Failed("Output ceiling", errorCode = "OUTPUT_LIMIT", transportComplete = true)
+        fun limit() = flowOf(ProviderEvent.TextDelta("{"), limited, ProviderEvent.Completed)
+        assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", failure { harness.collect { limit() } }.code)
+        val exhausted = harness.retained
+        assertEquals(JsonPrimitive(1536), exhausted?.get("output_capacity_at_exhaustion"))
+        for ((allow, capacity) in listOf(false to 4096, true to 1536, true to 1024, true to null)) {
+            val blocked = Harness(harness.request).also {
+                it.retained = exhausted
+                it.outputAllowance = capacity
+                it.allowCapacityRecovery = allow
+            }
+            assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", failure { blocked.collect { error("Recovery requires an explicit larger allowance") } }.code)
+            assertTrue(blocked.prompts.isEmpty())
+        }
+        val successful = Harness(harness.request).also {
+            it.retained = exhausted
+            it.outputAllowance = 4096
+            it.allowCapacityRecovery = true
+        }
+        val delivered = successful.collect { completed(valid) }
+        assertEquals(listOf(1), successful.limits())
+        assertEquals(JsonPrimitive(43), delivered.getValue("claims").let { it as JsonArray }.single().jsonObject["value"])
+        assertEquals(JsonPrimitive(true), successful.retained?.get("capacity_recovery_used"))
+
+        val resumed = Harness(harness.request).also {
+            it.retained = exhausted
+            it.outputAllowance = 4096
+            it.allowCapacityRecovery = true
+        }
+        assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", failure { resumed.collect { limit() } }.code)
+        assertEquals(listOf(1), resumed.limits())
+        assertEquals(JsonPrimitive(true), resumed.retained?.get("capacity_recovery_used"))
+        assertEquals(JsonPrimitive(4096), resumed.retained?.get("output_capacity_at_exhaustion"))
+        val again = Harness(harness.request).also {
+            it.retained = resumed.retained
+            it.outputAllowance = 8192
+            it.allowCapacityRecovery = true
+        }
+        assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", failure { again.collect { error("One recovery cannot be renewed") } }.code)
+        assertTrue(again.prompts.isEmpty())
+    }
+
+    @Test fun capacityRecoveryCannotReplayUnsettledDispatchOrUseDecreasedAllowance() = runBlocking {
+        val original = request()
+        val limited = ProviderEvent.Failed("Output ceiling", errorCode = "OUTPUT_LIMIT", transportComplete = true)
+        val harness = Harness(original).also { it.outputAllowance = 1536 }
+        failure { harness.collect { flowOf(ProviderEvent.TextDelta("{"), limited, ProviderEvent.Completed) } }
+        val exhausted = harness.retained
+        val cancelled = CancellationException("capacity recovery interrupted")
+        val resumed = Harness(original).also {
+            it.retained = exhausted
+            it.outputAllowance = 4096
+            it.allowCapacityRecovery = true
+            it.onSaved = { saved -> if (saved["attempt_state"] == JsonPrimitive("READY")) throw cancelled }
+        }
+        try {
+            resumed.collect { error("No provider should be opened before the reserve is saved") }
+            throw AssertionError("Expected cancellation")
+        } catch (actual: CancellationException) {
+            assertSame(cancelled, actual)
+        }
+        val ready = resumed.retained
+        assertEquals(JsonPrimitive(true), ready?.get("capacity_recovery_used"))
+        val decreased = Harness(original).also {
+            it.retained = ready
+            it.outputAllowance = 1536
+            it.allowCapacityRecovery = true
+        }
+        assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", failure { decreased.collect { error("The capacity increase no longer applies") } }.code)
+        val uncertain = ProviderEvent.Failed("Unknown result", errorCode = "GATEWAY_OUTCOME_UNKNOWN")
+        val admitted = Harness(original).also {
+            it.retained = ready
+            it.outputAllowance = 4096
+            it.allowCapacityRecovery = true
+        }
+        assertSame(uncertain, failure { admitted.collect { flowOf(uncertain) } }.providerFailure)
+        val blocked = Harness(original).also {
+            it.retained = admitted.retained
+            it.outputAllowance = 8192
+            it.allowCapacityRecovery = true
+        }
+        assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { blocked.collect { error("Unknown dispatch cannot be replayed") } }.code)
+        assertTrue(blocked.prompts.isEmpty())
     }
 
     @Test fun outputReductionUnknownOutcomeCannotDispatchAgainAfterRestart() = runBlocking {

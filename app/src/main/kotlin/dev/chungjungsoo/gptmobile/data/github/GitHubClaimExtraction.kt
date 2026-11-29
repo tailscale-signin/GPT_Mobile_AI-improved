@@ -83,13 +83,20 @@ internal object GitHubClaimExtraction {
         saveRepair: suspend (JsonObject) -> Unit,
         retainedRepair: JsonObject? = null,
         initialMaxClaims: Int = request.maxClaims,
-        now: () -> Long = System::currentTimeMillis
+        now: () -> Long = System::currentTimeMillis,
+        admittedOutputTokens: () -> Int? = { null },
+        allowCapacityRecovery: Boolean = false
     ): JsonObject {
         val repair = GitHubClaimRepair(request, retainedRepair, initialMaxClaims)
+        if (allowCapacityRecovery && repair.reserveCapacityRecovery(admittedOutputTokens())) {
+            validate()
+            saveRepair(repair.checkpoint())
+        }
         val rejectionRecovery = RejectionRecovery(repair.rejectionWaitUsed)
         var previous: Failure? = null
         while (true) {
-            val current = repair.request()
+            val outputAllowance = admittedOutputTokens()
+            val current = repair.request(outputAllowance)
             validate()
             if (TextTokenEstimate.estimate(current.payload) > inputLimit()) {
                 val failure = previous ?: Failure("GITHUB_EXTRACTION_INPUT_LIMIT")
@@ -106,7 +113,7 @@ internal object GitHubClaimExtraction {
                 ) {
                     continue
                 }
-                val advanced = repair.advance(failure)
+                val advanced = repair.advance(failure, outputAllowance)
                 val retainFailure = !advanced && repair.retainUnrepairedFailure(failure)
                 if (retainFailure || failure.repairAllowed && failure.code in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE")) {
                     // Reserve the bounded repair before opening another provider

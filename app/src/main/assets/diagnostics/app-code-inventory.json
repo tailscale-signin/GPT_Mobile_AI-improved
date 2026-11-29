@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "7a5ce0224463725356fe073ee76a261762c9d9afc52849034f2dd5fad278574e",
+  "source_digest": "539b6ec16a1a8cbde9cd3509373be7411dbea6a1dcfdf8c4b9d41b32984ca09e",
   "file_count": 3437,
-  "indexed_line_count": 593117,
+  "indexed_line_count": 593396,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 51642
+      "indexed_line_count": 51643
     },
     {
       "id": "agent_tools",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 369,
-      "indexed_line_count": 69870
+      "indexed_line_count": 69911
     },
     {
       "id": "research",
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 159,
-      "indexed_line_count": 26640
+      "indexed_line_count": 26877
     },
     {
       "id": "auth_and_security",
@@ -4323,15 +4323,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "d20da5a68ab2674f94282b5b6c6cb805b7d6d34020cbbe73d753435b2677567d",
-      "indexed_lines": 160
+      "sha256": "fd5b4c4c2bd8b2ccf9ca1dfbf0642f43593e7beaffda07391d89b8d3922a236e",
+      "indexed_lines": 162
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "30cf3ad29f83c07aad9880ed986e5678525901d8af32cb4707c4024121f7e49e",
-      "indexed_lines": 1093
+      "sha256": "734faf39264175d0087f2f6a3a489b655b04a5513b28dd73c13e00d68edc91a4",
+      "indexed_lines": 1104
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCapabilitySuite.kt",
@@ -4351,8 +4351,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "d5056b686bfdf87987891694f5253df25dad63428e2105ed862400180903e622",
-      "indexed_lines": 628
+      "sha256": "8ae673ccd023cdc97eecee6b29aa6db807e4662fbf22ddd0e3cf54802c4c9dfa",
+      "indexed_lines": 656
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkColdExport.kt",
@@ -4561,8 +4561,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkModels.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "190100896c14653c15a1ea048694629f28e5f067eaf45e935f50cb5a4cada0a7",
-      "indexed_lines": 435
+      "sha256": "e87c2e5abab0860d4b2789f165e1966452e3ee3d854ba64b68f99074f173ff9b",
+      "indexed_lines": 438
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNativeLoadObservation.kt",
@@ -4603,8 +4603,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidence.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "8842ce7628a53cd5c2a3ad9e0e537b2f9f17b351853668525f2e7cb7c8f4f537",
-      "indexed_lines": 82
+      "sha256": "4ca62e1444989d59369d98990d7a6227297b2037143d729b74d7489f88a4e734",
+      "indexed_lines": 127
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPricingExport.kt",
@@ -4666,8 +4666,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "49a25138836d74064b5ea0c4675926a6463dc9bfa26d3cc45dfef0c7207ccb1e",
-      "indexed_lines": 217
+      "sha256": "2199848538fe2259d0e3aaa3616fcc0230a1dcc2d73d28c51aeb1c85ac52d56b",
+      "indexed_lines": 218
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt",
@@ -4687,8 +4687,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStore.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "42f8aea108d51b6a8c95b6caf9558e17f93b02d45fc74ca24565ca0e262ee630",
-      "indexed_lines": 1081
+      "sha256": "6cb712116e88567262428b11ca112ea59c98ee83c511ebe7e95eea7c46b304bb",
+      "indexed_lines": 1113
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStreamingExport.kt",
@@ -4736,15 +4736,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "7d88f92260dc5f049d379bee3282d3ce6556ac26a3e55d387b522de3405c2d72",
-      "indexed_lines": 154
+      "sha256": "e564ae8955fae131d453933cbe80ef45bc576f801be86a708b4ef51e0bef5841",
+      "indexed_lines": 240
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "91d45382c124cb6be2efce26a40e8244e141ba782a8de566368f8634966740ef",
-      "indexed_lines": 204
+      "sha256": "6222ff6bf6be7b5d1f6846bcd290a3bcd84f3132d495b6fff396113cfd58696a",
+      "indexed_lines": 207
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt",
@@ -4778,7 +4778,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "7cecb1e581be38b21beb0854db90f2cb38aaa57af975afd22eff6da501442a2d",
+      "sha256": "c18bc86a54527cf886299bdba0075ab044dd02c3c9d7608595db276b2f4920b6",
       "indexed_lines": 229
     },
     {
@@ -4792,8 +4792,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "b937e164eaa3c6eb4cd18a3159e46c67d83a6257693b67a0f8bee8f4b0256b30",
-      "indexed_lines": 603
+      "sha256": "33a2a905c55eb33567288bee3843bb8abd212e97a4b7b86a2bab93eb5629a0fe",
+      "indexed_lines": 619
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/IntelligenceBenchmark.kt",
@@ -4862,7 +4862,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScore.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "9d4b2d77b3f9d544cb8b092eb430d6568d356670e40ef3d3dede7cf5c2e5210d",
+      "sha256": "8663b31a3de05645d8da32bf8de74f9add7b54e75d769197df756ff13456e29f",
       "indexed_lines": 181
     },
     {
@@ -7844,15 +7844,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimExtraction.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "546fa39cba04e6581e06dd5403ec1b784764fe002accc88f67ff2e4b6e54c4ae",
-      "indexed_lines": 358
+      "sha256": "8e1092276b1d8736107a69eeeefa5d1174c4adf5332381b847abedb852b4e70d",
+      "indexed_lines": 365
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepair.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "58c1cfcf68dd6b182009185a151632185d73173b15d2b4e51a1931f9d16adec0",
-      "indexed_lines": 236
+      "sha256": "1ba204c2fafa195aab4dc0aad7b8f8943d8446e38afa815c03532c97f931d2ae",
+      "indexed_lines": 267
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimSourceDelivery.kt",
@@ -9279,8 +9279,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "d796577457d0a83dcc92e7d14aa99208fb8b0fb761e90aae9693da9613540bee",
-      "indexed_lines": 2520
+      "sha256": "0941c1660ed7c6e103b1d465291224574e7fce419bcde3812e164536283dc942",
+      "indexed_lines": 2523
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWatchBackoff.kt",
@@ -12968,8 +12968,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "3cb0669498346a9aa7931e58ed020007a85c4f276a4f00788905165c80eec397",
-      "indexed_lines": 9262
+      "sha256": "62b994b0d4ccfc352e5ecc648f5f28648d075410fa44ef8cdd49b956b3498658",
+      "indexed_lines": 9263
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",
@@ -18092,8 +18092,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkQueueCard.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "7f825eecfa3fd2903ed1f5df2600d1c9f410d5d2b01f56828293775c4244656c",
-      "indexed_lines": 125
+      "sha256": "ec2cb3fd788ff3b3f65a0e0007bd78418f29c25b5fcb351d66a9555f8ee7321e",
+      "indexed_lines": 126
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkQueueProgress.kt",
@@ -18106,8 +18106,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultCard.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "8ae37768501aaa50483b80530f4cf30cc4120773ef23db5b80025dca41867c5d",
-      "indexed_lines": 267
+      "sha256": "082c2433c286f389a8b7f740afcd216ac0ac7f033e0171fcc640460c4dc28a43",
+      "indexed_lines": 275
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkResultPresentation.kt",
@@ -19198,8 +19198,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UnifiedProfileBenchmarkPanel.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "0421e91f2544eec45112a273c4dcbdd11f9181549ee5602232278d38d3d79b4c",
-      "indexed_lines": 106
+      "sha256": "de809c923a6f55757da408d9128725bcc39dd9fafd5b871cf757efa36837ec15",
+      "indexed_lines": 107
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UsageStatisticsScreen.kt",

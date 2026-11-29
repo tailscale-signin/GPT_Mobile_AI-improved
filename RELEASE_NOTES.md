@@ -16,6 +16,8 @@ The desktop Piper bridge is a separate experimental evaluation tool, not the And
 
 ## GitHub conformance, transport and repository preparation
 
+- Allow one persisted claim-extraction recovery on an explicit resume with a larger admitted output allowance, while preserving completed evidence, the original request and uncertain-dispatch restrictions.
+
 - Persist confirmed minimum-claim output exhaustion with its specific recovery guidance, preserve completed claim batches across restart, and prevent unchanged continuation from submitting the exhausted extraction again.
 
 - Recover verification-reserve criterion types from the immutable accepted task when integration checkpoints omit them; preserve low-budget authorized reads without staged proof and reject unaccepted report criteria.

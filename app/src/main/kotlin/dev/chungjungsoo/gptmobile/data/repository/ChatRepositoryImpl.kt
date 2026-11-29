@@ -7270,6 +7270,7 @@ class ChatRepositoryImpl(
                     },
                     authorizedTools = (canonicalEvidenceDefinitions + listOfNotNull(evidenceCatalog?.definition)).filter { it.modelVisible }.distinctBy { it.name },
                     inputLimit = { (githubStageBudget("github-claim-extraction").input - dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION)).coerceAtLeast(0) },
+                    claimOutputAllowance = { githubStageBudget("github-claim-extraction").output.takeIf { it > 0 } },
                     openVerifier = { prompt ->
                         openPrimarySession(
                             listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),

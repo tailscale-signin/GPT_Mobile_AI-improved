@@ -9,6 +9,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubFailureSummaryTest {
+    @Test fun responseFailuresAndUnansweredRequestsHaveDistinctTransportEvidence() {
+        val receipt = Json.parseToJsonElement(
+            """
+            {
+              "trusted":true,"success":false,"dispatched":true,"error_code":"GITHUB_TRANSIENT_NETWORK",
+              "execution":{
+                "http_status":200,"unobserved_read_requests":1,
+                "failed_requests":[{"http_status":503,"endpoint_class":"COMMITS"}],
+                "unanswered_requests":[{"state":"NO_RESPONSE_OBSERVED","endpoint_class":"ACTIONS","path":"private-token-value"}]
+              }
+            }
+            """.trimIndent()
+        ).jsonObject
+        val report = GitHubFailureSummary.render(mapOf("transport" to receipt))
+        assertTrue(report.contains("HTTP 503 (COMMITS)"))
+        assertTrue(report.contains("No HTTP response (ACTIONS)"))
+        assertTrue(report.contains("Check DNS and connectivity"))
+        assertFalse(report.contains("HTTP 200"))
+        assertFalse(report.contains("private-token-value"))
+    }
+
+    @Test fun untrustedTransportDetailsAndMalformedEndpointLabelsAreNotReported() {
+        val untrusted = Json.parseToJsonElement(
+            """{"success":false,"dispatched":false,"error_code":"AUTH_REQUIRED","execution":{"http_status":401}}"""
+        ).jsonObject
+        val invalidLabel = Json.parseToJsonElement(
+            """{"trusted":true,"success":false,"error_code":"AUTH_REQUIRED","execution":{"failed_requests":[{"http_status":401,"endpoint_class":"private-token-value"}]}}"""
+        ).jsonObject
+        val preflight = GitHubFailureSummary.render(mapOf("preflight" to untrusted))
+        assertTrue(preflight.contains("Not dispatched"))
+        assertFalse(preflight.contains("HTTP 401"))
+        val report = GitHubFailureSummary.render(mapOf("trusted" to invalidLabel))
+        assertTrue(report.contains("HTTP 401"))
+        assertFalse(report.contains("private-token-value"))
+    }
+
     @Test fun release404PointsToTheReleaseRecord() {
         val receipt = Json.parseToJsonElement("""{"trusted":true,"success":false,"tool":"github_release__api","error_code":"GITHUB_NOT_FOUND_OR_INACCESSIBLE"}""").jsonObject
         val report = GitHubFailureSummary.render(mapOf("release" to receipt))

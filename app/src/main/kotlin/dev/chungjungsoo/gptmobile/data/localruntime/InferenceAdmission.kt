@@ -83,6 +83,9 @@ internal object InferenceAdmission {
 
     @Volatile private var exclusiveBusy = false
     val isExclusiveBusy: Boolean get() = exclusiveBusy
+
+    @Volatile var hasLocalRuntimeWork = false
+        private set
     private fun now() = System.nanoTime() / 1_000_000L
     private class Owner(val rootLeaseId: String, val lease: ResourceLease) : AbstractCoroutineContextElement(Owner) {
         companion object Key : CoroutineContext.Key<Owner>
@@ -90,6 +93,7 @@ internal object InferenceAdmission {
 
     private fun signal() {
         exclusiveBusy = held.values.any { it.request.isolatedMeasurement } || waiting.values.any { it.request.isolatedMeasurement }
+        hasLocalRuntimeWork = held.values.any { ResourceRequest.LOCAL_RUNTIME in it.request.resourceKeys } || waiting.values.any { ResourceRequest.LOCAL_RUNTIME in it.request.resourceKeys }
         availabilityEpoch.value++
         changed.complete(Unit)
         changed = CompletableDeferred()

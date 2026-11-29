@@ -491,6 +491,7 @@ class GitHubOperationToolTest {
         }
         val read = GitHubOperationTool("github_read", backend, "reserve")
         val budget = dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget(dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits(maxToolCalls = 4, githubTask = true, githubTaskRequest = "Run validation tests"))
+        budget.updateVerificationBudget(1, 0)
         val bound = budget.bind(read)
         val results = coroutineScope {
             (0..7).map { index ->

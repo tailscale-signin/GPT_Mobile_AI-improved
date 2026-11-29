@@ -28,9 +28,12 @@ internal object GitHubSelfTestReads {
     fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>, task: String = ""): List<ProviderEvent.ToolCall> {
         val ready = mutableListOf<ProviderEvent.ToolCall>()
         val retiredRead = GitHubSelfTestFixtures.retiredReadPredicate(receipts.mapIndexed { index, receipt -> index.toString() to receipt }.toMap())
+        val selected = GitHubSelfTestPrerequisites.selected(receipts)
         // Supplemental source repositories cannot supply identifiers or completed
-        // reads for smoke tests executed in the selected workspace.
-        val observations = receipts.filter {
+        // reads for smoke tests executed in the selected workspace. The same
+        // boundary applies to every dependency and to prior-action suppression;
+        // a foreign successful read cannot consume this task's unexecuted read.
+        val observations = (selected?.receipts ?: receipts).filter {
             it["trusted"] == JsonPrimitive(true) &&
                 it["verification_eligible"] != JsonPrimitive(false) &&
                 it["repository_role"] != JsonPrimitive("READ_SOURCE") &&

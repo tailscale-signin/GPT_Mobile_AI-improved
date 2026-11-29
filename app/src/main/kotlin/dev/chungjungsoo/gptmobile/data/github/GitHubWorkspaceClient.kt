@@ -136,6 +136,7 @@ class GitHubWorkspaceClient(
     }
 
     private val repositoryState = if (persistentState) stateStore ?: if (client === sharedClient) GitHubSessionCaches.stateForCredential(token, apiOrigins.hostIdentity) else GitHubRepositoryStateStore() else GitHubRepositoryStateStore()
+    private val immutableDiffCache by lazy { GitHubImmutableDiffCache(repositoryState, connectionUid) }
     private val repositorySession by lazy {
         GitHubRepositorySession(
             durableIdentity,
@@ -2608,7 +2609,7 @@ class GitHubWorkspaceClient(
                 scheduler.recordRequest()
                 if (!readOnlyQuery) GitHubMutationAttempts.dispatched()
                 val observationId = GitHubDispatchAccounting.started(!readOnlyQuery, "/graphql")
-                val response = accountedRequest(apiOrigins.graphQl, observationId, !readOnlyQuery) {
+                val response = accountedRequest(apiOrigins.graphQl, observationId, !readOnlyQuery, credential, "/graphql") {
                     method = HttpMethod.Post
                     header(HttpHeaders.Accept, "application/vnd.github+json")
                     header(HttpHeaders.UserAgent, "GPT-Mobile-App")
@@ -2626,10 +2627,6 @@ class GitHubWorkspaceClient(
                 if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
                 rateLimits.record(response.headers, response.status.value)
                 val text = response.bodyAsText()
-                if (response.status.value == 401) {
-                    credential.authenticationRejected.set(true)
-                    responseCache.clear()
-                }
                 if (readOnlyQuery && GitHubReadRetry.transientStatus(response.status.value)) {
                     throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"])
                 }
@@ -3075,10 +3072,21 @@ class GitHubWorkspaceClient(
         check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
         check(!expectedOwnedRefAbsence || method == HttpMethod.Get && forceLiveRead && Regex("/repos/[^/]+/[^/]+/git/ref/heads/[^?]+").matches(path))
         if (method == HttpMethod.Get && !expectedOwnedRefAbsence) credential.refAvailability.requireAvailable(path)
-        val cacheKey = "${apiOrigins.rest}:$durableIdentity:${GitHubRepositoryStateStore.digest(credential.token)}:${method.value}:$path"
+        val cacheAuthority = "${apiOrigins.rest}:$durableIdentity:${GitHubRepositoryStateStore.digest(credential.token)}"
+        val cacheKey = "$cacheAuthority:${method.value}:$path"
         val cacheable = conditionalReads && method == HttpMethod.Get && path != "/rate_limit"
         val forceLive = forceLiveRead || kotlinx.coroutines.currentCoroutineContext()[GitHubDispatchAccounting]?.forceLiveReads == true
-        val cached = if (cacheable && !forceLive) responseCache.get(cacheKey) else null
+        val immutableComparison = GitHubResponseCache.isImmutableComparison(path)
+        val diffGeneration = if (cacheable && blobCache && immutableComparison) immutableDiffCache.capture(cacheAuthority, path) else null
+        val cached = if (cacheable && !forceLive) {
+            if (immutableComparison) {
+                if (diffGeneration != null) immutableDiffCache.read(cacheAuthority, path) else null
+            } else {
+                responseCache.get(cacheKey)
+            }
+        } else {
+            null
+        }
         // Mutable branch heads and permission checks are always revalidated.
         val freshList = path.startsWith("/user/repos") || path.startsWith("/user/installations") || path.matches(Regex("/repos/[^/]+/[^/]+/(?:branches|contents)(?:[?].*)?"))
         val fresh = cached != null && System.currentTimeMillis() - cached.storedAtMillis in 0 until freshnessSeconds.coerceIn(0, 120) * 1000L
@@ -3120,7 +3128,7 @@ class GitHubWorkspaceClient(
                 scheduler.recordRequest()
                 if (method != HttpMethod.Get) GitHubMutationAttempts.dispatched()
                 var observationId = GitHubDispatchAccounting.started(method != HttpMethod.Get, path)
-                var response = accountedRequest("${apiOrigins.rest}$path", observationId, method != HttpMethod.Get) {
+                var response = accountedRequest("${apiOrigins.rest}$path", observationId, method != HttpMethod.Get, credential, path) {
                     this.method = method
                     header(HttpHeaders.Accept, "application/vnd.github+json")
                     header(HttpHeaders.UserAgent, "GPT-Mobile-App")
@@ -3141,7 +3149,7 @@ class GitHubWorkspaceClient(
                     rateLimits.requireAvailable(if (path.startsWith("/search/")) "search" else "core")
                     scheduler.recordRequest()
                     val recoveryObservationId = GitHubDispatchAccounting.started(false, path)
-                    response = accountedRequest("${apiOrigins.rest}$path", recoveryObservationId, false) {
+                    response = accountedRequest("${apiOrigins.rest}$path", recoveryObservationId, false, credential, path) {
                         header(HttpHeaders.Accept, "application/vnd.github+json")
                         header(HttpHeaders.UserAgent, "GPT-Mobile-App")
                         header("X-GitHub-Api-Version", API_VERSION)
@@ -3168,8 +3176,6 @@ class GitHubWorkspaceClient(
                 }
                 if (!response.status.isSuccess()) {
                     if (method != HttpMethod.Get && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
-                    if (response.status.value in setOf(401, 403)) responseCache.clear()
-                    if (response.status.value == 401) credential.authenticationRejected.set(true)
                     val githubMessage = runCatching {
                         json.parseToJsonElement(text).jsonObject["message"]?.jsonPrimitive?.content
                     }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -3233,7 +3239,8 @@ class GitHubWorkspaceClient(
                 }
                 if (method == HttpMethod.Get) credential.refAvailability.succeeded(path)
                 if (method != HttpMethod.Get) responseCache.invalidateMutable(path.substringBefore("/git/").substringBefore("/pulls/").substringBefore("/releases"))
-                if (cacheable) responseCache.putResponse(cacheKey, response.headers[HttpHeaders.ETag], parsed, GitHubResponseCache.isImmutableRequest(path), text.length, response.headers["Link"])
+                if (cacheable && !immutableComparison) responseCache.putResponse(cacheKey, response.headers[HttpHeaders.ETag], parsed, GitHubResponseCache.isImmutableRequest(path), text.length, response.headers["Link"])
+                if (diffGeneration != null) immutableDiffCache.write(cacheAuthority, path, parsed, response.headers[HttpHeaders.ETag], response.headers["Link"], responseObservedAtMillis, diffGeneration)
                 RestResponse(parsed, response.headers["Link"])
             }
         }
@@ -3262,8 +3269,18 @@ class GitHubWorkspaceClient(
         return parsed
     }
 
-    private suspend fun accountedRequest(url: String, observationId: String?, mutation: Boolean, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse = try {
-        client.githubRequest(url, block)
+    private suspend fun accountedRequest(url: String, observationId: String?, mutation: Boolean, credential: GitHubRequestCredential, path: String, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse = try {
+        client.githubRequest(
+            url,
+            onStatus = { status ->
+                if (status.value in setOf(401, 403)) {
+                    if (status.value == 401) credential.authenticationRejected.set(true)
+                    responseCache.clear()
+                    immutableDiffCache.invalidate("${apiOrigins.rest}:$durableIdentity:${GitHubRepositoryStateStore.digest(credential.token)}", path, status.value)
+                }
+            },
+            block = block
+        )
     } catch (failure: Exception) {
         if (failure.isLocalPrivacyPolicyRejection()) {
             GitHubDispatchAccounting.locallyRejected(observationId)

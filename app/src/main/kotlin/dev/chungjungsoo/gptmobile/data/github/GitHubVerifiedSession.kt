@@ -804,10 +804,12 @@ internal class GitHubVerifiedSession(
         runEvidenceRound(tools, exchanges)
     }
 
-    private suspend fun refreshVerificationCriteria(report: JsonObject?): Int =
-        GitHubChecklistBudget.pendingProofCriteria(if (report == null) evidence.acceptedPromptContract() else null, report).also {
-            verificationBudgetChanged(it, GitHubChecklistBudget.cleanupReserve(evidence.snapshot().first))
+    private suspend fun refreshVerificationCriteria(report: JsonObject?): Int {
+        val receipts = evidence.snapshot().first
+        return GitHubChecklistBudget.actionableProofCriteria(receipts, if (report == null) evidence.acceptedPromptContract() else null, report).also {
+            verificationBudgetChanged(it, GitHubChecklistBudget.cleanupReserve(receipts))
         }
+    }
 
     private suspend fun FlowCollector<ProviderEvent>.runEvidenceRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) {
         val checkpoint = evidence.diagnostic()

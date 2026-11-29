@@ -1,0 +1,12 @@
+validation/indexing-expanded/sources/GitHubRepositorySession.kt:1817:33: warning: condition is always 'false'.
+        if (identity == null || item == null) return
+                                ^^^^^^^^^^^^
+validation/indexing-expanded/sources/PhoneRepositoryGraphRepository.kt:207:111: warning: unnecessary safe call on a non-null receiver of type 'GitHubChatProfileOverride'.
+                val admittedMode = GitHubChatPolicy.settings(admitted.features, admitted.profile.uid, context)?.engineeringMemory
+                                                                                                              ^^
+validation/indexing-expanded/sources/PhoneRepositoryGraphRepository.kt:219:94: warning: unnecessary safe call on a non-null receiver of type 'GitHubChatProfileOverride'.
+                    GitHubChatPolicy.settings(current.features, current.profile.uid, context)?.engineeringMemory == admittedMode
+                                                                                             ^^
+validation/indexing-expanded/sources/PhoneRepositoryGraphRepository.kt:345:70: warning: unnecessary safe call on a non-null receiver of type 'GitHubChatProfileOverride'.
+            GitHubChatPolicy.settings(original, profile.uid, context)?.githubTools == false
+                                                                     ^^

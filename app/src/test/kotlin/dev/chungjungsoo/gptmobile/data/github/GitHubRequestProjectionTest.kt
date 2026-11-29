@@ -196,10 +196,13 @@ class GitHubRequestProjectionTest {
         for (criterion in criteria) assertEquals(criterion.text, request.substring(requireNotNull(criterion.sourceStart), requireNotNull(criterion.sourceEnd)))
     }
 
-    @Test fun newIntegrationPresetPromisesBoundedCompleteTraversalRatherThanHistoricalSampling() {
+    @Test fun newIntegrationPresetSeparatesBoundedProtocolProofFromExhaustiveInventory() {
         val objective = GitHubWorkflowPreset.selected("test_integration").objective
-        assertTrue(objective.contains("every requested operation and exact pagination continuation"))
-        assertTrue(objective.contains("explicit partial coverage"))
+        assertTrue(objective.contains("every applicable operation in the selected mode"))
+        assertTrue(objective.contains("first page and one issued advancing continuation when available"))
+        assertTrue(objective.contains("single-page collection without inventing continuation coverage"))
+        assertTrue(objective.contains("remaining inventory and its exact next recipes separate from capability conformance"))
+        assertTrue(objective.contains("Request exhaustive inventory traversal separately within the accepted call and time limits"))
         assertFalse(objective.contains("Sample representative actions"))
     }
 }

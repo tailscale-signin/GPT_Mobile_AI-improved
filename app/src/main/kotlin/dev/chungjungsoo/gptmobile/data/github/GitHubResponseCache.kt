@@ -16,16 +16,19 @@ class GitHubResponseCache(
     internal companion object {
         private const val OBJECT_ID = "(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})"
         private val gitObject = Regex("/repos/[^/?]+/[^/?]+/(?:git/(?:blobs|trees|commits)|commits)/$OBJECT_ID")
+        private val comparison = Regex("/repos/[^/?]+/[^/?]+/compare/$OBJECT_ID\\.\\.\\.$OBJECT_ID")
         private val contents = Regex("/repos/[^/?]+/[^/?]+/contents(?:/.*)?")
         private val pinnedRef = Regex("ref=$OBJECT_ID")
 
         fun isImmutableRequest(path: String): Boolean {
             val endpoint = path.substringBefore('?')
-            if (gitObject.matches(endpoint)) return true
+            if (gitObject.matches(endpoint) || isImmutableComparison(path)) return true
             if (!contents.matches(endpoint)) return false
             val refs = path.substringAfter('?', "").split('&').filter { it.startsWith("ref=") }
             return refs.singleOrNull()?.matches(pinnedRef) == true
         }
+
+        fun isImmutableComparison(path: String): Boolean = comparison.matches(path.substringBefore('?'))
     }
 
     data class Entry(

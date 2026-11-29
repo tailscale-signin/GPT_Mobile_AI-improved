@@ -32,10 +32,12 @@ class ToolCallBudgetCheckpointTest {
         try {
             val first = checkpoint()
             val initial = ToolExecutionBudget(limits, initialCalls = first.initialize(4), durableCalls = first)
+            initial.updateVerificationBudget(1, 0)
             assertFalse(initial.bind(tool).execute("first", buildJsonObject {}).isError)
             val recreated = checkpoint()
             assertEquals(1, recreated.initialize(4))
             val continued = ToolExecutionBudget(limits, initialCalls = recreated.initialize(4), durableCalls = recreated)
+            continued.updateVerificationBudget(1, 0)
             assertFalse(continued.bind(tool).execute("second", buildJsonObject {}).isError)
             val exhausted = continued.bind(tool).execute("third", buildJsonObject {})
             assertEquals("VERIFICATION_RESERVE_REACHED", exhausted.errorCode)
@@ -139,7 +141,7 @@ class ToolCallBudgetCheckpointTest {
         checkpoint.acquire(4)
         checkpoint.acquire(4)
         val limits = AgentRunLimits(githubTask = true, githubTaskRequest = "Run validation tests", maxToolCalls = 4)
-        suspend fun restored() = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(4), durableCalls = checkpoint)
+        suspend fun restored() = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(4), durableCalls = checkpoint).also { it.updateVerificationBudget(1, 0) }
         val reserve = restored().bind(tool)
         assertEquals("VERIFICATION_RESERVE_REACHED", reserve.execute("source", buildJsonObject { put("ref", "main") }).errorCode)
         assertEquals(
@@ -341,8 +343,10 @@ class ToolCallBudgetCheckpointTest {
         }
         val limits = AgentRunLimits(githubTask = true, githubTaskRequest = "Run validation tests", maxToolCalls = 4)
         val first = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(4), durableCalls = checkpoint)
+        first.updateVerificationBudget(1, 0)
         assertFalse(first.bind(tool("github_read")).execute("first", buildJsonObject {}).isError)
         val restored = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(4), durableCalls = checkpoint)
+        restored.updateVerificationBudget(1, 0)
         assertFalse(restored.bind(tool("github_status")).execute("second", buildJsonObject {}).isError)
         val rejected = restored.bind(tool("github_read")).execute("third", buildJsonObject {})
         assertEquals("VERIFICATION_RESERVE_REACHED", rejected.errorCode)

@@ -125,6 +125,19 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         mutex.withLock { readLocked(scope, key) }
     }
 
+    /** Cache generations must observe another client's durable invalidation, not a memory copy. */
+    internal suspend fun readSourceGeneration(scope: String, key: String): JsonObject? = withContext(Dispatchers.IO) {
+        require(key.startsWith("source-diff:authority:"))
+        mutex.withLock {
+            if (directory != null) {
+                val identity = "$scope:$key"
+                values.remove(identity)
+                memoryBytes -= memoryCharges.remove(identity) ?: 0
+            }
+            readLocked(scope, key)
+        }
+    }
+
     suspend fun write(scope: String, key: String, value: JsonObject) = withContext(Dispatchers.IO) {
         mutex.withLock { writeLocked(scope, key, value) }
     }
@@ -270,7 +283,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
     private fun protectedFile(identity: String): File? = directory?.let { File(File(it, "execution-receipts"), digest(identity) + ".record") }
 
     private fun sourceTier(key: String): String? = when {
-        key.startsWith("blob:") -> "source-blobs"
+        key.startsWith("blob:") || key.startsWith("source-diff:") -> "source-blobs"
         key.startsWith("phone-graph:") || key.startsWith("source-symbols:") || key.startsWith("source-literal:") || key.startsWith("task-context:") -> "source-index"
         else -> null
     }

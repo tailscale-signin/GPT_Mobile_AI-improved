@@ -265,15 +265,27 @@ class GitHubSelfTestPullReadsTest {
 
     @Test fun unheadedRecoveryUsesTheExistingPreparationAcquisitionReserve() {
         val failure = unheadedFailure()
-        val receipts = listOf(workspace, listed, failure).mapIndexed { index, receipt -> index.toString() to receipt }.toMap()
+        val selected = JsonObject(workspace + mapOf("receipt_id" to JsonPrimitive("selected"), "workspace_branch" to JsonPrimitive("main"), "dispatched" to JsonPrimitive(true), "evidence_origin" to JsonPrimitive("LIVE")))
+        val receipts = listOf(selected, listed, failure).mapIndexed { index, receipt -> index.toString() to receipt }.toMap()
         val expected = available(listOf(listed, failure)).single { it.callId.startsWith("pr-head-refresh-") }
-        fun preparation(remaining: Int) = GitHubIntegrationPreparation.snapshot("test all GitHub tools", receipts, listOf(tool), JsonArray(emptyList()), remaining, null)
+        fun preparation(remaining: Int, observed: Map<String, JsonObject> = receipts, contract: JsonObject? = null) =
+            GitHubIntegrationPreparation.snapshot("test all GitHub tools", observed, listOf(tool), JsonArray(emptyList()), remaining, null, acceptedContract = contract)
         val prepared = preparation(64)["ready_reads"] as JsonArray
         assertTrue(prepared.filterIsInstance<JsonObject>().any { it["tool"] == JsonPrimitive(expected.name) && it["arguments"] == expected.arguments })
-        for (remaining in listOf(0, GitHubChecklistBudget.VERIFICATION_RESERVE)) {
-            assertEquals(JsonPrimitive(0), preparation(remaining)["ready_read_count"])
-            assertEquals(JsonArray(emptyList()), preparation(remaining)["ready_reads"])
-        }
+        assertEquals(JsonPrimitive(0), preparation(0)["ready_read_count"])
+        assertEquals(JsonArray(emptyList()), preparation(0)["ready_reads"])
+        val unreserved = preparation(GitHubChecklistBudget.VERIFICATION_RESERVE)
+        assertEquals(JsonPrimitive(0), (unreserved["budget"] as JsonObject)["verification_reserve"])
+        assertTrue((unreserved["ready_reads"] as JsonArray).filterIsInstance<JsonObject>().any { it["arguments"] == expected.arguments })
+        val staged = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_write","arguments":{},"result":{"status":"STAGED","stage_id":"pull-proof","committed":false}}""")
+        val observed = receipts + ("staged" to staged)
+        val contract = json("""{"tool_call_limit":32,"acceptance_criteria":["Run validation tests"]}""")
+        val protected = preparation(GitHubChecklistBudget.VERIFICATION_RESERVE, observed, contract)
+        assertEquals(JsonPrimitive(GitHubChecklistBudget.VERIFICATION_RESERVE), (protected["budget"] as JsonObject)["verification_reserve"])
+        assertEquals(JsonPrimitive(0), protected["ready_read_count"])
+        assertEquals(JsonArray(emptyList()), protected["ready_reads"])
+        val resumed = preparation(GitHubChecklistBudget.VERIFICATION_RESERVE + 1, observed, contract)
+        assertTrue((resumed["ready_reads"] as JsonArray).filterIsInstance<JsonObject>().any { it["arguments"] == expected.arguments })
     }
 
     private fun unheadedFailure(arguments: JsonObject = json("""{"action":"context","pull_number":2367}""")) = JsonObject(failed() + ("arguments" to arguments))

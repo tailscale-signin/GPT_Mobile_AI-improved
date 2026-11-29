@@ -27,7 +27,18 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLiteralCandidateIndex.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupService.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueue.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueue.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubImmutableDiffCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHybridRanking.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextPacket.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneGraphQueryPage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneJvmSourceMetadata.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneJvmSymbolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryCachedAccess.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositorySourceIndex.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriority.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextRankerFactory.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",
@@ -40,7 +51,18 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubFullToolVisibilityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLinkTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLiteralCandidateIndexTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueueTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueueTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubImmutableDiffCacheTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubImmutableDiffTransportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHybridRankingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextPacketTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneGraphQueryResolutionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryCachedAccessTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryCachedPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryPriorityPreparationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHybridVectorCacheTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextRankerFactoryTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -61,7 +83,11 @@
         "Task selection expands only bounded retained caller and nearest configuration candidates; prepared source-byte/line counts do not prove provider delivery or exhaustive coverage.",
         "Optional source projection fits the residual prompt allowance, preserves commit/blob/range identity and defers an unread matched line rather than labeling unrelated lines as its match.",
         "Direct phone mapping retrieves revision-bound trees before priority source, reuses immutable blobs and limits parallel retrieval. Truncated tree discovery remains bounded and resumable with explicit partial coverage.",
-        "Exact immutable-blob candidate filters never prove absence from missing indexes. Phone warmup is bounded, cache-opted-in, revocable and yields to foreground work."
+        "Exact immutable-blob candidate filters never prove absence from missing indexes. Phone warmup is bounded, cache-opted-in, revocable and yields to foreground work.",
+        "Priority preparation parses retained source without network only under a current local credential and prior live repository admission; observed 401/403, cache optout and stale selection revoke it.",
+        "Query defaults omit tree-only and hidden paths, rank matching indexed nodes and incident edges, and bind filters and projections to continuation identity.",
+        "Compact task context uses cached source first, queues authorized missing blobs, and preserves pinned candidate ranges when hydration is deferred. BM25F and bounded local embeddings rank candidates, never source authority.",
+        "JVM package/import/alias and extension resolution is lightweight candidate analysis; ambiguous, external and dynamic targets remain unresolved rather than compiler-proven."
       ],
       "routing": {
         "role": "evidence",
@@ -707,7 +733,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubGraphReadProgress.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReadPrerequisiteProgress.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphSummary.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProofObligations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolTest.kt",
@@ -737,7 +765,10 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveLateBoundToolTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubGraphReadProgressTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReadPrerequisiteProgressTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReadPrerequisiteProgressTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSummaryBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -765,7 +796,8 @@
         "Cursor-only restoration requires exact issued selectors proof and current schema validity; restored local contents do not imply dispatch.",
         "A completed private saved-page read requires a fresh provider response for the exact projected exchanges and atomically retains bounded source-bound reading notes with its delivery acknowledgements. Later requests and restart carry those notes as untrusted derived context, never current raw source or verified claims. Legacy delivery receipts without notes replay retained bodies within the original budget; private conversation transport stays admission-gated, and intermediate notes cannot invoke public progress callbacks.",
         "Provider cooldowns and successful tool handoffs never consume transport-recovery allowance. Every resumed retry preserves original causes, deadlines and uncertain-write reconciliation.",
-        "Complete-frame and streamed-slot tool count rejection can request only the existing bounded correction; charge all observed calls and never dispatch a rejected prefix."
+        "Complete-frame and streamed-slot tool count rejection can request only the existing bounded correction; charge all observed calls and never dispatch a rejected prefix.",
+        "Display projection preserves structural source and issued continuation recipes within the remaining byte allowance; only admitted bytes are charged, and partial data never becomes a complete source witness."
       ],
       "routing": {
         "role": "executor",
@@ -2050,16 +2082,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundleTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageCapacityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubStatusCatalogTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQualificationSummaryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibilityCacheTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerInvestigationCatalogTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewReportPresentationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlannerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestProjectionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepairTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimCheckpointTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBlockedExtractionRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsentTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestProjectionTest.kt"
       ],
       "documents": [
         "gateway/benchmarks/README.md",
@@ -2880,17 +2903,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestedBehaviorTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundRepositoryToolTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/PendingPromptContinuationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTaskAcceptanceScopeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubConnectionSetupTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubSetupWelcomeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCopilotDefaultsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SettingRepositoryCopilotDefaultsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntentTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadinessTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicyChildSelectionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt"
       ],
       "documents": [
         "docs/architecture/feature-map-navigation-archive.json"
@@ -3009,17 +3024,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveToolCatalogContextTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/UsefulOutputBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaDocumentationAdmissionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRoundSchemaDocumentationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounterTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenHttpTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnAdmissionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/MeasuredModelOutputPreparationTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3111,20 +3116,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantResponsePresentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/InterruptedRunDiscardTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecordTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConfiguredDispatchAuthorityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceRecoveryEvidenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/ToolEventStartPersistenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolPrecheckIssueReportTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayContinuationIntegrationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayTaskMetadataBindingTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubContinuationStateTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayDeliveryRunnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayDeliveryScopeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GatewaySessionJobIdentityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournalTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractPersistenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionResumeQueueTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConfiguredDispatchAuthorityTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -3199,15 +3191,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRetainedSourceDeliveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationReserveTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCallBudgetCheckpointTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimWindowsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistFairnessTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistDiscoveryProgressTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubFreshProgressRunnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskTrustTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPartialReadProgressTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentFailureEvidenceTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCallBudgetCheckpointTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -3694,7 +3678,7 @@
         "Hold endpoints until input/EOS resolves source frontier including drained frames; never rewrite heard words/final intervals.",
         "Discard cancelled processors; slow tempo keeps duration ceilings. Residency ignores rate; factory identity rebinds rate callbacks.",
         "Per-device edits need explicit calibration. Hydrate saved values; idle edits await route, route loss clears comparison.",
-        "Volume defaults unity: 0–200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0–100%.",
+        "Volume defaults unity: 0\u2013200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0\u2013100%.",
         "Fresh/invalid/reset rate: 1.00x; retain finite saved rates. Independent benchmark playback stays unity gain."
       ],
       "routing": {
@@ -4126,11 +4110,11 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
+      "title": "Portuguese Android voices, experimental S\u00e3o Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
-        "São Miguel",
+        "S\u00e3o Miguel",
         "pt-PT",
         "PT-20",
         "Portuguese voice candidate",
@@ -4178,7 +4162,7 @@
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
         "Portuguese uses pinned verified assets and real CPU JNI, two voices, full local phonemes, bounded phrases, duration captions and one Sonic tempo owner.",
-        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Azores/S\u00e3o Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
         "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked."

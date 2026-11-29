@@ -13,10 +13,10 @@ class GitHubResponseCacheTest {
     private val sha = "a".repeat(40)
 
     @Test fun immutableReadsRequireTheExactGitObjectEndpointOrPinnedContents() {
-        for (path in listOf("/commits/$sha?page=2", "/git/commits/$sha", "/git/trees/$sha?recursive=1", "/git/blobs/$sha", "/contents?ref=$sha", "/contents/src/check-runs.kt?ref=$sha")) {
+        for (path in listOf("/commits/$sha?page=2", "/git/commits/$sha", "/git/trees/$sha?recursive=1", "/git/blobs/$sha", "/contents?ref=$sha", "/contents/src/check-runs.kt?ref=$sha", "/compare/$sha...$sha?per_page=10&page=2")) {
             assertTrue(path, GitHubResponseCache.isImmutableRequest(root + path))
         }
-        for (path in listOf("/commits/$sha/check-runs", "/commits/$sha/pulls", "/commits/$sha/status", "/commits/${sha}a", "/issues?ref=$sha", "/contents/docs/commits/$sha", "/contents/file?ref=main&ref=$sha")) {
+        for (path in listOf("/commits/$sha/check-runs", "/commits/$sha/pulls", "/commits/$sha/status", "/commits/${sha}a", "/issues?ref=$sha", "/contents/docs/commits/$sha", "/contents/file?ref=main&ref=$sha", "/compare/main...$sha", "/compare/$sha...main", "/compare/$sha...$sha/files")) {
             assertFalse(path, GitHubResponseCache.isImmutableRequest(root + path))
         }
     }

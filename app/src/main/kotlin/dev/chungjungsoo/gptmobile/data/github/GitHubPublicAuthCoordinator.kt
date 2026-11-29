@@ -296,6 +296,24 @@ class GitHubPublicAuthCoordinator internal constructor(
         if (newAuthorization) activateWithRevokedGrants(connection.connectionUid, activate) else activate()
     }
 
+    /** No refresh or network fallback: local indexing waits for a normal live admission. */
+    internal suspend fun cachedPreparationToken(connection: ToolConnection): String? = credentialMutex(connection.connectionUid).withLock {
+        val current = connections.getConnection(connection.connectionUid) ?: return@withLock null
+        if (!current.matchesAuthorizationSnapshot(connection)) return@withLock null
+        val reference = current.secretRef ?: return@withLock ""
+        val verified = session(current.connectionUid) ?: return@withLock null
+        if (verified.verifyAfterRestore || verified.refreshState != "READY" || verified.expiresAt?.let { clock() + 60_000 >= it } == true) return@withLock null
+        if (current.authType == "OAUTH" && current.oauthClientId != verified.clientId) return@withLock null
+        val bytes = vault.read(reference) ?: return@withLock null
+        val retained = try {
+            bytes.decodeToString().trim()
+        } finally {
+            bytes.fill(0)
+        }
+        if (verified.fingerprint != fingerprint(retained) || GitHubSessionCaches.authenticationForCredential(retained, GitHubApiOrigins.fromEndpoint(current.endpointUrl).hostIdentity).get()) return@withLock null
+        retained
+    }
+
     internal suspend fun durableIdentity(connectionUid: String): String {
         val account = requireNotNull(session(connectionUid)?.account) { "Verify the GitHub account before opening durable state." }
         val connection = requireNotNull(connections.getConnection(connectionUid)) { "GitHub connection removed" }

@@ -20,9 +20,11 @@ internal class PhoneRepositoryWarmupQueue(
     private val foregroundBusy: () -> Boolean,
     private val index: suspend (GitHubConversationContext) -> JsonObject,
     private val schedule: (String, String, Boolean, Boolean) -> Unit,
-    private val cancel: (String) -> Unit
+    private val cancel: (String) -> Unit,
+    private val cachedIndex: (suspend (GitHubConversationContext) -> JsonObject?)? = null,
+    private val scheduleCached: ((String, String, Boolean, Boolean) -> Unit)? = null
 ) {
-    enum class Next { STOP, CONTINUE, RETRY }
+    enum class Next { STOP, CONTINUE, NETWORK, RETRY }
 
     private val selections = Mutex()
     private val batches = Mutex()
@@ -70,6 +72,7 @@ internal class PhoneRepositoryWarmupQueue(
                     put("inventory", -1)
                     put("no_progress", 0)
                     put("failures", 0)
+                    put("priority_revision", 0)
                 }
             )
         } else if (current != id && saved.text("status") == "PAUSED") {
@@ -89,11 +92,40 @@ internal class PhoneRepositoryWarmupQueue(
         }
         if (!isCurrent()) return@withLock
         store.write(SCOPE, "selected:$key", buildJsonObject { put("id", id) })
-        schedule(requireNotNull(key), id, current != id, false)
+        (scheduleCached ?: schedule)(requireNotNull(key), id, current != id, false)
+    }
+
+    /** Only a currently selected, admitted plan can acquire task/PR preparation hints. */
+    suspend fun prioritize(context: GitHubConversationContext, paths: Collection<String>): Boolean = selections.withLock {
+        val key = workKey(context)
+        val id = store.read(SCOPE, "selected:$key")?.text("id") ?: return@withLock false
+        val plan = store.read(SCOPE, "plan:$id") ?: return@withLock false
+        val selected = decode(plan["context"] as? JsonObject) ?: return@withLock false
+        if (!context.sameWorkspace(selected) || context.commitSha != selected.commitSha || !admitted(key, id, plan, selected)) return@withLock false
+        val terminal = plan.text("status") in setOf("COMPLETE", "PARTIAL", "PAUSED")
+        if (!RepositorySourcePriority.prioritize(store, plan.text("authority"), selected, paths, restart = terminal)) return@withLock false
+        if (!admitted(key, id, plan, selected)) return@withLock false
+        store.write(
+            SCOPE,
+            "plan:$id",
+            JsonObject(
+                plan + buildJsonObject {
+                    put("status", "PENDING")
+                    put("no_progress", 0)
+                    put("cached_no_progress", 0)
+                    put("frontier", -1)
+                    put("cached_frontier", -1)
+                    put("failures", 0)
+                    put("priority_revision", plan.number("priority_revision") + 1)
+                }
+            )
+        )
+        (scheduleCached ?: schedule)(key, id, true, false)
+        true
     }
 
     /** One source batch, no inference, repository writes, or unbounded worker loop. */
-    suspend fun runBatch(key: String, id: String): Next {
+    suspend fun runBatch(key: String, id: String, cachedOnly: Boolean = false): Next {
         if (!validKey(key) || !validKey(id)) return Next.STOP
         if (!batches.tryLock()) return Next.RETRY
         try {
@@ -105,8 +137,8 @@ internal class PhoneRepositoryWarmupQueue(
             if (foregroundBusy()) return Next.RETRY
             val response = try {
                 withTimeoutOrNull(25_000) {
-                    withContext(PhoneRepositoryWarmupBudget { !foregroundBusy() && admitted(key, id, plan, context) }) {
-                        index(context)
+                    withContext(PhoneRepositoryWarmupBudget(cachedOnly) { !foregroundBusy() && admitted(key, id, plan, context) }) {
+                        if (cachedOnly) cachedIndex?.invoke(context) else index(context)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -118,6 +150,7 @@ internal class PhoneRepositoryWarmupQueue(
             }
             if (!admitted(key, id, plan, context)) return Next.STOP
             if (response == null) {
+                if (cachedOnly) return Next.NETWORK
                 val failures = plan.number("failures") + 1
                 update(
                     key,
@@ -143,13 +176,21 @@ internal class PhoneRepositoryWarmupQueue(
             val frontier = response.number("prepared_through", -1)
             val indexed = graph.number("processed_files", -1)
             val inventory = response.number("total_paths", -1)
-            val advanced = frontier > plan.number("frontier", -1) || indexed > plan.number("indexed", -1) || inventory > plan.number("inventory", -1)
-            val stagnant = if (advanced) 0 else plan.number("no_progress") + 1
+            val frontierKey = if (cachedOnly) "cached_frontier" else "frontier"
+            val stagnantKey = if (cachedOnly) "cached_no_progress" else "no_progress"
+            val advanced = frontier > plan.number(frontierKey, -1) || indexed > plan.number("indexed", -1) || inventory > plan.number("inventory", -1)
+            val stagnant = if (advanced) 0 else plan.number(stagnantKey) + 1
             // A previously complete graph can still need the new literal filter.
-            val more = response["has_more"] == JsonPrimitive(true) ||
-                response["preparation_finished"] != JsonPrimitive(true) &&
-                frontier in 0 until response.number("eligible_paths")
+            val more = if (cachedOnly) {
+                response["cached_preparation_complete"] != JsonPrimitive(true)
+            } else {
+                response["has_more"] == JsonPrimitive(true) ||
+                    response["preparation_finished"] != JsonPrimitive(true) &&
+                    frontier in 0 until response.number("eligible_paths")
+            }
+            val network = cachedOnly && (!more || stagnant >= 3) && (response["network_pending"] == JsonPrimitive(true) || graph["coverage_complete"] != JsonPrimitive(true))
             val status = when {
+                network -> "PENDING"
                 more && stagnant >= 3 -> "PAUSED"
                 more -> "PENDING"
                 graph["coverage_complete"] == JsonPrimitive(true) -> "COMPLETE"
@@ -161,25 +202,31 @@ internal class PhoneRepositoryWarmupQueue(
                 plan,
                 buildJsonObject {
                     put("status", status)
-                    put("frontier", frontier)
+                    put(frontierKey, frontier)
                     put("indexed", indexed)
                     put("inventory", inventory)
-                    put("no_progress", stagnant)
+                    put(stagnantKey, stagnant)
                     put("failures", 0)
                 }
             )
-            return if (status == "PENDING") Next.CONTINUE else Next.STOP
+            return if (network) {
+                Next.NETWORK
+            } else if (status == "PENDING") {
+                Next.CONTINUE
+            } else {
+                Next.STOP
+            }
         } finally {
             batches.unlock()
         }
     }
 
-    suspend fun continueWork(key: String, id: String) {
-        if (validKey(key) && validKey(id) && current(key, id)) schedule(key, id, false, true)
+    suspend fun continueWork(key: String, id: String, cachedOnly: Boolean = false) {
+        if (validKey(key) && validKey(id) && current(key, id)) (if (cachedOnly) scheduleCached ?: schedule else schedule)(key, id, false, true)
     }
 
     private suspend fun admitted(key: String, id: String, plan: JsonObject, context: GitHubConversationContext): Boolean = try {
-        current(key, id) && authority(context, plan.number("chat_id")) == plan.text("authority")
+        current(key, id) && store.read(SCOPE, "plan:$id")?.number("priority_revision") == plan.number("priority_revision") && authority(context, plan.number("chat_id")) == plan.text("authority")
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
@@ -189,7 +236,11 @@ internal class PhoneRepositoryWarmupQueue(
     private suspend fun current(key: String, id: String) = store.read(SCOPE, "selected:$key")?.text("id") == id
 
     private suspend fun update(key: String, id: String, plan: JsonObject, changes: JsonObject) = selections.withLock {
-        if (current(key, id)) store.write(SCOPE, "plan:$id", JsonObject(plan + changes))
+        if (current(key, id)) {
+            store.update(SCOPE, "plan:$id") {
+                if (it != null && it.number("priority_revision") != plan.number("priority_revision")) it else JsonObject((it ?: plan) + changes)
+            }
+        }
     }
 
     private suspend fun stop(key: String) {
@@ -218,7 +269,7 @@ internal class PhoneRepositoryWarmupQueue(
         private const val SCOPE = "phone-source-warmup-v1"
         private fun validKey(value: String) = value.matches(Regex("[a-f0-9]{64}"))
         private fun workKey(context: GitHubConversationContext) = GitHubRepositoryStateStore.digest(JsonArray(listOf(context.connectionUid, context.mainProfileUid).map(::JsonPrimitive)).toString())
-        private fun planId(authority: String, chatId: Int, context: JsonObject) = GitHubRepositoryStateStore.digest("${GitHubLiteralCandidateIndex.VERSION}:${PhoneRepositoryGraph.PARSER_VERSION}:$authority:$chatId:$context")
+        private fun planId(authority: String, chatId: Int, context: JsonObject) = GitHubRepositoryStateStore.digest("${GitHubLiteralCandidateIndex.VERSION}:${PhoneRepositoryGraph.PARSER_VERSION}:${RepositorySourcePriority.VERSION}:$authority:$chatId:$context")
         private fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull.orEmpty()
         private fun JsonObject.number(name: String, default: Int = 0) = (get(name) as? JsonPrimitive)?.intOrNull ?: default
     }

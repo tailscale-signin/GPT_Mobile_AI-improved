@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolExceptionEvidence
+import dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphAdmissionException
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphHttpFailure
@@ -46,7 +47,7 @@ internal class RepositoryGraphTool(
     private val nativeContextName = "github_context" + name.removePrefix("repository_graph")
     override val definition = AgentToolDefinition(
         name = name,
-        description = "Inspect the selected repository map. An authorized, connected Gateway is selected automatically when source sharing is allowed; otherwise the phone is used. Explicit map_source choices remain effective. Phone status shows structure immediately; index prepares bounded source batches; task_context_bundle returns task-ranked exact source and document sections with reference freshness, coverage, test candidates and optional variant CURRENT/REFERENCE/TASK/SEMANTIC; architecture, query, node, callers, callees, path, impact and metrics use cached source. Follow index_cursor while has_more=true. Phone relationships include explicit lexical candidates, never compiler or executed-test proof; retain coverage and confidence. Set map_source=gateway to require the configured, authorized Gateway. task_context_bundle uses the phone source. Gateway impact accepts a source symbol, path or exact JVM method descriptor. Gateway diff uses options.base_sha to compare indexed revisions, including changed compiled methods, callers and test paths when both revisions have qualified workflow artifacts. Retain compiler_impact confidence and fallback reason. Gateway additionally supports diff, diagnose, contracts, prs, notes, requirements, wiki, federated and provider. Observe background Gateway jobs with status; do not replay indexing or notes after unknown outcomes. options carries paths, graph-node source/target selectors, index_cursor or result_cursor. For task_context_bundle, optional source/commit_sha and target are assertions of the selected immutable SHA and branch, never revision overrides; resolve the intended ref first. Verify source and required CI.",
+        description = "Inspect the selected repository map. An authorized, connected Gateway is selected automatically when source sharing is allowed; otherwise the phone is used. Explicit map_source choices remain effective. Phone status shows structure immediately; index prepares bounded source batches; task_context_bundle returns task-ranked exact source and document sections with reference freshness, coverage, test candidates and optional variant CURRENT/REFERENCE/TASK/SEMANTIC; architecture, query, node, callers, callees, path, impact and metrics use cached source. Follow index_cursor while has_more=true. Phone relationships include explicit lexical candidates, never compiler or executed-test proof; retain coverage and confidence. Set map_source=gateway to require the configured, authorized Gateway. task_context_bundle uses the phone source. Gateway impact accepts a source symbol, path or exact JVM method descriptor. Gateway diff uses options.base_sha to compare indexed revisions, including changed compiled methods, callers and test paths when both revisions have qualified workflow artifacts. Retain compiler_impact confidence and fallback reason. Gateway additionally supports diff, diagnose, contracts, prs, notes, requirements, wiki, federated and provider. Observe background Gateway jobs with status; do not replay indexing or notes after unknown outcomes. options carries paths, graph-node source/target selectors, index_cursor or result_cursor. Phone query defaults to indexed_only=true and include_dotfiles=false; matches rank by relevance, edge degree and indexing. fields=[path,kind,edges] keeps compact nodes and incident relationships. Query continuations advance both nodes and edges; an exhausted page does not imply complete source coverage. budget_bytes and remaining_tool_bytes may reduce the runtime output allowance, never increase it. For task_context_bundle, optional source/commit_sha and target are assertions of the selected immutable SHA and branch, never revision overrides; resolve the intended ref first. Verify source and required CI.",
         inputSchema = schema
     )
 
@@ -76,6 +77,29 @@ internal class RepositoryGraphTool(
         if (options.keys.any { it in setOf("repository", "owner", "repo", "branch", "commit_sha", "ref", "action", "map_source") }) {
             return AgentToolResult(callId, ToolResultContent.Text("Repository revision, action and map source cannot be overridden through options."), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
         }
+        val allowance = currentCoroutineContext()[ToolOutputAllowance]
+        val resultBudget = minOf(
+            (options["budget_bytes"] as? JsonPrimitive)?.intOrNull ?: 16000,
+            (options["remaining_tool_bytes"] as? JsonPrimitive)?.intOrNull ?: Int.MAX_VALUE,
+            allowance?.bytes ?: Int.MAX_VALUE,
+            allowance?.remainingToolBytes ?: Int.MAX_VALUE,
+            128000
+        ).coerceAtLeast(0)
+        if (resultBudget < 1024) {
+            return AgentToolResult(
+                callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("status", "OUTPUT_LIMIT")
+                        put("remaining_tool_bytes", resultBudget)
+                        put("source_read_verified", false)
+                    }
+                ),
+                isError = true,
+                errorCode = "OUTPUT_LIMIT",
+                dispatched = false
+            )
+        }
         val mapSource = arguments["map_source"] ?: JsonPrimitive(if (arguments["action"] == JsonPrimitive("task_context_bundle")) "phone" else defaultSource())
         val phone = mapSource == JsonPrimitive("phone")
         val phoneAccounting = if (phone) GitHubDispatchAccounting() else null
@@ -83,7 +107,7 @@ internal class RepositoryGraphTool(
         val gatewayObservation = if (phone) null else MetadataResponseObservation(currentCoroutineContext()[MetadataResponseObservation])
         val started = System.nanoTime()
         val result = try {
-            val payload = JsonObject(options + (arguments - "options") + mapOf("budget_bytes" to JsonPrimitive(16000), "map_source" to mapSource))
+            val payload = JsonObject(options + (arguments - "options") + mapOf("budget_bytes" to JsonPrimitive(resultBudget), "remaining_tool_bytes" to JsonPrimitive(resultBudget), "map_source" to mapSource))
             val observed = if (phoneAccounting != null) withContext(phoneAccounting + (phoneInterruption ?: kotlin.coroutines.EmptyCoroutineContext)) { query(payload) } else withContext(requireNotNull(gatewayObservation)) { query(payload) }
             if (!dev.chungjungsoo.gptmobile.data.github.RepositoryGraphRevisionAssertion.responseMatches(action, observed, repositoryScope?.commitSha, repositoryScope?.ref)) {
                 throw GitHubReadValidation(
@@ -569,7 +593,7 @@ internal class RepositoryGraphTool(
 
     companion object {
         val schema = Json.parseToJsonElement(
-            """{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diff","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string","maxLength":2000},"symbol":{"type":"string","maxLength":2000},"options":{"type":"object","properties":{"base_sha":{"type":"string","minLength":40,"maxLength":40,"pattern":"^[a-f0-9]{40}$","description":"Exact observed comparison base commit. Required for diff; both revisions must be indexed by the selected Gateway."}}}},"anyOf":[{"properties":{"action":{"enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]}}},{"properties":{"action":{"const":"diff"},"options":{"type":"object","required":["base_sha"]}},"required":["options"]}]}"""
+            """{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diff","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string","maxLength":2000},"symbol":{"type":"string","maxLength":2000},"options":{"type":"object","properties":{"base_sha":{"type":"string","minLength":40,"maxLength":40,"pattern":"^[a-f0-9]{40}$","description":"Exact observed comparison base commit. Required for diff; both revisions must be indexed by the selected Gateway."},"indexed_only":{"type":"boolean","default":true},"include_dotfiles":{"type":"boolean","default":false},"fields":{"type":"array","minItems":1,"maxItems":15,"items":{"type":"string","enum":["id","path","kind","name","qualified","line","end_line","excerpt","documentation","confidence","blob_sha","indexed","relevance_score","edge_degree","edges"]}},"budget_bytes":{"type":"integer","minimum":0,"maximum":128000},"remaining_tool_bytes":{"type":"integer","minimum":0},"response_detail":{"type":"string","enum":["compact","full"]}}}},"anyOf":[{"properties":{"action":{"enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]}}},{"properties":{"action":{"const":"diff"},"options":{"type":"object","required":["base_sha"]}},"required":["options"]}]}"""
         ) as JsonObject
 
         /** Run before current-ref refresh as well as direct graph dispatch. */

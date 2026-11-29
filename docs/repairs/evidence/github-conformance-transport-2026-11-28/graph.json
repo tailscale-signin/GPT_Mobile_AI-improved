@@ -1,0 +1,218 @@
+{
+  "repository": "/workspace/scratch/878f16d8b62d/repo",
+  "head": "33f9267f60f67571aabf2954efc99cc4317378a5",
+  "baseline_production": false,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraph.kt": "bfcbc1d3ab8df2d6497b9d9af067cf92be11ff5a58834c95ae351f9ac19d6075",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositorySourceIndex.kt": "dd1604b35b062bc6cbf97a23d020fd03786a994d5ad3c547b48aee641c78c2e3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneJvmSourceMetadata.kt": "2d719ac09197c305f367cc2d03880641c7770862ca3774007c1ee257044a66dd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneJvmSymbolResolver.kt": "5b2ca30598691e0514921047a59ee705c66814123c01c761eb3bdd5e90d46662",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneGraphQueryPage.kt": "c4a596b5848c3810ec34dc4a88646049eda3d24e6d5cd7c206b763ed4e76c795",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapTopology.kt": "cb8c6bfcce3d67cd32b857bd27240d026ad51a9a89d7d802c4de60d419a07c7c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "25788261c9924a164169594420f7874c84447672c896fb75efee0045da266e05",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt": "a38c0a423b84454f7da68a34a536e58c046dd0e95bb4847c7e274fe16ace3504",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "cbc543ef209fc42a3530618cd6d34a198271785dd07d8643a4f50e9d9d967973",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt": "ef4442ff82204c2662f68b6314e85ac122c72706247c55acf0ef4f6aa8d0fdbb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundle.kt": "9279b5de2309b72c50b5ad17bad8948733cbfac98cf6a409a04086befe21c6d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryIndex.kt": "7f55d4efd4076c35052829a423604934100ddf7abf055d3d17d4b1fbaf54428e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphTest.kt": "682f025056ab478f084724d0514fdcb5761c505010e59f00ebea523c713509fd",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneGraphQueryResolutionTest.kt": "5853b8c1cffdb3c51b020d5dc7bdc747d94a4106e6646d392b0be96d90a34e1b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphTool.kt": "47bc06d2488fcb901ae95ed4040b3b9952b1e98c07dc88119d90734b3f5272fa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphRevisionAssertion.kt": "71953a20ee2e5a01aa426a7216bc173e63ef9b37a523fc0c06421d292b581a34",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphSummary.kt": "381a9c93682cebdbb4700a4d4f9dbf55f028c1dbe455c0db2bf217551a2e5971",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCooldownActive.kt": "f22bdb85e07aca5c1e287c9f18aa842b1b2011f07c28ad93fcb21370970d461d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphAdmissionException.kt": "de231a8b706f2eb5d23d7db76b51d2d641d9475177351a7e5d156d6718cfc6b9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadValidation.kt": "8b5917ba74aefbc0f59d810332d8c54de3c535d443605a7cccd5af35a872fd05",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt": "e5991c60c956695e56fc48720bdd65a0c4aafae91dd73affb43c760c7128358d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "8af13a2681b37d8c8d2e2d0d82e40c7c2c8a7c24ba550bd1705b4b37b2521d10",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "408e331d5f7384f54a636e0ef812fc60c9a7c70879b2c4dee930c3673b3feff2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "48c5f0445d4f3283f2cdd4aa48edd7bc99cfb7a469bb036f48f9a0e1fb34f531",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneTaskContextFailure.kt": "5f0e3586a4ad6a816b8ce667f6c4307691b58aee936f6682d3ce3f0026b5c618",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "a4f78927a430e7de1a39bb7ceeb16380cfe65342cccfb51b5540afb7ee67a691",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphBudgetTest.kt": "907ae0e069317a13470fe63d72dfb0ebe2091b0ed9feecaf3d92798dc1f71b2c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphPrerequisiteTest.kt": "1babf9d1b8c6c60c9b99244a8683467f5e10d46716fab9d47b21310ba193c073"
+  },
+  "whole_sources_and_tests": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraph.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositorySourceIndex.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneJvmSourceMetadata.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneJvmSymbolResolver.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneGraphQueryPage.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapTopology.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneGraphQueryResolutionTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphTool.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphRevisionAssertion.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphSummary.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCooldownActive.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphAdmissionException.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadValidation.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphBudgetTest.kt"
+  ],
+  "declaration_slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt",
+      "compiled_file": "GitHubConversationContext.kt",
+      "compiled_sha256": "31022bd8c53082dc62bbc03031acf040a52ff4721d2ac00e21787cbfd78055e8",
+      "scope": "Exact context DTO, validation, current-map classifier and repository/same-workspace accessors. Prompt rendering omitted."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
+      "compiled_file": "GitHubTaskContinuity.kt",
+      "compiled_sha256": "b2226ba1fcc5ed70190f850bd70c2c44de98799aa6dd5e62ea6c00f2c8c79248",
+      "scope": "Exact workspace-header stripping; unrelated task lifecycle omitted."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+      "compiled_file": "GitHubWorkspaceClient.kt",
+      "compiled_sha256": "d173c14f78278ff9f182197f866275dc0a2e8603d7618e985e20f89f6c47c3aa",
+      "scope": "Exact repository-context DTO only; no live HTTP exercised."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundle.kt",
+      "compiled_file": "GitHubTaskContextBundle.kt",
+      "compiled_sha256": "8820fb91daeaf20d53720bf505657671ab2c33df8d5426c4d48d242a0f6e4bd6",
+      "scope": "Exact query term extraction and constants. Unrelated task-bundle construction omitted."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryIndex.kt",
+      "compiled_file": "GitHubRepositoryIndex.kt",
+      "compiled_sha256": "9d189ff0fbb5b8907c28dbcb4fdae884dc55f79b3d7b2ab9d3bc86b6d379cb8b",
+      "scope": "Exact persistent tree version for topology identity."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
+      "compiled_file": "SecretVault.kt",
+      "compiled_sha256": "176c522358c15afa1ee697021985778a0fe6fff62a1b2cd0c678780edc5e295e",
+      "scope": "Exact vault contract; no Android keystore exercised."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+      "compiled_file": "ToolOutputAllowance.kt",
+      "compiled_sha256": "12bc49017fed3bcca1195521d4d6d9632ebdffb0aa9935500b6d6afc5f94d0d0",
+      "scope": "Exact runtime byte-allowance coroutine element, including actual defaults."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+      "compiled_file": "ToolArgumentValidator.kt",
+      "compiled_sha256": "871e990adb7fae1ac7f12b5a9d78a2d77d6f11cd30e8a7398f0ec6916c10adf0",
+      "scope": "Exact recursive JSON-schema validation used by the whole graph tool. Unrelated discovery/repair operations omitted."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled_file": "AgentContracts.kt",
+      "compiled_sha256": "97d6e413afacb879d14168d0f948503635ae0889e2cbadec2930f9c7f7d1f662",
+      "scope": "Exact tool definition/result/content contracts and AgentTool interface; unrelated provider-session types omitted."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt",
+      "compiled_file": "AgentContractVersion.kt",
+      "compiled_sha256": "f56dc18a04bd725ac99c9f40351dea5bb2a7dfaea96a9edb1bacaea0f362f69f",
+      "scope": "Exact contract version DTO."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneTaskContextFailure.kt",
+      "compiled_file": "PhoneTaskContextFailure.kt",
+      "compiled_sha256": "5e466d3f50cffe7167cd29ee711768a2d2bd1336d6ecbe641646f79815e74698",
+      "scope": "Exact local task-context failure enums/DTO; wrapper not exercised."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "compiled_file": "GitHubEvidenceBook.kt",
+      "compiled_sha256": "22fe3c4fd99f9a059318f03681ba7bd80d03b5d1b69ad90900632d81b83d41e3",
+      "scope": "Exact SHA256 helper used by whole RepositoryGraphSummary."
+    },
+    {
+      "parent": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphPrerequisiteTest.kt",
+      "compiled_file": "MergedGraphGuardTest.kt",
+      "compiled_sha256": "85ea0b2b9d8ca02741911c5f37a6dec8ecceef34ba29640ed1a212ea6f4a123c",
+      "scope": "Two exact incoming graph guard tests verify the merged schema rejects missing/malformed comparison identity before route selection and preserves a valid exact base. The separate repair-guidance test is not executed in this harness."
+    }
+  ],
+  "ports": {
+    "AndroidContext.kt": {
+      "code": "package android.content\nopen class Context {open val noBackupFilesDir: java.io.File get()=error(\"Android constructor not exercised\")}\n",
+      "scope": "Android-only constructor API. Tests use production in-memory StateStore constructor."
+    },
+    "ApplicationContext.kt": {
+      "code": "package dagger.hilt.android.qualifiers\nannotation class ApplicationContext\n",
+      "scope": "DI annotation only."
+    },
+    "GraphBoundary.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\ninternal class GatewayGraphResultException(val code:String,message:String,val repairAction:String):IllegalStateException(message)\n",
+      "scope": "Failure DTO shape only; whole graph validation emits actual error codes."
+    },
+    "AgentMetadataTypes.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\n\nclass ToolPayloadMetrics\nclass ToolRepeatAdmissionEvidence\nclass ToolInventoryPaginationEvidence\nclass GitHubSearchValidationEvidence { class Owner }\ninternal object ToolExceptionEvidence {fun fields(error:Throwable):JsonObject=error(\"Exception diagnostics not exercised\")}\ninternal object ToolResultEnvelope {fun element(content:ToolResultContent):JsonElement=error(\"Native fallback not exercised\")}\ninternal class PhoneIndexInterruption:kotlin.coroutines.AbstractCoroutineContextElement(Key) {\n companion object Key:kotlin.coroutines.CoroutineContext.Key<PhoneIndexInterruption> {fun scopeHash(context:dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext,account:String):String=error(\"No retained index attempt in budget tests\")}\n fun begin(callId:String,name:String,args:JsonObject,scope:dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext?,account:String?):Attempt?=error(\"No retained index attempt in budget tests\")\n class Attempt:kotlin.coroutines.AbstractCoroutineContextElement(Key) {companion object Key:kotlin.coroutines.CoroutineContext.Key<Attempt>;fun cancelledAfterUnwind(accounting:dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting):Unit=error(\"Cancellation outside budget tests\")}\n}\n",
+      "scope": "Opaque result metadata types and throwing index/failure ports. No test instantiates or asserts these external surfaces."
+    },
+    "ProvenanceType.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.permissions\nclass PersonalDataProvenance\n",
+      "scope": "Opaque optional provenance field type, never instantiated."
+    },
+    "GraphToolTransportPorts.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\n\ninternal class GitHubDispatchAccounting:kotlin.coroutines.AbstractCoroutineContextElement(Key) {\n companion object Key:kotlin.coroutines.CoroutineContext.Key<GitHubDispatchAccounting>\n fun cancelled():Unit=error(\"No HTTP cancellation exercised\")\n fun finish(result:dev.chungjungsoo.gptmobile.data.agent.AgentToolResult,mutation:Boolean)=result\n}\ninternal class GitHubRequestRejected(val status:Int,val evidence:JsonObject?=null):IllegalStateException()\ninternal class GatewayEngineeringRequestRejected(val httpStatus:Int):IllegalStateException()\ninternal class GatewayGraphOperationException(cause:Exception,val targetRevision:String?=null,val indexOutcomeUnknown:Boolean=false,val currentIndexOutcomeUnknown:Boolean=false,val repairAction:String?=null,val indexAttemptHash:String?=null,val failureCode:String=\"\"):IllegalStateException(cause)\ninternal enum class GatewayGraphPrerequisite(val nextAction:String) { TRANSPORT_UNAVAILABLE(\"unused\") }\ninternal class GatewayGraphUnavailableException(val prerequisites:List<GatewayGraphPrerequisite>,val httpStatus:Int?=null,val retryAfterMillis:Long?=null):IllegalStateException() {fun diagnostic():JsonObject=error(\"Gateway fallback outside scope\")}\ninternal class GatewayGraphHttpFailure(val httpStatus:Int,val retryAfterMillis:Long?=null,val rateLimitObservation:JsonObject?=null,val requestId:String?=null):IllegalStateException() {val code:String=\"unused\"}\ninternal object GitHubFailurePolicy {val codes=setOf<String>();fun classify(status:Int):String=error(\"No HTTP failure\");fun recoveryHint(code:String):String=error(\"No HTTP failure\");fun isRateLimited(code:String):Boolean=error(\"No HTTP failure\")}\n",
+      "scope": "Typed external HTTP/Gateway failures. No errors or transport requests exercised; accounting finish is a transparent result port, not a claimed native dispatch verification."
+    },
+    "GraphToolNetworkPorts.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.network\nimport kotlinx.serialization.json.*\n\ninternal class MetadataResponseObservation(parent:MetadataResponseObservation?=null):kotlin.coroutines.AbstractCoroutineContextElement(Key) {companion object Key:kotlin.coroutines.CoroutineContext.Key<MetadataResponseObservation>;val observedAtEpochMs:Long?=null;val hasInterruptedRead=false}\ninternal enum class NetworkFailureKind {CANCELLED,OTHER}\ninternal fun networkFailureKind(error:Throwable):NetworkFailureKind=error(\"Network classification not exercised\")\ninternal fun Throwable.isLocalPrivacyPolicyRejection():Boolean=error(\"No failure path in budget tests\")\n",
+      "scope": "Unused Gateway/network policy ports; tested graph route is phone with a captured local query lambda."
+    },
+    "GraphToolPrivacyPort.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.privacy\ninternal class UnverifiedServiceTransport {companion object {const val CODE=\"UNVERIFIED_SERVICE_TRANSPORT\"}}\n",
+      "scope": "Closed privacy code only, no policy or network qualification."
+    },
+    "GraphToolDiagnosticsPort.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.diagnostics\nimport kotlinx.serialization.json.*\ninternal object IssueReportIncidentCapsule {enum class ExceptionCaptureSite { REPOSITORY_GRAPH_CATCH };fun exceptionFields(error:Throwable,site:ExceptionCaptureSite):JsonObject=error(\"Diagnostic failure path not exercised\")}",
+      "scope": "Failure diagnostics are explicit throwing ports."
+    }
+  },
+  "compile_exit": 0,
+  "scope": "Whole graph/source parser/JVM resolver/query pagination/topology/storage and whole graph regression classes; exact source slices and ports listed. No network, Android packaging or compiler-resolution qualification.",
+  "junit_exit": 0,
+  "compiled_source_sha256": {
+    "MergedGraphGuardTest.kt": "85ea0b2b9d8ca02741911c5f37a6dec8ecceef34ba29640ed1a212ea6f4a123c",
+    "RepositoryGraphBudgetTest.kt": "907ae0e069317a13470fe63d72dfb0ebe2091b0ed9feecaf3d92798dc1f71b2c",
+    "GraphToolDiagnosticsPort.kt": "ffe6ea9bcde77b6a095efe30a4180d53a65f6e38fac1a105021f6e489368ca79",
+    "GraphToolPrivacyPort.kt": "faa2b2c8611be93b5d67c0284cf75ffb016f394d356a7461d6626f05e14f2f92",
+    "GraphToolNetworkPorts.kt": "b66e998f6d5aa31d8718a56f3b8830f64629e96c932506067c8bc2b99d84f7fa",
+    "GraphToolTransportPorts.kt": "a99ba400e31fa3421677401399b73d1af05739bcb49fdb78ba38b9c028e30c1c",
+    "ProvenanceType.kt": "d03b589e4752d7af30972abeda9b95e38eea2d51200fe2f6bcb60caa83daf620",
+    "AgentMetadataTypes.kt": "c7835b87b5e1e4bac23ab3299770f1854789c907e29df24c4c3bc9de62d7a445",
+    "GitHubEvidenceBook.kt": "22fe3c4fd99f9a059318f03681ba7bd80d03b5d1b69ad90900632d81b83d41e3",
+    "PhoneTaskContextFailure.kt": "5e466d3f50cffe7167cd29ee711768a2d2bd1336d6ecbe641646f79815e74698",
+    "AgentContractVersion.kt": "f56dc18a04bd725ac99c9f40351dea5bb2a7dfaea96a9edb1bacaea0f362f69f",
+    "AgentContracts.kt": "97d6e413afacb879d14168d0f948503635ae0889e2cbadec2930f9c7f7d1f662",
+    "ToolArgumentValidator.kt": "871e990adb7fae1ac7f12b5a9d78a2d77d6f11cd30e8a7398f0ec6916c10adf0",
+    "ToolOutputAllowance.kt": "12bc49017fed3bcca1195521d4d6d9632ebdffb0aa9935500b6d6afc5f94d0d0",
+    "GitHubReadValidation.kt": "8b5917ba74aefbc0f59d810332d8c54de3c535d443605a7cccd5af35a872fd05",
+    "GatewayGraphAdmissionException.kt": "de231a8b706f2eb5d23d7db76b51d2d641d9475177351a7e5d156d6718cfc6b9",
+    "GitHubCooldownActive.kt": "f22bdb85e07aca5c1e287c9f18aa842b1b2011f07c28ad93fcb21370970d461d",
+    "RepositoryGraphSummary.kt": "381a9c93682cebdbb4700a4d4f9dbf55f028c1dbe455c0db2bf217551a2e5971",
+    "RepositoryGraphRevisionAssertion.kt": "71953a20ee2e5a01aa426a7216bc173e63ef9b37a523fc0c06421d292b581a34",
+    "RepositoryGraphTool.kt": "47bc06d2488fcb901ae95ed4040b3b9952b1e98c07dc88119d90734b3f5272fa",
+    "PhoneGraphQueryResolutionTest.kt": "5853b8c1cffdb3c51b020d5dc7bdc747d94a4106e6646d392b0be96d90a34e1b",
+    "PhoneRepositoryGraphTest.kt": "682f025056ab478f084724d0514fdcb5761c505010e59f00ebea523c713509fd",
+    "GraphBoundary.kt": "f61652f8e5ca182da2ce7b68280138eaa773b8a74fd85846f64f0506ad705b59",
+    "ApplicationContext.kt": "a25c4474a9879385d1a842282c3fc7aa90cab939a98ac4999892bf3eca11dbaa",
+    "AndroidContext.kt": "243fd1dc4fb7755386277c2cb81d9c165dab698f682a64516ebd070e88a966ef",
+    "SecretVault.kt": "176c522358c15afa1ee697021985778a0fe6fff62a1b2cd0c678780edc5e295e",
+    "GitHubRepositoryIndex.kt": "9d189ff0fbb5b8907c28dbcb4fdae884dc55f79b3d7b2ab9d3bc86b6d379cb8b",
+    "GitHubTaskContextBundle.kt": "8820fb91daeaf20d53720bf505657671ab2c33df8d5426c4d48d242a0f6e4bd6",
+    "GitHubWorkspaceClient.kt": "d173c14f78278ff9f182197f866275dc0a2e8603d7618e985e20f89f6c47c3aa",
+    "GitHubTaskContinuity.kt": "b2226ba1fcc5ed70190f850bd70c2c44de98799aa6dd5e62ea6c00f2c8c79248",
+    "GitHubConversationContext.kt": "31022bd8c53082dc62bbc03031acf040a52ff4721d2ac00e21787cbfd78055e8",
+    "GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+    "GitHubRepositoryStateStore.kt": "25788261c9924a164169594420f7874c84447672c896fb75efee0045da266e05",
+    "PhoneMapTopology.kt": "cb8c6bfcce3d67cd32b857bd27240d026ad51a9a89d7d802c4de60d419a07c7c",
+    "PhoneGraphQueryPage.kt": "c4a596b5848c3810ec34dc4a88646049eda3d24e6d5cd7c206b763ed4e76c795",
+    "PhoneJvmSymbolResolver.kt": "5b2ca30598691e0514921047a59ee705c66814123c01c761eb3bdd5e90d46662",
+    "PhoneJvmSourceMetadata.kt": "2d719ac09197c305f367cc2d03880641c7770862ca3774007c1ee257044a66dd",
+    "PhoneRepositorySourceIndex.kt": "dd1604b35b062bc6cbf97a23d020fd03786a994d5ad3c547b48aee641c78c2e3",
+    "PhoneRepositoryGraph.kt": "bfcbc1d3ab8df2d6497b9d9af067cf92be11ff5a58834c95ae351f9ac19d6075"
+  }
+}

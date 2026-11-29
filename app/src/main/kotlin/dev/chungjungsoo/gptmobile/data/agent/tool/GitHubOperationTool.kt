@@ -1329,7 +1329,7 @@ internal class GitHubOperationTool(
                     put("type", "string")
                     put(
                         "description",
-                        "Copy the exact issued view_cursor as the ONLY field."
+                        "Copy issued view_cursor alone."
                     )
                 }
             )
@@ -1383,14 +1383,14 @@ internal class GitHubOperationTool(
                     properties["index_cursor"] = field("integer")
                     properties["search_id"] = buildJsonObject {
                         put("type", "string")
-                        put("description", "Copy the issued identity for this pinned revision, query and filters. Per-call batch and download limits may change without restarting the search.")
+                        put("description", "Copy issued search_id/index_cursor; retain revision, query and filters. Per-call allowances may change.")
                     }
                     properties["file_extension"] = field("string")
                     properties["path_suffix"] = field("string")
                     properties["case_sensitive"] = field("boolean")
                     properties["fuzzy_match"] = buildJsonObject {
                         put("type", "boolean")
-                        put("description", "True only for one [A-Za-z_][A-Za-z_0-9]{1,79} identifier; false for phrases, paths or patterns.")
+                        put("description", "True only for one [A-Za-z_][A-Za-z_0-9]{1,79} identifier.")
                     }
                     properties["fuzzy_threshold"] = buildJsonObject {
                         put("type", "number")
@@ -1399,8 +1399,8 @@ internal class GitHubOperationTool(
                     }
                     listOf("min_lines", "max_lines").forEach { properties[it] = field("integer") }
                     properties["context_lines"] = integer(0, 100)
-                    properties["max_new_blobs"] = integer(1, 100, "Per-call download allowance; may increase on an issued continuation while retaining its search_id and index_cursor.", default = 4)
-                    properties["batch_size"] = integer(1, 1000, "Per-call candidate allowance; may change on an issued continuation without changing query identity.", default = 1000)
+                    properties["max_new_blobs"] = integer(1, 100, "Blob downloads per call.", default = 4)
+                    properties["batch_size"] = integer(1, 1000, "Candidates per call.", default = 1000)
                     properties["page"] = field("integer")
                 }
                 "github_read" -> {

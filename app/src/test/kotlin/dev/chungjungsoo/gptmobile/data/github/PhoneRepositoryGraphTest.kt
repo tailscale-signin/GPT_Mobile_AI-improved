@@ -198,6 +198,7 @@ class PhoneRepositoryGraphTest {
         val args = buildJsonObject {
             put("page_size", 1)
             put("query", ".kt")
+            put("indexed_only", false)
         }
         val first = execute(tree, action = "query", args = args)
         val cursor = first.text("next_cursor")

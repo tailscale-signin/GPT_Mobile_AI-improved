@@ -46,20 +46,10 @@ class ToolExecutionBudget(
     private val permits = Semaphore(limits.maxConcurrentTools.coerceAtLeast(1))
     private val executionLimit = ToolBudgetPolicy.executionLimit(limits)
 
-    // The accepted objective is immutable for this budget. Protect its initial
-    // proof allowance even when one parallel source batch crosses a round boundary.
+    // A requested change is not yet staged work. The verified session restores
+    // observed proof/cleanup obligations before admitting reads on each turn.
     private data class VerificationAllocation(val proof: Int, val cleanup: Int)
-    private val verificationAllocation by lazy {
-        AtomicReference(
-            VerificationAllocation(
-                dev.chungjungsoo.gptmobile.data.github.GitHubChecklistBudget.ordinaryVerificationReserve(
-                    executionLimit,
-                    limits.githubTaskRequest?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistBudget::requestedProofCriteria) ?: 0
-                ),
-                0
-            )
-        )
-    }
+    private val verificationAllocation = AtomicReference(VerificationAllocation(0, 0))
     private val combinedMode = combined != null || limits.combined != null
 
     internal fun restoreArgumentRepairs(receipts: Iterable<JsonObject>) = argumentRepairs.restore(receipts)
@@ -441,7 +431,8 @@ class ToolExecutionBudget(
                     } else {
                         permits.withPermit {
                             if (!canExecute() && remainingBytes.get() <= 0) return@withPermit failure(outputBudgetMessage())
-                            withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingOutputBytes()))) {
+                            val remainingToolBytes = remainingOutputBytes()
+                            withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingToolBytes), remainingToolBytes)) {
                                 withTimeoutOrNull(if (limits.researchAcquisition) dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts.operationMillis(tool.definition.name, limits.toolTimeoutMillis) else limits.toolTimeoutMillis) { invokeObserved() }
                             }
                                 ?: phoneInterruption.close() ?: if (replayableRead
@@ -695,9 +686,8 @@ class ToolExecutionBudget(
             ""
         }
         val size = (text + checkpoint).toByteArray(Charsets.UTF_8).size
-        // Debit the admitted excerpt, rather than allowing a single raw JSON/page
-        // payload to consume the entire turn's research budget. Keep full results
-        // separately for UI and recovery, as before.
+        // Reserve atomically before projection; settle only the bytes actually
+        // admitted below. Parallel tools cannot overspend the same allowance.
         val resultAllowance = if (shareSourceBudget) {
             // Charge metadata and excerpts together. The reader's body cap alone
             // cannot leave room for another source when the URL envelope is large.
@@ -711,6 +701,7 @@ class ToolExecutionBudget(
         }
         val chargedBytes = minOf(size, resultAllowance)
         val sharedAvailable = if (separateResultAllowance) remainingOutputBytes() else remainingBytes.getAndUpdate { (it.toLong() - chargedBytes).coerceAtLeast(0).toInt() }.coerceAtLeast(0)
+        val reservedBytes = if (separateResultAllowance) 0 else minOf(sharedAvailable, chargedBytes)
         val handoffReserve = if (
             preserveSuccessfulHandoff &&
             !result.isError &&
@@ -796,15 +787,27 @@ class ToolExecutionBudget(
         } else {
             result.traceContent
         }
+        val projectedContent = if (changed && bounded.isBlank()) {
+            // This is the separately bounded nonempty control message, not source evidence.
+            ToolResultContent.Text(safeText)
+        } else if (changed) {
+            val projection = GitHubReplayRecovery.compact(result.content, available / 4) ?: ToolResultEnvelope.compact(result.content, available)
+            // Native recovery keeps opaque issued recipes; the final byte cap still applies.
+            ToolResultEnvelope.compact(projection, available)
+        } else {
+            result.content
+        }
+        val admittedContent = ToolResultEnvelope.withProgressCheckpoint(projectedContent, checkpoint, available)
+        val admittedBytes = when (admittedContent) {
+            is ToolResultContent.Text -> admittedContent.text.toByteArray(Charsets.UTF_8).size
+            is ToolResultContent.Json -> admittedContent.value.toString().toByteArray(Charsets.UTF_8).size
+            is ToolResultContent.ResourceLinks -> admittedContent.links.joinToString("\n") { it.uri }.toByteArray(Charsets.UTF_8).size
+        }
+        val unusedReservation = (reservedBytes - admittedBytes).coerceAtLeast(0)
+        if (unusedReservation > 0) remainingBytes.addAndGet(unusedReservation)
         return withBudgetState(
             result.copy(
-                content = if (changed && bounded.isBlank()) {
-                    ToolResultContent.Text(safeText)
-                } else if (changed) {
-                    GitHubReplayRecovery.compact(result.content, available / 4) ?: ToolResultEnvelope.compact(result.content, available)
-                } else {
-                    result.content
-                },
+                content = admittedContent,
                 retainedContent = result.retainedContent ?: result.content.takeIf { changed },
                 traceContent = trace,
                 outputBudgetExhausted = result.outputBudgetExhausted || !separateResultAllowance && remainingBytes.get() <= 0,
@@ -868,6 +871,6 @@ internal fun truncateUtf8(text: String, maxBytes: Int): String {
 }
 
 /** Reaches page readers through measured/authorized wrappers without altering tool arguments. */
-internal class ToolOutputAllowance(val bytes: Int) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+internal class ToolOutputAllowance(val bytes: Int, val remainingToolBytes: Int = bytes) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolOutputAllowance>
 }

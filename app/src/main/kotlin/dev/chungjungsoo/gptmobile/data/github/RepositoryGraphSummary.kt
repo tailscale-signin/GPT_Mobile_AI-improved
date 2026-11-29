@@ -76,18 +76,23 @@ internal object RepositoryGraphSummary {
         if (summary.toString().length <= maximum) return summary
         val priority = listOf(
             "schema", "operation", "action", "source_result_sha256", "hash_scope", "source_read_verified", "freshness", "captured_at_epoch_ms",
-            "index_outcome_unknown", "current_index_outcome_unknown", "requires_reconciliation", "recovery_action", "scope", "commit_sha", "source_head_sha", "source_sha",
+            "index_outcome_unknown", "current_index_outcome_unknown", "requires_reconciliation", "recovery_action", "commit_sha", "source_head_sha", "source_sha",
             "coverage_complete", "tree_complete", "source_coverage_state", "prepared_through", "has_more", "index_cursor", "next_index_cursor", "next_cursor", "result_cursor",
-            "path_observations", "path_preview_complete", "paths_observed", "test_candidates_are_execution"
+            "paths_observed", "test_candidates_are_execution", "path_observations", "path_preview_complete", "scope"
         )
         val result = linkedMapOf<String, kotlinx.serialization.json.JsonElement>("summary_truncated" to JsonPrimitive(true))
         for (key in priority + summary.keys) {
             if (key in result) continue
             var value = summary[key] ?: continue
-            if (key == "path_preview_complete") value = JsonPrimitive(false)
+            if (key == "path_preview_complete") {
+                value = JsonPrimitive(value == JsonPrimitive(true) && result["path_observations"] == summary["path_observations"])
+            }
             if (value is JsonArray) {
                 var rows = value.toList()
-                while (rows.isNotEmpty() && JsonObject(result + (key to JsonArray(rows))).toString().length > maximum) rows = rows.dropLast(1)
+                // Reserve the completeness field while fitting paths. It must
+                // describe retained rows, not whether unrelated metadata fit.
+                val flags = if (key == "path_observations") mapOf("path_preview_complete" to JsonPrimitive(false)) else emptyMap()
+                while (rows.isNotEmpty() && JsonObject(result + (key to JsonArray(rows)) + flags).toString().length > maximum) rows = rows.dropLast(1)
                 if (rows.isEmpty()) continue
                 value = JsonArray(rows)
             }

@@ -73,9 +73,11 @@ internal class GitHubResultViews(
         val bytes = value.toString().toByteArray().size
         val sourcePages = operation == "github_read" &&
             !upstream.isError &&
-            request["response_detail"] != JsonPrimitive("full") &&
             bytes > pageBytes / 2 &&
             GitHubSourcePages.supports(value)
+        // Full source ranges still use code-first pages. The complete original
+        // envelope remains in the same immutable view; response_detail must not
+        // force callers through schema/metadata fragments before their source.
         if (sourcePages) {
             val recipes = mutableListOf<JsonObject>()
             retainContinuations(value, "", operation, modelName, request, recipes)

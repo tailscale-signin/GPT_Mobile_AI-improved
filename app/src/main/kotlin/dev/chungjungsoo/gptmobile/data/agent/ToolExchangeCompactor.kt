@@ -6,10 +6,12 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 /**
  * Builds a bounded replay view of tool exchanges for subsequent model rounds.
@@ -24,7 +26,7 @@ internal object ToolExchangeCompactor {
     private const val CONSUMED_RESULT = "[Earlier tool result already consumed by the model; durable evidence retained.]"
     private const val DUPLICATE_RESULT = "[Duplicate tool result omitted; identical observation retained.]"
 
-    internal fun isReplayPlaceholder(content: ToolResultContent): Boolean = (content as? ToolResultContent.Text)?.text in setOf(OMITTED_RESULT, CONSUMED_RESULT, DUPLICATE_RESULT)
+    internal fun isReplayPlaceholder(content: ToolResultContent): Boolean = (content as? ToolResultContent.Text)?.text in setOf(OMITTED_RESULT, CONSUMED_RESULT, DUPLICATE_RESULT, GitHubReplayRecovery.OMITTED_SAVED_RESULT)
 
     /** Per-run identity cache: immutable result bodies are serialized once across rounds.
      * Bounded in both entries and characters; never shared between chats/accounts. */
@@ -276,7 +278,10 @@ internal object ToolExchangeCompactor {
                 val summaryProjection = ((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("schema") == JsonPrimitive("github.evidence-summary.v1")
                 when {
                     index in requiredBodies && resultBudgets[index] >= measurements[index].tokens -> result
-                    duplicate -> result.copy(content = ToolResultContent.Text(DUPLICATE_RESULT))
+                    duplicate -> result.copy(
+                        content = semanticContent(result, result.callId in consumedCallIds, exchange.calls.firstOrNull { it.callId == result.callId }, taskRequest, allowStructuralSummary = true)
+                            ?: ToolResultContent.Text(DUPLICATE_RESULT)
+                    )
                     summaryProjection && semantic != null -> result.copy(content = requireNotNull(semantic))
                     consumedPayloads[index] -> result.copy(content = semantic ?: ToolResultContent.Text(CONSUMED_RESULT))
                     resultBudgets[index] == 0 -> result.copy(content = semantic ?: ToolResultContent.Text(OMITTED_RESULT))
@@ -303,18 +308,28 @@ internal object ToolExchangeCompactor {
     }
 
     /** Small immutable facts survive projection; the hard bound below still governs replay size. */
-    private fun semanticContent(result: AgentToolResult, consumed: Boolean, call: ProviderEvent.ToolCall?, taskRequest: String? = null): ToolResultContent? {
+    private fun semanticContent(result: AgentToolResult, consumed: Boolean, call: ProviderEvent.ToolCall?, taskRequest: String? = null, allowStructuralSummary: Boolean = consumed): ToolResultContent? {
         GitHubContinuationMemory.control(result)?.let { return ToolResultContent.Json(it) }
         val source = GitHubReplayRecovery.envelope(result.content) ?: (result.content as? ToolResultContent.Json)?.value as? JsonObject
-        val summary = retainedSummary(result, call, source, taskRequest) ?: return null
+        val summary = retainedSummary(result, call, source, taskRequest)
+            ?: (if (allowStructuralSummary) structuralSummary(result, call, source) else null)
+            ?: return null
         // Retaining a source or rendering its summary is not proof of model delivery.
         // The runner checkpoints consumption only after a successful provider round
         // received the exact body. A delivered summary must not become a full-source
         // delivery claim on a later projection or after process restoration.
         val deliveryScope = when {
             !consumed -> "UNCONFIRMED"
+            isReplayPlaceholder(result.content) ||
+                source?.get("replay_compacted") == JsonPrimitive(true) ||
+                source?.get("observationTruncated") == JsonPrimitive(true) ||
+                source?.get("projection_only") == JsonPrimitive(true) ||
+                source?.get("schema") == JsonPrimitive("github.repeat.v1") ||
+                source?.get("projection") == JsonPrimitive("COMPACT") ||
+                source?.get("original_available_via_recovery") == JsonPrimitive(true) -> "REPLAY_PROJECTION"
             source?.get("schema") != JsonPrimitive("github.evidence-summary.v1") -> "FULL_RESULT"
             source["prior_delivery_scope"] == JsonPrimitive("FULL_RESULT") -> "FULL_RESULT"
+            source["prior_delivery_scope"] == JsonPrimitive("REPLAY_PROJECTION") -> "REPLAY_PROJECTION"
             else -> "SEMANTIC_SUMMARY"
         }
         return ToolResultContent.Json(
@@ -325,8 +340,60 @@ internal object ToolExchangeCompactor {
                 put("previously_delivered", JsonPrimitive(consumed))
                 put("prior_delivery_scope", JsonPrimitive(deliveryScope))
                 (result.executionReceipt?.get("retained_original_complete") ?: source?.get("retained_original_complete"))?.let { put("retained_original_complete", it) }
+                // Keep issued handles useful after a delivered page is replaced
+                // by its digest. These are retained recipes, never invented offsets.
+                for (key in listOf("recovery_call", "continuation_call")) {
+                    (source?.get(key) as? JsonObject)?.takeIf { it.toString().length <= 768 }?.let { put(key, it) }
+                }
             }
         )
+    }
+
+    /** A consumed observation remains identifiable even without a native semantic summary. */
+    private fun structuralSummary(result: AgentToolResult, call: ProviderEvent.ToolCall?, source: JsonObject?): JsonObject? {
+        val operation = call?.name?.substringBefore("__") ?: return null
+        if (!operation.startsWith("github_") && operation != "github" && operation != "repository_graph") return null
+        val rendered = render(result.content)
+        val data = (source?.get("data") as? JsonObject) ?: source
+        val originalHash = (result.executionReceipt?.get("saved_view_source_sha256") as? JsonPrimitive)
+            ?.takeIf { it.isString && ToolResultDeliveryProof.valid(it.content) }
+        return buildJsonObject {
+            put("schema", "github.semantic-summary.v1")
+            put("operation", operation)
+            put("structural_only", true)
+            put("source_read_verified", false)
+            put("captured_body_available", !isReplayPlaceholder(result.content))
+            put("result_body_sha256", fingerprint(rendered))
+            put("original_source_identity_known", originalHash != null)
+            originalHash?.let { put("source_result_sha256", it) }
+            put("hash_scope", if (originalHash != null) "RETAINED_IMMUTABLE_SOURCE" else "CAPTURED_RESULT_BODY_ONLY")
+            put("source_bytes", rendered.toByteArray(StandardCharsets.UTF_8).size)
+            put("success", !result.isError)
+            result.errorCode?.let { put("error_code", it.take(96)) }
+            put("scope", "Captured result structure only; reopen the issued saved view for source text and complete records.")
+            val selectors = call.arguments.filter { (key, value) ->
+                key in setOf("action", "path", "commit_sha", "pull_number", "issue_number", "run_id", "job_id", "tag") &&
+                    value is JsonPrimitive &&
+                    value.toString().length <= 256
+            }
+            if (selectors.isNotEmpty()) put("request_selectors", JsonObject(selectors))
+            val captured = data.orEmpty().filter { (key, value) ->
+                key in setOf("commit_sha", "head_sha", "status", "state", "total_count", "has_more", "local_page_complete", "source_view_offset", "source_view_end", "source_view_total") &&
+                    value is JsonPrimitive &&
+                    value.toString().length <= 128
+            }
+            if (captured.isNotEmpty()) put("captured", JsonObject(captured))
+            val rows = (data?.get("items") as? JsonArray).orEmpty().take(4).filterIsInstance<JsonObject>().mapNotNull { row ->
+                val path = (row["path"] as? JsonPrimitive)?.takeIf { it.isString && it.content.length <= 256 } ?: return@mapNotNull null
+                buildJsonObject {
+                    put("path", path)
+                    for (key in listOf("sha", "start_line", "end_line", "range_offset", "range_end")) {
+                        (row[key] as? JsonPrimitive)?.takeIf { it.toString().length <= 128 }?.let { put(key, it) }
+                    }
+                }
+            }
+            if (rows.isNotEmpty()) put("source_ranges", JsonArray(rows))
+        }
     }
 
     /** Old authorized graph observations can hydrate a new request without another remote operation. */

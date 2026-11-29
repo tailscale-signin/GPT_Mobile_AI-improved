@@ -79,6 +79,41 @@ class InferenceAdmissionTest {
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ResourceAwareInferenceAdmissionTest {
     @Test
+    fun localWorkObservationIncludesWaitersAndHeldLeasesButNotRemoteWork() = kotlinx.coroutines.test.runTest {
+        assertFalse(InferenceAdmission.hasLocalRuntimeWork)
+        InferenceAdmission.shared(ResourceRequest.remote("remote-observation", "endpoint")) {
+            assertFalse(InferenceAdmission.hasLocalRuntimeWork)
+            assertFalse(InferenceAdmission.isExclusiveBusy)
+        }
+        InferenceAdmission.shared(ResourceRequest.local("held-observation")) {
+            assertTrue(InferenceAdmission.hasLocalRuntimeWork)
+            assertFalse(InferenceAdmission.isExclusiveBusy)
+        }
+        assertFalse(InferenceAdmission.hasLocalRuntimeWork)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val benchmark = launch {
+            InferenceAdmission.benchmark {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        assertTrue(InferenceAdmission.isExclusiveBusy)
+        assertFalse(InferenceAdmission.hasLocalRuntimeWork)
+        val local = launch { InferenceAdmission.shared(ResourceRequest.local("queued-observation")) { error("The measurement owns admission") } }
+        runCurrent()
+        assertTrue(InferenceAdmission.hasLocalRuntimeWork)
+        local.cancel()
+        local.join()
+        assertFalse(InferenceAdmission.hasLocalRuntimeWork)
+        assertTrue(InferenceAdmission.isExclusiveBusy)
+        release.complete(Unit)
+        benchmark.join()
+        assertFalse(InferenceAdmission.isExclusiveBusy)
+    }
+
+    @Test
     fun saturatedQueueRejectsBeforeDispatchAndCancellationFreesCapacity() = kotlinx.coroutines.test.runTest {
         val release = CompletableDeferred<Unit>()
         val entered = CompletableDeferred<Unit>()

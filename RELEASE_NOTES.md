@@ -1,5 +1,36 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## GitHub conformance, transport and repository preparation
+
+- Bind all dependent self-test reads to the selected task and repository, including whether a prior action has already run. A continuation must follow its issuing page; repeated issuers do not multiply one attempt.
+- Serve full-detail source ranges through the existing code-first immutable pages. Preserve meaningful structural replay summaries, original source identity and exact retained continuation handles, with projected delivery kept distinct from full-source delivery.
+- Fit graph and search observations before repeated explanatory prose. Keep path-preview completeness separate from metadata omission and preserve actual replay limits.
+- Reserve verification and cleanup calls after concrete work creates those obligations. Read-only discovery and unstarted implementation requests retain their available source-acquisition budget.
+- Persist full-SHA comparison pages in encrypted source storage with capacity limits, original observation timestamps, page identity and authorization invalidation. Mutable comparison refs continue to use conditional HTTP reads; explicit live verification bypasses cached bodies.
+- Prioritize PR/task paths, entrypoints and dependency injection before implementation and auxiliary source. Parse cached blobs without a network constraint, reuse unchanged blob indexes across commits and hydrate missing source in bounded connected batches.
+- Return compact cached-first task context with pinned ranges for deferred source and an authorized background hydration path. Full/verbose diagnostics and explicit synchronous hydration remain available; the source-rich 12 KB fixture retains at least 8.4 KB of source.
+- Default graph queries to indexed nonhidden nodes, rank by relevance and edge degree, project requested fields and paginate nodes and relationships independently without dropping source qualifications.
+- Replace opaque oversized-record omission with useful structural outlines or projected rows and exact available recovery handles. Pass native remaining-byte allowances into adapters and debit admitted bytes after projection.
+- Resolve lightweight Kotlin/Java package/import/alias and extension candidates, and rank path/declaration/KDoc fields with BM25F. Optional bounded on-device summary embeddings can introduce nonlexical candidates before hydration; unavailable semantics and unmeasured tokenizer counts remain explicit.
+
+On-device preparation and graph improvements have scoped host regressions; live repository-wide index coverage, an 80 percent reference-resolution gain, native embedding quality and sub-500 ms device latency are not yet measured. Exact snippet tokenizer counts remain unknown without an authorized selected tokenizer.
+
+The existing full Android, provider/device and live-fixture qualification limits still apply. The original diagnostic session is not claimed as rerun or as 129 of 129 passing.
+
+The additional branch review completes the previously missing source inspection at `9b6a92b4`, records later CI failures and the accessible required-check ruleset, and identifies the unmeasured successful Windows upgrade into Gateway 18.1.6. Narrow test-fixture and native-schema corrections retain the existing correctness and size limits; fresh hosted results are still required.
+
+### Concurrent Portuguese speech integration
+
+The concurrent `35d7dc5d242` commit is preserved, including its local European Portuguese speech frontend, model integration, paired-translation/reply routing and experimental São Miguel pronunciation option. Its exact added source, license, test and evidence paths are declared in the release scope alongside this GitHub update.
+
+The concurrent Portuguese speech implementation retains its own scoped host/native evidence. This GitHub follow-up does not qualify its combined Android package, physical-device behavior, latency or native-listener accent authenticity.
+
+### Incoming experimental voice-tool scope
+
+The existing standalone mainland-to-Azorean comparison scripts and research profiles are now listed explicitly in the release scope. Their implementation is unchanged by this GitHub follow-up.
+
+The standalone mainland-to-Azorean bridge is an experimental CPU research workflow, not an installed or qualified Android accent voice. Front-vowel candidates unsupported by the pinned voice training evidence remain rejected; native-listener accent validation and Android voice import remain unqualified.
+
 ## Current issue sweep and integrated candidate scope
 
 - Reject repository graph comparisons missing an exact base commit before scope refresh, with actionable correction guidance.

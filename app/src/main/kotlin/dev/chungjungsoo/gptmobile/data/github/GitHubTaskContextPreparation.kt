@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
-import dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,7 +47,7 @@ internal data class PreparedRepositoryContext(
 @Singleton
 class GitHubTaskContextPreparation @Inject constructor(
     private val maps: PhoneRepositoryGraphRepository,
-    private val semantic: LocalSemanticMemory,
+    private val rankers: GitHubTaskContextRankerFactory,
     private val connections: ToolConnectionRepository
 ) {
     internal suspend fun prepare(
@@ -64,16 +63,8 @@ class GitHubTaskContextPreparation @Inject constructor(
         if (availableTokens < 256 || contextTokens < 2048 || contextTokens < 8192 && variant == GitHubContextVariant.REFERENCE) return PreparedRepositoryContext(RepositoryContextAvailability.WINDOW_TOO_SMALL)
         if (!GitHubEngineeringMemoryPreparation.eligible(context, tools)) return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_UNAVAILABLE)
         val connection = connections.getConnection(context.connectionUid) ?: return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_UNAVAILABLE)
-        val compact = contextTokens < 8192
-        val ranker = GitHubTaskContextRanking(fallbackReason = "SESSION_ONLY_MEMORY_POLICY".takeIf { memoryMode == GitHubEngineeringMemoryMode.SESSION_ONLY }) { task, records, account ->
-            if (memoryMode == GitHubEngineeringMemoryMode.SESSION_ONLY) {
-                null
-            } else {
-                withTimeoutOrNull(750) {
-                    semantic.rankEngineering(task, semanticScope(context, connection, account), records)
-                }
-            }
-        }
+        val compact = contextTokens < 8192 || availableTokens < 1024
+        val ranker = rankers.create(context, connection, memoryMode) { connections.getConnection(context.connectionUid) == connection }
         val receipt = try {
             withTimeoutOrNull(if (compact) 1500L else 8000L) {
                 withContext(ranker) {
@@ -87,7 +78,7 @@ class GitHubTaskContextPreparation @Inject constructor(
                                 put("action", "task_context_bundle")
                                 put("query", query.take(6000))
                                 put("variant", variant.name)
-                                put("budget_bytes", (contextTokens / 2).coerceIn(4096, 12_000))
+                                put("budget_bytes", minOf(contextTokens / 2, (availableTokens.toLong() * 3).coerceAtMost(12_000).toInt()).coerceAtLeast(GitHubTaskContextPacket.MIN_BYTES))
                                 put("preparation_budget_ms", 5000)
                             }
                         },
@@ -134,18 +125,6 @@ class GitHubTaskContextPreparation @Inject constructor(
 
     companion object {
         /** Only immutable repository source records use this namespace. The encoder keys each blob/range separately. */
-        internal fun semanticScope(context: GitHubConversationContext, connection: ToolConnection, accountIdentity: String): String {
-            require(accountIdentity.isNotBlank() && connection.connectionUid == context.connectionUid)
-            val scope = buildJsonObject {
-                put("account", accountIdentity)
-                put("connection", connection.connectionUid)
-                put("connection_revision", connection.updatedAt)
-                put("permission", GitHubAuthorizationIdentity.permission(connection.authType, connection.toolPolicy, connection.approvedReadTools, connection.endpointUrl))
-                put("repository", context.repository.fullName.lowercase())
-                put("parser", PhoneRepositoryGraph.PARSER_VERSION)
-                put("bundle", GitHubTaskContextBundle.VERSION)
-            }
-            return "github:source-ranges:" + GitHubRepositoryStateStore.digest(scope.toString())
-        }
+        internal fun semanticScope(context: GitHubConversationContext, connection: ToolConnection, accountIdentity: String): String = GitHubTaskContextRankerFactory.semanticScope(context, connection, accountIdentity)
     }
 }

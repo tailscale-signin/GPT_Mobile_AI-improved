@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import android.content.Context
+import dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission
+import dev.chungjungsoo.gptmobile.data.localruntime.ResourceRequest
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.mockk.every
 import io.mockk.mockk
@@ -267,5 +269,169 @@ class PhoneRepositoryWarmupQueueTest {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    @Test fun cachedPhaseContinuesOfflineThenHandsOnlyMissingSourcesToNetworkWork() = runBlocking {
+        val works = mutableListOf<Pair<Work, Boolean>>()
+        var cachedCalls = 0
+        var remoteCalls = 0
+        val queue = PhoneRepositoryWarmupQueue(
+            GitHubRepositoryStateStore(),
+            { _, _ -> "account" },
+            { false },
+            { response(it, 16, false).also { remoteCalls++ } },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) to false },
+            {},
+            cachedIndex = { context ->
+                assertTrue(requireNotNull(currentCoroutineContext()[PhoneRepositoryWarmupBudget]).cachedOnly)
+                cachedCalls++
+                kotlinx.serialization.json.JsonObject(
+                    response(context, cachedCalls * 8, true) + buildJsonObject {
+                        put("cached_preparation_complete", cachedCalls == 2)
+                        put("network_pending", true)
+                    }
+                )
+            },
+            scheduleCached = { key, id, replace, continuation -> works += Work(key, id, replace, continuation) to true }
+        )
+        queue.select(null, selected, 0, false)
+        val work = works.single().first
+        assertTrue(works.single().second)
+        assertEquals(PhoneRepositoryWarmupQueue.Next.CONTINUE, queue.runBatch(work.key, work.id, cachedOnly = true))
+        queue.continueWork(work.key, work.id, cachedOnly = true)
+        assertTrue(works.last().second)
+        assertEquals(PhoneRepositoryWarmupQueue.Next.NETWORK, queue.runBatch(work.key, work.id, cachedOnly = true))
+        queue.continueWork(work.key, work.id, cachedOnly = false)
+        assertFalse(works.last().second)
+        assertEquals(0, remoteCalls)
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, queue.runBatch(work.key, work.id))
+        assertEquals(1, remoteCalls)
+    }
+
+    @Test fun taskPriorityCannotCreateASelectionOrCrossItsAuthorityAndRevision() = runBlocking {
+        val store = GitHubRepositoryStateStore()
+        val works = mutableListOf<Work>()
+        var authority: String? = "account"
+        val queue = PhoneRepositoryWarmupQueue(store, { _, _ -> authority }, { false }, { response(it, 16, false) }, { key, id, replace, continuation -> works += Work(key, id, replace, continuation) }, {})
+        assertFalse(queue.prioritize(selected, listOf("src/Task.kt")))
+        queue.select(null, selected, 0, false)
+        val work = works.single()
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, queue.runBatch(work.key, work.id))
+        assertFalse(queue.prioritize(selected.copy(commitSha = "b".repeat(40)), listOf("src/Task.kt")))
+        assertTrue(queue.prioritize(selected, listOf("src/Task.kt")))
+        assertEquals(listOf("src/Task.kt"), RepositorySourcePriority.hints(store, "account", "owner", "repo", selected.commitSha))
+        assertEquals(2, works.size)
+        assertTrue(works.last().replace)
+        assertFalse(queue.prioritize(selected, listOf("src/Task.kt")))
+        authority = null
+        assertFalse(queue.prioritize(selected, listOf("src/Forbidden.kt")))
+        assertEquals(listOf("src/Task.kt"), RepositorySourcePriority.hints(store, "account", "owner", "repo", selected.commitSha))
+    }
+
+    @Test fun completeSupportedSourceStillHydratesMissingFeatureMapsAndTextCandidates() = runBlocking {
+        val works = mutableListOf<Work>()
+        val queue = PhoneRepositoryWarmupQueue(
+            GitHubRepositoryStateStore(),
+            { _, _ -> "account" },
+            { false },
+            { error("Cached phase cannot download metadata") },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {},
+            cachedIndex = {
+                kotlinx.serialization.json.JsonObject(
+                    response(it, 16, false) + buildJsonObject {
+                        put("cached_preparation_complete", true)
+                        put("network_pending", true)
+                    }
+                )
+            }
+        )
+        queue.select(null, selected, 0, false)
+        val work = works.single()
+        assertEquals(PhoneRepositoryWarmupQueue.Next.NETWORK, queue.runBatch(work.key, work.id, cachedOnly = true))
+    }
+
+    @Test fun aLateBatchCannotFinishOrPauseAReplacementPriorityGeneration() = runBlocking {
+        val store = GitHubRepositoryStateStore()
+        val works = mutableListOf<Work>()
+        val entered = CompletableDeferred<Unit>()
+        val released = CompletableDeferred<Unit>()
+        var calls = 0
+        val queue = PhoneRepositoryWarmupQueue(
+            store,
+            { _, _ -> "account" },
+            { false },
+            {
+                if (++calls == 1) {
+                    entered.complete(Unit)
+                    released.await()
+                }
+                response(it, 16, false)
+            },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {}
+        )
+        queue.select(null, selected, 0, false)
+        val work = works.single()
+        val old = async { queue.runBatch(work.key, work.id) }
+        entered.await()
+        assertTrue(queue.prioritize(selected, listOf("src/NewTask.kt")))
+        released.complete(Unit)
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, old.await())
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("PENDING"), store.read("phone-source-warmup-v1", "plan:${work.id}")?.get("status"))
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, queue.runBatch(work.key, work.id))
+        assertEquals(2, calls)
+        assertTrue(queue.prioritize(selected, listOf("src/NewTask.kt")))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(2), store.read("phone-source-warmup-v1", "plan:${work.id}")?.get("priority_revision"))
+    }
+
+    @Test fun remoteModelWorkAllowsHydrationWhileLocalInferenceStillYields() = runBlocking {
+        val works = mutableListOf<Work>()
+        var calls = 0
+        val queue = PhoneRepositoryWarmupQueue(
+            GitHubRepositoryStateStore(),
+            { _, _ -> "account" },
+            { InferenceAdmission.hasLocalRuntimeWork || InferenceAdmission.isExclusiveBusy },
+            { response(it, ++calls * 8, calls < 2) },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {}
+        )
+        queue.select(null, selected, 0, false)
+        val work = works.single()
+        InferenceAdmission.shared(ResourceRequest.local("local-generation")) {
+            assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
+            assertEquals(0, calls)
+        }
+        InferenceAdmission.shared(ResourceRequest.remote("remote-generation", "endpoint")) {
+            assertEquals(PhoneRepositoryWarmupQueue.Next.CONTINUE, queue.runBatch(work.key, work.id))
+            assertEquals(1, calls)
+        }
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, queue.runBatch(work.key, work.id))
+    }
+
+    @Test fun reorderedWarmupCountsItsNewFrontierWithoutLosingPriorCoverage() = runBlocking {
+        val works = mutableListOf<Work>()
+        var first = true
+        var frontier = 0
+        val queue = PhoneRepositoryWarmupQueue(
+            GitHubRepositoryStateStore(),
+            { _, _ -> "account" },
+            { false },
+            { context ->
+                if (first) {
+                    first = false
+                    response(context, 16, false)
+                } else {
+                    kotlinx.serialization.json.JsonObject(response(context, ++frontier, true) + ("graph" to response(context, 16, true).getValue("graph")))
+                }
+            },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {}
+        )
+        queue.select(null, selected, 0, false)
+        val work = works.single()
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, queue.runBatch(work.key, work.id))
+        assertTrue(queue.prioritize(selected, listOf("src/Focused.kt")))
+        repeat(4) { assertEquals(PhoneRepositoryWarmupQueue.Next.CONTINUE, queue.runBatch(work.key, work.id)) }
     }
 }

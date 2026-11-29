@@ -9,7 +9,7 @@ import kotlinx.serialization.json.put
 
 /** Bounded source observations. Names and call sites remain candidates, never compiler resolution. */
 internal object PhoneRepositorySourceIndex {
-    const val VERSION = 1
+    const val VERSION = 2
     private const val MAX_CHARACTERS = 2 * 1024 * 1024
     private const val MAX_DEFINITIONS = 2000
     private const val MAX_CALLS = 6000
@@ -17,7 +17,7 @@ internal object PhoneRepositorySourceIndex {
     private val languages = setOf("kt", "kts", "java", "py", "js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts", "c", "cc", "cpp", "h", "hpp", "cs", "rs", "go", "swift")
     private val identifier = "[A-Za-z_$][A-Za-z_0-9$]*"
     private val typeDefinition = Regex("\\b(class|interface|object|struct|enum|trait|typealias)\\s+($identifier)")
-    private val namedFunction = Regex("\\b(fun|def|function|fn|func)\\s+(?:<[^>\\n]{1,200}>\\s*)?(?:$identifier\\.)?($identifier)\\s*\\(")
+    private val namedFunction = Regex("\\b(fun|def|function|fn|func)\\s+(?:<[^>\\n]{1,200}>\\s*)?(?:([A-Za-z_$][A-Za-z_0-9$.?<>, \\[\\]]{0,200})\\.)?($identifier)\\s*\\(")
     private val arrowFunction = Regex("\\b(?:const|let|var)\\s+($identifier)\\s*(?::[^=\\n]{1,200})?=\\s*(?:async\\s+)?(?:\\([^\\n]{0,400}\\)|$identifier)\\s*(?::[^=\\n]{1,100})?=>")
     private val variableDefinition = Regex("\\b(val|var|const|let)\\s+($identifier)")
     private val methodDefinition = Regex("^\\s*(?:(?:public|private|protected|static|final|abstract|synchronized|override|async|export|virtual|internal|open)\\s+)*(?:[A-Za-z_][A-Za-z_0-9.<>,?\\[\\]]*\\s+)?($identifier)\\s*\\([^;{}\\n]{0,500}\\)\\s*(?::[^={;\\n]{1,100})?\\s*\\{")
@@ -33,6 +33,7 @@ internal object PhoneRepositorySourceIndex {
         val supported = supports(path)
         val source = original.take(MAX_CHARACTERS)
         val python = path.endsWith(".py", true)
+        val jvm = path.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("kt", "kts", "java")
         val masked = mask(source, python, checkpoint)
         val definitions = mutableListOf<Definition>()
         val callSites = mutableListOf<JsonObject>()
@@ -61,17 +62,17 @@ internal object PhoneRepositorySourceIndex {
                     return@forEachIndexed
                 }
                 val offset = lineStarts[row]
-                fun add(name: String, kind: String, range: IntRange) {
+                fun add(name: String, kind: String, range: IntRange, receiver: String = "") {
                     checkpoint()
                     val start = offset + range.first
                     if (definitions.any { it.start == start }) return
                     totalDefinitions++
                     if (definitions.size >= MAX_DEFINITIONS) return
                     val boundary = body(masked.code, delimiters, start + name.length, kind, python, row, line, codeLines, lineStarts, checkpoint)
-                    definitions += Definition(name, kind, row + 1, start, boundary.first, boundary.second, source.substring(offset, minOf(source.length, offset + line.length)).trim().take(240))
+                    definitions += Definition(name, kind, row + 1, start, boundary.first, boundary.second, source.substring(offset, minOf(source.length, offset + line.length)).trim().take(240), receiver)
                 }
                 typeDefinition.findAll(line).forEach { match -> add(match.groupValues[2], match.groupValues[1], match.groups[2]!!.range) }
-                namedFunction.findAll(line).forEach { match -> add(match.groupValues[2], "function", match.groups[2]!!.range) }
+                namedFunction.findAll(line).forEach { match -> add(match.groupValues[3], "function", match.groups[3]!!.range, if (jvm) match.groupValues[2].trim() else "") }
                 if (!python) {
                     arrowFunction.findAll(line).forEach { match -> add(match.groupValues[1], "function", match.groups[1]!!.range) }
                     variableDefinition.findAll(line).forEach { match -> add(match.groupValues[2], "variable", match.groups[2]!!.range) }
@@ -130,10 +131,37 @@ internal object PhoneRepositorySourceIndex {
                         owner?.let { put("owner", it.key) }
                         val before = line.substring(0, match.range.first).trimEnd()
                         put("qualified_receiver", before.endsWith('.') || before.endsWith("::"))
+                        if (jvm) {
+                            PhoneJvmSourceMetadata.receiver(before)?.let { put("receiver", it) }
+                            put("offset", start)
+                        }
                     }
                 }
             }
         }
+        val indexedDefinitions = definitions.map { definition ->
+            checkpoint()
+            buildJsonObject {
+                put("key", definition.key)
+                put("name", definition.name)
+                put("kind", definition.kind)
+                put("line", definition.line)
+                put("end_line", lineAt(definition.end.coerceAtMost(source.length)))
+                put("excerpt", definition.excerpt)
+                definitions.asSequence().filter { it !== definition && it.bodyStart <= definition.start && definition.start < it.end }.maxByOrNull { it.bodyStart }?.let { put("parent", it.key) }
+                if (jvm) {
+                    put("start_offset", definition.start)
+                    put("body_offset", definition.bodyStart)
+                    put("end_offset", definition.end)
+                    if (definition.receiver.isNotBlank()) put("receiver_type", definition.receiver)
+                    val prefix = masked.code.substring(lineStarts[definition.line - 1], definition.start)
+                    put("private", Regex("\\bprivate\\b").containsMatchIn(prefix))
+                    put("static", Regex("\\bstatic\\b").containsMatchIn(prefix))
+                    PhoneJvmSourceMetadata.documentation(source, lineStarts[definition.line - 1]).takeIf(String::isNotBlank)?.let { put("documentation", it) }
+                }
+            }
+        }
+        val jvmMetadata = if (jvm) PhoneJvmSourceMetadata.build(masked.code, indexedDefinitions, callSites, checkpoint) else null
         return buildJsonObject {
             put("parser_version", VERSION)
             put("language", path.substringAfterLast('.', "").lowercase(Locale.ROOT))
@@ -141,30 +169,15 @@ internal object PhoneRepositorySourceIndex {
             put("supported", supported)
             put("complete", supported && source.length == original.length && !skippedLines && totalDefinitions == definitions.size && totalCalls == callSites.size && totalImports == imports.size && masked.complete && delimiterState.second)
             put("compiler_resolution", false)
-            put(
-                "definitions",
-                JsonArray(
-                    definitions.map { definition ->
-                        checkpoint()
-                        buildJsonObject {
-                            put("key", definition.key)
-                            put("name", definition.name)
-                            put("kind", definition.kind)
-                            put("line", definition.line)
-                            put("end_line", lineAt(definition.end.coerceAtMost(source.length)))
-                            put("excerpt", definition.excerpt)
-                            definitions.asSequence().filter { it !== definition && it.bodyStart <= definition.start && definition.start < it.end }.maxByOrNull { it.bodyStart }?.let { put("parent", it.key) }
-                        }
-                    }
-                )
-            )
+            put("definitions", JsonArray(indexedDefinitions))
             put("calls", JsonArray(callSites))
             put("imports", JsonArray(imports))
             put("line_count", lineStarts.size)
+            jvmMetadata?.forEach { (key, value) -> put(key, value) }
         }
     }
 
-    private data class Definition(val name: String, val kind: String, val line: Int, val start: Int, val bodyStart: Int, val end: Int, val excerpt: String) {
+    private data class Definition(val name: String, val kind: String, val line: Int, val start: Int, val bodyStart: Int, val end: Int, val excerpt: String, val receiver: String = "") {
         val key get() = "$line:$start:$name"
     }
     private data class Literal(val start: Int, val value: String)

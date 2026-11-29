@@ -65,6 +65,7 @@ data class GitHubProgrammerState(
     val approvals: List<ToolApproval> = emptyList(),
     val submitting: Boolean = false,
     val prepareIndex: Boolean = false,
+    val sourcePriorityPaths: List<String> = emptyList(),
     val decisionMode: GitHubDecisionMode = GitHubDecisionMode.ASK,
     val copilotPluginEnabled: Boolean = false,
     val copilotEnabled: Boolean = false,
@@ -127,12 +128,15 @@ class GitHubProgrammerViewModel @Inject constructor(
     )
     private val conversationCreation = kotlinx.coroutines.sync.Mutex()
     private var preparedChat: Pair<String, Int>? = null
-    private data class WarmupSelection(val context: GitHubConversationContext?, val chatId: Int, val privacyLocked: Boolean?)
+    private data class WarmupSelection(val context: GitHubConversationContext?, val chatId: Int, val privacyLocked: Boolean?, val paths: List<String>)
 
     private fun warmupSelection(state: GitHubProgrammerState, session: SessionSelection) = WarmupSelection(
         state.context?.copy(stagedFileCount = null, recentCommits = emptyList(), observedAtMillis = null),
         state.chatId ?: 0,
-        state.privacyModeLocked.takeIf { session.configured && state.conversationResolved && !state.conversationRestoreFailed }
+        state.privacyModeLocked.takeIf { session.configured && state.conversationResolved && !state.conversationRestoreFailed },
+        dev.chungjungsoo.gptmobile.data.github.RepositorySourcePriority.focused(
+            state.sourcePriorityPaths + dev.chungjungsoo.gptmobile.data.github.RepositorySourcePriority.requestPaths(state.messages.lastOrNull { it.platformType == null }?.content.orEmpty())
+        )
     )
 
     fun configureSession(profileUid: String?, chatId: Int? = null, newConversation: Boolean = false, privacyModeLocked: Boolean = false) {
@@ -262,6 +266,9 @@ class GitHubProgrammerViewModel @Inject constructor(
                     phoneWarmup?.selected(previous, selected.context, selected.chatId, selected.privacyLocked.takeIf { configured }) {
                         selected == warmupSelection(state.value, selection.value)
                     }
+                    if (configured && selected.privacyLocked == false && selected == warmupSelection(state.value, selection.value)) {
+                        selected.context?.let { phoneWarmup?.prioritize(it, selected.paths) }
+                    }
                     previous = selected.context
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -347,7 +354,10 @@ class GitHubProgrammerViewModel @Inject constructor(
                     val review = it.reviewer?.let { reviewer -> " Reviewer: ${reviewer.name} (${reviewer.model})." }.orEmpty()
                     "$helper$review"
                 }
-                mutable.update { it.copy(patchReviewerKey = patchReviewer?.consent, patchReviewerName = patchReviewer?.profile?.let { profile -> "${profile.name} (${profile.model})" }, recoveryAdvisors = recoveryProfiles(false), recoveryExecutionProfiles = recoveryProfiles(true), engineeringTeamKey = team?.consent, engineeringTeamDescription = teamDescription, profiles = enabled, profileUid = uid, selectedProfileUid = requestedUid, profileOverrideUid = session.profileUid ?: storedUid, profileSettings = features.githubProfileOverrides[uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile, context = context, prepareIndex = prepare, draftLoaded = it.draftLoaded && previousKey == nextKey, conversationResolved = retainResolvedConversation, conversationRestoreFailed = false, error = it.error.takeUnless(::isRestoreError)) }
+                val sourcePriorityPaths = context?.let {
+                    dev.chungjungsoo.gptmobile.data.github.RepositorySourcePriority.focused(workspace.staged.map { file -> file.path } + workspace.editorDrafts.keys + dev.chungjungsoo.gptmobile.data.github.RepositorySourcePriority.pullRequestPaths(it, workspace.pullPackage))
+                }.orEmpty()
+                mutable.update { it.copy(patchReviewerKey = patchReviewer?.consent, patchReviewerName = patchReviewer?.profile?.let { profile -> "${profile.name} (${profile.model})" }, recoveryAdvisors = recoveryProfiles(false), recoveryExecutionProfiles = recoveryProfiles(true), engineeringTeamKey = team?.consent, engineeringTeamDescription = teamDescription, profiles = enabled, profileUid = uid, selectedProfileUid = requestedUid, profileOverrideUid = session.profileUid ?: storedUid, profileSettings = features.githubProfileOverrides[uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile, context = context, prepareIndex = prepare, sourcePriorityPaths = sourcePriorityPaths, draftLoaded = it.draftLoaded && previousKey == nextKey, conversationResolved = retainResolvedConversation, conversationRestoreFailed = false, error = it.error.takeUnless(::isRestoreError)) }
                 if (previousKey != nextKey || !mutable.value.draftLoaded) {
                     try {
                         val restored = nextKey?.let { latestDrafts[it]?.text ?: drafts.read(it) }.orEmpty()

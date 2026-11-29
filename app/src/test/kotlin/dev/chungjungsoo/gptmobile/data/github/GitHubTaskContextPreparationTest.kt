@@ -30,7 +30,7 @@ class GitHubTaskContextPreparationTest {
     private val semantic = mockk<LocalSemanticMemory>()
     private val connections = mockk<ToolConnectionRepository>()
     private val source = ResolvedAgentTool(mockk(), "selected", "GitHub", "github_context", "github_context", nativeGitHub = true)
-    private val preparation = GitHubTaskContextPreparation(maps, semantic, connections)
+    private val preparation = GitHubTaskContextPreparation(maps, GitHubTaskContextRankerFactory(semantic), connections)
     private val receipt = buildJsonObject {
         put("source_sha", context.commitSha)
         put("selected_ranges", JsonArray(listOf(buildJsonObject { put("excerpt", "AUTHORIZED_SOURCE_CANARY") })))

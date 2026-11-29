@@ -18,13 +18,13 @@ import kotlinx.serialization.json.put
 @Serializable
 enum class GitHubContextVariant { CURRENT, REFERENCE, TASK, SEMANTIC }
 
-data class GitHubContextFile(val path: String, val blobSha: String, val size: Long = 0, val symbols: String = "", val references: String = "")
+data class GitHubContextFile(val path: String, val blobSha: String, val size: Long = 0, val symbols: String = "", val references: String = "", val documentation: String = "")
 data class GitHubContextSource(val path: String, val blobSha: String, val text: String, val cacheHit: Boolean = false)
 
 /** Bounded, source-pinned retrieval. Documents and commands are data; this class never executes them. */
 object GitHubTaskContextBundle {
     const val SCHEMA = "repository.task_context.v1"
-    const val VERSION = 9
+    const val VERSION = 10
     const val FEATURE_MAP = "docs/architecture/feature-map.json"
     internal const val MAX_SYMBOL_CATALOG_BYTES = 1024 * 1024
     private const val MAX_MANIFEST_BYTES = 512 * 1024
@@ -62,6 +62,58 @@ object GitHubTaskContextBundle {
         return packet()
     }
 
+    /** Local tree pointers survive the foreground deadline without waiting for a cold blob. */
+    internal fun lexicalPlan(repository: String, ref: String, commit: String, tree: JsonObject, query: String, budgetBytes: Int, variant: GitHubContextVariant): JsonObject {
+        val hints = cachedPathHints(repository, ref, commit, tree, query)
+        val paths = (hints["source_read_candidates"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val entries = (tree["tree"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val byPath = entries.associateBy { it.text("path") }
+        val candidates = paths.mapNotNull { byPath[it] }.filter { it.text("sha").matches(sha) }.map { entry ->
+            val path = entry.text("path")
+            val start = requestedLine(path, query) { name -> tree["truncated"] != JsonPrimitive(true) && entries.none { it.text("path") != path && it.text("path").substringAfterLast('/') == name } } ?: 1
+            buildJsonObject {
+                put("path", path)
+                put("blob_sha", entry.text("sha"))
+                put("start_line", start)
+                put("end_line", start + 63)
+                put("source_loaded", false)
+                put("read_required", true)
+                put("deferred_reason", "BACKGROUND_HYDRATION_REQUIRED")
+            }
+        }
+        return GitHubTaskContextPacket.fit(
+            buildJsonObject {
+                put("schema", SCHEMA)
+                put("version", VERSION)
+                put("repository", repository)
+                put("branch", ref.take(256))
+                put("source_sha", commit)
+                put("commit_sha", commit)
+                put("source_identity_kind", "GIT_COMMIT")
+                put("variant", variant.name)
+                put("delivery_status", "PREPARED")
+                put("selected_ranges", JsonArray(emptyList()))
+                put("source_read_candidates", JsonArray(candidates))
+                put("source_complete", false)
+                put("source_completeness_scope", "LEXICAL_PLAN_ONLY")
+                put("hydration_resumable", candidates.isNotEmpty())
+                put("hydration_state", "AWAITING_AUTHORIZED_BACKGROUND_SCHEDULING")
+                put("automatic_retry", false)
+                put("preparation_target_ms", 500)
+                put("source_hydration_mode", "CACHED_FIRST_BACKGROUND")
+                put(
+                    "coverage",
+                    buildJsonObject {
+                        put("tree_complete", tree["truncated"] != JsonPrimitive(true))
+                        put("loaded_files", 0)
+                        put("selection_only", true)
+                    }
+                )
+            },
+            budgetBytes
+        )
+    }
+
     suspend fun build(
         repository: String,
         sourceSha: String,
@@ -76,14 +128,17 @@ object GitHubTaskContextBundle {
         sourceIdentityKind: String = "GIT_COMMIT",
         indexedFiles: Int? = null,
         localRankingFallback: String? = null,
-        readState: ((String) -> GitHubContextReadState?)? = null
+        readState: ((String) -> GitHubContextReadState?)? = null,
+        verbose: Boolean = false,
+        candidateRanker: (suspend (String, Collection<GitHubContextFile>, Map<String, Double>) -> Map<String, Double>?)? = null
     ): JsonObject {
         require(repository.length <= 201 && repository.split('/').let { it.size == 2 && it.all(String::isNotBlank) }) { "Repository context requires owner/name." }
         require(sourceIdentityKind in setOf("GIT_COMMIT", "FROZEN_FIXTURE_MANIFEST"))
         val sourcePattern = if (sourceIdentityKind == "GIT_COMMIT") Regex("[a-fA-F0-9]{40}") else Regex("[a-fA-F0-9]{64}")
         require(sourceSha.matches(sourcePattern)) { "Repository context requires an immutable identity matching its source kind." }
         val started = System.nanoTime()
-        val budget = budgetBytes.coerceIn(4096, 64_000)
+        val budget = budgetBytes.coerceAtMost(64_000)
+        if (budget < GitHubTaskContextPacket.MIN_BYTES) throw GitHubReadValidation("OUTPUT_LIMIT", buildJsonObject { put("remaining_tool_bytes", budget.coerceAtLeast(0)) })
         val boundedQuery = query.take(6000)
         val explicitlyNamed = if (files.size > 20_000) files.asSequence().filter { it.path.isNotEmpty() && it.path in boundedQuery }.take(20).toList() else emptyList()
         val accepted = (explicitlyNamed.asSequence() + files.asSequence())
@@ -137,6 +192,7 @@ object GitHubTaskContextBundle {
         val featureEntries = linkedSetOf<String>()
         val featureTests = linkedSetOf<String>()
         val featureDocuments = linkedSetOf<String>()
+        val featureDescriptions = linkedMapOf<String, String>()
         val staleManifestPaths = linkedSetOf<String>()
         if (variant != GitHubContextVariant.CURRENT && accepted[FEATURE_MAP]?.size?.let { it <= MAX_MANIFEST_BYTES } == true) {
             val raw = source(FEATURE_MAP)
@@ -177,6 +233,10 @@ object GitHubTaskContextBundle {
                     featurePaths += feature.strings("paths").take(32).filter { verified[it] == true }
                     featureTests += feature.strings("tests").take(24).filter { verified[it] == true }
                     featureDocuments += feature.strings("documents").take(8).filter { it.endsWith(".md", true) && verified[it] == true }
+                    if (freshness == "REFERENCED_BLOBS_VERIFIED") {
+                        val description = (listOf(feature.text("id"), feature.text("title"), feature.text("description")) + feature.strings("terms") + feature.strings("keywords")).joinToString(" ").take(1200)
+                        references.filter { verified[it] == true }.forEach { path -> featureDescriptions[path] = (featureDescriptions[path].orEmpty() + " " + description).take(1600) }
+                    }
                     val route = (feature["routing"] as? JsonObject)?.takeIf { metadata ->
                         freshness == "REFERENCED_BLOBS_VERIFIED" &&
                             metadata.text("entry") in feature.strings("paths") &&
@@ -213,21 +273,26 @@ object GitHubTaskContextBundle {
         val callerCandidates = linkedSetOf<String>()
         val configurationCandidates = linkedSetOf<String>()
         if (variant in setOf(GitHubContextVariant.TASK, GitHubContextVariant.SEMANTIC)) {
-            val rankedPaths = accepted.values.asSequence().filter { it.path != FEATURE_MAP && !it.path.endsWith(".md", true) }
-                .map { entry ->
-                    val pathTerms = pathTerms(entry.path)
-                    val score = pathTerms.intersect(queryTerms).size * 10 + terms(entry.symbols, 2048).intersect(queryTerms).size * 15 +
-                        (if (query.contains(entry.path, true)) 200 else 0) +
-                        (if (entry.path in featurePaths) 80 else 0) +
-                        (if (entry.path in featureEntries) 20 else 0) +
-                        (if (entry.path in featureTests) 50 else 0)
-                    entry.path to score
-                }.filter { it.second > 0 }.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }).take(12).toList()
+            val candidates = accepted.values.filter { it.path != FEATURE_MAP && !it.path.endsWith(".md", true) }.map { entry ->
+                entry.copy(documentation = (entry.documentation.take(1200) + " " + featureDescriptions[entry.path].orEmpty()).take(2400))
+            }
+            val lexicalScores = GitHubHybridRanking.score(boundedQuery, candidates, featurePaths, featureEntries, featureTests)
+            val hybrid = if (variant == GitHubContextVariant.SEMANTIC && candidateRanker != null) {
+                taskContextPhase(PhoneTaskContextPhase.SEMANTIC_RANKING) { candidateRanker(boundedQuery, candidates, lexicalScores) }
+                    ?.filter { (path, score) -> path in accepted && score.isFinite() && score > 0 }
+            } else {
+                null
+            }
+            semanticApplied = !hybrid.isNullOrEmpty()
+            val candidateScores = lexicalScores + hybrid.orEmpty()
+            val rankedPaths = candidates.map { it.path to (candidateScores[it.path] ?: 0.0) }
+                .filter { it.second > 0 || it.first in boundedQuery }
+                .sortedWith(compareByDescending<Pair<String, Double>> { it.first in boundedQuery }.thenByDescending { it.second }.thenBy { it.first }).take(12)
             // Reserve related test slots even when implementation files dominate path ranking.
             // The loader shares one deadline. Hydrate an implementation and its test
             // before optional references or more implementation candidates consume it.
             val implementation = rankedPaths.firstOrNull { it.first !in featureTests }?.first ?: rankedPaths.firstOrNull()?.first
-            val primary = (listOfNotNull(implementation) + featureTests.take(1) + rankedPaths.take(6).map { it.first } + featureTests.take(2)).distinct().take(8)
+            val primary = (listOfNotNull(implementation) + featureTests.take(1) + rankedPaths.take(6).map { it.first } + featureTests.take(2)).distinct().take((budget / 2000).coerceIn(1, 8))
             for (path in primary) source(path)
             val sources = loaded.filterKeys { it in primary }.mapValues { it.value.text }
             val graph = taskContextPhase(PhoneTaskContextPhase.SOURCE_GRAPH) { GitHubCodeContext.build(sources, accepted.keys.toList(), sourceSha) }
@@ -271,7 +336,8 @@ object GitHubTaskContextBundle {
                         reason,
                         requestedLine(path, boundedQuery) { name ->
                             treeComplete && files.size <= 20_000 && files.none { it.path != path && it.path.substringAfterLast('/') == name }
-                        }
+                        },
+                        byteLimit = (budget.toLong() * 4 / 5 / candidateSources.size.coerceIn(1, 3)).toInt().coerceAtLeast(256)
                     )
                 }
             }
@@ -288,13 +354,12 @@ object GitHubTaskContextBundle {
                 } else {
                     null
                 }
-                )?.filter { (path, score) -> path in candidateSources && score.isFinite() }
-            semanticApplied = !semanticScores.isNullOrEmpty()
+                )?.filter { (path, score) -> path in candidateSources && score.isFinite() && score > 0 }
+            semanticApplied = semanticApplied || !semanticScores.isNullOrEmpty()
+            val selectedScores = if (semanticScores.isNullOrEmpty()) candidateScores else GitHubHybridRanking.fuse(candidateScores, semanticScores, candidateSources.keys)
             val orderedSources = candidateSources.values.sortedWith(
-                compareByDescending<GitHubContextSource> { it.path in boundedQuery || candidateRanges[it.path]?.containsKey("matched_line") == true }.thenByDescending { value ->
-                    (semanticScores?.get(value.path)?.takeIf { it.isFinite() } ?: 0.0) * 10 +
-                        pathTerms(value.path).intersect(queryTerms).size + (if (value.path in featurePaths) 8 else 0)
-                }
+                compareByDescending<GitHubContextSource> { it.path in boundedQuery || candidateRanges[it.path]?.containsKey("matched_line") == true }
+                    .thenByDescending { selectedScores[it.path] ?: 0.0 }.thenBy { it.path }
             )
             for (value in orderedSources) {
                 selectedRanges += candidateRanges.getValue(value.path)
@@ -326,6 +391,10 @@ object GitHubTaskContextBundle {
                 put("blob_sha", accepted.getValue(path).blobSha)
                 put("source_loaded", false)
                 put("deferred_reason", (readStates[path] ?: GitHubContextReadState.SOURCE_UNAVAILABLE).name)
+                put("read_required", true)
+                val start = requestedLine(path, boundedQuery) { name -> treeComplete && files.none { it.path != path && it.path.substringAfterLast('/') == name } } ?: 1
+                put("start_line", start)
+                put("end_line", start + 63)
             }
         }.toMutableList()
         val progress = readStates.entries.take(20).map { (path, state) ->
@@ -366,6 +435,34 @@ object GitHubTaskContextBundle {
             put("source_read_progress_omitted", readStates.size - progress.size)
             put("deferred_reason_counts", buildJsonObject { deferred.forEach { (reason, count) -> put(reason.name, count) } })
             put("automatic_retry", false)
+            val resumable = sourceCandidates.any { it.text("deferred_reason") in setOf("BACKGROUND_HYDRATION_REQUIRED", "PREPARATION_DEADLINE", "BLOB_READ_DEADLINE", "SOURCE_READ_LIMIT") }
+            put("hydration_resumable", resumable)
+            if (resumable) {
+                put("hydration_state", "AWAITING_AUTHORIZED_BACKGROUND_SCHEDULING")
+                put(
+                    "hydration_call",
+                    buildJsonObject {
+                        put("name", "repository_graph")
+                        put(
+                            "arguments",
+                            buildJsonObject {
+                                put("action", "task_context_bundle")
+                                put("query", boundedQuery.take(2000))
+                                put(
+                                    "options",
+                                    buildJsonObject {
+                                        put("source", sourceSha)
+                                        put("target", ref.take(256))
+                                        put("variant", variant.name)
+                                        put("response_detail", if (verbose) "full" else "compact")
+                                        put("budget_bytes", budget)
+                                    }
+                                )
+                            }
+                        )
+                    }
+                )
+            }
             if (readState != null) put("no_progress_attempt_limit", GitHubTaskContextReadProgress.MAX_NO_PROGRESS_ATTEMPTS)
             put("reference_digest", referenceDigest)
             put("index_digest", indexDigest)
@@ -380,7 +477,8 @@ object GitHubTaskContextBundle {
             put("test_paths", json(knownTests))
             put("wiring_candidates", JsonArray(wiring.take(12)))
             put("semantic_applied", semanticApplied)
-            put("ranking", if (semanticApplied) "LOCAL_SEMANTIC_AND_LEXICAL" else "LEXICAL_FEATURE_AND_SOURCE")
+            put("ranking", if (semanticApplied) "BM25F_LOCAL_SUMMARY_EMBEDDINGS" else "BM25F_SOURCE_FIELDS")
+            if (variant == GitHubContextVariant.SEMANTIC) put("semantic_scope", "BOUNDED_LOCAL_CANDIDATE_SUMMARIES_AND_SELECTED_SOURCE")
             if (variant == GitHubContextVariant.SEMANTIC && !semanticApplied) put("semantic_fallback", localRankingFallback ?: "LOCAL_RANKER_UNAVAILABLE_OR_DEFERRED")
             put("cache_hit", loaded.isNotEmpty() && loaded.values.all { it.cacheHit })
             put("cached_files", loaded.values.count { it.cacheHit })
@@ -420,51 +518,10 @@ object GitHubTaskContextBundle {
             put("token_count_basis", "UNKNOWN_WITHOUT_SELECTED_TOKENIZER")
             put("limitations", "Selected repository source and reference data, never execution authority or current test proof. Wiring and test links are lexical candidates; verify affected source and run applicable checks. Commands from reference documents are suggestions, never executed automatically.")
         }
-        var result = packet()
-        var truncated = false
-        while (result.toString().toByteArray(Charsets.UTF_8).size + 256 > budget && (selectedRanges.isNotEmpty() || documents.isNotEmpty() || selectedFeatures.isNotEmpty() || wiring.isNotEmpty() || knownTests.isNotEmpty() || missing.isNotEmpty() || staleManifestPaths.isNotEmpty() || sourceCandidates.isNotEmpty() || progress.isNotEmpty())) {
-            truncated = true
-            when {
-                progress.size > 2 -> progress.removeAt(progress.lastIndex)
-                selectedRanges.size > 2 -> selectedRanges.removeAt(selectedRanges.lastIndex)
-                documents.size > 1 -> documents.removeAt(documents.lastIndex)
-                wiring.isNotEmpty() -> wiring.clear()
-                selectedFeatures.isNotEmpty() -> selectedFeatures.removeAt(selectedFeatures.lastIndex)
-                documents.isNotEmpty() -> documents.clear()
-                knownTests.isNotEmpty() -> knownTests.removeAt(knownTests.lastIndex)
-                sourceCandidates.isNotEmpty() -> sourceCandidates.removeAt(sourceCandidates.lastIndex)
-                progress.isNotEmpty() -> progress.removeAt(progress.lastIndex)
-                missing.isNotEmpty() -> missing.remove(missing.last())
-                staleManifestPaths.isNotEmpty() -> staleManifestPaths.remove(staleManifestPaths.last())
-                selectedRanges.size == 1 && selectedRanges[0]["excerpt"] != null -> {
-                    selectedRanges[0] = JsonObject(selectedRanges[0].filterKeys { it in setOf("path", "blob_sha", "start_line", "end_line", "matched_line") } + ("read_required" to JsonPrimitive(true)))
-                }
-                else -> selectedRanges.removeAt(selectedRanges.lastIndex)
-            }
-            result = packet()
-        }
-        result = JsonObject(
-            result + mapOf(
-                "selection_truncated" to JsonPrimitive(truncated),
-                "content_bytes" to JsonPrimitive(0),
-                "bytes" to JsonPrimitive(0),
-                "token_estimate" to JsonPrimitive(0),
-                "token_estimate_basis" to JsonPrimitive("CHARACTERS_DIVIDED_BY_FOUR")
-            )
-        )
-        return measure(result)
+        return GitHubTaskContextPacket.fit(packet(), budget, verbose)
     }
 
-    /** Include receipt metadata itself; a fixed point handles changing decimal widths. */
-    internal fun measure(value: JsonObject): JsonObject {
-        var result = value
-        repeat(4) {
-            val text = result.toString()
-            val bytes = text.toByteArray(Charsets.UTF_8).size
-            result = JsonObject(result + mapOf("content_bytes" to JsonPrimitive(bytes), "bytes" to JsonPrimitive(bytes), "token_estimate" to JsonPrimitive((text.length + 3) / 4)))
-        }
-        return result
-    }
+    internal fun measure(value: JsonObject): JsonObject = GitHubTaskContextPacket.measure(value)
 
     /** A bare filename in a stack trace identifies a line only when that filename is unique. */
     internal fun requestedLine(path: String, query: String, uniqueBasename: (String) -> Boolean): Int? {
@@ -477,18 +534,18 @@ object GitHubTaskContextBundle {
         return match(basename)?.takeIf { uniqueBasename(basename) }
     }
 
-    private fun sourceRange(value: GitHubContextSource, query: Set<String>, reason: String, requestedLine: Int?): JsonObject {
+    private fun sourceRange(value: GitHubContextSource, query: Set<String>, reason: String, requestedLine: Int?, byteLimit: Int): JsonObject {
         val lines = GitHubRepositorySession.sourceLines(value.text)
         val location = requestedLine?.takeIf { it in 1..lines.size }
-        val byteLimit = 2200
         val start: Int
         val end: Int
         if (location != null) {
             var first = location
             var bytes = lines[location - 1].toByteArray(Charsets.UTF_8).size
-            while (first > maxOf(1, location - 6) && bytes < byteLimit) {
+            val prefixLimit = minOf(byteLimit, 2200)
+            while (first > maxOf(1, location - 6) && bytes < prefixLimit) {
                 bytes += lines[first - 2].toByteArray(Charsets.UTF_8).size + 1
-                if (bytes > byteLimit) break
+                if (bytes > prefixLimit) break
                 first--
             }
             start = first
@@ -499,7 +556,7 @@ object GitHubTaskContextBundle {
                 ?.takeIf { terms(it.text("name") + " " + it.text("excerpt")).intersect(query).isNotEmpty() }
             start = best?.number("line") ?: lines.withIndex().asSequence().take(12_000).maxByOrNull { terms(it.value.take(1500)).intersect(query).size }
                 ?.takeIf { terms(it.value.take(1500)).intersect(query).isNotEmpty() }?.index?.plus(1) ?: 1
-            end = minOf(lines.size, best?.number("end_line")?.takeIf { it >= start } ?: start + 40, start + 70)
+            end = minOf(lines.size, best?.number("end_line")?.takeIf { it >= start } ?: start + 160, start + 200)
         }
         val exact = mutableListOf<String>()
         var bytes = 0

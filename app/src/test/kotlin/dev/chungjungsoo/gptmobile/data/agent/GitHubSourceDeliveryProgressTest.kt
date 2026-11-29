@@ -48,6 +48,54 @@ class GitHubSourceDeliveryProgressTest {
         listOf(AgentToolResult("old", ToolResultContent.Text("old content ".repeat(2500)), false))
     )
 
+    @Test fun explicitFullSourceSkipsEnvelopeBoilerplateAndPreservesEveryRequestedLine() = runTest {
+        val content = (25..72).joinToString("\n", postfix = "\n") { "fun behavior$it() = \"requested implementation source at line $it\"" }
+        val source = buildJsonObject {
+            put("commit_sha", "a".repeat(40))
+            put("schema_metadata", "Redundant wrapper documentation ".repeat(140))
+            put(
+                "items",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("path", "src/Full.kt")
+                            put("sha", "b".repeat(40))
+                            put("start_line", 25)
+                            put("content", content)
+                        }
+                    )
+                )
+            )
+        }
+        val call = ProviderEvent.ToolCall(
+            "full-source",
+            name,
+            buildJsonObject {
+                put("commit_sha", "a".repeat(40))
+                put("response_detail", "full")
+            }
+        )
+        val views = GitHubResultViews()
+        val upstream = AgentToolResult(call.callId, ToolResultContent.Json(source), false)
+        val native = views.present("scope", "github_read", name, upstream, call.arguments)
+        val page = (native.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(true), page["source_page"])
+        assertEquals(JsonPrimitive(true), page["local_page_complete"])
+        assertEquals(JsonPrimitive(25), page.getValue("items").jsonArray.single().jsonObject["start_line"])
+        assertEquals(JsonPrimitive(72), page.getValue("items").jsonArray.single().jsonObject["end_line"])
+        assertEquals(content, page.getValue("items").jsonArray.single().jsonObject.getValue("content").jsonPrimitive.content)
+        assertEquals(upstream.content, native.retainedContent)
+        assertTrue(page.toString().encodeToByteArray().size <= 8192)
+        val replay = ToolReplayPreparation.prepare(listOf(oldHistory(), AgentToolExchange(listOf(call), listOf(native))), 4000, 512, true, "Read the full requested implementation")
+        assertEquals(native.content, replay.exchanges.flatMap { it.results }.single { it.callId == call.callId }.content)
+        assertTrue(replay.compactedTokens <= 4000)
+        // Full metadata remains retrievable from the same immutable source view.
+        val originalCursor = page.getValue("original_call").jsonObject.getValue("arguments").jsonObject.getValue("view_cursor").jsonPrimitive.content
+        val original = views.read("scope", "github_read", name, originalCursor, "original-envelope")
+        assertFalse(original.isError)
+        assertTrue(original.content.toString().contains("schema_metadata"))
+    }
+
     @Test fun pendingSmallNativeSourceUsesAvailableReplayBeforeOldHistory() = runTest {
         val (call, native) = initialSource()
         val body = (native.content as ToolResultContent.Json).value.jsonObject

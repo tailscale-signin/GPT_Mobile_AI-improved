@@ -31,8 +31,9 @@ internal data class GitHubBoundedResponse(val status: HttpStatusCode, val header
 }
 
 /** The streaming statement prevents Ktor from buffering an unbounded body before our limit. */
-internal suspend fun HttpClient.githubRequest(url: String, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse =
+internal suspend fun HttpClient.githubRequest(url: String, onStatus: (suspend (HttpStatusCode) -> Unit)? = null, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse =
     prepareRequest(url, block).execute { response ->
+        onStatus?.invoke(response.status)
         val limit = 4 * 1024 * 1024
         if ((response.headers["Content-Length"]?.toLongOrNull() ?: 0) > limit) throw GitHubResponseTooLarge()
         val output = ByteArrayOutputStream()

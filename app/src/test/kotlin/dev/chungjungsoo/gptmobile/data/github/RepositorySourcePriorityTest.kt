@@ -51,4 +51,26 @@ class RepositorySourcePriorityTest {
         assertTrue(ordered.indexOf("app/src/main/AndroidManifest.xml") < ordered.indexOf("src/Alpha.kt"))
         assertEquals("vendor/README.md", ordered.last())
     }
+
+    @Test fun tieredPreparationIncludesDiAndFeatureMapsBeforeProductionThenTestsAndDocs() {
+        val paths = listOf("app/src/main/di/NetworkModule.kt", "docs/architecture/feature-map.json", "core-domain/src/main/kotlin/Model.kt", "app/src/test/kotlin/ModelTest.kt", ".github/workflows/test.yml", "docs/usage.md", "vendor/model.js")
+        assertEquals(listOf(1, 1, 2, 3, 3, 3, 5), paths.map { RepositorySourcePriority.tier(it) })
+        assertEquals(1, RepositorySourcePriority.tier("app/src/test/kotlin/ModelTest.kt", setOf("app/src/test/kotlin/ModelTest.kt")))
+        val ordered = RepositorySourcePriority.ordered(paths.reversed().map(::entry), listOf("vendor/model.js")).map { it.getValue("path").jsonPrimitive.content }
+        assertTrue(ordered.indexOf("vendor/model.js") < ordered.indexOf("core-domain/src/main/kotlin/Model.kt"))
+    }
+
+    @Test fun focusedPathsAreBoundedAndPrHintsRequireTheSelectedHeadAndRepository() {
+        assertEquals(listOf("src/Task.kt"), RepositorySourcePriority.focused(listOf("src/Task.kt", "../secret", "/absolute", "src\\other.kt", "src/.git/config", "src/Task.kt")))
+        assertEquals(RepositorySourcePriority.MAX_FOCUSED_PATHS, RepositorySourcePriority.focused((1..500).map { "src/File$it.kt" }).size)
+        val selected = GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "profile")
+        fun packet(revision: String, repository: String) = buildJsonObject {
+            put("expected_head", revision)
+            put("pull_request", buildJsonObject { put("head", buildJsonObject { put("repo", buildJsonObject { put("full_name", repository) }) }) })
+            put("files", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject { put("filename", "src/Task.kt") })))
+        }
+        assertEquals(listOf("src/Task.kt"), RepositorySourcePriority.pullRequestPaths(selected, packet(selected.commitSha, "owner/repo")))
+        assertTrue(RepositorySourcePriority.pullRequestPaths(selected, packet("b".repeat(40), "owner/repo")).isEmpty())
+        assertTrue(RepositorySourcePriority.pullRequestPaths(selected, packet(selected.commitSha, "fork/repo")).isEmpty())
+    }
 }

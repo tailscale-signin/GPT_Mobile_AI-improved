@@ -379,6 +379,11 @@ internal object GitHubSemanticSummary {
     internal fun bounded(summary: JsonObject, maxCharacters: Int = MAX_SUMMARY_CHARACTERS): JsonObject {
         if (summary.toString().length <= maxCharacters) return summary
         val retained = summary.toMutableMap()
+        // The schema already identifies a captured observation. Drop its repeated
+        // explanatory prose before discarding any paths, symptoms or source text.
+        // All identity, coverage and source-delivery fields remain authoritative.
+        if (retained.remove("scope") != null) retained["summary_truncated"] = JsonPrimitive(true)
+        if (JsonObject(retained).toString().length <= maxCharacters) return JsonObject(retained)
         for (key in listOf("resource_observations", "source_excerpts", "search_observations", "path_observations", "branch_observations", "deferred_files", "pending_check_names")) {
             val rows = (retained[key] as? JsonArray)?.toMutableList() ?: continue
             while (rows.size > 1 && JsonObject(retained).toString().length > maxCharacters) {

@@ -103,6 +103,26 @@ class GitHubBoundedConformanceTest {
         assertFalse(GitHubPaginationConformance.advanced(recipe("branches", 3), listOf(first, JsonObject(first + ("observed_at_ms" to JsonPrimitive(9999))))))
     }
 
+    @Test fun anEarlierPageCannotRetroactivelyExerciseALaterIssuedContinuation() {
+        val first = page("branches", 1)
+        val second = page("branches", 2)
+        val reordered = listOf(source(), second, first)
+        assertFalse(GitHubPaginationConformance.advanced(recipe("branches", 3), reordered))
+        assertEquals(0, GitHubPaginationConformance.attempts(recipe("branches", 3), reordered))
+        assertTrue(GitHubPaginationConformance.required(task, recipe("branches", 3), reordered))
+        val followed = reordered + JsonObject(second + ("receipt_id" to JsonPrimitive("branches-2-after-issuer")))
+        assertTrue(GitHubPaginationConformance.advanced(recipe("branches", 3), followed))
+        assertEquals(1, GitHubPaginationConformance.attempts(recipe("branches", 3), followed))
+    }
+
+    @Test fun repeatedFirstPagesDoNotChargeTheSameContinuationAttemptTwice() {
+        val first = page("branches", 1)
+        val refreshed = JsonObject(first + ("receipt_id" to JsonPrimitive("branches-1-refreshed")))
+        val followed = listOf(source(), first, refreshed, page("branches", 2))
+        assertTrue(GitHubPaginationConformance.advanced(recipe("branches", 3), followed))
+        assertEquals(1, GitHubPaginationConformance.attempts(recipe("branches", 3), followed))
+    }
+
     @Test fun conformancePassesAfterOneHopWithoutClaimingTheInventoryComplete() {
         val first = page("branches", 1)
         val second = page("branches", 2)

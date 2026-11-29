@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
 
 /** Keep executable continuation arguments intact when replaying a large GitHub result. */
 internal object GitHubReplayRecovery {
-    private const val OMITTED_SAVED_RESULT = "GitHub result omitted from replay: its continuation exceeds the available replay budget. Do not invent a cursor or repeat a mutation; inspect retained evidence or request a narrower immutable read."
+    internal const val OMITTED_SAVED_RESULT = "GitHub result omitted from replay: its continuation exceeds the available replay budget. Do not invent a cursor or repeat a mutation; inspect retained evidence or request a narrower immutable read."
     private const val SOURCE_RESTORE_PREFIX = "saved-result-consume-source-"
 
     fun sourceRestoreCursor(callId: String): String? =

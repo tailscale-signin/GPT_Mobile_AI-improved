@@ -1,0 +1,115 @@
+{
+  "schema": "github-branch-source-review.v1",
+  "revision": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+  "scope": "Complete source inspection of these specified files, including tails absent from supplied tool receipts. Not execution, full repository source coverage or external ledger completion.",
+  "files": [
+    {
+      "path": "gateway/benchmarks/PHONE_ACTIONS.md",
+      "blob_sha": "9913058470a289d738bd01936de858dd6e42c9e7",
+      "sha256": "949dbd4debdafebff4339588cd9cb5b00a4ae1a9fc75c11a42b4e9820e5d2e10",
+      "lines": 194,
+      "supplied_captured_lines": 194,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/gateway/benchmarks/PHONE_ACTIONS.md"
+    },
+    {
+      "path": "gateway/benchmarks/campaign.py",
+      "blob_sha": "9aa322dc7438e3f8d96a2bf2bf70a48c884aba63",
+      "sha256": "8acf450f4cee512bf573e1d05e9c27b55e35b3627be50d4961c67bc656319cd2",
+      "lines": 1070,
+      "supplied_captured_lines": 450,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/gateway/benchmarks/campaign.py"
+    },
+    {
+      "path": "gateway/desktop/build_windows.py",
+      "blob_sha": "b482fa39191f0bca8483b2e91ab436cd941bf2c0",
+      "sha256": "0f8d54de14ebe6a9dc7b97982002c984f5887bd4993a6f76005407e1e301a408",
+      "lines": 74,
+      "supplied_captured_lines": 74,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/gateway/desktop/build_windows.py"
+    },
+    {
+      "path": "gateway/desktop/smoke_windows.py",
+      "blob_sha": "23209813bf3516e538368cbb88428052d9113b6c",
+      "sha256": "cefbd80e2b1100aaf4ad3758c42bc63e3d804081ca778dad5e8a1892a04621d1",
+      "lines": 325,
+      "supplied_captured_lines": 325,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/gateway/desktop/smoke_windows.py"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthPagination.kt",
+      "blob_sha": "2a89f29c22ac17f78be4b96ade49b3f9dbb5ff3a",
+      "sha256": "cba2427d91a7853c7f4728785b769a1595dac95968d505fd4378bb60065db7e1",
+      "lines": 67,
+      "supplied_captured_lines": 67,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthPagination.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraph.kt",
+      "blob_sha": "dd2f593685d57c1d55035f3cf0cea8ce41d0a177",
+      "sha256": "e919c1724775134f7f94e7c44bccdd3ed85245315a4e9e9c75c6ed1290cc207e",
+      "lines": 608,
+      "supplied_captured_lines": 200,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraph.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt",
+      "blob_sha": "f2b713cb65d4a9cf5154670ca82c5ea568215887",
+      "sha256": "d39f78a54ed27a89b696ab3956fc5bd1eb2caffed2326629bd01ba5ff7466dbf",
+      "lines": 100,
+      "supplied_captured_lines": 100,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPagination.kt",
+      "blob_sha": "1ee800eb5395502151980a9243c23222e200c3bb",
+      "sha256": "2764737705c0e37ccc15780ff115f93482418c2364e0c9cea1bc0abc2699e41c",
+      "lines": 133,
+      "supplied_captured_lines": 133,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPagination.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContinuationBudget.kt",
+      "blob_sha": "69e52e1e41171dedaaa39179236fb817f4a2d489",
+      "sha256": "91bf4d2c2c9390d361acf91f43b75a9717dbdb259f6705bb2264fe882ddfc693",
+      "lines": 70,
+      "supplied_captured_lines": 70,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContinuationBudget.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt",
+      "blob_sha": "974a5a2d264a19d603f6859e91dac0ff515585ce",
+      "sha256": "28aac0b2aad51b659b7109dc2ed3a34579710e7999284c2e5e06b17b65c25be8",
+      "lines": 368,
+      "supplied_captured_lines": 235,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestFixtures.kt",
+      "blob_sha": "d913888b2488378de3d5ddff17db3da01aa3e514",
+      "sha256": "aed75d54588820da79688ece50cf9a64978bf90bffde44aaa7c41bc78778269b",
+      "lines": 281,
+      "supplied_captured_lines": 150,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestFixtures.kt"
+    },
+    {
+      "path": "gateway/GITHUB_UPGRADE_14_3.md",
+      "blob_sha": "2c093a30b16408012bbee2138d12fac12f61673c",
+      "sha256": "522fc58c8caa9d48670cec2cb7b8e08d76c024a9886f01716e76c55f880e04a8",
+      "lines": 60,
+      "supplied_captured_lines": 60,
+      "review_inspection": "complete source",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def/gateway/GITHUB_UPGRADE_14_3.md"
+    }
+  ]
+}

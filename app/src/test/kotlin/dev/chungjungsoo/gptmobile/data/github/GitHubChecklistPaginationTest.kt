@@ -15,12 +15,16 @@ class GitHubChecklistPaginationTest {
     private val selectedLiveStatus = json("""{"receipt_id":"selected-live-status","binding":"task","repository":"owner/repo","trusted":true,"success":true,"dispatched":true,"evidence_origin":"LIVE","tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"${"a".repeat(40)}","repository":{"default_branch":"main"}}}""")
 
     // Planner fixtures begin after the selected repository's live status was observed.
-    // Retained page receipts remain unchanged; they do not supply this prerequisite.
+    // Give legacy abbreviated fixtures their intended task/repository identity;
+    // explicit foreign identities stay intact for the negative cases.
     private fun nextAfterLiveStatus(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, repository: String = "owner/repo") =
         GitHubTestChecklist.nextCall(
             task,
             tools,
-            linkedMapOf("selected-live-status" to JsonObject(selectedLiveStatus + ("repository" to JsonPrimitive(repository)))) + receipts,
+            linkedMapOf("selected-live-status" to JsonObject(selectedLiveStatus + ("repository" to JsonPrimitive(repository)))) +
+                receipts.mapValues { (_, receipt) ->
+                    JsonObject(mapOf("binding" to JsonPrimitive("task"), "repository" to JsonPrimitive(repository)) + receipt)
+                },
             remainingToolCalls
         )
 

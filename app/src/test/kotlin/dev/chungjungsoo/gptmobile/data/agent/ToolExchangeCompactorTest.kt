@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -432,13 +433,147 @@ class ToolExchangeCompactorTest {
             consumedCallIds = setOf(consumedCall.callId)
         )
 
-        val consumedText = (compacted.first().results.single().content as ToolResultContent.Text).text
+        val consumedContent = (compacted.first().results.single().content as ToolResultContent.Json).value as JsonObject
+        val digest = consumedContent["semantic_summary"] as JsonObject
         val currentText = (compacted.last().results.single().content as ToolResultContent.Text).text
-        assertTrue(consumedText.contains("already consumed by the model"))
+        assertEquals(JsonPrimitive("github.evidence-summary.v1"), consumedContent["schema"])
+        assertEquals(JsonPrimitive(true), consumedContent["previously_delivered"])
+        assertEquals(JsonPrimitive("FULL_RESULT"), consumedContent["prior_delivery_scope"])
+        assertEquals(JsonPrimitive(true), digest["structural_only"])
+        assertEquals(JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(consumedBody)), digest["result_body_sha256"])
+        assertEquals(JsonPrimitive(false), digest["original_source_identity_known"])
+        assertEquals(null, digest["source_result_sha256"])
+        assertEquals(JsonPrimitive(false), digest["source_read_verified"])
+        assertEquals(JsonPrimitive("src/old.kt"), (digest["request_selectors"] as JsonObject)["path"])
         assertEquals(currentBody, currentText)
         assertEquals(listOf("consumed", "current"), compacted.flatMap { it.calls }.map { it.callId })
         assertEquals(listOf("consumed", "current"), compacted.flatMap { it.results }.map { it.callId })
         assertTrue(ToolExchangeCompactor.estimateTokens(compacted) < ToolExchangeCompactor.estimateTokens(exchanges))
+    }
+
+    @Test fun duplicateGitHubObservationKeepsItsDigestWithoutClaimingOwnDelivery() {
+        val arguments = buildJsonObject { put("path", "src/Shared.kt") }
+        fun exchange(id: String) = AgentToolExchange(
+            listOf(ProviderEvent.ToolCall(id, "github_read", arguments)),
+            listOf(AgentToolResult(id, ToolResultContent.Text("captured source ".repeat(100)), false))
+        )
+        val old = exchange("earlier")
+        val latest = exchange("requested-again")
+        val projected = ToolExchangeCompactor.compact(listOf(old, latest), 3000, 800)
+        val summary = (projected.first().results.single().content as ToolResultContent.Json).value as JsonObject
+        assertEquals(JsonPrimitive("github.evidence-summary.v1"), summary["schema"])
+        assertEquals(JsonPrimitive(false), summary["previously_delivered"])
+        assertEquals(JsonPrimitive("UNCONFIRMED"), summary["prior_delivery_scope"])
+        assertEquals(JsonPrimitive("tool-batch/earlier"), summary["receipt_reference"])
+        assertEquals(latest, projected.last())
+        assertTrue(!ToolResultDeliveryProof.matches(old.results.single(), ToolResultDeliveryProof.capture(projected.first().results)))
+    }
+
+    @Test fun consumedSourcePageRetainsAdvancingCursorAndRangesAcrossSummaryRestoration() {
+        val next = buildJsonObject {
+            put("tool", "github_read")
+            put("arguments", buildJsonObject { put("view_cursor", "retained:8389300:8192") })
+        }
+        val page = buildJsonObject {
+            put("schema", "github.operation.v1")
+            put("operation", "github_read")
+            put("source_page", true)
+            put("commit_sha", "a".repeat(40))
+            put("source_view_offset", 8389000)
+            put("source_view_end", 8389300)
+            put("local_page_complete", false)
+            put("continuation_call", next)
+            put(
+                "items",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("path", "src/Implementation.kt")
+                            put("sha", "b".repeat(40))
+                            put("start_line", 20)
+                            put("end_line", 40)
+                            put("range_offset", 392)
+                            put("content", "fun implementedBehavior() = true\n".repeat(21))
+                        }
+                    )
+                )
+            )
+        }
+        val call = ProviderEvent.ToolCall("page", "github_read", buildJsonObject { put("view_cursor", "retained:8389000:8192") })
+        val original = AgentToolResult(call.callId, ToolResultContent.Json(page), false)
+        val exchange = AgentToolExchange(listOf(call), listOf(original))
+        val first = ToolExchangeCompactor.compact(listOf(exchange), 3000, 512, consumedCallIds = setOf(call.callId))
+        val restored = first.map { it.copy(results = it.results.map { row -> row.copy(executionReceipt = null) }) }
+        val second = ToolExchangeCompactor.compact(restored, 3000, 512, consumedCallIds = setOf(call.callId))
+        val summary = (second.single().results.single().content as ToolResultContent.Json).value as JsonObject
+        assertEquals(next, summary["continuation_call"])
+        val captured = (summary["semantic_summary"] as JsonObject)["source_ranges"] as JsonArray
+        assertEquals(JsonPrimitive("src/Implementation.kt"), (captured.single() as JsonObject)["path"])
+        assertEquals(JsonPrimitive(392), (captured.single() as JsonObject)["range_offset"])
+        assertTrue(!ToolResultDeliveryProof.matches(original, ToolResultDeliveryProof.capture(second.single().results)))
+    }
+
+    @Test fun structuralDigestKeepsRetainedSourceIdentitySeparateFromConsumedProjectionBytes() {
+        val page = buildJsonObject {
+            put("schema", "github.operation.v1")
+            put("operation", "github_read")
+            put("replay_compacted", true)
+            put("local_page_complete", false)
+            put("data", buildJsonObject { put("content_preview", "partial source prefix ".repeat(40)) })
+        }
+        val call = ProviderEvent.ToolCall("projected", "github_read", buildJsonObject { put("path", "src/Source.kt") })
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Json(page),
+            false,
+            executionReceipt = buildJsonObject { put("saved_view_source_sha256", "c".repeat(64)) }
+        )
+        val first = ToolExchangeCompactor.compact(listOf(AgentToolExchange(listOf(call), listOf(result))), 3000, 512, setOf(call.callId))
+        val replay = ToolExchangeCompactor.compact(first, 3000, 512, setOf(call.callId))
+        val summary = (replay.single().results.single().content as ToolResultContent.Json).value as JsonObject
+        val structure = summary["semantic_summary"] as JsonObject
+        assertEquals(JsonPrimitive("REPLAY_PROJECTION"), summary["prior_delivery_scope"])
+        assertEquals(JsonPrimitive("c".repeat(64)), structure["source_result_sha256"])
+        assertEquals(JsonPrimitive(ToolResultDeliveryProof.digest(result.content)), structure["result_body_sha256"])
+        assertEquals(JsonPrimitive("RETAINED_IMMUTABLE_SOURCE"), structure["hash_scope"])
+        assertEquals(JsonPrimitive(false), structure["source_read_verified"])
+    }
+
+    @Test fun restoredOpaquePlaceholderNeverBecomesFullSourceDelivery() {
+        val call = ProviderEvent.ToolCall("legacy", "github_read", buildJsonObject { put("path", "src/Old.kt") })
+        val placeholder = ToolResultContent.Text("[Earlier tool result already consumed by the model; durable evidence retained.]")
+        // Legacy placeholders can be smaller than normal compaction thresholds.
+        // A duplicate still requests a useful structural replacement for that placeholder.
+        val result = AgentToolResult(call.callId, placeholder, false)
+        val repeated = AgentToolExchange(listOf(call.copy(callId = "new")), listOf(result.copy(callId = "new")))
+        val replay = ToolExchangeCompactor.compact(listOf(AgentToolExchange(listOf(call), listOf(result)), repeated), 2000, 512, setOf(call.callId))
+        val summary = (replay.first().results.single().content as ToolResultContent.Json).value as JsonObject
+        val structure = summary["semantic_summary"] as JsonObject
+        assertEquals(JsonPrimitive("REPLAY_PROJECTION"), summary["prior_delivery_scope"])
+        assertEquals(JsonPrimitive(false), structure["captured_body_available"])
+        assertEquals(JsonPrimitive(false), structure["original_source_identity_known"])
+        assertEquals(null, structure["source_result_sha256"])
+        assertEquals(JsonPrimitive(false), structure["source_read_verified"])
+    }
+
+    @Test fun consumedProtocolProjectionDoesNotBecomeAFullResultDuringDigestFallback() {
+        val call = ProviderEvent.ToolCall("protocol", "github_ci", buildJsonObject { put("action", "jobs") })
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Json(
+                buildJsonObject {
+                    put("schema", "github.protocol-result.v1")
+                    put("projection_only", true)
+                    put("state", "partial")
+                    put("preview", "partial captured result ".repeat(40))
+                }
+            ),
+            false
+        )
+        val replay = ToolExchangeCompactor.compact(listOf(AgentToolExchange(listOf(call), listOf(result))), 3000, 512, setOf(call.callId))
+        val summary = (replay.single().results.single().content as ToolResultContent.Json).value as JsonObject
+        assertEquals(JsonPrimitive("REPLAY_PROJECTION"), summary["prior_delivery_scope"])
+        assertEquals(JsonPrimitive(false), (summary["semantic_summary"] as JsonObject)["source_read_verified"])
     }
 
     @Test

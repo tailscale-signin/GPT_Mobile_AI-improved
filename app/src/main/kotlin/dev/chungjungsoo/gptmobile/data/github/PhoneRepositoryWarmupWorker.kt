@@ -27,14 +27,19 @@ class PhoneRepositoryWarmupWorker @AssistedInject constructor(
         dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await()
         val key = inputData.getString("selection") ?: return Result.success()
         val plan = inputData.getString("plan") ?: return Result.success()
+        val cachedOnly = inputData.getBoolean("cached_only", false)
         return try {
-            when (preparation.runBatch(key, plan)) {
+            when (preparation.runBatch(key, plan, cachedOnly)) {
                 PhoneRepositoryWarmupQueue.Next.STOP -> Result.success()
                 PhoneRepositoryWarmupQueue.Next.RETRY -> Result.retry()
                 PhoneRepositoryWarmupQueue.Next.CONTINUE -> {
                     // A successful bounded slice is not a failed retry. A fresh child
                     // keeps large repositories from exponential retry backoff.
-                    preparation.continueWork(key, plan)
+                    preparation.continueWork(key, plan, cachedOnly)
+                    Result.success()
+                }
+                PhoneRepositoryWarmupQueue.Next.NETWORK -> {
+                    preparation.continueWork(key, plan, cachedOnly = false)
                     Result.success()
                 }
             }
@@ -47,17 +52,17 @@ class PhoneRepositoryWarmupWorker @AssistedInject constructor(
     }
 
     companion object {
-        internal fun schedule(context: Context, key: String, plan: String, replace: Boolean, continuation: Boolean) {
-            val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build()
+        internal fun schedule(context: Context, key: String, plan: String, replace: Boolean, continuation: Boolean, cachedOnly: Boolean = false) {
+            val constraints = Constraints.Builder().setRequiredNetworkType(if (cachedOnly) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build()
             val policy = when {
                 replace -> ExistingWorkPolicy.REPLACE
                 continuation -> ExistingWorkPolicy.APPEND_OR_REPLACE
                 else -> ExistingWorkPolicy.KEEP
             }
             val work = OneTimeWorkRequestBuilder<PhoneRepositoryWarmupWorker>()
-                .setInputData(workDataOf("selection" to key, "plan" to plan))
+                .setInputData(workDataOf("selection" to key, "plan" to plan, "cached_only" to cachedOnly))
                 .setConstraints(constraints)
-                .setInitialDelay(10, TimeUnit.SECONDS)
+                .setInitialDelay(if (cachedOnly || !continuation) 0 else 1, TimeUnit.SECONDS)
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork("github-phone-source-$key", policy, work).result.get(10, TimeUnit.SECONDS)

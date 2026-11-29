@@ -328,7 +328,8 @@ class GitHubTaskContextBundleTest {
             files().filterNot { it.path == test },
             "repair receipts",
             budgetBytes = 24_000,
-            load = ::source
+            load = ::source,
+            verbose = true
         )
         assertTrue((result["stale_manifest_paths"] as JsonArray).contains(JsonPrimitive(test)))
         val feature = (result["features"] as JsonArray).single().jsonObject
@@ -513,7 +514,7 @@ class GitHubTaskContextBundleTest {
 
     @Test fun explicitLatePathAndOversizedLineKeepAnExactReadHandle() = runBlocking {
         val path = "late/Selected.kt"
-        val source = GitHubContextSource(path, "b".repeat(40), "small\n" + "z".repeat(4000))
+        val source = GitHubContextSource(path, "b".repeat(40), "small\n" + "z".repeat(50_000))
         val entries = (0 until 20_000).map { GitHubContextFile("other/File$it.kt", "c".repeat(40)) } +
             GitHubContextFile(path, source.blobSha)
         val bundle = GitHubTaskContextBundle.build("owner/repo", commit, "main", entries, "$path:2", load = { if (it == path) source else null })
@@ -524,7 +525,7 @@ class GitHubTaskContextBundleTest {
     }
 
     private suspend fun build(variant: GitHubContextVariant, query: String = "repairReceipt", load: suspend (String) -> GitHubContextSource? = ::source): JsonObject =
-        GitHubTaskContextBundle.build("owner/repository", commit, "work", files(), query, variant, 24_000, load = load)
+        GitHubTaskContextBundle.build("owner/repository", commit, "work", files(), query, variant, 24_000, load = load, verbose = true)
 
     private fun files() = listOf(
         GitHubContextFile(implementation, "b".repeat(40), symbols = "repair receipt"),

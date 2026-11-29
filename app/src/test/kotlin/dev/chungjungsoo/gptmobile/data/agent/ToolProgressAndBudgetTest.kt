@@ -13,6 +13,47 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ToolProgressAndBudgetTest {
+    @Test fun tenthSmallCompletionDeliversItsPublicProgressCheckpoint() = runBlocking {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 20, maxToolOutputBytes = 24_576))
+        val tool = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("read", "", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("observed source"), false)
+        })
+        repeat(9) { tool.execute("first-$it", buildJsonObject {}) }
+        val tenth = tool.execute("tenth", buildJsonObject {})
+        assertTrue((tenth.content as ToolResultContent.Text).text.contains(ToolProgressTracker.SUMMARY_INSTRUCTION))
+    }
+
+    @Test fun structuralProjectionDebitsAdmittedBytesAndKeepsTheNextReadAvailable() = runBlocking {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 24_576))
+        val observed = mutableListOf<Pair<Int, Int>>()
+        val tool = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("repository_query", "", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                val allowance = requireNotNull(kotlin.coroutines.coroutineContext[ToolOutputAllowance])
+                observed += allowance.bytes to allowance.remainingToolBytes
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("path", kotlinx.serialization.json.JsonPrimitive("app/Useful.kt"))
+                            put("content", kotlinx.serialization.json.JsonPrimitive("class Useful {\n" + "// padding\n".repeat(1800) + "fun recover() {}\n}"))
+                        }
+                    ),
+                    false
+                )
+            }
+        })
+        val first = tool.execute("first", buildJsonObject {})
+        val actual = ToolResultEnvelope.element(first.content).toString().toByteArray().size
+        assertEquals(actual, first.toolResultBudgetUsedBytes)
+        assertTrue(actual < 4096)
+        assertTrue(budget.remainingOutputBytes() > 20_000)
+        assertEquals(6144 to 24_576, observed.first())
+        assertFalse(tool.execute("second", buildJsonObject {}).isError)
+        assertEquals(24_576 - actual, observed[1].second)
+    }
+
     @Test fun `orchestrators release permits for budgeted children at concurrency one`() = runBlocking {
         val budget = ToolExecutionBudget(AgentRunLimits(maxConcurrentTools = 1, maxToolCalls = 4, toolTimeoutMillis = 100))
         val child = budget.bind(object : AgentTool {

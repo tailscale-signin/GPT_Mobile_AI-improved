@@ -1,0 +1,81 @@
+{
+  "schema": "github-conformance-transport-task.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "working_branch": "work/github-conformance-transport",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "starting_head": "89110a52b680c3dcd9c869ddb310c9c35741cae0",
+  "intent": "Implement both supplied scopes on the latest PR: bounded selected-context conformance and pagination, source/replay recovery, concrete verification reserves, immutable caching, priority/offline/delta indexing, cached-first context hydration, graph projection/ranking, progressive evidence budgets, lightweight JVM resolution and bounded on-device hybrid ranking. Preserve concurrent branch commits. Also complete the supplied partial branch review at 9b6a92b4 and distinguish existing source, new repairs, current check-policy evidence and unmeasured outcomes.",
+  "state": "implementation_complete_local_validation_passed",
+  "validation": {
+    "status": "local_gates_passed_hosted_qualification_pending",
+    "canonical_host_tests": 1131,
+    "canonical_host_skips": 7,
+    "kotlin_files_formatted": 85,
+    "scoped_suites": {
+      "conformance": 131,
+      "transport": 88,
+      "task-context": 78,
+      "semantic-admission": 19,
+      "indexing": 128,
+      "offline-auth": 20,
+      "diff-transport": 8,
+      "graph": 48,
+      "projection": 12,
+      "reconciled-planners": 8,
+      "schema-budget": 2,
+      "api-contract": 6
+    },
+    "scopes_overlap": true,
+    "source_hash_mismatches": 0,
+    "evidence": "docs/repairs/evidence/github-conformance-transport-2026-11-28/verification.json",
+    "limitations": [
+      "Current-head hosted Android/CI results",
+      "Live 129-capability fixture lifecycle",
+      "Device-wide 5,455-file index coverage and unresolved-reference reduction",
+      "Physical-device WorkManager timing, latency and native embedding quality",
+      "Exact snippet tokenizer counts without a selected authorized text tokenizer",
+      "Contents of the historically omitted tool record",
+      "Full Android compilation not admitted by unchanged memory gate."
+    ],
+    "canonical_host_passed": 1124
+  },
+  "preserved_concurrent_commits": [
+    "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+    "35d7dc5d24267f711437a7f69d6d4256b9d5c221",
+    "33f9267f60f67571aabf2954efc99cc4317378a5"
+  ],
+  "integration_repairs": {
+    "inherited_test_compilation": "Concurrent 9b6a92b4fc5 preserves the reviewed JsonObject boundary fix.",
+    "inherited_release_scope": "Declared exact already-committed Azorean research and concurrent 35d7dc5 Portuguese speech paths with their qualification limits; required workflows and gates unchanged.",
+    "bounded_feature_navigation": "Moved 48 unchanged auxiliary test navigation references into the existing archive, retaining each affected feature's first 12 tests, routing fixtures and changed tests. Source files and validation gates remain unchanged; generated runtime map remains below 512 KiB.",
+    "predecessor_ci": "Reconciled stale bounded-preset/reserve tests, trimmed native schema descriptions inside unchanged limits, and corrected a malformed instrumented workflow-runs fixture. Remaining predecessor unit/voice/emulator outcomes are not claimed repaired.",
+    "concurrent_graph_guard": "Preserved 33f9267 pre-dispatch comparison-base validation together with this patch\u2019s projection and byte allowance; merged graph guard/budget regressions pass 48/48."
+  },
+  "implementation_areas": [
+    "read_only_conformance_and_dependency_provenance",
+    "issued_pagination_progress",
+    "code_first_full_detail_and_replay_digests",
+    "observed_verification_and_cleanup_obligations",
+    "immutable_diff_cache_and_authority_fences",
+    "priority_cached_and_network_indexing",
+    "cached_first_task_context_and_async_hydration",
+    "indexed_graph_queries_and_edge_pagination",
+    "progressive_result_projection_and_actual_byte_debit",
+    "lightweight_jvm_resolution_and_bm25f_local_embeddings"
+  ],
+  "publication": {
+    "target": "existing_pr_branch",
+    "branch": "feature/windows-native-benchmark-kit",
+    "expected_parent": "33f9267f60f67571aabf2954efc99cc4317378a5",
+    "merge_or_release_requested_by_this_task": false
+  },
+  "supplemental_analysis": {
+    "reviewed_revision": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+    "report": "docs/repairs/github-branch-review-2026-11-29.md",
+    "predecessor_ci_snapshot": "docs/repairs/evidence/github-conformance-transport-2026-11-28/branch-review-observation.json",
+    "status": "complete_source_analysis_current_head_runtime_qualification_pending"
+  }
+}

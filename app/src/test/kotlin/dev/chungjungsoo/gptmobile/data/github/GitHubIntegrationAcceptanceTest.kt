@@ -472,8 +472,17 @@ class GitHubIntegrationAcceptanceTest {
         assertEquals(JsonPrimitive("ACCEPTANCE_EVIDENCE_MISSING"), missing["code"])
         assertEquals(JsonPrimitive(false), missing["budget_exhausted"])
         val accepted = json("""{"tool_call_limit":100,"acceptance_criteria":["Run targeted tests for this revision."]}""")
+        val observedWork = records + (
+            "staged" to receipt(
+                "staged",
+                "github_write",
+                json("{}"),
+                json("""{"status":"STAGED","stage_id":"staged-proof","committed":false}"""),
+                "LOCAL"
+            )
+            )
         for (remaining in listOf(2, 3)) {
-            val budget = GitHubChecklistBudget.checkpoint(records, remaining, acceptedContract = accepted)
+            val budget = GitHubChecklistBudget.checkpoint(observedWork, remaining, acceptedContract = accepted)
             assertEquals(JsonPrimitive(1), budget["proof_pending_criteria"])
             assertEquals(JsonPrimitive(2), budget["verification_reserve"])
             assertEquals(JsonPrimitive(0), budget["cleanup_reserve"])

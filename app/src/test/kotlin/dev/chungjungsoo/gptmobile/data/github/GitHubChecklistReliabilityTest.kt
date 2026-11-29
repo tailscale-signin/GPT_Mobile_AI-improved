@@ -81,7 +81,8 @@ class GitHubChecklistReliabilityTest {
         assertEquals(0, GitHubChecklistBudget.ordinaryVerificationReserve(2, 169))
         assertEquals(2, GitHubChecklistBudget.ordinaryVerificationReserve(8, 169))
         val contract = json("""{"tool_call_limit":32,"acceptance_criteria":["Inspect source files","Run validation tests","Report validation results"]}""")
-        val budget = GitHubChecklistBudget.checkpoint(emptyMap(), current = 1, acceptedContract = contract)
+        val observed = mapOf("staged" to json("""{"tool":"github_write","trusted":true,"success":true,"arguments":{},"result":{"status":"STAGED","stage_id":"proof-reserve","committed":false}}"""))
+        val budget = GitHubChecklistBudget.checkpoint(observed, current = 1, acceptedContract = contract)
         assertEquals(JsonPrimitive(32), budget["effective_call_limit"])
         assertEquals(JsonPrimitive(31), budget["used_calls"])
         assertEquals(JsonPrimitive(1), budget["verification_reserve"])
@@ -150,14 +151,28 @@ class GitHubChecklistReliabilityTest {
 
     @Test fun unrequestedCiMutationsAreConditionalWithoutAWorkflowRunOrJob() {
         val ci = tool("github_ci", "\"runs\",\"dispatch\",\"rerun\",\"cancel\"")
-        val rows = GitHubTestChecklist.rows(emptyMap(), listOf(ci), "Test GitHub integration coverage").filterIsInstance<JsonObject>()
+        val request = "Test GitHub integration coverage"
+        val mode = requireNotNull(GitHubIntegrationTestMode.newlyAccepted(request))
+        assertEquals(GitHubIntegrationTestMode.READ_ONLY, mode)
+        val rows = GitHubTestChecklist.rows(emptyMap(), listOf(ci), "$request\n\n${mode.marker}").filterIsInstance<JsonObject>()
         for (action in listOf("dispatch", "rerun", "cancel")) {
             val row = rows.single { it["id"] == JsonPrimitive("github_ci:$action") }
             assertEquals(JsonPrimitive("NOT_REQUESTED"), row["status"])
             assertEquals(JsonPrimitive(false), row["required"])
+            assertEquals(JsonPrimitive("EXCLUDED_BY_READ_ONLY_MODE"), row["exclusion_reason"])
             assertEquals(JsonPrimitive("CONDITIONAL_RESOURCE_NOT_PRESENT"), row["applicability"])
             assertEquals(JsonPrimitive("OUT_OF_SCOPE"), row["blocker_code"])
         }
+        val fixtureRows = GitHubTestChecklist.rows(emptyMap(), listOf(ci), "$request\n\n${GitHubIntegrationTestMode.FIXTURE.marker}").filterIsInstance<JsonObject>()
+        for (action in listOf("dispatch", "cancel")) {
+            val row = fixtureRows.single { it["id"] == JsonPrimitive("github_ci:$action") }
+            assertEquals(JsonPrimitive("CONDITIONAL"), row["status"])
+            assertEquals(JsonPrimitive(true), row["required"])
+            assertEquals(JsonPrimitive("FIXTURE_APPROVAL_STATE_UNKNOWN"), row["blocker_code"])
+        }
+        val rerun = fixtureRows.single { it["id"] == JsonPrimitive("github_ci:rerun") }
+        assertEquals(JsonPrimitive("EXCLUDED_NO_SUPPORTED_FIXTURE_LIFECYCLE"), rerun["exclusion_reason"])
+        assertEquals(JsonPrimitive(false), rerun["required"])
     }
 
     @Test fun existingOwnedFixtureCleanupRunsBeforeOptionalAcquisition() {
@@ -224,18 +239,31 @@ class GitHubChecklistReliabilityTest {
         val source = selectedSource(fixtureRepository = true)
         val tools = listOf(tool("github_context", "\"status\",\"resolve\",\"branch_dependencies\""), tool("github_commit", "\"branch\",\"delete_branch\""))
         val ready = json("""{"state":"READY"}""")
-        val admitted = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to source), remainingToolCalls = 6, fixturePreflight = ready))
-        assertEquals("github_commit", admitted.name)
-        assertEquals(JsonPrimitive("branch"), admitted.arguments["action"])
-        assertEquals(JsonPrimitive(false), admitted.arguments["select_created_branch"])
-        for (remaining in listOf(3, 5)) {
+        val minimum = GitHubSelfTestFixtures.minimumCalls(tools)
+        assertEquals(GitHubChecklistBudget.FIXTURE_CALLS, minimum)
+        for (remaining in minimum..6) {
+            val admitted = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to source), remainingToolCalls = remaining, fixturePreflight = ready))
+            assertEquals("github_commit", admitted.name)
+            assertEquals(JsonPrimitive("branch"), admitted.arguments["action"])
+            assertEquals(JsonPrimitive(false), admitted.arguments["select_created_branch"])
+        }
+        for (remaining in 1 until minimum) {
             val optional = GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to source), remainingToolCalls = remaining, fixturePreflight = ready)
             assertEquals("github_context", optional?.name)
             assertEquals(JsonPrimitive("resolve"), optional?.arguments?.get("action"))
         }
+        val staged = json("""{"binding":"task","repository":"o/r","trusted":true,"success":true,"tool":"github_write","arguments":{},"result":{"status":"STAGED","stage_id":"proof-reserve","committed":false}}""")
+        val observed = linkedMapOf("source" to source, "staged" to staged)
+        val contract = json("""{"tool_call_limit":32,"acceptance_criteria":["Run validation tests"]}""")
+        val budget = GitHubChecklistBudget.checkpoint(observed, current = 6, acceptedContract = contract)
+        assertEquals(JsonPrimitive(GitHubChecklistBudget.VERIFICATION_RESERVE), budget["verification_reserve"])
+        val reserve = (budget.getValue("verification_reserve") as JsonPrimitive).content.toInt()
+        assertEquals(JsonPrimitive("branch"), GitHubTestChecklist.nextCall("test all tools", tools, observed, remainingToolCalls = minimum + reserve, fixturePreflight = ready, verificationReserve = reserve)?.arguments?.get("action"))
+        assertEquals(JsonPrimitive("resolve"), GitHubTestChecklist.nextCall("test all tools", tools, observed, remainingToolCalls = minimum + reserve - 1, fixturePreflight = ready, verificationReserve = reserve)?.arguments?.get("action"))
+        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", tools, observed, remainingToolCalls = reserve, fixturePreflight = ready, verificationReserve = reserve))
         val manual = GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to source), remainingToolCalls = 64, fixturePreflight = json("""{"state":"CONDITIONAL"}"""))
         assertEquals("github_context", manual?.name)
-        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to source), remainingToolCalls = 2, fixturePreflight = ready))
+        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to source), remainingToolCalls = 0, fixturePreflight = ready))
         val withoutIsolation = GitHubTestChecklist.nextCall("test all tools", tools, mapOf("source" to selectedSource()), remainingToolCalls = 6, fixturePreflight = ready)
         assertEquals("github_context", withoutIsolation?.name)
         assertEquals(JsonPrimitive("resolve"), withoutIsolation?.arguments?.get("action"))

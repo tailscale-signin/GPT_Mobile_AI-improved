@@ -11,6 +11,7 @@ import kotlinx.serialization.json.put
 /** Bounded protocol proof is independent of exhaustive inventory coverage. */
 internal object GitHubPaginationConformance {
     private val controls = setOf("page", "per_page", "after", "verify_live", "response_detail")
+    private data class IssuedPage(val issuer: JsonObject, val recipe: JsonObject, val position: Int)
 
     fun collection(tool: String, arguments: JsonObject): Boolean = when (tool.githubOperationFamily()) {
         "github_context" -> arguments.text("action") in setOf("branches", "commits", "checks", "commit_search")
@@ -28,25 +29,32 @@ internal object GitHubPaginationConformance {
         receipt["verification_eligible"] != JsonPrimitive(false) &&
         receipt["repository_role"] != JsonPrimitive("READ_SOURCE")
 
-    private fun issuers(recipe: JsonObject, observations: List<JsonObject>): List<Pair<JsonObject, JsonObject>> {
+    private fun issuers(recipe: JsonObject, observations: List<JsonObject>): List<IssuedPage> {
         val args = recipe["arguments"] as? JsonObject ?: return emptyList()
         val identity = key(recipe.text("tool"), args)
-        return observations.filter(::eligible).flatMap { issuer ->
+        return observations.withIndex().filter { eligible(it.value) }.flatMap { (position, issuer) ->
             GitHubTestChecklist.issuedPages(issuer).filter { issued ->
                 val next = issued["arguments"] as? JsonObject
                 next != null && "view_cursor" !in next && collection(issued.text("tool"), next) && key(issued.text("tool"), next) == identity
-            }.map { issuer to it }
+            }.map { IssuedPage(issuer, it, position) }
         }
     }
 
-    fun attempts(recipe: JsonObject, observations: List<JsonObject>): Int = issuers(recipe, observations).sumOf { (issuer, issued) ->
-        observations.count { eligible(it) && GitHubTestChecklist.sameCall(it, issued, issuer) && GitHubConformanceSummary.executionObserved(it) }
+    fun attempts(recipe: JsonObject, observations: List<JsonObject>): Int {
+        val issued = issuers(recipe, observations)
+        return observations.withIndex().count { (position, child) ->
+            eligible(child) &&
+                GitHubConformanceSummary.executionObserved(child) &&
+                issued.any { page -> page.position < position && GitHubTestChecklist.sameCall(child, page.recipe, page.issuer) }
+        }
     }
 
-    fun advanced(recipe: JsonObject, observations: List<JsonObject>): Boolean = issuers(recipe, observations).any { (issuer, issued) ->
+    fun advanced(recipe: JsonObject, observations: List<JsonObject>): Boolean = issuers(recipe, observations).any { (issuer, issued, position) ->
         issuer["success"] == JsonPrimitive(true) &&
             GitHubConformanceSummary.executionObserved(issuer) &&
-            observations.any { child ->
+            // Retained receipt order is authoritative. An earlier page cannot
+            // have followed a recipe issued by a later first-page observation.
+            observations.drop(position + 1).any { child ->
                 eligible(child) &&
                     child["success"] == JsonPrimitive(true) &&
                     GitHubConformanceSummary.executionObserved(child) &&

@@ -244,6 +244,34 @@ class GitHubSelfTestReadsTest {
         assertEquals(JsonPrimitive("v1"), GitHubSelfTestReads.next(listOf(definition), listOf(receipt))?.arguments?.get("tag_name"))
     }
 
+    @Test fun everyReadDependencyAndCompletedActionBelongsToTheSelectedTaskAndRepository() {
+        val head = "a".repeat(40)
+        fun record(name: String, action: String, result: String, binding: String = "task", repository: String = "owner/repo") =
+            json("""{"binding":"$binding","repository":"$repository","trusted":true,"success":true,"tool":"$name","arguments":{"action":"$action"},"result":$result}""")
+        val status = record("github_context", "status", """{"commit_sha":"$head"}""")
+        val issue = record("github_issue", "list", """{"items":[{"number":42}]}""")
+        val tag = record("github_release", "tags", """{"items":[{"name":"selected-tag"}]}""")
+        val source = record("github_search", "search", """{"items":[{"path":"src/Selected.kt","sha":"${"b".repeat(40)}"}],"commit_sha":"$head"}""")
+        val tools = listOf(tool("github_issue", "headers"), tool("github_release", "tag"), tool("github_read", "ranges"))
+        for ((binding, repository) in listOf("other-task" to "owner/repo", "task" to "other/repo")) {
+            val foreign = listOf(
+                record("github_issue", "list", """{"items":[{"number":99}]}""", binding, repository),
+                record("github_release", "tags", """{"items":[{"name":"foreign-tag"}]}""", binding, repository),
+                record("github_search", "search", """{"items":[{"path":"src/Foreign.kt","sha":"${"c".repeat(40)}"}],"commit_sha":"$head"}""", binding, repository)
+            )
+            val selected = GitHubSelfTestReads.available(tools, listOf(status, issue, tag, source) + foreign)
+            assertEquals(JsonPrimitive(42), selected.single { it.name == "github_issue" }.arguments["issue_number"])
+            assertEquals(JsonPrimitive("selected-tag"), selected.single { it.name == "github_release" }.arguments["tag_name"])
+            val ranges = selected.single { it.name == "github_read" }.arguments["ranges"] as kotlinx.serialization.json.JsonArray
+            assertEquals(JsonPrimitive("src/Selected.kt"), (ranges.single() as JsonObject)["path"])
+            val foreignCompletions = selected.map { call ->
+                JsonObject(record(call.name, (call.arguments.getValue("action") as JsonPrimitive).content, "{}", binding, repository) + ("arguments" to call.arguments))
+            }
+            assertEquals(selected, GitHubSelfTestReads.available(tools, listOf(status, issue, tag, source) + foreignCompletions))
+            assertTrue(GitHubSelfTestReads.available(tools, listOf(status) + foreign).isEmpty())
+        }
+    }
+
     @Test fun logReadsSkipJobsThatDidNotExecute() {
         for (conclusion in listOf("skipped", "neutral", "cancelled")) {
             val receipt = json("""{"trusted":true,"success":true,"tool":"github_ci","arguments":{"action":"jobs"},"result":{"jobs":[{"id":1,"status":"completed","conclusion":"$conclusion"},{"id":2,"status":"completed","conclusion":"failure"}]}}""")

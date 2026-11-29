@@ -329,13 +329,28 @@ class GitHubVerifiedSessionTest {
             "reserve",
             "owner/repo",
             "main",
-            setOf("github_context"),
+            setOf("github_context", "github_write"),
             now = { 1000L },
             save = { id, row -> if (id.startsWith("verification_current_")) verdict = row }
         )
         book.observe(
             ProviderEvent.ToolCall("read", "github_context", buildJsonObject { put("action", "status") }),
             AgentToolResult("read", ToolResultContent.Json(buildJsonObject { put("branch", "main") }), false)
+        )
+        book.observe(
+            ProviderEvent.ToolCall("staged-work", "github_write", buildJsonObject {}),
+            AgentToolResult(
+                "staged-work",
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("status", "STAGED")
+                        put("stage_id", "proof-obligation")
+                        put("committed", false)
+                    }
+                ),
+                false,
+                dispatched = false
+            )
         )
         val forbidden = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): kotlinx.coroutines.flow.Flow<ProviderEvent> =
@@ -352,29 +367,27 @@ class GitHubVerifiedSessionTest {
         assertEquals(JsonPrimitive(true), verdict?.get("resume_required"))
     }
 
-    @Test fun aLargeAcceptedTaskReservesProofBeforeItsFirstVerificationReportExists() = runTest {
+    @Test fun aLargeUnstartedTaskCanAcquireSourceBeforeItsFirstVerificationReportExists() = runTest {
         val task = "Implement the requested changes.\n" + (1..33).joinToString("\n") { "Requirement $it must remain covered" }
         val stored = mutableMapOf<String, JsonObject>()
         val definition = AgentToolDefinition("github_context", "Read status", buildJsonObject {})
         val book = GitHubEvidenceBook("initial-reserve", "owner/repo", "main", setOf(definition.name), load = { stored[it] }, save = { key, row -> stored[key] = row })
         book.retainTaskContract(task, 7, listOf(definition), 32, 32)
         assertEquals(null, book.diagnostic())
-        val forbidden = object : AgentProviderSession {
-            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): kotlinx.coroutines.flow.Flow<ProviderEvent> =
-                error("Ordinary acquisition cannot spend the accepted task's eight-call proof reserve")
+        val sourceCall = ProviderEvent.ToolCall("initial-source", definition.name, buildJsonObject { put("action", "status") })
+        val source = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(sourceCall, ProviderEvent.Completed)
         }
         val criterionUpdates = mutableListOf<Int>()
         val session = GitHubVerifiedSession(
-            forbidden, book, task, { 8192 }, { error("No draft requires extraction") }, {}, {},
+            source, book, task, { 8192 }, { error("No draft requires extraction") }, {}, {},
             authorizedTools = listOf(definition), remainingToolCalls = { 8 }, executionCallLimit = 32,
             verificationBudgetChanged = { criteria, _ -> criterionUpdates += criteria }
         )
         val events = session.streamRound(listOf(definition), emptyList()).toList()
-        assertTrue(events.none { it is ProviderEvent.ToolCall || it is ProviderEvent.Completed })
-        assertEquals("VERIFICATION_RESERVE_REACHED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
-        assertEquals(GitHubRequestCompletion.requirements(task).size, criterionUpdates.first())
-        val report = requireNotNull(stored.values.lastOrNull { it["stage_budget"] is JsonObject })
-        assertEquals(JsonPrimitive(8), (report.getValue("stage_budget") as JsonObject)["verification_reserve"])
+        assertEquals(sourceCall, events.filterIsInstance<ProviderEvent.ToolCall>().single())
+        assertTrue(events.none { it is ProviderEvent.Failed })
+        assertTrue(criterionUpdates.isNotEmpty() && criterionUpdates.all { it == 0 })
     }
 
     @Test fun verificationReserveCollectsExactCommitJobsThenPublishesThroughTheExistingAcceptanceGate() = runTest {
@@ -1527,11 +1540,16 @@ class GitHubVerifiedSessionTest {
     }
 
     @Test fun graphDiscoveryPreservesTheVerificationCallReserve() = runBlocking {
-        val fixture = GraphDiscoveryFixture(remaining = GitHubChecklistBudget.VERIFICATION_RESERVE)
+        val readOnly = GraphDiscoveryFixture(remaining = GitHubChecklistBudget.VERIFICATION_RESERVE)
+        val readOnlyTools = readOnly.observeInventoryAndRepository()
+        val readOnlyEvents = readOnly.session.streamRound(readOnlyTools, emptyList()).toList()
+        assertEquals(readOnly.catalog.definition.name, readOnlyEvents.filterIsInstance<ProviderEvent.ToolCall>().single().name)
+        val fixture = GraphDiscoveryFixture(remaining = GitHubChecklistBudget.VERIFICATION_RESERVE, stagedProof = true)
         val compact = fixture.observeInventoryAndRepository()
+        assertTrue(GitHubProofObligations.observed(fixture.book.snapshot().first))
         val events = fixture.session.streamRound(compact, emptyList()).toList()
         assertTrue(events.none { it is ProviderEvent.ToolCall })
-        assertEquals(2, fixture.book.snapshot().first.size)
+        assertEquals(3, fixture.book.snapshot().first.size)
     }
 
     @Test fun fixtureAndExecutionPrerequisitesAreVisibleBeforeTheNextIntegrationToolCall() = runBlocking {
@@ -1552,10 +1570,11 @@ class GitHubVerifiedSessionTest {
     private class GraphDiscoveryFixture(
         graphName: String = "repository_graph__selected",
         authorizeGraph: Boolean = true,
-        remaining: Int = 192
+        remaining: Int = 192,
+        private val stagedProof: Boolean = false
     ) {
         val sha = "a".repeat(40)
-        private val task = "Test GitHub tools and report."
+        private val task = "Test GitHub tools and report." + if (stagedProof) "\nRun validation tests." else ""
         private fun definition(name: String, vararg actions: String) = AgentToolDefinition(
             name,
             "Bound repository operation",
@@ -1567,8 +1586,10 @@ class GitHubVerifiedSessionTest {
             }
         )
         private val context = definition("github_context__selected", "status")
+        private val write = definition("github_write__selected", "commit")
         val graph = definition(graphName, "status", "index")
-        private val definitions = listOf(context, definition("repository_graph_export__selected", "status")) + if (authorizeGraph) listOf(graph) else emptyList()
+        private val definitions = listOf(context, definition("repository_graph_export__selected", "status")) +
+            (if (authorizeGraph) listOf(graph) else emptyList()) + (if (stagedProof) listOf(write) else emptyList())
         val catalog = ProgressiveToolCatalog(definitions, task, initialNames = setOf(context.name), githubMode = true)
         val authorized = definitions + catalog.definition
         val book = GitHubEvidenceBook("task", "owner/repo", "main", authorized.map { it.name }.toSet(), now = { 1000L }, fixtureDecisionMode = GitHubDecisionMode.ASK)
@@ -1598,6 +1619,24 @@ class GitHubVerifiedSessionTest {
                     false
                 )
             )
+            if (stagedProof) {
+                val staged = ProviderEvent.ToolCall("staged-proof", write.name, buildJsonObject { put("action", "commit") })
+                book.observe(
+                    staged,
+                    AgentToolResult(
+                        staged.callId,
+                        ToolResultContent.Json(
+                            buildJsonObject {
+                                put("status", "STAGED")
+                                put("stage_id", "graph-proof")
+                                put("committed", false)
+                            }
+                        ),
+                        false,
+                        dispatched = false
+                    )
+                )
+            }
             assertEquals(JsonPrimitive(true), GitHubAuthorizedCatalog.snapshot(book.snapshot().first, authorized)["complete"])
             return catalog.selected(authorized)
         }

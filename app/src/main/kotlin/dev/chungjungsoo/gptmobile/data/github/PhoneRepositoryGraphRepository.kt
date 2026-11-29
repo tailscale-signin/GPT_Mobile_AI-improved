@@ -10,15 +10,19 @@ import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
@@ -30,19 +34,66 @@ class PhoneRepositoryGraphRepository internal constructor(
     private val authentication: GitHubPublicAuthCoordinator,
     private val state: GitHubRepositoryStateStore,
     private val indexOperationTimeoutMs: Long = 20_000,
+    private val warmupService: Provider<PhoneRepositoryWarmupService>? = null,
+    private val taskRankers: GitHubTaskContextRankerFactory? = null,
     private val clientFactory: (PhoneGraphClientConfiguration) -> GitHubWorkspaceClient
 ) {
     @Inject constructor(
         settings: SettingRepository,
         connections: ToolConnectionRepository,
         authentication: GitHubPublicAuthCoordinator,
-        state: GitHubRepositoryStateStore
-    ) : this(settings, connections, authentication, state, clientFactory = { config -> config.createClient() })
+        state: GitHubRepositoryStateStore,
+        warmupService: Provider<PhoneRepositoryWarmupService>,
+        taskRankers: GitHubTaskContextRankerFactory
+    ) : this(settings, connections, authentication, state, warmupService = warmupService, taskRankers = taskRankers, clientFactory = { config -> config.createClient() })
 
     private data class IndexBatch(val identity: String, val connection: String, val repository: String, val arguments: JsonObject, val cache: Boolean)
     private val activeBatches = ConcurrentHashMap<IndexBatch, CompletableDeferred<Unit>>()
     private val foregroundReaders = AtomicInteger()
     internal val hasForegroundReads: Boolean get() = foregroundReaders.get() > 0
+
+    /** Internal maintenance returns counts only and has no HTTP or model-source route. */
+    internal suspend fun prepareCached(context: GitHubConversationContext): JsonObject? {
+        val warmup = currentCoroutineContext()[PhoneRepositoryWarmupBudget] ?: return null
+        require(warmup.cachedOnly)
+        warmup.check()
+        val admitted = admission(context)
+        if (!PhoneRepositoryWarmupAdmission.configured(context, admitted.profile, admitted.features)) return null
+        val retainedToken = authentication.cachedPreparationToken(admitted.connection) ?: return null
+        val identity = identity(admitted.connection)
+        verifyAdmission(context, admitted, identity)
+        val authority = "${GitHubApiOrigins.fromEndpoint(admitted.connection.endpointUrl).rest}:$identity:${GitHubRepositoryStateStore.digest(retainedToken)}"
+        val access = PhoneRepositoryCachedAccess(state, context.connectionUid, authority, context)
+        if (!access.current()) return null
+        val guarded = PhoneRepositoryWarmupBudget(cachedOnly = true) {
+            warmup.check()
+            verifyAdmission(context, admitted, identity)
+            authentication.cachedPreparationToken(admitted.connection) == retainedToken && access.current()
+        }
+        return try {
+            kotlinx.coroutines.withContext(guarded) {
+                GitHubRepositorySession(
+                    identity,
+                    context.connectionUid,
+                    "phone-map:${context.mainProfileUid}",
+                    "phone-map:${GitHubRepositoryStateStore.digest("${context.owner.lowercase()}/${context.repo.lowercase()}|${context.ref}|${context.commitSha}")}",
+                    state,
+                    { throw PhoneRepositoryCachedSourceUnavailable() },
+                    { _, _ -> error("Cached preparation cannot mutate GitHub") }
+                ).repositoryMap(
+                    context.owner,
+                    context.repo,
+                    buildJsonObject {
+                        put("action", "index")
+                        put("ref", context.ref)
+                        put("commit_sha", context.commitSha)
+                    }
+                ).also { guarded.check() }
+            }
+        } catch (_: PhoneRepositoryCachedSourceUnavailable) {
+            null
+        }
+    }
 
     private class IndexTiming {
         private var started = System.nanoTime()
@@ -111,6 +162,17 @@ class PhoneRepositoryGraphRepository internal constructor(
         }
         val config = PhoneGraphClientConfiguration(initialToken, identity, admitted.connection, admitted.features, context, state, credentials, background = warmup != null)
         val client = clientFactory(config)
+        val maintenanceAccess = if (admitted.features.githubBlobCache) {
+            PhoneRepositoryCachedAccess(
+                state,
+                context.connectionUid,
+                "${GitHubApiOrigins.fromEndpoint(admitted.connection.endpointUrl).rest}:$identity:${GitHubRepositoryStateStore.digest(initialToken)}",
+                context
+            )
+        } else {
+            null
+        }
+        val maintenanceGeneration = maintenanceAccess?.capture()
         // Credential and repository authorization precede cached source reads too.
         // The immutable tree and blobs remain reusable after this current access check.
         val repository = client.execute(
@@ -125,6 +187,14 @@ class PhoneRepositoryGraphRepository internal constructor(
             throw GatewayGraphIntegrityException("PHONE_GRAPH_REPOSITORY_CHANGED", "GitHub did not confirm the selected repository identity.")
         }
         verifyAdmission(context, admitted, identity)
+        val sameCredential = try {
+            maintenanceAccess != null && authentication.cachedPreparationToken(admitted.connection) == initialToken
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (sameCredential) maintenanceAccess?.retain(maintenanceGeneration)
         val pinned = JsonObject(
             arguments + buildJsonObject {
                 put("ref", context.ref)
@@ -132,8 +202,26 @@ class PhoneRepositoryGraphRepository internal constructor(
                 if (arguments["action"] == JsonPrimitive("cached_path_hints")) put("allow_cached_source", admitted.features.githubBlobCache)
             }
         )
-        val result = if (timing == null) {
-            client.repositoryMap(context.owner, context.repo, pinned)
+        var result = if (timing == null) {
+            if (arguments["action"] == JsonPrimitive("task_context_bundle") && (arguments["variant"] as? JsonPrimitive)?.contentOrNull.equals("SEMANTIC", true)) {
+                val admittedMode = GitHubChatPolicy.settings(admitted.features, admitted.profile.uid, context)?.engineeringMemory
+                val restriction = currentCoroutineContext()[GitHubTaskContextRanking]?.memoryRestriction
+                val mode = when (restriction) {
+                    GitHubTaskContextMemoryRestriction.SESSION_ONLY -> GitHubEngineeringMemoryMode.SESSION_ONLY
+                    GitHubTaskContextMemoryRestriction.POLICY_UNAVAILABLE -> null
+                    null -> admittedMode
+                }
+                // Replace an inherited ranker with this operation's freshly admitted
+                // account/profile policy, including an explicit fail-closed fallback.
+                val ranker = taskRankers?.create(context, admitted.connection, mode, identity) {
+                    verifyAdmission(context, admitted, identity)
+                    val current = admission(context)
+                    GitHubChatPolicy.settings(current.features, current.profile.uid, context)?.engineeringMemory == admittedMode
+                } ?: GitHubTaskContextRanking("LOCAL_RANKER_UNAVAILABLE") { _, _, _ -> null }
+                withContext(ranker) { client.repositoryMap(context.owner, context.repo, pinned) }
+            } else {
+                client.repositoryMap(context.owner, context.repo, pinned)
+            }
         } else {
             val batch = IndexBatch(identity, context.connectionUid, context.repository.fullName.lowercase(), pinned, admitted.features.githubBlobCache)
             val done = CompletableDeferred<Unit>()
@@ -177,6 +265,36 @@ class PhoneRepositoryGraphRepository internal constructor(
             throw GatewayGraphIntegrityException("GRAPH_REVISION_MISMATCH", "The phone map does not match the selected repository revision.")
         }
         val action = (arguments["action"] as? JsonPrimitive)?.contentOrNull ?: "status"
+        if (action == "task_context_bundle" && result["source_sha"] == JsonPrimitive(context.commitSha) && result["hydration_resumable"] == JsonPrimitive(true)) {
+            val paths = (result["source_read_candidates"] as? JsonArray).orEmpty().mapNotNull { candidate ->
+                val row = candidate as? JsonObject ?: return@mapNotNull null
+                val reason = (row["deferred_reason"] as? JsonPrimitive)?.contentOrNull
+                (row["path"] as? JsonPrimitive)?.contentOrNull?.takeIf { reason in setOf("BACKGROUND_HYDRATION_REQUIRED", "PREPARATION_DEADLINE", "BLOB_READ_DEADLINE", "SOURCE_READ_LIMIT") }
+            }
+            val scheduled = try {
+                paths.isNotEmpty() && warmupService?.get()?.prioritize(context, paths) == true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (scheduled) {
+                val allowance = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]
+                val packetLimit = minOf((arguments["budget_bytes"] as? JsonPrimitive)?.intOrNull ?: 64_000, allowance?.bytes ?: 64_000, allowance?.remainingToolBytes ?: 64_000, 64_000)
+                val verbose = arguments["verbose"] == JsonPrimitive(true) || arguments["response_detail"] == JsonPrimitive("full")
+                result = GitHubTaskContextPacket.fit(
+                    JsonObject(
+                        result + buildJsonObject {
+                            put("background_hydration_scheduled", true)
+                            put("automatic_retry", true)
+                            put("hydration_state", "AUTHORIZED_BACKGROUND_PREPARATION_QUEUED")
+                        }
+                    ),
+                    packetLimit,
+                    verbose
+                )
+            }
+        }
         timing?.enter("complete")
         GatewayGraphResponse(
             JsonObject(

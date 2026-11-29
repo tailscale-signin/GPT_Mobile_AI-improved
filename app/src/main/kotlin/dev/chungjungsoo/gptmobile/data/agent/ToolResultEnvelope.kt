@@ -129,7 +129,7 @@ internal object ToolResultEnvelope {
         )
     }
 
-    /** Keep complete records, metadata and qualifications. Never slice serialized JSON. */
+    /** Prefer useful fields and structural source outlines; never slice serialized JSON. */
     fun compact(content: ToolResultContent, maxBytes: Int): ToolResultContent {
         if (element(content).toString().toByteArray(Charsets.UTF_8).size <= maxBytes) return content
         if (content is ToolResultContent.Text) {
@@ -138,31 +138,30 @@ internal object ToolResultEnvelope {
             val marker = if (maxBytes >= 128) "\n[Compacted evidence; full result retained.]" else ""
             return ToolResultContent.Text(truncateUtf8(content.text, (maxBytes - marker.toByteArray().size).coerceAtLeast(0)) + marker)
         }
-        var value = element(content)
-        fun size(element: JsonElement) = element.toString().toByteArray(Charsets.UTF_8).size
+        return ToolResultProjection.compact(element(content), maxBytes)
+    }
 
-        // Shrink the largest result array first, preserving each surviving record in full.
-        fun reduce(element: JsonElement): JsonElement? = when (element) {
-            is JsonArray -> if (element.isNotEmpty()) JsonArray(element.dropLast(1)) else null
-            is JsonObject -> element.entries.mapNotNull { (key, child) ->
-                reduce(child)?.let { key to it }
-            }.maxByOrNull { (key, reduced) -> size(element.getValue(key)) - size(reduced) }?.let { (key, reduced) ->
-                JsonObject(element + (key to reduced))
-            }
-            else -> null
-        }
-        var steps = 0
-        while (size(value) > maxBytes && steps++ < 512) value = reduce(value) ?: break
-        if (size(value) > maxBytes) {
-            value = buildJsonObject {
-                put("evidenceOmitted", true)
-                put("reason", "Complete record exceeds local evidence allowance; do not infer its contents.")
-                if (value is JsonObject) {
-                    (value as JsonObject)["notice"]?.takeIf { size(it) < maxBytes / 2 }?.let { put("notice", it) }
-                    (value as JsonObject)["indexedFallback"]?.let { put("indexedFallback", it) }
-                }
+    /** Keep periodic public-progress guidance outside source records and inside the byte allowance. */
+    fun withProgressCheckpoint(content: ToolResultContent, checkpoint: String, maxBytes: Int): ToolResultContent {
+        if (checkpoint.isBlank()) return content
+        fun append(value: ToolResultContent): ToolResultContent = when (value) {
+            is ToolResultContent.Text -> ToolResultContent.Text(value.text + checkpoint)
+            else -> {
+                val data = element(value)
+                ToolResultContent.Json(
+                    JsonObject(
+                        (if (data is JsonObject) data else mapOf("data" to data)) +
+                            ("progress_checkpoint" to JsonPrimitive(checkpoint.trim()))
+                    )
+                )
             }
         }
-        return ToolResultContent.Json(value)
+        fun bytes(value: ToolResultContent) = (if (value is ToolResultContent.Text) value.text else element(value).toString()).toByteArray(Charsets.UTF_8).size
+        val complete = append(content)
+        if (bytes(complete) <= maxBytes) return complete
+        val overhead = checkpoint.toByteArray(Charsets.UTF_8).size + 64
+        if (maxBytes - overhead < 128) return content
+        val projected = append(compact(content, maxBytes - overhead))
+        return projected.takeIf { bytes(it) <= maxBytes } ?: content
     }
 }

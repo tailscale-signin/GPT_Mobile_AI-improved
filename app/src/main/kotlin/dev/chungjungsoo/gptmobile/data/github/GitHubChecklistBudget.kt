@@ -46,6 +46,13 @@ internal object GitHubChecklistBudget {
         return (acceptedContract?.get("requested_actions") as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::requestedProofCriteria) ?: 0
     }
 
+    /** Existing staged/remote work may reserve proof; unstarted task intent may not. */
+    fun actionableProofCriteria(receipts: Map<String, JsonObject>, acceptedContract: JsonObject?, verificationReport: JsonObject?): Int {
+        val pending = pendingProofCriteria(acceptedContract, verificationReport)
+        if (pending == 0) return 0
+        return if (cleanupReserve(receipts) > 0 || GitHubProofObligations.observed(receipts)) pending else 0
+    }
+
     /** Once a fixture exists, optional reads cannot spend its reconciliation/cleanup allowance. */
     fun cleanupReserve(receipts: Map<String, JsonObject>): Int =
         GitHubSelfTestFixtures.checkpoint(receipts).filterIsInstance<JsonObject>().filter { it["final_state_verified"] != JsonPrimitive(true) }
@@ -134,11 +141,13 @@ internal object GitHubChecklistBudget {
         put("remaining_known", remaining != null)
         val outstanding = pendingCriteria(acceptedContract, verificationReport)
         val proofOutstanding = pendingProofCriteria(acceptedContract, verificationReport)
-        val verificationReserve = ordinaryVerificationReserve(limit, proofOutstanding)
+        val actionable = actionableProofCriteria(receipts, acceptedContract, verificationReport)
+        val verificationReserve = ordinaryVerificationReserve(limit, actionable)
         put("verification_reserve", minOf(remaining ?: verificationReserve, verificationReserve))
         put("verification_pending_criteria", outstanding)
         put("proof_pending_criteria", proofOutstanding)
-        put("verification_reserve_scope", "Concrete actionable test or remote readback obligations only; source discovery, claim extraction and final response do not reserve tool calls.")
+        put("proof_actionable_criteria", actionable)
+        put("verification_reserve_scope", "Observed staged writes, owned fixtures and revision-bound CI targets only; task intent, source discovery, claim extraction and final response do not reserve tool calls.")
         put("verification_acquisition_allowed", remaining?.let { it > cleanupReserve(receipts) } == true)
         put("cleanup_reserve", minOf(remaining ?: FIXTURE_CALLS, cleanupReserve(receipts)))
         put("cleanup_reserve_scope", "Remaining reconciliation and verified cleanup of the existing task-owned fixture; does not raise the accepted allowance.")

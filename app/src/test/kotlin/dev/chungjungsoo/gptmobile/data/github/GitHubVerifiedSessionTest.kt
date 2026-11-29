@@ -766,10 +766,14 @@ class GitHubVerifiedSessionTest {
                     }
                 }
             )
-            val atReserve = resume(2).streamRound(listOf(tool), emptyList()).toList()
-            assertTrue(atReserve.last() is ProviderEvent.Failed)
+            // A source read alone creates no proof reserve. Retain the final-call
+            // continuation boundary, then allow acquisition with two calls left.
+            assertFalse(GitHubProofObligations.observed(book.snapshot().first))
+            val atBoundary = resume(1).streamRound(listOf(tool), emptyList()).toList()
+            assertTrue(atBoundary.last() is ProviderEvent.Failed)
+            assertTrue(atBoundary.none { it is ProviderEvent.ToolCall })
             assertEquals(0, corrections)
-            val resumed = resume(20)
+            val resumed = resume(2)
             val events = resumed.streamRound(listOf(tool), emptyList()).toList()
             assertEquals(listOf(next), events.filterIsInstance<ProviderEvent.ToolCall>())
             assertEquals(JsonPrimitive(false), book.diagnostic()?.get("completion_verified"))

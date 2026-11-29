@@ -9,7 +9,7 @@ import kotlinx.serialization.json.put
 
 /** Historical operation coverage; never upgrades an API observation into executed test coverage. */
 internal object GitHubTaskCoverage {
-    private val testing = Regex("(?i)^(?:please\\s+)?(?:test\\b|do\\s+testing\\b|run\\s+(?:all\\s+)?tests?\\b|(?:verify|validate)\\s+(?:all\\s+)?(?:tools|functionality|integrations)\\b)")
+    private val testing = Regex("(?i)^(?:please\\s+)?(?:test\\b|smoke[- ]test\\b|do\\s+testing\\b|run\\s+(?:all\\s+)?tests?\\b|(?:verify|validate)\\s+(?:all\\s+)?(?:tools|functionality|integrations)\\b)")
     private val stress = Regex("(?i)^(?:please\\s+)?(?:(?:do|run|perform|execute)\\s+(?:a\\s+|the\\s+)?)?(?:(?:massive|full|complete|comprehensive|integration|extended)\\s+)*(?:stress[- ]?test|benchmark|load[- ]?test)\\b")
     private val fullTest = Regex("(?i)^(?:please\\s+)?(?:do|run|perform|execute)\\s+(?:(?:a|the)\\s+)?(?:(?:full|complete|comprehensive|integration|smoke)\\s+)*tests?\\b")
     fun matches(task: String) = !dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).conversational && (testing.containsMatchIn(task.trim()) || stress.containsMatchIn(task.trim()) || fullTest.containsMatchIn(task.trim()))

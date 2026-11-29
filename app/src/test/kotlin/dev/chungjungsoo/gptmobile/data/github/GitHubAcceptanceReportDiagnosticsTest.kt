@@ -20,6 +20,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceReportDiagnosticsTest {
+    @Test fun directSmokeTestCommandsRetainIntegrationScope() {
+        for (task in listOf("Smoke test all authorized GitHub integration tools", "Smoke-test all authorized GitHub integration tools")) {
+            assertTrue(task, GitHubTaskCoverage.matches(task))
+            assertTrue(task, GitHubTestChecklist.integration(task))
+            assertFalse(task, GitHubChecklistScope.exhaustive(task))
+        }
+        assertFalse(GitHubTestChecklist.integration("Just a test message"))
+        assertFalse(GitHubTestChecklist.integration("Explain the smoke test results"))
+    }
+
     @Test fun retainedCheckpointsPreserveRecordedCoverageAndPaginationWithoutChangingAcceptance() = runTest {
         data class Case(val task: String, val scope: String, val pagination: String, val completionVerified: Boolean)
         val cases = listOf(

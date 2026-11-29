@@ -4,6 +4,28 @@ Voice mode keeps recognition, playback and presentation as separate owners. Thes
 options extend the uninterrupted-caption path without giving captions control of
 audio delivery. The implementation and scoped validation are recorded in
 [`voice-options-and-readiness-2026-11-28-task.json`](../repairs/voice-options-and-readiness-2026-11-28-task.json).
+The caption-contention follow-up and settings redesign are recorded in
+[`pocket-flow-and-voice-settings-2026-11-28-task.json`](../repairs/pocket-flow-and-voice-settings-2026-11-28-task.json).
+
+## Settings and captions
+
+Settings use three tabs: **Voice** contains voice, output, preview, rate, volume,
+listening and conversation choices; **Languages** contains reply and translation
+languages, recognition language and pronunciation; **Setup** contains engines,
+model packs and recognition configuration. Processing, timing and diagnostics
+are collapsed under **Advanced**. Each tab retains its own scroll position while
+settings are open and through configuration restoration. Opening settings starts
+on Voice. Inline selectors replace duplicate voice controls and the settings-only
+audio-route dialog. Welcome, settings and model cards use explicit theme surface
+and content-color pairs.
+
+The themed caption button at the lower left, beside Text chat, shares the saved
+spoken-reply caption preference with settings. Disabling it hides assistant speech
+captions and cancels optional alignment without stopping playback or listening.
+Recognition text, translation-source text and text-only assistant replies remain
+visible. The last translated reply is retained across hiding and showing captions.
+Enabling captions again restores display; optional alignment resumes with the next
+synthesis owner.
 
 ## Speech volume and rate
 
@@ -79,7 +101,8 @@ can reverse from its current intermediate color. Theme luminance and light/dark
 contrast are retained in the grayscale projection, including central error text.
 
 The microphone control shows Stop throughout capture and active reply work.
-Its stronger color/size pulse runs only during actual listening. The main voice
+Only actual listening pulses, with 24% scale amplitude, three times the previous
+8%; its 112 dp layout footprint contains the enlarged 88 dp button. The main voice
 visualization responds more strongly to microphone speech and audible AI output.
 The active playback route owns meter availability: local output uses measured
 levels, while Android speech without a meter uses a labelled speaking activity

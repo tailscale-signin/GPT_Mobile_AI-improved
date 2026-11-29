@@ -34,7 +34,7 @@ internal enum class VoiceSetupSelection {
     }
 }
 
-/** Each choice names available recognition and speech packs; new multilingual choices include word alignment. */
+/** Each choice names available recognition and speech packs; both new choices include word alignment. */
 internal enum class VoiceSetupPreset(
     val title: String,
     val recognition: VoiceRecognitionConfiguration,
@@ -60,12 +60,12 @@ internal enum class VoiceSetupPreset(
     val language: String get() = "en-US"
     val selection: VoiceSetupSelection get() = VoiceSetupSelection.valueOf(name)
 
-    fun plan(compute: VoiceRecognitionCompute = VoiceRecognitionCompute.CPU, forcedAlignment: Boolean = this == MULTILINGUAL): VoiceSetupPlan =
+    fun plan(compute: VoiceRecognitionCompute = VoiceRecognitionCompute.CPU, forcedAlignment: Boolean = true): VoiceSetupPlan =
         VoiceSetupPlan(this, VoiceInstallPlan.models(recognition.copy(compute = compute), engine, forcedAlignment))
 
     val downloadBytes: Long
         get() = requireNotNull(VoiceRecognitionModelCatalog.pack(recognition.model, recognition.compute)).downloadBytes +
-            MediaPipeSpeechCatalog.model(engine).downloadBytes + if (this == MULTILINGUAL) PocketForcedAlignmentModelStore.TOTAL_BYTES else 0
+            MediaPipeSpeechCatalog.model(engine).downloadBytes + PocketForcedAlignmentModelStore.TOTAL_BYTES
 
     fun outputLanguageTag(recognitionLanguage: String): String = outputProfile(recognitionLanguage).tag
 
@@ -80,8 +80,7 @@ internal enum class VoiceSetupPreset(
             ?: profiles.first { it.tag == language }
     }
 
-    fun preferences(current: VoicePreferences, operationId: String, forcedAlignment: Boolean = this == MULTILINGUAL): VoicePreferences {
-        require(!forcedAlignment || this == MULTILINGUAL)
+    fun preferences(current: VoicePreferences, operationId: String, forcedAlignment: Boolean = true): VoicePreferences {
         val recognitionLanguage = current.language.takeIf { this == MULTILINGUAL && recognition.model.supportsLanguage(it) } ?: language
         return current.copy(
             language = recognitionLanguage,

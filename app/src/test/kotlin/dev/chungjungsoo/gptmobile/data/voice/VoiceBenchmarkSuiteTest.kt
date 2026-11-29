@@ -6,8 +6,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.int
@@ -16,7 +21,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,7 +42,7 @@ class VoiceBenchmarkSuiteTest {
         results = rows
     )
 
-    private fun captionProfileStore(bytes: ByteArray, opened: AtomicInteger): PocketCaptionModelStore {
+    private fun captionProfileStore(bytes: ByteArray, opened: AtomicInteger, beforeOpen: () -> Unit = {}): PocketCaptionModelStore {
         val asset = LocalVoiceAsset(
             "caption-fixture.ort",
             bytes.size.toLong(),
@@ -46,6 +53,7 @@ class VoiceBenchmarkSuiteTest {
             object : LocalVoiceAssetSource {
                 override fun open(url: String): LocalVoiceAssetStream {
                     opened.incrementAndGet()
+                    beforeOpen()
                     return LocalVoiceAssetStream(bytes.inputStream(), bytes.size.toLong())
                 }
                 override fun cancel() = Unit
@@ -59,7 +67,7 @@ class VoiceBenchmarkSuiteTest {
         )
     }
 
-    private fun forcedCaptionProfileStore(opened: AtomicInteger): PocketForcedAlignmentModelStore {
+    private fun forcedCaptionProfileStore(opened: AtomicInteger, beforeOpen: () -> Unit = {}): PocketForcedAlignmentModelStore {
         val bodies = mapOf(
             PocketForcedAlignmentModelStore.MODEL_FILE to "Verified forced acoustic fixture weights".toByteArray(),
             PocketForcedAlignmentModelStore.TOKENS_FILE to "Verified forced acoustic fixture vocabulary".toByteArray()
@@ -72,6 +80,7 @@ class VoiceBenchmarkSuiteTest {
                 object : LocalVoiceAssetSource {
                     override fun open(url: String): LocalVoiceAssetStream {
                         opened.incrementAndGet()
+                        beforeOpen()
                         val bytes = bodies.getValue(url.substringAfterLast('/'))
                         return LocalVoiceAssetStream(bytes.inputStream(), bytes.size.toLong())
                     }
@@ -235,7 +244,7 @@ class VoiceBenchmarkSuiteTest {
         }
     }
 
-    @Test fun forcedPackChangesDoNotAlterEnglishOnlyContinuationIdentity() = runBlocking {
+    @Test fun englishContinuationTracksSharedAlignmentInstallationAndRemoval() = runBlocking {
         val opened = AtomicInteger()
         val captions = captionProfileStore("Verified English profile".toByteArray(), opened)
         val forced = forcedCaptionProfileStore(opened)
@@ -245,10 +254,53 @@ class VoiceBenchmarkSuiteTest {
         assertEquals(english, withForcedPack())
         assertEquals(0, opened.get())
         forced.install()
-        assertEquals(english, withForcedPack())
+        val aligned = withForcedPack()
+        assertNotEquals(english, aligned)
+        val rows = plan.map { VoiceBenchResult(it.label) }
+        val previous = manifest(rows).copy(state = "INTERRUPTED", continuationSignature = english)
+        assertFalse(previous.canContinue(aligned, previous.build, previous.commit, previous.androidApi, rows))
         forced.remove()
         assertEquals(english, withForcedPack())
         assertEquals(2, opened.get())
+    }
+
+    @Test fun continuationDoesNotWaitForEitherOptionalCaptionDownload() = runBlocking {
+        for (shared in listOf(false, true)) {
+            val opened = AtomicInteger()
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val transfer: () -> Unit = {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+            }
+            val captions = captionProfileStore("Verified legacy fixture".toByteArray(), opened, if (shared) ({}) else transfer)
+            val forced = forcedCaptionProfileStore(opened, if (shared) transfer else ({}))
+            val plan = listOf(VoiceBenchStage("English captions", VoiceSpeechBenchmarkEngine.POCKET, threads = 2, rate = 1f))
+            val rows = plan.map { VoiceBenchResult(it.label) }
+            suspend fun signature() = voiceBenchContinuationSignature(KokoroVoice.HEART, 2, 1f, 0, "alba", plan, captions, forced)
+            val unavailable = signature()
+            val installing = async(Dispatchers.IO) { if (shared) forced.install() else captions.install() }
+            val busy: String
+            try {
+                assertTrue(entered.await(3, TimeUnit.SECONDS))
+                val state = if (shared) forced.state else captions.state
+                val downloading = state.value
+                assertEquals(LocalVoiceModelStatus.DOWNLOADING, downloading.status)
+                busy = withTimeout(1_000) { signature() }
+                assertNotEquals(unavailable, busy)
+                assertSame(downloading, state.value)
+                assertFalse(installing.isCompleted)
+            } finally {
+                release.countDown()
+                withTimeout(3_000) { installing.await() }
+            }
+            val installed = signature()
+            assertNotEquals(busy, installed)
+            assertNotEquals(unavailable, installed)
+            val interrupted = manifest(rows).copy(state = "INTERRUPTED", continuationSignature = busy)
+            assertFalse(interrupted.canContinue(installed, interrupted.build, interrupted.commit, interrupted.androidApi, rows))
+            assertEquals(if (shared) 2 else 1, opened.get())
+        }
     }
 
     @Test fun everyStageFitsTheRealRunnersAndEverySupportedRouteHasACompleteBaseline() {

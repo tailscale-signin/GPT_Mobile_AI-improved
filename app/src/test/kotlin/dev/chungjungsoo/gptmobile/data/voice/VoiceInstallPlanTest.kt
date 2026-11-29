@@ -45,8 +45,19 @@ class VoiceInstallPlanTest {
         assertNotEquals(multilingual.identity, aligned.identity)
         assertNull(VoiceInstallPlan.restore(aligned.identity.substringBeforeLast('|') + "|" + "0".repeat(64)))
         assertNull(VoiceInstallPlan.restore(aligned.identity.replaceFirst("2|", "1|")))
-        assertThrows(IllegalArgumentException::class.java) { VoiceInstallPlan.models(VoiceRecognitionConfiguration(), MediaPipeSpeechEngine.POCKET, forcedAlignment = true) }
         assertThrows(IllegalArgumentException::class.java) { VoiceInstallPlan.legacy(KokoroModelVariant.INT8).copy(forcedAlignment = true) }
+    }
+
+    @Test fun englishPlanSharesTheAcousticPackWithoutChangingItsSpeechOrRecognitionPack() {
+        val aligned = english.copy(forcedAlignment = true)
+        assertEquals(english.recognition, aligned.recognition)
+        assertEquals(english.streaming, aligned.streaming)
+        assertEquals(english.downloadBytes + PocketForcedAlignmentModelStore.TOTAL_BYTES, aligned.downloadBytes)
+        assertEquals(setOf("MOONSHINE", "POCKET", "POCKET_FORCED_ALIGNMENT"), aligned.packs)
+        assertEquals(aligned, VoiceInstallPlan.restore(aligned.identity))
+        assertEquals(english, VoiceInstallPlan.restore(english.identity))
+        assertNotEquals(english.identity, aligned.identity)
+        assertNull(VoiceInstallPlan.restore(aligned.identity.substringBeforeLast('|') + "|" + "0".repeat(64)))
     }
 
     @Test fun chosenPairsRoundTripWithExactProcessorsAndNoNativeSpeechDownload() {

@@ -70,16 +70,20 @@ internal suspend fun voiceBenchContinuationSignature(
     captionModels: PocketCaptionModelStore,
     forcedAlignmentModels: PocketForcedAlignmentModelStore? = null
 ): String {
-    captionModels.refresh(forceVerification = false)
+    val captionInspected = captionModels.refreshIfIdle(forceVerification = false)
     val captionProfile = listOf(
         "pocket-captions-v1",
         PocketCaptionPolicy.IMPLEMENTATION_ID,
         PocketCaptionModelStore.IMPLEMENTATION_ID,
         PocketCaptionModelStore.MODEL_SHA256,
-        if (captionModels.isReady()) "VERIFIED_INSTALLED" else "UNAVAILABLE"
+        when {
+            !captionInspected -> "BUSY_UNVERIFIED"
+            captionModels.isReady() -> "VERIFIED_INSTALLED"
+            else -> "UNAVAILABLE"
+        }
     ).joinToString(":")
-    val forcedCaptionProfile = if (plan.any { it.engine == VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL }) {
-        forcedAlignmentModels?.refresh(forceVerification = false)
+    val forcedCaptionProfile = if (plan.any { it.engine == VoiceSpeechBenchmarkEngine.POCKET || it.engine == VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL }) {
+        val forcedInspected = forcedAlignmentModels?.refreshIfIdle(forceVerification = false)
         listOf(
             "pocket-forced-captions-v1",
             PocketForcedCaptionAligner.IMPLEMENTATION_ID,
@@ -87,7 +91,11 @@ internal suspend fun voiceBenchContinuationSignature(
             PocketForcedAlignmentModelStore.MODEL_REVISION,
             PocketForcedAlignmentModelStore.MODEL_SHA256,
             PocketForcedAlignmentModelStore.TOKENS_SHA256,
-            if (forcedAlignmentModels?.isReady() == true) "VERIFIED_INSTALLED" else "UNAVAILABLE"
+            when {
+                forcedInspected == false -> "BUSY_UNVERIFIED"
+                forcedAlignmentModels?.isReady() == true -> "VERIFIED_INSTALLED"
+                else -> "UNAVAILABLE"
+            }
         ).joinToString(":")
     } else {
         null

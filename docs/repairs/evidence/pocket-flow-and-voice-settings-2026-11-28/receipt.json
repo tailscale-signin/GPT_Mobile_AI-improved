@@ -1,0 +1,441 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "implementationParent": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",
+  "scope": "English Pocket caption routing, optional caption work scheduling, live reserve/audio ownership, tabbed voice controls and presentation. Repository tests and explicit harness scopes are retained below; fixture ports do not qualify a complete APK.",
+  "results": {
+    "captionCore": {
+      "passed": 204
+    },
+    "audioOutputAndBuffering": {
+      "passed": 76
+    },
+    "englishFactory": {
+      "passed": 9
+    },
+    "englishBackend": {
+      "passed": 20
+    },
+    "setupAndPreferences": {
+      "passed": 42
+    },
+    "modelStores": {
+      "passed": 26
+    },
+    "playbackProtocol": {
+      "passed": 46
+    },
+    "benchmarkContinuation": {
+      "passed": 7
+    },
+    "composeUi": {
+      "passed": 45,
+      "screenshotsReviewed": 10
+    },
+    "nativeAcoustics": {
+      "alignedReferences": 14,
+      "totalReferences": 14,
+      "languages": 7
+    },
+    "ktlint": {
+      "exit": 0,
+      "changedKotlinFiles": 55
+    },
+    "canonicalHost": {
+      "command": "bash scripts/validate-local.sh fast",
+      "exit": 0,
+      "testsRun": 999,
+      "skipped": 7,
+      "skipDetails": "host-skips.json",
+      "scope": "Generated references, audit inventory, CI/dependency/package policy, secret scan, repository Python regressions, Android regex/resources and whitespace. Simulated failure/retry output in unit fixtures is not a real Android build attempt."
+    },
+    "releaseScope": {
+      "result": "scoped",
+      "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+      "implementationParent": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",
+      "changedPathsChecked": 1659,
+      "includesWorkingTreeAndNewEvidence": true
+    }
+  },
+  "overlap": "Suite counts are intentionally not summed: model-store, caption and support coverage overlaps.",
+  "controls": [
+    {
+      "name": "Restore caption observer outer stream monitor",
+      "run": 76,
+      "expectedFailures": 1,
+      "failure": "slowAcousticObserversCannotHoldTheNextPcmPacket"
+    },
+    {
+      "name": "Restore frozen startup/refill reserve",
+      "run": 14,
+      "expectedFailures": 2,
+      "scope": "Earlier focused reserve snapshot, before final caption contention changes"
+    },
+    {
+      "name": "Use intake English caption factory",
+      "run": 9,
+      "expectedFailures": 2
+    },
+    {
+      "name": "Restore loaded-only backend readiness guard",
+      "run": 20,
+      "expectedFailures": 1
+    }
+  ],
+  "sourceReconciliation": [
+    {
+      "manifest": "caption-core/manifest.json",
+      "checkedFiles": 69,
+      "mismatches": []
+    },
+    {
+      "manifest": "audio-output/source-receipt.json",
+      "checkedFiles": 72,
+      "mismatches": []
+    },
+    {
+      "manifest": "english-factory/manifest.json",
+      "checkedFiles": 22,
+      "mismatches": []
+    },
+    {
+      "manifest": "english-backend/manifest.json",
+      "checkedFiles": 11,
+      "mismatches": []
+    },
+    {
+      "manifest": "setup/manifest.json",
+      "checkedFiles": 106,
+      "mismatches": []
+    },
+    {
+      "manifest": "model-stores/manifest.json",
+      "checkedFiles": 6,
+      "mismatches": []
+    },
+    {
+      "manifest": "playback-protocol/manifest.json",
+      "checkedFiles": 36,
+      "mismatches": []
+    },
+    {
+      "manifest": "benchmark-continuation/manifest.json",
+      "checkedFiles": 7,
+      "mismatches": []
+    },
+    {
+      "manifest": "compose-ui/manifest.json",
+      "checkedFiles": 59,
+      "mismatches": []
+    },
+    {
+      "manifest": "native/source-receipt.json",
+      "checkedFiles": 10,
+      "mismatches": []
+    }
+  ],
+  "limits": [
+    "The unchanged Android memory admission gate requires 8960 MiB verified headroom. Its observation was UNKNOWN with insufficient reported RAM; no full Android compilation or retry was started.",
+    "No physical handset speech smoothness, microphone performance, timing accuracy, thermal, battery, or accelerator execution qualification.",
+    "Actual production CPU alignment JNI accepted 14 pinned public recordings; they have no manual word-boundary annotations and are not a device performance run.",
+    "Cold ORT construction admitted after producer EOS cannot be interrupted and can overlap an immediately following reply; legacy Moonshine native cancellation is unavailable.",
+    "Metadata observer and slow inference regressions use controlled boundaries, retain SDK/source cues, and compare exact PCM; they do not measure physical audible latency."
+  ],
+  "files": [
+    {
+      "path": "caption-core/manifest.json",
+      "original": "pauses/caption-contention-core/current/manifest.json",
+      "originalSha256": "383b825e1bebce3513c7bdaf157458632f0cea0fd7c07df765b5c1e91571d2b9",
+      "storedSha256": "383b825e1bebce3513c7bdaf157458632f0cea0fd7c07df765b5c1e91571d2b9",
+      "normalization": "none"
+    },
+    {
+      "path": "caption-core/junit.log",
+      "original": "pauses/caption-contention-core/current/junit.log",
+      "originalSha256": "f8d72776d8e2d9f4a994681f001b0d67e2f05e9e84765f7b3592fd5599e603bd",
+      "storedSha256": "51e591c3f8ba5a0ea08018b862783ff496f1b6989e3c8065ac048bf912a37351",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "audio-output/source-receipt.json",
+      "original": "pauses/output-worker/caption-contention/source-receipt.json",
+      "originalSha256": "5b1f4b54a99b3e25e4ee321626aafee779c9daaac2b166cb70eb604b148574dc",
+      "storedSha256": "5b1f4b54a99b3e25e4ee321626aafee779c9daaac2b166cb70eb604b148574dc",
+      "normalization": "none"
+    },
+    {
+      "path": "audio-output/test-receipt.json",
+      "original": "pauses/output-worker/caption-contention/test-receipt.json",
+      "originalSha256": "732e5763a0b223ed0d21779525a2bc26cf617d5e0422575a7f543aa3281f0451",
+      "storedSha256": "732e5763a0b223ed0d21779525a2bc26cf617d5e0422575a7f543aa3281f0451",
+      "normalization": "none"
+    },
+    {
+      "path": "audio-output/junit.log",
+      "original": "pauses/output-worker/caption-contention/junit.log",
+      "originalSha256": "a5c4ab1f55ddeea85acb81628e63303f7a4156a8fac11f60e4e24a2401d5703f",
+      "storedSha256": "79b7abc24b3f9cf6849af48fef5fbf09e381e23a651f334faec90b4673223210",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "controls/observer-lock/control-receipt.json",
+      "original": "pauses/output-worker/observer-lock-control/control-receipt.json",
+      "originalSha256": "243292723cc12f20d9bfa91fd3183883d2fd6de3525800f89d65fbe3652b3159",
+      "storedSha256": "243292723cc12f20d9bfa91fd3183883d2fd6de3525800f89d65fbe3652b3159",
+      "normalization": "none"
+    },
+    {
+      "path": "controls/observer-lock/junit.log",
+      "original": "pauses/output-worker/observer-lock-control/junit.log",
+      "originalSha256": "405020224ebd798058a202933a8cf19ac610ece927f85d66e66aafbc635f34d5",
+      "storedSha256": "f61e2cfbbbf33c7deb2152d927e0b38a7ca29face834aed550fd0299037a68e8",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "controls/frozen-reserve-earlier-snapshot/manifest.json",
+      "original": "pauses/output-worker/frozen-reserve-control/manifest.json",
+      "originalSha256": "681af1d9c76ece02b8c3ad3aeaeac2a4392b049e35db454ad6fadf9cd7d43454",
+      "storedSha256": "681af1d9c76ece02b8c3ad3aeaeac2a4392b049e35db454ad6fadf9cd7d43454",
+      "normalization": "none"
+    },
+    {
+      "path": "controls/frozen-reserve-earlier-snapshot/junit.log",
+      "original": "pauses/output-worker/frozen-reserve-control/junit.log",
+      "originalSha256": "77db6d5e8e9af43e6f17561cd70b7c6dc4ae1c1f5ed547b796552abf94064123",
+      "storedSha256": "15e32288baf6a13d3216c04b74f0247b205ab1edb12f8e55cbb57f767d9b0b05",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "english-factory/manifest.json",
+      "original": "english-caption-factory/final/manifest.json",
+      "originalSha256": "0787a320f609bbeaab82fb2f4601def95f6336172dc7240f8a4da7a7eae07bdc",
+      "storedSha256": "0787a320f609bbeaab82fb2f4601def95f6336172dc7240f8a4da7a7eae07bdc",
+      "normalization": "none"
+    },
+    {
+      "path": "english-factory/junit.log",
+      "original": "english-caption-factory/final/junit.log",
+      "originalSha256": "c2d7412c4709fa345d8db4f97479104b2c5bd87404f8554c4a26f78ed2f91db8",
+      "storedSha256": "427151e194c45d2cb0cf6a905229d1c1d36c7c228356541fa914304be8f89700",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "controls/english-factory-intake/manifest.json",
+      "original": "english-caption-factory/baseline/manifest.json",
+      "originalSha256": "14888af5b29e3c7d0c2f849b00df9ce7dc846e3b66c27a458de3caf10a1be365",
+      "storedSha256": "14888af5b29e3c7d0c2f849b00df9ce7dc846e3b66c27a458de3caf10a1be365",
+      "normalization": "none"
+    },
+    {
+      "path": "controls/english-factory-intake/junit.log",
+      "original": "english-caption-factory/baseline/junit.log",
+      "originalSha256": "c413185bc4669aa1b1f6c8710acaa22115d9ad3f8831ede7d1eeccda0b2cabb2",
+      "storedSha256": "526acd258735a77ae53ab2cea058e0f26dfb8d8be44efcffce6f5beb494fb30b",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "english-backend/manifest.json",
+      "original": "english-caption-backend/final/manifest.json",
+      "originalSha256": "8384350626ec719f43e9251c1b342c732800c2bb52b137525e0e21f38e0cad8e",
+      "storedSha256": "8384350626ec719f43e9251c1b342c732800c2bb52b137525e0e21f38e0cad8e",
+      "normalization": "none"
+    },
+    {
+      "path": "english-backend/junit.log",
+      "original": "english-caption-backend/final/junit.log",
+      "originalSha256": "f811aca773b8ff2c3656ec4a0ed2bd5505eebfc1869d13e0a73392e95c924f4d",
+      "storedSha256": "bfc25f1eb2d6569839ce98bb686ca48d5acea0d83d1e3b5ff14c40567cb110f7",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "controls/english-preparation-race/manifest.json",
+      "original": "english-caption-backend/race-final/manifest.json",
+      "originalSha256": "ca7340aaa444e44c87b76606e3649e7fd5aa982dc70dca879ee0eb49750cd165",
+      "storedSha256": "ca7340aaa444e44c87b76606e3649e7fd5aa982dc70dca879ee0eb49750cd165",
+      "normalization": "none"
+    },
+    {
+      "path": "controls/english-preparation-race/junit.log",
+      "original": "english-caption-backend/race-final/junit.log",
+      "originalSha256": "a9f9a14a7174ffc19a9d0ee269b4c6ad4ae4b0f9fa86769f45352929cfe964c8",
+      "storedSha256": "e4e05669e8e1977ba2f95192fdd8a84863a2f3d727cac1cafe18149634636554",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "setup/manifest.json",
+      "original": "english-caption-setup/final/manifest.json",
+      "originalSha256": "74b6cf75cb16a44b172cf6b83aed32977d3bc6f37e7eb8eb309bfdb4b50457fa",
+      "storedSha256": "74b6cf75cb16a44b172cf6b83aed32977d3bc6f37e7eb8eb309bfdb4b50457fa",
+      "normalization": "none"
+    },
+    {
+      "path": "setup/qualification.json",
+      "original": "english-caption-setup/final/qualification.json",
+      "originalSha256": "a96c8c2b92b78277de59cd44d934fde73a6a1c6559b3a0336ccf0a7cc39c9001",
+      "storedSha256": "a96c8c2b92b78277de59cd44d934fde73a6a1c6559b3a0336ccf0a7cc39c9001",
+      "normalization": "none"
+    },
+    {
+      "path": "setup/junit.log",
+      "original": "english-caption-setup/final/junit.log",
+      "originalSha256": "76d0604ce3a3e0a15e1372507c0e5031fbf2910d830254fb1cce78e21804d45b",
+      "storedSha256": "76d0604ce3a3e0a15e1372507c0e5031fbf2910d830254fb1cce78e21804d45b",
+      "normalization": "none"
+    },
+    {
+      "path": "model-stores/manifest.json",
+      "original": "english-caption-model-store/current/manifest.json",
+      "originalSha256": "d28aaa4b4c0d3e80f28fbf4781bd04fd38fb97b4910ebb1f99cc873dc0f6e151",
+      "storedSha256": "d28aaa4b4c0d3e80f28fbf4781bd04fd38fb97b4910ebb1f99cc873dc0f6e151",
+      "normalization": "none"
+    },
+    {
+      "path": "model-stores/junit.log",
+      "original": "english-caption-model-store/current/junit.log",
+      "originalSha256": "1664d59fa4f59806141d8c778bccede418ca2d1b61accb42bb671e72217208bd",
+      "storedSha256": "cbc93a65ee49536c261a241787dc4891774a7b0f546fa4d452123426cb5661da",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "playback-protocol/manifest.json",
+      "original": "benchmark-protocol/current/manifest.json",
+      "originalSha256": "6fe5ec07cbf62f49bd398e2054398da2fd8bd5311b3066788440c08e2515209e",
+      "storedSha256": "6fe5ec07cbf62f49bd398e2054398da2fd8bd5311b3066788440c08e2515209e",
+      "normalization": "none"
+    },
+    {
+      "path": "playback-protocol/qualification.json",
+      "original": "benchmark-protocol/current/qualification.json",
+      "originalSha256": "649b94e1955fdf4da14b419dd483f98f10b455abca982a69957dc4fda3f9300d",
+      "storedSha256": "649b94e1955fdf4da14b419dd483f98f10b455abca982a69957dc4fda3f9300d",
+      "normalization": "none"
+    },
+    {
+      "path": "playback-protocol/junit.log",
+      "original": "benchmark-protocol/current/junit.log",
+      "originalSha256": "7892f9363dc402f83a1a10c82bb099e1168010d6119b19e03d0ab2f8f9a8b268",
+      "storedSha256": "45e5fed8d238c13fd9a371636be4a954795f12653009b9596a85598bec29e9de",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "benchmark-continuation/manifest.json",
+      "original": "benchmark-resume/current/manifest.json",
+      "originalSha256": "e895ec6ab9f399ef2bca0532173a20bfa4075f7c8fff29086f15f5bd88634594",
+      "storedSha256": "e895ec6ab9f399ef2bca0532173a20bfa4075f7c8fff29086f15f5bd88634594",
+      "normalization": "none"
+    },
+    {
+      "path": "benchmark-continuation/source-verification.json",
+      "original": "benchmark-resume/current/source-verification.json",
+      "originalSha256": "b82cb95985e0026abec64c8aaedb35a05b0a31b9ca76c19b5f80bc95e138afe4",
+      "storedSha256": "b82cb95985e0026abec64c8aaedb35a05b0a31b9ca76c19b5f80bc95e138afe4",
+      "normalization": "none"
+    },
+    {
+      "path": "benchmark-continuation/junit.log",
+      "original": "benchmark-resume/current/junit.log",
+      "originalSha256": "55111a0583bf1dd42b8fd48bcb4b97eb75a9bafa3bb243eab774a957518d2957",
+      "storedSha256": "7aae8aa10003505d8b6d71e651155207b8a87e7a5f7f1f02527ac5973022f4ba",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "compose-ui/manifest.json",
+      "original": "voice-settings-ui/current/manifest.json",
+      "originalSha256": "c5bf868c93aed53cc2142531c51464fffb6a4a2b46e7b34e2d84779bae509428",
+      "storedSha256": "c5bf868c93aed53cc2142531c51464fffb6a4a2b46e7b34e2d84779bae509428",
+      "normalization": "none"
+    },
+    {
+      "path": "compose-ui/reconciliation.json",
+      "original": "voice-settings-ui/current/reconciliation.json",
+      "originalSha256": "ddef8a9a1d29bbb4a2d5b8ae5cc592b5417e8f437aa9c465b5ff363bf7eade4b",
+      "storedSha256": "ddef8a9a1d29bbb4a2d5b8ae5cc592b5417e8f437aa9c465b5ff363bf7eade4b",
+      "normalization": "none"
+    },
+    {
+      "path": "compose-ui/junit.log",
+      "original": "voice-settings-ui/current/junit.log",
+      "originalSha256": "bd4359589df6e7d5bdf37359ceea726d3abf6b7398530c7bcc4f0469f072b559",
+      "storedSha256": "16958de994da70619f60492edcdbfefe8999763e1e5c0667bbdc80e14842f8ca",
+      "normalization": "log trailing whitespace and terminal blank lines only"
+    },
+    {
+      "path": "native/build-manifest.json",
+      "original": "pauses/native/build-manifest.json",
+      "originalSha256": "c2607f1ef1f1fb1673f3ea43e971849613ddf01477cb982fa0185f587ad04e3b",
+      "storedSha256": "c2607f1ef1f1fb1673f3ea43e971849613ddf01477cb982fa0185f587ad04e3b",
+      "normalization": "none"
+    },
+    {
+      "path": "native/source-receipt.json",
+      "original": "pauses/native/verified/source-receipt.json",
+      "originalSha256": "f328c19cd683e0bb5f4fd7a94c2ae6e2458e82585c785085d1cabd86ce19bcbe",
+      "storedSha256": "f328c19cd683e0bb5f4fd7a94c2ae6e2458e82585c785085d1cabd86ce19bcbe",
+      "normalization": "none"
+    },
+    {
+      "path": "native/acoustic-receipt.json",
+      "original": "pauses/native/verified/acoustic-receipt.json",
+      "originalSha256": "9edfd3043fb4e0f3ff3beb122aa3950acf1a688f75615a1bcec5a1654e8a6b5e",
+      "storedSha256": "9edfd3043fb4e0f3ff3beb122aa3950acf1a688f75615a1bcec5a1654e8a6b5e",
+      "normalization": "none"
+    },
+    {
+      "path": "native/native.log",
+      "original": "pauses/native/verified/native.log",
+      "originalSha256": "bbf81dec0427b343e4a3c4a76bebf24b0031e3afb2b5050f072909d341430aea",
+      "storedSha256": "bbf81dec0427b343e4a3c4a76bebf24b0031e3afb2b5050f072909d341430aea",
+      "normalization": "none"
+    },
+    {
+      "path": "android-memory-preflight.log",
+      "original": "android-memory-preflight.log",
+      "originalSha256": "fc3529293525fd8339acecfa51d39a8d7b26668286737ff8409cc5806ce59073",
+      "storedSha256": "fc3529293525fd8339acecfa51d39a8d7b26668286737ff8409cc5806ce59073",
+      "normalization": "none"
+    },
+    {
+      "path": "ktlint.log",
+      "original": "ktlint.log",
+      "originalSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "storedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "normalization": "none"
+    },
+    {
+      "path": "final-caption-contention-receipt.json",
+      "original": "pauses/final-caption-contention-receipt.json",
+      "originalSha256": "bfe620912fc55a6b879909545dba49bd79a2aed892f1315dccc974065516aa86",
+      "storedSha256": "bfe620912fc55a6b879909545dba49bd79a2aed892f1315dccc974065516aa86",
+      "normalization": "none"
+    },
+    {
+      "path": "english-caption-source-reconciliation.json",
+      "original": "english-caption-source-reconciliation.json",
+      "originalSha256": "833076c9c2162fdd5f4ee0b25995d07fa95d7b323f2226f5db508ec55ff6b8e9",
+      "storedSha256": "833076c9c2162fdd5f4ee0b25995d07fa95d7b323f2226f5db508ec55ff6b8e9",
+      "normalization": "none"
+    },
+    {
+      "path": "host-fast.log",
+      "original": "host-fast.log",
+      "originalSha256": "c58fff3f9db5293dd308a1b9d4971124a83ea7c112f944a4ff4a765879983ed6",
+      "storedSha256": "c58fff3f9db5293dd308a1b9d4971124a83ea7c112f944a4ff4a765879983ed6",
+      "normalization": "none"
+    },
+    {
+      "path": "host-skips.json",
+      "original": "host-skips.json",
+      "originalSha256": "c30720da0ea98673648c2effe784dabf4f459f7191feb25d72310d35040329e2",
+      "storedSha256": "c30720da0ea98673648c2effe784dabf4f459f7191feb25d72310d35040329e2",
+      "normalization": "none"
+    },
+    {
+      "path": "release-scope.log",
+      "original": "working-tree scope validation",
+      "originalSha256": "4935e3fc8c6b23b3e23a98b8b78e05287a1ff5f1277a7113920c96169237ae72",
+      "storedSha256": "4935e3fc8c6b23b3e23a98b8b78e05287a1ff5f1277a7113920c96169237ae72",
+      "normalization": "none"
+    }
+  ]
+}

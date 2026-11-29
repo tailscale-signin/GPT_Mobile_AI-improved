@@ -42,7 +42,8 @@ internal fun StreamingVoiceModelCard(
     npuBaseError: String? = null,
     setup: Boolean = false,
     voiceId: String? = null,
-    selectVoice: (String) -> Unit = {}
+    selectVoice: (String) -> Unit = {},
+    showVoiceSelection: Boolean = true
 ) {
     val model = MediaPipeSpeechCatalog.model(engine)
     val uriHandler = LocalUriHandler.current
@@ -62,13 +63,13 @@ internal fun StreamingVoiceModelCard(
             Text("${model.title} · Offline speech", style = MaterialTheme.typography.titleMedium)
             Text(
                 if (engine in setOf(MediaPipeSpeechEngine.POCKET, MediaPipeSpeechEngine.POCKET_MULTILINGUAL)) {
-                    "Live captions follow each short spoken phrase using its generated audio. English Pocket can add individual word highlights with the optional caption timing pack."
+                    "English and seven-language Pocket share one word timing pack. Captions follow the generated audio while word timing refines during playback."
                 } else {
                     "Starts playing audio as the engine produces it. Word highlighting uses estimated timing."
                 },
                 style = MaterialTheme.typography.bodySmall
             )
-            if (!engine.isKokoro) {
+            if (!engine.isKokoro && showVoiceSelection) {
                 VoiceChoice(
                     "Streaming voice",
                     MediaPipeSpeechVoices.selected(engine, voiceId),

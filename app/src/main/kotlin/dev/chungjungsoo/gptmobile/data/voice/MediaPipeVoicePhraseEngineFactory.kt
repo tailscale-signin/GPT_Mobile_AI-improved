@@ -25,7 +25,7 @@ internal fun mediaPipeSpeechBenchmarkFactory(
     kokoroBucket = configuration.kokoroBucket,
     incrementalInput = configuration.incrementalInput,
     captionModelStore = captionModels,
-    forcedAlignmentModelStore = forcedAlignmentModelStore.takeIf { configuration.engine == VoiceSpeechBenchmarkEngine.POCKET_MULTILINGUAL },
+    forcedAlignmentModelStore = forcedAlignmentModelStore,
     forcedAlignmentAdmission = forcedAlignmentAdmission
 )
 
@@ -87,12 +87,18 @@ internal class MediaPipeVoicePhraseEngineFactory(
     }
     val effectiveTargetBucket: Int = if (engine.isKokoro) kokoroBucket.sdkValue else 0
     private val isPocket = engine == MediaPipeSpeechEngine.POCKET || engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL
+
+    // English and multilingual Pocket share the verified acoustic pack. Keep the older
+    // English pack usable when it is the only installed aligner; never download on playback.
+    private val useForcedAlignment = engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL ||
+        engine == MediaPipeSpeechEngine.POCKET &&
+        forcedAlignmentModelStore?.isReady() == true
     private val captionIdentity = if (isPocket) {
         val alignment = when {
+            useForcedAlignment && forcedAlignmentModelStore != null ->
+                "${PocketForcedCaptionAligner.IMPLEMENTATION_ID}:${PocketForcedAlignmentModelStore.IMPLEMENTATION_ID}:${PocketForcedAlignmentModelStore.MODEL_SHA256}:${PocketForcedAlignmentModelStore.TOKENS_SHA256}:admission=${forcedAlignmentAdmission != null}"
             engine == MediaPipeSpeechEngine.POCKET && captionModelStore != null ->
                 "${PocketCaptionModelStore.IMPLEMENTATION_ID}:${PocketCaptionModelStore.MODEL_SHA256}"
-            engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL && forcedAlignmentModelStore != null ->
-                "${PocketForcedCaptionAligner.IMPLEMENTATION_ID}:${PocketForcedAlignmentModelStore.IMPLEMENTATION_ID}:${PocketForcedAlignmentModelStore.MODEL_SHA256}:${PocketForcedAlignmentModelStore.TOKENS_SHA256}:admission=${forcedAlignmentAdmission != null}"
             else -> "phrase-only"
         }
         ":captions=${PocketCaptionPolicy.IMPLEMENTATION_ID}:$alignment"
@@ -136,6 +142,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
         val request = if (canUseStandardPack && !modelStore.isReady(engine) && modelStore.isReady(MediaPipeSpeechEngine.KOKORO)) fallbackBackend(backend) else backend
         val prepared = open(request, ticket).also(::reportBackend)
         if (isPocket) {
+            val forcedAlignment = useForcedAlignment
             val retain: (Any) -> Unit = { retained ->
                 unretiredCaptionEngine = retained
                 cleanupPending.set(true)
@@ -143,15 +150,15 @@ internal class MediaPipeVoicePhraseEngineFactory(
             return PocketCaptionVoicePhraseEngine(
                 prepared,
                 { checkActive ->
-                    when (engine) {
-                        MediaPipeSpeechEngine.POCKET -> captionModelStore?.let { PocketCaptionAligner.open(it, checkActive, retain) }
-                        MediaPipeSpeechEngine.POCKET_MULTILINGUAL -> forcedAlignmentModelStore?.let { PocketForcedCaptionAligner.open(it, checkActive, retain, forcedAlignmentAdmission) }
-                        else -> null
+                    if (forcedAlignment) {
+                        forcedAlignmentModelStore?.let { PocketForcedCaptionAligner.open(it, checkActive, retain, forcedAlignmentAdmission) }
+                    } else {
+                        captionModelStore?.takeIf { engine == MediaPipeSpeechEngine.POCKET }?.let { PocketCaptionAligner.open(it, checkActive, retain) }
                     }
                 },
                 retain,
-                captionImplementationId = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) PocketForcedCaptionAligner.IMPLEMENTATION_ID else PocketCaptionModelStore.IMPLEMENTATION_ID,
-                captionModelSha256 = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) PocketForcedAlignmentModelStore.MODEL_SHA256 else PocketCaptionModelStore.MODEL_SHA256,
+                captionImplementationId = if (forcedAlignment) PocketForcedCaptionAligner.IMPLEMENTATION_ID else PocketCaptionModelStore.IMPLEMENTATION_ID,
+                captionModelSha256 = if (forcedAlignment) PocketForcedAlignmentModelStore.MODEL_SHA256 else PocketCaptionModelStore.MODEL_SHA256,
                 sourceWordTiming = true
             )
         }

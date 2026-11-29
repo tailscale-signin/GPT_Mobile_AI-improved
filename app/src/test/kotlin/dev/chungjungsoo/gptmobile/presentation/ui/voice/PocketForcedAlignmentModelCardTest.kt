@@ -43,8 +43,8 @@ class PocketForcedAlignmentModelCardTest {
         render {
             card(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED), install = { installs++ }, cancel = { cancels++ }, remove = { removals++ })
         }
-        compose.onNodeWithText("Multilingual word alignment").assertIsDisplayed()
-        compose.onNodeWithText("Word timing for Pocket Multilingual in English, French, German, Spanish, Italian, Portuguese and Dutch.").assertIsDisplayed()
+        compose.onNodeWithText("Pocket word timing").assertIsDisplayed()
+        compose.onNodeWithText("Shared word timing for English and seven-language Pocket streaming.").assertIsDisplayed()
         compose.onNodeWithText("Download multilingual word timing · 313 MiB").performScrollTo().assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(328_184_981L, PocketForcedAlignmentModelStore.TOTAL_BYTES)
@@ -64,7 +64,7 @@ class PocketForcedAlignmentModelCardTest {
         var state by mutableStateOf<LocalVoiceModelState?>(null)
         var actions = 0
         render { card(state, install = { actions++ }, cancel = { actions++ }, remove = { actions++ }) }
-        compose.onNodeWithText("Checking the multilingual word timing pack…").assertIsDisplayed()
+        compose.onNodeWithText("Checking the Pocket word timing pack…").assertIsDisplayed()
         compose.onNodeWithTag("download_pocket_forced_alignment").assertDoesNotExist()
         compose.runOnIdle { state = LocalVoiceModelState(LocalVoiceModelStatus.CHECKING) }
         compose.onNodeWithTag("cancel_pocket_forced_alignment").assertDoesNotExist()
@@ -124,7 +124,7 @@ class PocketForcedAlignmentModelCardTest {
         var removals = 0
         render { card(LocalVoiceModelState(LocalVoiceModelStatus.READY), remove = { removals++ }) }
         compose.onNodeWithText("Pack installed and verified").assertIsDisplayed()
-        compose.onNodeWithText("Aligns the spoken text with the generated audio on this phone before playback. This adds preparation time. If word alignment cannot be verified, captions follow each spoken phrase.").assertIsDisplayed()
+        compose.onNodeWithText("Refines captions from the generated audio on this phone during playback without holding speech. Until word timing is available, captions keep the available text or phrase timing.").assertIsDisplayed()
         compose.onNodeWithTag("download_pocket_forced_alignment").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, removals) }
         compose.onNodeWithTag("remove_pocket_forced_alignment").performScrollTo().performClick()

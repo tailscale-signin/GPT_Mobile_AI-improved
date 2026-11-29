@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -15,6 +16,167 @@ import org.junit.Test
 
 /** Background ownership and request policy with controlled, bounded native callbacks. */
 class PocketCaptionWorkerTest {
+    @Test
+    fun lowSpeechReserveDefersModelOpeningAndKeepsOnlyTheNewestWindow() {
+        val inspected = CountDownLatch(1)
+        val completed = CountDownLatch(1)
+        val discarded = CountDownLatch(2)
+        val opened = AtomicInteger()
+        val inferred = CopyOnWriteArrayList<Float>()
+        val samples = (1..3).map { value -> FloatArray(4_000) { value.toFloat() } }
+        val worker = PocketCaptionWorker({
+            opened.incrementAndGet()
+            object : PocketCaptionAlignmentEngine {
+                override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
+                    inferred += samples.first()
+                    return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+                }
+                override fun close() = Unit
+            }
+        }, { error("Unexpected cleanup failure") })
+        try {
+            worker.updatePlayback(VoiceCaptionPlaybackState(200, 900, true))
+            worker.submit(request(samples[0], checkActive = { inspected.countDown() }, discarded = { discarded.countDown() }))
+            assertTrue(inspected.await(3, TimeUnit.SECONDS))
+            assertEquals("Caption loading must not compete with an empty speech queue", 0, opened.get())
+            worker.submit(request(samples[1], discarded = { discarded.countDown() }))
+            worker.submit(request(samples[2]) { completed.countDown() })
+            assertTrue(discarded.await(3, TimeUnit.SECONDS))
+            assertEquals(0, opened.get())
+            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 900, true))
+            assertFalse("Uninterruptible cold loading waits for the speech producer to finish", completed.await(100, TimeUnit.MILLISECONDS))
+            assertEquals(0, opened.get())
+            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 900, false))
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+        } finally {
+            worker.close()
+        }
+        assertEquals(listOf(3f), inferred)
+        assertEquals(1, opened.get())
+        assertTrue(samples.all { it.all { sample -> sample == 0f } })
+    }
+
+    @Test
+    fun slowAlignmentYieldsBeforeSpeechDrainsAndItsMeasuredCostGatesTheNextWindow() {
+        val entered = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val yielded = CountDownLatch(1)
+        val nextInspected = CountDownLatch(1)
+        val completed = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val now = AtomicLong()
+        val worker = PocketCaptionWorker({
+            object : PocketCaptionAlignmentEngine {
+                override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
+                    if (calls.incrementAndGet() == 1) {
+                        entered.countDown()
+                        check(cancelled.await(3, TimeUnit.SECONDS))
+                        checkActive()
+                    }
+                    return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+                }
+                override fun cancel() {
+                    cancelled.countDown()
+                }
+                override fun close() = Unit
+            }
+        }, { error("Unexpected cleanup failure") }, now::get)
+        try {
+            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, false))
+            worker.submit(request(discarded = { yielded.countDown() }) { error("Yielded alignment cannot publish") })
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            now.set(2_000_000_000)
+            worker.updatePlayback(VoiceCaptionPlaybackState(450, 400, true))
+            assertTrue(yielded.await(3, TimeUnit.SECONDS))
+            worker.updatePlayback(VoiceCaptionPlaybackState(2_000, 400, true))
+            worker.submit(request(checkActive = { nextInspected.countDown() }) { completed.countDown() })
+            assertTrue(nextInspected.await(3, TimeUnit.SECONDS))
+            assertFalse("The previous two-second analysis no longer fits this reserve", completed.await(100, TimeUnit.MILLISECONDS))
+            assertEquals(1, calls.get())
+            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, true))
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+        } finally {
+            worker.close()
+        }
+        assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun coldModelLoadTimeDoesNotBecomeTheWarmInferenceBudget() {
+        val now = AtomicLong()
+        val calls = AtomicInteger()
+        val worker = PocketCaptionWorker({
+            now.addAndGet(8_000_000_000)
+            aligner {
+                calls.incrementAndGet()
+                now.addAndGet(100_000_000)
+                PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+            }
+        }, { error("Unexpected cleanup failure") }, now::get)
+        try {
+            for (synthesisPending in listOf(false, true)) {
+                val completed = CountDownLatch(1)
+                worker.updatePlayback(VoiceCaptionPlaybackState(2_000, 400, synthesisPending))
+                worker.submit(request { completed.countDown() })
+                assertTrue("Warm inference fits even after a slow cold load", completed.await(3, TimeUnit.SECONDS))
+            }
+        } finally {
+            worker.close()
+        }
+        assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun playbackPollRepeatsCancellationAcrossTheNativeEntryRace() {
+        for (captionOff in listOf(false, true)) assertCancellationAcrossNativeEntry(captionOff)
+    }
+
+    private fun assertCancellationAcrossNativeEntry(captionOff: Boolean) {
+        val beforeNativeEntry = CountDownLatch(1)
+        val enterNative = CountDownLatch(1)
+        val nativeEntered = CountDownLatch(1)
+        val nativeCancelled = CountDownLatch(1)
+        val discarded = CountDownLatch(1)
+        val activeNative = AtomicBoolean()
+        val cancellations = AtomicInteger()
+        val worker = PocketCaptionWorker({
+            object : PocketCaptionAlignmentEngine {
+                override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
+                    checkActive()
+                    beforeNativeEntry.countDown()
+                    check(enterNative.await(3, TimeUnit.SECONDS))
+                    activeNative.set(true)
+                    nativeEntered.countDown()
+                    check(nativeCancelled.await(3, TimeUnit.SECONDS))
+                    throw CancellationException("Native invocation cancelled")
+                }
+                override fun cancel() {
+                    cancellations.incrementAndGet()
+                    if (activeNative.get()) nativeCancelled.countDown()
+                }
+                override fun close() = Unit
+            }
+        }, { error("Unexpected cleanup failure") })
+        try {
+            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 400, false))
+            worker.submit(request(discarded = { discarded.countDown() }) { error("Cancelled native metadata escaped") })
+            assertTrue(beforeNativeEntry.await(3, TimeUnit.SECONDS))
+            if (captionOff) worker.cancel() else worker.updatePlayback(VoiceCaptionPlaybackState(100, 400, true))
+            assertEquals(1, cancellations.get())
+            assertEquals(1L, nativeCancelled.count)
+            enterNative.countDown()
+            assertTrue(nativeEntered.await(3, TimeUnit.SECONDS))
+            worker.updatePlayback(VoiceCaptionPlaybackState(if (captionOff) 4_000 else 100, 400, true))
+            assertTrue(nativeCancelled.await(3, TimeUnit.SECONDS))
+            if (!captionOff) assertTrue(discarded.await(3, TimeUnit.SECONDS))
+            assertEquals(2, cancellations.get())
+        } finally {
+            enterNative.countDown()
+            nativeCancelled.countDown()
+            worker.close()
+        }
+    }
+
     @Test
     fun warmWorkerCapturesPrivacyForEveryReplyAndRestoresAnAbsentContext() {
         val inference = CopyOnWriteArrayList<Pair<Int?, Boolean>?>()

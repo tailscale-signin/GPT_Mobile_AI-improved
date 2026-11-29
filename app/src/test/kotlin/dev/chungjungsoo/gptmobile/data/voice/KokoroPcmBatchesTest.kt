@@ -13,6 +13,89 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KokoroPcmBatchesTest {
+    @Test fun slowerDeliveryDuringRefillRaisesTheReserveBeforePlaybackRestarts() {
+        val queue = ArrayBlockingQueue<VoicePcmSlice>(KokoroPcmBatches.QUEUE_BATCHES)
+        queue.add(slice(100))
+        val policy = VoiceAdaptivePlayback(VoicePerformanceMode.AUTO)
+        policy.beginStream()
+        policy.observeStreamDelivery(100, 2_400)
+        var elapsed = 0L
+        var polls = 0
+        val exit = KokoroPcmBatches.awaitReserve(
+            queue,
+            targetFrames = { 24L * policy.bufferMs() },
+            acceptedFrames = { queue.sumOf { it.size.toLong() } },
+            canWait = { true },
+            producerPending = { true },
+            deadlineReached = { elapsed >= policy.primeWaitMs() },
+            poll = {
+                val delivery = if (polls++ == 0) 500L else 40L
+                elapsed += delivery
+                policy.observeStreamDelivery(delivery, 2_400)
+                queue.add(slice(100))
+            }
+        )
+        assertEquals(VoicePcmReserveExit.TARGET, exit)
+        assertEquals("The new 500 ms delivery needs 600 ms of ready audio, not the original 120 ms", 6, queue.size)
+        assertEquals(660L, elapsed)
+        assertEquals(5, polls)
+        policy.endStream(0)
+    }
+
+    @Test fun aGrowingMeasuredReserveCannotRestartTheAbsoluteFirstAudioBudget() {
+        val queue = ArrayBlockingQueue<VoicePcmSlice>(KokoroPcmBatches.QUEUE_BATCHES)
+        queue.add(slice(100))
+        val policy = VoiceAdaptivePlayback(VoicePerformanceMode.AUTO)
+        policy.beginStream()
+        policy.observeStreamDelivery(100, 2_400)
+        var elapsed = 0L
+        val requestAgeAtReserveStart = 4_700L
+        val exit = KokoroPcmBatches.awaitReserve(
+            queue,
+            targetFrames = { 24L * policy.bufferMs(startup = true) },
+            acceptedFrames = { queue.sumOf { it.size.toLong() } },
+            canWait = { true },
+            producerPending = { true },
+            deadlineReached = { elapsed >= VoiceAdaptivePlayback.startupWaitMs(requestAgeAtReserveStart, policy.primeWaitMs(startup = true)) },
+            poll = {
+                elapsed += 25
+                if (elapsed == 250L) {
+                    policy.observeStreamDelivery(250, 2_400)
+                    queue.add(slice(100))
+                }
+            }
+        )
+        assertEquals(VoicePcmReserveExit.DEADLINE, exit)
+        assertEquals(300L, elapsed)
+        assertEquals(2, queue.size)
+        assertEquals(5_000L, requestAgeAtReserveStart + elapsed)
+        policy.endStream(0)
+    }
+
+    @Test fun liveReserveLeavesReadyAudioUntouchedWhenTheProducerStopsOrBecomesIdle() {
+        for (completed in listOf(false, true)) {
+            val queue = ArrayBlockingQueue<VoicePcmSlice>(KokoroPcmBatches.QUEUE_BATCHES)
+            val ready = slice(100)
+            queue.add(ready)
+            var pending = true
+            var active = true
+            val exit = KokoroPcmBatches.awaitReserve(
+                queue,
+                targetFrames = { 24_000L },
+                acceptedFrames = { ready.size.toLong() },
+                canWait = { active },
+                producerPending = { pending },
+                deadlineReached = { false },
+                poll = {
+                    if (completed) active = false else pending = false
+                }
+            )
+            assertEquals(if (completed) VoicePcmReserveExit.STOPPED else VoicePcmReserveExit.PRODUCER_IDLE, exit)
+            assertEquals(1, queue.size)
+            assertSame(ready, queue.peek())
+        }
+    }
+
     @Test fun reserveReceiptDistinguishesTheActualExitWithoutConsumingAudio() {
         val queue = ArrayBlockingQueue<VoicePcmSlice>(1)
         queue.add(slice(20))

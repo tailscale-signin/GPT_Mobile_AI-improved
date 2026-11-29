@@ -53,7 +53,7 @@ internal fun VoiceMicrophoneButton(
     val colors = MaterialTheme.colorScheme
     val container = voiceMicrophoneContainerColor(action, colors.surfaceContainerHigh, colors.primary, pulse, listening)
     val buttonModifier = modifier.graphicsLayer {
-        val scale = if (pulsing) 1f + .08f * pulse else 1f
+        val scale = voiceMicrophonePulseScale(pulse, pulsing)
         scaleX = scale
         scaleY = scale
     }
@@ -87,3 +87,7 @@ internal fun voiceMicrophoneContainerColor(action: VoiceMicrophoneAction, neutra
     VoiceMicrophoneAction.STOP -> highlight
     VoiceMicrophoneAction.FINISH_CAPTURE -> if (listening) lerp(neutral, highlight, .78f + .22f * (pulse.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 1f)) else highlight
 }
+
+/** Three times the previous 8% size pulse, while preserving opaque stop-icon contrast. */
+internal fun voiceMicrophonePulseScale(pulse: Float, pulsing: Boolean): Float =
+    if (pulsing) 1f + .24f * (pulse.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 1f) else 1f

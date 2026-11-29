@@ -1,0 +1,52 @@
+{
+  "scope": "Current-source optional caption scheduling, active cancellation and metadata isolation regressions; earlier current-CPP real acoustic JNI proof retained. No physical handset or measured handset speech speed qualification.",
+  "tests": {
+    "caption_core": 204,
+    "actual_output_and_buffering": 76,
+    "observer_lock_negative_control": {
+      "run": 76,
+      "failures": 1,
+      "failure": "slowAcousticObserversCannotHoldTheNextPcmPacket"
+    },
+    "earlier_frozen_reserve_negative_control": {
+      "run": 14,
+      "failures": 2,
+      "scope": "Earlier focused reserve/controller snapshot, predates later caption scheduling changes"
+    }
+  },
+  "files": {
+    "caption-contention-core/current/manifest.json": "383b825e1bebce3513c7bdaf157458632f0cea0fd7c07df765b5c1e91571d2b9",
+    "caption-contention-core/current/junit.log": "f8d72776d8e2d9f4a994681f001b0d67e2f05e9e84765f7b3592fd5599e603bd",
+    "output-worker/caption-contention/source-receipt.json": "5b1f4b54a99b3e25e4ee321626aafee779c9daaac2b166cb70eb604b148574dc",
+    "output-worker/caption-contention/test-receipt.json": "732e5763a0b223ed0d21779525a2bc26cf617d5e0422575a7f543aa3281f0451",
+    "output-worker/caption-contention/junit.log": "a5c4ab1f55ddeea85acb81628e63303f7a4156a8fac11f60e4e24a2401d5703f",
+    "output-worker/observer-lock-control/control-receipt.json": "243292723cc12f20d9bfa91fd3183883d2fd6de3525800f89d65fbe3652b3159",
+    "output-worker/observer-lock-control/junit.log": "405020224ebd798058a202933a8cf19ac610ece927f85d66e66aafbc635f34d5",
+    "native/build-manifest.json": "c2607f1ef1f1fb1673f3ea43e971849613ddf01477cb982fa0185f587ad04e3b",
+    "native/verified/source-receipt.json": "f328c19cd683e0bb5f4fd7a94c2ae6e2458e82585c785085d1cabd86ce19bcbe",
+    "native/verified/acoustic-receipt.json": "9edfd3043fb4e0f3ff3beb122aa3950acf1a688f75615a1bcec5a1654e8a6b5e",
+    "output-worker/frozen-reserve-control/junit.log": "77db6d5e8e9af43e6f17561cd70b7c6dc4ae1c1f5ed547b796552abf94064123"
+  },
+  "caption_core_source_mismatches": [],
+  "actual_output_source_mismatches": [],
+  "native_source_mismatches": [],
+  "native_acoustic": {
+    "references": 14,
+    "aligned": 14,
+    "languages": [
+      "de_de",
+      "en_us",
+      "es_419",
+      "fr_fr",
+      "it_it",
+      "nl_nl",
+      "pt_br"
+    ],
+    "physical_device_qualified": false
+  },
+  "limitations": [
+    "A cold native ORT constructor admitted after confirmed speech EOS may overlap an immediately following reply until constructor return; it does not expose an inference cancellation handle.",
+    "Legacy Moonshine cancellation API remains a no-op; universal forced alignment has repeated nonblocking native cancellation.",
+    "Tests retain SDK/native source cues when optional acoustic windows yield; they do not establish annotated boundary accuracy or handset acoustic smoothness."
+  ]
+}

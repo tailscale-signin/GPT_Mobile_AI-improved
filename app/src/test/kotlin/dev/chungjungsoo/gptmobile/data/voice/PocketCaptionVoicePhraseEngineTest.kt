@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -61,6 +62,110 @@ class PocketCaptionVoicePhraseEngineTest {
         assertEquals(0, opens)
         assertEquals(PocketCaptionStatus.DISABLED, engine.captionStatus)
         engine.close()
+    }
+
+    @Test fun liveCaptionOffCancelsSlowAlignmentWithoutTakingTheSpeechOwnerOrChangingPcm() {
+        assertSlowAlignmentLeavesSpeechUnchanged(disableCaptions = true)
+    }
+
+    @Test fun lowAudioReservePreemptsSlowAlignmentWhileCaptionsStayEnabledAndPcmMatchesCaptionsOff() {
+        assertSlowAlignmentLeavesSpeechUnchanged(disableCaptions = false)
+    }
+
+    private fun assertSlowAlignmentLeavesSpeechUnchanged(disableCaptions: Boolean) {
+        val expected = listOf(
+            VoicePcmChunk(FloatArray(4_000) { .1f }, wordCues = listOf(VoiceWordCue(0, 6, 0, 4_000))),
+            VoicePcmChunk(FloatArray(4_000) { .2f }, wordCues = listOf(VoiceWordCue(7, 13, 4_000, 8_000)))
+        )
+        val results = ArrayList<List<VoicePcmChunk>>()
+        for (captionsEnabled in listOf(false, true)) {
+            val firstEmitted = CountDownLatch(1)
+            val releaseSpeech = CountDownLatch(1)
+            val enteredAlignment = CountDownLatch(1)
+            val cancelledAlignment = CountDownLatch(1)
+            val stoppedCaptions = CountDownLatch(1)
+            val returned = CountDownLatch(1)
+            val failure = AtomicReference<Throwable?>()
+            val observed = ArrayList<VoicePcmChunk>()
+            val calls = AtomicInteger()
+            val source = Source { text, emit ->
+                if (text == "warm.") {
+                    check(emit(VoicePcmChunk(FloatArray(4_000) { .1f }, wordCues = listOf(VoiceWordCue(0, 5, 0, 4_000)))))
+                } else {
+                    check(emit(expected[0]))
+                    firstEmitted.countDown()
+                    check(releaseSpeech.await(5, TimeUnit.SECONDS))
+                    check(emit(expected[1]))
+                }
+            }
+            val engine = PocketCaptionVoicePhraseEngine(source, {
+                object : PocketCaptionAlignmentEngine {
+                    override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
+                        if (calls.incrementAndGet() == 1) return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+                        enteredAlignment.countDown()
+                        check(cancelledAlignment.await(5, TimeUnit.SECONDS))
+                        throw CancellationException("Optional analysis cancelled")
+                    }
+                    override fun cancel() {
+                        cancelledAlignment.countDown()
+                    }
+                    override fun close() = Unit
+                }
+            }, sourceWordTiming = true)
+            engine.setCaptionAlignmentEnabled(captionsEnabled)
+            if (captionsEnabled) {
+                val warmed = CountDownLatch(1)
+                engine.updateCaptionPlaybackState(VoiceCaptionPlaybackState(4_000, 400, false))
+                engine.streamCaptioned("warm.", 0, 1f, { warmed.countDown() }) { true }
+                assertTrue(warmed.await(3, TimeUnit.SECONDS))
+                engine.resetCancellation()
+            }
+            engine.updateCaptionPlaybackState(VoiceCaptionPlaybackState(4_000, 400, true))
+            val speechOwner = Thread {
+                try {
+                    engine.streamCaptioned("Hello. Voice.", 0, 1f, { error("Disabled acoustic metadata escaped") }) {
+                        observed += it
+                        true
+                    }
+                } catch (error: Throwable) {
+                    failure.set(error)
+                } finally {
+                    returned.countDown()
+                }
+            }.also(Thread::start)
+            var toggle: Thread? = null
+            try {
+                assertTrue(firstEmitted.await(3, TimeUnit.SECONDS))
+                if (captionsEnabled) {
+                    assertTrue(enteredAlignment.await(3, TimeUnit.SECONDS))
+                    toggle = Thread {
+                        if (disableCaptions) {
+                            engine.stopCaptionAlignment()
+                        } else {
+                            engine.updateCaptionPlaybackState(VoiceCaptionPlaybackState(100, 400, true))
+                        }
+                        stoppedCaptions.countDown()
+                    }.also(Thread::start)
+                    assertTrue("Optional work cannot acquire the active speech monitor", stoppedCaptions.await(1, TimeUnit.SECONDS))
+                    assertEquals(0L, cancelledAlignment.count)
+                    if (disableCaptions) assertEquals(PocketCaptionStatus.DISABLED, engine.captionStatus)
+                }
+                assertEquals(1L, returned.count)
+                assertFalse("Optional cancellation must leave the speech delegate running", source.cancelled)
+                releaseSpeech.countDown()
+                assertTrue(returned.await(3, TimeUnit.SECONDS))
+                assertEquals(null, failure.get())
+                assertEquals(expected, observed)
+                results += observed
+            } finally {
+                releaseSpeech.countDown()
+                cancelledAlignment.countDown()
+                toggle?.join(3_000)
+                speechOwner.join(3_000)
+                engine.close()
+            }
+        }
+        assertEquals("Captions on/off retain the same PCM and source-owned word cues", results[0], results[1])
     }
 
     @Test fun captionsOnPreserveOneUnsplitSynthesisAndNeverOpenAlignmentWithoutAConsumer() {

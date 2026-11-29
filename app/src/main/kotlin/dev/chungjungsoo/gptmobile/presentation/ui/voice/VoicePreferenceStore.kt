@@ -260,7 +260,7 @@ internal fun readVoicePreferences(
         setupSelection = setupSelection,
         setupOperationId = setupOperation,
         setupInstallPlan = voiceSetupPlanIdentity(saved["voice_setup_plan"]),
-        setupForcedAlignment = setupSelection == VoiceSetupSelection.MULTILINGUAL && saved["voice_setup_forced_alignment"] == true,
+        setupForcedAlignment = setupSelection.preset != null && saved["voice_setup_forced_alignment"] == true,
         language = language,
         synthesis = synthesis,
         replyLanguage = replyLanguage,

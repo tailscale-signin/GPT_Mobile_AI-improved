@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,10 +22,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -35,12 +34,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,8 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,7 +83,6 @@ import dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints
 import dev.chungjungsoo.gptmobile.data.voice.KokoroModelVariant
 import dev.chungjungsoo.gptmobile.data.voice.KokoroOutput
 import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
-import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
@@ -160,43 +157,46 @@ internal fun VoiceEntryScreen(
     setup: @Composable () -> Unit = {}
 ) {
     NewChatRevealPanel(origin) {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().padding(24.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Voice chat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = back) { Icon(Icons.Rounded.Close, "Close voice chat", tint = MaterialTheme.colorScheme.onSurface) }
-            }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                VoiceWave(VoiceState(), Modifier.fillMaxWidth().height(100.dp))
-                Text(if (modelsReady) "Voice chat is ready" else "Talk with your AI", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(20.dp))
-                if (!state.loaded || state.creating) {
-                    CircularProgressIndicator()
-                } else if (!modelsReady) {
-                    Column(
-                        Modifier.widthIn(max = 440.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("Speak your message and listen to the reply.", textAlign = TextAlign.Center)
-                        setup()
-                    }
-                } else {
-                    Column(Modifier.widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        VoiceChoice("AI profile", state.selected, state.profiles.map { it.uid to it.name.ifBlank { it.model } }, select)
-                    }
-                    modelPreparation?.let { preparation ->
-                        dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayModelPreparationContent(preparation, recheckModel)
-                    }
-                    if (state.profiles.isEmpty()) {
-                        Button(onClick = settings) { Text("Set up an AI profile") }
-                    } else {
-                        Button(onClick = start, enabled = state.selected.isNotBlank(), modifier = Modifier.padding(top = 16.dp).testTag("voice_enable_start")) { Text("Start voice chat") }
-                    }
-                    if (showInstallation) setup()
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Voice chat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    IconButton(onClick = back) { Icon(Icons.Rounded.Close, "Close voice chat", tint = MaterialTheme.colorScheme.onSurface) }
                 }
-                state.error?.let { Text(it, Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    VoiceWave(VoiceState(), Modifier.fillMaxWidth().height(100.dp))
+                    Text(if (modelsReady) "Voice chat is ready" else "Talk with your AI", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(20.dp))
+                    if (!state.loaded || state.creating) {
+                        CircularProgressIndicator()
+                    } else if (!modelsReady) {
+                        Column(
+                            Modifier.widthIn(max = 440.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("Speak your message and listen to the reply.", textAlign = TextAlign.Center)
+                            setup()
+                        }
+                    } else {
+                        Column(Modifier.widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            VoiceChoice("AI profile", state.selected, state.profiles.map { it.uid to it.name.ifBlank { it.model } }, select)
+                        }
+                        modelPreparation?.let { preparation ->
+                            dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayModelPreparationContent(preparation, recheckModel)
+                        }
+                        if (state.profiles.isEmpty()) {
+                            Button(onClick = settings) { Text("Set up an AI profile") }
+                        } else {
+                            Button(onClick = start, enabled = state.selected.isNotBlank(), modifier = Modifier.padding(top = 16.dp).testTag("voice_enable_start")) { Text("Start voice chat") }
+                        }
+                        if (showInstallation) setup()
+                    }
+                    state.error?.let { Text(it, Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("Speech recognition runs on this phone. Spoken replies use your voice settings. Your selected AI profile receives the transcript.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
-            Text("Speech recognition runs on this phone. Spoken replies use your voice settings. Your selected AI profile receives the transcript.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
     }
 }
@@ -1462,6 +1462,37 @@ private fun VoiceChatSessionScreen(
             readDetails = { message, text -> latestReadDetails.value(message, text) }
         )
     }
+    fun changeAssistantCaptions(value: Boolean) {
+        captions = value
+        kokoroOutput?.configureCaptionAlignment(value)
+        savePreferences()
+    }
+
+    fun changeTranslationMode(value: Boolean) {
+        val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
+        cancelListeningIntent()
+        session.pause("translation_mode_changed")
+        translationMode = value
+        translationOutput = null
+        translationSetupNotice = null
+        if (!value) kokoroOutput?.configureEngine(outputSelection().factory)
+        applyAudioConfiguration()
+        if (reviewing) session.resume()
+        savePreferences()
+    }
+
+    fun changeTranslationPair(selected: VoiceTranslationPair) {
+        val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
+        cancelListeningIntent()
+        session.pause("translation_pair_changed")
+        translationPair = selected.copy(portugueseProfile = portugueseProfile).normalized()
+        translationOutput = null
+        translationSetupNotice = null
+        applyAudioConfiguration()
+        if (reviewing) session.resume()
+        savePreferences()
+    }
+
     VoiceHealthObservation(session.performanceHistory, sampleMemory = settingsOpen)
     VoiceChatSessionPresentation(
         settingsOpen = settingsOpen,
@@ -1559,10 +1590,7 @@ private fun VoiceChatSessionScreen(
                         editBeforeSend = it
                         savePreferences()
                     },
-                    changeCaptions = {
-                        captions = it
-                        savePreferences()
-                    },
+                    changeCaptions = ::changeAssistantCaptions,
                     changeSpokenReplies = ::setSpokenReplies,
                     changeButtonSounds = {
                         buttonSounds = it
@@ -1642,22 +1670,77 @@ private fun VoiceChatSessionScreen(
                         savePreferences()
                     }
                 ),
-                engineContent = {
-                    OutlinedButton(onClick = {
-                        cancelListeningIntent()
-                        routeOpen = true
-                    }) { Text("Audio output · $route") }
+                voiceContent = {
                     if (backend.backend.usesKokoroVoices) {
                         SynthesisLanguageChoices(synthesis, backend.backend.usesKokoroVoices, enabled = !session.state.awaitingReply, change = ::changeSynthesis)
+                    } else {
+                        val engine = backend.backend.streamingEngine()
+                        val voices = if (backend.backend.isCompiledPocket) {
+                            dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechCatalog.VOICES.map { it to it.replaceFirstChar(Char::uppercaseChar) }
+                        } else {
+                            engine?.let(dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices::choices).orEmpty()
+                        }
+                        if (voices.isNotEmpty()) {
+                            VoiceChoice("Speaking voice", backend.streamingVoiceId ?: voices.first().first, voices, backendOwner::selectStreamingVoice, enabled = backend.loaded && !session.state.awaitingReply)
+                        }
                     }
-                    if (replyLanguage == "pt-PT" || translationMode && "pt-PT" in listOf(translationPair.baseLanguage, translationPair.translationLanguage)) {
-                        VoicePortugueseProfileChoices(portugueseProfile, ::changePortugueseProfile, enabled = !session.state.awaitingReply)
-                    }
+                    val routes = systemAudio.routes()
+                    val selectedRoute = routes.firstOrNull { it.second == route }?.first?.toString()
+                    val routeChoices = routes.map { it.first.toString() to it.second }
+                    VoiceChoice("Audio output", selectedRoute ?: "current", if (selectedRoute == null) listOf("current" to route) + routeChoices else routeChoices, { selected ->
+                        selected.toIntOrNull()?.let { id -> if (systemAudio.selectRoute(id)) route = systemAudio.routeName() }
+                    }, enabled = routes.isNotEmpty())
+                    var previewError by remember(backend.backend, backend.streamingVoiceId) { mutableStateOf<String?>(null) }
+                    TextButton(onClick = { previewSpeech(kokoroVoice ?: KokoroVoice.HEART) { previewError = it } }, enabled = backend.loaded && !session.state.awaitingReply) { Text("Preview voice") }
+                    previewError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                },
+                languageContent = {
+                    VoiceReplyLanguageSettings(
+                        selected = replyLanguage,
+                        profiles = backend.replyLanguageProfiles(synthesis),
+                        select = ::changeReplyLanguage,
+                        translationMode = translationMode,
+                        changeTranslationMode = ::changeTranslationMode,
+                        translationPair = translationPair,
+                        changeTranslationPair = ::changeTranslationPair,
+                        portugueseProfile = portugueseProfile,
+                        changePortugueseProfile = ::changePortugueseProfile,
+                        translationSetup = {
+                            translationSetupNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            VoiceTranslationRecognitionSetup(
+                                translationRecognitionModel,
+                                recognitionBackend,
+                                recognitionConfiguration,
+                                ::useLocalTranslationRecognition,
+                                {
+                                    cancelListeningIntent()
+                                    translationRecognitionConfiguration?.let(voiceSettings::cancelRecognitionModelInstall)
+                                },
+                                targetConfiguration = translationRecognitionConfiguration
+                            )
+                            TranslationVoicePack(translationModel, backendOwner::installTranslationModel, backendOwner::cancelTranslationModel)
+                            if (backend.backend.streamingEngine() !in setOf(MediaPipeSpeechEngine.POCKET, MediaPipeSpeechEngine.POCKET_MULTILINGUAL)) {
+                                PocketForcedAlignmentModelCard(
+                                    backend.pocketForcedAlignmentModel,
+                                    backend.loaded && !backend.removingPocketForcedAlignment && !state.awaitingReply,
+                                    backendOwner::installPocketForcedAlignmentModel,
+                                    backendOwner::cancelPocketForcedAlignmentModel,
+                                    {
+                                        audio.stop()
+                                        kokoroOutput?.releaseWarmModel()
+                                        backendOwner.removePocketForcedAlignmentModel()
+                                    }
+                                )
+                            }
+                        }
+                    )
                     if (!translationMode) {
                         voiceReplyAvailabilityNotice(replyLanguage, replyOutput, activeSpeechProfile())?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("voice_reply_availability"))
                         }
                     }
+                },
+                engineContent = {
                     VoiceSpeechBackendSettings(
                         value = backend,
                         selectBackend = {
@@ -1679,6 +1762,7 @@ private fun VoiceChatSessionScreen(
                             npuBaseError = backend.npuBaseError,
                             voiceId = backend.streamingVoiceId,
                             selectVoice = backendOwner::selectStreamingVoice,
+                            showVoiceSelection = false,
                             enabled = backend.loaded && !benchmarkRunning && !state.awaitingReply && state.phase !in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.PREPARING, VoicePhase.SPEAKING),
                             install = backendOwner::installStreamingModel,
                             importCompiled = backendOwner::importSm8750Model,
@@ -1693,15 +1777,7 @@ private fun VoiceChatSessionScreen(
                             },
                             previewError = streamingPreviewError
                         )
-                        if (engine == MediaPipeSpeechEngine.POCKET) {
-                            PocketCaptionModelCard(
-                                state = backend.pocketCaptionModel,
-                                enabled = backend.loaded && !benchmarkRunning && !state.awaitingReply && state.phase !in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.PREPARING, VoicePhase.SPEAKING),
-                                install = backendOwner::installPocketCaptionModel,
-                                cancel = backendOwner::cancelPocketCaptionInstall
-                            )
-                        }
-                        if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
+                        if (engine in setOf(MediaPipeSpeechEngine.POCKET, MediaPipeSpeechEngine.POCKET_MULTILINGUAL)) {
                             PocketForcedAlignmentModelCard(
                                 state = backend.pocketForcedAlignmentModel,
                                 enabled = backend.loaded && !backend.removingPocketForcedAlignment && !benchmarkRunning && !state.awaitingReply && state.phase !in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.PREPARING, VoicePhase.SPEAKING),
@@ -1722,6 +1798,7 @@ private fun VoiceChatSessionScreen(
                             captionState = backend.pocketCaptionModel,
                             voiceId = backend.streamingVoiceId,
                             selectVoice = backendOwner::selectStreamingVoice,
+                            showVoiceSelection = false,
                             enabled = backend.loaded && !backend.removingCompiledPocket && !benchmarkRunning && !state.awaitingReply && state.phase !in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.PREPARING, VoicePhase.SPEAKING),
                             install = backendOwner::installStreamingModel,
                             cancel = backendOwner::cancelStreamingInstall,
@@ -1735,7 +1812,7 @@ private fun VoiceChatSessionScreen(
                         )
                     }
                 },
-                tuningContent = {
+                benchmarkContent = {
                     VoiceSpeechBenchmarkSettings(
                         voice = kokoroVoice,
                         streamingKokoroVoice = backend.streamingVoiceId ?: synthesis.voiceId,
@@ -1756,6 +1833,8 @@ private fun VoiceChatSessionScreen(
                         feedback = { kokoroOutput?.synthesisFeedback?.value },
                         gateway = backend.factory.takeIf { backend.backend == VoiceSpeechBackend.GATEWAY_CUDA && it.selectedBackend == VoiceSpeechBackend.GATEWAY_CUDA }
                     )
+                },
+                tuningContent = { tab ->
                     if (!benchmarkRunning) {
                         VoiceTuningSettings(
                             tuning,
@@ -1770,7 +1849,8 @@ private fun VoiceChatSessionScreen(
                                 tuning = tuning.copy(captionOffsetMs = milliseconds)
                                 savePreferences()
                             },
-                            language = VoiceReplyLanguages.profile(replyLanguage) ?: activeSpeechProfile()
+                            language = VoiceReplyLanguages.profile(replyLanguage) ?: activeSpeechProfile(),
+                            tab = tab
                         )
                     }
                 }
@@ -1894,31 +1974,11 @@ private fun VoiceChatSessionScreen(
                     openChat = ::openChat,
                     toggleMicrophone = ::toggleMicrophone,
                     changeReplyLanguage = ::changeReplyLanguage,
+                    changeCaptions = ::changeAssistantCaptions,
                     changePortugueseProfile = ::changePortugueseProfile,
-                    changeTranslationMode = { value ->
-                        val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
-                        cancelListeningIntent()
-                        session.pause("translation_mode_changed")
-                        translationMode = value
-                        translationOutput = null
-                        translationSetupNotice = null
-                        if (!value) kokoroOutput?.configureEngine(outputSelection().factory)
-                        applyAudioConfiguration()
-                        if (reviewing) session.resume()
-                        savePreferences()
-                    },
+                    changeTranslationMode = ::changeTranslationMode,
                     end = ::end,
-                    changeTranslationPair = { selected ->
-                        val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
-                        cancelListeningIntent()
-                        session.pause("translation_pair_changed")
-                        translationPair = selected.copy(portugueseProfile = portugueseProfile).normalized()
-                        translationOutput = null
-                        translationSetupNotice = null
-                        applyAudioConfiguration()
-                        if (reviewing) session.resume()
-                        savePreferences()
-                    },
+                    changeTranslationPair = ::changeTranslationPair,
                     installTranslationModel = backendOwner::installTranslationModel,
                     cancelTranslationModel = backendOwner::cancelTranslationModel,
                     useLocalTranslationRecognition = ::useLocalTranslationRecognition,
@@ -1982,206 +2042,6 @@ internal fun playKokoroPreview(output: KokoroOutput, voice: KokoroVoice, configu
     output.speak(text, voice, {}, error)
 }
 
-private data class VoiceSettingsUiState(
-    val profiles: List<PlatformV2>,
-    val activeProfiles: List<String>,
-    val session: VoiceState,
-    val saveError: String?,
-    val localModel: LocalVoiceModelState,
-    val language: String,
-    val recognitionBackend: VoiceRecognitionBackend,
-    val recognitionConfiguration: VoiceRecognitionConfiguration,
-    val recognitionComputeAutomatic: Boolean,
-    val recognitionAutomaticReady: Boolean,
-    val recognitionEvidence: Map<String, String>,
-    val synthesis: VoiceSynthesisPreferences,
-    val kokoroVoice: KokoroVoice?,
-    val editBeforeSend: Boolean,
-    val captions: Boolean,
-    val spokenReplies: Boolean,
-    val buttonSounds: Boolean,
-    val kokoroModel: LocalVoiceModelState,
-    val kokoroThreads: Int,
-    val rate: Float,
-    val pause: VoicePauseDuration,
-    val performance: VoicePerformanceMode,
-    val speakWhileGenerating: Boolean,
-    val kokoroBucket: MediaPipeKokoroBucket,
-    val incrementalSpeech: Boolean,
-    val nativeModelVariant: KokoroModelVariant,
-    val modelChangeRunning: Boolean,
-    val modelChangeError: String?,
-    val benchmarkRunning: Boolean = false,
-    val speechBackend: VoiceSpeechBackend = VoiceSpeechBackend.DEFAULT
-)
-
-private class VoiceSettingsActions(
-    val done: () -> Unit,
-    val selectProfile: (String) -> Unit,
-    val installLocalModel: () -> Unit,
-    val cancelLocalModelInstall: () -> Unit,
-    val removeLocalModel: () -> Unit,
-    val changeLanguage: (String, VoiceRecognitionBackend) -> Unit,
-    val selectRecognitionModel: (VoiceRecognitionModel) -> Unit,
-    val selectRecognitionCompute: (VoiceRecognitionCompute) -> Unit,
-    val selectAutomaticRecognitionCompute: () -> Unit,
-    val selectRecognitionThreads: (Int) -> Unit,
-    val changeReview: (Boolean) -> Unit,
-    val changeCaptions: (Boolean) -> Unit,
-    val changeSpokenReplies: (Boolean) -> Unit,
-    val changeButtonSounds: (Boolean) -> Unit,
-    val selectKokoroThreads: (Int) -> Unit,
-    val installKokoroModel: () -> Unit,
-    val cancelKokoroInstall: () -> Unit,
-    val removeKokoroModel: () -> Unit,
-    val selectNativeModelVariant: (KokoroModelVariant) -> Unit,
-    val previewKokoro: (KokoroVoice, (String?) -> Unit) -> Unit,
-    val changeRate: (Float) -> Unit,
-    val changePause: (VoicePauseDuration) -> Unit,
-    val changePerformance: (VoicePerformanceMode) -> Unit,
-    val useConversationalFast: () -> Unit,
-    val useNaturalSpeech: () -> Unit,
-    val changeSpeakWhileGenerating: (Boolean) -> Unit,
-    val changeKokoroBucket: (MediaPipeKokoroBucket) -> Unit,
-    val changeIncrementalSpeech: (Boolean) -> Unit
-)
-
-@Composable
-private fun VoiceSettingsScreen(
-    state: VoiceSettingsUiState,
-    actions: VoiceSettingsActions,
-    engineContent: @Composable () -> Unit,
-    tuningContent: @Composable () -> Unit
-) {
-    var previewError by remember(state.kokoroVoice) { mutableStateOf<String?>(null) }
-    VoiceSettingsPage(actions.done) {
-        if (state.benchmarkRunning) {
-            Text("Speech benchmark is running. Playback and voice settings are paused until it finishes or you stop it.", style = MaterialTheme.typography.bodyMedium)
-        } else if (state.modelChangeRunning) {
-            Text("Finishing the previous speech engine before changing models…", style = MaterialTheme.typography.bodyMedium)
-            CircularProgressIndicator()
-        } else {
-            VoiceChoice(
-                "AI profile",
-                state.activeProfiles.singleOrNull().orEmpty(),
-                state.profiles.filter { it.enabled }.map {
-                    it.uid to it.name.ifBlank { it.model }
-                },
-                actions.selectProfile,
-                enabled = !state.session.awaitingReply
-            )
-            state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            state.modelChangeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            VoiceSettingsSection("Speech recognition")
-            VoiceRecognitionModelChoices(
-                state.recognitionConfiguration.model,
-                state.recognitionConfiguration.compute,
-                state.recognitionConfiguration.threads,
-                state.language,
-                actions.selectRecognitionModel,
-                actions.selectRecognitionCompute,
-                actions.selectRecognitionThreads,
-                automaticCompute = state.recognitionComputeAutomatic,
-                selectAutomaticCompute = actions.selectAutomaticRecognitionCompute,
-                automaticComputeReady = state.recognitionAutomaticReady
-            )
-            if (state.recognitionBackend == VoiceRecognitionBackend.LOCAL_MOONSHINE) {
-                LocalVoiceSetupCard(state.localModel, actions.installLocalModel, actions.cancelLocalModelInstall, actions.removeLocalModel, showRemove = true, model = state.recognitionConfiguration.model, compute = state.recognitionConfiguration.compute)
-            }
-            RecognitionLanguageChoice(state.language, state.recognitionBackend, state.recognitionConfiguration.model, actions.changeLanguage)
-            val actualRecognition = state.recognitionEvidence["recognitionActualProvider"]
-            if (state.recognitionEvidence["recognitionFailure"] in setOf("ASR_RETIREMENT_UNCONFIRMED", "ASR_RETIREMENT_TIMEOUT")) {
-                Text("The previous recognizer has not finished releasing its model. Restart the app if it cannot finish; the model remains protected from removal.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            if (state.recognitionEvidence["recognitionFailure"] == "ASR_RETIREMENT_SUPERSEDED") {
-                Text("Recognition selection changed before model cleanup completed. Select the model again to retry removal.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            if (state.recognitionEvidence["recognitionExecutionVerified"] == "true" && actualRecognition != null) {
-                val processor = when (actualRecognition.lowercase()) {
-                    "cpu" -> "CPU"
-                    "qnn-gpu" -> "Qualcomm GPU"
-                    "qnn-gpu+cpu" -> "Qualcomm GPU with CPU operations"
-                    "qnn-htp-context" -> "Qualcomm NPU"
-                    else -> actualRecognition
-                }
-                Text("Last recognition executed on $processor.", style = MaterialTheme.typography.bodySmall)
-            }
-            VoiceSettingsSection("Conversation")
-            Text("Replies begin with a short spoken answer. Longer details stay available in chat.", style = MaterialTheme.typography.bodySmall)
-            VoiceSettingSwitch("Review before sending", state.editBeforeSend, actions.changeReview)
-            VoiceSettingSwitch("Live captions", state.captions, actions.changeCaptions)
-            VoiceSettingSwitch("Spoken replies", state.spokenReplies, actions.changeSpokenReplies)
-            VoiceSettingSwitch("Button sounds", state.buttonSounds, actions.changeButtonSounds)
-            VoiceSettingsSection("Playback")
-            engineContent()
-            if (!state.speechBackend.isStreamingLocal) {
-                if (state.speechBackend != VoiceSpeechBackend.GATEWAY_CUDA) {
-                    VoiceChoice("Native Kokoro model", state.nativeModelVariant.name, KokoroModelVariant.entries.map { it.name to it.displayName }, { actions.selectNativeModelVariant(KokoroModelVariant.valueOf(it)) })
-                    Text("Each model is installed separately. Original FP32 uses more storage and memory; compare CPU, GPU and NPU with the same selected model before choosing an accelerator.", style = MaterialTheme.typography.bodySmall)
-                }
-                KokoroPlaybackCard(
-                    state = state.kokoroModel,
-                    voice = state.kokoroVoice,
-                    threads = state.kokoroThreads,
-                    english = state.synthesis.language.startsWith("en-"),
-                    previewError = previewError,
-                    selectThreads = actions.selectKokoroThreads,
-                    install = actions.installKokoroModel,
-                    cancel = actions.cancelKokoroInstall,
-                    remove = {
-                        previewError = null
-                        actions.removeKokoroModel()
-                    },
-                    preview = { selected -> actions.previewKokoro(selected) { previewError = it } },
-                    showThreads = state.speechBackend.supportsCpuThreadCalibration
-                )
-            }
-            if (state.speechBackend.isCompiledPocket) {
-                VoiceChoice(
-                    "Pocket decoder CPU threads",
-                    state.kokoroThreads.toString(),
-                    listOf("0" to "Default · ${VoiceCpuSchedulingPolicy.initial(0)}") + (1..VoiceCpuSchedulingPolicy.deviceLimit()).map { it.toString() to it.toString() },
-                    { actions.selectKokoroThreads(it.toInt()) }
-                )
-                Text("This setting controls the decoder transformer. Pocket streams audio for each phrase while the next reply text is prepared.", style = MaterialTheme.typography.bodySmall)
-            } else if (state.speechBackend.isStreamingLocal) {
-                VoiceSettingSwitch("Keep one speech stream for each reply", state.incrementalSpeech, actions.changeIncrementalSpeech)
-                Text("New text joins the current stream as it arrives. The full voice benchmark measures both input modes.", style = MaterialTheme.typography.bodySmall)
-                if (state.speechBackend.streamingEngine()?.isKokoro == true) {
-                    VoiceChoice("Kokoro phrase capacity · experiment", state.kokoroBucket.name, MediaPipeKokoroBucket.entries.map { it.name to it.label }, { actions.changeKokoroBucket(MediaPipeKokoroBucket.valueOf(it)) })
-                    Text("Compare capacities with the same voice and text. Model default lets the runtime choose; a smaller capacity may help short phrases. The complete reply remains queued.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            var sliderRate by remember(state.rate) { androidx.compose.runtime.mutableFloatStateOf(state.rate) }
-            Text("Speech rate · ${String.format(LocalLocale.current.platformLocale, "%.2f", sliderRate)}×")
-            Text("Speech rate changes how quickly the voice talks. Performance mode changes how soon speech starts.", style = MaterialTheme.typography.bodySmall)
-            if (state.speechBackend.isCompiledPocket) {
-                Text("Streaming speed preserves the voice's pitch. Live captions follow the adjusted audio and refine word timing as local alignment becomes available. Unmatched words remain readable without a timed highlight.", style = MaterialTheme.typography.bodySmall)
-            } else if (state.speechBackend.isStreamingLocal) {
-                Text("Streaming speed preserves the voice's pitch. Captions follow the adjusted audio timing.", style = MaterialTheme.typography.bodySmall)
-            }
-            Slider(
-                value = sliderRate,
-                onValueChange = { sliderRate = it },
-                valueRange = .5f..2f,
-                steps = 29,
-                onValueChangeFinished = {
-                    val snapped = Math.round(sliderRate * 20) / 20f
-                    sliderRate = snapped
-                    if (snapped != state.rate) actions.changeRate(snapped)
-                }
-            )
-            OutlinedButton(onClick = { actions.changeRate(STANDARD_SPEECH_RATE) }, enabled = state.rate != STANDARD_SPEECH_RATE) { Text("Reset to 1×") }
-            VoiceChoice("Pause duration", state.pause.name, VoicePauseDuration.entries.map { it.name to it.label }, { actions.changePause(VoicePauseDuration.valueOf(it)) })
-            VoiceChoice("Performance mode", state.performance.name, VoicePerformanceMode.entries.map { it.name to it.label }, { actions.changePerformance(VoicePerformanceMode.valueOf(it)) })
-            VoiceSettingSwitch("Speak while the reply is generating", state.speakWhileGenerating, actions.changeSpeakWhileGenerating)
-            OutlinedButton(onClick = actions.useNaturalSpeech) { Text("Use Natural Speech") }
-            OutlinedButton(onClick = actions.useConversationalFast) { Text("Use Conversational Fast") }
-        }
-        tuningContent()
-    }
-}
-
 @Composable
 internal fun VoiceChoice(
     label: String,
@@ -2212,9 +2072,9 @@ internal fun VoiceChoice(
 
 @Composable
 internal fun VoiceSettingSwitch(label: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
-        Switch(checked, change)
+        Switch(checked, onCheckedChange = null)
     }
 }
 
@@ -2243,27 +2103,4 @@ private fun VoiceRouteDialog(
         },
         confirmButton = { TextButton(onClick = dismiss) { Text("Done") } }
     )
-}
-
-@Composable
-internal fun VoiceSettingsPage(onDone: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().testTag("voice_settings_page")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to voice chat") }
-            Text("Voice settings", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onDone) { Text("Done") }
-        }
-        HorizontalDivider()
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content
-        )
-    }
-}
-
-@Composable
-internal fun VoiceSettingsSection(title: String) {
-    HorizontalDivider(Modifier.padding(top = 8.dp))
-    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 }

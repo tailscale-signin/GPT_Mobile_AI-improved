@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.voice.KokoroModelPack
 import dev.chungjungsoo.gptmobile.data.voice.KokoroModelVariant
 import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStore
+import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
@@ -299,6 +300,10 @@ internal class VoiceSpeechBenchmarkViewModel @Inject constructor(
             if (nativeEngine && !leased || compiledPocket && !compiledPocketModels.isReady() || sdkEngine != null && !streamingModels.isReady(sdkEngine)) {
                 writer.publish(writer.report.copy(state = VoiceSpeechBenchmarkRunState.FAILED, issue = VoiceSpeechBenchmarkIssue.MODEL_UNAVAILABLE, finishedAtMillis = System.currentTimeMillis()))
                 return writer.report
+            }
+            if (sdkEngine == MediaPipeSpeechEngine.POCKET || sdkEngine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
+                forcedAlignmentModels.refreshIfIdle(forceVerification = false)
+                if (sdkEngine == MediaPipeSpeechEngine.POCKET) pocketCaptionModels.refreshIfIdle(forceVerification = false)
             }
             val thermal = context.getSystemService(PowerManager::class.java)
             val thermalStatus = { runCatching { thermal?.currentThermalStatus }.getOrNull() }

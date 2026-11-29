@@ -1,5 +1,20 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Pocket captions, speech flow and simpler voice settings
+
+- Let English-only CPU Pocket use the same installed acoustic word-alignment pack as seven-language Pocket. Both new setup choices include that pack. Existing legacy English-only installations remain usable; shared-pack availability refreshes the selected runtime without replacing its voice or restarting a download.
+- Recalculate audio reserves while waiting for slower CPU packets, retaining the original first-audio deadline, bounded queue and cancellation behavior. Disable idle spinning in the background alignment pool so it yields CPU time to speech synthesis. Natural punctuation and audio/caption frame mappings stay intact.
+- Give speech priority over optional caption refinement: defer cold alignment loading until synthesis finishes, admit warm alignment against the live audio reserve and measured work, and cancel it as that reserve falls. Keep slow caption callbacks outside the audio producer's lock and reduce caption-copy overhead. Text-arrival gaps do not count as completed synthesis; turning captions off cancels optional work without stopping speech.
+- Organize voice settings into **Voice**, **Languages** and **Setup** tabs with remembered scroll positions. Keep rate, volume, voice preview and output selection together; make reply and translation choices inline; place processing, timing and diagnostics under **Advanced**.
+- Give the first-launch welcome, settings surfaces and model cards explicit theme text/background pairs. Remove duplicate voice selectors and the settings-only audio-route popup while keeping the conversation's quick controls.
+- Add a themed AI-caption toggle beside Text chat. It hides spoken-reply captions while keeping recognition and translation-source text visible, and it does not interrupt the microphone or reply. Keep speech volume in the Voice tab.
+- Show Stop while listening with a 24% size pulse, three times the previous 8% amplitude. Reserve space for the pulse; other active phases remain static and reduced-motion preferences are respected.
+- Treat earlier playback measurements as historical under playback protocol 10. They remain readable and cannot qualify the changed reserve policy; English benchmark continuation also checks the shared alignment pack.
+
+Focused host, Compose and native-reference checks establish the tested routing, layout and buffering behavior. Full Android packaging, physical-phone caption synchronization and audible speech naturalness still require current-revision device validation.
+
+ONNX session construction cannot be interrupted once started after synthesis completion and can overlap a quickly started next reply. Legacy Moonshine alignment has no native inference cancellation. The fixes address reproducible caption interference paths; they do not establish freedom from all device resource contention.
+
 ## Portugal and Azores language preferences
 
 - Separate the requested reply language from the installed speaking voice. Portugal keeps `pt-PT`, Brazil keeps `pt-BR`, and unavailable Portugal output remains visible text-only without selecting a Brazilian or Android system voice.

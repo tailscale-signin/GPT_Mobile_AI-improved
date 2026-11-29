@@ -166,7 +166,7 @@ class VoiceSetupPlanPreferencesTest {
     @Test fun pendingLegacyEnglishChoiceStillDownloadsTinyCpuOnce() = runTest {
         val f = Fixture(this)
         runCurrent()
-        val legacy = VoiceSetupPreset.ENGLISH.preferences(requireNotNull(f.voice.preferences.value), UUID.randomUUID().toString()).copy(
+        val legacy = VoiceSetupPreset.ENGLISH.preferences(requireNotNull(f.voice.preferences.value), UUID.randomUUID().toString(), forcedAlignment = false).copy(
             recognitionModel = VoiceRecognitionModel.MOONSHINE_TINY,
             recognitionComputeAutomatic = false,
             setupInstallPlan = null

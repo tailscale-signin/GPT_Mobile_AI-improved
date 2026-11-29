@@ -477,7 +477,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstall.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlan.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallSequence.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsScreen.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyLanguageSettings.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/VoiceProfilePreparationTest.kt",
@@ -496,7 +498,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallSequenceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstallSelectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanPreferencesTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanPreferencesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsNavigationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsPreviewTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -505,7 +509,8 @@
       "invariants": [
         "Room opening sends no prompt; preparation uses selected profile/saved conversation policy.",
         "Spoken lookup updates need same-run active search; first-answer timing uses actual answer playback.",
-        "First run installs one verified recognition pack, selected Pocket output and accepted alignment. Display/journal identical NPU-or-CPU plan/bytes; retain legacy choices, pending-save recovery, cancel/resume and job ownership."
+        "First run installs one verified recognition pack, selected Pocket output and accepted alignment. Display/journal identical NPU-or-CPU plan/bytes; retain legacy choices, pending-save recovery, cancel/resume and job ownership.",
+        "Voice/Languages/Setup keep tab/scroll state, explicit surface content colours and inline language controls; advanced tuning stays optional."
       ],
       "routing": {
         "role": "user_control",
@@ -571,7 +576,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLeaseTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityMotionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWaveActivityTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWaveActivityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationCaptionPreferenceTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -587,7 +593,8 @@
         "Confirm recorder closure before retirement; stale owners cannot release newer leases.",
         "Capture precedes cold decoder load: retain at most 30 s startup PCM, then 4 s after draining; preserve admitted pre-roll on finish, discard cancelled turns. Loading is not silence.",
         "Cue preparation cannot gate mic admission or schedule later sound; permission/model/foreground/release ownership remains.",
-        "Canvas/central text fade grayscale/theme over 2 s. Stronger motion uses observed levels; unmetered speech is labelled activity, zero/refill quiet. Reduced motion disables decoration."
+        "Canvas/central text fade grayscale/theme over 2 s. Stronger motion uses observed levels; unmetered speech is labelled activity, zero/refill quiet. Reduced motion disables decoration.",
+        "Listening Stop alone pulses at 24% scale (threefold); reply-caption toggle preserves input/source text and never stops capture or playback."
       ],
       "routing": {
         "role": "user_control",
@@ -3793,7 +3800,7 @@
         "Compiled graphs have no native word alignment; require separate evidence, never invented boundaries.",
         "Rate/CPU-transformer threads retire incompatible engines; compiled English preserves other saved voices.",
         "Pocket keeps native boundaries/incremental input; missing refinement retains SDK estimates/post-tempo phrase cues.",
-        "Universal CTC: seven languages in playback/benchmarks; legacy attention English only. Setup keeps voice packs; removal waits for install owner."
+        "English CPU and multilingual share verified CTC; English retains legacy-only installs. New setup includes shared alignment; old journals keep exact downloads."
       ],
       "routing": {
         "role": "executor",
@@ -4073,7 +4080,8 @@
         "Learned 20 ms boundaries; controls prove no annotated accuracy/phone performance.",
         "Immediate PCM; one running/one pending analysis window cannot pause/re-segment/backpressure synthesis.",
         "Per-job privacy/attempt identity; late cues refine current/future highlights, never rewind heard words/revive cancelled replies.",
-        "Separate source-domain conversion from cross-waveform acoustics; retain paired float32 PCM/exact token-word projection/negative controls."
+        "Separate source-domain conversion from cross-waveform acoustics; retain paired float32 PCM/exact token-word projection/negative controls.",
+        "No idle ORT spin; live reserves preempt warm alignment, cold load waits for producer EOS, callbacks leave the PCM monitor. Protocol 10/policy v4 invalidate older qualification."
       ],
       "routing": {
         "role": "presentation",

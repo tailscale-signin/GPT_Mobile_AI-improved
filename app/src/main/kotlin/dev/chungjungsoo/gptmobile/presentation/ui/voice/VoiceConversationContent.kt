@@ -32,9 +32,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,10 +64,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -155,7 +162,8 @@ internal class VoiceConversationActions(
     val cancelTranslationRecognition: () -> Unit = {},
     val installForcedAlignment: () -> Unit = {},
     val cancelForcedAlignment: () -> Unit = {},
-    val removeForcedAlignment: () -> Unit = {}
+    val removeForcedAlignment: () -> Unit = {},
+    val changeCaptions: (Boolean) -> Unit = {}
 )
 
 @Composable
@@ -186,7 +194,7 @@ internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: V
                         VoiceTranslationSource(state.session.translationPrompt.takeIf { state.translationMode }, state.session.recognitionTranscript, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = sourceHeight))
                         VoiceConversationStatus(state, actions, compact, Modifier.weight(1f).fillMaxWidth())
                         if (state.translationMode || state.textOnlyReply) {
-                            VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight))
+                            VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight), visible = state.captions || state.textOnlyReply)
                         }
                         state.replyAvailabilityNotice?.let {
                             Text(it, Modifier.widthIn(max = 560.dp).testTag("voice_reply_availability"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
@@ -231,7 +239,7 @@ private fun VoiceTranslationSource(prompt: VoiceTranslationPrompt?, timing: Voic
 }
 
 @Composable
-private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Boolean, modifier: Modifier) {
+private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Boolean, modifier: Modifier, visible: Boolean = true) {
     val current = state.session
     var previous by remember { mutableStateOf<VoiceState?>(null) }
     if (current.reply.isNotBlank() && (previous?.reply != current.reply || previous?.readingDetails != current.readingDetails)) {
@@ -239,6 +247,7 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
             previous = VoiceState(reply = current.reply, readingDetails = current.readingDetails, replyComplete = true, captionPresentationId = current.captionPresentationId)
         }
     }
+    if (!visible) return
     val display = current.takeIf { it.reply.isNotBlank() } ?: previous ?: return
     VoiceLiveCaptions(display, compact, modifier, state.captionCursor.takeIf { display === current }, replyOnly = true)
 }
@@ -308,7 +317,7 @@ private fun VoiceConversationStatus(state: VoiceConversationUiState, actions: Vo
         }
         val content: @Composable () -> Unit = {
             val showingInput = state.session.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING) || state.session.hasDraft
-            if (state.captions && !state.translationMode && (!state.textOnlyReply || showingInput)) {
+            if (!state.translationMode && (showingInput || state.captions && !state.textOnlyReply)) {
                 VoiceLiveCaptions(state.session, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth(), state.captionCursor)
             }
             VoiceConversationSetup(state, actions)
@@ -436,16 +445,29 @@ private fun VoiceConversationControls(state: VoiceConversationUiState, actions: 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        VoiceMicrophoneButton(
-            action = action,
-            onClick = actions.toggleMicrophone,
-            enabled = action != VoiceMicrophoneAction.LISTEN || state.enabled && state.voiceReady && state.preferencesApplied && state.recognitionReady && state.session.phase != VoicePhase.REVIEWING,
-            modifier = Modifier.size(88.dp).testTag("voice_microphone_toggle"),
-            iconSize = 44.dp,
-            listening = state.session.phase == VoicePhase.LISTENING
-        )
+        Box(Modifier.size(112.dp), contentAlignment = Alignment.Center) {
+            VoiceMicrophoneButton(
+                action = action,
+                onClick = actions.toggleMicrophone,
+                enabled = action != VoiceMicrophoneAction.LISTEN || state.enabled && state.voiceReady && state.preferencesApplied && state.recognitionReady && state.session.phase != VoicePhase.REVIEWING,
+                modifier = Modifier.size(88.dp).testTag("voice_microphone_toggle"),
+                iconSize = 44.dp,
+                listening = state.session.phase == VoicePhase.LISTENING
+            )
+        }
         Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Spacer(Modifier.weight(1f))
+            VoiceControl(
+                "Captions",
+                Icons.Rounded.ClosedCaption,
+                { actions.changeCaptions(!state.captions) },
+                Modifier.weight(1f).testTag("voice_captions_toggle").semantics {
+                    role = Role.Switch
+                    toggleableState = if (state.captions) ToggleableState.On else ToggleableState.Off
+                    stateDescription = if (state.captions) "AI captions on" else "AI captions off"
+                },
+                enabled = state.preferencesApplied,
+                active = state.captions
+            )
             VoiceControl("Text chat", Icons.Rounded.ChatBubbleOutline, actions.openChat, Modifier.weight(1f))
             val language = if (state.translationMode) {
                 val pair = state.translationPair.normalized()
@@ -496,8 +518,8 @@ private fun VoiceConversationControls(state: VoiceConversationUiState, actions: 
 }
 
 @Composable
-private fun VoiceControl(label: String, image: ImageVector, click: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    TextButton(onClick = click, enabled = enabled, modifier = modifier) {
+private fun VoiceControl(label: String, image: ImageVector, click: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = true) {
+    TextButton(onClick = click, enabled = enabled, modifier = modifier, colors = ButtonDefaults.textButtonColors(contentColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(image, null, Modifier.size(22.dp))
             Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)

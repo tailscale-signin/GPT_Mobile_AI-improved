@@ -10,7 +10,7 @@ internal class PocketCaptionCapture(
     private val submit: (String, Int, Long, FloatArray) -> Unit,
     private val unavailable: (PocketCaptionStatus) -> Unit
 ) : AutoCloseable {
-    private val source = ByteArrayOutputStream()
+    private val source = CaptionSource()
     private val samples = FloatArray(PocketCaptionPolicy.MAX_PHRASE_FRAMES)
     private val words = TreeMap<Int, VoiceWordCue>()
     private var frames = 0L
@@ -25,9 +25,13 @@ internal class PocketCaptionCapture(
 
     /** Called only after the corresponding PCM has been accepted by the playback timeline. */
     fun accept(chunk: VoicePcmChunk) {
-        for (sample in chunk.samples) {
-            samples[(frames % samples.size).toInt()] = sample
-            frames++
+        var offset = 0
+        while (offset < chunk.samples.size) {
+            val start = (frames % samples.size).toInt()
+            val count = minOf(samples.size - start, chunk.samples.size - offset)
+            chunk.samples.copyInto(samples, start, offset, offset + count)
+            frames += count
+            offset += count
         }
         if (!sourceWordTiming) return
         for (cue in chunk.wordCues) {
@@ -88,9 +92,10 @@ internal class PocketCaptionCapture(
 
     @Synchronized private fun text(start: Int, end: Int): String? {
         if (start < 0 || end <= start || end > source.size()) return null
-        val bytes = source.toByteArray()
+        // A cue lookup copies only that cue, not every byte of the reply so far.
+        val bytes = source.range(start, end)
         return try {
-            bytes.decodeToString(start, end, throwOnInvalidSequence = true)
+            bytes.decodeToString(throwOnInvalidSequence = true)
         } catch (_: CharacterCodingException) {
             null
         } finally {
@@ -100,7 +105,16 @@ internal class PocketCaptionCapture(
 
     override fun close() {
         samples.fill(0f)
-        synchronized(this) { source.reset() }
+        synchronized(this) { source.clear() }
         words.clear()
+    }
+
+    /** All accesses use the capture's monitor, including the SDK input feeder. */
+    private class CaptionSource : ByteArrayOutputStream() {
+        fun range(start: Int, end: Int): ByteArray = buf.copyOfRange(start, end)
+        fun clear() {
+            buf.fill(0)
+            reset()
+        }
     }
 }

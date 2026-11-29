@@ -126,7 +126,7 @@ class VoiceSetupPreferencesTest {
             assertEquals(preset.recognition, selected.recognitionConfiguration)
             assertEquals(preset.speechBackend, f.backend.state.value?.value?.backend)
             assertEquals(listOf(preset), f.downloads)
-            val includesAlignment = preset == VoiceSetupPreset.MULTILINGUAL
+            val includesAlignment = true
             assertEquals(listOf(includesAlignment), f.alignmentDownloads)
             assertEquals(includesAlignment, selected.setupForcedAlignment)
             assertEquals(includesAlignment, f.coordinator.forcedAlignmentTarget.value)
@@ -358,10 +358,13 @@ class VoiceSetupPreferencesTest {
     }
 
     @Test fun staleOrMalformedAlignmentFlagsCannotExpandOtherPresets() {
-        for (selection in listOf("REQUIRED", "EXISTING", "ENGLISH", "unknown")) {
+        for (selection in listOf("REQUIRED", "EXISTING", "unknown")) {
             assertFalse(readVoicePreferences(mapOf("voice_setup_selection" to selection, "voice_setup_forced_alignment" to true)).setupForcedAlignment)
         }
         assertFalse(readVoicePreferences(mapOf("voice_setup_selection" to "MULTILINGUAL", "voice_setup_forced_alignment" to "true")).setupForcedAlignment)
-        assertTrue(readVoicePreferences(mapOf("voice_setup_selection" to "MULTILINGUAL", "voice_setup_forced_alignment" to true)).setupForcedAlignment)
+        for (selection in listOf("ENGLISH", "MULTILINGUAL")) {
+            assertTrue(readVoicePreferences(mapOf("voice_setup_selection" to selection, "voice_setup_forced_alignment" to true)).setupForcedAlignment)
+            assertFalse(readVoicePreferences(mapOf("voice_setup_selection" to selection)).setupForcedAlignment)
+        }
     }
 }

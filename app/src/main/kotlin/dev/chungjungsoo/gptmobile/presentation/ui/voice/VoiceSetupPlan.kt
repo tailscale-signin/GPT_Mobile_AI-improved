@@ -9,7 +9,6 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
 internal data class VoiceSetupPlan(val preset: VoiceSetupPreset, val install: VoiceInstallPlan) {
     init {
         require(install.streamingEngine == preset.engine && install.nativeVariant == null)
-        require(!install.forcedAlignment || preset == VoiceSetupPreset.MULTILINGUAL)
         require(
             install.recognitionModel == VoiceRecognitionModel.DEFAULT ||
                 preset == VoiceSetupPreset.ENGLISH &&

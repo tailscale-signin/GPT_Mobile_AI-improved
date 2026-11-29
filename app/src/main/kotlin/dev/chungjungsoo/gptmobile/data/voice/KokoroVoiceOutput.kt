@@ -414,9 +414,13 @@ internal class KokoroVoiceOutput(
         speechVolume = VoiceSpeechVolume.normalize(value)
     }
 
-    /** Capture this preference for the next playback without resetting an active word or engine. */
+    /** Stop optional work immediately; enabling it applies to the next synthesis owner. */
     override fun configureCaptionAlignment(enabled: Boolean) {
         captionAlignmentEnabled = enabled
+        active?.let { playback ->
+            playback.captionAlignmentEnabled = enabled
+            if (!enabled) playback.captionEngine?.stopCaptionAlignment()
+        }
     }
 
     /** Hydrates the global default without changing any device-specific saved calibration. */
@@ -585,7 +589,7 @@ internal class KokoroVoiceOutput(
         val audioStarted: (() -> Unit)?,
         val onRange: SpokenRangeObserver?,
         val onTimedRange: TimedSpokenRangeObserver?,
-        val captionAlignmentEnabled: Boolean,
+        @Volatile var captionAlignmentEnabled: Boolean,
         val pause: VoicePauseDuration,
         val performance: VoicePerformanceMode,
         val rate: Float,
@@ -601,6 +605,8 @@ internal class KokoroVoiceOutput(
         val pcm = ArrayBlockingQueue<VoicePcmSlice>(KokoroPcmBatches.QUEUE_BATCHES)
         val firstPcmOrTerminal = CountDownLatch(1)
         val adaptive = VoiceAdaptivePlayback(performance)
+
+        @Volatile var captionEngine: VoicePhraseEngine? = null
 
         @Volatile var nativePhrase: NativePhraseInFlight? = null
         val enqueuedFrames = AtomicLong()
@@ -1062,7 +1068,11 @@ internal class KokoroVoiceOutput(
             if (active !== playback) return
             model.engine.resetCancellation()
             if (active !== playback) return
+            playback.captionEngine = model.engine
+            updateCaptionPlayback(playback)
             model.engine.setCaptionAlignmentEnabled(playback.captionAlignmentEnabled && (playback.onRange != null || playback.onTimedRange != null))
+            // A main-thread toggle may arrive while the synthesis owner configures itself.
+            if (!playback.captionAlignmentEnabled) model.engine.stopCaptionAlignment()
             if (active !== playback) return
             playback.preparing = false
             measuredSynthesis.value = VoiceSynthesisFeedback(threads = playback.key.threads, warm = wasWarm, warmAtRequest = playback.warmAtRequest, engineReused = wasWarm, executionProvider = model.engine.executionProvider, bufferState = "preparing")
@@ -1255,6 +1265,7 @@ internal class KokoroVoiceOutput(
             playback.firstPcmOrTerminal.countDown()
             performanceHint?.close()
             playback.synthesizing = false
+            updateCaptionPlayback(playback)
             playback.cancelledAt?.let { stopped -> measuredSynthesis.update { it.copy(cancellationMs = SystemClock.elapsedRealtime() - stopped) } }
         }
     }
@@ -1441,26 +1452,28 @@ internal class KokoroVoiceOutput(
         update: VoiceCaptionUpdate,
         project: (List<VoiceStreamCue>) -> List<VoiceReplyStreamCaption>
     ) {
-        synchronized(stream) {
-            if (active !== playback || closed) return
-            runCatching { update.alignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
-            val mapped = stream.captionUpdate(update) ?: return
-            val captions = try {
-                project(mapped.cues)
-            } catch (_: IllegalArgumentException) {
-                return
-            } catch (_: IllegalStateException) {
-                return
-            }
-            val replacement = captions.map { (segment, text, cue) ->
-                VoicePcmCue(streamStart + cue.startFrame, segment, text, cue.range, streamStart + cue.endFrame, cue.provenance, streamStart, cue.startByte, cue.endByte)
-            }
-            if (!playback.captions.replaceStream(streamStart, mapped.startByte, mapped.endByte, replacement)) return
-            runCatching {
-                for ((segment, _, cue) in captions) {
-                    playback.measurements?.captionsPrepared(segment, listOf(cue.range))
-                    playback.measurements?.captionTimingObserved(segment, cue.range, cue.provenance)
-                }
+        if (active !== playback || closed) return
+        runCatching { update.alignmentEvidence?.let { playback.measurements?.captionAlignmentObserved(it) } }
+        if (active !== playback || closed) return
+        // Only the small frame-history read shares the producer's stream monitor.
+        // Projection, replacement and observer callbacks cannot hold the next PCM packet.
+        val mapped = stream.captionUpdate(update) ?: return
+        val captions = try {
+            project(mapped.cues)
+        } catch (_: IllegalArgumentException) {
+            return
+        } catch (_: IllegalStateException) {
+            return
+        }
+        val replacement = captions.map { (segment, text, cue) ->
+            VoicePcmCue(streamStart + cue.startFrame, segment, text, cue.range, streamStart + cue.endFrame, cue.provenance, streamStart, cue.startByte, cue.endByte)
+        }
+        if (active !== playback || closed) return
+        if (!playback.captions.replaceStream(streamStart, mapped.startByte, mapped.endByte, replacement)) return
+        runCatching {
+            for ((segment, _, cue) in captions) {
+                playback.measurements?.captionsPrepared(segment, listOf(cue.range))
+                playback.measurements?.captionTimingObserved(segment, cue.range, cue.provenance)
             }
         }
     }
@@ -1471,6 +1484,7 @@ internal class KokoroVoiceOutput(
             while (active === playback) {
                 if (playback.pcm.offer(batch, POLL_MS, TimeUnit.MILLISECONDS)) {
                     playback.enqueuedFrames.addAndGet(batch.size.toLong())
+                    updateCaptionPlayback(playback)
                     if (active !== playback) {
                         playback.pcm.remove(batch)
                         return false
@@ -1571,6 +1585,17 @@ internal class KokoroVoiceOutput(
 
     private fun bufferedAudioMs(playback: Playback): Long =
         (playback.enqueuedFrames.get() - playback.consumedFrames.get()).coerceAtLeast(0) * 1_000 / VOICE_PCM_SAMPLE_RATE
+
+    private fun updateCaptionPlayback(playback: Playback) {
+        if (active !== playback) return
+        playback.captionEngine?.updateCaptionPlaybackState(
+            VoiceCaptionPlaybackState(
+                bufferedAudioMs(playback),
+                playback.adaptive.bufferMs().toLong(),
+                !playback.synthesisDone
+            )
+        )
+    }
 
     private fun publishFeedback(playback: Playback) {
         if (active !== playback) return
@@ -1722,24 +1747,33 @@ internal class KokoroVoiceOutput(
         val phase = if (startup) "startup" else "refill"
         measuredSynthesis.update { it.copy(bufferState = if (startup) "preparing" else "refilling") }
         val started = SystemClock.elapsedRealtime()
-        val proposedWait = playback.adaptive.primeWaitMs(startup)
-        val waitMs = if (startup) VoiceAdaptivePlayback.startupWaitMs(started - playback.startedAt, proposedWait) else proposedWait
-        val deadline = started + waitMs
-        val target = sampleRate.toLong() * playback.adaptive.bufferMs(startup) / 1_000
+        var proposedWait = 0L
+        var waitMs = 0L
+        var target = 0L
+        fun refreshTarget(): Long {
+            proposedWait = playback.adaptive.primeWaitMs(startup)
+            // A slower SDK delivery can arrive while this reserve is waiting. Use
+            // the new measured cadence, but never restart the elapsed wait or its
+            // absolute first-audio budget after model preparation.
+            waitMs = if (startup) VoiceAdaptivePlayback.startupWaitMs(started - playback.startedAt, proposedWait) else proposedWait
+            target = sampleRate.toLong() * playback.adaptive.bufferMs(startup) / 1_000
+            return target
+        }
+        refreshTarget()
         val exit = KokoroPcmBatches.awaitReserve(
             queue = playback.pcm,
-            targetFrames = target,
+            targetFrames = ::refreshTarget,
             acceptedFrames = { playback.enqueuedFrames.get() - playback.consumedFrames.get() },
             canWait = { active === playback && !playback.synthesisDone },
             producerPending = {
                 val waitingForWords = playback.awaitingIncrementalText && playback.incrementalText?.allSubmittedTextRendered() == true
                 !playback.segments.isEmpty() || playback.synthesizing && !waitingForWords
             },
-            deadlineReached = { SystemClock.elapsedRealtime() >= deadline },
+            deadlineReached = { SystemClock.elapsedRealtime() - started >= waitMs },
             nativeReserveExit = {
                 val now = SystemClock.elapsedRealtime()
                 playback.nativePhrase?.let { phrase ->
-                    playback.adaptive.nativeReserveExit(bufferedAudioMs(playback), deadline - now, now - phrase.startedAt, phrase.words)
+                    playback.adaptive.nativeReserveExit(bufferedAudioMs(playback), waitMs - (now - started), now - phrase.startedAt, phrase.words)
                 }
             },
             poll = {
@@ -1834,6 +1868,7 @@ internal class KokoroVoiceOutput(
         playback.lastPlaybackHead = head
         val frames = (playback.playbackHeadWraps shl 32) + head
         playback.consumedFrames.set(frames)
+        updateCaptionPlayback(playback)
         val now = SystemClock.elapsedRealtime()
         val route = track.routedDevice
         if (route == null && playback.routeId != -1) {

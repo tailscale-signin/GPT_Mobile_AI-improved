@@ -74,14 +74,24 @@ internal fun VoiceTranscriptScreen(
                 onProfileSettings = destinations.profileSettings,
                 onOpenConversation = destinations.conversation,
                 bottomInteractionContent = {
-                    if (captions && session.phase in setOf(VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.SPEAKING)) {
-                        VoiceLiveCaptions(session, compact = true, modifier = Modifier.fillMaxWidth(), cursor = captionCursor)
-                    }
+                    VoiceTranscriptCaptions(session, captions, captionCursor)
                     VoiceTranscriptOutputControls(status, session.copy(phase = controls.phase).microphoneAction, microphone, listening = controls.phase == VoicePhase.LISTENING)
                     bottomInteractionContent?.invoke()
                 }
             )
         }
+    }
+}
+
+/** The caption preference affects the assistant; captured user words remain visible. */
+@Composable
+internal fun VoiceTranscriptCaptions(
+    session: VoiceState,
+    assistantCaptions: Boolean,
+    captionCursor: kotlinx.coroutines.flow.StateFlow<dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionCursor>? = null
+) {
+    if (session.phase in setOf(VoicePhase.LISTENING, VoicePhase.FINALIZING) || assistantCaptions && session.phase == VoicePhase.SPEAKING) {
+        VoiceLiveCaptions(session, compact = true, modifier = Modifier.fillMaxWidth(), cursor = captionCursor)
     }
 }
 

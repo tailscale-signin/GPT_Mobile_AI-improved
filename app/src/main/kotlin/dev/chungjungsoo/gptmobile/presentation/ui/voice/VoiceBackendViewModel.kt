@@ -369,7 +369,17 @@ internal class VoiceBackendViewModel internal constructor(
         pocketForcedAlignmentStore ?: withContext(io) { createPocketForcedAlignmentStore(context) }.also { store ->
             pocketForcedAlignmentStore = store
             viewModelScope.launch {
-                store.state.collect { model -> mutable.value = mutable.value.copy(pocketForcedAlignmentModel = model) }
+                store.state.collect { model ->
+                    val wasReady = mutable.value.pocketForcedAlignmentModel?.status == LocalVoiceModelStatus.READY
+                    mutable.value = mutable.value.copy(pocketForcedAlignmentModel = model)
+                    if (mutable.value.backend == VoiceSpeechBackend.POCKET_CPU &&
+                        wasReady != (model.status == LocalVoiceModelStatus.READY)
+                    ) {
+                        // A new factory identity retires an English engine opened before the
+                        // shared pack was installed; existing warm keys stay immutable.
+                        reconcile(force = true)
+                    }
+                }
             }
             viewModelScope.launch { store.refresh() }
         }
@@ -642,7 +652,7 @@ internal class VoiceBackendViewModel internal constructor(
             val descriptor = MediaPipeSpeechCatalog.model(engine)
             val models = streamingModels()
             val captions = if (engine == MediaPipeSpeechEngine.POCKET) pocketCaptionModels() else null
-            val forcedCaptions = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) pocketForcedAlignmentModels() else null
+            val forcedCaptions = if (engine == MediaPipeSpeechEngine.POCKET || engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) pocketForcedAlignmentModels() else null
             // Only inspect the selected pack. Voice/rate changes reuse the verified generation
             // instead of hashing every installed model or starting unrelated downloads.
             if (refreshedStreamingModels.add(engine)) viewModelScope.launch { models.refresh(engine, forceVerification = false) }

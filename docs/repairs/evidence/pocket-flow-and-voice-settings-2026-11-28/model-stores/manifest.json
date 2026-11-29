@@ -1,0 +1,23 @@
+{
+  "intake": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt": "296036c97ee2d5e57b6894e34588d760718eca7db43a32678e5eee9fd31df708",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionModelStore.kt": "6f4e47d0f7ee17bdded2ccaee66b97c0481b153be876e09cd634f17f37636377",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt": "7076b1768ce9d1983719f7b88922fa61d78ac0cd791ef664c2b26438287a3356",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStoreTest.kt": "5f4a671819fe7aea4d852907059e19ef20e15ad2b0251254f1feb0f6bda8b531",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionModelStoreTest.kt": "e51e91ad831bcc0d22356a5e0004065ea3640d80adbfa50c13fb0e1c656cee33",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStoreTest.kt": "bb848991376cc0b5b33927ea80771fab11f2de0a5fd66685ea15c6b5fef97aa4"
+  },
+  "scope": "Complete production model stores and complete named model-store JUnit suites. Real verification, hashing, file publication, mutex ownership and injected blocking network transfer. Actual Android Context APIs loaded; no phone or production model downloads. Other production caption dependencies linked from manifested caption core.",
+  "dependencies": {
+    "/workspace/scratch/a7a9251bcc10/validation/english-caption-core/current/tests.jar": "91610f4fe97bb0bdebf54cac04ff3ffa4cf931ce5275cc9556fd25a0e2fc4211"
+  },
+  "production_compile_exit": 0,
+  "tests_compile_exit": 0,
+  "junit_exit": 0,
+  "test_classes": [
+    "LocalVoiceModelStoreTest",
+    "PocketCaptionModelStoreTest",
+    "PocketForcedAlignmentModelStoreTest"
+  ]
+}

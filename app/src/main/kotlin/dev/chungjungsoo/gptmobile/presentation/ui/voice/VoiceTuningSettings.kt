@@ -24,34 +24,42 @@ internal fun VoiceTuningSettings(
     history: VoicePerformanceHistory,
     feedback: StateFlow<VoiceSynthesisFeedback>?,
     adjustCaptionOffset: (Int) -> Unit,
-    language: SpeechLanguage
+    language: SpeechLanguage,
+    tab: VoiceSettingsTab = VoiceSettingsTab.SETUP
 ) {
-    VoiceSpeechVolumeSettings(value.speechVolume) { change(value.copy(speechVolume = it)) }
-    VoiceSettingsSection("Conversation pacing")
-    VoiceSettingSwitch("Speak a brief acknowledgment while thinking", value.spokenAcknowledgments) { change(value.copy(spokenAcknowledgments = it)) }
-    VoiceSettingsSection("Listening response")
-    VoiceChoice("Listening style", value.listeningStyle.name, VoiceListeningStyle.entries.map { it.name to it.label }, { change(value.copy(listeningStyle = VoiceListeningStyle.valueOf(it))) })
-    Text("Quick responds sooner; Thoughtful allows longer pauses.", style = MaterialTheme.typography.bodySmall)
-    VoiceChoice("Microphone batch", value.captureBatchMs.toString(), listOf(20, 40, 80, 100).map { it.toString() to "$it ms" }, { change(value.copy(captureBatchMs = it.toInt())) })
-    VoiceSettingSwitch("Interrupt replies by speaking", value.handsFreeInterruption) { change(value.copy(handsFreeInterruption = it)) }
-    Text("Hands-free interruption uses echo cancellation when the active audio route supports it.", style = MaterialTheme.typography.bodySmall)
-    VoiceSettingsSection("Pronunciation")
-    val dictionaryLanguage = value.pronunciationLanguage(language.dictionaryLanguage)
-    val dictionaryChoices = VoicePronunciationLocales.choices(language.dictionaryLanguage)
-    if (dictionaryChoices.size > 1) {
-        VoiceChoice("Pronunciation dictionary", dictionaryLanguage, dictionaryChoices, { selected ->
-            change(value.copy(pronunciationLocales = value.pronunciationLocales + (language.dictionaryLanguage to selected)))
-        })
-        Text("Regional dictionaries add your local names and spellings. Shared corrections still apply. The selected voice determines the spoken accent.", style = MaterialTheme.typography.bodySmall)
+    when (tab) {
+        VoiceSettingsTab.VOICE -> {
+            VoiceSettingsCard("Volume & listening") {
+                VoiceSpeechVolumeSettings(value.speechVolume) { change(value.copy(speechVolume = it)) }
+                VoiceChoice("Listening style", value.listeningStyle.name, VoiceListeningStyle.entries.map { it.name to it.label }, { change(value.copy(listeningStyle = VoiceListeningStyle.valueOf(it))) })
+                Text("Quick responds sooner; Thoughtful allows longer pauses.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                VoiceSettingSwitch("Interrupt replies by speaking", value.handsFreeInterruption) { change(value.copy(handsFreeInterruption = it)) }
+            }
+        }
+        VoiceSettingsTab.LANGUAGES -> {
+            VoiceSettingsDisclosure("Pronunciation", "Names and words your voice should pronounce differently", "voice_pronunciation_settings") {
+                val dictionaryLanguage = value.pronunciationLanguage(language.dictionaryLanguage)
+                val dictionaryChoices = VoicePronunciationLocales.choices(language.dictionaryLanguage)
+                if (dictionaryChoices.size > 1) {
+                    VoiceChoice("Pronunciation dictionary", dictionaryLanguage, dictionaryChoices, { selected ->
+                        change(value.copy(pronunciationLocales = value.pronunciationLocales + (language.dictionaryLanguage to selected)))
+                    })
+                }
+                VoicePronunciationEditor(dictionaryLanguage, value.editableDictionary(language.dictionaryLanguage), value.inheritedDictionary(language.dictionaryLanguage)) {
+                    change(value.withDictionary(language.dictionaryLanguage, it))
+                }
+            }
+        }
+        VoiceSettingsTab.SETUP -> {
+            VoiceSettingSwitch("Speak a brief acknowledgment while thinking", value.spokenAcknowledgments) { change(value.copy(spokenAcknowledgments = it)) }
+            VoiceChoice("Microphone batch", value.captureBatchMs.toString(), listOf(20, 40, 80, 100).map { it.toString() to "$it ms" }, { change(value.copy(captureBatchMs = it.toInt())) })
+            VoiceSettingsSection("Caption adjustment")
+            VoiceCaptionAdjustment(value.captionOffsetMs, feedback, adjustCaptionOffset)
+            VoiceSettingsSection("Performance")
+            VoiceSynthesisStatus(feedback)
+            VoicePerformancePanel(history, feedback?.collectAsStateWithLifecycle()?.value)
+        }
     }
-    VoicePronunciationEditor(dictionaryLanguage, value.editableDictionary(language.dictionaryLanguage), value.inheritedDictionary(language.dictionaryLanguage)) {
-        change(value.withDictionary(language.dictionaryLanguage, it))
-    }
-    VoiceSettingsSection("Caption alignment")
-    VoiceCaptionAdjustment(value.captionOffsetMs, feedback, adjustCaptionOffset)
-    VoiceSettingsSection("Performance")
-    VoiceSynthesisStatus(feedback)
-    VoicePerformancePanel(history, feedback?.collectAsStateWithLifecycle()?.value)
 }
 
 @Composable

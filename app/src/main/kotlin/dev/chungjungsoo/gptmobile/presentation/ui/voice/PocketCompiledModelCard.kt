@@ -34,7 +34,8 @@ internal fun PocketCompiledModelCard(
     remove: () -> Unit,
     preview: () -> Unit = {},
     previewError: String? = null,
-    setup: Boolean = false
+    setup: Boolean = false,
+    showVoiceSelection: Boolean = true
 ) {
     val current = state ?: LocalVoiceModelState(totalBytes = PocketCompiledSpeechCatalog.TOTAL_BYTES)
     val caption = captionState ?: LocalVoiceModelState(totalBytes = PocketCaptionModelStore.TOTAL_BYTES)
@@ -50,13 +51,15 @@ internal fun PocketCompiledModelCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Pocket · GPU / Qualcomm NPU voice pack", style = MaterialTheme.typography.titleMedium)
             Text("English streaming speech · experimental. The GPU and Qualcomm NPU choices share this pack. A preview checks whether the selected accelerator can open it on this phone.", style = MaterialTheme.typography.bodySmall)
-            VoiceChoice(
-                "Streaming voice",
-                selected,
-                PocketCompiledSpeechCatalog.VOICES.map { it to it.replaceFirstChar(Char::uppercaseChar) },
-                selectVoice,
-                enabled = enabled
-            )
+            if (showVoiceSelection) {
+                VoiceChoice(
+                    "Streaming voice",
+                    selected,
+                    PocketCompiledSpeechCatalog.VOICES.map { it to it.replaceFirstChar(Char::uppercaseChar) },
+                    selectVoice,
+                    enabled = enabled
+                )
+            }
             MediaPipeSpeechVoices.attribution(selected)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             when {
                 current.status == LocalVoiceModelStatus.DOWNLOADING || caption.status == LocalVoiceModelStatus.DOWNLOADING -> {

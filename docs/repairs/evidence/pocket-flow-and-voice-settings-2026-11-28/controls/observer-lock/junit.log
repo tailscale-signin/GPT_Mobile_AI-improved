@@ -1,0 +1,17 @@
+JUnit version 4.13.2
+.OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+..........E.................................................................
+Time: 9.696
+There was 1 failure:
+1) slowAcousticObserversCannotHoldTheNextPcmPacket(dev.chungjungsoo.gptmobile.data.voice.KokoroStreamingOutputRegressionTest)
+java.lang.AssertionError: Optional observer work must not own the PCM stream monitor
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at dev.chungjungsoo.gptmobile.data.voice.KokoroStreamingOutputRegressionTest.slowAcousticObserversCannotHoldTheNextPcmPacket$lambda$0(SelectedRegressions.kt:180)
+	at dev.chungjungsoo.gptmobile.data.voice.KokoroStreamingOutputRegressionTest.withStreamingOutput(SelectedRegressions.kt:734)
+	at dev.chungjungsoo.gptmobile.data.voice.KokoroStreamingOutputRegressionTest.withStreamingOutput$default(SelectedRegressions.kt:696)
+	at dev.chungjungsoo.gptmobile.data.voice.KokoroStreamingOutputRegressionTest.slowAcousticObserversCannotHoldTheNextPcmPacket(SelectedRegressions.kt:164)
+	Suppressed: org.robolectric.android.internal.AndroidTestEnvironment$UnExecutedRunnablesException: Main looper has queued unexecuted runnables. This might be the cause of the test failure. You might need a shadowOf(Looper.getMainLooper()).idle() call.
+
+FAILURES!!!
+Tests run: 76,  Failures: 1

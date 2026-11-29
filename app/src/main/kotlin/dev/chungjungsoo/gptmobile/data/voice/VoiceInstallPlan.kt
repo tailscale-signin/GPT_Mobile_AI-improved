@@ -18,7 +18,7 @@ internal data class VoiceInstallPlan(
     init {
         require(streamingEngine in setOf(MediaPipeSpeechEngine.POCKET, MediaPipeSpeechEngine.POCKET_MULTILINGUAL))
         require(nativeVariant == null || recognitionModel == VoiceRecognitionModel.MOONSHINE_TINY && recognitionCompute == VoiceRecognitionCompute.CPU && streamingEngine == MediaPipeSpeechCatalog.DEFAULT_ENGINE)
-        require(!forcedAlignment || streamingEngine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL && nativeVariant == null)
+        require(!forcedAlignment || nativeVariant == null)
     }
 
     val downloadBytes: Long get() = recognition.downloadBytes + streaming.downloadBytes + (nativeVariant?.downloadBytes ?: 0) + if (forcedAlignment) PocketForcedAlignmentModelStore.TOTAL_BYTES else 0

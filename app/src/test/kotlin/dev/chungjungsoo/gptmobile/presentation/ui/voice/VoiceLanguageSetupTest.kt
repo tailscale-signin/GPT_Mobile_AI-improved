@@ -95,7 +95,7 @@ class VoiceLanguageSetupTest {
     }
 
     @Test fun theAcceptedProcessorStaysVisibleWhenAvailablePlansChangeBeforeRetry() {
-        val accepted = VoiceSetupPreset.ENGLISH.plan(VoiceRecognitionCompute.NPU)
+        val accepted = VoiceSetupPreset.ENGLISH.plan(VoiceRecognitionCompute.NPU, forcedAlignment = false)
         var retried: VoiceSetupPlan? = null
         render {
             VoiceLanguageSetup(
@@ -116,7 +116,7 @@ class VoiceLanguageSetupTest {
         }
         compose.onNodeWithTag("voice_setup_english").assertIsNotEnabled().performClick()
         compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().assertIsNotEnabled().performClick()
-        compose.onNodeWithText("Advanced voice settings").performScrollTo().assertIsNotEnabled().performClick()
+        compose.onNodeWithText("Voice settings").performScrollTo().assertIsNotEnabled().performClick()
         compose.runOnIdle { assertEquals(0, actions) }
     }
 
@@ -272,7 +272,7 @@ class VoiceLanguageSetupTest {
             setup(selected = VoiceSetupPreset.MULTILINGUAL, recognition = installed, speech = installed, ready = true, forcedAlignment = missing, retry = { retries++ })
         }
         compose.onNodeWithText("Both voice packs are ready.").assertIsDisplayed()
-        compose.onNodeWithText("Multilingual word alignment").assertDoesNotExist()
+        compose.onNodeWithText("Pocket word timing").assertDoesNotExist()
         compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, retries) }
     }
@@ -282,7 +282,7 @@ class VoiceLanguageSetupTest {
         render {
             setup(selected = VoiceSetupPreset.MULTILINGUAL, recognition = installed, speech = installed, ready = true, includeForcedAlignment = true, forcedAlignment = missing, retry = { retries++ })
         }
-        compose.onNodeWithText("Multilingual word alignment").assertIsDisplayed()
+        compose.onNodeWithText("Pocket word timing").assertIsDisplayed()
         compose.onNodeWithText("Not installed").assertIsDisplayed()
         compose.onNodeWithText("Both voice packs are ready.").assertDoesNotExist()
         compose.onNodeWithText("All three model packs are installed.").assertDoesNotExist()
@@ -317,7 +317,7 @@ class VoiceLanguageSetupTest {
         compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
     }
 
-    @Test fun unknownThirdPackWaitsForVerificationAndEnglishNeverAcquiresIt() {
+    @Test fun unknownAlignmentPackWaitsForVerificationForBothSelectedPresets() {
         var preset by mutableStateOf(VoiceSetupPreset.MULTILINGUAL)
         var actions = 0
         render {
@@ -326,8 +326,9 @@ class VoiceLanguageSetupTest {
         compose.onNodeWithText("Checking your selected voice packs…").assertIsDisplayed()
         compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
         compose.runOnIdle { preset = VoiceSetupPreset.ENGLISH }
-        compose.onNodeWithText("Both voice packs are ready.").assertIsDisplayed()
-        compose.onNodeWithText("Multilingual word alignment").assertDoesNotExist()
+        compose.onNodeWithText("Checking your selected voice packs…").assertIsDisplayed()
+        compose.onNodeWithText("Both voice packs are ready.").assertDoesNotExist()
+        compose.onNodeWithText("Pocket word timing").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, actions) }
     }
 
@@ -356,7 +357,7 @@ class VoiceLanguageSetupTest {
         forcedAlignment: LocalVoiceModelState? = null
     ) {
         VoiceLanguageSetup(
-            selected?.plan(forcedAlignment = includeForcedAlignment && selected == VoiceSetupPreset.MULTILINGUAL), recognition, speech, installation, applying, ready, error,
+            selected?.plan(forcedAlignment = includeForcedAlignment), recognition, speech, installation, applying, ready, error,
             { select(it.preset) }, retry, cancel, advanced, report, forcedAlignmentModel = forcedAlignment,
             plans = VoiceSetupPreset.entries.associateWith { it.plan() }
         )

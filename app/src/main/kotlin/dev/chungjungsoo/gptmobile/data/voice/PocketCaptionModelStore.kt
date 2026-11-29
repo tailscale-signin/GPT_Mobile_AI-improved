@@ -33,6 +33,7 @@ class PocketCaptionModelStore internal constructor(
     fun isReady(): Boolean = store.isInstalled()
     fun modelDirectory(): File = store.modelDirectory()
     suspend fun refresh(forceVerification: Boolean = true) = store.refresh(forceVerification)
+    suspend fun refreshIfIdle(forceVerification: Boolean = true): Boolean = store.refreshIfIdle(forceVerification)
     suspend fun remove() = store.remove()
     fun cancelInstall() = store.cancelInstall()
 

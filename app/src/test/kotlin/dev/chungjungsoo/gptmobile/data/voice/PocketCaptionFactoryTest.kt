@@ -96,14 +96,22 @@ class PocketCaptionFactoryTest {
     }
 
     @Test fun multilingualBenchmarkUsesItsVerifiedForcedPackAndMemoryProbeBeforeNativeLoad() = runBlocking {
+        sharedBenchmarkBeforeNativeLoad(MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
+    }
+
+    @Test fun englishBenchmarkReusesTheInstalledSharedPackWithoutInstallingLegacyAttentionWeights() = runBlocking {
+        sharedBenchmarkBeforeNativeLoad(MediaPipeSpeechEngine.POCKET)
+    }
+
+    private suspend fun sharedBenchmarkBeforeNativeLoad(type: MediaPipeSpeechEngine) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             var downloads = 0
             val forced = forcedCaptionModels { downloads++ }
             forced.install()
-            val captions = captionModels(byteArrayOf(1)) { error("Multilingual speech cannot download the English alignment pack") }
+            val captions = captionModels(byteArrayOf(1)) { error("Shared alignment cannot download the legacy English attention pack") }
             val bytes = "Verified fixture speech bytes; synthesis is injected".toByteArray()
-            val model = MediaPipeSpeechCatalog.model(MediaPipeSpeechEngine.POCKET_MULTILINGUAL).copy(downloadBytes = bytes.size.toLong(), sha256 = digest(bytes))
+            val model = MediaPipeSpeechCatalog.model(type).copy(downloadBytes = bytes.size.toLong(), sha256 = digest(bytes))
             val models = MediaPipeSpeechModelStore(files.newFolder(), files.newFolder(), scope, listOf(model)) {
                 object : LocalVoiceAssetSource {
                     override fun open(url: String): LocalVoiceAssetStream {
@@ -115,10 +123,13 @@ class PocketCaptionFactoryTest {
             }
             models.install(model.engine)
             val downloadsBeforeBenchmark = downloads
-            val configuration = benchmarkConfiguration(model.engine).copy(engineVoiceId = "estelle")
+            val voiceId = if (type == MediaPipeSpeechEngine.POCKET) "marius" else "estelle"
+            val text = if (type == MediaPipeSpeechEngine.POCKET) "Hello" else "Bonjour"
+            val backend = if (type == MediaPipeSpeechEngine.POCKET) VoiceSpeechBackend.POCKET_CPU else VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU
+            val configuration = benchmarkConfiguration(model.engine).copy(engineVoiceId = voiceId)
             val admission = mutableListOf<Boolean>()
             Mockito.mockConstruction(AndroidMediaPipeSpeechTask::class.java) { task, _ ->
-                Mockito.`when`(task.voiceIds()).thenReturn(setOf(model.defaultVoice, "estelle"))
+                Mockito.`when`(task.voiceIds()).thenReturn(setOf(model.defaultVoice, voiceId))
                 Mockito.`when`(task.openStream(anyString(), anyString())).thenAnswer {
                     var sent = false
                     object : MediaPipeSpeechStream {
@@ -128,7 +139,7 @@ class PocketCaptionFactoryTest {
                     }
                 }
             }.use {
-                val factory = mediaPipeSpeechBenchmarkFactory(models, captions, configuration, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, forced) { resident ->
+                val factory = mediaPipeSpeechBenchmarkFactory(models, captions, configuration, backend, forced) { resident ->
                     admission += resident
                     false
                 }
@@ -137,7 +148,7 @@ class PocketCaptionFactoryTest {
                     val cues = mutableListOf<VoiceWordCue>()
                     val completed = CountDownLatch(1)
                     var frames = 0
-                    engine.streamCaptioned("Bonjour", 0, 1f, { completed.countDown() }) { chunk ->
+                    engine.streamCaptioned(text, 0, 1f, { completed.countDown() }) { chunk ->
                         frames += chunk.samples.size
                         cues += chunk.wordCues.filter(VoiceWordCue::finalEnd)
                         true
@@ -147,7 +158,7 @@ class PocketCaptionFactoryTest {
                     assertEquals(listOf(false), admission)
                     assertTrue(cues.isEmpty())
                     assertEquals("MEMORY_NOT_ADMITTED", engine.captionAlignmentEvidence?.status)
-                    assertEquals("fr-FR", engine.captionAlignmentEvidence?.languageTag)
+                    assertEquals(if (type == MediaPipeSpeechEngine.POCKET) "en-US" else "fr-FR", engine.captionAlignmentEvidence?.languageTag)
                     assertEquals(PocketForcedAlignmentModelStore.MODEL_SHA256, engine.captionAlignmentEvidence?.modelSha256)
                     assertEquals(0, engine.captionAlignmentEvidence?.alignedWords)
                     assertEquals(0, engine.captionAlignmentEvidence?.fallbackSegments)
@@ -159,6 +170,32 @@ class PocketCaptionFactoryTest {
             models.remove(model.engine)
             assertFalse(forced.isReady())
             assertFalse(models.isReady(model.engine))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun installingSharedEnglishAlignmentRequiresANewResidentAndKeepsOldKeysImmutable() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val models = MediaPipeSpeechModelStore(files.newFolder(), files.newFolder(), scope)
+            val legacy = captionModels(byteArrayOf(1)) { error("Inspecting identities cannot download legacy models") }
+            val shared = forcedCaptionModels { }
+            val configuration = benchmarkConfiguration(MediaPipeSpeechEngine.POCKET)
+            fun factory() = mediaPipeSpeechBenchmarkFactory(models, legacy, configuration, VoiceSpeechBackend.POCKET_CPU, shared) { true }
+            val original = factory()
+            val legacyIdentity = original.residentIdentity
+            assertTrue(legacyIdentity.contains(PocketCaptionModelStore.MODEL_SHA256))
+            assertFalse(legacyIdentity.contains(PocketForcedAlignmentModelStore.MODEL_SHA256))
+            shared.install()
+            val aligned = factory()
+            assertTrue(aligned.residentIdentity.contains(PocketForcedAlignmentModelStore.MODEL_SHA256))
+            assertNotEquals(legacyIdentity, aligned.residentIdentity)
+            assertEquals(legacyIdentity, original.residentIdentity)
+            assertFalse(legacy.isReady())
+            shared.remove()
+            assertEquals(legacyIdentity, factory().residentIdentity)
+            assertNotEquals(legacyIdentity, aligned.residentIdentity)
         } finally {
             scope.cancel()
         }

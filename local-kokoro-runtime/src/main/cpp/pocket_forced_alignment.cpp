@@ -111,6 +111,10 @@ class Session {
     options.SetIntraOpNumThreads(threads);
     options.SetInterOpNumThreads(1);
     options.SetExecutionMode(ORT_SEQUENTIAL);
+    // Alignment runs beside CPU speech synthesis. Idle alignment workers must
+    // sleep instead of competing with the next Pocket audio packet for a core.
+    options.AddConfigEntry("session.intra_op.allow_spinning", "0");
+    options.AddConfigEntry("session.inter_op.allow_spinning", "0");
     options.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
     options.DisableCpuMemArena();
     options.DisableMemPattern();

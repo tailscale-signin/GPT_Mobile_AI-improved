@@ -19,7 +19,8 @@ internal fun VoiceRecognitionModelChoices(
     selectThreads: (Int) -> Unit,
     automaticCompute: Boolean = false,
     selectAutomaticCompute: () -> Unit = {},
-    automaticComputeReady: Boolean = true
+    automaticComputeReady: Boolean = true,
+    showAdvanced: Boolean = true
 ) {
     VoiceChoice("Local recognition model", model.id, VoiceRecognitionModel.entries.map { it.id to it.title }, { selectModel(VoiceRecognitionModel.fromSaved(it)) }, enabled = automaticComputeReady)
     val routes = VoiceRecognitionModelCatalog.computes(model)
@@ -59,7 +60,7 @@ internal fun VoiceRecognitionModelChoices(
         VoiceRecognitionCompute.GPU -> Text("Requires a compatible Qualcomm Adreno GPU. Some operations still run on CPU. Compare this route on your phone before choosing it for everyday use.", style = MaterialTheme.typography.bodySmall)
         VoiceRecognitionCompute.NPU -> Text("This NPU pack targets Snapdragon 8 Elite (SM8750). It uses precompiled graphs; other chips require a matching model pack.", style = MaterialTheme.typography.bodySmall)
     }
-    if (model.engine == dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionEngine.SHERPA && compute != VoiceRecognitionCompute.NPU) {
+    if (showAdvanced && model.engine == dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionEngine.SHERPA && compute != VoiceRecognitionCompute.NPU) {
         VoiceChoice("Recognition CPU threads", threads.toString(), listOf("0" to "Automatic") + listOf(1, 2, 3, 4, 6, 8).map { it.toString() to it.toString() }, { selectThreads(it.toInt()) })
         if (threads == 0) {
             val automatic = if (compute == VoiceRecognitionCompute.CPU) {

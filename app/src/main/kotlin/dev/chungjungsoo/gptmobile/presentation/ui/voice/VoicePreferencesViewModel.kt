@@ -160,7 +160,7 @@ internal class VoicePreferencesViewModel @Inject constructor(
         viewModelScope.launch { store.refreshRecognitionDefault() }
     }
 
-    fun selectSetupPreset(preset: VoiceSetupPreset, forcedAlignment: Boolean = preset == VoiceSetupPreset.MULTILINGUAL) {
+    fun selectSetupPreset(preset: VoiceSetupPreset, forcedAlignment: Boolean = true) {
         val plan = setupPlans.value?.get(preset)?.withForcedAlignment(forcedAlignment) ?: return
         selectSetupPlan(plan)
     }

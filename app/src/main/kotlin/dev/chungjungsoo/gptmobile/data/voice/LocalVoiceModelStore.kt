@@ -111,16 +111,29 @@ class LocalVoiceModelStore internal constructor(
     internal fun releaseUse() = synchronized(shared) { shared.users = (shared.users - 1).coerceAtLeast(0) }
 
     suspend fun refresh(forceVerification: Boolean = true) = withContext(Dispatchers.IO) {
-        shared.mutex.withLock {
-            if (forceVerification || !isInstalled()) shared.state.value = LocalVoiceModelState(totalBytes = totalBytes)
-            val ready = verifyInstalledFiles(force = forceVerification, requireChangeTime = true)
-            shared.state.value = LocalVoiceModelState(
-                status = if (ready) LocalVoiceModelStatus.READY else LocalVoiceModelStatus.NOT_INSTALLED,
-                downloadedBytes = if (ready) totalBytes else 0,
-                totalBytes = totalBytes,
-                transferStage = if (ready) VoiceTransferStage.READY else null
-            )
+        shared.mutex.withLock { refreshOwned(forceVerification) }
+    }
+
+    /** Optional consumers must not queue behind a download or removal that owns this pack. */
+    suspend fun refreshIfIdle(forceVerification: Boolean = true): Boolean = withContext(Dispatchers.IO) {
+        if (!shared.mutex.tryLock()) return@withContext false
+        try {
+            refreshOwned(forceVerification)
+            true
+        } finally {
+            shared.mutex.unlock()
         }
+    }
+
+    private fun refreshOwned(forceVerification: Boolean) {
+        if (forceVerification || !isInstalled()) shared.state.value = LocalVoiceModelState(totalBytes = totalBytes)
+        val ready = verifyInstalledFiles(force = forceVerification, requireChangeTime = true)
+        shared.state.value = LocalVoiceModelState(
+            status = if (ready) LocalVoiceModelStatus.READY else LocalVoiceModelStatus.NOT_INSTALLED,
+            downloadedBytes = if (ready) totalBytes else 0,
+            totalBytes = totalBytes,
+            transferStage = if (ready) VoiceTransferStage.READY else null
+        )
     }
 
     /** Also called on the recognition worker before JNI sees any file. Never performs network IO. */

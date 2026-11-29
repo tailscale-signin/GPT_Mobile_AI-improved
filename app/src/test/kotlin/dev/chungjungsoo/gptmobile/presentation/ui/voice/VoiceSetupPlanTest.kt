@@ -10,7 +10,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,14 +17,14 @@ class VoiceSetupPlanTest {
     @Test fun supportedDevicePlansOneNpuRecognitionPackBeforeAnyModelIsInstalled() {
         val compute = VoiceRecognitionDefaults.compute(VoiceRecognitionModel.DEFAULT, "SM8750-AB") { true }
         val recognition = requireNotNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.DEFAULT, VoiceRecognitionCompute.NPU))
-        for ((preset, expectedBytes) in listOf(VoiceSetupPreset.ENGLISH to 605_211_646L, VoiceSetupPreset.MULTILINGUAL to 1_530_691_731L)) {
+        for ((preset, expectedBytes) in listOf(VoiceSetupPreset.ENGLISH to 933_396_627L, VoiceSetupPreset.MULTILINGUAL to 1_530_691_731L)) {
             val plan = preset.plan(compute)
             assertEquals(VoiceRecognitionCompute.NPU, plan.recognition.compute)
             assertEquals(recognition, plan.install.recognition)
             assertEquals(expectedBytes, plan.downloadBytes)
             assertNull(plan.install.nativeVariant)
             assertEquals(
-                if (preset == VoiceSetupPreset.ENGLISH) setOf("NEMOTRON", "POCKET") else setOf("NEMOTRON", "POCKET_MULTILINGUAL", "POCKET_FORCED_ALIGNMENT"),
+                if (preset == VoiceSetupPreset.ENGLISH) setOf("NEMOTRON", "POCKET", "POCKET_FORCED_ALIGNMENT") else setOf("NEMOTRON", "POCKET_MULTILINGUAL", "POCKET_FORCED_ALIGNMENT"),
                 plan.install.packs
             )
             assertNotEquals(preset.plan(VoiceRecognitionCompute.CPU).install.identity, plan.install.identity)
@@ -38,8 +37,8 @@ class VoiceSetupPlanTest {
         for (compute in listOf(unsupported, unavailable)) {
             val plan = VoiceSetupPreset.ENGLISH.plan(compute)
             assertEquals(VoiceRecognitionCompute.CPU, plan.recognition.compute)
-            assertEquals(844_982_212L, plan.downloadBytes)
-            assertEquals(setOf("NEMOTRON", "POCKET"), plan.install.packs)
+            assertEquals(1_173_167_193L, plan.downloadBytes)
+            assertEquals(setOf("NEMOTRON", "POCKET", "POCKET_FORCED_ALIGNMENT"), plan.install.packs)
         }
     }
 
@@ -66,11 +65,13 @@ class VoiceSetupPlanTest {
         assertEquals(setOf("NEMOTRON", "POCKET_MULTILINGUAL"), without.install.packs)
         assertNotEquals(aligned.install.identity, without.install.identity)
         assertEquals(aligned, without.withForcedAlignment(true))
-        assertThrows(IllegalArgumentException::class.java) { VoiceSetupPreset.ENGLISH.plan(VoiceRecognitionCompute.NPU).withForcedAlignment(true) }
+        val english = VoiceSetupPreset.ENGLISH.plan(VoiceRecognitionCompute.NPU)
+        assertTrue(english.forcedAlignment)
+        assertEquals(english, english.withForcedAlignment(false).withForcedAlignment(true))
     }
 
     @Test fun oldEnglishCpuJournalKeepsTinyInsteadOfAcquiringTheNewNemotronDefault() {
-        val pending = VoiceSetupPreset.ENGLISH.preferences(VoicePreferences(), UUID.randomUUID().toString()).copy(
+        val pending = VoiceSetupPreset.ENGLISH.preferences(VoicePreferences(), UUID.randomUUID().toString(), forcedAlignment = false).copy(
             recognitionModel = VoiceRecognitionModel.MOONSHINE_TINY,
             recognitionComputeAutomatic = false,
             setupInstallPlan = null

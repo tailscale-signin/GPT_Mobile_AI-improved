@@ -57,6 +57,14 @@ internal data class VoiceCaptionAlignmentEvidence(
     val elapsedMs: Long
 )
 
+/** Accepted PCM and measured speech delivery reserve; optional analysis yields before either runs out. */
+internal data class VoiceCaptionPlaybackState(
+    val bufferedMs: Long,
+    val speechReserveMs: Long,
+    /** Includes waiting for more text; only confirmed producer completion clears this flag. */
+    val synthesisPending: Boolean
+)
+
 /** Safe to poll while native work is running; elapsed times belong to this attempt and phase. */
 internal data class VoiceSpeechProgress(
     val stage: VoiceSpeechStage,
@@ -117,6 +125,12 @@ internal interface VoicePhraseEngine : AutoCloseable {
 
     /** The synthesis owner enables optional audio-derived caption alignment for this playback only. */
     fun setCaptionAlignmentEnabled(enabled: Boolean) = Unit
+
+    /** Safe on the playback worker: never acquires the synthesis owner or waits for native work. */
+    fun updateCaptionPlaybackState(state: VoiceCaptionPlaybackState) = Unit
+
+    /** Live caption-off cancels optional work without cancelling speech or waiting for its owner. */
+    fun stopCaptionAlignment() = Unit
 
     /** Optional inference of a fixed public phrase. Discard PCM and keep reply evidence untouched. */
     fun warmFirstInference(speaker: Int, speed: Float): Boolean = false

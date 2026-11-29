@@ -1,0 +1,31 @@
+[
+  {
+    "test": "test_kokoro_host_test_configuration.KokoroHostTestConfigurationTest.test_android_does_not_register_host_tests_or_fixtures",
+    "reason": "CMake is required for native configuration regressions"
+  },
+  {
+    "test": "test_kokoro_host_test_configuration.KokoroHostTestConfigurationTest.test_dependency_cache_override_preserves_all_required_host_tests_and_reconfiguration",
+    "reason": "CMake is required for native configuration regressions"
+  },
+  {
+    "test": "test_kokoro_host_test_configuration.KokoroHostTestConfigurationTest.test_explicit_host_opt_out_remains_disabled",
+    "reason": "CMake is required for native configuration regressions"
+  },
+  {
+    "test": "test_kokoro_host_test_configuration.KokoroHostTestConfigurationTest.test_mandatory_driver_rejects_an_empty_ctest_configuration",
+    "reason": "CMake is required for native configuration regressions"
+  },
+  {
+    "test": "test_kokoro_host_test_configuration.StreamingSentencepieceConfigurationTest.test_an_unexpected_shared_dependency_fails_configuration",
+    "reason": "CMake is required for native configuration regressions"
+  },
+  {
+    "test": "test_kokoro_host_test_configuration.StreamingSentencepieceConfigurationTest.test_legacy_dependency_remains_static_without_changing_caller_settings",
+    "reason": "CMake is required for native configuration regressions"
+  },
+  {
+    "test": "test_jvm_call_index.RealCompilerTest.test_mixed_language_overload_call_chain_and_body_only_edit",
+    "reason": "JVM_GRAPH_ASM is not configured for the real compiler fixture",
+    "identification": "Runtime prerequisite checked after the host run; no additional test execution"
+  }
+]

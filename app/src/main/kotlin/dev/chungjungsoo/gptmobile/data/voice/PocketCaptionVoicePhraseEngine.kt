@@ -30,7 +30,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     private val owner = Any()
     private val cancelled = AtomicBoolean()
     private val generation = AtomicLong()
-    private var closed = false
+
+    @Volatile private var closed = false
 
     @Volatile private var enabled = false
 
@@ -62,6 +63,17 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         attempt = null
         // The SDK may publish native timing, but it must never hold PCM for timestamps.
         delegate.setCaptionAlignmentEnabled(false)
+    }
+
+    override fun updateCaptionPlaybackState(state: VoiceCaptionPlaybackState) = worker.updatePlayback(state)
+
+    override fun stopCaptionAlignment() {
+        // The producer owns owner for its entire stream. Caption-off must never
+        // enter that monitor, cancel the speech delegate, or wait for native work.
+        enabled = false
+        generation.incrementAndGet()
+        worker.cancel()
+        attempt?.unavailable(PocketCaptionStatus.DISABLED)
     }
 
     internal fun prepareDelegate(prepare: (VoicePhraseEngine) -> Unit) = synchronized(owner) {
@@ -139,7 +151,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             }
             frames = end
             // Only a copied analysis window is retained. The original PCM is already queued.
-            analysis?.accept(chunk)
+            if (enabled) analysis?.accept(chunk)
             return true
         }
         try {
@@ -152,7 +164,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                     checkActive()
                     nextText().also { delta ->
                         checkActive()
-                        if (delta != null) analysis?.appendText(delta)
+                        if (delta != null && enabled) analysis?.appendText(delta)
                     }
                 }, speaker, speed, ::forward)
             }
@@ -166,7 +178,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                     }
                 }
             }
-            analysis?.finish()
+            if (enabled) analysis?.finish()
         } catch (failure: Throwable) {
             cancel()
             throw failure

@@ -1,0 +1,42 @@
+JUnit version 4.13.2
+.OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+.........E..........
+Time: 4.275
+There was 1 failure:
+1) englishAlignmentReadyDuringPreparationCannotPublishTheEarlierLegacyFactory(dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceBackendViewModelTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceBackendViewModelTest.englishCaptionAvailability(VoiceBackendViewModelTest.kt:165)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceBackendViewModelTest.access$englishCaptionAvailability(VoiceBackendViewModelTest.kt:57)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceBackendViewModelTest$englishAlignmentReadyDuringPreparationCannotPublishTheEarlierLegacyFactory$1.invokeSuspend(VoiceBackendViewModelTest.kt:120)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceBackendViewModelTest$englishAlignmentReadyDuringPreparationCannotPublishTheEarlierLegacyFactory$1.invoke(VoiceBackendViewModelTest.kt)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceBackendViewModelTest$englishAlignmentReadyDuringPreparationCannotPublishTheEarlierLegacyFactory$1.invoke(VoiceBackendViewModelTest.kt)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$1.invokeSuspend(TestBuilders.kt:317)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.tryRunNextTaskUnless$kotlinx_coroutines_test(TestCoroutineScheduler.kt:98)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$workRunner$1.invokeSuspend(TestBuilders.kt:326)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at kotlinx.coroutines.test.TestBuildersJvmKt.createTestResult(TestBuildersJvm.kt:10)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:309)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:167)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:159)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:1)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceBackendViewModelTest.englishAlignmentReadyDuringPreparationCannotPublishTheEarlierLegacyFactory(VoiceBackendViewModelTest.kt:119)
+
+FAILURES!!!
+Tests run: 20,  Failures: 1

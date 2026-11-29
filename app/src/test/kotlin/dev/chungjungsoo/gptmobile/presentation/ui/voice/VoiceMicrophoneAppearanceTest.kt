@@ -51,6 +51,16 @@ class VoiceMicrophoneAppearanceTest {
         }
     }
 
+    @Test fun listeningScaleHasThreeTimesThePreviousPulseAmplitudeAndOtherStatesStayStill() {
+        assertEquals(1f, voiceMicrophonePulseScale(0f, pulsing = true), 0f)
+        assertEquals(1.12f, voiceMicrophonePulseScale(.5f, pulsing = true), .0001f)
+        assertEquals(1.24f, voiceMicrophonePulseScale(1f, pulsing = true), .0001f)
+        for (pulse in listOf(-1f, 0f, .5f, 1f, 2f, Float.NaN)) {
+            assertEquals(1f, voiceMicrophonePulseScale(pulse, pulsing = false), 0f)
+            assertTrue(voiceMicrophonePulseScale(pulse, pulsing = true) in 1f..1.24f)
+        }
+    }
+
     @Test fun listeningFadeRetainsOpaqueIconContrastInLightAndDarkThemes() {
         for (scheme in listOf(lightColorScheme(), darkColorScheme())) {
             for (pulse in listOf(0f, .5f, 1f)) {

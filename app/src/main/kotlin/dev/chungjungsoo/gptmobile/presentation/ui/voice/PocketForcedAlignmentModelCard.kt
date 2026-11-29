@@ -27,8 +27,8 @@ internal fun PocketForcedAlignmentModelCard(state: LocalVoiceModelState?, enable
         color = MaterialTheme.colorScheme.secondaryContainer
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(PocketForcedAlignmentModelStore.MODEL_NAME, style = MaterialTheme.typography.titleMedium)
-            Text("Word timing for Pocket Multilingual in English, French, German, Spanish, Italian, Portuguese and Dutch.", style = MaterialTheme.typography.bodySmall)
+            Text("Pocket word timing", style = MaterialTheme.typography.titleMedium)
+            Text("Shared word timing for English and seven-language Pocket streaming.", style = MaterialTheme.typography.bodySmall)
             Text("Refines captions from the generated audio on this phone during playback without holding speech. Until word timing is available, captions keep the available text or phrase timing.", style = MaterialTheme.typography.bodySmall)
             when (current.status) {
                 LocalVoiceModelStatus.READY -> {
@@ -37,7 +37,7 @@ internal fun PocketForcedAlignmentModelCard(state: LocalVoiceModelState?, enable
                         Text("Remove word alignment pack")
                     }
                 }
-                LocalVoiceModelStatus.CHECKING -> Text("Checking the multilingual word timing pack…")
+                LocalVoiceModelStatus.CHECKING -> Text("Checking the Pocket word timing pack…")
                 LocalVoiceModelStatus.DOWNLOADING -> {
                     VoiceTransferProgress(current.transferStage, current.downloadedBytes, current.totalBytes)
                     TextButton(onClick = cancel, modifier = Modifier.testTag("cancel_pocket_forced_alignment")) {

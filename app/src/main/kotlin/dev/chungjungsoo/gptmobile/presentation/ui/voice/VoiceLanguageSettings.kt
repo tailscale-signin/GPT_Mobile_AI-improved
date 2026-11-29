@@ -294,7 +294,7 @@ internal fun VoiceReplyLanguageDialog(
 }
 
 @Composable
-private fun TranslationVoicePack(state: LocalVoiceModelState?, install: () -> Unit, cancel: () -> Unit) {
+internal fun TranslationVoicePack(state: LocalVoiceModelState?, install: () -> Unit, cancel: () -> Unit) {
     val model = MediaPipeSpeechCatalog.model(MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
     val current = state ?: LocalVoiceModelState(totalBytes = model.downloadBytes)
     Column(Modifier.testTag("voice_translation_pack"), verticalArrangement = Arrangement.spacedBy(4.dp)) {

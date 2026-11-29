@@ -27,7 +27,7 @@ internal class VoiceSetupCoordinator(
     val targetPlan = mutableTargetPlan.asStateFlow()
 
     suspend fun select(plan: VoiceSetupPlan): Boolean = applySelection(plan)
-    suspend fun select(preset: VoiceSetupPreset, forcedAlignment: Boolean = preset == VoiceSetupPreset.MULTILINGUAL): Boolean = select(preset.plan(forcedAlignment = forcedAlignment))
+    suspend fun select(preset: VoiceSetupPreset, forcedAlignment: Boolean = true): Boolean = select(preset.plan(forcedAlignment = forcedAlignment))
     suspend fun resumePending(): Boolean = applySelection(null)
 
     suspend fun abandon(): Boolean {

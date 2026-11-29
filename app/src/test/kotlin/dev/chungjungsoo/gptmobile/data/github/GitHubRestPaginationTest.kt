@@ -90,6 +90,44 @@ class GitHubRestPaginationTest {
         assertNull(reader.fields(other, 1, 30))
     }
 
+    @Test fun reusedBodyCannotRetainAnOldHeaderAcrossObservations() {
+        val reader = GitHubRestPagination()
+        val body = JsonArray(emptyList())
+        val next = "<$origin/repos/o/r/tags?per_page=30&page=2>; rel=\"next\""
+        reader.observe(body, origin, path, next)
+        assertEquals(JsonPrimitive(2), reader.fields(body, 1, 30)?.get("next_page"))
+        reader.observe(body, origin, path, null)
+        assertNull(reader.fields(body, 1, 30))
+        for (invalid in listOf("page=1&page=2", "page=invalid", "page=1&per_page=30")) {
+            reader.observe(body, origin, path, next)
+            reader.observe(body, origin, path.replace("page=1", invalid), next)
+            assertNull(invalid, reader.fields(body, 1, 30))
+        }
+    }
+
+    @Test fun conflictingLastPageCannotProveExhaustionOrAValidContinuation() {
+        val reader = GitHubRestPagination()
+        val body = JsonArray(emptyList())
+        fun link(page: Int, relation: String) = "<$origin/repos/o/r/tags?per_page=30&page=$page>; rel=\"$relation\""
+        val next = link(2, "next")
+        val invalid = listOf(
+            link(3, "last"),
+            "$next, ${link(1, "last")}",
+            "$next, ${link(2, "last")}, ${link(3, "last")}",
+            link(1, "last").replace("/o/r/", "/o/other/")
+        )
+        invalid.forEach { header ->
+            reader.observe(body, origin, path, header)
+            assertEquals(header, JsonPrimitive(false), reader.fields(body, 1, 30)?.get("complete"))
+            assertEquals(header, JsonPrimitive(true), reader.fields(body, 1, 30)?.get("pagination_inconsistent"))
+            assertNull(reader.fields(body, 1, 30)?.get("next_page"))
+        }
+        reader.observe(body, origin, path, "$next, ${link(3, "last")}")
+        assertEquals(JsonPrimitive(2), reader.fields(body, 1, 30)?.get("next_page"))
+        reader.observe(body, origin, path, link(1, "last"))
+        assertEquals(JsonPrimitive(false), reader.fields(body, 1, 30)?.get("has_more"))
+    }
+
     @Test fun aPartiallyParsedHeaderCannotAssertThatTraversalCompleted() {
         val reader = GitHubRestPagination()
         val body = JsonArray(emptyList())

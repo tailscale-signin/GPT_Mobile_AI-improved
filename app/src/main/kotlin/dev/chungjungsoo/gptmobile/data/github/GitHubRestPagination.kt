@@ -41,7 +41,7 @@ internal class GitHubRestPagination {
         val current = runCatching { URI(origin + path) }.getOrNull() ?: return null
         val target = runCatching { URI(next.groupValues[1]) }.getOrNull() ?: return null
         val args = query(current) ?: return null
-        val number = args["page"]?.singleOrNull()?.toIntOrNull() ?: 1
+        val number = positiveArgument(args, "page", 1) ?: return null
         val params = query(target) ?: return null
         val page = params["page"]?.singleOrNull()?.toIntOrNull()
         if (!sameOrigin(current, target) || params.minus("page") != args.minus("page") || page != number + 1 || page !in 1..1000) return null
@@ -52,18 +52,24 @@ internal class GitHubRestPagination {
     }
 
     @Synchronized fun observe(body: JsonElement, origin: String, path: String, link: String?, authentication: String? = null) {
+        // A response object can be reused by a cache or adapter. Discard its
+        // previous header before assessing this observation, including absent
+        // headers and invalid request metadata.
+        observations.remove(body)
+        order.removeAll { it === body }
         // A missing header keeps the conservative length-based fallback. An explicit
         // Link header is authoritative only for this same origin, endpoint and query.
         if (link == null) return
         val current = runCatching { URI(origin + path) }.getOrNull() ?: return
         val args = query(current) ?: return
-        val number = args["page"]?.singleOrNull()?.toIntOrNull() ?: 1
-        val size = args["per_page"]?.singleOrNull()?.toIntOrNull() ?: 30
+        val number = positiveArgument(args, "page", 1) ?: return
+        val size = positiveArgument(args, "per_page", 30) ?: return
         if (number !in 1..1000 || size !in 1..100) return
         val links = if (link.length <= 8192) NEXT.findAll(link).toList() else emptyList()
         val entries = links.filter { it.groupValues[2].split(' ').any { relation -> relation.equals("next", true) } }
+        val lastEntries = links.filter { it.groupValues[2].split(' ').any { relation -> relation.equals("last", true) } }
         val unparsed = if (link.length <= 8192) NEXT.replace(link, "").any { !it.isWhitespace() && it != ',' } else true
-        var invalid = link.length > 8192 || entries.size > 1 || unparsed || links.isEmpty() && link.isNotBlank()
+        var invalid = link.length > 8192 || entries.size > 1 || lastEntries.size > 1 || unparsed || links.isEmpty() && link.isNotBlank()
         val next = entries.singleOrNull()?.let { entry ->
             val target = runCatching { URI(entry.groupValues[1]) }.getOrNull()
             val params = target?.let(::query)
@@ -77,8 +83,25 @@ internal class GitHubRestPagination {
             if (!same) invalid = true
             page.takeIf { same }
         }
+        // A last-page relation may not invent a next-page recipe, but it can
+        // disprove a terminal claim or contradict an otherwise valid next link.
+        lastEntries.singleOrNull()?.let { entry ->
+            val target = runCatching { URI(entry.groupValues[1]) }.getOrNull()
+            val params = target?.let(::query)
+            val last = params?.get("page")?.singleOrNull()?.toIntOrNull()
+            if (target == null ||
+                !sameOrigin(current, target) ||
+                !sameEndpoint(current, target, origin, authentication) ||
+                params?.minus("page") != args.minus("page") ||
+                last == null ||
+                last < 1 ||
+                (next == null && last > number) ||
+                (next != null && last < next)
+            ) {
+                invalid = true
+            }
+        }
         observations[body] = Page(number, size, next, invalid)
-        order.removeAll { it === body }
         order.addLast(body)
         while (order.size > 256) observations.remove(order.removeFirst())
     }
@@ -117,6 +140,9 @@ internal class GitHubRestPagination {
             }
         }
     }
+
+    private fun positiveArgument(args: Map<String, List<String>>, key: String, default: Int): Int? =
+        if (key !in args) default else args[key]?.singleOrNull()?.toIntOrNull()?.takeIf { it > 0 }
 
     private fun query(uri: URI): Map<String, List<String>>? = runCatching {
         uri.rawQuery.orEmpty().split('&').filter(String::isNotEmpty).map { part ->

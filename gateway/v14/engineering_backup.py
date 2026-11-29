@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import tempfile
 import time
 
@@ -67,7 +68,17 @@ def backup(database, destination, password):
     if not database.is_file() or database.is_symlink():
         raise ValueError('Select an existing gateway database')
     with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as source, closing(sqlite3.connect(':memory:')) as snapshot:
-        source.backup(snapshot)
+        page_size = source.execute('PRAGMA page_size').fetchone()[0]
+
+        def check_size(pages):
+            if pages * page_size > LIMIT:
+                raise ValueError('Backup exceeds the in-memory bound')
+
+        # Refuse an oversized source before copying it into memory. SQLite
+        # can restart a live backup as the source grows, so recheck each step.
+        check_size(source.execute('PRAGMA page_count').fetchone()[0])
+        source.backup(snapshot, pages=64,
+                      progress=lambda _status, _remaining, total: check_size(total))
         if snapshot.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
             raise ValueError('Database integrity check failed')
         binary = snapshot.serialize()
@@ -94,9 +105,18 @@ def _read_archive(archive, password):
     archive = Path(archive)
     if not archive.is_file() or archive.is_symlink():
         raise ValueError('Select an existing regular backup file')
-    if archive.stat().st_size > LIMIT * 2:
-        raise ValueError('Backup exceeds the restore bound')
-    raw = archive.read_bytes()
+    # Bound the actual read, not just a pathname stat made before opening.
+    # An archive replaced, truncated or grown during reading must not result
+    # in an unbounded allocation or be treated as the observed file.
+    with archive.open('rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError('Select an existing regular backup file')
+        if info.st_size > LIMIT * 2:
+            raise ValueError('Backup exceeds the restore bound')
+        raw = stream.read(info.st_size + 1)
+        if len(raw) != info.st_size:
+            raise ValueError('Backup size changed during reading')
     if not raw.startswith(AAD) or len(raw) < len(AAD) + 44:
         raise ValueError('Unsupported backup format')
     offset = len(AAD)
@@ -232,7 +252,7 @@ def main():
     if args.action == 'backup':
         if password != getpass.getpass('Confirm backup password: '):
             raise ValueError('Passwords did not match')
-        backup(args.source.resolve(), args.destination, password)
+        backup(args.source, args.destination, password)
     elif args.action == 'verify':
         print(json.dumps(verify(args.source, password), indent=2))
     elif args.action == 'register':

@@ -136,6 +136,31 @@ class EngineeringMemoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             restore(archive, self.root / 'restored', 'long private password')
 
+    def test_oversized_backup_is_rejected_before_copy_and_creates_no_archive(self):
+        self.memory.remember(self.job, 'code', {'content': 'private'})
+        archive = self.root / 'oversized.enc'
+        before = self.database.read_bytes()
+        # The real database has more than one byte; no snapshot should be
+        # copied or serialized before this deliberately small limit rejects it.
+        with patch('v14.engineering_backup.LIMIT', 1):
+            with self.assertRaisesRegex(ValueError, 'in-memory bound'):
+                backup(self.database, archive, 'long private password')
+        self.assertFalse(archive.exists())
+        self.assertEqual(before, self.database.read_bytes())
+
+    def test_oversized_archive_is_rejected_before_decryption_or_restore(self):
+        archive = self.root / 'oversized.enc'
+        archive.write_bytes(b'x' * 33)
+        destination = self.root / 'not-restored'
+        with patch('v14.engineering_backup.LIMIT', 16):
+            with patch('v14.engineering_backup.derive') as derive_key:
+                with self.assertRaisesRegex(ValueError, 'restore bound'):
+                    verify(archive, 'long private password')
+                with self.assertRaisesRegex(ValueError, 'restore bound'):
+                    restore(archive, destination, 'long private password')
+                derive_key.assert_not_called()
+        self.assertFalse(destination.exists())
+
     def test_backup_verification_keeps_terminal_leased_and_nonterminal_counts_distinct(self):
         self.memory.remember(self.job, 'code', {'content': 'private'})
         def seed(db):

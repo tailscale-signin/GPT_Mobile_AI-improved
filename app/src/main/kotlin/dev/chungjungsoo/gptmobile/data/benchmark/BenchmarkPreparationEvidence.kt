@@ -80,3 +80,48 @@ internal fun benchmarkUnattemptedDisposition(test: BenchmarkCase, cause: Benchma
         evidenceScope = "MANIFEST_DISPOSITION_ONLY"
     )
 }
+
+/**
+ * Ordinary remote Standard benchmarks may resume ONLY between committed cases.
+ * An interrupted/in-flight attempt, changed profile/manifest, unknown receipt or
+ * nonremote execution keeps the existing interrupted-run behavior.
+ */
+internal fun benchmarkCanResumeCommittedCases(
+    batch: BenchmarkBatch,
+    item: BenchmarkQueueItem,
+    run: BenchmarkRun,
+    attempts: List<BenchmarkAttempt>,
+    currentCommit: String
+): Boolean {
+    if (batch.mode != BenchmarkMode.STANDARD || batch.engineeringPlan != null || batch.audit != null || item.auditModelBinding != null || run.local) return false
+    if (batch.stopOrigin !in setOf(null, BenchmarkStopOrigin.PROCESS_INTERRUPTION) || item.activeCaseId != null || run.canceled || run.cancellationOrigin !in setOf(null, BenchmarkStopOrigin.PROCESS_INTERRUPTION)) return false
+    if (currentCommit.isBlank() || run.appCommit != currentCommit || run.fixtureExecutionPolicy != BENCHMARK_FIXTURE_EXECUTION_POLICY) return false
+    if (run.id != item.runId || run.batchId != batch.id || run.profileUid != item.profile.uid || run.configKey != item.configKey || run.executionPolicy != batch.executionPolicy) return false
+    if (item.profile.compatibleType.name != run.provider || item.profile.model != run.model || item.profile.uid in batch.redactedEndpointProfileUids) return false
+    if (run.preparation?.status != "COMPLETED" || run.preparation?.failure != null || run.readiness?.ready != true) return false
+    val plan = batch.caseManifest ?: return false
+    if (run.caseManifest != plan || run.fixtureContextTokens != null || run.plannedTrials != plan.size || plan.map { it.id }.distinct().size != plan.size) return false
+    if (run.fixtureManifestHash != benchmarkHash(plan.joinToString("\n") { it.id + it.prompt + it.expected })) return false
+    if (run.samples.isEmpty() || run.samples.size >= plan.size || run.samples.map { it.testId } != plan.take(run.samples.size).map { it.id }) return false
+    val owned = attempts.filter { it.runId == run.id }
+    if (owned.map { it.id }.distinct().size != owned.size || owned.any { it.dispatchUncertain || it.state != "TERMINAL" || it.requestDispatched == null }) return false
+    val byId = owned.associateBy { it.id }
+    if (owned.size != run.samples.size) return false
+    return run.samples.zip(plan).all { (sample, test) ->
+        val attempt = sample.attemptId?.let(byId::get) ?: return@all false
+        !sample.dispositionOnly &&
+            sample.fixtureContentHash == test.contentHash &&
+            sample.validatorVersion == test.validatorVersion &&
+            sample.terminalReceived == true &&
+            sample.requestDispatched == true &&
+            sample.cleanupReceipt == "not_required" &&
+            sample.runtimeExecutions.isEmpty() &&
+            sample.runtimeCleanup == null &&
+            sample.recoveryAction() == BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES &&
+            attempt.caseId == test.id &&
+            attempt.batchId == batch.id &&
+            attempt.ordinal == item.ordinal &&
+            attempt.requestDispatched == true &&
+            attempt.sample == sample
+    }
+}

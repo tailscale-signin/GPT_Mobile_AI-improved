@@ -71,7 +71,9 @@ data class BenchmarkQueueItem(
     val retryOfRunId: String? = null,
     val auditModelBinding: AppAuditModelBenchmarkBinding? = null,
     val engineeringRepeatIndex: Int? = null,
-    val engineeringContextVariant: String? = null
+    val engineeringContextVariant: String? = null,
+    /** Explicitly resumed only from a proven between-case checkpoint. */
+    val resumeCommittedCases: Boolean = false
 ) {
     val terminal: Boolean get() = state !in setOf(BenchmarkQueueState.QUEUED, BenchmarkQueueState.RUNNING)
 }

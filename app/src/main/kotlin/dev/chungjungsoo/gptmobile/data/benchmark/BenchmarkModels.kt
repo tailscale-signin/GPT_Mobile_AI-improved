@@ -334,7 +334,8 @@ data class BenchmarkRun(
     val engineeringRepeatIndex: Int? = null,
     val engineeringContextVariant: String? = null,
     val preparation: BenchmarkPreparationReceipt? = null,
-    val fixtureExecutionPolicy: String? = null
+    val fixtureExecutionPolicy: String? = null,
+    val resumedFromCheckpoint: Boolean = false
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)

@@ -61,6 +61,7 @@ internal fun UnifiedProfileBenchmarkPanel(
             run?.let {
                 Text("${it.provider} · ${it.model} · ${benchmarkResultDate(it.startedAt)}", style = MaterialTheme.typography.bodySmall)
                 BenchmarkPreparationDetails(it)
+                if (it.resumedFromCheckpoint) Text("Resumed across a process interruption. Retained case results are diagnostic; overall ranking requires an uninterrupted qualified run.", style = MaterialTheme.typography.bodySmall)
                 if (it.cancellationOrigin == BenchmarkStopOrigin.USER_STOP) Text("Stopped by you. Completed evidence is retained; unstarted cases are not failed answers.", style = MaterialTheme.typography.bodySmall)
                 if (currentConfigKey != null && it.configKey != currentConfigKey) {
                     Text("Saved result from an earlier profile configuration. Run again to evaluate the current settings.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)

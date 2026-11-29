@@ -97,6 +97,7 @@ internal fun BenchmarkQueueCard(batch: BenchmarkBatch, active: Boolean, onSkip: 
                 }
             } else {
                 if (batch.canResume) FilledTonalButton(onClick = onResume) { Text("Resume remaining (${batch.pending.size})") }
+                if (batch.pending.any { it.resumeCommittedCases }) Text("A between-case checkpoint is retained. Resume continues only untouched cases; committed requests are never replayed.", style = MaterialTheme.typography.bodySmall)
                 if (batch.failed > 0) OutlinedButton(onClick = onRetry) { Text("Run failed profiles again (${batch.failed})") }
                 if (batch.executionPolicy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1 && batch.items.any { it.failure?.code?.startsWith("REASONING_") == true }) {
                     TextButton(onClick = onRunWithProfileSettings) { Text("Run with saved profile settings") }

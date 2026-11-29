@@ -138,7 +138,7 @@ class BenchmarkBatchRunner @Inject constructor(
                 }
                 val item = batch.pending.firstOrNull() ?: break
                 activeOrdinal = item.ordinal
-                val running = item.copy(state = BenchmarkQueueState.RUNNING, startedAt = System.currentTimeMillis())
+                val running = item.copy(state = BenchmarkQueueState.RUNNING, startedAt = if (item.resumeCommittedCases) item.startedAt ?: System.currentTimeMillis() else System.currentTimeMillis())
                 batch = batch.copy(state = BenchmarkBatchState.RUNNING, activeOrdinal = item.ordinal, stopOrigin = null, items = batch.items.map { if (it.ordinal == item.ordinal) running else it })
                 checkpoint(batch, event = "PROFILE_STARTED")
                 val result = benchmarkProfileIsolated(
@@ -340,8 +340,12 @@ class BenchmarkBatchRunner @Inject constructor(
         val preflightContext = BenchmarkRequestContext(policy, plannedRequestCategories = plan.map { it.requestCategoryFor(policy) }.toSet())
         // Persist the exact accepted suite before admission. A canceled 14-case smoke
         // audit must never be reconstructed as the default 114-action full audit.
-        val previous = if (engineering != null) store.history.value.firstOrNull { it.id == item.runId } else null
-        if (previous != null) {
+        val previous = if (engineering != null || item.resumeCommittedCases) store.history.value.firstOrNull { it.id == item.runId } else null
+        if (item.resumeCommittedCases) {
+            val retained = checkNotNull(previous) { "FIXTURE_RESUME_CHECKPOINT_MISSING" }
+            check(savedProfiles.singleOrNull { it.uid == item.profile.uid }?.benchmarkSnapshot() == item.profile) { "FIXTURE_RESUME_PROFILE_CHANGED" }
+            check(benchmarkCanResumeCommittedCases(batch, item, retained, store.attemptsForBatch(batch.id), dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT)) { "FIXTURE_RESUME_IDENTITY_OR_RETIREMENT_UNVERIFIED" }
+        } else if (previous != null) {
             check(previous.engineeringPlan?.identityDigest() == engineering?.identityDigest() && previous.caseManifest == plan && previous.configKey == item.configKey && previous.engineeringContextVariant == item.engineeringContextVariant) { "ENGINEERING_RESUME_IDENTITY_CHANGED" }
         }
         var run = (previous ?: newRun(batch, item, primary, plan.size)).copy(
@@ -351,6 +355,8 @@ class BenchmarkBatchRunner @Inject constructor(
             stoppedReason = null,
             state = "RUNNING",
             canceled = false,
+            cancellationOrigin = if (item.resumeCommittedCases) null else previous?.cancellationOrigin,
+            resumedFromCheckpoint = item.resumeCommittedCases || previous?.resumedFromCheckpoint == true,
             engineeringPlan = engineering,
             fixtureExecutionPolicy = if (previous != null && previous.samples.isNotEmpty() && previous.fixtureExecutionPolicy != BENCHMARK_FIXTURE_EXECUTION_POLICY) "mixed-legacy-fixture-execution" else BENCHMARK_FIXTURE_EXECUTION_POLICY,
             fixtureManifestHash = engineering?.fixtureManifestHash ?: benchmarkHash(plan.joinToString("\n") { it.id + it.prompt + it.expected })
@@ -423,6 +429,11 @@ class BenchmarkBatchRunner @Inject constructor(
                 }
             }
             val supportsTools = chats.supportsBenchmarkTools(primary)
+            if (item.resumeCommittedCases) {
+                val retained = checkNotNull(previous)
+                val capabilities = setOf("text", "structured", "reasoning") + if (supportsTools) setOf("tools") else emptySet()
+                check(contextTokens == null && suite == retained.caseManifest && retained.capabilityManifest == capabilities) { "FIXTURE_RESUME_CAPABILITY_CHANGED" }
+            }
             run = run.copy(fixtureContextTokens = contextTokens, caseManifest = suite, capabilityManifest = setOf("text", "structured", "reasoning") + if (supportsTools) setOf("tools") else emptySet(), fixtureManifestHash = engineering?.fixtureManifestHash ?: benchmarkHash(suite.joinToString("\n") { it.id + it.prompt + it.expected }))
             if (externalEngineering) {
                 val now = System.currentTimeMillis()
@@ -437,7 +448,7 @@ class BenchmarkBatchRunner @Inject constructor(
                 )
                 checkpointAfterCleanup(batch.id, run, event = "ENGINEERING_READINESS_FINISHED")
             }
-            if (!externalEngineering && batch.suiteVersion >= 10 && batch.mode !in setOf(BenchmarkMode.QUICK, BenchmarkMode.DELEGATION)) {
+            if (!item.resumeCommittedCases && !externalEngineering && batch.suiteVersion >= 10 && batch.mode !in setOf(BenchmarkMode.QUICK, BenchmarkMode.DELEGATION)) {
                 stage = "readiness"
                 val readiness = BenchmarkReadinessRunner(
                     metadata = { tools, schema -> withContext(BenchmarkRequestContext(policy, schema, readinessProbe = true)) { chats.benchmarkReadiness(primary, tools, schema) } },
@@ -457,10 +468,10 @@ class BenchmarkBatchRunner @Inject constructor(
                 }
                 checkpointAfterCleanup(batch.id, run, event = "READINESS_FINISHED")
             }
-            val unsupportedBands = mutableSetOf<String>()
+            val unsupportedBands = run.samples.filter { it.failureCategory == "UNSUPPORTED_INPUT_BAND" }.mapTo(mutableSetOf()) { it.workload }
             for ((index, test) in suite.withIndex()) {
                 currentCoroutineContext().ensureActive()
-                if (engineering != null && run.samples.any { it.testId == test.id }) continue
+                if ((engineering != null || item.resumeCommittedCases) && run.samples.any { it.testId == test.id }) continue
                 // No admission lease, attempt identity or generation receipt for an unmet dependency.
                 val dependency = benchmarkUnmetDependency(test, run.samples)
                 if (dependency != null) {

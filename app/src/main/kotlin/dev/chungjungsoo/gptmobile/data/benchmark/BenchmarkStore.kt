@@ -326,7 +326,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                     require(before.id == after.id && before.startedAtEpochMs == after.startedAtEpochMs && before.schemaVersion == after.schemaVersion && before.catalogVersion == after.catalogVersion && before.lineCoverageAvailable == after.lineCoverageAvailable && before.plan == after.plan && before.catalogHash == after.catalogHash && before.options == after.options && before.limits == after.limits && before.sourceInventoryDigest == after.sourceInventoryDigest && before.sourceCommit == after.sourceCommit && before.buildVersion == after.buildVersion && before.buildVariant == after.buildVariant && before.sourceFileCount == after.sourceFileCount && before.sourceLineCount == after.sourceLineCount && before.sourceAreas == after.sourceAreas) { "The accepted app audit manifest cannot change." }
                     require(after.executedProbes >= before.executedProbes && after.networkProbesDispatched >= before.networkProbesDispatched && after.results.take(before.results.size) == before.results) { "Committed app audit evidence and budgets cannot be replaced." }
                 }
-                val effectiveBatch = if (event.startsWith("AUDIT_") || event.startsWith("PREPARATION_") || event in setOf("CASE_STARTED", "CASE_FINISHED", "CASE_NOT_ADMITTED", "CASE_INTERRUPTED", "PREFLIGHT", "PREFLIGHT_CLEANUP", "PREFLIGHT_INTERRUPTED", "READINESS_CHECKPOINT", "READINESS_FINISHED")) accepted.copy(stopOrigin = saved?.stopOrigin ?: accepted.stopOrigin) else accepted
+                val effectiveBatch = if (event.startsWith("AUDIT_") || event.startsWith("PREPARATION_") || event in setOf("CASE_STARTED", "CASE_FINISHED", "CASE_NOT_ADMITTED", "CASE_INTERRUPTED", "CASE_DEPENDENCY_SKIPPED", "PREFLIGHT", "PREFLIGHT_CLEANUP", "PREFLIGHT_INTERRUPTED", "READINESS_CHECKPOINT", "READINESS_FINISHED")) accepted.copy(stopOrigin = saved?.stopOrigin ?: accepted.stopOrigin) else accepted
                 // A run records one logical result per case. Repeated physical attempts
                 // have their own retained attempt receipts; duplicate case rows must not
                 // inflate coverage, exports or overwrite one canonical attempt in storage.
@@ -456,6 +456,13 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
         }
     }
 
+    internal suspend fun attemptsForBatch(id: String): List<BenchmarkAttempt> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            loadLocked()
+            dao.attempts(id).map { json.decodeFromString<BenchmarkAttempt>(it.payload) }
+        }
+    }
+
     internal suspend fun recoverBatches() {
         load()
         batches.value.filter { it.state in setOf(BenchmarkBatchState.RUNNING, BenchmarkBatchState.QUEUED) || it.audit?.activeProbeId != null || it.items.any { item -> item.state == BenchmarkQueueState.RUNNING } }.forEach { old ->
@@ -476,6 +483,31 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                     }
                 )
                 checkpoint(recovered, retained, savedAttempts.filter { it.state == "STARTED" }.map { it.copy(state = "INTERRUPTED", dispatchUncertain = true) }, "ENGINEERING_RECOVERED")
+                return@forEach
+            }
+            if (active != null && savedRun != null && benchmarkCanResumeCommittedCases(old, active, savedRun, savedAttempts, dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT)) {
+                val now = System.currentTimeMillis()
+                val retained = savedRun.copy(
+                    finished = true,
+                    state = "INTERRUPTED",
+                    cancellationOrigin = BenchmarkStopOrigin.PROCESS_INTERRUPTION,
+                    endedAt = now,
+                    stoppedReason = "Committed case checkpoint retained. Resume remaining cases explicitly."
+                )
+                val paused = old.copy(
+                    state = BenchmarkBatchState.INTERRUPTED,
+                    activeOrdinal = null,
+                    stopOrigin = BenchmarkStopOrigin.PROCESS_INTERRUPTION,
+                    endedAt = now,
+                    items = old.items.map {
+                        if (it.ordinal == active.ordinal) {
+                            it.copy(state = BenchmarkQueueState.QUEUED, endedAt = null, activeCaseId = null, resumeCommittedCases = true)
+                        } else {
+                            it
+                        }
+                    }
+                )
+                checkpoint(paused, retained, event = "FIXTURE_CHECKPOINT_RECOVERED")
                 return@forEach
             }
             // A crash after the final case transaction must not turn a fully recorded profile into a replay.

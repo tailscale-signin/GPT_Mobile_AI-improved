@@ -128,6 +128,24 @@ class GitHubRestPaginationTest {
         assertEquals(JsonPrimitive(false), reader.fields(body, 1, 30)?.get("has_more"))
     }
 
+    @Test fun lastPageBehindObservedPageCannotProveCompletion() {
+        val reader = GitHubRestPagination()
+        val body = JsonArray(emptyList())
+        val request = path.replace("page=1", "page=3")
+        fun last(page: Int) = "<$origin/repos/o/r/tags?per_page=30&page=$page>; rel=\"last\""
+
+        for (reportedLast in listOf(1, 2, 4)) {
+            reader.observe(body, origin, request, last(reportedLast))
+            val fields = reader.fields(body, 3, 30)
+            assertEquals(JsonPrimitive(false), fields?.get("complete"))
+            assertEquals(JsonPrimitive(true), fields?.get("pagination_inconsistent"))
+            assertNull(fields?.get("next_page"))
+        }
+        reader.observe(body, origin, request, last(3))
+        assertEquals(JsonPrimitive(false), reader.fields(body, 3, 30)?.get("has_more"))
+        assertEquals(JsonPrimitive("VERIFIED_SAME_QUERY"), reader.fields(body, 3, 30)?.get("pagination_link_status"))
+    }
+
     @Test fun aPartiallyParsedHeaderCannotAssertThatTraversalCompleted() {
         val reader = GitHubRestPagination()
         val body = JsonArray(emptyList())

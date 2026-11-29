@@ -95,7 +95,7 @@ internal class GitHubRestPagination {
                 params?.minus("page") != args.minus("page") ||
                 last == null ||
                 last < 1 ||
-                (next == null && last > number) ||
+                (next == null && last != number) ||
                 (next != null && last < next)
             ) {
                 invalid = true

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a68d78cd9c032f1adfaa763b1271e96aeae9b57e47a743e7b38aef73e03dabe7",
+  "source_digest": "2e2c799a273a8e625bde79d7f76d0eb9a5ed2ff34d7d671795cf8c68c3118916",
   "file_count": 3437,
   "indexed_line_count": 594094,
   "line_coverage_available": false,
@@ -8852,7 +8852,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPagination.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "020d15d6f65139d3cb28410216f5e26dcb54da8857c0f06472380af45200e989",
+      "sha256": "220040c3231ed5f00c0f283791c0a71cde4da2249599a2ea50c5c16e9f6fd961",
       "indexed_lines": 159
     },
     {

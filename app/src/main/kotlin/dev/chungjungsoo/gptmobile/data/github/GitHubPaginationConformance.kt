@@ -79,6 +79,7 @@ internal object GitHubPaginationConformance {
         val nextDispatch = end?.let { dispatchProgress(child, it) }
         val previousBody = before["pagination_progress"] as? JsonObject
         val nextBody = after["pagination_progress"] as? JsonObject
+        if ("pagination_progress" in before && previousBody == null || "pagination_progress" in after && nextBody == null) return false
         if (!consistentProgress(previousBody, previousDispatch) || !consistentProgress(nextBody, nextDispatch)) return false
         val previous = previousBody ?: previousDispatch
         val progress = nextBody ?: nextDispatch
@@ -123,7 +124,10 @@ internal object GitHubPaginationConformance {
 
     private fun consistentProgress(body: JsonObject?, dispatch: JsonObject?): Boolean {
         if (body == null || dispatch == null) return true
-        return listOf("schema", "remote_page", "unique_records_observed", "complete", "reported_total").all { key ->
+        return listOf(
+            "schema", "remote_page", "remote_pages_observed", "unique_records_observed", "complete", "reported_total",
+            "upstream_rows_returned", "source_revision", "terminal_page", "first_unobserved_page", "contiguous_from_first_page"
+        ).all { key ->
             key !in body || key !in dispatch || body[key] == dispatch[key]
         }
     }
@@ -145,6 +149,8 @@ internal object GitHubPaginationConformance {
         val inventory = GitHubInventoryObservation.of(receipt)
         if (!validDispatch(receipt, 1)) return false
         val bodyProgress = body["pagination_progress"] as? JsonObject
+        if ("pagination_progress" in body && bodyProgress == null) return false
+        if (bodyProgress != null && (bodyProgress.text("schema") != "github.pagination-progress.v1" || bodyProgress.number("remote_page") != 1L)) return false
         val retainedProgress = dispatchProgress(receipt, 1)
         if (!consistentProgress(bodyProgress, retainedProgress)) return false
         val observations = listOfNotNull(body, inventory, bodyProgress, retainedProgress)

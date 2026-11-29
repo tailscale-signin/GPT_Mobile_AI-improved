@@ -180,9 +180,15 @@ class GitHubCapabilityConformanceTest {
             JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("remote_page" to JsonPrimitive(1)))))),
             JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("unique_records_observed" to JsonPrimitive(1)))))),
             JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("complete" to JsonPrimitive(false)))))),
-            JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("cursor_repeated" to JsonPrimitive(true))))))
+            JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("cursor_repeated" to JsonPrimitive(true)))))),
+            JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("remote_pages_observed" to JsonArray(listOf(JsonPrimitive(2)))))))),
+            JsonObject(next + ("result" to JsonObject(body + ("pagination_progress" to JsonPrimitive("malformed")))))
         )
         rejected.forEach { assertFalse(GitHubPaginationConformance.advanced(remotePage(), listOf(first, it))) }
+        val revisionBound = JsonObject(progress + ("source_revision" to JsonPrimitive(sha)))
+        val revisionBody = JsonObject(body + ("pagination_progress" to revisionBound))
+        val wrongRevision = dispatch(JsonObject(revisionBound + ("source_revision" to JsonPrimitive(nextSha))))
+        assertFalse(GitHubPaginationConformance.advanced(remotePage(), listOf(first, JsonObject(next + mapOf("result" to revisionBody, "execution" to wrongRevision)))))
     }
 
     @Test fun firstPageExhaustionRejectsConflictingDispatchEvidence() {
@@ -203,6 +209,17 @@ class GitHubCapabilityConformanceTest {
         assertEquals(JsonPrimitive("NOT_OBSERVED"), status(JsonObject(progress + ("complete" to JsonPrimitive(false)))))
         assertEquals(JsonPrimitive("NOT_OBSERVED"), status(JsonObject(progress + ("remote_page" to JsonPrimitive(2)))))
         assertEquals(JsonPrimitive("NOT_OBSERVED"), status(JsonObject(progress + ("cursor_repeated" to JsonPrimitive(true)))))
+        val malformedBodyProgress = listOf(
+            JsonPrimitive("malformed"),
+            JsonObject(progress + ("schema" to JsonPrimitive("unknown"))),
+            JsonObject(progress + ("remote_page" to JsonPrimitive(2))),
+            JsonObject(progress - "remote_page")
+        )
+        for (invalid in malformedBodyProgress) {
+            val receipt = JsonObject(first + ("result" to JsonObject(body + ("pagination_progress" to invalid))))
+            assertEquals(JsonPrimitive("NOT_OBSERVED"), GitHubPaginationConformance.snapshot("github_context", "branches", listOf(receipt))["status"])
+        }
+        assertEquals(JsonPrimitive("NO_CONTINUATION_AVAILABLE"), GitHubPaginationConformance.snapshot("github_context", "branches", listOf(first))["status"])
     }
 
     @Test fun firstLiveStatusLocksRepositoryRevisionAndIdentity() {

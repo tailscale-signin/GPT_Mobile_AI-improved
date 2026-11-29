@@ -74,10 +74,14 @@ internal object GitHubPaginationConformance {
         if (end != null && end <= start || end == null && (next["after"] == null || next["after"] == original["after"])) return false
         // A compact response may retain the canonical progress only in the dispatch receipt.
         // It cannot qualify a different page or turn an unsuccessful parent into evidence.
+        if (!validDispatch(issuer, start) || !validDispatch(child, end)) return false
         val previousDispatch = dispatchProgress(issuer, start)
         val nextDispatch = end?.let { dispatchProgress(child, it) }
-        val previous = (before["pagination_progress"] as? JsonObject) ?: previousDispatch
-        val progress = (after["pagination_progress"] as? JsonObject) ?: nextDispatch
+        val previousBody = before["pagination_progress"] as? JsonObject
+        val nextBody = after["pagination_progress"] as? JsonObject
+        if (!consistentProgress(previousBody, previousDispatch) || !consistentProgress(nextBody, nextDispatch)) return false
+        val previous = previousBody ?: previousDispatch
+        val progress = nextBody ?: nextDispatch
         if (listOfNotNull(before, after, previous, progress, previousDispatch, nextDispatch).any(::inconsistent)) {
             return false
         }
@@ -103,6 +107,27 @@ internal object GitHubPaginationConformance {
     private fun inconsistent(value: JsonObject): Boolean =
         listOf("pagination_inconsistent", "upstream_changed_during_traversal", "cursor_repeated").any { value[it] == JsonPrimitive(true) }
 
+    // A rejected parent or malformed retained dispatch cannot be hidden by a
+    // successful-looking body or legacy record identities. Missing legacy
+    // dispatch metadata is still permitted; contradictory v1 evidence is not.
+    private fun validDispatch(receipt: JsonObject, expectedPage: Long?): Boolean {
+        val execution = receipt["execution"] as? JsonObject ?: return true
+        if (execution["schema"] != JsonPrimitive("github.dispatch.v1")) return true
+        if (execution["parent_result_successful"] == JsonPrimitive(false)) return false
+        if ("pagination_progress" !in execution) return true
+        val progress = execution["pagination_progress"] as? JsonObject ?: return false
+        return progress.text("schema") == "github.pagination-progress.v1" &&
+            !inconsistent(progress) &&
+            (expectedPage == null || progress.number("remote_page") == expectedPage)
+    }
+
+    private fun consistentProgress(body: JsonObject?, dispatch: JsonObject?): Boolean {
+        if (body == null || dispatch == null) return true
+        return listOf("schema", "remote_page", "unique_records_observed", "complete", "reported_total").all { key ->
+            key !in body || key !in dispatch || body[key] == dispatch[key]
+        }
+    }
+
     private fun dispatchProgress(receipt: JsonObject, expectedPage: Long): JsonObject? {
         if (!eligible(receipt) || !GitHubConformanceSummary.executionObserved(receipt) || receipt["success"] != JsonPrimitive(true)) return null
         val execution = receipt["execution"] as? JsonObject ?: return null
@@ -118,8 +143,11 @@ internal object GitHubPaginationConformance {
         val body = data(receipt) ?: return false
         val envelope = receipt["result"] as? JsonObject ?: return false
         val inventory = GitHubInventoryObservation.of(receipt)
-        val progress = (body["pagination_progress"] as? JsonObject) ?: dispatchProgress(receipt, 1)
-        val observations = listOfNotNull(body, inventory, progress)
+        if (!validDispatch(receipt, 1)) return false
+        val bodyProgress = body["pagination_progress"] as? JsonObject
+        val retainedProgress = dispatchProgress(receipt, 1)
+        if (!consistentProgress(bodyProgress, retainedProgress)) return false
+        val observations = listOfNotNull(body, inventory, bodyProgress, retainedProgress)
         if (observations.any { inconsistent(it) || it["complete"] == JsonPrimitive(false) || it["has_more"] == JsonPrimitive(true) }) return false
         if (envelope["observationTruncated"] == JsonPrimitive(true) || receipt["review_projection"] != null) {
             // A legacy excerpt's last visible row is not a canonical end-of-inventory receipt.

@@ -154,6 +154,57 @@ class GitHubCapabilityConformanceTest {
         assertFalse(GitHubPaginationConformance.advanced(remotePage(), listOf(next, first)))
     }
 
+    @Test fun contradictoryDispatchCannotBeMaskedByCanonicalBodyOrLegacyRows() {
+        val first = JsonObject(branchPage() + ("view" to buildJsonObject { put("continuation_call", remotePage()) }))
+        val next = JsonObject(
+            first + mapOf(
+                "receipt_id" to JsonPrimitive("branches-2"),
+                "arguments" to json("""{"action":"branches","page":2}"""),
+                "view" to JsonObject(emptyMap()),
+                "result" to json("""{"items":[{"name":"feature"}],"has_more":false}""")
+            )
+        )
+        val progress = json("""{"schema":"github.pagination-progress.v1","remote_page":2,"remote_pages_observed":[1,2],"unique_records_observed":2,"complete":true}""")
+        fun dispatch(value: JsonObject, successful: Boolean = true) = buildJsonObject {
+            put("schema", "github.dispatch.v1")
+            put("parent_result_successful", successful)
+            put("pagination_progress", value)
+        }
+        val body = JsonObject((next["result"] as JsonObject) + ("pagination_progress" to progress))
+        val canonical = JsonObject(next + ("result" to body))
+        assertTrue(GitHubPaginationConformance.advanced(remotePage(), listOf(first, next)))
+        assertTrue(GitHubPaginationConformance.advanced(remotePage(), listOf(first, JsonObject(canonical + ("execution" to dispatch(progress))))))
+        val rejected = listOf(
+            JsonObject(next + ("execution" to dispatch(progress, successful = false))),
+            JsonObject(canonical + ("execution" to dispatch(progress, successful = false))),
+            JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("remote_page" to JsonPrimitive(1)))))),
+            JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("unique_records_observed" to JsonPrimitive(1)))))),
+            JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("complete" to JsonPrimitive(false)))))),
+            JsonObject(canonical + ("execution" to dispatch(JsonObject(progress + ("cursor_repeated" to JsonPrimitive(true))))))
+        )
+        rejected.forEach { assertFalse(GitHubPaginationConformance.advanced(remotePage(), listOf(first, it))) }
+    }
+
+    @Test fun firstPageExhaustionRejectsConflictingDispatchEvidence() {
+        val body = json("""{"items":[{"name":"main"}],"has_more":false,"pagination_progress":{"schema":"github.pagination-progress.v1","remote_page":1,"unique_records_observed":1,"complete":true}}""")
+        val first = JsonObject(branchPage() + ("result" to body))
+        val progress = body["pagination_progress"] as JsonObject
+        fun status(value: JsonObject, successful: Boolean = true): JsonPrimitive? {
+            val execution = buildJsonObject {
+                put("schema", "github.dispatch.v1")
+                put("parent_result_successful", successful)
+                put("pagination_progress", value)
+            }
+            val receipt = JsonObject(first + ("execution" to execution))
+            return GitHubPaginationConformance.snapshot("github_context", "branches", listOf(receipt))["status"] as? JsonPrimitive
+        }
+        assertEquals(JsonPrimitive("NO_CONTINUATION_AVAILABLE"), status(progress))
+        assertEquals(JsonPrimitive("NOT_OBSERVED"), status(progress, successful = false))
+        assertEquals(JsonPrimitive("NOT_OBSERVED"), status(JsonObject(progress + ("complete" to JsonPrimitive(false)))))
+        assertEquals(JsonPrimitive("NOT_OBSERVED"), status(JsonObject(progress + ("remote_page" to JsonPrimitive(2)))))
+        assertEquals(JsonPrimitive("NOT_OBSERVED"), status(JsonObject(progress + ("cursor_repeated" to JsonPrimitive(true)))))
+    }
+
     @Test fun firstLiveStatusLocksRepositoryRevisionAndIdentity() {
         val record = source()
         val original = record.toString()

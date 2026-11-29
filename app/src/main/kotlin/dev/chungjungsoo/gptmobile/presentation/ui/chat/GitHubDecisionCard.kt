@@ -110,7 +110,7 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
     var custom by rememberSaveable(decision.id) { mutableStateOf(false) }
     var answer by rememberSaveable(decision.id) { mutableStateOf("") }
     var expanded by rememberSaveable(decision.id) { mutableStateOf(false) }
-    val showDetails = !compact || expanded
+    val showDetails = !compact || expanded || decision.fixturePlan != null
     val revisionInput = decision.options.any { it.enterValue }
     val validAnswer = if (revisionInput) dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.acceptsBaselineInput(answer) else answer.isNotBlank()
     val colors = MaterialTheme.colorScheme
@@ -157,10 +157,11 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                 }
                 if (decision.answer == null && title != decision.question.trim()) Text(decision.question, style = MaterialTheme.typography.bodyMedium)
                 if (decision.context.isNotBlank()) Text(decision.context, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                decision.fixturePlan?.let { plan -> Text(dev.chungjungsoo.gptmobile.data.github.GitHubFixtureApproval.render(plan), style = MaterialTheme.typography.bodySmall) }
             }
             if (decision.answer == null) {
                 val select: (Int) -> Unit = { index -> if (decision.options[index].enterValue) custom = true else onAnswer(index, null) }
-                if (compact && !expanded) {
+                if (compact && !expanded && decision.fixturePlan == null) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val optionWidth = 128.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                         val columns = if (maxWidth >= optionWidth * 2 + 8.dp) 2 else 1
@@ -180,7 +181,7 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    TextButton(onClick = { custom = !custom }) { Text(if (custom) "Hide custom answer" else "Write my own answer") }
+                    if (decision.fixturePlan == null) TextButton(onClick = { custom = !custom }) { Text(if (custom) "Hide custom answer" else "Write my own answer") }
                     if (compact) TextButton(onClick = onStop) { Text("Stop task") }
                 }
                 if (custom) {

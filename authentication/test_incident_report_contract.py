@@ -861,7 +861,8 @@ class IncidentReportContractTest(unittest.TestCase):
             "remote_pagination_contiguous": False, "remote_pagination_changed": False, "remote_pagination_reason": "INCOMPLETE",
         }
         quota = {"provider_limit_source": "upstream_provider_shared_pool", "provider_cooldown_scope_hash": "a" * 64}
-        for area, fields in (("TOOL", pagination), ("PROVIDER", quota)):
+        source_changed = dict(pagination, remote_pagination_changed=True, remote_pagination_reason="SOURCE_CHANGED")
+        for area, fields in (("TOOL", pagination), ("TOOL", source_changed), ("PROVIDER", quota)):
             with self.subTest(area=area):
                 report = self.report(self.capture(area, fields))
                 _, issue = issue_from_report(report)
@@ -876,6 +877,33 @@ class IncidentReportContractTest(unittest.TestCase):
         ):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 validate_diagnostics(self.capture(area, {key: invalid}))
+
+    def test_profile_disabled_search_keeps_configuration_recovery_without_dispatch(self):
+        fields = {
+            "app_search_readiness": "PROFILE_TOOLS_DISABLED",
+            "app_search_settings_scope": "PROFILE",
+            "app_search_user_action": "ENABLE_PROFILE_TOOLS",
+            "app_search_permission_bypass_allowed": False,
+        }
+        report = self.report(self.capture("INCIDENT", fields))
+        report.update(feature="chat", errorCode="TOOL_UNAVAILABLE")
+        report["context"].update(source="CHAT_FAILURE", stage="tool_readiness", operation="web_search",
+                                 dispatched=False, remoteAcceptance="NO", retryable=False)
+        report["context"]["unavailableFields"] = sorted(CONTEXT_FIELDS_V5 - report["context"].keys())
+        approved = json.dumps(report, separators=(",", ":"))
+        _, issue = issue_from_report(report)
+        self.assertIn("TOOL_UNAVAILABLE", issue["title"])
+        self.assertNotIn("AUTHENTICATION_FAILED", issue["title"])
+        for field in fields:
+            self.assertIn(field, issue["body"])
+        self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+        for key in fields:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("INCIDENT", {key: "private text"}))
+            with self.subTest(area="TOOL", key=key), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("TOOL", {key: fields[key]}))
+        with self.assertRaises(ValueError):
+            validate_diagnostics(self.capture("INCIDENT", {"app_search_permission_bypass_allowed": 0}))
 
     def test_research_recovery_changes_survive_receiver_without_private_values_or_replay(self):
         values = {"research_recovery_changed_fields": ["REQUESTED_STAGE", "POLICY_REVISION", "CHECKPOINT_ID", "EVIDENCE_REVISION"],

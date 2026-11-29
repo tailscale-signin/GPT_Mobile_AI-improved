@@ -324,6 +324,89 @@ class GitHubCapabilityConformanceTest {
         assertEquals(JsonPrimitive(0), fresh.getValue("counts").jsonObject["FAILED"])
     }
 
+    @Test fun preflightRejectionIsBlockedAndDoesNotCountAsExecution() {
+        val rejected = JsonObject(
+            source("rejected") + mapOf(
+                "success" to JsonPrimitive(false),
+                "dispatched" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive("PULL_REQUEST_ID_REQUIRED"),
+                "execution" to json("""{"phase":"PREFLIGHT_REJECTED","read_requests":0,"mutation_requests":0}""")
+            )
+        )
+        val result = report(linkedMapOf("source" to source(), "rejected" to rejected), listOf(row("github_pr:get", "PREFLIGHT_REJECTED", "rejected")))
+        val operation = result.getValue("per_operation_results").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("BLOCKED_PREREQUISITE"), operation["status"])
+        assertEquals(JsonPrimitive(false), operation["execution_observed"])
+        assertEquals(JsonPrimitive(0), result.getValue("counts").jsonObject["FAILED"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("github_pr:get"))), result["untested_capabilities"])
+    }
+
+    @Test fun revalidationAndMissingAuthenticationAreNotExplicitDenials() {
+        for (code in listOf("GITHUB_AUTHORIZATION_UNVERIFIED", "AUTH_REQUIRED", "DISPATCH_POLICY_CHANGED")) {
+            val rejected = JsonObject(source("rejected") + mapOf("success" to JsonPrimitive(false), "dispatched" to JsonPrimitive(false), "error_code" to JsonPrimitive(code)))
+            val candidate = JsonObject(row("github_pr:get", "PREFLIGHT_REJECTED", "rejected") + ("readiness" to json("""{"authorization_state":"REVALIDATION_REQUIRED"}""")))
+            val result = report(linkedMapOf("source" to source(), "rejected" to rejected), listOf(candidate))
+            assertEquals(code, JsonPrimitive(0), result.getValue("counts").jsonObject["NOT_AUTHORIZED"])
+            assertEquals(code, JsonPrimitive(1), result.getValue("counts").jsonObject["BLOCKED_PREREQUISITE"])
+            assertEquals(JsonPrimitive("REVALIDATION_REQUIRED"), result.getValue("status_summary").jsonObject["repository_authorization"])
+        }
+    }
+
+    @Test fun actualAuthenticationDenialRemainsDistinctFromPrerequisites() {
+        val rejected = JsonObject(source("rejected") + mapOf("success" to JsonPrimitive(false), "error_code" to JsonPrimitive("AUTH_REQUIRED"), "execution" to json("""{"http_status":401,"read_requests":1,"mutation_requests":0}""")))
+        val result = report(linkedMapOf("source" to source(), "rejected" to rejected), listOf(row("github_pr:get", "FAILED", "rejected")))
+        assertEquals(JsonPrimitive(1), result.getValue("counts").jsonObject["NOT_AUTHORIZED"])
+        assertEquals(JsonPrimitive("DENIAL_OBSERVED"), result.getValue("status_summary").jsonObject["repository_authorization"])
+    }
+
+    @Test fun restoredPaginationAuthorityFailureRequiresRevalidationDespiteEarlierReadAccess() {
+        val rejected = JsonObject(source("rejected") + mapOf("success" to JsonPrimitive(false), "dispatched" to JsonPrimitive(false), "error_code" to JsonPrimitive("SAVED_VIEW_AUTHORIZATION_CHANGED")))
+        val candidate = JsonObject(row("github_context:branches", "PREFLIGHT_REJECTED", "rejected") + ("readiness" to json("""{"authorization_state":"AUTHORIZED"}""")))
+        val result = report(linkedMapOf("source" to source(), "rejected" to rejected), listOf(candidate))
+        assertEquals(JsonPrimitive(0), result.getValue("counts").jsonObject["NOT_AUTHORIZED"])
+        assertEquals(JsonPrimitive(1), result.getValue("counts").jsonObject["BLOCKED_PREREQUISITE"])
+        assertEquals(JsonPrimitive("REVALIDATION_REQUIRED"), result.getValue("status_summary").jsonObject["repository_authorization"])
+    }
+
+    @Test fun rerunAllCountsAsObservedCiExecutionWithoutClaimingCompletedWorkflow() {
+        val rerun = JsonObject(source("rerun") + mapOf("tool" to JsonPrimitive("github_ci"), "arguments" to json("""{"action":"rerun_all","run_id":12}"""), "execution" to json("""{"read_requests":0,"mutation_requests":1}""")))
+        val result = report(linkedMapOf("source" to source(), "rerun" to rerun), listOf(row("github_ci:rerun_all", "FAILED", "rerun", read = false)))
+        val ci = result.getValue("health_dimensions").jsonArray.map { it.jsonObject }.single { it["dimension"] == JsonPrimitive("CI_EXECUTION") }
+        assertEquals(JsonPrimitive(1), ci["executed_count"])
+        assertEquals(JsonPrimitive("FAILED"), result.getValue("status_summary").jsonObject["ci_execution"])
+        assertEquals(JsonPrimitive("NOT_MEASURED"), result.getValue("status_summary").jsonObject["overall_health"])
+    }
+
+    @Test fun cachedSuccessCannotQualifyAnExecutedCapability() {
+        val cached = JsonObject(source("cached") + mapOf("shared_result" to JsonPrimitive(true), "evidence_origin" to JsonPrimitive("CACHED")))
+        val result = report(linkedMapOf("source" to source(), "cached" to cached), listOf(row("github_pr:get", receiptId = "cached")))
+        assertEquals(JsonPrimitive(1), result.getValue("counts").jsonObject["INCONCLUSIVE"])
+        assertEquals(JsonPrimitive(false), result["all_requested_capabilities_tested"])
+    }
+
+    @Test fun reportSeparatesReadAndMutationDenominatorsAndUnmeasuredDomains() {
+        val records = mapOf("source" to JsonObject(source() + ("execution" to json("""{"read_requests":1,"mutation_requests":0}"""))))
+        val rows = listOf(
+            JsonObject(row("github_context:status") + ("test_lane" to JsonPrimitive("READ_ONLY"))),
+            JsonObject(row("github_commit:branch", "UNTESTED", "", required = false, read = false) + ("test_lane" to JsonPrimitive("FIXTURE"))),
+            JsonObject(row("github_ci:dispatch", "UNTESTED", "", required = false, read = false) + ("test_lane" to JsonPrimitive("MUTATION"))),
+            JsonObject(row("github_pr:merge", "UNTESTED", "", required = false, read = false) + ("test_lane" to JsonPrimitive("PROTECTED_RESOURCE")))
+        )
+        val result = report(records, rows)
+        val modes = result.getValue("mode_counts").jsonArray.map { it.jsonObject }.associateBy { it.getValue("group") }
+        assertEquals(JsonPrimitive(1), modes.getValue(JsonPrimitive("READ_ONLY"))["requested_count"])
+        assertEquals(JsonPrimitive(1), modes.getValue(JsonPrimitive("READ_ONLY"))["executed_count"])
+        assertEquals(JsonPrimitive(0), modes.getValue(JsonPrimitive("MUTATION"))["requested_count"])
+        assertEquals(JsonPrimitive(1), modes.getValue(JsonPrimitive("MUTATION"))["excluded_count"])
+        assertEquals(JsonPrimitive("NOT_ATTEMPTED"), result.getValue("status_summary").jsonObject["writes"])
+        assertEquals(JsonPrimitive("READ_ACCESS_OBSERVED"), result.getValue("status_summary").jsonObject["repository_authorization"])
+        val domains = result.getValue("health_dimensions").jsonArray.map { it.jsonObject }.associateBy { it.getValue("dimension") }
+        assertEquals(JsonPrimitive("EXCLUDED"), domains.getValue(JsonPrimitive("CI_EXECUTION"))["status"])
+        assertEquals(JsonPrimitive("NOT_MEASURED"), domains.getValue(JsonPrimitive("GATEWAY_SOURCE_MAP"))["status"])
+        assertEquals(JsonPrimitive("NOT_MEASURED"), domains.getValue(JsonPrimitive("CLEANUP"))["status"])
+        assertEquals(JsonPrimitive("NOT_MEASURED"), result.getValue("status_summary").jsonObject["overall_health"])
+    }
+
     @Test fun evidenceJournalKeepsTheOriginalContextAcrossRestartAndBranchAdvance() = runBlocking {
         val saved = linkedMapOf<String, JsonObject>()
         fun journal() = GitHubIntegrationContextJournal(

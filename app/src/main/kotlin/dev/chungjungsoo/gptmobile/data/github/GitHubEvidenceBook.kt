@@ -38,6 +38,7 @@ internal class GitHubEvidenceBook(
     authorizationRevision: String? = null,
     internal val fixtureDecisionMode: GitHubDecisionMode? = null,
     private val approvalResolution: suspend (JsonObject) -> List<JsonObject> = { emptyList() },
+    private val fixtureApprovalRequest: suspend (JsonObject, Boolean) -> JsonObject? = { _, _ -> null },
     private val sourceRunId: String? = null,
     private val inferenceProfile: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2? = null,
     private val latestDeadlineGrant: suspend () -> JsonObject? = { null },
@@ -68,10 +69,22 @@ internal class GitHubEvidenceBook(
     private val fixtureKnownPreflightId = "fixture_preflight_known_" + digest(binding).take(24)
     private val fixtureClassificationId = "fixture_classification_current_" + digest(binding).take(24)
     private val integrationContext = GitHubIntegrationContextJournal(binding, repository, load, save, retainedRecordExists)
+    private var exactFixtureConsent: JsonObject? = null
 
     /** Freeze the effective approval mode before an integration recipe may create a fixture. */
     suspend fun fixtureApprovalPreflight(): JsonObject = mutex.withLock {
-        fixtureApprovalPreflightLocked()
+        JsonObject(fixtureApprovalPreflightLocked() + exactFixtureConsent?.let { mapOf("exact_fixture_consent" to it) }.orEmpty())
+    }
+
+    /** The input queue owns consent; the immutable policy snapshot is never rewritten. */
+    suspend fun refreshFixtureConsent(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, request: Boolean = false): JsonObject {
+        val original = fixtureApprovalPreflight()
+        if (original["state"] == JsonPrimitive("READY") && GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task)) return original
+        val plan = GitHubIntegrationPreflight.approvalPlan(task, receipts, tools, original) ?: return original
+        val consent = fixtureApprovalRequest(plan, request) ?: return original
+        check(consent["plan_id"] == plan["plan_id"] && consent["plan"] == GitHubFixtureApproval.canonical(plan)) { "The saved fixture choice belongs to another plan." }
+        mutex.withLock { exactFixtureConsent = consent }
+        return fixtureApprovalPreflight()
     }
 
     private fun fixtureScopeMatches(value: JsonObject): Boolean =
@@ -126,17 +139,17 @@ internal class GitHubEvidenceBook(
         if ("capability_classification" in preflight || tools.isEmpty() || receipts.values.any { it["tool"] != JsonPrimitive(GitHubAuthorizedCatalog.TOOL) }) return preflight
         val catalog = GitHubAuthorizedCatalog.snapshot(receipts, tools)
         if (catalog["complete"] != JsonPrimitive(true)) return preflight
+        val capabilities = GitHubTestChecklist.rows(receipts, tools, task, preflight)
+        val dependencies = GitHubIntegrationPreflight.snapshot(task, capabilities, GitHubIntegrationRunContext.snapshot(receipts), acquisitionAllowed = true, fixtureCall = null)
         val states = buildJsonObject {
-            GitHubTestChecklist.rows(receipts, tools, task, preflight).filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }.forEach { row ->
-                val blocker = (row["blocker_code"] as? JsonPrimitive)?.content.orEmpty()
-                val state = when {
-                    "APPROVAL" in blocker || blocker == "USER_DECISION_REQUIRED" -> "APPROVAL_BLOCKED"
-                    "FIXTURE" in blocker -> "FIXTURE_BLOCKED"
-                    blocker in setOf("WORKFLOW_RUN_OR_JOB_REQUIRED", "CHECK_SUBSCRIPTION_REQUIRED") -> "WORKFLOW_INPUT_REQUIRED"
-                    blocker == "EXECUTION_NOT_EXERCISED" -> "READY"
-                    else -> "LIVE_EVIDENCE_REQUIRED"
+            (dependencies["nodes"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }.forEach { row ->
+                val state = when ((row["readiness"] as? JsonPrimitive)?.content) {
+                    "READY_NOW" -> "READY"
+                    "REQUIRES_APPROVAL" -> "APPROVAL_BLOCKED"
+                    "REQUIRES_DISPOSABLE_FIXTURE" -> "FIXTURE_BLOCKED"
+                    else -> if ((row["blocker_code"] as? JsonPrimitive)?.content in setOf("WORKFLOW_RUN_OR_JOB_REQUIRED", "CHECK_SUBSCRIPTION_REQUIRED")) "WORKFLOW_INPUT_REQUIRED" else "LIVE_EVIDENCE_REQUIRED"
                 }
-                put((row.getValue("id") as JsonPrimitive).content, state)
+                put((row.getValue("capability") as JsonPrimitive).content, state)
             }
         }
         if (states.isEmpty()) return preflight
@@ -145,6 +158,7 @@ internal class GitHubEvidenceBook(
             put("inventory_version", catalog.getValue("inventory_version"))
             put("receipt_ids", catalog.getValue("receipt_ids"))
             put("states", states)
+            put("dependency_plan", dependencies)
         }
         return mutex.withLock {
             val approval = fixtureApprovalPreflightLocked()
@@ -836,6 +850,7 @@ internal class GitHubEvidenceBook(
             acceptedHeadSha?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.let { put("accepted_head_sha", it.lowercase(java.util.Locale.ROOT)) }
             put("request_digest", digest(task))
             put("requested_actions", task)
+            GitHubIntegrationTestMode.newlyAccepted(task)?.let { put("integration_test_mode", it.name) }
             val criteria = GitHubRequestCompletion.requirements(task)
             put("acceptance_criteria", JsonArray(criteria.map(::JsonPrimitive)))
             put("acceptance_contract", GitHubAcceptanceContract.json(task, criteria))
@@ -1053,6 +1068,8 @@ internal class GitHubEvidenceBook(
     }
 
     suspend fun acceptedTaskRequest(): String? = ((taskContract ?: taskJournal.read())?.get("requested_actions") as? JsonPrimitive)?.contentOrNull
+
+    suspend fun effectiveIntegrationTask(task: String): String = GitHubIntegrationTestMode.effectiveTask(task, taskContract ?: taskJournal.read())
 
     suspend fun acceptedPromptContract(): JsonObject? = (taskContract ?: taskJournal.read())?.let { contract ->
         JsonObject(contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source") })

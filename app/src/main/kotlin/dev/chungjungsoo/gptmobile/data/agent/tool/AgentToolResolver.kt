@@ -1514,7 +1514,8 @@ class AgentToolResolver @Inject constructor(
                         approvalProfile?.let { dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding.profileContract(it.compatibleType.name, it.apiUrl, it.providerConnectionUid, it.reasoning) }.orEmpty(),
                         expectedHead,
                         stagedRun?.patchDigest,
-                        requireSameSource = true
+                        requireSameSource = true,
+                        integrationTestMode = dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationTestMode.newlyAccepted(userMessage.content)
                     )
                     dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding.recordEvent(
                         gitHubRepositoryState,

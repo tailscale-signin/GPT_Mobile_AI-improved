@@ -1,0 +1,26 @@
+JUnit version 4.13.2
+...................................................................................................E..E..E.
+Time: 1.021
+There were 3 failures:
+1) savedContinuationDoesNotCompleteRequiredTraversalUntilItsPageArrives(dev.chungjungsoo.gptmobile.data.github.GitHubReadOnlyAcceptanceTest)
+java.lang.AssertionError: expected:<"PASS"> but was:<"NOT_TESTED">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubReadOnlyAcceptanceTest.savedContinuationDoesNotCompleteRequiredTraversalUntilItsPageArrives(GitHubReadOnlyAcceptanceTest.kt:101)
+2) completedReadOnlyPresetCanPassWithoutCreatingAnyFixture(dev.chungjungsoo.gptmobile.data.github.GitHubReadOnlyAcceptanceTest)
+java.lang.AssertionError: {Discover the authorized catalog and exercise representative read-only operations={"id":"6847b18493e0b53a08787499","requirement":"Discover the authorized catalog and exercise representative read-only operations","required":true,"status":"PASSED","acceptance_state":"PASS","acceptance":"The version-bound authorized inventory is exhausted; representative live reads preceded repository pagination.","evidence_receipt_ids":["catalog","source"]}, Inspect existing fixture evidence at its exact revision without performing mutations={"id":"ebdfca7f35e7a1067a9f0e06","requirement":"Inspect existing fixture evidence at its exact revision without performing mutations","required":true,"status":"CONDITIONAL","acceptance_state":"CONDITIONAL","acceptance":"Conditional before mutation: effective approval mode requires native user approval, so no fixture branch was created. Select fixture-only auto approval for codex-self-test/* or run the approval interaction harness.","blocker_code":"FIXTURE_APPROVAL_STATE_UNKNOWN","evidence_receipt_ids":["catalog"]}, Report mutation capabilities OUT_OF_SCOPE and missing existing inputs BLOCKED or NOT_TESTED={"id":"6ed79e0fd7ee97e0d5d6ba83","requirement":"Report mutation capabilities OUT_OF_SCOPE and missing existing inputs BLOCKED or NOT_TESTED","required":true,"status":"NOT_TESTED","acceptance_state":"NOT_TESTED","acceptance":"No matching execution predicate is available for this requirement; independent API observations do not establish device, application or implementation acceptance.","evidence_receipt_ids":[]}, Preserve completed reads and exact continuations for a later separately authorized task={"id":"6bc10ccb7b746a07c80e2201","requirement":"Preserve completed reads and exact continuations for a later separately authorized task","required":true,"status":"NOT_TESTED","acceptance_state":"NOT_TESTED","acceptance":"No matching execution predicate is available for this requirement; independent API observations do not establish device, application or implementation acceptance.","evidence_receipt_ids":[]}, Keep live account, device and mocked test evidence separate={"id":"1e256274cd83cc4743cf74a2","requirement":"Keep live account, device and mocked test evidence separate","required":true,"status":"PASSED","acceptance_state":"PASS","acceptance":"Live account, cached/local, mocked, historical CI, current-device execution and app gateway observations are reported separately; absent execution classes remain NOT_TESTED.","evidence_receipt_ids":["catalog","source"]}}
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubReadOnlyAcceptanceTest.completedReadOnlyPresetCanPassWithoutCreatingAnyFixture(GitHubReadOnlyAcceptanceTest.kt:80)
+3) missingReadIdentifierRemainsBlockedWithoutDemandingAWrittenFixture(dev.chungjungsoo.gptmobile.data.github.GitHubReadOnlyAcceptanceTest)
+java.lang.AssertionError: expected:<"PASS"> but was:<"NOT_TESTED">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubReadOnlyAcceptanceTest.missingReadIdentifierRemainsBlockedWithoutDemandingAWrittenFixture(GitHubReadOnlyAcceptanceTest.kt:139)
+
+FAILURES!!!
+Tests run: 104,  Failures: 3

@@ -179,6 +179,13 @@ class GitHubTool(
         dev.chungjungsoo.gptmobile.data.github.GitHubSavedViewStore(store, "$operationBlockScope:saved:$savedViewScope")
     }
 
+    private val paginationJournal by lazy {
+        val store = stateStore?.takeIf { persistentState }
+            ?: if (persistentState) dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.stateForCredential(requestCredential().token, apiOrigins.hostIdentity) else operationBlocks
+        val taskScope = dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest("${apiOrigins.hostIdentity}|$taskId")
+        dev.chungjungsoo.gptmobile.data.github.GitHubPaginationJournal(store, "$operationBlockScope:pagination:$savedViewScope:$taskScope")
+    }
+
     private suspend fun validateSavedViewAccess() {
         check(!credentialAdmissionFailed) { "GitHub authorization could not be verified." }
         kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
@@ -190,7 +197,7 @@ class GitHubTool(
     internal fun operations(): List<GitHubOperationTool> {
         val suffix = modelToolName.removePrefix("github").takeIf { it.startsWith("__") }.orEmpty()
         return GitHubOperationTool.names.map {
-            GitHubOperationTool(requireNotNull(GitHubOperationTool.operationName(it)), this, savedViewScope, it + suffix, loadSavedView = savedViews::loadWithDiagnostics, saveSavedView = savedViews::save, restorePinnedSource = savedViews::restorePinnedSource, validateSavedViewAccess = ::validateSavedViewAccess)
+            GitHubOperationTool(requireNotNull(GitHubOperationTool.operationName(it)), this, savedViewScope, it + suffix, loadSavedView = savedViews::loadWithDiagnostics, saveSavedView = savedViews::save, restorePinnedSource = savedViews::restorePinnedSource, validateSavedViewAccess = ::validateSavedViewAccess, loadPaginationCheckpoint = paginationJournal::load, savePaginationCheckpoint = paginationJournal::save)
         }
     }
 

@@ -91,6 +91,7 @@ class FixtureApi:
         self.context, self.receipts, self.calls = {}, [], []
         self.source_sha, self.fixture_sha = SHA, FIXTURE_SHA
         self.account = {'id': 7, 'login': 'fixture-tester'}
+        self.source_metadata = {'full_name': 'owner/source', 'permissions': {'pull': True}}
         self.metadata = {'full_name': 'owner/fixtures', 'private': True, 'default_branch': 'main',
                          'topics': [core.FIXTURE_TOPIC], 'permissions': {'push': True}}
         self.refs, self.labels, self.issues = {}, {}, []
@@ -116,7 +117,7 @@ class FixtureApi:
             if clean == '/user':
                 return 200, dict(self.account)
             if clean == '/repos/owner/source':
-                return 200, {'full_name': 'owner/source', 'permissions': {'pull': True}}
+                return 200, dict(self.source_metadata)
             if clean == '/repos/owner/source/git/ref/heads/feature':
                 return 200, {'object': {'sha': self.source_sha}}
             if clean == '/repos/owner/source/branches/feature':
@@ -269,6 +270,33 @@ class ConformanceCase(unittest.TestCase):
             suite.revision_lock()
             suite.permission_preflight()
         return suite, api
+
+
+class ReadOnlyApi(FixtureApi):
+    """Full read-mode service port; any unexpected write fails the test immediately."""
+    def route(self, method, path, body):
+        clean = urlsplit(path).path
+        if method == 'GET':
+            inventories = {
+                '/repos/owner/source/issues': [{'id': 1, 'body': 'Private text must not enter a checkpoint'}],
+                '/repos/owner/source/branches': [{'name': 'main'}, {'name': 'feature'}],
+                '/repos/owner/source/commits': [{'sha': SHA}, {'sha': NEXT_SHA}],
+                '/repos/owner/source/releases': [{'id': 21}],
+                '/repos/owner/source/tags': [{'name': 'v1'}, {'name': 'v2'}],
+                '/repos/owner/source/pulls': [{'id': 31, 'number': 1}],
+                '/repos/owner/source/actions/workflows': {'total_count': 1, 'workflows': [{'id': 41}]},
+                '/search/issues': {'total_count': 1, 'items': [{'id': 1}]},
+            }
+            if clean in inventories:
+                return 200, inventories[clean]
+            if clean.startswith(('/repos/owner/missing-', '/repos/owner/source/commits/invalid-',
+                                 '/repos/owner/source/actions/workflows/missing-')):
+                return 404, {}
+        if method == 'POST' and clean == '/graphql':
+            return 200, {'data': {'repository': {'nameWithOwner': 'owner/source'}, 'viewer': {'login': self.account['login']}}}
+        if method != 'GET':
+            raise AssertionError('Read-only run attempted a mutation: ' + method + ' ' + path)
+        return super().route(method, path, body)
 
 
 class TransportTests(ConformanceCase):
@@ -883,6 +911,288 @@ class ReportTests(ConformanceCase):
         self.assertEqual(len(acceptance.MATRIX), len(report['results']))
         self.assertFalse(report['complete'])
         self.assertFalse(report['fixture_changes_made'])
+
+
+class OrchestrationRecoveryTests(ConformanceCase):
+    def test_read_only_run_keeps_unreported_source_permissions_unknown(self):
+        api = ReadOnlyApi()
+        api.source_metadata.pop('permissions')
+        suite, _ = self.make_suite(api, ready=False, fixture_repository=None,
+                                   allow_fixture_writes=False, mode='read-only')
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(0, suite.run())
+            report = suite.report()
+        self.assertTrue(report['selected_mode_complete'])
+        self.assertFalse(report['complete'])
+        self.assertEqual('UNKNOWN', report['permission_preflight']['source']['permissions'])
+        self.assertEqual(0, report['mode_counts']['read_only']['blocked'])
+        self.assertFalse(report['fixture_mutations_attempted'])
+        self.assertFalse(any(method != 'GET' and operation != 'graphql_read' for method, _, _, operation in api.calls))
+
+    def test_optional_source_permissions_still_reject_malformed_values(self):
+        for permissions in (None, [], 'UNKNOWN', True):
+            with self.subTest(permissions=permissions):
+                api = FixtureApi()
+                api.source_metadata['permissions'] = permissions
+                suite, _ = self.make_suite(api, ready=False, fixture_repository=None,
+                                           allow_fixture_writes=False, mode='read-only')
+                suite.revision_lock()
+                self.assert_error('API_CONTRACT_CHANGED', suite.permission_preflight, 'FAILED')
+                self.assertFalse(suite.fixture_ready)
+                self.assertTrue(all(call[0] == 'GET' for call in api.calls))
+
+    def test_unknown_source_permissions_never_substitute_for_fixture_push_proof(self):
+        api = FixtureApi()
+        api.source_metadata.pop('permissions')
+        api.metadata['permissions'] = {'pull': True}
+        suite, _ = self.make_suite(api)
+        self.assertEqual('UNKNOWN', suite.preflight['source']['permissions'])
+        self.assertTrue(suite.fixture_approved)
+        self.assertFalse(suite.fixture_ready)
+        self.assert_error('FIXTURE_WRITE_PREREQUISITE', suite.fixture_label, 'BLOCKED_PREREQUISITE')
+        self.assertTrue(all(call[0] == 'GET' for call in api.calls))
+
+    def test_read_only_run_qualifies_reads_without_configuring_or_dispatching_fixtures(self):
+        suite, api = self.make_suite(ReadOnlyApi(), ready=False, fixture_repository=None,
+                                     allow_fixture_writes=False, mode='read-only')
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(0, suite.run())
+            report = suite.report()
+        self.assertTrue(report['selected_mode_complete'])
+        self.assertFalse(report['complete'])
+        self.assertEqual('VERIFIED', report['status_summary']['read_only_integration'])
+        self.assertEqual('VERIFIED', report['health_dimensions']['pagination']['status'])
+        self.assertEqual('NOT_MEASURED', report['overall_integration_health'])
+        self.assertEqual('NOT_MEASURED', report['health_dimensions']['ci_execution']['status'])
+        self.assertEqual('NOT_MEASURED', report['health_dimensions']['gateway_source_map']['status'])
+        self.assertFalse(report['fixture_mutations_attempted'])
+        self.assertFalse(any(method != 'GET' and operation != 'graphql_read' for method, _, _, operation in api.calls))
+        self.assertTrue(suite.read_journal_path.exists())
+        self.assertFalse(suite.args.journal.exists())
+        self.assertNotIn('Private text', suite.read_journal_path.read_text())
+        self.assertEqual(8, len(report['pagination_progress']))
+        for operation in ('branch_pagination', 'commit_pagination', 'tag_pagination'):
+            self.assertEqual(2, next(row for row in report['results'] if row['operation'] == operation)['evidence']['count'])
+        populations = report['mode_counts'].values()
+        self.assertEqual(len(acceptance.MATRIX), sum(row['catalog'] for row in populations))
+        self.assertEqual(0, report['mode_counts']['read_only']['blocked'])
+        self.assertGreater(report['mode_counts']['fixture_dependent']['excluded'], 0)
+
+    def test_read_only_resume_restores_the_failed_page_without_a_fixture_journal(self):
+        suite, _ = self.make_suite(ReadOnlyApi(), fixture_repository=None, allow_fixture_writes=False, mode='read-only')
+        first = core.Transport.url('/repos/owner/source/issues?per_page=2')
+        next_page = first + '&page=2'
+        api = SequenceApi(response([{'id': 1}], headers={'link': '<' + next_page + '>; rel="next"'}),
+                          core.QualificationError('TRANSPORT_OUTCOME_UNKNOWN', 'interrupted', 'PARTIAL'))
+        api.context = dict(suite.context)
+        suite.api = api
+        self.assert_error('TRANSPORT_OUTCOME_UNKNOWN', lambda: suite.all(first))
+        saved = json.loads(suite.read_journal_path.read_text())['pagination']
+        self.assertEqual(next_page, next(iter(saved.values()))['next_cursor'])
+        resumed, _ = self.make_suite(ReadOnlyApi(), fixture_repository=None, allow_fixture_writes=False, mode='read-only')
+        continuation = SequenceApi(response([{'id': 2}]))
+        continuation.context = dict(resumed.context)
+        resumed.api = continuation
+        self.assertEqual([{'id': 1}, {'id': 2}], resumed.all(first))
+        self.assertEqual([('GET', next_page)], continuation.calls)
+        self.assertFalse(suite.args.journal.exists())
+
+    def test_same_page_budget_can_advance_a_resumed_traversal(self):
+        first = '/repos/owner/source/issues?per_page=2'
+        next_page = 'https://api.github.com' + first + '&page=2'
+        api = SequenceApi(response([{'id': 1}, {'id': 2}], headers={'link': '<' + next_page + '>; rel="next"'}))
+        saved = core.traverse(api, first, max_pages=1)
+        self.assertEqual('PAGE_LIMIT', saved['reason'])
+        resumed = SequenceApi(response([{'id': 3}]))
+        final = core.traverse(resumed, first, max_pages=1, checkpoint=saved)
+        self.assertTrue(final['complete'])
+        self.assertEqual(2, final['completed_pages'])
+        self.assertEqual({'retrieved': 3, 'total': None}, final['progress'])
+        self.assertEqual(saved['operation_id'], final['operation_id'])
+        self.assertEqual('COMPLETED', final['completion_state'])
+        self.assertEqual([('GET', next_page)], resumed.calls)
+
+    def test_expired_or_malformed_continuations_do_not_dispatch(self):
+        first = '/repos/owner/source/issues?per_page=2'
+        next_page = 'https://api.github.com' + first + '&page=2'
+        saved = core.traverse(SequenceApi(response([], headers={'link': '<' + next_page + '>; rel="next"'})),
+                              first, max_pages=1, wall_clock=lambda: 100, continuation_ttl=20)
+        api = SequenceApi()
+        self.assert_error('CONTINUATION_EXPIRED', lambda: core.traverse(api, first, checkpoint=saved, wall_clock=lambda: 121))
+        for changed in ({'next': {}}, {'pages': -1}, {'pages': 99}, {'complete': True}, {'continuation_expiry': float('nan')}):
+            with self.subTest(changed=changed):
+                self.assert_error('CONTINUATION_CONTRACT_CHANGED', lambda: core.traverse(api, first, checkpoint=dict(saved, **changed), wall_clock=lambda: 110))
+        self.assertFalse(api.calls)
+
+    def test_missing_final_total_does_not_erase_known_incomplete_coverage(self):
+        first = '/repos/owner/source/issues?per_page=2'
+        next_page = 'https://api.github.com' + first + '&page=2'
+        api = SequenceApi(response({'total_count': 4, 'items': [{'id': 1}]}, headers={'link': '<' + next_page + '>; rel="next"'}),
+                          response({'items': [{'id': 2}]}))
+        state = core.traverse(api, first, key='items')
+        self.assertEqual({'retrieved': 2, 'total': 4}, state['progress'])
+        self.assertEqual('CONTINUATION_OMITTED', state['completion_state'])
+        self.assertFalse(state['complete'])
+
+    def test_changed_collection_cannot_be_promoted_by_resuming_remaining_pages(self):
+        first = '/repos/owner/source/issues?per_page=2'
+        next_page = 'https://api.github.com' + first + '&page=2'
+        third = 'https://api.github.com' + first + '&page=3'
+        api = SequenceApi(response([{'id': 1}], headers={'link': '<' + next_page + '>; rel="next"'}),
+                          response([{'id': 1}], headers={'link': '<' + third + '>; rel="next"'}))
+        state = core.traverse(api, first)
+        resumed = SequenceApi()
+        result = core.traverse(resumed, first, checkpoint=state)
+        self.assertEqual('SOURCE_CHANGED', result['completion_state'])
+        self.assertFalse(resumed.calls)
+
+    def test_search_incomplete_results_cannot_pass_even_when_returned_count_matches(self):
+        state = core.traverse(SequenceApi(response({'total_count': 1, 'incomplete_results': True, 'items': [{'id': 1}]})),
+                              '/search/issues?q=repo%3Aowner%2Fsource', key='items')
+        self.assertFalse(state['complete'])
+        self.assertEqual('SOURCE_RESULTS_INCOMPLETE', state['reason'])
+        self.assertEqual(1, state['count'])
+
+    def test_failed_later_page_preserves_partial_operation_and_specific_page_error(self):
+        first = '/repos/owner/source/issues?per_page=2'
+        next_page = 'https://api.github.com' + first + '&page=2'
+        api = SequenceApi(response([{'id': 1}], headers={'link': '<' + next_page + '>; rel="next"'}), response(status=503))
+        state = core.traverse(api, first)
+        self.assertEqual('PARTIAL', state['error_status'])
+        self.assertEqual('FAILED', state['page_error_status'])
+        self.assertEqual('PAGE_REQUEST_FAILED', state['completion_state'])
+        self.assertEqual(next_page, state['next_cursor'])
+        self.assertEqual(1, state['completed_pages'])
+
+    def test_primary_reset_and_secondary_limits_are_not_retried_before_server_allowance(self):
+        for headers, body in (({'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '220'}, {}),
+                              ({}, {'message': 'You have exceeded a secondary rate limit'}),
+                              ({'Retry-After': 'invalid'}, {})):
+            with self.subTest(headers=headers):
+                request = Mock(return_value=Response(403, body, headers))
+                api = core.Transport('credential', {}, [], request, self.clock.sleep, self.clock, wall_clock=lambda: 100)
+                result = api.call('GET', '/user')
+                self.assert_error('RATE_LIMITED', lambda: core.accepted(result), 'PARTIAL')
+                self.assertEqual(1, request.call_count)
+        self.assertFalse(self.clock.sleeps)
+
+    def test_retry_honors_the_later_of_retry_after_and_reset(self):
+        request = Mock(side_effect=[Response(403, headers={'Retry-After': '1', 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '105'}),
+                                    Response(200, {'id': 1})])
+        api = core.Transport('credential', {}, [], request, self.clock.sleep, self.clock, wall_clock=lambda: 100)
+        self.assertEqual(200, api.call('GET', '/user').status)
+        self.assertEqual([5], self.clock.sleeps)
+
+    def test_proxy_html_and_graphql_read_failures_keep_bounded_read_retries(self):
+        request = Mock(side_effect=[Response(503, raw=b'<html>temporarily unavailable</html>'), Response(200, {'data': {}})])
+        receipts = []
+        api = core.Transport('credential', {}, receipts, request, self.clock.sleep, self.clock)
+        self.assertEqual(200, api.call('POST', '/graphql', {'query': 'query{viewer{login}}'}, operation='graphql_read').status)
+        self.assertEqual(2, request.call_count)
+        self.assertEqual([0, 1], [row['retry_count'] for row in receipts])
+
+    def test_transport_receipt_ids_remain_unique_when_a_report_is_recreated(self):
+        original, replacement = [], []
+        for receipts in (original, replacement):
+            core.Transport('credential', {}, receipts, Mock(return_value=Response())).call('GET', '/user')
+        self.assertNotEqual(original[0]['receipt_id'], replacement[0]['receipt_id'])
+
+    def test_mutation_plan_requires_exact_approval_then_retains_it_across_restart(self):
+        suite, api = self.make_suite(mode='mutation', allow_fixture_writes=True, plan_only=True)
+        plan = suite.approval_plan
+        self.assertFalse(suite.fixture_ready)
+        self.assertFalse(plan['approved'])
+        self.assertTrue(plan['disposable'])
+        self.assertEqual(['fixtures/' + RUN_ID + '.txt'], plan['files'])
+        self.assertEqual('owner/fixtures', plan['repository'])
+        self.assertIn('workflow_rerun', [row['operation'] for row in plan['operations']])
+        self.assert_error('MUTATION_PLAN_APPROVAL_REQUIRED', lambda: suite.dispatch('fail-first-attempt'))
+        self.assertTrue(all(call[0] == 'GET' for call in api.calls))
+        wrong, _ = self.make_suite(api, mode='mutation', allow_fixture_writes=False, approve_plan='0' * 64)
+        self.assertFalse(wrong.fixture_ready)
+        approved, _ = self.make_suite(api, mode='mutation', allow_fixture_writes=False, approve_plan=plan['plan_sha256'])
+        self.assertTrue(approved.mutation_approved)
+        approved.fixture_branch()
+        resumed, _ = self.make_suite(api, mode='mutation', allow_fixture_writes=False)
+        self.assertTrue(resumed.fixture_approved)
+        self.assertEqual('RETAINED_APPROVAL', resumed.approval_plan['approval_source'])
+        resumed.cleanup()
+        self.assertFalse(api.refs)
+
+    def test_fixture_approval_does_not_authorize_workflow_mutations_or_changed_plan(self):
+        suite, api = self.make_suite(mode='fixture')
+        original = suite.approval_plan['plan_sha256']
+        self.assertTrue(suite.fixture_approved)
+        self.assertFalse(suite.mutation_approved)
+        self.assert_error('MUTATION_PLAN_APPROVAL_REQUIRED', lambda: suite.dispatch('fail-first-attempt'))
+        changed, _ = self.make_suite(api, mode='mutation', approve_plan=original)
+        self.assertFalse(changed.fixture_ready)
+        self.assertNotEqual(original, changed.approval_plan['plan_sha256'])
+        self.assertTrue(all(call[0] == 'GET' for call in api.calls))
+        self.assertEqual(original, changed.journal.data['approval']['plan_sha256'])
+        restored, _ = self.make_suite(api, mode='fixture', allow_fixture_writes=False)
+        self.assertTrue(restored.fixture_approved)
+        self.assertEqual(original, restored.approval_plan['plan_sha256'])
+
+    def test_changing_output_path_cannot_reset_an_uncertain_journaled_write(self):
+        suite, api = self.make_suite(mode='fixture')
+        payload = {'name': suite.label, 'description': suite.marker, 'color': '808080'}
+        self.assert_error('TRANSPORT_OUTCOME_UNKNOWN', lambda: suite.journal.mutate('fixture_label', payload,
+                          Mock(side_effect=core.QualificationError('TRANSPORT_OUTCOME_UNKNOWN', 'response lost')),
+                          lambda: ('ABSENT', None), cleanup=('label', {'name': suite.label})))
+        resumed, _ = self.make_suite(api, mode='fixture', allow_fixture_writes=False,
+                                     output=self.directory / 'replacement-report.json')
+        before = len(api.calls)
+        self.assert_error('MUTATION_RECONCILIATION_REQUIRED', resumed.fixture_label)
+        self.assertTrue(all(call[0] == 'GET' for call in api.calls[before:]))
+        self.assertEqual(1, next(iter(resumed.journal.data['mutations'].values()))['dispatch_count'])
+
+    def test_preflight_blocks_dependent_dispatch_without_mislabeling_authorization(self):
+        suite, api = self.make_suite()
+        function = Mock(side_effect=AssertionError('Dependent operation must not execute'))
+        suite.case('fixture_commit', function, enforce_readiness=True)
+        function.assert_not_called()
+        row = suite.results[-1]
+        self.assertEqual('BLOCKED', row['outcome'])
+        self.assertEqual('DEPENDENCY_REQUIRED', row['cause'])
+        self.assertEqual(['fixture_branch'], row['readiness']['missing_dependencies'])
+        self.assertFalse(row['executed'])
+        self.assertEqual([], row['receipt_ids'])
+        self.assertEqual(0, suite.report()['counts']['NOT_AUTHORIZED'])
+
+    def test_plan_only_persists_reviewable_plan_and_never_creates_resources(self):
+        suite, api = self.make_suite(ready=False, mode='fixture', plan_only=True)
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(2, suite.run())
+        report = json.loads(suite.args.output.read_text())
+        self.assertIsNotNone(report['approval_plan'])
+        self.assertFalse(report['approval_plan']['approved'])
+        self.assertTrue(report['all_requested_terminal'])
+        self.assertFalse(report['fixture_mutations_attempted'])
+        self.assertTrue(all(call[0] == 'GET' for call in api.calls))
+        self.assertTrue(all(row['readiness'] != 'READY_NOW' for row in report['readiness_plan'] if row['group'] in ('fixture_dependent', 'mutation')))
+
+    def test_cleanup_only_reuses_original_approval_without_requesting_new_write_consent(self):
+        suite, api = self.make_suite(mode='fixture')
+        suite.fixture_label()
+        resumed, _ = self.make_suite(api, mode=None, allow_fixture_writes=False, cleanup_only=True)
+        self.assertEqual('fixture', resumed.mode)
+        self.assertTrue(resumed.fixture_approved)
+        before = len(api.calls)
+        resumed.cleanup()
+        self.assertFalse(api.labels)
+        self.assertEqual('EXCLUDED_BY_MODE', resumed.readiness('negative_already_deleted')['readiness'])
+        self.assertFalse(any(method in ('POST', 'PUT') for method, *_ in api.calls[before:]))
+
+    def test_pending_rows_keep_population_denominators_and_health_unqualified(self):
+        suite, _ = self.make_suite(ReadOnlyApi(), fixture_repository=None, allow_fixture_writes=False, mode='read-only')
+        suite.case('rest_pagination', suite.rest_pagination)
+        with patch.dict(os.environ, {}, clear=True):
+            report = suite.report()
+        self.assertEqual(len(acceptance.MATRIX), sum(group['catalog'] for group in report['mode_counts'].values()))
+        self.assertGreater(report['mode_counts']['read_only']['pending'], 0)
+        self.assertEqual('PARTIALLY_VERIFIED', report['health_dimensions']['pagination']['status'])
+        self.assertFalse(report['complete'])
 
 
 if __name__ == '__main__':

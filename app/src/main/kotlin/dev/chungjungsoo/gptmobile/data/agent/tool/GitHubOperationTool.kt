@@ -29,7 +29,9 @@ internal class GitHubOperationTool(
     private val loadSavedView: suspend (String) -> JsonObject? = { null },
     private val saveSavedView: (suspend (String, JsonObject) -> Unit)? = null,
     private val restorePinnedSource: (suspend (String, JsonObject, JsonObject, (JsonArray?, Int) -> JsonObject?) -> Boolean)? = null,
-    private val validateSavedViewAccess: suspend () -> Unit = {}
+    private val validateSavedViewAccess: suspend () -> Unit = {},
+    private val loadPaginationCheckpoint: (suspend (String) -> JsonObject?)? = null,
+    private val savePaginationCheckpoint: (suspend (String, JsonObject) -> Unit)? = null
 ) : AgentTool {
     override val managesExecutionBudget get() = backend.managesExecutionBudget
     override val definition = definition(if (modelName.substringBefore("__").endsWith("_inspect")) operation + "_inspect" else operation, modelName).let { definition ->
@@ -501,6 +503,34 @@ internal class GitHubOperationTool(
         }
         val native = nativeArguments(operation, JsonObject(arguments - "response_detail"))
             ?: return AgentToolResult(callId, ToolResultContent.Text("Unsupported GitHub operation."), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
+        if (loadPaginationCheckpoint != null && pagination.needsRestore(operation, native)) {
+            savedViewAuthorizationFailure(callId)?.let { return it }
+            val restore = try {
+                loadPaginationCheckpoint.invoke(pagination.checkpointKey(operation, native))?.let { pagination.restore(operation, native, it) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                "UNAVAILABLE"
+            }
+            if (restore != null && restore !in setOf("RESTORED", "NOT_NEEDED")) {
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("schema", "github.pagination-recovery.v1")
+                            put("reason", "PAGINATION_CHECKPOINT_$restore")
+                            put("complete", false)
+                            put("has_more", false)
+                            put("traversal_state", "INCOMPLETE")
+                            put("message", "The retained traversal cannot be resumed at this query and observation. Retain its earlier receipts and refresh page 1 with verify_live=true; no remote request was sent.")
+                        }
+                    ),
+                    true,
+                    errorCode = "GITHUB_PAGINATION_INCOMPLETE",
+                    dispatched = false
+                )
+            }
+        }
         val paginationDispatch = pagination.preparePage(operation, native)
         paginationDispatch.completedPage?.let { lastPage ->
             val error = paginationDispatch.errorCode
@@ -717,7 +747,27 @@ internal class GitHubOperationTool(
             }
         }
         if (!result.isError && data != null) {
-            val assessment = pagination.assessPage(operation, resolved, data, paginationObservation)
+            var assessment = pagination.assessPage(operation, resolved, data, paginationObservation)
+            if (savePaginationCheckpoint != null) {
+                val checkpoint = pagination.checkpoint(operation, resolved, assessment.data)
+                if (checkpoint != null) {
+                    val retained = try {
+                        savePaginationCheckpoint.invoke(checkpoint.first, checkpoint.second)
+                        true
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                    assessment = assessment.copy(
+                        data = JsonObject(
+                            assessment.data + buildJsonObject {
+                                put("pagination_checkpoint_state", if (retained) "RETAINED" else "SAVE_FAILED")
+                            }
+                        )
+                    )
+                }
+            }
             result = result.copy(executionReceipt = dev.chungjungsoo.gptmobile.data.github.GitHubComparisonPage.withGeneration(result.executionReceipt, assessment.generation))
             if (assessment.errorCode != null) {
                 val progress = assessment.data["pagination_progress"] as? JsonObject
@@ -915,7 +965,7 @@ internal class GitHubOperationTool(
             is ToolResultContent.Text -> runCatching { kotlinx.serialization.json.Json.parseToJsonElement(retained.text) as? JsonObject }.getOrNull()
             else -> null
         }
-        val stateFields = setOf("pagination_progress", "has_more", "complete", "continuation", "continuation_call", "remote_continuations", "next_page", "traversal_state", "upstream_has_more", "reason", "message")
+        val stateFields = setOf("pagination_progress", "pagination_checkpoint_state", "has_more", "complete", "continuation", "continuation_call", "remote_continuations", "next_page", "traversal_state", "upstream_has_more", "reason", "message")
         val evidence = source?.let { JsonObject(it.filterKeys { key -> key !in stateFields } + data.filterKeys { key -> key in stateFields || key == "correction_call" }) }
         return result.copy(content = ToolResultContent.Json(data), retainedContent = evidence?.let { ToolResultContent.Json(it) } ?: retained)
     }

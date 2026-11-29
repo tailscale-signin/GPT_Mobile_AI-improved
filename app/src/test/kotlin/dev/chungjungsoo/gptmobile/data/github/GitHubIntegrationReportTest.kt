@@ -50,6 +50,31 @@ class GitHubIntegrationReportTest {
     }
     private fun source() = receipt("source", "github_context", json("""{"action":"status"}"""), json("""{"branch":"main","commit_sha":"$sha","repository":{"default_branch":"main"}}"""))
 
+    @Test fun reportLeadsWithReadableStatusAndSeparateModeCoverage() {
+        val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        val records = mapOf("source" to source())
+        val rendered = GitHubIntegrationReport.render(request, records, tools, 200, concise = true)
+        assertTrue(rendered.startsWith("### Integration status"))
+        assertTrue(rendered.contains("Coverage by test mode"))
+        assertTrue(rendered.contains("Passed / requested | Executed | Excluded"))
+        assertTrue(rendered.contains("Read access observed"))
+        assertFalse(rendered.contains("no authorization failures observed"))
+        assertTrue(rendered.contains("No attempt observed"))
+        assertFalse(rendered.contains("0 unauthorized"))
+    }
+
+    @Test fun detailedReportShowsIndependentHealthAndPrerequisiteResults() {
+        val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        val rendered = GitHubIntegrationReport.render(request, mapOf("source" to source()), tools, 200)
+        assertTrue(rendered.contains("Health by capability domain"))
+        assertTrue(rendered.contains("Ci execution"))
+        assertTrue(rendered.contains("Gateway source map"))
+        assertTrue(rendered.contains("Not run: missing prerequisites"))
+        assertTrue(rendered.contains("Intentionally excluded"))
+        assertTrue(rendered.contains("NOT_AUTHORIZED requires an explicit denial"))
+        assertTrue(rendered.contains("Overall integration health: Not measured"))
+    }
+
     @Test fun successfulReadWithoutImmutableExecutionMetadataCannotCompleteTheSuite() {
         val request = "Test all GitHub integration tools read only."
         val available = listOf(tool("github_context", "status"))

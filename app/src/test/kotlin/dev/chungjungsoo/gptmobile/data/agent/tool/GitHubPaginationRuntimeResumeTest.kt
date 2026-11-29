@@ -1,0 +1,294 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
+import dev.chungjungsoo.gptmobile.data.github.GitHubPaginationJournal
+import dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GitHubPaginationRuntimeResumeTest {
+    @Test fun productionRecipesKeepDefaultPageSizesAndResolvedCommitIdentityAcrossRestart() = runTest {
+        val sha = "a".repeat(40)
+        for ((selection, pageSize) in listOf(
+            Triple("github_context", "branches", "list_branches"),
+            Triple("github_context", "commits", "list_commits"),
+            Triple("github_release", "tags", "list_tags"),
+            Triple("github_release", "list", "list_releases")
+        ).flatMap { listOf(it to 30, it to 100) }) {
+            val (operation, action, nativeAction) = selection
+            val checkpoints = linkedMapOf<String, JsonObject>()
+            val received = mutableListOf<JsonObject>()
+            var restoredKey: String? = null
+            val backend = object : AgentTool {
+                override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    received += arguments
+                    val page = (arguments["page"] as? JsonPrimitive)?.content?.toInt() ?: 1
+                    return AgentToolResult(
+                        callId,
+                        ToolResultContent.Json(
+                            buildJsonObject {
+                                put(
+                                    "items",
+                                    JsonArray(
+                                        (if (page == 1) 1..pageSize else pageSize + 1..pageSize + 1).map { id ->
+                                            buildJsonObject {
+                                                put("id", id)
+                                                put("name", "item-$id")
+                                                put("sha", id.toString(16).padStart(40, '0'))
+                                            }
+                                        }
+                                    )
+                                )
+                                put("has_more", page == 1)
+                                if (action == "commits") put("commit_sha", sha)
+                                if (page == 1) {
+                                    put(
+                                        "continuation",
+                                        buildJsonObject {
+                                            put("action", nativeAction)
+                                            put("page", 2)
+                                            put("per_page", pageSize)
+                                            if (action == "commits") {
+                                                put("ref", sha)
+                                                put("commit_sha", sha)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        ),
+                        false
+                    )
+                }
+            }
+            fun facade() = GitHubOperationTool(
+                operation,
+                backend,
+                "same-authorized-scope",
+                views = GitHubResultViews(),
+                loadPaginationCheckpoint = { key ->
+                    restoredKey = key
+                    checkpoints[key]
+                },
+                savePaginationCheckpoint = { id, snapshot -> checkpoints[id] = GitHubPaginationJournal.merge(checkpoints[id], snapshot) }
+            )
+            val original = buildJsonObject {
+                put("owner", "OWNER")
+                put("repo", "REPO")
+                put("action", action)
+                put("ref", "main")
+                if (pageSize == 100) put("per_page", pageSize)
+            }
+            val first = facade().execute("first", original)
+            assertFalse("$action first page: ${first.content}", first.isError)
+            val initial = ((first.retainedContent ?: first.content) as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive(pageSize), initial.getValue("pagination_progress").jsonObject["unique_records_observed"])
+            assertEquals(JsonPrimitive(true), initial["has_more"])
+            val recorded = buildJsonObject {
+                put("tool", operation)
+                put("arguments", original)
+                put("success", true)
+                put("trusted", true)
+                put("view", (first.content as ToolResultContent.Json).value)
+                put("retained_result_complete", true)
+                put("result_sha256", GitHubEvidenceBook.digest(initial.toString()))
+                first.executionReceipt?.get("retained_remote_continuations")?.let { put("retained_remote_continuations", it) }
+            }
+            val issued = GitHubTestChecklist.pendingPages(mapOf("first" to recorded)).single().getValue("arguments").jsonObject
+            assertEquals(JsonPrimitive(pageSize), issued["per_page"])
+            if (action == "commits") assertEquals(JsonPrimitive(sha), issued["commit_sha"])
+            val query = checkpoints.keys.single()
+            val resumed = facade().execute("second", issued)
+            assertFalse("$action resumed page: ${resumed.content}", resumed.isError)
+            assertEquals(query, restoredKey)
+            assertEquals(1, checkpoints.size)
+            val data = ((resumed.retainedContent ?: resumed.content) as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive(true), data["complete"])
+            assertEquals(JsonPrimitive(2), data.getValue("pagination_progress").jsonObject["completed_pages"])
+            assertEquals(JsonPrimitive(pageSize + 1), data.getValue("pagination_progress").jsonObject["unique_records_observed"])
+            assertEquals(2, received.size)
+        }
+    }
+
+    @Test fun reconstructedFacadeRestoresBeforeDispatchAndCompletesTheOriginalTraversal() = runTest {
+        val checkpoints = linkedMapOf<String, JsonObject>()
+        val received = mutableListOf<JsonObject>()
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                received += arguments
+                val page = (arguments["page"] as? JsonPrimitive)?.content?.toInt() ?: 1
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("items", JsonArray(listOf(buildJsonObject { put("id", page) })))
+                            put("has_more", page == 1)
+                        }
+                    ),
+                    false
+                )
+            }
+        }
+        fun facade() = GitHubOperationTool(
+            "github_release",
+            backend,
+            "same-authorized-scope",
+            views = GitHubResultViews(),
+            loadPaginationCheckpoint = { checkpoints[it] },
+            savePaginationCheckpoint = { id, snapshot -> checkpoints[id] = GitHubPaginationJournal.merge(checkpoints[id], snapshot) }
+        )
+        val first = facade().execute(
+            "first",
+            buildJsonObject {
+                put("action", "list")
+                put("owner", "o")
+                put("repo", "r")
+                put("per_page", 1)
+            }
+        )
+        assertFalse(first.isError)
+        assertEquals(1, checkpoints.size)
+        val call = (first.content as ToolResultContent.Json).value.jsonObject.getValue("continuation_call").jsonObject
+        val resumed = facade().execute("second", call.getValue("arguments").jsonObject)
+        assertFalse(resumed.isError)
+        val data = ((resumed.retainedContent ?: resumed.content) as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(true), data["complete"])
+        assertEquals(JsonPrimitive(2), data.getValue("pagination_progress").jsonObject["completed_pages"])
+        assertEquals(JsonPrimitive("RETAINED"), data["pagination_checkpoint_state"])
+        assertEquals(2, received.size)
+        assertEquals(JsonPrimitive(2), received.last()["page"])
+    }
+
+    @Test fun expiredOrMismatchedCheckpointFailsBeforeTheBackendReceivesTheContinuation() = runTest {
+        val boundary = GitHubPaginationBoundary(epochMillis = { 1000 })
+        val first = buildJsonObject {
+            put("action", "list_releases")
+            put("owner", "o")
+            put("repo", "r")
+            put("page", 1)
+        }
+        val result = boundary.assessPage(
+            "github_release",
+            first,
+            buildJsonObject {
+                put("items", JsonArray(emptyList()))
+                put("has_more", false)
+            }
+        )
+        val snapshot = requireNotNull(boundary.checkpoint("github_release", first, result.data)).second
+        var calls = 0
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                calls++
+                error("Invalid continuation reached the remote backend")
+            }
+        }
+        val facade = GitHubOperationTool("github_release", backend, "scope", loadPaginationCheckpoint = { snapshot })
+        val failure = facade.execute("expired", JsonObject(first + mapOf("action" to JsonPrimitive("list"), "page" to JsonPrimitive(2))))
+        assertTrue(failure.isError)
+        assertFalse(failure.dispatched)
+        assertEquals(0, calls)
+        val data = (failure.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED"), data["reason"])
+    }
+
+    @Test fun failedPageKeepsLastSuccessfulCheckpointForExactResumedDispatch() = runTest {
+        val checkpoints = linkedMapOf<String, JsonObject>()
+        val received = mutableListOf<Int>()
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                val page = (arguments["page"] as? JsonPrimitive)?.content?.toInt() ?: 1
+                received += page
+                if (received == listOf(1, 2)) return AgentToolResult(callId, ToolResultContent.Text("Read failed"), true, errorCode = "GITHUB_TRANSIENT_SERVER")
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("items", JsonArray(listOf(buildJsonObject { put("id", page) })))
+                            put("has_more", page == 1)
+                        }
+                    ),
+                    false
+                )
+            }
+        }
+        fun facade() = GitHubOperationTool(
+            "github_release",
+            backend,
+            "scope",
+            views = GitHubResultViews(),
+            loadPaginationCheckpoint = { checkpoints[it] },
+            savePaginationCheckpoint = { id, snapshot -> checkpoints[id] = GitHubPaginationJournal.merge(checkpoints[id], snapshot) }
+        )
+        val first = facade().execute(
+            "first",
+            buildJsonObject {
+                put("action", "list")
+                put("owner", "o")
+                put("repo", "r")
+            }
+        )
+        val continuation = (first.content as ToolResultContent.Json).value.jsonObject.getValue("continuation_call").jsonObject.getValue("arguments").jsonObject
+        val successful = checkpoints.toMap()
+        assertTrue(facade().execute("failed", continuation).isError)
+        assertEquals(successful, checkpoints)
+        val resumed = facade().execute("resumed", continuation)
+        assertFalse(resumed.isError)
+        val data = ((resumed.retainedContent ?: resumed.content) as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(true), data["complete"])
+        assertEquals(listOf(1, 2, 2), received)
+    }
+
+    @Test fun currentAuthorityMustBeRevalidatedBeforeLoadingTheRetainedTraversal() = runTest {
+        var loads = 0
+        var calls = 0
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                calls++
+                error("Unverified authorization reached the remote backend")
+            }
+        }
+        val facade = GitHubOperationTool(
+            "github_release",
+            backend,
+            "scope",
+            validateSavedViewAccess = { error("Authorization changed") },
+            loadPaginationCheckpoint = {
+                loads++
+                null
+            }
+        )
+        val failure = facade.execute(
+            "guarded",
+            buildJsonObject {
+                put("action", "list")
+                put("owner", "o")
+                put("repo", "r")
+                put("page", 2)
+            }
+        )
+        assertTrue(failure.isError)
+        assertFalse(failure.dispatched)
+        assertEquals("SAVED_VIEW_AUTHORIZATION_CHANGED", failure.errorCode)
+        assertEquals(0, loads)
+        assertEquals(0, calls)
+    }
+}

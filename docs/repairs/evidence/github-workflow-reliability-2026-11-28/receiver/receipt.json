@@ -1,0 +1,21 @@
+{
+  "compile_or_test": "Python incident report contract",
+  "source_sha256": {
+    "authentication/incident_report_contract.py": "ff8f41a7def317f37e65c3322936de9afa21caeaefd4af4073e959990d6668d5",
+    "authentication/test_incident_report_contract.py": "fbd888611233f1ad14b3614423f6e0ca7ced24a916c5fb7104f50e76385ad590",
+    "authentication/issue_report_diagnostics.py": "9cfd45f953768080d063335a2b7fe03c3b9b946e3c041820b94a5c7818126c22",
+    "authentication/issue_reports.py": "8b05ad7f553bfe10e2e5eeba1f1d33ebb82916f3044f420ec9662987345a6d3d"
+  },
+  "unittest_exit": 0,
+  "historical_report": {
+    "issue": 2896,
+    "input_inventory_sha256": "bf2e1e5992ad2f88d8f2db170f5ce47d8a8e8f4a462b1f324a8399081ad35644",
+    "current_receiver_validation": "PASS",
+    "approved_report_unchanged": true,
+    "code": "TOOL_UNAVAILABLE",
+    "readiness": "PROFILE_TOOLS_DISABLED",
+    "dispatched": false,
+    "remote_acceptance": "NO"
+  },
+  "scope": "Real receiver validation and 136 existing/extended contract tests, no service deployment or external issue publication."
+}

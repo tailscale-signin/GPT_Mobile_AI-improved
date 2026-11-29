@@ -11,6 +11,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubCapabilityReadinessTest {
+    @Test fun absentCatalogWithZeroOperationsNamesTheLocalPrerequisiteWithoutInventingRemoteDenial() {
+        val unavailable = GitHubCapabilityReadiness.observe(emptyList(), emptyList(), "CATALOG_TOOL_NOT_EXPOSED")
+        assertEquals(JsonPrimitive("CATALOG_NO_GITHUB_CAPABILITIES"), unavailable["github_prerequisite_observation"])
+        assertEquals(JsonPrimitive(0), unavailable["github_authorized_tool_count"])
+        assertEquals(JsonPrimitive(0), unavailable["github_advertised_tool_count"])
+        val guidance = GitHubCapabilityReadiness.guidance((unavailable["github_prerequisite_observation"] as JsonPrimitive).content)
+        assertTrue(guidance.contains("profile's tool switches"))
+        assertTrue(guidance.contains("chat's GitHub tool selection"))
+        assertTrue(guidance.contains("selected GitHub connection"))
+        assertTrue(guidance.contains("resume the saved task"))
+        assertTrue(guidance.contains("repository authorization remains untested"))
+        assertFalse(guidance.contains("authorization failed"))
+    }
+
+    @Test fun missingDirectoryWithKnownOperationsAndFailedInitialDiscoveryRemainDistinct() {
+        val operation = AgentToolDefinition("github_read", "Read source", JsonObject(emptyMap()))
+        val known = GitHubCapabilityReadiness.observe(emptyList(), listOf(operation), "CATALOG_TOOL_NOT_EXPOSED")
+        assertEquals(JsonPrimitive("CATALOG_TOOL_NOT_EXPOSED"), known["github_prerequisite_observation"])
+        val unobserved = GitHubCapabilityReadiness.observe(emptyList(), emptyList(), "CATALOG_INITIAL_REQUEST_UNAVAILABLE")
+        assertEquals(JsonPrimitive("CATALOG_INITIAL_REQUEST_UNAVAILABLE"), unobserved["github_prerequisite_observation"])
+    }
+
     @Test fun inventoriesDistinguishAbsentAuthorizationFromMissingAdvertisement() {
         val operation = AgentToolDefinition("github_read", "Read source", JsonObject(emptyMap()))
         val unrelated = operation.copy(name = "weather")

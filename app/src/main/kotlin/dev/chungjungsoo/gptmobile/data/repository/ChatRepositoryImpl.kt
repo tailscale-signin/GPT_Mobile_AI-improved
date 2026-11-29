@@ -5511,6 +5511,20 @@ class ChatRepositoryImpl(
                 fixtureDecisionMode = githubContext?.let { context ->
                     settingRepository.getFeatureSettings().githubDecisionMode(user.chatId, context)
                 },
+                fixtureApprovalRequest = { plan, request ->
+                    val context = githubContext
+                    val decisions = gitHubDecisions
+                    if (context == null || decisions == null || !persistentEvidence) {
+                        null
+                    } else {
+                        dispatchAuthority.validate()
+                        check(validateSavedEvidence()) { "Saved GitHub fixture approval access changed" }
+                        val identity = settingRepository.getFeatureSettings().conversationIdentities[user.chatId].orEmpty()
+                        dev.chungjungsoo.gptmobile.data.github.GitHubFixtureApproval.resolve(decisions, plan, context, user.chatId, originalSource, runId, identity, request) { decision ->
+                            gitHubDecisionNotifications?.offered(decision)
+                        }
+                    }
+                },
                 approvalResolution = { stagedReceipt ->
                     val approvalStore = gitHubApprovalState
                     val approvalWorkspace = githubContext
@@ -5576,6 +5590,7 @@ class ChatRepositoryImpl(
                 it.restore()
                 val definitions = evidenceTools.filter { tool -> tool.nativeGitHub }.map { tool -> tool.tool.definition }
                 it.retainTaskContract(if (reuse) previousTask else githubEffectiveTask, sourceMessageId ?: user.id, definitions, callLimit, executionCallLimit, acceptedHeadSha = taskScope.observedCommitSha)
+                githubEffectiveTask = it.effectiveIntegrationTask(githubEffectiveTask)
                 if (githubContext != null && gitHubDecisions != null) {
                     gitHubDecisions.load()
                     it.retainDecisionWaits(gitHubDecisions.decisions.value, user.chatId, githubContext)

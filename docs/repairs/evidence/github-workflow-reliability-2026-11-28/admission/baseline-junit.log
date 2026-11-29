@@ -1,0 +1,46 @@
+JUnit version 4.13.2
+.E....E.
+Time: 0.208
+There were 2 failures:
+1) exactAdvertisedScalarUsesExistingNormalizationBeforeRunnerPrecheck(dev.chungjungsoo.gptmobile.data.agent.RunnerAdmissionHostTest)
+java.lang.AssertionError: AgentToolResult(callId=same-call, content=Text(text=$.names: expected array), isError=true, traceContent=null, measurement=null, sharedResult=false, statisticsProducerId=null, outputBudgetExhausted=false, toolCallBudgetExhausted=false, toolCallBudgetUsed=null, toolCallBudgetLimit=null, toolCallBudgetConfigured=null, toolCallBudgetReserved=null, toolResultBudgetUsedBytes=null, toolResultBudgetLimitBytes=null, retainedContent=null, errorCode=INVALID_ARGUMENTS, dispatched=false, assistMetadata=[], media=[], optionalAssistKey=null, personalData=[], executionReceipt=null, combinedWorkBudgetExhausted=false, repeatAdmissionEvidence=null, inventoryPaginationEvidence=null, searchValidationEvidence=null, savedPageReading=null)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at dev.chungjungsoo.gptmobile.data.agent.RunnerAdmissionHostTest$exactAdvertisedScalarUsesExistingNormalizationBeforeRunnerPrecheck$1.invokeSuspend(RunnerAdmissionHostTest.kt:16)
+	at dev.chungjungsoo.gptmobile.data.agent.RunnerAdmissionHostTest$exactAdvertisedScalarUsesExistingNormalizationBeforeRunnerPrecheck$1.invoke(RunnerAdmissionHostTest.kt)
+	at dev.chungjungsoo.gptmobile.data.agent.RunnerAdmissionHostTest$exactAdvertisedScalarUsesExistingNormalizationBeforeRunnerPrecheck$1.invoke(RunnerAdmissionHostTest.kt)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$1.invokeSuspend(TestBuilders.kt:317)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.tryRunNextTaskUnless$kotlinx_coroutines_test(TestCoroutineScheduler.kt:98)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$workRunner$1.invokeSuspend(TestBuilders.kt:326)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at kotlinx.coroutines.test.TestBuildersJvmKt.createTestResult(TestBuildersJvm.kt:10)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:309)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:167)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:159)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:1)
+	at dev.chungjungsoo.gptmobile.data.agent.RunnerAdmissionHostTest.exactAdvertisedScalarUsesExistingNormalizationBeforeRunnerPrecheck(RunnerAdmissionHostTest.kt:8)
+2) absentCatalogWithZeroOperationsNamesTheLocalPrerequisiteWithoutInventingRemoteDenial(dev.chungjungsoo.gptmobile.data.github.ReadinessHostTest)
+java.lang.AssertionError: expected:<"CATALOG_NO_GITHUB_CAPABILITIES"> but was:<"CATALOG_TOOL_NOT_EXPOSED">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.ReadinessHostTest.absentCatalogWithZeroOperationsNamesTheLocalPrerequisiteWithoutInventingRemoteDenial(ReadinessTest.kt:9)
+
+FAILURES!!!
+Tests run: 6,  Failures: 2

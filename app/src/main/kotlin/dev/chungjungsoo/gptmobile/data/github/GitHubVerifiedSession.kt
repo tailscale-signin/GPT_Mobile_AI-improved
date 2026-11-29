@@ -547,7 +547,7 @@ internal class GitHubVerifiedSession(
         if (GitHubTestChecklist.integration(task)) {
             val receipts = evidence.snapshot().first
             val fixturePreflight = withContext(computationDispatcher) {
-                evidence.classifyBeforeAcquisition(task, authorizedTools, receipts, evidence.fixtureApprovalPreflight())
+                evidence.classifyBeforeAcquisition(task, authorizedTools, receipts, evidence.refreshFixtureConsent(task, authorizedTools, receipts))
             }
             val planningRemaining = remainingToolCalls()
             val planningBudget = evidence.stageBudget(receipts, planningRemaining, GitHubSelfTestFixtures.minimumCalls(authorizedTools))
@@ -609,6 +609,31 @@ internal class GitHubVerifiedSession(
                 emit(next.copy(callId = next.callId + "-${receipts.size}"))
                 emit(ProviderEvent.Completed)
                 return
+            }
+            val preparation = checkpoint["preparation"] as? JsonObject
+            if (preparation?.get("fixture_approval_plan") is JsonObject &&
+                (fixturePreflight["exact_fixture_consent"] as? JsonObject)?.get("state") !in setOf(JsonPrimitive("APPROVED"), JsonPrimitive("DECLINED"))
+            ) {
+                validatePublication()
+                val requested = evidence.refreshFixtureConsent(task, authorizedTools, receipts, request = true)
+                val consent = requested["exact_fixture_consent"] as? JsonObject
+                if (consent?.get("state") == JsonPrimitive("PENDING")) {
+                    val pending = ProviderEvent.Failed(
+                        "Review the saved fixture plan to continue. Completed reads are retained.",
+                        errorCode = "GITHUB_CHOICE_PENDING",
+                        taskOutcome = "BLOCKED",
+                        failureDetails = buildJsonObject {
+                            put("choice_prompt_id", consent.getValue("choice_prompt_id"))
+                            put("fixture_plan_id", consent.getValue("plan_id"))
+                            put("dispatched", false)
+                            put("failed_stage", "fixture_approval")
+                            put("resume_from_checkpoint", true)
+                        }
+                    )
+                    retainProgress(tools, pending)
+                    emit(pending)
+                    return
+                }
             }
             // The host may have finished while the independent audit ran. One
             // final read can unlock its source queries before saving a partial

@@ -632,13 +632,23 @@ class ToolReportIncidentProjectionTest {
         assertFalse(report.toString().contains("private-upstream-response"))
         assertFalse(ToolReportDiagnostics.fields(event.copy(callId = "different-call"), result).containsKey("remote_pagination_reason"))
         assertFalse(ToolReportDiagnostics.fields(event, result.copy(executionReceipt = JsonObject(receipt + ("traversal_state" to JsonPrimitive("COMPLETE"))))).containsKey("remote_pagination_reason"))
-        for ((tool, action) in listOf("github_context_inspect__selected" to "commits", "github_context__selected" to "branches", "github_context_inspect__selected" to "checks", "github_pr_inspect__selected" to "list", "github_pr__selected" to "checks", "github_issue" to "list")) {
+        for ((tool, action) in listOf("github_context_inspect__selected" to "commits", "github_context__selected" to "branches", "github_context_inspect__selected" to "checks", "github_pr_inspect__selected" to "list", "github_pr__selected" to "checks", "github_issue" to "list", "github_release__selected" to "list", "github_release__selected" to "tags")) {
             val source = event.copy(modelToolName = tool, arguments = buildJsonObject { put("action", action) }.toString())
             val projected = ToolReportDiagnostics.fields(source, result)
             assertEquals(fields["remote_pagination_reason"], projected["remote_pagination_reason"])
             assertEquals(fields["remote_pagination_unique_records"], projected["remote_pagination_unique_records"])
+            val changedProgress = JsonObject(receipt.getValue("pagination_progress").jsonObject + ("upstream_changed_during_traversal" to JsonPrimitive(true)))
+            val changed = result.copy(executionReceipt = JsonObject(receipt + mapOf("traversal_state" to JsonPrimitive("SOURCE_CHANGED"), "pagination_progress" to changedProgress)))
+            val changedReport = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", ToolReportDiagnostics.fields(source, changed), 1_800_000_000_000))
+            assertEquals(JsonPrimitive("SOURCE_CHANGED"), changedReport.values["remote_pagination_reason"])
+            assertEquals(JsonPrimitive(true), changedReport.values["remote_pagination_changed"])
+            assertFalse(changedReport.toString().contains("never include this"))
+            val collecting = result.copy(isError = false, errorCode = null, executionReceipt = JsonObject(receipt + ("traversal_state" to JsonPrimitive("COLLECTING"))))
+            assertFalse(ToolReportDiagnostics.fields(source, collecting).containsKey("remote_pagination_reason"))
         }
         assertFalse(ToolReportDiagnostics.fields(event.copy(modelToolName = "github_issue"), result).containsKey("remote_pagination_reason"))
+        assertFalse(ToolReportDiagnostics.fields(event.copy(modelToolName = "github_release"), result).containsKey("remote_pagination_reason"))
+        assertNull(IssueReportIncidentCapsule.validValue("remote_pagination_reason", JsonPrimitive("private unbounded text")))
     }
 
     @Test fun stageOnlyReportsTheRecordedToolFamilyAndValidatorOwnership() {

@@ -163,9 +163,12 @@ internal object GitHubIntegrationReport {
             appendCompact(checkpoint, receipts, stop)
             return@buildString
         }
+        appendStatusSummary(checkpoint)
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** $accepted/${requiredCriteria.size} required task criteria verified. ")
         append("${passedCapabilities.size}/${requiredCapabilities.size} required API capabilities verified; ${capabilities.size - requiredCapabilities.size} capability rows are excluded from that denominator. Task criteria and API capabilities are independent counts.\n\n")
         appendConformance(checkpoint)
+        appendHealthDimensions(checkpoint)
+        appendPreflightPlan(checkpoint)
         val qualification = GitHubQualificationSummary.snapshot(task, JsonArray(capabilities))
         append("**Qualification scope: ${qualification.text("scope_label")}.** ")
         append("${passedCapabilities.size} required capabilities qualify under the authoritative result above; ${requiredCapabilities.size - passedCapabilities.size} remain unqualified, and ${qualification.text("excluded")} are excluded. ")
@@ -348,6 +351,7 @@ internal object GitHubIntegrationReport {
         val observations = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
         val budget = checkpoint["stage_budget"] as JsonObject
         val catalog = checkpoint["authorized_catalog"] as JsonObject
+        appendStatusSummary(checkpoint)
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** ${criteria.count { it.text("acceptance_state") == "PASS" }}/${criteria.size} required task criteria verified. ")
         append("$passed/${required.size} required API capabilities verified; ${capabilities.size - required.size} capability rows are excluded from that denominator.\n\n")
         appendConformance(checkpoint)
@@ -408,12 +412,101 @@ internal object GitHubIntegrationReport {
 
     private fun terminalStatuses(checkpoint: JsonObject): Map<String, String> = (checkpoint["conformance_report"] as? JsonObject)?.array("per_operation_results").orEmpty().associate { it.text("operation") to it.text("status") }
 
+    private fun StringBuilder.appendStatusSummary(checkpoint: JsonObject) {
+        val report = checkpoint["conformance_report"] as? JsonObject ?: return
+        val summary = report["status_summary"] as? JsonObject ?: return
+        append("### Integration status\n\n| Area | Observed result |\n| --- | --- |\n")
+        listOf(
+            "Read-only integration" to "read_only_integration",
+            "Pagination" to "pagination",
+            "Writes" to "writes",
+            "CI execution" to "ci_execution",
+            "Repository authorization" to "repository_authorization",
+            "Fixture-dependent tests" to "fixture_dependent_tests"
+        ).forEach { (label, key) -> append("| $label | ${summaryLabel(summary.text(key))} |\n") }
+        append("\n### Coverage by test mode\n\n| Test mode | Passed / requested | Executed | Excluded | Status |\n| --- | ---: | ---: | ---: | --- |\n")
+        report.array("mode_counts").forEach { group ->
+            append("| ${summaryLabel(group.text("group"))} | ${group.text("passed_count")} / ${group.text("requested_count")} | ${group.text("executed_count")} | ${group.text("excluded_count")} | ${summaryLabel(group.text("status"))} |\n")
+        }
+        append("\nEach capability belongs to one mode. Executed capabilities, passed capabilities, tool calls and HTTP requests are separate counts. ")
+        append(if (report["catalog_denominator_final"] == JsonPrimitive(true)) "The capability inventory is complete.\n\n" else "The capability denominator is provisional until discovery completes.\n\n")
+    }
+
+    private fun StringBuilder.appendHealthDimensions(checkpoint: JsonObject) {
+        val report = checkpoint["conformance_report"] as? JsonObject ?: return
+        val dimensions = report.array("health_dimensions")
+        if (dimensions.isEmpty()) return
+        append("### Health by capability domain\n\n| Domain | Status | Executed / requested capabilities |\n| --- | --- | ---: |\n")
+        dimensions.forEach { row ->
+            val coverage = if (row["executed_count"] != null) "${row.text("executed_count")} / ${row.text("requested_count")}" else "Not a capability denominator"
+            append("| ${summaryLabel(row.text("dimension"))} | ${summaryLabel(row.text("status"))} | $coverage |\n")
+        }
+        append("\nDomains can include the same capability; their counts must not be added. Existing CI inspection does not establish CI execution.\n\n")
+        append("### Operation results\n\n| Result | Count | Examples |\n| --- | ---: | --- |\n")
+        val rows = report.array("per_operation_results")
+        listOf(
+            "Executed and passed" to setOf("PASSED"),
+            "Executed and failed" to setOf("FAILED"),
+            "Not run: missing prerequisites" to setOf("BLOCKED_PREREQUISITE"),
+            "Explicitly not authorized" to setOf("NOT_AUTHORIZED"),
+            "Intentionally excluded" to setOf("SKIPPED_UNSAFE"),
+            "Incomplete or inconclusive" to setOf("PARTIAL", "INCONCLUSIVE", "CLEANUP_FAILED")
+        ).forEach { (label, states) ->
+            val selected = rows.filter { it.text("status") in states }
+            val examples = selected.take(3).joinToString(", ") { safe(it.text("operation")) }.ifBlank { "None" }
+            append("| $label | ${selected.size} | $examples${if (selected.size > 3) " (+${selected.size - 3} retained)" else ""} |\n")
+        }
+        append("\nFAILED means an executed operation returned an unexpected result. BLOCKED means a prerequisite prevented execution. NOT_AUTHORIZED requires an explicit denial; a missing approval or permission recheck remains blocked. PARTIAL retains incomplete traversal, and INCONCLUSIVE retains insufficient evidence.\n\n")
+    }
+
+    private fun summaryLabel(value: String): String = when (value) {
+        "READ_ACCESS_OBSERVED" -> "Read access observed"
+        "DENIAL_OBSERVED" -> "Explicit denial observed; inspect the affected operation"
+        "REVALIDATION_REQUIRED" -> "Authorization requires revalidation; denial not established"
+        "NO_ATTEMPT_OBSERVED" -> "No attempt observed"
+        "NOT_ATTEMPTED" -> "Not attempted"
+        "NOT_MEASURED" -> "Not measured"
+        "NOT_AUTHORIZED" -> "Explicitly not authorized"
+        "READ_ONLY" -> "Read-only"
+        "FIXTURE" -> "Disposable fixtures"
+        "MUTATION" -> "Mutation tests"
+        "PROTECTED_RESOURCE" -> "Protected resources"
+        else -> safe(value.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() })
+    }
+
+    private fun StringBuilder.appendPreflightPlan(checkpoint: JsonObject) {
+        val preparation = checkpoint["preparation"] as? JsonObject ?: return
+        val dependencyPlan = preparation["dependency_plan"] as? JsonObject
+        if (dependencyPlan != null) {
+            append("### Preflight readiness\n\n| Readiness | Capabilities |\n| --- | ---: |\n")
+            dependencyPlan.array("nodes").groupingBy { it.text("readiness") }.eachCount().forEach { (state, count) ->
+                append("| ${summaryLabel(state)} | $count |\n")
+            }
+            append("\nOnly ready recipes are eligible for dispatch under current permissions and the saved task budget. Identifier reads precede the operations that depend on them.\n\n")
+        }
+        val plan = preparation["fixture_approval_plan"] as? JsonObject ?: return
+        append("### Disposable fixture approval plan\n\n| Detail | Exact planned scope |\n| --- | --- |\n")
+        for ((label, key) in listOf("Plan" to "plan_id", "Repository" to "repository", "Source branch" to "source_branch", "Source revision" to "source_revision", "Target branch" to "target_branch", "Disposable" to "disposable", "Approval state" to "approval_state")) {
+            append("| $label | ${safe(plan.text(key))} |\n")
+        }
+        append("| Changed files | ${safe(plan.strings("changed_files").joinToString(", ").ifBlank { "No file changes planned" })} |\n")
+        append("| Expected side effects | ${safe(plan.strings("expected_side_effects").joinToString("; "))} |\n")
+        append("| Cleanup | ${safe(plan.text("expected_cleanup"))} |\n")
+        append("| Protected resources | ${safe(plan.text("branch_protection"))} |\n")
+        append("\n| Planned operation | Purpose |\n| --- | --- |\n")
+        plan.array("operations").forEach { operation ->
+            val args = operation["arguments"] as? JsonObject
+            append("| ${safe(operation.text("tool"))} / ${safe(operation.text("action").ifBlank { args?.text("action").orEmpty() })} | ${summaryLabel(operation.text("phase"))} |\n")
+        }
+        append("\nThe saved plan retains exact file content and operation identities. Selecting a mode or continuing the task does not grant approval; an applicable existing task-bound approval remains in force.\n\n")
+    }
+
     private fun StringBuilder.appendConformance(checkpoint: JsonObject) {
         val report = checkpoint["conformance_report"] as? JsonObject ?: return
         val revision = report["revision_state"] as? JsonObject
         val counts = report["counts"] as? JsonObject ?: return
         val context = report["execution_context"] as? JsonObject
-        append("**Authoritative suite result** · ${counts.text("PASSED")} passed, ${counts.text("FAILED")} failed, ${counts.text("BLOCKED_PREREQUISITE")} blocked, ${counts.text("NOT_AUTHORIZED")} unauthorized, ${counts.text("SKIPPED_UNSAFE")} skipped, ${counts.text("INCONCLUSIVE")} inconclusive, ${counts.text("PARTIAL")} partial, ${counts.text("CLEANUP_FAILED")} cleanup failed. These terminal operation results determine suite qualification; response observations alone do not.\n\n")
+        append("**Authoritative suite result** · ${counts.text("PASSED")} passed, ${counts.text("FAILED")} failed, ${counts.text("BLOCKED_PREREQUISITE")} blocked, ${counts.text("NOT_AUTHORIZED")} explicitly denied, ${counts.text("SKIPPED_UNSAFE")} excluded, ${counts.text("INCONCLUSIVE")} inconclusive, ${counts.text("PARTIAL")} partial, ${counts.text("CLEANUP_FAILED")} cleanup failed. These terminal operation results determine suite qualification; response observations alone do not.\n\n")
         append("Repository `${safe(report.text("tested_repository").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`, branch `${safe(context?.text("branch").orEmpty().ifBlank { "not observed" })}`, exact SHA `${safe(report.text("exact_revision").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`. ")
         append("Suite ${safe(report.text("suite_version"))}; revision ${safe(revision?.text("state").orEmpty())}; cleanup ${safe(report.text("cleanup_status"))}; source changes ${safe(report.text("source_changes_made"))}.\n\n")
         append("Observation interval (UTC epoch milliseconds): ${safe(report.text("started_at_ms").ifBlank { "unknown" })}–${safe(report.text("ended_at_ms").ifBlank { "unknown" })}. ")

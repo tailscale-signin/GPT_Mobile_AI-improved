@@ -47,7 +47,8 @@ internal object GitHubCapabilityConformance {
             }
             val evidence = row.array("receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
             val succeeded = row.array("successful_receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
-                .filter { it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
+                .filter { it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) && GitHubConformanceSummary.executionObserved(it) }
+            val executed = evidence.any(GitHubConformanceSummary::executionObserved)
             val successEvidenceMissing = row.text("status") in setOf("PASSED", "RECOVERED") && succeeded.isEmpty()
             val associatedFixtures = fixtureRows.filter { fixture ->
                 val ids = listOfNotNull(fixture["creation_receipt"], fixture["cleanup_receipt"]) + fixture.array("mutation_receipts") + fixture.array("cleanup_attempt_receipts")
@@ -62,20 +63,22 @@ internal object GitHubCapabilityConformance {
                     (receipt["execution_context"] as? JsonObject)?.get("context_sha256") != context?.get("context_sha256")
             }
             val readiness = row["readiness"] as? JsonObject
-            val denied = readiness?.text("authorization_state") in setOf("DENIED", "NOT_AUTHORIZED", "REVALIDATION_REQUIRED") ||
-                evidence.lastOrNull()?.text("error_code")?.let(GitHubVerificationRecovery::authorizationBlocked) == true
+            val authorizationState = GitHubConformanceSummary.authorizationState(readiness, evidence)
+            val denied = authorizationState == "DENIED"
+            val authorizationUnverified = authorizationState in setOf("REVALIDATION_REQUIRED", "UNVERIFIED")
             val fixtureBlocked = !read && evidence.isEmpty() && isolation["allow_create"] != JsonPrimitive(true)
             val fixtureIsolationRejected = evidence.lastOrNull()?.text("error_code") == "ISOLATED_FIXTURE_REPOSITORY_REQUIRED"
             val status = when {
                 !required -> "SKIPPED_UNSAFE"
                 revision["state"] == JsonPrimitive("INVALIDATED") -> "INCONCLUSIVE"
                 denied -> "NOT_AUTHORIZED"
+                authorizationUnverified -> "BLOCKED_PREREQUISITE"
                 cleanupFailed -> "CLEANUP_FAILED"
                 cleanupMissing -> "INCONCLUSIVE"
                 successEvidenceMissing -> "INCONCLUSIVE"
                 fixtureBlocked || fixtureIsolationRejected -> "BLOCKED_PREREQUISITE"
                 requiredPending.isNotEmpty() || explicitlyIncomplete -> "PARTIAL"
-                row.text("status") in setOf("FAILED", "PREFLIGHT_REJECTED") -> "FAILED"
+                row.text("status") in setOf("FAILED", "PREFLIGHT_REJECTED") -> if (executed && row.text("status") != "PREFLIGHT_REJECTED") "FAILED" else "BLOCKED_PREREQUISITE"
                 row.text("status") in setOf("PASSED", "RECOVERED") && revision["qualification_eligible"] == JsonPrimitive(true) && !operationIdentityMissing -> "PASSED"
                 row.text("status") in setOf("PASSED", "RECOVERED", "CACHED", "MOCKED") || evidence.isNotEmpty() && revision["qualification_eligible"] != JsonPrimitive(true) -> "INCONCLUSIVE"
                 else -> "BLOCKED_PREREQUISITE"
@@ -83,6 +86,7 @@ internal object GitHubCapabilityConformance {
             val prerequisite = when {
                 !required -> row.text("next_action").ifBlank { "This action is outside the accepted scope or has no authorized disposable fixture lifecycle." }
                 revision["state"] == JsonPrimitive("INVALIDATED") -> revision.text("reason")
+                authorizationUnverified -> "Revalidate the same connection and operation before dispatch. No explicit authorization denial has been established."
                 cleanupFailed -> "Reconcile the exact owned resources and verify their final cleanup state before accepting mutation coverage."
                 cleanupMissing -> "A successful mutation response has no matching owned-resource creation and verified cleanup lifecycle."
                 successEvidenceMissing -> "The claimed successful operation has no retained qualifying receipt."
@@ -110,7 +114,13 @@ internal object GitHubCapabilityConformance {
                 put("operation", id)
                 put("required", required)
                 put("categories", JsonArray(categories.map(::JsonPrimitive)))
+                put("test_lane", row["test_lane"] ?: JsonPrimitive(if (read) "READ_ONLY" else "MUTATION"))
                 put("status", status)
+                put("display_status", if (status == "BLOCKED_PREREQUISITE") "BLOCKED" else status)
+                put("execution_observed", executed)
+                put("authorization_state", authorizationState)
+                put("blocker_code", row["blocker_code"] ?: JsonNull)
+                put("exclusion_reason", if (!required) row["exclusion_reason"] ?: row["next_action"] ?: JsonPrimitive("OUTSIDE_ACCEPTED_SCOPE") else JsonNull)
                 put("terminal", true)
                 put("legacy_response_status", row["status"] ?: JsonNull)
                 put("prerequisite", prerequisite)
@@ -189,6 +199,7 @@ internal object GitHubCapabilityConformance {
         val changes = sourceMutations.filter { receipt ->
             ((receipt["execution"] as? JsonObject)?.get("accepted_mutations") as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true
         }
+        val summary = GitHubConformanceSummary.snapshot(rows, observations, fixtureRows, finalDenominator)
         return buildJsonObject {
             put("schema", "github.capability-conformance-report.v1")
             put("suite_version", GitHubIntegrationRunContext.SUITE_VERSION)
@@ -207,11 +218,15 @@ internal object GitHubCapabilityConformance {
             put("counts_scope", "ALL_MATRIX_OPERATIONS_INCLUDING_EXPLICIT_EXCLUSIONS")
             put("requested_counts", buildJsonObject { terminalStates.forEach { state -> put(state, required.count { it.text("status") == state }) } })
             put("per_operation_results", JsonArray(rows))
+            put("status_summary", summary.getValue("status_summary"))
+            put("mode_counts", summary.getValue("mode_counts"))
+            put("health_dimensions", summary.getValue("health_dimensions"))
+            put("denominator_rule", summary.getValue("denominator_rule"))
             put("catalog_denominator_final", finalDenominator)
             put("all_requested_capabilities_have_terminal_result", finalDenominator && required.isNotEmpty() && required.all { it["terminal"] == JsonPrimitive(true) })
-            put("all_requested_capabilities_tested", finalDenominator && required.isNotEmpty() && required.all { it.text("status") in setOf("PASSED", "FAILED") && it.array("evidence_receipt_ids").isNotEmpty() })
+            put("all_requested_capabilities_tested", finalDenominator && required.isNotEmpty() && required.all { it.text("status") in setOf("PASSED", "FAILED") && it["execution_observed"] == JsonPrimitive(true) })
             put("completion_verified", finalDenominator && revision["qualification_eligible"] == JsonPrimitive(true) && required.isNotEmpty() && required.all { it.text("status") == "PASSED" })
-            put("untested_capabilities", JsonArray(rows.filter { it.array("evidence_receipt_ids").isEmpty() }.mapNotNull { it["operation"] }))
+            put("untested_capabilities", JsonArray(rows.filter { it["execution_observed"] != JsonPrimitive(true) }.mapNotNull { it["operation"] }))
             put(
                 "cleanup_status",
                 if (fixtureRows.any { it["final_state_verified"] != JsonPrimitive(true) }) {

@@ -154,12 +154,20 @@ class GitHubNativeApprovalRecovery @Inject constructor(
             }
             return true
         }
+        // A possibly dispatched publication remains a reconciliation obligation,
+        // even when the accepted test mode forbids granting a new approval.
+        if (task.state == "COMMITTING" && nativeState?.get("publication_may_have_started") != JsonPrimitive(false)) {
+            engineering.recover()
+            return queuePublication()
+        }
         if (!allowApproval || task.state !in setOf("AWAITING_APPROVAL", "COMMITTING")) return true
         val request = GitHubTaskContinuity.request(original.content)
+        val acceptedTask = GitHubApprovalBinding.effectiveIntegrationTask(store, taskId, original.content)
         if (GitHubTaskContinuity.control(request) || GatewayOwnedTurnPolicy.scope(request) != "implement" || task.requiresHardwareVerification) return true
         if (!eligibleAutomaticEngineeringPatch(task.workingBranch, frozen.policyBranch, GitHubEngineeringAuthorization.files(frozen.patchJson))) return true
 
         suspend fun authority(): Boolean {
+            if (!automaticEngineeringApprovalAllowed(acceptedTask, task.workingBranch, frozen.policyBranch, GitHubEngineeringAuthorization.files(frozen.patchJson))) return false
             val features = settings.getFeatureSettings()
             val current = settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid } ?: return false
             return features.conversationGitHub[chatId]?.sameWorkspace(scope) == true &&
@@ -193,6 +201,9 @@ class GitHubNativeApprovalRecovery @Inject constructor(
         return queuePublication()
     }
 }
+
+internal fun automaticEngineeringApprovalAllowed(task: String, branch: String, defaultBranch: String, changes: List<EngineeringFilePatch>): Boolean =
+    GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task) && eligibleAutomaticEngineeringPatch(branch, defaultBranch, changes)
 
 internal fun eligibleAutomaticEngineeringPatch(branch: String, defaultBranch: String, changes: List<EngineeringFilePatch>): Boolean =
     branch.isNotBlank() &&

@@ -385,6 +385,97 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(otherAction, catalog.canonicalArguments(otherAction))
     }
 
+    @Test fun runnerNormalizesOnlyAnExactAdvertisedScalarSelectorBeforeItsOwnPrecheck() = runTest {
+        for (wrapped in listOf(false, true)) {
+            val definition = reader("read_document__selected")
+            val catalog = ProgressiveToolCatalog(listOf(definition), "Read document")
+            val original = buildJsonObject { put("names", definition.name) }
+            val operation = object : AgentTool {
+                override val definition = definition
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Selecting a schema cannot execute its operation")
+            }
+            var observed: ProviderEvent.ToolCall? = null
+            val provider = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    if (exchanges.isEmpty()) emit(ProviderEvent.ToolCall("original-selector", catalog.definition.name, original)) else emit(ProviderEvent.TextDelta("Selected the documented schema."))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val events = AgentRunner(AgentRunLimits(maxRounds = 3, maxToolCalls = 2), onToolResult = { call, _ -> observed = call })
+                .run(provider.withToolCatalog(catalog), listOf(operation, if (wrapped) catalog.withRunContext("unbudgeted-catalog") else catalog)).toList()
+            val finished = events.filterIsInstance<AgentRunEvent.ToolFinished>().single()
+            assertFalse(finished.result.toString(), finished.result.isError)
+            assertFalse(finished.result.dispatched)
+            assertEquals("original-selector", finished.result.callId)
+            assertEquals(original, finished.call.arguments)
+            assertEquals(original, observed?.arguments)
+            assertEquals(buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive(definition.name)))) }, finished.result.executionReceipt?.get("canonical_arguments"))
+        }
+    }
+
+    @Test fun runnerLeavesUnknownMalformedAndNonCatalogScalarArgumentsRejected() = runTest {
+        for (badName in listOf(JsonPrimitive("read_document"), JsonPrimitive("unknown_reader"), JsonPrimitive(false), JsonArray(listOf(JsonObject(emptyMap()))))) {
+            val definition = reader("read_document__selected")
+            var acquisitions = 0
+            val catalog = ProgressiveToolCatalog(listOf(definition), "Read document", acquireCold = { _, _ ->
+                acquisitions++
+                emptyList()
+            })
+            catalog.recordSelection(listOf(definition, catalog.definition), listOf(definition, catalog.definition))
+            val original = buildJsonObject { put("names", badName) }
+            val provider = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    if (exchanges.isEmpty()) emit(ProviderEvent.ToolCall("invalid-selector", catalog.definition.name, original)) else emit(ProviderEvent.TextDelta("The selector needs correction."))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val events = AgentRunner(AgentRunLimits(maxRounds = 3, maxToolCalls = 2)).run(provider, listOf(catalog)).toList()
+            val result = events.filterIsInstance<AgentRunEvent.ToolFinished>().first().result
+            assertTrue(badName.toString(), result.isError)
+            assertFalse(result.dispatched)
+            assertFalse(result.executionReceipt.orEmpty().containsKey("canonical_arguments"))
+            assertEquals(0, acquisitions)
+        }
+        val original = buildJsonObject { put("names", "exact_record") }
+        var mutations = 0
+        val operation = object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "write_records",
+                "Write selected records",
+                buildJsonObject {
+                    put("type", "object")
+                    put("required", JsonArray(listOf(JsonPrimitive("names"))))
+                    put(
+                        "properties",
+                        buildJsonObject {
+                            put(
+                                "names",
+                                buildJsonObject {
+                                    put("type", "array")
+                                    put("items", buildJsonObject { put("type", "string") })
+                                }
+                            )
+                        }
+                    )
+                }
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                mutations++
+                error("Invalid mutation arguments must not execute")
+            }
+        }
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                if (exchanges.isEmpty()) emit(ProviderEvent.ToolCall("invalid-mutation", operation.definition.name, original)) else emit(ProviderEvent.TextDelta("The mutation was not dispatched."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val result = AgentRunner(AgentRunLimits(maxRounds = 3, maxToolCalls = 2)).run(provider, listOf(operation)).toList().filterIsInstance<AgentRunEvent.ToolFinished>().single().result
+        assertTrue(result.isError)
+        assertFalse(result.dispatched)
+        assertEquals(0, mutations)
+    }
+
     @Test fun exactAdvertisedScalarNameKeepsTheOriginalInvocationAndOnlySelectsItsSchema() = runTest {
         val definition = reader("read_document__selected")
         val catalog = ProgressiveToolCatalog(listOf(definition), "Read document")

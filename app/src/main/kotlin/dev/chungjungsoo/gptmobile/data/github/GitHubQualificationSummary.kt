@@ -10,6 +10,9 @@ import kotlinx.serialization.json.put
 /** Capability counts describe the accepted qualification scope, never overall task completion. */
 internal object GitHubQualificationSummary {
     fun scope(task: String): String = when {
+        GitHubIntegrationTestMode.selected(task) == GitHubIntegrationTestMode.FIXTURE -> "SUPPORTED_FIXTURE_QUALIFICATION"
+        GitHubIntegrationTestMode.selected(task) == GitHubIntegrationTestMode.MUTATION -> "EXACT_MUTATION_QUALIFICATION"
+        GitHubIntegrationTestMode.selected(task) == GitHubIntegrationTestMode.PROTECTED_RESOURCE -> "PROTECTED_RESOURCE_QUALIFICATION"
         GitHubChecklistScope.readOnly(task) -> "READ_ONLY_INSPECTION"
         GitHubChecklistScope.supportedFixturePlan(task) -> "SUPPORTED_FIXTURE_QUALIFICATION"
         else -> "FULL_LIVE_QUALIFICATION"
@@ -18,6 +21,8 @@ internal object GitHubQualificationSummary {
     fun scopeLabel(task: String): String = when (scope(task)) {
         "READ_ONLY_INSPECTION" -> "Read-only inspection"
         "SUPPORTED_FIXTURE_QUALIFICATION" -> "Supported fixture qualification"
+        "EXACT_MUTATION_QUALIFICATION" -> "Exact approved mutation qualification"
+        "PROTECTED_RESOURCE_QUALIFICATION" -> "Separately approved protected-resource qualification"
         else -> "Full live qualification"
     }
 
@@ -27,8 +32,8 @@ internal object GitHubQualificationSummary {
         val outcomes = required.groupingBy { row ->
             when {
                 row.text("acceptance_state") == "PASS" -> "passed"
-                row.text("status") in setOf("FAILED", "PREFLIGHT_REJECTED") -> "failed"
-                row.text("status") in setOf("BLOCKED", "CONDITIONAL", "WAITING_FOR_APPROVAL") -> "blocked"
+                row.text("status") == "FAILED" -> "failed"
+                row.text("status") in setOf("BLOCKED", "CONDITIONAL", "WAITING_FOR_APPROVAL", "PREFLIGHT_REJECTED") -> "blocked"
                 else -> "untested"
             }
         }.eachCount()

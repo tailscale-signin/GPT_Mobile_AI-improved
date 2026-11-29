@@ -1,5 +1,17 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## GitHub test workflow reliability
+
+- Default new integration checks to read-only, with separate disposable-fixture, exact-mutation and protected-resource modes. Persist prerequisite plans and exact fixture approval/cleanup scope before dependent work.
+- Restore query-bound pagination progress across task reconstruction and apply bounded retry handling to GraphQL reads. Preserve earlier pages, detect cursor/page repetition and source changes, and report exact resumable failure states.
+- Run host read-only qualification without requiring a fixture repository. Persist independent branch, commit, issue, PR, release, tag, workflow and search traversals, with explicit page-batch resumption and plan-bound mutation approval.
+- Lead reports with a compact status summary, separate test-mode denominators and independent capability-domain health. Preflight blocks, explicit authorization denials, cached results and executed failures retain distinct meanings.
+- Address all 11 open reports (#2887–#2897): normalize valid catalog selectors before runner validation, explain unavailable local GitHub tools without alleging remote authorization failure, complete the read-only acceptance contract, retain release/tag pagination diagnostics, and align report-receiver validation with the app's search-readiness metadata.
+
+GitHub workflow reliability is covered by hermetic host and scoped JVM regressions. Full Android compilation and physical-device, live-fixture and Gateway end-to-end qualification remain separate requirements; no live disposable resources were created by this implementation task.
+
+Issue resolution follows the requested action-taken criterion. The profile-tools-disabled report retains its explicit user configuration requirement; neither issue closure nor a local admission check establishes repaired external access or physical-device qualification.
+
 ## Pocket captions, speech flow and simpler voice settings
 
 - Let English-only CPU Pocket use the same installed acoustic word-alignment pack as seven-language Pocket. Both new setup choices include that pack. Existing legacy English-only installations remain usable; shared-pack availability refreshes the selected runtime without replacing its voice or restarting a download.

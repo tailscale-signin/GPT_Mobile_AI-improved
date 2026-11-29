@@ -40,7 +40,13 @@ internal object GitHubIntegrationAcceptance {
                 var blocker: GitHubCriterionBlocker? = null
                 var reserveState: VerificationReserveState? = null
                 var evidenceComponents: JsonObject? = null
+                val readOnly = GitHubReadOnlyAcceptance.assess(requirement, task, receipts, tools, catalog, evaluatedCapabilities)
                 val assessment: Pair<Boolean, String> = when {
+                    readOnly != null -> {
+                        proof = readOnly.receipts
+                        blocker = readOnly.blocker
+                        readOnly.passed to readOnly.reason
+                    }
                     "classify" in text && "capabilit" in text && "before" in text -> {
                         val plan = fixturePreflight?.get("capability_classification") as? JsonObject
                         val states = plan?.get("states") as? JsonObject

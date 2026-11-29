@@ -2572,70 +2572,77 @@ class GitHubWorkspaceClient(
         val credential = requestCredential()
         require(credential.token.isNotBlank()) { "A GitHub credential is required for GraphQL." }
         if (credential.authenticationRejected.get()) throw GitHubRequestRejected(0, "GitHub authentication was rejected (HTTP 401). Reconnect before retrying; no GraphQL request was dispatched.")
-        return scheduler.execute(priority = requestPriority) {
-            val readOnlyQuery = !query.trimStart().startsWith("mutation")
-            try {
-                check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
-                rateLimits.requireAvailable("graphql")
-            } catch (rejected: IllegalStateException) {
-                if (!readOnlyQuery) {
-                    throw GitHubRequestRejected(0, rejected.message ?: "GraphQL admission failed before dispatch").apply {
-                        if (rejected is GitHubCooldownActive) initCause(rejected)
+        val readOnlyQuery = !query.trimStart().startsWith("mutation")
+        // GraphQL uses POST for queries as well as mutations. Replay the exact
+        // read and its opaque cursor only; uncertain mutations keep their journal fence.
+        return GitHubReadRetry.run(readOnly = readOnlyQuery && query.trimStart().startsWith("query")) {
+            scheduler.execute(priority = requestPriority) {
+                try {
+                    check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
+                    rateLimits.requireAvailable("graphql")
+                } catch (rejected: IllegalStateException) {
+                    if (!readOnlyQuery) {
+                        throw GitHubRequestRejected(0, rejected.message ?: "GraphQL admission failed before dispatch").apply {
+                            if (rejected is GitHubCooldownActive) initCause(rejected)
+                        }
                     }
+                    throw rejected
                 }
-                throw rejected
-            }
-            scheduler.recordRequest()
-            if (!readOnlyQuery) GitHubMutationAttempts.dispatched()
-            val observationId = GitHubDispatchAccounting.started(!readOnlyQuery, "/graphql")
-            val response = accountedRequest(apiOrigins.graphQl, observationId, !readOnlyQuery) {
-                method = HttpMethod.Post
-                header(HttpHeaders.Accept, "application/vnd.github+json")
-                header(HttpHeaders.UserAgent, "GPT-Mobile-App")
-                header("X-GitHub-Api-Version", API_VERSION)
-                header(HttpHeaders.Authorization, "Bearer ${credential.token}")
-                contentType(ContentType.Application.Json)
-                setBody(
-                    buildJsonObject {
-                        put("query", query)
-                        put("variables", variables)
-                    }.toString()
-                )
-            }
-            GitHubDispatchAccounting.responded(!readOnlyQuery, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "GRAPHQL", response.headers::get))
-            if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
-            rateLimits.record(response.headers, response.status.value)
-            val text = response.bodyAsText()
-            if (response.status.value == 401) {
-                credential.authenticationRejected.set(true)
-                responseCache.clear()
-            }
-            if (!response.status.isSuccess()) {
-                val githubMessage = runCatching {
-                    json.parseToJsonElement(text).jsonObject["message"]?.jsonPrimitive?.content
-                }.getOrNull()
-                if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) {
-                    throw GitHubRequestRejected(response.status.value, "GitHub GraphQL rejected the mutation (HTTP ${response.status.value}). Correct authorization or arguments before another attempt.")
+                scheduler.recordRequest()
+                if (!readOnlyQuery) GitHubMutationAttempts.dispatched()
+                val observationId = GitHubDispatchAccounting.started(!readOnlyQuery, "/graphql")
+                val response = accountedRequest(apiOrigins.graphQl, observationId, !readOnlyQuery) {
+                    method = HttpMethod.Post
+                    header(HttpHeaders.Accept, "application/vnd.github+json")
+                    header(HttpHeaders.UserAgent, "GPT-Mobile-App")
+                    header("X-GitHub-Api-Version", API_VERSION)
+                    header(HttpHeaders.Authorization, "Bearer ${credential.token}")
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        buildJsonObject {
+                            put("query", query)
+                            put("variables", variables)
+                        }.toString()
+                    )
                 }
-                error(
-                    "GitHub GraphQL HTTP ${response.status.value}" +
-                        githubMessage?.let { " · message=$it" }.orEmpty() + ". " +
-                        requestHint(
-                            response.status.value,
-                            response.headers["Retry-After"],
-                            response.headers["X-RateLimit-Reset"],
-                            githubMessage,
-                            response.headers["X-RateLimit-Remaining"]
-                        )
-                )
-            }
-            scheduler.recordBytes(text.encodeToByteArray().size.toLong())
-            val parsed = parseContractResponse("/graphql", response.status.value, text, observationId, "GRAPHQL")
-            parsed.jsonObject.also { payload ->
-                // GraphQL may return HTTP 200 with partial mutation data and errors.
-                // Preserve the publication fence; neither a parse failure nor partial data
-                // authorizes replaying a mutation after its response was observed.
-                if (!readOnlyQuery) check(payload["errors"]?.jsonArray.isNullOrEmpty()) { "GraphQL mutation outcome is not fully confirmed; reconcile remote state before retrying." }
+                GitHubDispatchAccounting.responded(!readOnlyQuery, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "GRAPHQL", response.headers::get))
+                if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
+                rateLimits.record(response.headers, response.status.value)
+                val text = response.bodyAsText()
+                if (response.status.value == 401) {
+                    credential.authenticationRejected.set(true)
+                    responseCache.clear()
+                }
+                if (readOnlyQuery && GitHubReadRetry.transientStatus(response.status.value)) {
+                    throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"])
+                }
+                if (!response.status.isSuccess()) {
+                    val githubMessage = runCatching {
+                        json.parseToJsonElement(text).jsonObject["message"]?.jsonPrimitive?.content
+                    }.getOrNull()
+                    if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) {
+                        throw GitHubRequestRejected(response.status.value, "GitHub GraphQL rejected the mutation (HTTP ${response.status.value}). Correct authorization or arguments before another attempt.")
+                    }
+                    error(
+                        "GitHub GraphQL HTTP ${response.status.value}" +
+                            githubMessage?.let { " · message=$it" }.orEmpty() + ". " +
+                            requestHint(
+                                response.status.value,
+                                response.headers["Retry-After"],
+                                response.headers["X-RateLimit-Reset"],
+                                githubMessage,
+                                response.headers["X-RateLimit-Remaining"]
+                            )
+                    )
+                }
+                scheduler.recordBytes(text.encodeToByteArray().size.toLong())
+                val parsed = parseContractResponse("/graphql", response.status.value, text, observationId, "GRAPHQL")
+                parsed.jsonObject.also { payload ->
+                    // GraphQL may return HTTP 200 with partial mutation data and errors.
+                    // Preserve the publication fence; neither a parse failure nor partial data
+                    // authorizes replaying a mutation after its response was observed.
+                    if (!readOnlyQuery) check(payload["errors"]?.jsonArray.isNullOrEmpty()) { "GraphQL mutation outcome is not fully confirmed; reconcile remote state before retrying." }
+                }
             }
         }
     }

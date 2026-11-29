@@ -11,7 +11,7 @@ import kotlinx.serialization.json.put
  * Tracks the latest GitHub rate-limit headers and exposes a compact snapshot to
  * diagnostics and agent tools. Scheduling stays cancellation-aware in callers.
  */
-class GitHubRateLimitManager {
+class GitHubRateLimitManager(private val clockMillis: () -> Long = System::currentTimeMillis) {
     data class Snapshot(
         val resource: String? = null,
         val limit: Long? = null,
@@ -27,11 +27,11 @@ class GitHubRateLimitManager {
     private val resources = java.util.concurrent.ConcurrentHashMap<String, Snapshot>()
 
     private val secondaryUntil = java.util.concurrent.atomic.AtomicLong()
-    fun cooldown(seconds: Long, nowMillis: Long = System.currentTimeMillis()) {
+    fun cooldown(seconds: Long, nowMillis: Long = clockMillis()) {
         secondaryUntil.updateAndGet { maxOf(it, ProviderRetryPolicy.deadlineMillis(nowMillis, secondsToMillis(seconds))) }
     }
 
-    fun record(headers: Headers, status: Int = 200, nowMillis: Long = System.currentTimeMillis()) {
+    fun record(headers: Headers, status: Int = 200, nowMillis: Long = clockMillis()) {
         val state = Snapshot(
             resource = headers["X-RateLimit-Resource"],
             limit = headers["X-RateLimit-Limit"]?.toLongOrNull(),
@@ -50,13 +50,23 @@ class GitHubRateLimitManager {
         if (state.remaining != null || state.retryAfterSeconds != null) resources[state.resource ?: "core"] = state
     }
 
-    fun requireAvailable(resource: String = "core", nowEpochSeconds: Long = System.currentTimeMillis() / 1000) {
-        val nowMillis = secondsToMillis(nowEpochSeconds)
+    fun requireAvailable(resource: String = "core") = requireAvailableAtMillis(resource, clockMillis())
+
+    /** Retain the explicit epoch-second API used by callers with a recorded observation. */
+    fun requireAvailable(resource: String = "core", nowEpochSeconds: Long) = requireAvailableAtMillis(resource, secondsToMillis(nowEpochSeconds))
+
+    private fun requireAvailableAtMillis(resource: String, nowMillis: Long) {
         val secondaryDeadline = secondaryUntil.get()
         val secondary = ceilingSeconds(ProviderRetryPolicy.remainingMillis(secondaryDeadline, nowMillis))
         val state = resources[resource]
-        val retryAfterDelay = state?.let { retryAfterRemaining(it, nowEpochSeconds) } ?: 0
-        val resetDelay = if (state?.remaining == 0L) ((state.resetEpochSeconds ?: nowEpochSeconds) - nowEpochSeconds).coerceAtLeast(0) else 0
+        val retryAfterDelay = state?.retryAfterSeconds?.let { seconds ->
+            ceilingSeconds(ProviderRetryPolicy.remainingMillis(ProviderRetryPolicy.deadlineMillis(state.observedAtMillis, secondsToMillis(seconds)), nowMillis))
+        } ?: 0
+        val resetDelay = if (state?.remaining == 0L) {
+            state.resetEpochSeconds?.let { ceilingSeconds(ProviderRetryPolicy.remainingMillis(secondsToMillis(it), nowMillis)) } ?: 0
+        } else {
+            0
+        }
         val delay = maxOf(retryAfterDelay, resetDelay)
         val resourceDeadline = ProviderRetryPolicy.deadlineMillis(nowMillis, secondsToMillis(delay))
         // The current request must satisfy both gates. A shorter shared

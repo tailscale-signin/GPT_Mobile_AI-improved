@@ -16,6 +16,11 @@ internal object GitHubIntegrationPreparation {
     fun preflightSummary(task: String, approval: JsonObject?): String {
         val scope = "Qualification scope: ${GitHubQualificationSummary.scopeLabel(task)}."
         if (GitHubChecklistScope.readOnly(task)) return "$scope Existing-fixture inspection is read-only; mutation coverage stays out of scope."
+        when ((approval?.get("exact_fixture_consent") as? JsonObject)?.text("state")) {
+            "APPROVED" -> return "$scope The exact disposable fixture plan is approved for this saved task. Current repository permissions and each native file-patch approval still apply; cleanup remains required."
+            "DECLINED" -> return "$scope You kept this run read-only. Completed reads are retained and write capabilities are excluded from active coverage."
+        }
+        if (!GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task)) return "$scope Prepare the exact repository, branch, operations, side effects and cleanup plan for approval. Protected-resource operations require a separate approval. Independent authorized reads can proceed; selecting a mode does not authorize changes."
         val fixture = when (approval?.text("state")) {
             "READY" -> "The saved fixture approval applies only to the task-owned disposable fixture; creation still needs current repository authorization and a verified cleanup plan."
             "CONDITIONAL" -> "Fixture writes need this task's existing exact approval interaction when its concrete fixture plan is ready. Continue preserves the saved approval decision; general tool auto-approval does not grant fixture authority."
@@ -45,14 +50,25 @@ internal object GitHubIntegrationPreparation {
         val isolation = GitHubFixtureRepositoryPolicy.snapshot(source)
         val acquisitionAllowed = !deadlineReached && !revisionInvalidated && GitHubChecklistBudget.acquisitionAllowed(receipts, remaining)
         val minimum = GitHubSelfTestFixtures.minimumCalls(tools) + GitHubChecklistBudget.VERIFICATION_RESERVE
-        val readCalls = if (acquisitionAllowed && pinned != null) GitHubSelfTestReads.available(tools, receipts.values.toList()) else emptyList()
-        val canCreate = acquisitionAllowed && isolation["allow_create"] == JsonPrimitive(true) && !GitHubChecklistScope.readOnly(task) && approval?.get("state") == JsonPrimitive("READY") && (remaining == null || remaining >= minimum)
+        val readCalls = if (acquisitionAllowed) {
+            val dependent = if (pinned != null) GitHubSelfTestReads.available(tools, receipts.values.toList()) else emptyList()
+            val initial = capabilities.filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) && it.text("fixture_state") == "NOT_APPLICABLE" }.mapNotNull { row ->
+                val recipe = row["next_call"] as? JsonObject ?: return@mapNotNull null
+                val arguments = recipe["arguments"] as? JsonObject ?: return@mapNotNull null
+                if (pinned == null && row.text("id") != "github_context:status") return@mapNotNull null
+                ProviderEvent.ToolCall("preflight-" + GitHubEvidenceBook.digest(recipe.toString()).take(24), recipe.text("tool"), arguments)
+            }
+            (dependent + initial).distinctBy { it.name to it.arguments }
+        } else {
+            emptyList()
+        }
+        val canCreate = acquisitionAllowed && isolation["allow_create"] == JsonPrimitive(true) && !GitHubChecklistScope.readOnly(task) && GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, approval) && (remaining == null || remaining >= minimum)
         val fixtureCall = if (deadlineReached) null else GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = canCreate, cleanupOnly = !acquisitionAllowed, abortIncomplete = !acquisitionAllowed)
         val reviewPlan = if (fixtureCall == null &&
             acquisitionAllowed &&
-            approval?.get("state") == JsonPrimitive("CONDITIONAL") &&
-            remaining != null &&
-            remaining >= minimum
+            !GitHubChecklistScope.readOnly(task) &&
+            (approval?.get("state") == JsonPrimitive("CONDITIONAL") || !GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task)) &&
+            (remaining == null || remaining >= minimum)
         ) {
             GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = true)?.takeIf { it.arguments["action"] == JsonPrimitive("branch") }
         } else {
@@ -87,6 +103,7 @@ internal object GitHubIntegrationPreparation {
             put("automatic_permission_changes", false)
             put("revision_state", revision)
             put("fixture_repository_preflight", isolation)
+            put("dependency_plan", GitHubIntegrationPreflight.snapshot(task, capabilities, revision, acquisitionAllowed, fixtureCall))
             put("automatic_budget_increase", false)
             put("scope", "Prepare exact authorized reads and the supported task-owned content fixture. Missing IDs, approval or cleanup recipes remain explicit prerequisites.")
             put("budget", if (deadlineReached) GitHubChecklistBudget.afterDeadline(budget) else budget)
@@ -98,6 +115,9 @@ internal object GitHubIntegrationPreparation {
             put("owned_fixture_creation_admissible", canCreate && fixtureCall?.arguments?.get("action") == JsonPrimitive("branch"))
             fixtureCall?.let { put("next_owned_fixture_call", call(it)) }
             reviewPlan?.let { put("fixture_approval_proposal", call(it)) }
+            (reviewPlan ?: fixtureCall?.takeIf { it.arguments["action"] == JsonPrimitive("branch") })?.let { proposal ->
+                source?.let { put("fixture_approval_plan", GitHubIntegrationPreflight.fixtureApprovalPlan(task, it, proposal, approval)) }
+            }
             approval?.let { put("fixture_approval_preflight", it) }
             put("resume_policy", "Revalidate the current catalog and leases, reuse completed receipts, and resume the next missing step. Reconcile uncertain mutations before continuing. Verify owned-resource absence before releasing cleanup reserve.")
             put(

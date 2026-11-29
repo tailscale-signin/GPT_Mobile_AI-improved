@@ -29,6 +29,29 @@ authorization failure or remote mutation was observed in these three retained
 runs. An arbitrary `DEFERRED` graph-node source-read state is not interpreted as a
 terminal operation result.
 
+## Follow-up on every open issue
+
+The follow-up inventory found 11 open issues, #2887 through #2897. The REST
+collection contained those issues and the separate draft PR #2651; its next page
+was empty, a repeated first page was stable, and an independent issue-only search
+reported 11 results without truncation. Full issue bodies were reviewed.
+
+| Reports | Concrete action |
+| --- | --- |
+| #2887 | Apply the existing exact advertised-name selector normalization before the unbudgeted runner's catalog validation, while continuing to reject unknown, malformed and unrelated mutation arguments. |
+| #2888, #2892 | Identify an empty authorized GitHub tool inventory as a local configuration prerequisite. Keep dispatch blocked and explicitly state that remote repository authorization has not been tested. |
+| #2889, #2890, #2893, #2894, #2897 | Persist exact pagination progress, normalize default/explicit page identities, retain resumable continuation failures, and include release/tag progress and source-change states in bounded incident diagnostics. |
+| #2891, #2895 | Add dependency-aware readiness and separate modes; repair built-in read-only acceptance predicates so inspection, scope reporting and saved continuations do not demand a new fixture mutation. Pending required pages and missing read IDs remain incomplete. |
+| #2896 | Repair receiver validation for the app's search-readiness settings scope, user action and permission-bypass flag. The original saved payload now passes unchanged. Preserve the intentional profile-tools-disabled barrier: enabling tools for the selected profile is still the required user configuration action. |
+
+The incident bodies establish the reported stages and prerequisites but omit the
+original requests and complete HTTP cursor/Link evidence. Regression tests prove
+the repaired behaviors at the current source; they do not reproduce the original
+physical-device sessions. The issue-action checkpoint records each report's body
+digest, concrete action and verification scope. The user explicitly authorized
+closing actioned reports; that resolution criterion does not certify unexecuted
+Android, device or Gateway behavior.
+
 ## One immutable execution context
 
 `GitHubIntegrationContextJournal` durably saves the first eligible live repository
@@ -72,6 +95,20 @@ Terminal results are `PASSED`, `FAILED`, `BLOCKED_PREREQUISITE`, `NOT_AUTHORIZED
 statuses remain available for compatibility but cannot override this projection.
 Every non-pass names its reason and next transition.
 
+The visible report now begins with read-only verification, pagination, writes,
+CI execution, authorization and fixture status. Disjoint test-mode denominators
+separate requested, executed, passed and intentionally excluded capabilities.
+Authentication/authorization, repository reads, pagination, search, issues/PRs,
+branches/commits, releases/tags, CI inspection, CI execution, safe mutations,
+cleanup and Gateway/source-map work also retain independent health observations.
+Those domain populations can overlap and must not be summed.
+
+`FAILED` requires an executed operation. A missing identifier or a rejected
+preflight remains `BLOCKED_PREREQUISITE` (displayed as blocked). Missing or stale
+authorization evidence requires revalidation; `NOT_AUTHORIZED` requires an explicit
+denial. Cached success cannot certify live execution. No aggregate end-to-end
+health or device/Gateway execution is inferred from API coverage.
+
 The report distinguishes a finalized catalog, a terminal result for every
 requested capability, actual execution of every requested capability, and all
 requested capabilities passing. These are separate facts. Missing cleanup,
@@ -114,6 +151,47 @@ source-inventory checkpoints contain identifiers rather than private issue
 bodies. Live mutation reconciliation always reads current pages instead of
 reusing a previously completed empty inventory.
 
+Android persists the pagination boundary through the encrypted task store.
+Restoration checks its repository/query identity, expiry and recorded cursor
+history before dispatch, preserving earlier page IDs and completed-page progress.
+GraphQL queries use the existing bounded read retry policy; GraphQL mutations
+remain single-dispatch. Cancellation and an uncertain mutation cannot become
+permission for a retry. REST/GraphQL rate-limit waits retain the server deadline.
+
+The host iterator retains a stable operation ID, exact next cursor, source
+revision, completed pages, progress and continuation expiry. Failure state
+distinguishes a page request failure, omitted or malformed continuation, repeated
+cursor/page, source change, batch limit and completed traversal. A deliberate
+new invocation can resume its saved page batch; one invocation cannot silently
+reset its own page allowance.
+
+## Test modes and dependency-aware preflight
+
+New Android workflow selections and newly admitted typed integration requests
+default to read-only. The original request and its digest remain unchanged; a
+separate saved scope field records one of four modes: read-only checks, disposable fixture checks, exact mutation checks,
+or separately approved protected-resource checks. Historical unmarked tasks retain
+their accepted scope and existing task-bound approvals. A mode selection grants
+no new permission. Unsupported fixture lifecycles stay explicitly excluded or
+blocked with their required resources identified.
+
+The persisted dependency plan lists each capability's required inputs,
+prerequisite operations, fixture, permission, approval and cleanup obligation.
+Repository context and schema-valid identifier reads precede dependent operations.
+Ready work can continue while unrelated capabilities remain blocked. Complete
+requested inventory traversal precedes new fixture preparation.
+
+The fixture proposal includes its exact repository, source revision, disposable
+branch, changed files, synthetic contents, operations, side effects and cleanup.
+Its stable plan identity survives continuation. The existing durable decision
+queue presents the complete plan and retains the explicit approval or refusal.
+Approval must still match the original task, repository and plan after a restart;
+declining keeps completed reads and excludes the write lanes for that run.
+Suggested answers, notification shortcuts and custom text cannot approve a fixture
+plan. Exact mutation/protected modes cannot borrow the automatic fixture-only
+approval policy. Exact file patches retain their native review cards, while live
+permissions, resource ownership and cleanup remain independently enforced.
+
 ## Isolated fixtures and interruption recovery
 
 New Android self-test fixtures require a verified private repository carrying
@@ -123,7 +201,7 @@ The existing exact approval and cleanup ownership checks still apply. Retained
 legacy fixtures can be reconciled and cleaned after this policy is introduced.
 
 The expanded host suite additionally requires a fixture repository different from
-the source repository and an explicit write flag. Its supported resources are:
+the source repository and explicit consent to the planned writes. Its supported resources are:
 
 | Resource | Identity and reconciliation | Cleanup |
 | --- | --- | --- |
@@ -196,12 +274,22 @@ local contract success is not relabeled as a live account result.
 
 ## Running the host suite
 
-Use a dedicated private fixture repository containing the exact reviewed workflow
-on its default branch, with issues and Actions enabled and the fixture topic set.
-Supply a token with the permissions for the intended fixture operations through
-`GITHUB_ACCEPTANCE_TOKEN`. Additional negative credential variables are optional
-and their missing cases remain blocked. Install the repository's pinned Python
-requirements using the existing environment procedure.
+Supply a token through `GITHUB_ACCEPTANCE_TOKEN` and install the repository's
+pinned Python requirements using the existing environment procedure. Read-only
+mode requires no fixture repository and persists its own traversal journal:
+
+```bash
+python3 scripts/github_live_acceptance.py --capabilities \
+  --repository your-owner/source-repository \
+  --source-branch your-branch \
+  --source-sha YOUR_EXACT_40_CHARACTER_COMMIT_SHA \
+  --mode read-only \
+  --output /private/path/github-conformance.json
+```
+
+For fixture or mutation tests, use a different dedicated private repository with
+the fixture topic, issues and Actions enabled. Workflow execution also requires
+the exact reviewed workflow on its default branch. Prepare the concrete plan:
 
 ```bash
 python3 scripts/github_live_acceptance.py --capabilities \
@@ -209,28 +297,41 @@ python3 scripts/github_live_acceptance.py --capabilities \
   --source-branch your-branch \
   --source-sha YOUR_EXACT_40_CHARACTER_COMMIT_SHA \
   --fixture-repository your-owner/private-integration-fixtures \
-  --allow-fixture-writes \
+  --mode mutation --plan-only \
   --output /private/path/github-conformance.json
 ```
+
+Review the saved `approval_plan`, then repeat the same invocation without
+`--plan-only`, supplying `--approve-plan` with its exact `plan_sha256`. The plan
+binds repository, source revision, run identity, mode, resource names, operations
+and cleanup. Retained approval remains valid only for that same plan. The legacy
+`--allow-fixture-writes` flag explicitly selects/approves disposable fixture work;
+it does not approve CI dispatch/rerun/cancellation. Protected writes remain excluded
+from the host suite. Missing optional negative-test fixtures are not applicable,
+and do not enlarge the selected mode's denominator.
 
 Reuse the same arguments, output and journal to resume. For cleanup after an
 interruption, add `--cleanup-only`; retain the original source SHA even if the
 branch moved. The same account and original journal must still be available.
 Do not remove a journal while it has unfinished cleanup obligations.
 
-`--max-pages` defaults to 100, `--poll-seconds` to 180 and `--poll-interval` to 3.
-The runner rejects unbounded values. Exit code 0 requires all declared host cases
-to pass and the revision to remain valid; blocked, skipped, partial, inconclusive
-or cleanup-failed cases produce exit code 2 and a complete status report.
+`--max-pages` defaults to 100 per inventory batch, `--poll-seconds` to 180 and
+`--poll-interval` to 3. The runner rejects unbounded values. Exit code 0 requires
+all selected applicable host cases to execute and pass with the revision still
+valid. Explicit exclusions remain visible outside that denominator. A selected
+blocked, partial, inconclusive or cleanup-failed case produces exit code 2.
 
-The 29 declared host cases are a host API matrix, not a claim that all native
-Android capabilities were executed. Android's authorized catalog continues to
-report its own operation-level denominator and evidence.
+The host API matrix is enumerated from `MATRIX` in the runner and includes complete
+branch, commit, issue, PR, release, tag, workflow and search traversal. It does not
+claim that native Android capabilities were executed. Android's authorized catalog
+continues to report its own operation-level denominator and evidence.
 
 ## Verification and limitations
 
-The source-bound validation results and current qualification boundary are recorded
-in `docs/repairs/github-capability-conformance-2026-11-28-task.json`. Canonical host
+The source-bound workflow reliability results and current qualification boundary
+are recorded in `docs/repairs/github-workflow-reliability-2026-11-28-task.json`.
+The earlier capability repair retains its own checkpoint in
+`docs/repairs/github-capability-conformance-2026-11-28-task.json`. Canonical host
 validation remains `bash scripts/validate-local.sh fast`; full app verification
 remains the existing Android and required CI gates. No memory gate, approval rule,
 branch protection or release qualification is weakened by this change.

@@ -504,12 +504,13 @@ internal object ToolReportDiagnostics {
             "github_context" -> action in setOf("branches", "commits", "changes", "checks")
             "github_pr" -> action in setOf("list", "checks", "context")
             "github_issue" -> action == "list"
+            "github_release" -> action in setOf("list", "tags")
             else -> false
         }
         if (pagedOperation &&
             result.isError &&
             result.errorCode in setOf("GITHUB_PAGINATION_INCOMPLETE", "GITHUB_PAGINATION_STALLED") &&
-            (paginationState == "INCOMPLETE" || paginationState == "STALLED")
+            paginationState in setOf("INCOMPLETE", "STALLED", "SOURCE_CHANGED")
         ) {
             val pagination = receipt?.get("pagination_progress") as? JsonObject
             if (pagination?.get("schema") == JsonPrimitive("github.pagination-progress.v1")) {

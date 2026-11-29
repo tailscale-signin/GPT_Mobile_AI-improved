@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Live host GitHub conformance, exposed by github_live_acceptance.py --capabilities.
 
-The source repository is read-only. All writes require a different private fixture
-repository, its explicit fixture topic, and --allow-fixture-writes. This suite tests
-the host API contract; it never substitutes for Android tool or device execution.
+The source repository is read-only. Fixture writes require a different private
+fixture repository, its explicit fixture topic, and an accepted plan. The explicit
+fixture flag approves disposable setup/cleanup; CI mutation mode requires the exact
+plan digest. This suite tests the host API contract, not Android or device execution.
 """
 import argparse
 import base64
@@ -32,6 +33,13 @@ MATRIX = [
     ('revision_lock', 'read-only', 'Authenticated exact source branch/SHA', 'Selected source ref and PR head match'),
     ('permission_preflight', 'read-only', 'Source and dedicated fixture repository metadata', 'Explicit permissions and unknown constraints'),
     ('rest_pagination', 'read-only', 'Authorized source repository', 'All pages or a retained explicit partial cursor'),
+    ('branch_pagination', 'read-only', 'Authorized source repository', 'Complete branch inventory with stable names'),
+    ('commit_pagination', 'read-only', 'Exact source SHA', 'Complete commit ancestry at the immutable revision'),
+    ('release_pagination', 'read-only', 'Authorized source repository', 'Complete release inventory with stable IDs'),
+    ('tag_pagination', 'read-only', 'Authorized source repository', 'Complete tag inventory with stable names'),
+    ('pull_pagination', 'read-only', 'Authorized source repository', 'Complete pull-request inventory'),
+    ('workflow_inspection', 'read-only', 'Actions read access', 'Workflow definitions inspected; execution remains separate'),
+    ('search_issues', 'read-only', 'Repository-scoped issue search', 'Complete search or explicit pagination/source limits'),
     ('graphql_contract', 'read-only', 'Authorized GraphQL repository path', 'Viewer/repository identity, errors and schema checked'),
     ('fixture_branch', 'write', 'Isolated fixture repository and write authorization', 'Unique owned branch at frozen fixture SHA'),
     ('fixture_commit', 'write', 'Owned branch with exact head lease', 'Synthetic content and commit parent verified'),
@@ -60,11 +68,65 @@ MATRIX = [
     ('final_revision', 'read-only', 'Initial immutable source context', 'Source and fixture base refs have not moved'),
 ]
 
+DEPENDENCIES = {
+    'permission_preflight': ('revision_lock',),
+    'fixture_branch': ('permission_preflight',), 'fixture_commit': ('fixture_branch',),
+    'fixture_label': ('permission_preflight',), 'fixture_issue': ('fixture_label',),
+    'fixture_comment': ('fixture_issue',), 'fixture_pull_request': ('fixture_commit',),
+    'fixture_tag': ('fixture_commit',), 'fixture_release': ('fixture_tag',),
+    'duplicate_mutation': ('fixture_issue',), 'workflow_revision': ('fixture_commit',),
+    'workflow_failure': ('workflow_revision',), 'workflow_rerun': ('workflow_failure',),
+    'workflow_cancel': ('workflow_revision',), 'negative_already_deleted': ('cleanup',),
+}
+OPTIONAL_INPUTS = {
+    'negative_revoked_token': ('GITHUB_ACCEPTANCE_REVOKED_TOKEN',),
+    'negative_private_access': ('GITHUB_ACCEPTANCE_RESTRICTED_TOKEN', 'inaccessible_repository'),
+    'negative_permission': ('GITHUB_ACCEPTANCE_RESTRICTED_TOKEN',),
+}
+LOCAL_OR_PROTECTED = {'negative_protected_branch', 'negative_rate_limit', 'negative_malformed_cursor'}
+CI_MUTATIONS = {'workflow_failure', 'workflow_rerun', 'workflow_cancel'}
+
+
+def capability_group(name, classification):
+    if name in LOCAL_OR_PROTECTED:
+        return 'protected_or_excluded'
+    if name in CI_MUTATIONS:
+        return 'mutation'
+    if classification in ('write', 'workflow/CI', 'cleanup-dependent'):
+        return 'fixture_dependent'
+    return 'read_only'
+
+
+def capability_domain(name):
+    if name in ('revision_lock', 'permission_preflight') or name in OPTIONAL_INPUTS:
+        return 'authentication_authorization'
+    if name in ('fixture_branch', 'fixture_commit', 'branch_pagination', 'commit_pagination'):
+        return 'branches_commits'
+    if name in ('fixture_tag', 'fixture_release', 'release_pagination', 'tag_pagination'):
+        return 'releases_tags'
+    if name in ('rest_pagination', 'pull_pagination', 'fixture_label', 'fixture_issue', 'fixture_comment', 'fixture_pull_request'):
+        return 'issues_pull_requests'
+    if name in ('workflow_revision', 'workflow_inspection', 'negative_missing_workflow'):
+        return 'ci_inspection'
+    if name in CI_MUTATIONS:
+        return 'ci_execution'
+    if name in ('cleanup', 'negative_already_deleted'):
+        return 'cleanup'
+    if name in ('graphql_contract', 'search_issues'):
+        return 'search'
+    return 'repository_reads'
+
 
 class Suite:
     def __init__(self, args, api=None, sleep=time.sleep, clock=time.monotonic):
         self.args, self.sleep, self.clock = args, sleep, clock
-        retained = json.loads(args.journal.read_text()) if args.journal.exists() else None
+        self.read_journal_path = args.journal.with_suffix('.reads.json')
+        self.retained_fixture = json.loads(args.journal.read_text()) if args.journal.exists() else None
+        retained_approval = self.retained_fixture.get('approval', {}) if self.retained_fixture else {}
+        cleanup_mode = retained_approval.get('mode') if args.cleanup_only and retained_approval.get('approved') else None
+        self.mode = getattr(args, 'mode', None) or cleanup_mode or ('fixture' if args.allow_fixture_writes else 'read-only')
+        retained_reads = json.loads(self.read_journal_path.read_text()) if self.read_journal_path.exists() else None
+        retained = self.retained_fixture or retained_reads
         self.retained = retained
         self.run_id = retained['run_id'] if retained else args.run_id or uuid.uuid4().hex[:24]
         self.marker = 'gptmobile-ci-' + self.run_id
@@ -92,6 +154,7 @@ class Suite:
         self.results = list(prior_report.get('results', [])) if prior_report else []
         self.api = api or Transport(os.getenv('GITHUB_ACCEPTANCE_TOKEN', ''), self.context, self.receipts)
         self.journal = None
+        self.read_journal = None
         self.started = retained.get('started_at', now()) if retained else now()
         self.fixture_base, self.fixture_sha = None, None
         self.fixture_ready = False
@@ -99,6 +162,9 @@ class Suite:
         self.workflow_id = None
         self.invalidated = False
         self.preflight = {}
+        self.approval_plan = None
+        self.fixture_approved = False
+        self.mutation_approved = False
 
     def get(self, path, fields=None):
         response = self.api.call('GET', path)
@@ -107,14 +173,15 @@ class Suite:
 
     def all(self, path, key=None):
         cursor_key = digest({'path': path, 'key': key})
-        checkpoint = self.journal.data['pagination'].get(cursor_key) if self.journal else None
+        journal = self.read_journal
+        checkpoint = journal.data['pagination'].get(cursor_key) if journal else None
         def save(value):
-            if self.journal:
-                self.journal.data['pagination'][cursor_key] = value
-                self.journal.flush()
+            if journal:
+                journal.data['pagination'][cursor_key] = value
+                journal.flush()
         # The resumable inventory needs stable resource identifiers, never issue bodies or private source.
         result = traverse(self.api, path, key, self.args.max_pages, checkpoint, save,
-                          project=lambda row: {field: row[field] for field in ('id', 'node_id', 'number') if field in row} if isinstance(row, dict) else row)
+                          project=lambda row: {field: row[field] for field in ('id', 'node_id', 'number', 'sha', 'ref', 'name') if field in row} if isinstance(row, dict) else row)
         if not result['complete']:
             raise QualificationError(result['reason'], 'Traversal remains partial at ' + str(result['count']) + ' items', result.get('error_status', 'PARTIAL'))
         return result['items']
@@ -135,6 +202,7 @@ class Suite:
         self.context['authentication_identity'] = identity
         if hasattr(self.api, 'context'):
             self.api.context.update(self.context)
+        self.read_journal = Journal(self.read_journal_path, dict(self.context), self.run_id)
         self.check_source_revision()
         if self.args.pr:
             pull = self.get(self.source + '/pulls/' + str(self.args.pr), {'head': dict})
@@ -149,16 +217,24 @@ class Suite:
             raise QualificationError('REVISION_CHANGED', 'The source branch moved; restart under a new immutable context', 'INCONCLUSIVE')
 
     def permission_preflight(self):
-        source = self.get(self.source, {'full_name': str, 'permissions': dict})
+        source = self.get(self.source, {'full_name': str})
+        # GitHub's full-repository contract makes permissions optional. A successful
+        # source read proves that read only; missing grants do not authorize writes.
+        if 'permissions' in source:
+            require_fields(source, {'permissions': dict})
         source_branch = self.get(self.source + '/branches/' + quote(self.args.source_branch, safe=''), {'name': str})
-        self.preflight['source'] = {'permissions': source['permissions'], 'branch_protected': source_branch.get('protected'),
+        self.preflight['source'] = {'permissions': source.get('permissions', 'UNKNOWN'), 'branch_protected': source_branch.get('protected'),
                                     'organization_restrictions': 'UNKNOWN', 'workflow_write': 'UNKNOWN',
                                     'token_scopes': next((r.get('oauth_scopes') for r in reversed(self.receipts) if r.get('oauth_scopes') is not None), None)}
         rules = self.api.call('GET', self.source + '/rules/branches/' + quote(self.args.source_branch, safe=''))
         self.preflight['source']['branch_rules'] = {'http_status': rules.status,
                                                    'known': rules.status == 200 and isinstance(rules.body, list),
                                                    'rule_count': len(rules.body) if rules.status == 200 and isinstance(rules.body, list) else None}
-        if not self.fixture or self.args.repository.lower() == self.args.fixture_repository.lower():
+        if not self.fixture:
+            self.preflight['fixture'] = {'status': 'NOT_CONFIGURED', 'required_for_source_reads': False}
+            return {'preflight': self.preflight, 'writes_enabled': False,
+                    'missing_write_prerequisite': 'Dedicated fixture repository and an approved plan'}
+        if self.args.repository.lower() == self.args.fixture_repository.lower():
             raise QualificationError('ISOLATED_FIXTURE_REPOSITORY_REQUIRED', 'A different dedicated private fixture repository is required', 'BLOCKED_PREREQUISITE')
         fixture = self.get(self.fixture, {'full_name': str, 'private': bool, 'default_branch': str, 'permissions': dict})
         isolated = fixture['full_name'].lower() == self.args.fixture_repository.lower() and fixture['private'] and FIXTURE_TOPIC in fixture.get('topics', [])
@@ -168,8 +244,8 @@ class Suite:
         if not isolated:
             raise QualificationError('ISOLATED_FIXTURE_REPOSITORY_REQUIRED', 'Fixture repository must be private and carry the ' + FIXTURE_TOPIC + ' topic', 'BLOCKED_PREREQUISITE')
         self.fixture_base = fixture['default_branch']
-        if self.retained:
-            self.fixture_base = self.retained['context']['fixture_branch']
+        if self.retained_fixture:
+            self.fixture_base = self.retained_fixture['context']['fixture_branch']
             if self.fixture_base != fixture['default_branch']:
                 self.invalidated = True
         ref = self.get(self.fixture + '/git/ref/heads/' + quote(self.fixture_base, safe='/'), {'object': dict})
@@ -178,23 +254,157 @@ class Suite:
             raise QualificationError('API_CONTRACT_CHANGED', 'Fixture base SHA is invalid', 'FAILED')
         if self.context['authentication_identity'] is None:
             raise QualificationError('ACCOUNT_IDENTITY_REQUIRED', 'The account must be verified before creating a journal', 'BLOCKED_PREREQUISITE')
-        if self.retained and self.fixture_sha != self.retained['context']['fixture_base_sha']:
+        if self.retained_fixture and self.fixture_sha != self.retained_fixture['context']['fixture_base_sha']:
             self.preflight['fixture']['current_base_sha'] = self.fixture_sha
-            self.fixture_sha = self.retained['context']['fixture_base_sha']
+            self.fixture_sha = self.retained_fixture['context']['fixture_base_sha']
             self.invalidated = True
         bound = dict(self.context, fixture_repository=self.args.fixture_repository,
                      fixture_branch=self.fixture_base, fixture_base_sha=self.fixture_sha)
         self.journal = Journal(self.args.journal, bound, self.run_id)
-        self.fixture_ready = fixture['permissions'].get('push') is True and self.args.allow_fixture_writes
+        self.prepare_approval()
+        self.fixture_ready = fixture['permissions'].get('push') is True and self.fixture_approved
         return {'preflight': self.preflight, 'writes_enabled': self.fixture_ready,
-                'missing_write_prerequisite': None if self.fixture_ready else 'Explicit write flag and observed fixture push permission'}
+                'missing_write_prerequisite': None if self.fixture_ready else 'Approved fixture plan and observed fixture push permission'}
 
     def write_ready(self):
         if not self.fixture_ready or not self.journal:
-            raise QualificationError('FIXTURE_WRITE_PREREQUISITE', 'Dedicated repository, same-account journal, push permission and --allow-fixture-writes are required', 'BLOCKED_PREREQUISITE')
+            raise QualificationError('FIXTURE_WRITE_PREREQUISITE', 'Dedicated repository, same-account journal, push permission and an approved fixture plan are required', 'BLOCKED_PREREQUISITE')
         if self.invalidated:
             raise QualificationError('REVISION_CHANGED', 'Run is invalidated; only owned cleanup is allowed', 'INCONCLUSIVE')
         self.check_source_revision()
+
+    def prepare_approval(self):
+        """Persist the concrete proposal before honoring an explicit or retained approval."""
+        operations = [
+            {'operation': 'fixture_branch', 'method': 'POST', 'path': self.fixture + '/git/refs',
+             'parameters': {'ref': 'refs/heads/' + self.branch, 'sha': self.fixture_sha}},
+            {'operation': 'fixture_commit', 'method': 'PUT', 'path': self.fixture + '/contents/' + self.file,
+             'parameters': {'branch': self.branch, 'message': self.marker, 'content_sha256': digest(self.content.encode())}},
+            {'operation': 'fixture_label', 'method': 'POST', 'path': self.fixture + '/labels',
+             'parameters': {'name': self.label, 'description': self.marker, 'color': '808080'}},
+            {'operation': 'fixture_issue', 'method': 'POST', 'path': self.fixture + '/issues',
+             'parameters': {'title': self.marker, 'body': self.marker, 'labels': [self.label]}},
+            {'operation': 'fixture_comment', 'method': 'POST', 'path': self.fixture + '/issues/{owned_issue_number}/comments',
+             'parameters': {'body': self.marker}},
+            {'operation': 'fixture_pull_request', 'method': 'POST', 'path': self.fixture + '/pulls',
+             'parameters': {'head': self.branch, 'base': self.fixture_base, 'draft': True, 'title': self.marker, 'body': self.marker}},
+            {'operation': 'fixture_tag', 'method': 'POST', 'path': self.fixture + '/git/refs',
+             'parameters': {'ref': 'refs/tags/' + self.tag, 'sha': '{owned_commit_sha}'}},
+            {'operation': 'fixture_release', 'method': 'POST', 'path': self.fixture + '/releases',
+             'parameters': {'tag_name': self.tag, 'target_commitish': '{owned_commit_sha}', 'draft': True,
+                            'prerelease': True, 'name': self.marker, 'body': self.marker}},
+        ]
+        if self.mode == 'mutation':
+            operations += [
+                {'operation': 'workflow_dispatch_' + mode, 'method': 'POST',
+                 'path': self.fixture + '/actions/workflows/{reviewed_workflow_id}/dispatches',
+                 'parameters': {'ref': self.branch, 'return_run_details': True,
+                                'inputs': {'fixture_id': self.ci_marker(mode), 'expected_sha': '{owned_commit_sha}',
+                                           'confirmation': 'disposable-test-only', 'mode': mode}}}
+                for mode in ('fail-first-attempt', 'cancellation-window')
+            ]
+            operations += [
+                {'operation': 'workflow_rerun', 'method': 'POST', 'path': self.fixture + '/actions/runs/{owned_failed_run_id}/rerun-failed-jobs'},
+                {'operation': 'workflow_cancel', 'method': 'POST', 'path': self.fixture + '/actions/runs/{owned_cancel_run_id}/cancel'},
+            ]
+        plan = {'schema': 'github-fixture-approval.v1', 'run_id': self.run_id, 'mode': self.mode,
+                'source': dict(self.context), 'repository': self.args.fixture_repository,
+                'branch': self.branch, 'disposable': True, 'base_branch': self.fixture_base,
+                'base_sha': self.fixture_sha, 'files': [self.file], 'operations': operations,
+                'reviewed_workflow': {'path': WORKFLOW, 'sha256': digest((ROOT / WORKFLOW).read_bytes())},
+                'identifier_binding': 'Dependent IDs must be read back from this run and match the owned marker, branch, content and SHA',
+                'protected_branches_involved': False,
+                'cleanup': ['Cancel and delete owned workflow runs if created', 'Delete owned draft release and tag',
+                            'Close owned PR and issue, retaining audit records', 'Delete owned comment and label',
+                            'Delete owned disposable branch only after dependent cleanup'],
+                'cleanup_operations': [
+                    {'method': 'POST', 'path': self.fixture + '/actions/runs/{owned_run_id}/cancel', 'when': 'Owned run still active'},
+                    {'method': 'DELETE', 'path': self.fixture + '/actions/runs/{owned_run_id}'},
+                    {'method': 'DELETE', 'path': self.fixture + '/releases/{owned_release_id}'},
+                    {'method': 'DELETE', 'path': self.fixture + '/git/refs/tags/' + self.tag},
+                    {'method': 'PATCH', 'path': self.fixture + '/pulls/{owned_pull_number}', 'parameters': {'state': 'closed'}},
+                    {'method': 'DELETE', 'path': self.fixture + '/issues/comments/{owned_comment_id}'},
+                    {'method': 'PATCH', 'path': self.fixture + '/issues/{owned_issue_number}', 'parameters': {'state': 'closed'}},
+                    {'method': 'DELETE', 'path': self.fixture + '/labels/' + self.label, 'includes_absence_contract_test': True},
+                    {'method': 'DELETE', 'path': self.fixture + '/git/refs/heads/' + self.branch,
+                     'when': 'All dependent cleanup verified and owned branch head unchanged'},
+                ],
+                'expected_side_effects': ['One synthetic commit on the disposable branch', 'Repository activity and notifications for fixture resources',
+                                          'Closed issue and PR audit records remain'] +
+                                         (['Two workflow dispatches, one failed-job rerun and one cancellation; Actions usage may be billed'] if self.mode == 'mutation' else [])}
+        plan_digest = digest(plan)
+        plans = self.journal.data.setdefault('approval_plans', {})
+        legacy = self.journal.data.get('approval')
+        if legacy and legacy.get('approved'):
+            plans.setdefault(legacy['plan_sha256'], legacy)
+        prior = plans.get(plan_digest)
+        if prior and any(prior.get(key) != value for key, value in plan.items()):
+            raise QualificationError('APPROVAL_PLAN_CHANGED', 'A retained approval does not match its immutable plan', 'INCONCLUSIVE')
+        requested = getattr(self.args, 'approve_plan', None)
+        approved = bool(prior and prior.get('plan_sha256') == plan_digest and prior.get('approved'))
+        explicit_fixture = self.mode == 'fixture' and self.args.allow_fixture_writes and not getattr(self.args, 'plan_only', False)
+        explicit_plan = requested == plan_digest and not getattr(self.args, 'plan_only', False)
+        approved = approved or explicit_fixture or explicit_plan
+        self.approval_plan = dict(plan, plan_sha256=plan_digest, approved=approved,
+                                  approval_source='EXACT_PLAN_DIGEST' if explicit_plan else 'EXPLICIT_FIXTURE_FLAG' if explicit_fixture else 'RETAINED_APPROVAL' if approved else None,
+                                  review_command='--mode ' + self.mode + ' --approve-plan ' + plan_digest)
+        # Approved plans retain their original content and cleanup consent. A new
+        # mode can propose a distinct plan, but cannot overwrite or inherit one.
+        if approved:
+            plans.setdefault(plan_digest, self.approval_plan)
+            self.journal.data['approval'] = plans[plan_digest]
+            self.journal.data.pop('pending_approval', None)
+        else:
+            self.journal.data['pending_approval'] = self.approval_plan
+        self.journal.flush()
+        self.fixture_approved = approved and self.mode in ('fixture', 'mutation') and not getattr(self.args, 'plan_only', False)
+        self.mutation_approved = self.fixture_approved and self.mode == 'mutation'
+
+    def readiness(self, name):
+        definition = next(row for row in MATRIX if row[0] == name)
+        group = capability_group(name, definition[1])
+        dependencies = DEPENDENCIES.get(name, () if name in ('revision_lock', 'cleanup') else ('revision_lock',))
+        required = {result['operation'] for result in self.results if result['status'] == 'PASSED'}
+        if self.context['authentication_identity'] and self.read_journal and not self.invalidated:
+            required.add('revision_lock')
+        if self.preflight.get('source'):
+            required.add('permission_preflight')
+        required.update(self.resource)
+        missing = [dependency for dependency in dependencies if dependency not in required]
+        result = {'operation': name, 'group': group, 'domain': capability_domain(name),
+                  'dependencies': list(dependencies), 'missing_dependencies': missing,
+                  'required_input': definition[2], 'required_fixture': self.args.fixture_repository if group in ('fixture_dependent', 'mutation') else None,
+                  'required_permission': 'Current fixture push and operation-specific API permission' if group in ('fixture_dependent', 'mutation') else 'Current repository read permission',
+                  'approval_required': group in ('fixture_dependent', 'mutation'),
+                  'cleanup_requirement': 'Journal-owned reverse dependency cleanup' if group in ('fixture_dependent', 'mutation') else None,
+                  'selected': True, 'readiness': 'READY_NOW', 'cause': None, 'reason': None}
+        if name in LOCAL_OR_PROTECTED or self.mode == 'protected-resource':
+            result.update(selected=False, readiness='UNSAFE_OR_EXCLUDED', cause='PROTECTED_OR_LOCAL_ONLY',
+                          reason='Protected writes and deliberate rate exhaustion are excluded; malformed cursors use the local contract suite')
+        elif self.args.cleanup_only and name == 'negative_already_deleted':
+            result.update(selected=False, readiness='EXCLUDED_BY_MODE', cause='CLEANUP_ONLY',
+                          reason='Cleanup-only recovery does not initiate a new negative mutation test')
+        elif group in ('fixture_dependent', 'mutation') and self.mode == 'read-only' or group == 'mutation' and self.mode != 'mutation':
+            result.update(selected=False, readiness='EXCLUDED_BY_MODE', cause='MODE_EXCLUDED',
+                          reason='This capability is outside the explicitly selected test mode')
+        elif name in OPTIONAL_INPUTS and any(not (getattr(self.args, key, None) if key == 'inaccessible_repository' else os.getenv(key)) for key in OPTIONAL_INPUTS[name]):
+            result.update(selected=False, readiness='NOT_APPLICABLE', cause='OPTIONAL_FIXTURE_UNAVAILABLE',
+                          reason='The optional negative-test credential or inaccessible repository was not supplied')
+        elif getattr(self.args, 'plan_only', False) and group in ('fixture_dependent', 'mutation'):
+            result.update(readiness='REQUIRES_APPROVAL', cause='PLAN_REVIEW_REQUIRED', reason='Review the durable exact fixture plan before execution')
+        elif group in ('fixture_dependent', 'mutation') and not self.fixture:
+            result.update(readiness='REQUIRES_DISPOSABLE_FIXTURE', cause='ISOLATED_FIXTURE_REPOSITORY_REQUIRED',
+                          reason='Select an owned dedicated private fixture repository')
+        elif group in ('fixture_dependent', 'mutation') and not self.fixture_ready:
+            result.update(readiness='REQUIRES_APPROVAL', cause='FIXTURE_WRITE_PREREQUISITE',
+                          reason='An exact accepted plan and current fixture permission are required')
+        elif group == 'mutation' and not self.mutation_approved:
+            result.update(readiness='REQUIRES_APPROVAL', cause='MUTATION_PLAN_APPROVAL_REQUIRED',
+                          reason='Approve the current plan digest to authorize the listed CI mutations')
+        elif missing:
+            result.update(readiness='REQUIRES_READ_ONLY_IDENTIFIER' if group == 'read_only' else 'REQUIRES_DISPOSABLE_FIXTURE',
+                          cause='DEPENDENCY_REQUIRED', reason='Complete prerequisites first: ' + ', '.join(missing))
+        return result
 
     def ref_probe(self, ref, expected):
         response = self.api.call('GET', self.fixture + '/git/ref/' + ref)
@@ -400,6 +610,8 @@ class Suite:
             self.sleep(min(self.args.poll_interval, max(0, deadline - self.clock())))
 
     def dispatch(self, mode):
+        if not self.mutation_approved:
+            raise QualificationError('MUTATION_PLAN_APPROVAL_REQUIRED', 'CI execution requires approval of the exact mutation plan', 'BLOCKED_PREREQUISITE')
         self.write_ready()
         self.workflow_revision()
         body = {'ref': self.branch, 'return_run_details': True,
@@ -464,6 +676,8 @@ class Suite:
                 'jobs': [{key: job.get(key) for key in ('id', 'name', 'conclusion')} for job in result['jobs']], 'failure_logs': logs}
 
     def workflow_rerun(self):
+        if not self.mutation_approved:
+            raise QualificationError('MUTATION_PLAN_APPROVAL_REQUIRED', 'CI rerun requires approval of the exact mutation plan', 'BLOCKED_PREREQUISITE')
         state, owned = self.run_probe('fail-first-attempt')
         if state != 'FOUND':
             raise QualificationError('OWNED_FAILED_RUN_REQUIRED', 'An owned failed workflow is required', 'BLOCKED_PREREQUISITE')
@@ -495,6 +709,8 @@ class Suite:
         return {'run_id': run['id'], 'head_sha': result['run']['head_sha'], 'conclusion': 'cancelled'}
 
     def cancel_run(self, run_id):
+        if not self.fixture_approved or not self.journal or not any(row['kind'] == 'run' for row in self.journal.data['resources']):
+            raise QualificationError('OWNED_RUN_APPROVAL_REQUIRED', 'Cancellation requires an approved plan and a journal-owned workflow run', 'BLOCKED_PREREQUISITE')
         path = self.fixture + '/actions/runs/' + str(run_id)
         def reconcile():
             run = self.get(path, {'status': str, 'head_sha': str})
@@ -531,6 +747,23 @@ class Suite:
     def rest_pagination(self):
         rows = self.all(self.source + '/issues?state=all&per_page=100')
         return {'count': len(rows), 'complete': True, 'empty': not rows}
+
+    def source_inventory(self, operation):
+        endpoints = {
+            'branch_pagination': ('/branches?per_page=100', None),
+            'commit_pagination': ('/commits?sha=' + self.args.source_sha + '&per_page=100', None),
+            'release_pagination': ('/releases?per_page=100', None),
+            'tag_pagination': ('/tags?per_page=100', None),
+            'pull_pagination': ('/pulls?state=all&per_page=100', None),
+            'workflow_inspection': ('/actions/workflows?per_page=100', 'workflows'),
+        }
+        if operation == 'search_issues':
+            rows = self.all('/search/issues?q=' + quote('repo:' + self.args.repository + ' is:issue', safe='') + '&per_page=100', 'items')
+        else:
+            suffix, key = endpoints[operation]
+            rows = self.all(self.source + suffix, key)
+        return {'count': len(rows), 'complete': True, 'empty': not rows,
+                'execution_scope': 'INVENTORY_ONLY', 'workflow_execution_verified': False}
 
     def expect_http(self, path, statuses, api=None):
         response = (api or self.api).call('GET', path, operation='negative_contract')
@@ -621,8 +854,8 @@ class Suite:
             raise QualificationError('NO_FIXTURE_JOURNAL', 'No fixture resources were created; cleanup was not exercised', 'BLOCKED_PREREQUISITE')
         if not self.journal.data['resources']:
             raise QualificationError('NO_OWNED_RESOURCES', 'No cleanup obligation exists; fixture cleanup was not exercised', 'BLOCKED_PREREQUISITE')
-        if not self.args.allow_fixture_writes:
-            raise QualificationError('CLEANUP_AUTHORIZATION_REQUIRED', '--allow-fixture-writes is required to reconcile and clean saved fixtures', 'BLOCKED_PREREQUISITE')
+        if not self.fixture_approved:
+            raise QualificationError('CLEANUP_AUTHORIZATION_REQUIRED', 'The accepted fixture plan must include owned cleanup', 'BLOCKED_PREREQUISITE')
         account = self.get('/user', {'id': int, 'login': str})
         fixture = self.get(self.fixture, {'full_name': str, 'private': bool})
         if account['id'] != self.context['authentication_identity']['account_id'] or fixture['full_name'].lower() != self.args.fixture_repository.lower() or not fixture['private']:
@@ -643,6 +876,8 @@ class Suite:
         return {'source_sha': self.args.source_sha, 'fixture_base_sha': self.fixture_sha, 'revision_valid': True}
 
     def negative_already_deleted(self):
+        if not self.fixture_approved:
+            raise QualificationError('CLEANUP_AUTHORIZATION_REQUIRED', 'The fixture plan must authorize this cleanup contract test', 'BLOCKED_PREREQUISITE')
         if not self.journal or not any(row['kind'] == 'label' and row['cleanup_status'] == 'CLEANED' for row in self.journal.data['resources']):
             raise QualificationError('DELETED_FIXTURE_REQUIRED', 'Owned label cleanup must be verified first', 'BLOCKED_PREREQUISITE')
         response = self.api.call('DELETE', self.fixture + '/labels/' + quote(self.label, safe=''), operation='negative_already_deleted')
@@ -650,14 +885,18 @@ class Suite:
             raise QualificationError('DELETED_RESOURCE_CONTRACT_FAILED', 'Repeated deletion did not return 404', 'FAILED')
         return {'response_status': 404, 'receipt_id': response.receipt_id}
 
-    def case(self, name, function):
+    def case(self, name, function, enforce_readiness=False):
         definition = next(row for row in MATRIX if row[0] == name)
         start = self.clock()
         first = len(self.receipts)
         row = {'operation': name, 'classification': definition[1], 'prerequisite': definition[2],
                'expected_response': definition[3], 'evidence_scope': 'LIVE_HOST_GITHUB_API',
                'created_resource': None, 'cleanup_action': 'Journal-owned reverse-order cleanup' if definition[1] in ('write', 'workflow/CI') else None}
+        plan = self.readiness(name)
+        row.update(group=plan['group'], domain=plan['domain'], selected=plan['selected'], readiness=plan)
         try:
+            if enforce_readiness and plan['readiness'] != 'READY_NOW':
+                raise QualificationError(plan['cause'], plan['reason'], 'BLOCKED_PREREQUISITE' if plan['selected'] else 'SKIPPED_UNSAFE')
             if definition[1] in ('write', 'workflow/CI'):
                 self.write_ready()
             row['evidence'] = redact(function())
@@ -670,6 +909,8 @@ class Suite:
         except (requests.RequestException, OSError, ValueError, KeyError, TypeError) as error:
             row.update(status='INCONCLUSIVE', cause=type(error).__name__, reason='Execution stopped without a qualifying result; inspect the retained receipts')
         row['receipt_ids'] = [r['receipt_id'] for r in self.receipts[first:]]
+        row['executed'] = bool(row['receipt_ids']) and row['status'] not in ('BLOCKED_PREREQUISITE', 'SKIPPED_UNSAFE')
+        row['outcome'] = 'BLOCKED' if row['status'] == 'BLOCKED_PREREQUISITE' else 'EXCLUDED' if row['status'] == 'SKIPPED_UNSAFE' else row['status']
         row['elapsed_ms'] = round((self.clock() - start) * 1000)
         previous = next((result for result in self.results if result['operation'] == name), None)
         if previous:
@@ -683,18 +924,85 @@ class Suite:
         counts = {state: sum(row['status'] == state for row in self.results) for state in sorted(TERMINAL)}
         pending = [row[0] for row in MATRIX if not any(result['operation'] == row[0] for result in self.results)]
         all_terminal = not pending and all(row['status'] in TERMINAL for row in self.results)
-        all_passed = all_terminal and not self.invalidated and all(row['status'] == 'PASSED' for row in self.results)
+        readiness = [self.readiness(name) for name, *_ in MATRIX]
+        by_name = {row['operation']: row for row in readiness}
+        selected = [row for row in self.results if by_name[row['operation']]['selected']]
+        mode_passed = all_terminal and bool(selected) and not self.invalidated and all(row['status'] == 'PASSED' and row.get('executed') for row in selected)
+        all_passed = all_terminal and not self.invalidated and all(row['status'] == 'PASSED' and row.get('executed') for row in self.results)
+        reported_rows = self.results + [{'operation': name, 'status': 'PENDING', 'executed': False} for name in pending]
         mutations = list(self.journal.data['mutations'].values()) if self.journal else []
         observed_fixture_change = any(item['state'] == 'APPLIED' for item in mutations)
         unknown_fixture_change = any(item['state'] == 'POSSIBLY_APPLIED' for item in mutations)
+        def population(rows):
+            chosen = [row for row in rows if by_name[row['operation']]['selected']]
+            return {'catalog': len(rows), 'selected': len(chosen), 'executed': sum(bool(row.get('executed')) for row in chosen),
+                    'passed': sum(row['status'] == 'PASSED' for row in chosen),
+                    'failed': sum(row['status'] in ('FAILED', 'CLEANUP_FAILED') for row in chosen),
+                    'blocked': sum(row['status'] == 'BLOCKED_PREREQUISITE' for row in chosen),
+                    'not_authorized': sum(row['status'] == 'NOT_AUTHORIZED' for row in chosen),
+                    'partial': sum(row['status'] == 'PARTIAL' for row in chosen),
+                    'inconclusive': sum(row['status'] == 'INCONCLUSIVE' for row in chosen),
+                    'pending': sum(row['status'] == 'PENDING' for row in chosen), 'excluded': len(rows) - len(chosen)}
+        def dimension(rows):
+            totals = population(rows)
+            if self.invalidated and totals['selected']:
+                state = 'INCONCLUSIVE'
+            elif totals['failed']:
+                state = 'FAILED'
+            elif totals['not_authorized']:
+                state = 'NOT_AUTHORIZED'
+            elif totals['partial']:
+                state = 'PARTIAL'
+            elif totals['inconclusive']:
+                state = 'INCONCLUSIVE'
+            elif totals['selected'] and totals['passed'] == totals['selected'] and totals['executed'] == totals['selected']:
+                state = 'VERIFIED'
+            elif totals['executed'] or totals['passed']:
+                state = 'PARTIALLY_VERIFIED'
+            elif totals['blocked']:
+                state = 'BLOCKED'
+            else:
+                state = 'NOT_MEASURED'
+            return dict(totals, status=state, operations=[row['operation'] for row in rows])
+        mode_counts = {group: population([row for row in reported_rows if by_name[row['operation']]['group'] == group])
+                       for group in ('read_only', 'fixture_dependent', 'mutation', 'protected_or_excluded')}
+        health = {domain: dimension([row for row in reported_rows if by_name[row['operation']]['domain'] == domain])
+                  for domain in ('authentication_authorization', 'repository_reads', 'search', 'issues_pull_requests',
+                                 'branches_commits', 'releases_tags', 'ci_inspection', 'ci_execution', 'cleanup')}
+        page_names = {'rest_pagination', 'branch_pagination', 'commit_pagination', 'release_pagination', 'tag_pagination',
+                      'pull_pagination', 'workflow_inspection', 'search_issues'}
+        health['pagination'] = dimension([row for row in reported_rows if row['operation'] in page_names])
+        health['safe_mutations'] = dimension([row for row in reported_rows if by_name[row['operation']]['group'] in ('fixture_dependent', 'mutation')])
+        health['gateway_source_map'] = {'status': 'NOT_MEASURED', 'operations': [], 'executed': 0,
+                                        'reason': 'This host API suite does not execute Gateway or source-map operations'}
+        read_health = dimension([row for row in reported_rows if by_name[row['operation']]['group'] == 'read_only'])
+        denied = any(row['status'] == 'NOT_AUTHORIZED' and not row['operation'].startswith('negative_') for row in self.results)
+        read_pages = self.read_journal.data['pagination'] if self.read_journal else {}
         report = {'schema': SUITE_VERSION, 'scope': 'LIVE_HOST_GITHUB_API', 'run_id': self.run_id,
+                  'mode': self.mode, 'qualification_scope': 'Selected applicable capabilities in this mode',
+                  'counts_scope': 'ALL_MATRIX_OPERATIONS_INCLUDING_EXPLICIT_EXCLUSIONS',
+                  'selected_mode_counts_scope': 'SELECTED_APPLICABLE_OPERATIONS_ONLY',
+                  'complete_scope': 'EVERY_DECLARED_MATRIX_OPERATION_EXECUTED_AND_PASSED',
+                  'mode_counts': mode_counts, 'health_dimensions': health, 'overall_integration_health': 'NOT_MEASURED',
+                  'readiness_plan': readiness, 'approval_plan': self.approval_plan,
+                  'pagination_progress': [{key: value for key, value in state.items() if key not in ('items', 'visited')}
+                                          for state in read_pages.values()],
+                  'status_summary': {'read_only_integration': read_health['status'], 'pagination': health['pagination']['status'],
+                                     'writes': 'ATTEMPTED' if mutations else 'NOT_ATTEMPTED', 'ci_execution': health['ci_execution']['status'],
+                                     'repository_authorization': 'DENIAL_OBSERVED' if denied else 'NO_AUTHORIZATION_FAILURE_OBSERVED',
+                                     'fixture_dependent_tests': 'EXCLUDED_BY_MODE' if self.mode == 'read-only' else health['safe_mutations']['status']},
                   'context': self.context, 'fixture_repository': self.args.fixture_repository,
                   'fixture_base_sha': self.fixture_sha, 'suite_version': SUITE_VERSION,
                   'started_at': self.started, 'ended_at': now() if all_terminal else None,
                   'counts': counts, 'results': self.results, 'receipts': self.receipts,
                   'permission_preflight': self.preflight, 'pending_capabilities': pending,
-                  'untested_capabilities': [row['operation'] for row in self.results if row['status'] in ('BLOCKED_PREREQUISITE', 'NOT_AUTHORIZED', 'SKIPPED_UNSAFE', 'INCONCLUSIVE')],
+                  'untested_capabilities': [row['operation'] for row in self.results if not row.get('executed')],
+                  'not_run_prerequisites': [row['operation'] for row in self.results if row['status'] == 'BLOCKED_PREREQUISITE'],
+                  'intentionally_excluded': [row['operation'] for row in self.results if not by_name[row['operation']]['selected']],
+                  'tested_successfully': [row['operation'] for row in self.results if row['status'] == 'PASSED' and row.get('executed')],
+                  'tested_and_failed': [row['operation'] for row in self.results if row['status'] in ('FAILED', 'CLEANUP_FAILED') and row.get('executed')],
                   'all_requested_terminal': all_terminal, 'complete': all_passed, 'revision_invalidated': self.invalidated,
+                  'selected_mode_complete': mode_passed,
                   'source_changes_made': False,
                   'fixture_mutations_attempted': bool(mutations),
                   'fixture_changes_made': True if observed_fixture_change else None if unknown_fixture_change else False,
@@ -720,6 +1028,9 @@ class Suite:
             'negative_rate_limit': blocked('LIVE_RATE_EXHAUSTION_UNSAFE', 'Rate-limit responses are exercised by deterministic transport tests; the live suite does not exhaust a real account', 'SKIPPED_UNSAFE'),
             'negative_malformed_cursor': blocked('LOCAL_NEGATIVE_CONTRACT', 'Malformed cursor rejection is exercised by the deterministic pagination tests, separately from live evidence'),
         }
+        for operation in ('branch_pagination', 'commit_pagination', 'release_pagination', 'tag_pagination',
+                          'pull_pagination', 'workflow_inspection', 'search_issues'):
+            functions[operation] = lambda operation=operation: self.source_inventory(operation)
         try:
             for name, *_ in MATRIX:
                 if name in ('cleanup', 'negative_already_deleted', 'final_revision'):
@@ -729,19 +1040,21 @@ class Suite:
                     continue
                 if self.args.cleanup_only and name not in ('revision_lock', 'permission_preflight'):
                     self.case(name, blocked('CLEANUP_ONLY', 'Resume requested owned cleanup only', 'SKIPPED_UNSAFE'))
+                elif getattr(self.args, 'plan_only', False) and name not in ('revision_lock', 'permission_preflight'):
+                    self.case(name, blocked('PLAN_REVIEW_REQUIRED', 'Review the persisted readiness and approval plan before execution'))
                 elif self.invalidated and name not in ('permission_preflight',):
                     self.case(name, blocked('REVISION_CHANGED', 'Source revision changed; new work is invalidated', 'INCONCLUSIVE'))
                 else:
-                    self.case(name, functions.get(name) or getattr(self, name))
+                    self.case(name, functions.get(name) or getattr(self, name), enforce_readiness=True)
         finally:
-            self.case('cleanup', self.cleanup)
-            self.case('negative_already_deleted', self.negative_already_deleted)
-            self.case('final_revision', self.final_revision)
+            self.case('cleanup', self.cleanup, enforce_readiness=True)
+            self.case('negative_already_deleted', self.negative_already_deleted, enforce_readiness=True)
+            self.case('final_revision', self.final_revision, enforce_readiness=True)
             # Interrupted runs still emit a terminal result for every requested operation.
             for name, *_ in MATRIX:
                 if not any(row['operation'] == name for row in self.results):
                     self.case(name, blocked('INTERRUPTED', 'Run interrupted before this operation reached a result', 'INCONCLUSIVE'))
-        return 0 if self.report()['complete'] else 2
+        return 0 if self.report()['selected_mode_complete'] else 2
 
 
 def main(argv=None):
@@ -751,12 +1064,18 @@ def main(argv=None):
     parser.add_argument('--source-sha', required=True)
     parser.add_argument('--pr', type=int)
     parser.add_argument('--fixture-repository', help='Different dedicated private repository with the fixture topic')
-    parser.add_argument('--allow-fixture-writes', action='store_true')
+    parser.add_argument('--mode', choices=('read-only', 'fixture', 'mutation', 'protected-resource'),
+                        help='Default read-only; the legacy explicit fixture flag selects fixture mode. Protected writes remain excluded')
+    parser.add_argument('--allow-fixture-writes', action='store_true',
+                        help='Approve this run\'s declared disposable fixture creation and owned cleanup; does not approve CI execution')
+    parser.add_argument('--plan-only', action='store_true', help='Persist source preflight and the exact proposed approval plan without writes')
+    parser.add_argument('--approve-plan', help='Exact plan_sha256 from a prior --plan-only report; required for mutation mode')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--journal', type=Path)
     parser.add_argument('--run-id')
     parser.add_argument('--cleanup-only', action='store_true')
-    parser.add_argument('--max-pages', type=int, default=100)
+    parser.add_argument('--max-pages', type=int, default=100,
+                        help='Page batch per inventory in this invocation; an explicit resume continues the retained cursor with a new batch')
     parser.add_argument('--poll-seconds', type=float, default=180)
     parser.add_argument('--poll-interval', type=float, default=3)
     parser.add_argument('--inaccessible-repository')
@@ -770,6 +1089,10 @@ def main(argv=None):
         parser.error('Page and polling budgets exceed supported bounds')
     if args.run_id and not re.fullmatch('[a-f0-9]{24}', args.run_id):
         parser.error('Run ID must contain 24 lowercase hex characters')
+    if args.approve_plan and not re.fullmatch('[a-f0-9]{64}', args.approve_plan):
+        parser.error('Plan approval must contain the exact 64-character plan SHA-256')
+    if args.mode == 'read-only' and (args.allow_fixture_writes or args.approve_plan):
+        parser.error('Read-only mode cannot accept write approval; select the intended fixture or mutation mode')
     args.journal = args.journal or args.output.with_suffix('.journal.json')
     if args.cleanup_only and not args.journal.exists():
         parser.error('Cleanup requires the existing ownership journal')

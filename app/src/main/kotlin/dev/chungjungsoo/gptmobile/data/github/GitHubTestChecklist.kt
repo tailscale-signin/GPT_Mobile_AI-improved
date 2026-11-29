@@ -615,22 +615,7 @@ internal object GitHubTestChecklist {
         for (capability in capabilities.filter { it.automatic }) {
             if (!acquisitionAllowed && capability.action != "checks") continue
             if (observations.any { matches(it, capability) }) continue
-            val head = observations.asReversed().firstNotNullOfOrNull { receipt ->
-                if (!matches(receipt, capabilities.first()) || receipt["success"] != JsonPrimitive(true)) return@firstNotNullOfOrNull null
-                val root = receipt["result"] as? JsonObject
-                ((root?.get("data") as? JsonObject) ?: root)?.get("commit_sha")
-            }
-            for (tool in githubFamilyTools(tools, capability.tool)) {
-                val arguments = buildJsonObject {
-                    put("action", capability.action)
-                    if (requiresLiveTransport(capability) && (tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true) put("verify_live", true)
-                    if (capability.action in setOf("branches", "workflows", "list", "commits", "runs")) put("per_page", if (capability.action == "workflows" || GitHubChecklistScope.exhaustive(task)) 100 else 30)
-                    if ((capability.action in setOf("checks", "commits") || capability.action == "runs" && !GitHubChecklistScope.exhaustive(task)) && head != null) put("commit_sha", head)
-                    if (capability.action == "list" && capability.tool in setOf("github_pr", "github_issue")) put("state", "all")
-                }
-                if (!GitHubSelfTestReads.valid(tool, arguments)) continue
-                call(tool.name, arguments).takeIf(::eligible)?.let { return it }
-            }
+            initialRead(capability, tools, observations, task)?.takeIf(::eligible)?.let { return it }
         }
         if (!acquisitionAllowed) return null
         val read = GitHubSelfTestReads.available(tools, observations).firstOrNull(::eligible)
@@ -643,17 +628,40 @@ internal object GitHubTestChecklist {
             if (cannotFinish) return read
         }
         continuation(task, tools, receipts, localOnly = false, workflowDependencyOnly = true)?.takeIf(::eligible)?.let { return it }
+        // Complete the requested read phase before creating more resources. Existing
+        // owned cleanup is selected above and retains its independent reserve.
+        if (GitHubChecklistScope.exhaustive(task)) continuation(task, tools, receipts, localOnly = false)?.takeIf(::eligible)?.let { return it }
         // A fixture is bounded and must leave capacity for its verification and
         // cleanup; optional inventory sampling runs only after this decision.
         val fixtureAllowed = !independentReadsOnly &&
             (remaining == null || remaining >= GitHubSelfTestFixtures.minimumCalls(tools) + GitHubChecklistBudget.VERIFICATION_RESERVE) &&
-            fixturePreflight?.get("state") == JsonPrimitive("READY")
+            GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, fixturePreflight)
         GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = fixtureAllowed)?.takeIf(::eligible)?.let { return it }
         if (read != null) return read
         return continuation(task, tools, receipts, localOnly = false)?.takeIf(::eligible)
     }
 
     private fun call(tool: String, args: JsonObject) = ProviderEvent.ToolCall("checklist-" + GitHubEvidenceBook.digest("$tool:$args").take(24), tool, args)
+
+    /** Planning and dispatch use the same schema-valid initial inventory recipe. */
+    private fun initialRead(capability: Capability, tools: List<AgentToolDefinition>, observations: List<JsonObject>, task: String): ProviderEvent.ToolCall? {
+        if (!capability.automatic || observations.any { matches(it, capability) }) return null
+        val head = observations.asReversed().firstNotNullOfOrNull { receipt ->
+            if (!matches(receipt, capabilities.first()) || receipt["success"] != JsonPrimitive(true)) null else data(receipt)?.get("commit_sha")
+        }
+        if (head == null && (capability.tool != "github_context" || capability.action != "status")) return null
+        for (tool in githubFamilyTools(tools, capability.tool)) {
+            val arguments = buildJsonObject {
+                put("action", capability.action)
+                if ((requiresLiveTransport(capability) || capability.action == "status") && (tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true) put("verify_live", true)
+                if (capability.action in setOf("branches", "workflows", "list", "commits", "runs")) put("per_page", if (capability.action == "workflows" || GitHubChecklistScope.exhaustive(task)) 100 else 30)
+                if ((capability.action in setOf("checks", "commits") || capability.action == "runs" && !GitHubChecklistScope.exhaustive(task)) && head != null) put("commit_sha", head)
+                if (capability.action == "list" && capability.tool in setOf("github_pr", "github_issue")) put("state", "all")
+            }
+            if (tool.modelVisible && GitHubSelfTestReads.valid(tool, arguments)) return call(tool.name, arguments)
+        }
+        return null
+    }
 
     /** Immutable definition pages share one transport capability. Qualifying it
      * once does not require replaying every cached page of the same pinned tree.
@@ -787,8 +795,15 @@ internal object GitHubTestChecklist {
                 val repositoryPrerequisites = if (capability.tool == "github_repository") GitHubRepositoryReadiness.read(capability.action, tools, allTrusted) else null
                 val graphPrerequisites = if (capability.tool == "repository_graph") GitHubSelfTestGraph.requiredInputs(capability.action, allTrusted) else emptyList()
                 val repositoryStatusWithoutOperation = repositoryPrerequisites?.conditional == true && eligible.isEmpty() && observed.isEmpty()
-                val notRequested = GitHubChecklistScope.readOnly(task) && !readOnly(capability) || GitHubChecklistScope.supportedFixturePlan(task) && unsupportedFixture
-                val readyCall = if (authorized && readOnly(capability) && (eligible.isEmpty() || graphIncomplete)) readyReads[capability.tool to capability.action] else null
+                val testLane = GitHubIntegrationTestMode.lane(capability.tool, capability.action, readOnly(capability))
+                val modeExclusion = GitHubIntegrationTestMode.exclusion(task, testLane)
+                    ?: "EXCLUDED_BY_DECLINED_FIXTURE_PLAN".takeIf { !readOnly(capability) && (fixturePreflight?.get("exact_fixture_consent") as? JsonObject)?.get("state") == JsonPrimitive("DECLINED") }
+                val notRequested = modeExclusion != null || GitHubChecklistScope.readOnly(task) && !readOnly(capability) || GitHubChecklistScope.supportedFixturePlan(task) && unsupportedFixture
+                val readyCall = if (authorized && readOnly(capability) && (eligible.isEmpty() || graphIncomplete)) {
+                    readyReads[capability.tool to capability.action] ?: initialRead(capability, tools, allTrusted, task)
+                } else {
+                    null
+                }
                 val conditionalDecision = capability.tool == "github_decide" && observed.isEmpty()
                 val awaitingFixtureStart = !readOnly(capability) &&
                     GitHubSelfTestFixtures.supports(capability.tool, capability.action) &&
@@ -796,16 +811,18 @@ internal object GitHubTestChecklist {
                     GitHubSelfTestFixtures.checkpoint(receipts).isEmpty() &&
                     successes.isEmpty() &&
                     failures.isEmpty()
-                val fixtureApprovalUnknown = awaitingFixtureStart && fixturePreflight?.text("state") !in setOf("READY", "CONDITIONAL")
-                val fixtureApprovalConditional = awaitingFixtureStart && fixturePreflight?.text("state") == "CONDITIONAL"
+                val fixtureApproved = awaitingFixtureStart && GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, fixturePreflight)
+                val fixtureApprovalUnknown = awaitingFixtureStart && !fixtureApproved && fixturePreflight?.text("state") !in setOf("READY", "CONDITIONAL")
+                val fixtureApprovalConditional = awaitingFixtureStart && !fixtureApproved && (fixturePreflight?.text("state") == "CONDITIONAL" || !GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task))
                 val blocker = when {
+                    modeExclusion != null -> "This capability is excluded by the selected test mode ($modeExclusion). Its catalog entry remains visible and is outside the active coverage denominator."
+                    notRequested -> if (unsupportedFixture && GitHubChecklistScope.supportedFixturePlan(task)) "No supported owned-resource cleanup recipe is admitted for this action. It is outside this preset, remains untested, and requires a separate authorized fixture lifecycle." else "Write operations are excluded by the requested read-only scope."
+                    excluded -> "Account-wide repository discovery is outside this workspace's selected repository scope."
                     fixtureApprovalUnknown -> "Fixture approval mode is unavailable. Recheck the effective approval policy for this task before creating a fixture."
-                    fixtureApprovalConditional -> "The effective approval mode requires an explicit fixture approval decision. In GitHub workspace > Settings > Chat decisions, choose Fixture-only auto-approval for codex-self-test/*, or use the existing Approve & Commit interaction. This task retains its original approval preflight; changing settings does not approve an already staged patch."
+                    fixtureApprovalConditional -> "Review the saved exact fixture plan when independent reads finish. Approve that plan to create its disposable branch; each exact file patch still uses its native Approve & Commit card. Continue retains the original plan and decision."
                     awaitingFixtureStart -> "Fixture-only approval is available. The owned fixture still needs execution and verified cleanup within the remaining budget."
                     ciActionWithoutRun -> "No owned workflow run or job ID was supplied or deliberately created for this task. The requested CI mutation is blocked until a dedicated workflow fixture, intended SHA and cleanup authority are verified."
                     repositoryStatusWithoutOperation -> "No repository creation, fork, import or clone was started in this task. This status read is conditional on a retained lifecycle receipt: operation_id for a gateway transfer, or expected_repository_id and the exact original destination for native creation. A selected revision or source path cannot supply that identity; no unrelated repository is created just to exercise status."
-                    notRequested -> if (unsupportedFixture && GitHubChecklistScope.supportedFixturePlan(task)) "No supported owned-resource cleanup recipe is admitted for this action. It is outside this preset, remains untested, and requires a separate authorized fixture lifecycle." else "Write operations are excluded by the requested read-only scope."
-                    excluded -> "Account-wide repository discovery is outside this workspace's selected repository scope."
                     eligible.isEmpty() && observed.isNotEmpty() -> "Current catalog excludes the historical receipts; reauthorize this operation before using them as proof."
                     waitingApproval -> "The exact staged patch is waiting for its existing Approve & Commit card. Generic continuation cannot grant approval; preserve the task and fixture."
                     transportMissing -> "Saved, local or mocked responses cannot qualify this remote operation; an authorized live read or verified mutation is still required."
@@ -874,6 +891,8 @@ internal object GitHubTestChecklist {
                 }
                 buildJsonObject {
                     put("id", "${capability.tool}:${capability.action}")
+                    put("test_lane", testLane.name)
+                    modeExclusion?.let { put("exclusion_reason", it) }
                     put("scope", capability.scope)
                     put("required", integrationCoverage && !excluded && !notRequested && !conditionalDecision && !repositoryStatusWithoutOperation)
                     put(
@@ -945,19 +964,20 @@ internal object GitHubTestChecklist {
                         "readiness",
                         buildJsonObject {
                             put("discovered", discovered)
-                            val denied = latest?.text("error_code")?.let { code -> GitHubVerificationRecovery.authorizationBlocked(code) } == true
+                            val observedAuthorization = GitHubConformanceSummary.authorizationState(null, eligible)
                             val revalidation = latest?.text("error_code") in dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.authorityInvalidationCodes
                             val authorization = when {
+                                observedAuthorization == "DENIED" -> "DENIED"
                                 revalidation -> "REVALIDATION_REQUIRED"
-                                denied -> "DENIED"
+                                observedAuthorization in setOf("UNVERIFIED", "REVALIDATION_REQUIRED") -> observedAuthorization
                                 tools.isEmpty() -> "UNKNOWN"
                                 authorized -> "AUTHORIZED"
-                                else -> "NOT_AUTHORIZED"
+                                else -> "NOT_ADVERTISED"
                             }
                             put("schema", "github.capability-readiness.v1")
                             put("authorization_state", authorization)
                             put("authorization", authorization)
-                            val dispatched = eligible.filter { GitHubEvidenceOrigin.of(it) == "LIVE" }
+                            val dispatched = eligible.filter(GitHubConformanceSummary::executionObserved)
                             val latestDispatch = dispatched.lastOrNull()
                             val unavailable = latest?.text("error_code")?.let { code -> code.contains("PERMISSION") || code.contains("AUTHORIZATION") || code.contains("UNREACHABLE") || code.contains("UNAVAILABLE") } == true
                             put(

@@ -25,6 +25,7 @@ internal object GitHubRequestCompletion {
 
     /** Shared routing view; the original request remains unchanged in the acceptance contract. */
     fun intentText(task: String): String = GitHubRequestMaterial.project(GitHubTaskContinuity.request(task)).intent
+        .lineSequence().filterNot(GitHubIntegrationTestMode::metadataLine).joinToString("\n")
         .replaceFirst(Regex("(?i)^(?:please[, ]+|i (?:want|need|would like) you to |can you |could you )+"), "").trim()
 
     fun requestsExecution(task: String): Boolean = requestsAction(intentText(task))
@@ -79,7 +80,7 @@ internal object GitHubRequestCompletion {
         if (GitHubStatusRequest.matches(task)) {
             return GitHubStatusRequest.requirements(task)
         }
-        val lines = GitHubRequestMaterial.project(GitHubTaskContinuity.request(task)).lines
+        val lines = GitHubRequestMaterial.project(GitHubTaskContinuity.request(task)).lines.filterNot(GitHubIntegrationTestMode::metadataLine)
         val header = lines.indexOfFirst { sectionTitle(it) == "acceptance criteria" }
         val criteria = if (header < 0 || !GitHubTestChecklist.integration(task)) {
             emptyList()

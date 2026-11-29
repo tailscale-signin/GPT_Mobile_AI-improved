@@ -11,7 +11,8 @@ internal object GitHubChecklistScope {
 
     fun supportedFixturePlan(task: String): Boolean = PRESET_SCOPE !in task && "[github-workflow-preset:test_integration]" in task && "supported fixture test matrix" in task.lowercase()
 
-    fun readOnly(task: String): Boolean = !negatedReadOnly.containsMatchIn(task) &&
+    fun readOnly(task: String): Boolean = GitHubIntegrationTestMode.selected(task) == GitHubIntegrationTestMode.READ_ONLY ||
+        !negatedReadOnly.containsMatchIn(task) &&
         readOnlyScope.containsMatchIn(task) &&
         writeRequest.findAll(task).none { request ->
             !negatedRequest.containsMatchIn(task.substring(0, request.range.first))

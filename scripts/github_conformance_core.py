@@ -6,12 +6,15 @@ journal therefore permits one dispatch per intent and reconciles uncertain write
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
 import time
+import uuid
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import requests
@@ -129,10 +132,11 @@ def require_fields(value, fields, label='response'):
 
 
 class Transport:
-    def __init__(self, credential, context, receipts, request=None, sleep=time.sleep, clock=time.monotonic):
+    def __init__(self, credential, context, receipts, request=None, sleep=time.sleep, clock=time.monotonic, wall_clock=time.time):
         self.credential, self.context, self.receipts = credential, context, receipts
         self.request = request or requests.request
         self.sleep, self.clock = sleep, clock
+        self.wall_clock = wall_clock
 
     @staticmethod
     def url(path):
@@ -150,12 +154,13 @@ class Transport:
         if not self.credential:
             raise QualificationError('CREDENTIAL_REQUIRED', 'GITHUB_ACCEPTANCE_TOKEN is absent', 'BLOCKED_PREREQUISITE')
         # All mutation retries belong to Journal.mutate, never to the HTTP layer.
-        attempts = 3 if method == 'GET' or method == 'POST' and operation == 'graphql_read' else 1
+        read = method == 'GET' or method == 'POST' and operation == 'graphql_read'
+        attempts = 3 if read else 1
         for attempt in range(attempts):
             started = self.clock()
             headers = {}
             status = None
-            receipt = {'receipt_id': 'http-' + str(len(self.receipts) + 1), 'operation': operation,
+            receipt = {'receipt_id': 'http-' + uuid.uuid4().hex, 'operation': operation,
                        'method': method, 'path': redact_path(path), 'parameters': redact(body),
                        'context': dict(self.context), 'observed_at': now(), 'retry_count': attempt,
                        'api_version': API_VERSION, 'response_status': None, 'github_request_id': None,
@@ -174,7 +179,15 @@ class Transport:
                             raise QualificationError('RESPONSE_LIMIT', 'Response exceeded the declared byte budget', 'PARTIAL')
                         data.extend(chunk)
                     receipt.update(response_status=status, response_bytes=len(data), response_sha256=digest(bytes(data)))
-                    value = bytes(data) if raw else json.loads(data) if data else {}
+                    if raw:
+                        value = bytes(data)
+                    else:
+                        try:
+                            value = json.loads(data) if data else {}
+                        except (ValueError, UnicodeError):
+                            if status not in (502, 503, 504, 429):
+                                raise
+                            value = {}  # Transient proxy responses may be HTML; retain HTTP status and digest.
             except (requests.RequestException, OSError) as error:
                 receipt['transport_error'] = type(error).__name__
                 if attempt + 1 < attempts:
@@ -196,13 +209,10 @@ class Transport:
                 receipt['oauth_scopes'] = headers.get('x-oauth-scopes')
                 receipt['organization_sso'] = headers.get('x-github-sso', '').split(';')[0] or None
                 self.receipts.append(receipt)
-            limited = status == 429 or status == 403 and (headers.get('x-ratelimit-remaining') == '0' or 'retry-after' in headers)
-            if method == 'GET' and (status in (502, 503, 504) or limited) and attempt + 1 < attempts:
-                retry = headers.get('retry-after', str(2 ** attempt))
-                try:
-                    delay = max(0, float(retry))
-                except ValueError:
-                    delay = 1
+            limited = rate_limited(status, headers, value)
+            if read and (status in (502, 503, 504) or limited) and attempt + 1 < attempts:
+                delay = retry_delay(headers, self.wall_clock(), limited, attempt)
+                receipt['retry_after_seconds'] = delay
                 if delay > 30:
                     return ApiResponse(status, value, headers, receipt['receipt_id'])
                 self.sleep(delay)
@@ -214,8 +224,7 @@ class Transport:
 def accepted(response, expected=(200,)):
     if response.status in expected:
         return response.body
-    limited = response.status == 429 or response.status == 403 and (
-        response.headers.get('x-ratelimit-remaining') == '0' or 'retry-after' in response.headers)
+    limited = rate_limited(response.status, response.headers, response.body)
     if limited:
         raise QualificationError('RATE_LIMITED', 'GitHub rate limit prevents completion; retain the current cursor', 'PARTIAL')
     if response.status in (401, 403):
@@ -223,6 +232,32 @@ def accepted(response, expected=(200,)):
     if response.status == 404:
         raise QualificationError('RESOURCE_ABSENT_OR_INACCESSIBLE', 'Resource is absent or inaccessible; a 404 does not distinguish them', 'BLOCKED_PREREQUISITE')
     raise QualificationError('UNEXPECTED_HTTP_STATUS', 'Unexpected GitHub response ' + str(response.status), 'FAILED')
+
+
+def rate_limited(status, headers, body):
+    message = str(body.get('message', '')).lower() if isinstance(body, dict) else ''
+    return status == 429 or status == 403 and (
+        headers.get('x-ratelimit-remaining') == '0' or 'retry-after' in headers or
+        'secondary rate limit' in message or 'api rate limit exceeded' in message)
+
+
+def retry_delay(headers, observed_at, limited, attempt):
+    """Never replace a server's lower bound with a shorter exponential delay."""
+    waits = []
+    if 'retry-after' in headers:
+        try:
+            waits.append(max(0, float(headers['retry-after'])))
+        except (ValueError, TypeError):
+            try:
+                waits.append(max(0, parsedate_to_datetime(headers['retry-after']).timestamp() - observed_at))
+            except (ValueError, TypeError, OverflowError):
+                waits.append(60 if limited else 2 ** attempt)
+    if headers.get('x-ratelimit-remaining') == '0':
+        try:
+            waits.append(max(0, float(headers['x-ratelimit-reset']) - observed_at))
+        except (ValueError, TypeError, KeyError):
+            waits.append(60)
+    return max(waits) if waits else 60 * (2 ** attempt) if limited else 2 ** attempt
 
 
 def _next_link(header):
@@ -246,33 +281,60 @@ def _page_identity(url):
     return parts.scheme, parts.netloc, parts.path, tuple(stable)
 
 
-def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, project=None):
-    """One bounded iterator for REST links; failed pages are resumable, never empty success."""
+def _cursor_identity(url):
+    parts = urlsplit(Transport.url(url))
+    return parts.scheme, parts.netloc, parts.path, tuple(sorted(parse_qsl(parts.query, keep_blank_values=True)))
+
+
+def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, project=None,
+             wall_clock=time.time, continuation_ttl=86400):
+    """Follow a bounded batch, retaining the exact failed/next page across restarts.
+
+    max_pages limits this invocation, not the lifetime of an operation. REST list
+    endpoints are not snapshots: duplicates or changing totals invalidate coverage.
+    """
     if not 1 <= max_pages <= 1000:
         raise ValueError('max_pages must be between 1 and 1000')
-    state = dict(checkpoint or {})
     identity = digest({'path': Transport.url(path), 'key': key, 'context': api.context})
-    if state and state.get('identity') != identity:
-        raise QualificationError('CONTINUATION_CONTEXT_CHANGED', 'Pagination checkpoint belongs to another query or revision', 'INCONCLUSIVE')
-    state.setdefault('identity', identity)
-    state.setdefault('items', [])
-    state.setdefault('visited', [])
-    state.setdefault('next', Transport.url(path))
-    state.setdefault('pages', 0)
-    state.setdefault('complete', False)
-    if not isinstance(state['items'], list) or not isinstance(state['visited'], list) or type(state['pages']) is not int or not isinstance(state['complete'], bool):
+    if checkpoint is not None and not isinstance(checkpoint, dict):
         raise QualificationError('CONTINUATION_CONTRACT_CHANGED', 'Pagination checkpoint is malformed', 'INCONCLUSIVE')
-    if state['complete']:
-        state['count'] = len(state['items'])
-        state['status'] = 'PASSED'
+    state = json.loads(json.dumps(checkpoint)) if checkpoint else {
+        'identity': identity, 'operation_id': 'pagination-' + identity,
+        'items': [], 'visited': [], 'next': Transport.url(path), 'pages': 0, 'complete': False,
+        'source_revision': api.context.get('commit_sha'), 'continuation_expiry': wall_clock() + continuation_ttl,
+    }
+    if state.get('identity') != identity or state.get('operation_id') != 'pagination-' + identity or state.get('source_revision') != api.context.get('commit_sha'):
+        raise QualificationError('CONTINUATION_CONTEXT_CHANGED', 'Pagination checkpoint belongs to another query, tool or revision', 'INCONCLUSIVE')
+    if (not isinstance(state.get('items'), list) or not isinstance(state.get('visited'), list) or
+            type(state.get('pages')) is not int or state['pages'] < 0 or
+            not isinstance(state.get('complete'), bool) or
+            any(not isinstance(cursor, str) for cursor in state['visited']) or
+            state['pages'] != len(state['visited']) or
+            state.get('next') is not None and not isinstance(state['next'], str) or
+            state['complete'] and state.get('next') is not None or
+            type(state.get('continuation_expiry')) not in (int, float) or
+            not math.isfinite(state['continuation_expiry'])):
+        raise QualificationError('CONTINUATION_CONTRACT_CHANGED', 'Pagination checkpoint is malformed', 'INCONCLUSIVE')
+    if state['continuation_expiry'] <= wall_clock():
+        raise QualificationError('CONTINUATION_EXPIRED', 'Pagination checkpoint expired; begin a new inventory', 'INCONCLUSIVE')
+    attempted_pages = 0
+    state.pop('error_status', None)
+    if state.get('duplicate_rows_seen') or state.get('collection_changed'):
+        state.update(complete=False, reason='COLLECTION_CHANGED')
+        _pagination_summary(state)
+        if save:
+            save(state)
         return state
-    while state['next'] and state['pages'] < max_pages:
+    while not state['complete'] and state.get('next') and attempted_pages < max_pages:
         current = state['next']
         if _page_identity(current) != _page_identity(path):
             state['reason'] = 'CONTINUATION_QUERY_CHANGED'
             break
-        if current in state['visited']:
+        if _cursor_identity(current) in {_cursor_identity(item) for item in state['visited']}:
             state['reason'] = 'REPEATED_CURSOR'
+            break
+        if state['pages'] >= 10000:
+            state['reason'] = 'TRAVERSAL_PAGE_LIMIT'
             break
         try:
             response = api.call('GET', current, operation='pagination')
@@ -288,9 +350,13 @@ def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, pro
             total = value.get('total_count') if isinstance(value, dict) else None
             if total is not None and (type(total) is not int or total < 0):
                 raise QualificationError('API_CONTRACT_CHANGED', 'Invalid total_count', 'FAILED')
+            if isinstance(value, dict) and 'incomplete_results' in value:
+                if not isinstance(value['incomplete_results'], bool):
+                    raise QualificationError('API_CONTRACT_CHANGED', 'Invalid incomplete_results flag', 'FAILED')
+                state['source_incomplete'] = bool(state.get('source_incomplete') or value['incomplete_results'])
             def item_identity(item):
                 if isinstance(item, dict):
-                    for field in ('id', 'node_id', 'sha', 'ref', 'name'):
+                    for field in ('id', 'node_id', 'sha', 'ref', 'name', 'number'):
                         if item.get(field) is not None:
                             return field, str(item[field])
                 return 'digest', digest(item)
@@ -306,27 +372,49 @@ def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, pro
             state['duplicate_rows_seen'] = bool(state.get('duplicate_rows_seen') or duplicate)
             if state.get('total_count') is not None and total is not None and state['total_count'] != total:
                 state['collection_changed'] = True
-            state['visited'] += [current]
+            state['visited'].append(current)
             state['pages'] += 1
+            attempted_pages += 1
             state['next'] = next_url
-            state['total_count'] = total
-            state['complete'] = next_url is None and not state['duplicate_rows_seen'] and not state.get('collection_changed') and (total is None or len(state['items']) == total)
-            state['reason'] = None if state['complete'] else 'COLLECTION_CHANGED' if state.get('collection_changed') or state['duplicate_rows_seen'] else 'MISSING_NEXT_CURSOR' if next_url is None else 'NEXT_PAGE_PENDING'
+            if total is not None:
+                state['total_count'] = total
+            total = state.get('total_count')
+            state['complete'] = next_url is None and not state['duplicate_rows_seen'] and not state.get('collection_changed') and not state.get('source_incomplete') and (total is None or len(state['items']) == total)
+            state['reason'] = None if state['complete'] else 'COLLECTION_CHANGED' if state.get('collection_changed') or state['duplicate_rows_seen'] else 'SOURCE_RESULTS_INCOMPLETE' if state.get('source_incomplete') else 'MISSING_NEXT_CURSOR' if next_url is None else 'NEXT_PAGE_PENDING'
+            _pagination_summary(state)
             if save:
                 save(state)
-            if not next_url:
+            if not next_url or state['reason'] == 'COLLECTION_CHANGED':
                 break
         except QualificationError as error:
             state['reason'] = error.code
-            state['error_status'] = error.status
+            state['page_error_status'] = error.status
+            state['error_status'] = 'PARTIAL' if state['pages'] and error.status == 'FAILED' else error.status
             break
-    if not state['complete'] and state['pages'] >= max_pages:
+    if not state['complete'] and attempted_pages >= max_pages and state.get('reason') == 'NEXT_PAGE_PENDING':
         state['reason'] = 'PAGE_LIMIT'
-    state['count'] = len(state['items'])
-    state['status'] = 'PASSED' if state['complete'] else 'PARTIAL'
+    _pagination_summary(state)
     if save:
         save(state)
     return state
+
+
+def _pagination_summary(state):
+    state['count'] = len(state['items'])
+    state['status'] = 'PASSED' if state['complete'] else 'PARTIAL'
+    state['next_cursor'] = state.get('next')
+    state['has_more'] = not state['complete'] and state.get('next') is not None
+    state['completed_pages'] = state['pages']
+    state['progress'] = {'retrieved': state['count'], 'total': state.get('total_count')}
+    reason = state.get('reason')
+    state['completion_state'] = (
+        'COMPLETED' if state['complete'] else
+        'SOURCE_CHANGED' if reason == 'COLLECTION_CHANGED' else
+        'CONTINUATION_OMITTED' if reason == 'MISSING_NEXT_CURSOR' else
+        'PAGE_REQUEST_FAILED' if reason in ('TRANSPORT_OUTCOME_UNKNOWN', 'RATE_LIMITED', 'UNEXPECTED_HTTP_STATUS') else
+        'CONTINUATION_INVALID' if reason in ('REPEATED_CURSOR', 'MALFORMED_PAGINATION_CURSOR', 'CONTINUATION_QUERY_CHANGED') else
+        'CONTINUATION_PENDING'
+    )
 
 
 class Journal:

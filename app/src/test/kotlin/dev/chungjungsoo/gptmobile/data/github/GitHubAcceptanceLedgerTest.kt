@@ -68,7 +68,7 @@ class GitHubAcceptanceLedgerTest {
         val foreign = JsonObject(receipt + ("tool" to JsonPrimitive("github_context__other")))
         val excluded = GitHubTestChecklist.rows(mapOf("foreign" to foreign), definitions, "test all tools").map { it.jsonObject }.single { it["id"] == JsonPrimitive("github_context:status") }
         assertEquals(JsonPrimitive("BLOCKED"), excluded["acceptance_state"])
-        assertEquals(JsonPrimitive("NOT_AUTHORIZED"), excluded.getValue("readiness").jsonObject["authorization"])
+        assertEquals(JsonPrimitive("NOT_ADVERTISED"), excluded.getValue("readiness").jsonObject["authorization"])
         assertEquals(JsonPrimitive(false), excluded.getValue("readiness").jsonObject["tested"])
     }
 

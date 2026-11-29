@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundary
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubTool
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -155,6 +156,79 @@ class GitHubWorkspaceClientTest {
             assertEquals(JsonPrimitive("FAILED"), (failure as GitHubApiContractFailure).evidence["status"])
         } finally {
             http.close()
+        }
+    }
+
+    @Test fun successfulHundredItemPagesContinueBeforeCoverageIsEvaluated() = runTest {
+        val pinned = "a".repeat(40)
+        for ((operation, action) in listOf(
+            "github_context" to "list_branches",
+            "github_context" to "list_commits",
+            "github_release" to "list_tags",
+            "github_release" to "list_releases"
+        )) {
+            for (withLink in listOf(true, false)) {
+                val pages = mutableListOf<Int>()
+                val http = HttpClient(
+                    MockEngine { request ->
+                        assertEquals(HttpMethod.Get, request.method)
+                        if (request.url.encodedPath in setOf("/repos/o/r/commits/main", "/repos/o/r/commits/$pinned")) {
+                            respond("""{"sha":"$pinned"}""")
+                        } else {
+                            assertEquals("/repos/o/r/${action.removePrefix("list_")}", request.url.encodedPath)
+                            assertEquals("100", request.url.parameters["per_page"])
+                            if (action == "list_commits") assertEquals(pinned, request.url.parameters["sha"])
+                            val page = requireNotNull(request.url.parameters["page"]).toInt()
+                            pages += page
+                            val body = buildJsonArray {
+                                (if (page == 1) 1..100 else 101..101).forEach { id ->
+                                    add(
+                                        buildJsonObject {
+                                            put("id", id)
+                                            put("name", "item-$id")
+                                            put("tag_name", "v$id")
+                                            put("sha", id.toString(16).padStart(40, '0'))
+                                        }
+                                    )
+                                }
+                            }
+                            val next = io.ktor.http.URLBuilder(request.url).apply { parameters["page"] = "2" }.buildString()
+                            respond(
+                                body.toString(),
+                                headers = if (withLink && page == 1) io.ktor.http.headersOf("Link", "<$next>; rel=\"next\"") else io.ktor.http.Headers.Empty
+                            )
+                        }
+                    }
+                )
+                try {
+                    val client = GitHubWorkspaceClient("token", http, conditionalReads = false)
+                    val boundary = GitHubPaginationBoundary()
+                    val arguments = buildJsonObject {
+                        put("action", action)
+                        put("owner", "o")
+                        put("repo", "r")
+                        put("ref", "main")
+                        put("per_page", 100)
+                    }
+                    val dispatch = boundary.preparePage(operation, arguments)
+                    assertEquals(null, dispatch.errorCode)
+                    val first = boundary.assessPage(operation, arguments, client.execute(action, arguments), dispatch.observation)
+                    assertEquals("$action first page (Link=$withLink)", null, first.errorCode)
+                    assertEquals(JsonPrimitive(true), first.data["has_more"])
+                    assertEquals(JsonPrimitive(2), first.data["next_page"])
+                    assertEquals(JsonPrimitive(100), first.data.getValue("pagination_progress").jsonObject["unique_records_observed"])
+                    val next = JsonObject(arguments + mapOf("page" to JsonPrimitive(2)) + if (action == "list_commits") mapOf("ref" to JsonPrimitive(pinned), "commit_sha" to JsonPrimitive(pinned)) else emptyMap())
+                    val nextDispatch = boundary.preparePage(operation, next)
+                    assertEquals(null, nextDispatch.errorCode)
+                    val last = boundary.assessPage(operation, next, client.execute(action, next), nextDispatch.observation)
+                    assertEquals(null, last.errorCode)
+                    assertEquals(JsonPrimitive(true), last.data["complete"])
+                    assertEquals(JsonPrimitive(101), last.data.getValue("pagination_progress").jsonObject["unique_records_observed"])
+                    assertEquals(listOf(1, 2), pages)
+                } finally {
+                    http.close()
+                }
+            }
         }
     }
 

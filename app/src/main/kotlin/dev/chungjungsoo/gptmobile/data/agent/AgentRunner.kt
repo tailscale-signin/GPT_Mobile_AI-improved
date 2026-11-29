@@ -3261,11 +3261,15 @@ class AgentRunner(
             return ToolFailureMetadata.authorityPrecheck(call.callId, call.name, blocked) ?: throw blocked
         }
         AgentContractValidation.admission(tool.definition, call.callId)?.let { return it }
+        // Catalog selectors have the same bounded local normalization in both
+        // runner-owned and budget-owned execution. Keep the provider invocation
+        // unchanged; only the exact advertised selector may be canonicalized.
+        val arguments = if (!tool.managesExecutionBudget) tool.argumentCatalog()?.canonicalArguments(call.arguments) ?: call.arguments else call.arguments
         if (!tool.managesExecutionBudget) {
-            val errors = ToolArgumentValidator.errors(call.arguments, tool.definition.inputSchema)
+            val errors = ToolArgumentValidator.errors(arguments, tool.definition.inputSchema)
             if (errors.isNotEmpty()) return requireNotNull(kotlinx.coroutines.currentCoroutineContext()[ToolArgumentRepairScope]).budget.rejection(call.callId, tool.definition, call.arguments, errors, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog())
         }
-        val replayableRead = replayableRead(call, tool)
+        val replayableRead = replayableRead(call.copy(arguments = arguments), tool)
         val phoneInterruption = PhoneIndexInterruption(call)
         var observedReceipt: AgentToolResult? = null
         return try {
@@ -3273,7 +3277,7 @@ class AgentRunner(
             // this call's authorized receipt, never its private intermediate calls.
             val result = kotlinx.coroutines.withContext(
                 phoneInterruption + ToolReceiptObserver { observedCall, receipt ->
-                    if (observedCall.callId == call.callId && observedCall.name == call.name && observedCall.arguments == call.arguments) {
+                    if (observedCall.callId == call.callId && observedCall.name == call.name && observedCall.arguments == arguments) {
                         observedReceipt = ToolFailureMetadata.receipt(AgentContractValidation.receipt(call.callId, receipt), call.name, replaySafe = replayableRead)
                         onToolResult?.invoke(call, receipt)
                     }
@@ -3281,7 +3285,7 @@ class AgentRunner(
             ) {
                 if (!tool.managesExecutionBudget && limits.toolTimeoutMillis < Long.MAX_VALUE) {
                     withTimeoutOrNull(limits.toolTimeoutMillis) {
-                        tool.execute(call.callId, call.arguments)
+                        tool.execute(call.callId, arguments)
                     } ?: phoneInterruption.close() ?: AgentToolResult(
                         callId = call.callId,
                         content = ToolResultContent.Text("Tool '${call.name}' timed out after ${limits.toolTimeoutMillis} ms."),
@@ -3289,11 +3293,12 @@ class AgentRunner(
                         errorCode = if (replayableRead) "READ_DEADLINE" else "TIMEOUT_OUTCOME_UNKNOWN"
                     )
                 } else {
-                    tool.execute(call.callId, call.arguments)
+                    tool.execute(call.callId, arguments)
                 }
             }
             val receipt = ToolFailureMetadata.receipt(AgentContractValidation.receipt(call.callId, result), call.name, replaySafe = replayableRead)
                 .let { if (limits.githubTask) ToolHandoffReceipt.identifySource(it) else it }
+                .let { if (arguments != call.arguments) ToolArgumentNormalization.retain(it, arguments, ToolArgumentNormalization.Kind.SCHEMA_CANONICALIZATION) else it }
             observedReceipt = receipt
             onToolResult?.invoke(call, receipt)
             ToolObservationRetention.bound(if (tool.managesExecutionBudget) receipt else receipt.copy(content = boundContent(receipt.content)))

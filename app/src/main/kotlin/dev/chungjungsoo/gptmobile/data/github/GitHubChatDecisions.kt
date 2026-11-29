@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 
@@ -53,7 +54,8 @@ data class GitHubChatDecision(
     val conversationIdentity: String = "",
     val runId: String? = null,
     val expectedHeadSha: String? = null,
-    val selectedOption: Int? = null
+    val selectedOption: Int? = null,
+    val fixturePlan: JsonObject? = null
 ) {
     val requiresAnswer: Boolean get() = answer == null && !delivered && !cancelled
     val awaitingDelivery: Boolean get() = answer != null && !delivered && !cancelled
@@ -67,12 +69,13 @@ data class GitHubChatDecision(
         require(answer == null || answer.isNotBlank() && answer.length <= 2000)
         require(selectedOption == null || selectedOption in options.indices)
         require(expectedHeadSha == null || expectedHeadSha.matches(Regex("[a-fA-F0-9]{40}")))
+        require(fixturePlan == null || fixturePlan.toString().length <= 32_768)
     }
 }
 
 data class GitHubDecisionResponse(val accepted: Boolean, val waiting: Boolean)
 
-/** User choices are durable input, never GitHub authorization or mutation receipts. */
+/** Durable user input never replaces live connection authority or mutation receipts. */
 @Singleton
 class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositoryStateStore) {
     @Serializable private data class Snapshot(val decisions: List<GitHubChatDecision> = emptyList())
@@ -131,7 +134,7 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
                 created = true
             }
             val decision = rebound ?: existing ?: proposal.let {
-                val label = if (useSuggestion) it.recommended?.let(it.options::get)?.takeUnless(GitHubDecisionOption::enterValue)?.label else null
+                val label = if (useSuggestion && it.fixturePlan == null) it.recommended?.let(it.options::get)?.takeUnless(GitHubDecisionOption::enterValue)?.label else null
                 val at = System.currentTimeMillis()
                 if (label == null) it.copy(offeredAtMillis = at) else it.copy(answer = label, automatic = true, offeredAtMillis = at, answeredAtMillis = at, selectedOption = it.recommended)
             }.also {
@@ -193,6 +196,7 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
         val id = request.id
         if (request.answer != null) return GitHubDecisionResponse(false, id in waiters)
         require((option != null) != (customAnswer != null)) { "Choose one option or provide a custom answer." }
+        require(request.fixturePlan == null || customAnswer == null) { "Choose the exact fixture plan or keep the run read-only." }
         val selected = option?.let { requireNotNull(request.options.getOrNull(it)) { "Unknown decision option." } }
         require(selected?.enterValue != true) { "Enter a commit, tag or branch." }
         val answer = selected?.label ?: customAnswer.orEmpty().trim()

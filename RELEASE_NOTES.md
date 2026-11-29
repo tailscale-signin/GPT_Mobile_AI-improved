@@ -398,3 +398,11 @@ Reports #2794–#2827 were individually actioned under the requested closure rul
 ### Two-way translation qualification
 
 Android-service automatic bilingual recognition requires Android 14 or later, a compatible on-device service and both installed language packs. Selected Nemotron supports local automatic pair capture. Pocket Multilingual is installed explicitly for paired voices; host checks do not establish physical recognition or acoustic playback accuracy.
+
+### Repository graph and engineering intelligence follow-up
+
+- Reconcile exact previously implemented GitHub check-pagination, Gateway task scheduling and specialist context propagation, bounded graph traversal, and encrypted historical repair retrieval paths with the scoped candidate.
+- Bind JVM compiler evidence and cached projections to the admitted source manifest, report partial comparison coverage without inventing method additions or removals, and bound selected-method expansion.
+- Index literal CMake target, source, include and link relationships, recognize native test paths, and refresh existing graph manifests while retaining compatible exact-blob source fragments.
+
+Gateway CMake relationships remain literal build candidates, not resolved conditional configurations or executed native builds. JVM impact uses the observed compiler artifact and admitted source manifest; incomplete comparisons do not establish changes outside that coverage. Hosted and physical-device qualification remain separate.

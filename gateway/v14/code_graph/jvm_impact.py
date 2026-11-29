@@ -15,6 +15,17 @@ from .jvm_index_limits import ARCHIVE_LIMIT, JSON_LIMIT
 SHA = re.compile(r'[0-9a-f]{40}')
 DIGEST = re.compile(r'[0-9a-f]{64}')
 QUALIFICATION = 'Debug main and unit-test bytecode. Virtual calls target the declared method. Reflection, invokedynamic, inlining and uncompiled variants can omit paths.'
+MAX_IMPACT_SEEDS = 2500
+MAX_IMPACT_VISITED = 5000
+
+
+def manifest_identity(snapshot):
+    """A pinned commit can still have a growing, partial local tree manifest."""
+    rows = sorted((path, entry['sha']) for path, entry in snapshot['manifest'].items()
+                  if path.endswith(('.kt', '.java')))
+    return hashlib.sha256(json.dumps([rows, not snapshot.get('tree_frontier'),
+                                      not snapshot.get('session_subset')],
+                                     separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
 
 
 class Unavailable(ValueError):
@@ -53,22 +64,33 @@ class Index:
         self.by_key = {}
         self.by_path = defaultdict(list)
         self.incoming = defaultdict(list)
-        visible = set()
+        visible, source_paths = set(), set()
         for i, (path, blob, lines) in enumerate(files):
-            if not isinstance(path, str) or not SHA.fullmatch(blob) or not positive(lines):
+            if (not isinstance(path, str) or not path.endswith(('.kt', '.java'))
+                    or path in source_paths or not isinstance(blob, str) or not SHA.fullmatch(blob) or not positive(lines)):
                 raise Unavailable('INVALID_INDEX_SOURCE')
+            source_paths.add(path)
             current = snapshot['manifest'].get(path)
-            if current and current['sha'] != blob:
+            if current is not None and current['sha'] != blob:
                 raise Unavailable('INDEX_SOURCE_BLOB_MISMATCH')
-            if current:
+            if current is not None:
                 visible.add(i)
+        self.all_keys = set()
         for i, (key, file, line, fingerprint) in enumerate(methods):
             if (not isinstance(key, str) or not 1 < len(key) <= 8192 or '(' not in key or not numbered(file, len(files))
-                    or not numbered(line, files[file][2] + 1) or not DIGEST.fullmatch(fingerprint) or key in self.by_key):
+                    or not numbered(line, files[file][2] + 1) or not isinstance(fingerprint, str)
+                    or not DIGEST.fullmatch(fingerprint) or key in self.all_keys):
                 raise Unavailable('INVALID_INDEX_METHOD')
+            self.all_keys.add(key)
             if file in visible:
                 self.by_key[key] = i
                 self.by_path[files[file][0]].append(i)
+        # Hidden artifact keys are used internally only to distinguish missing
+        # authorization/coverage from an actual method addition or removal.
+        self.coverage = {'artifact_source_files': len(files), 'visible_source_files': len(visible),
+                         'artifact_methods': len(methods), 'visible_methods': len(self.by_key),
+                         'manifest_complete': not snapshot.get('tree_frontier') and not snapshot.get('session_subset'),
+                         'all_artifact_methods_visible': len(self.by_key) == len(methods)}
         for caller, target, line in calls:
             if (not numbered(caller, len(methods)) or not numbered(target, len(methods))
                     or not numbered(line, files[methods[caller][1]][2] + 1)):
@@ -99,8 +121,9 @@ class Index:
     def impact(self, seeds, depth, limit):
         if not seeds:
             raise Unavailable('NO_MATCHING_COMPILED_METHODS')
-        parents = {i: None for i in seeds}
-        queue = deque((i, 0) for i in sorted(seeds))
+        admitted_seeds = set(sorted(seeds)[:MAX_IMPACT_SEEDS])
+        parents = {i: None for i in admitted_seeds}
+        queue = deque((i, 0) for i in sorted(admitted_seeds))
         callers, tests = [], []
         reported_seeds = set()
         visited_at_limit = False
@@ -110,13 +133,17 @@ class Index:
             if distance >= depth:
                 continue
             for caller, line in self.incoming.get(target, ()):
+                if caller in seeds and caller not in admitted_seeds:
+                    # Never let an omitted seed re-enter through an incoming edge.
+                    omitted = True
+                    continue
                 if caller in parents:
                     # A caller or test changed in the same revision can itself be a seed.
                     # Preserve its call to a different seed, without enqueuing a cycle.
                     if caller not in seeds or caller in reported_seeds or caller == target:
                         continue
                 else:
-                    if len(parents) >= len(seeds) + 2500:
+                    if len(parents) >= MAX_IMPACT_VISITED:
                         visited_at_limit = True
                         queue.clear()
                         break
@@ -139,7 +166,10 @@ class Index:
                     reported_seeds.add(caller)
                 target_list.append({'path': path, 'blob_sha': blob, 'line': line, 'chain': chain})
         return {'status': 'COMPILER_BACKED', 'confidence': 'JVM_INVOKE_INSTRUCTION', 'selected_methods': len(seeds),
-                'methods': [self.describe(i) for i in sorted(seeds)[:limit]], 'callers': callers, 'tests': tests, 'truncated': visited_at_limit or omitted, 'max_depth': depth,
+                'methods': [self.describe(i) for i in sorted(admitted_seeds)[:limit]], 'callers': callers, 'tests': tests,
+                'visited_methods': len(parents), 'omitted_seed_methods': len(seeds) - len(admitted_seeds),
+                'truncated': visited_at_limit or omitted or len(seeds) > min(limit, MAX_IMPACT_SEEDS),
+                'max_depth': depth, 'source_coverage': self.coverage,
                 'test_execution': 'NOT_RUN', 'qualification': QUALIFICATION}
 
 
@@ -171,7 +201,7 @@ class CompilerEvidence:
                     or not positive(run.get('run_attempt')) or run['repository']['full_name'].lower() != repository.lower()
                     or run['head_repository']['full_name'].lower() != repository.lower()):
                 continue
-            key = (namespace, sha, artifact_id, receipt, run_id, run['run_attempt'])
+            key = (namespace, sha, manifest_identity(snapshot), artifact_id, receipt, run_id, run['run_attempt'])
             provenance = {'source_sha': sha, 'artifact_id': artifact_id, 'run_id': run_id, 'run_attempt': run['run_attempt']}
             with self.lock:
                 if key in self.cache:
@@ -215,18 +245,26 @@ class CompilerEvidence:
             if previous:
                 before, base_receipt = self.load(namespace, previous)
                 seeds = {i for key, i in index.by_key.items()
-                         if key not in before.by_key or index.methods[i][3] != before.methods[before.by_key[key]][3]}
-                removed = sorted(before.by_key.keys() - index.by_key.keys())
-                added = sum(1 for i in seeds if index.methods[i][0] not in before.by_key)
+                         if key not in before.all_keys or key in before.by_key and
+                         index.methods[i][3] != before.methods[before.by_key[key]][3]}
+                removed = sorted(before.by_key.keys() - index.all_keys)
+                added = sum(1 for i in seeds if index.methods[i][0] not in before.all_keys)
+                unavailable = ((index.by_key.keys() & before.all_keys) - before.by_key.keys() |
+                               (before.by_key.keys() & index.all_keys) - index.by_key.keys())
+                complete = (not unavailable and all(coverage['manifest_complete'] and coverage['all_artifact_methods_visible']
+                            for coverage in (before.coverage, index.coverage)))
                 change_info = {'base_sha': previous['sha'], 'base_artifact_id': base_receipt['artifact_id'],
                                'added_method_count': added, 'modified_method_count': len(seeds) - added,
-                               'removed_method_count': len(removed)}
+                               'removed_method_count': len(removed), 'uncompared_method_count': len(unavailable),
+                               'comparison_coverage_complete': complete, 'base_source_coverage': before.coverage,
+                               'source_coverage': index.coverage}
                 if removed:
                     prior = before.impact({before.by_key[key] for key in removed}, depth, min(limit, 4))
                     change_info.update(removed_methods=prior['methods'], base_callers=prior['callers'],
                                        base_tests=prior['tests'], base_truncated=prior['truncated'])
                 if not seeds:
-                    return dict(receipt, **change_info, status='NO_CHANGED_HEAD_METHODS',
+                    return dict(receipt, **change_info,
+                                status='NO_CHANGED_HEAD_METHODS' if complete else 'NO_CHANGED_VISIBLE_HEAD_METHODS',
                                 confidence='METHOD_BYTECODE_FINGERPRINT', test_execution='NOT_RUN')
             elif descriptor:
                 if descriptor not in index.by_key:

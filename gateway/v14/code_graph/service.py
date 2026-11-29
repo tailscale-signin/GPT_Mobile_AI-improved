@@ -207,6 +207,15 @@ class GraphService:
             snapshot['tree_frontier'].append(['', tree['sha'], 0])
         else:
             raise ValueError('Repository tree is incomplete; a pinned root tree is required')
+        if previous:
+            # Refresh the admitted manifest for newly supported build files,
+            # without downloading compatible source fragments again.
+            for path, fragment in previous['fragments'].items():
+                if (path in snapshot['manifest'] and previous['manifest'][path]['sha'] == snapshot['manifest'][path]['sha']
+                        and fragment.get('version') == EXTRACTOR_VERSION and fragment['status'] not in {'failed', 'unsupported'}
+                        and not fragment.get('retryable')):
+                    snapshot['fragments'][path] = fragment
+            snapshot['index_metrics']['cache_hits'] += len(snapshot['fragments'])
         return self.reuse_fragments(namespace, snapshot)
 
     def index(self, namespace, request, root):
@@ -227,7 +236,7 @@ class GraphService:
             batch_size = 1024
         preferred = set(request.get('paths', []))
         essential = {'readme.md', 'agents.md', 'build.gradle', 'build.gradle.kts', 'settings.gradle.kts',
-                     'package.json', 'pyproject.toml', 'cargo.toml', 'go.mod', 'androidmanifest.xml', 'mainactivity.kt'}
+                     'package.json', 'pyproject.toml', 'cargo.toml', 'go.mod', 'androidmanifest.xml', 'mainactivity.kt', 'cmakelists.txt'}
         batch = sorted(pending, key=lambda p: (p not in preferred, p.rsplit('/', 1)[-1].lower() not in essential, p))[:batch_size]
         cancelled = getattr(self._cancellation, 'check', lambda: False)
 
@@ -370,6 +379,8 @@ class GraphService:
             else:
                 metadata = saved['graph']
                 result = {key: value for key, value in saved.items() if key not in {'graph', 'extractor_version', 'snapshot_fingerprint', 'sync_index_receipts'}}
+                if metadata.get('manifest_refresh_required'):
+                    result['next_action'] = 'index'
                 target = request.get('confirm_sync_index_request_id')
                 if action == 'status' and target and target in saved.get('sync_index_receipts', []):
                     result['confirmed_sync_request_id'] = target
@@ -656,7 +667,8 @@ class GraphService:
             if cached:
                 pending = set(cached.snapshot['manifest']) - cached.snapshot['fragments'].keys()
                 requested = set(request['paths']) & cached.snapshot['manifest'].keys()
-                if not cached.snapshot.get('tree_frontier') and (not pending or requested and not requested.intersection(pending)):
+                if (cached.snapshot.get('manifest_extractor') == EXTRACTOR_VERSION and
+                        not cached.snapshot.get('tree_frontier') and (not pending or requested and not requested.intersection(pending))):
                     return namespace, cached.snapshot, provider, 0
             snapshot = self.snapshot(namespace, request, root)
             before = len(snapshot['fragments'])
@@ -676,7 +688,7 @@ class GraphService:
             snapshot.setdefault('index_metrics', {'cache_hits': len(snapshot['fragments']), 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0})
             if self.cancelled(job):
                 raise InterruptedError('Repository context preparation cancelled')
-            if saved is None or len(snapshot['fragments']) != saved['graph']['processed_files']:
+            if saved is None or saved['graph'].get('manifest_refresh_required') or len(snapshot['fragments']) != saved['graph']['processed_files']:
                 self.store.save(namespace, snapshot)
             pending = set(snapshot['manifest']) - snapshot['fragments'].keys()
             requested = set(request['paths']) & snapshot['manifest'].keys()

@@ -186,6 +186,60 @@ class CompilerEvidenceTests(unittest.TestCase):
                     self.api.rows.clear()
                 self.assertEqual('LEXICAL_FALLBACK', self.query()['status'])
 
+    def test_cache_is_bound_to_the_actual_manifest_even_at_the_same_commit(self):
+        complete = self.query()
+        self.assertTrue(complete['source_coverage']['all_artifact_methods_visible'])
+        self.head['manifest'].pop(TEST)
+        self.head['tree_frontier'] = [['src/test', 'b' * 40, 0]]
+        partial = self.query()
+        self.assertEqual([], partial['tests'])
+        self.assertFalse(partial['source_coverage']['manifest_complete'])
+        self.assertEqual(3, partial['source_coverage']['visible_methods'])
+        self.assertEqual(2, self.api.downloads)
+        self.head['manifest'][TEST] = {'sha': 'd' * 40}
+        self.head['tree_frontier'] = []
+        self.assertEqual(complete['tests'], self.query()['tests'])
+        self.assertEqual(2, self.api.downloads)
+        self.head['manifest'][JAVA] = {'sha': 'f' * 40}
+        self.assertEqual('INDEX_SOURCE_BLOB_MISMATCH', self.query()['reason'])
+
+    def test_partial_manifest_does_not_invent_method_additions_or_removals(self):
+        base = self.api.fixture('b' * 40, 11)
+        base['manifest'].pop(TEST)
+        result = self.query(previous=base)
+        self.assertEqual('NO_CHANGED_VISIBLE_HEAD_METHODS', result['status'])
+        self.assertEqual(0, result['added_method_count'])
+        self.assertEqual(0, result['removed_method_count'])
+        self.assertEqual(1, result['uncompared_method_count'])
+        self.assertFalse(result['comparison_coverage_complete'])
+        base['manifest'][TEST] = {'sha': 'd' * 40}
+        self.head['manifest'].pop(TEST)
+        result = self.query(previous=base)
+        self.assertEqual('NO_CHANGED_VISIBLE_HEAD_METHODS', result['status'])
+        self.assertEqual(0, result['removed_method_count'])
+        self.assertEqual(1, result['uncompared_method_count'])
+
+    def test_duplicate_source_or_method_identity_is_rejected_even_when_hidden(self):
+        for change in (
+            lambda data: data['files'].append(list(data['files'][2])),
+            lambda data: data['methods'].append(list(data['methods'][3])),
+        ):
+            with self.subTest(change=change):
+                snapshot = self.api.fixture('a' * 40, 12, change=change)
+                snapshot['manifest'].pop(TEST)
+                result = CompilerEvidence(self.api).impact('scope', snapshot, (), self.node, 3, 10)
+                self.assertEqual('LEXICAL_FALLBACK', result['status'])
+
+    def test_impact_bounds_all_seeds_and_discloses_omitted_method_rows(self):
+        from unittest.mock import patch
+        with patch('v14.code_graph.jvm_impact.MAX_IMPACT_SEEDS', 1):
+            result = self.service.impact('account-one', self.head, [JAVA, KOTLIN, TEST], None, 3, 10)
+        self.assertEqual(4, result['selected_methods'])
+        self.assertEqual(3, result['omitted_seed_methods'])
+        self.assertEqual(1, result['visited_methods'])
+        self.assertTrue(result['truncated'])
+        self.assertEqual('NOT_RUN', result['test_execution'])
+
     def test_bounded_result_retains_compiler_confidence(self):
         result = self.query()
         result['tests'] *= 50

@@ -54,6 +54,43 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual([], graph.neighbors('run', 'outgoing', 'calls')['edges'])
         self.assertGreater(graph.metadata()['unresolved_references'], 0)
 
+    def test_cmake_native_dependencies_are_literal_and_never_execution_proof(self):
+        files = {
+            'native/CMakeLists.txt': '# add_library(fake fake.cpp)\n'
+                'add_library(core STATIC core.cpp)\n'
+                'include("${CMAKE_CURRENT_SOURCE_DIR}/extra.cmake")\n'
+                'add_executable(core_test ../testHost/core_test.cpp)\n'
+                'target_link_libraries(core_test PRIVATE core ${DYNAMIC_LIBRARY})\n',
+            'native/extra.cmake': 'target_sources(core PRIVATE extra.cpp ${UNKNOWN_SOURCE})\n',
+            'native/core.cpp': 'int run() {return 1;}\n',
+            'native/extra.cpp': 'int extra() {return 2;}\n',
+            'testHost/core_test.cpp': 'int main() {return 0;}\n',
+            'unrelated/CMakeLists.txt': 'add_library(core STATIC another.cpp)\n',
+            'unrelated/another.cpp': 'int another() {return 3;}\n',
+        }
+        graph = Graph(snapshot(files))
+        self.assertEqual('bounded.cmake.literal', graph.snapshot['fragments']['native/CMakeLists.txt']['parser'])
+        self.assertEqual('partial', graph.snapshot['fragments']['native/CMakeLists.txt']['status'])
+        self.assertFalse(graph.resolve('fake'))
+        self.assertTrue(any(edge['relation'] == 'cmake_build_source' for edge in graph.edges))
+        self.assertTrue(any(edge['relation'] == 'cmake_includes_build' for edge in graph.edges))
+        self.assertFalse(any('DYNAMIC_LIBRARY' in ref['name'] or 'UNKNOWN_SOURCE' in ref['name'] for ref in graph.unresolved))
+        impact = graph.impact(['native/core.cpp'], depth=6)
+        self.assertIn('testHost/core_test.cpp', [row['path'] for row in impact['tests']])
+        self.assertIn('native/extra.cpp', [row['path'] for row in impact['paths']])
+        self.assertNotIn('unrelated/another.cpp', [row['path'] for row in impact['paths']])
+        self.assertFalse(impact['runtime_verified'])
+        self.assertTrue(all(row['execution_status'] == 'NOT_RUN' for row in impact['tests']))
+
+    def test_cmake_comments_quoted_parentheses_and_repository_boundary(self):
+        fragment = extract('native/CMakeLists.txt',
+                           '#[=[ add_library(fake fake.cpp) ]=]\n'
+                           'message("text with ) parentheses")\n'
+                           'add_library(real STATIC a.cpp ../../outside.cpp)\n'
+                           'target_sources(real PRIVATE [=[unresolved.cpp]=])\n')
+        self.assertEqual(['real'], [n['name'] for n in fragment['nodes'] if n['kind'] == 'build_target'])
+        self.assertEqual(['native/a.cpp'], [row['name'] for row in fragment['references'] if row['relation'] == 'cmake_build_source'])
+
     def test_python_syntax_failure_and_sensitive_paths(self):
         self.assertEqual('failed', extract('bad.py', 'def broken(')['status'])
         for path in ['../a.py', '/a.py', 'x/.git/config.json', 'secrets.json', 'build/a.py', '.env.json']:
@@ -173,6 +210,25 @@ class GraphServiceTests(unittest.TestCase):
         self.backend = SimpleNamespace(api=self.api)
         self.service = GraphService(self.storage, self.backend)
         self.request = {'action': 'index', 'repository': 'owner/repo', 'branch': 'feature', 'commit_sha': self.head}
+
+    def test_manifest_upgrade_retains_compatible_fragments_and_indexes_new_build_files(self):
+        self.call('index')
+        namespace = scope('principal', self.actor, 'owner/repo', 'feature')
+        previous = self.service.store.load(namespace, self.head)
+        previous['manifest_extractor'] = 4
+        for fragment in previous['fragments'].values():
+            fragment['version'] = 4
+        self.service.store.save(namespace, previous)
+        status = self.call('status')
+        self.assertTrue(status['graph']['manifest_refresh_required'])
+        self.assertFalse(status['graph']['processing_complete'])
+        self.files['CMakeLists.txt'] = 'add_library(core STATIC a.py)\n'
+        reads = self.blob_reads
+        result = self.call('index')
+        self.assertFalse(result['graph']['manifest_refresh_required'])
+        self.assertEqual(3, result['graph']['processed_files'])
+        self.assertEqual(1, self.blob_reads - reads)
+        self.assertGreaterEqual(result['graph']['index_metrics']['cache_hits'], 2)
 
     def test_synchronous_batch_confirmation_survives_restart_and_matches_only_its_request(self):
         attempt = 'b9f76ca6-419d-4aa4-98ba-c7acd5019db6'

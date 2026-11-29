@@ -3,6 +3,7 @@ import ast
 import hashlib
 import importlib
 import json
+import posixpath
 import re
 import tomllib
 import xml.parsers.expat
@@ -12,7 +13,7 @@ from . import EXTRACTOR_VERSION
 
 LANGUAGES = {'.py': 'python', '.kt': 'kotlin', '.kts': 'kotlin', '.java': 'java',
              '.js': 'javascript', '.mjs': 'javascript', '.jsx': 'javascript', '.ts': 'typescript', '.tsx': 'tsx'}
-SUPPORTED = frozenset(LANGUAGES) | {'.cs', '.xaml', '.json', '.md', '.mdx', '.xml', '.yaml', '.yml', '.toml', '.c', '.cc', '.cpp', '.cxx', '.h', '.hpp'}
+SUPPORTED = frozenset(LANGUAGES) | {'.cs', '.xaml', '.json', '.md', '.mdx', '.xml', '.yaml', '.yml', '.toml', '.c', '.cc', '.cpp', '.cxx', '.h', '.hpp', '.cmake'}
 MAX_FILE_BYTES = 256 * 1024
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
 MAX_NODES = 4000
@@ -29,7 +30,7 @@ def permitted(path):
             not any(part.lower().startswith('.env') or
                     PurePosixPath(part).stem.lower() in {'credentials', 'secrets', 'mcp_config'} and
                     PurePosixPath(part).suffix.lower() in {'.json', '.xml', '.yaml', '.yml', '.toml'} for part in parts) and
-            PurePosixPath(path).suffix.lower() in SUPPORTED)
+            (PurePosixPath(path).suffix.lower() in SUPPORTED or PurePosixPath(path).name == 'CMakeLists.txt'))
 
 
 def metadata_fragment(path, warning, size=0):
@@ -53,6 +54,66 @@ def compact_fragment(fragment):
                 if len(row.get('name', '')) > 256:
                     row['name'] = '<dynamic>'
     return fragment
+
+
+# Tokenize comments, bracket arguments and quoted strings before recognizing
+# commands. No CMake interpreter, configure step, or project code is executed.
+CMAKE_TOKEN = re.compile(
+    r'(?P<bracket>#?\[(?P<equals>=*)\[[\s\S]*?\](?P=equals)\])|'
+    r'(?P<comment>#[^\n]*)|(?P<quote>"(?:\\[\s\S]|[^"\\])*")|'
+    r'(?P<paren>[()])|(?P<word>(?:\\[\s\S]|[^()\s"#\\])+)|(?P<invalid>\S)')
+CMAKE_TARGET = re.compile(r'[A-Za-z0-9_.+:-]{1,128}')
+
+
+def cmake_commands(text):
+    pending, active, depth, line, previous = None, None, 0, 1, 0
+    for match in CMAKE_TOKEN.finditer(text):
+        line += text[previous:match.start()].count('\n')
+        start = line
+        token = match[0]
+        line += token.count('\n')
+        previous = match.end()
+        kind = match.lastgroup
+        if kind == 'comment' or kind == 'bracket' and token.startswith('#'):
+            continue
+        if active is None:
+            if token == '(' and pending:
+                active = [pending[0], pending[1], [], True]
+                pending, depth = None, 1
+            else:
+                pending = (token.lower(), start) if kind == 'word' and re.fullmatch(r'[A-Za-z_]\w*', token) else None
+            continue
+        if kind == 'paren':
+            if token == '(':
+                depth += 1
+                active[3] = False
+            else:
+                depth -= 1
+                if depth == 0:
+                    if active[3]:
+                        yield active[0], active[1], line, active[2]
+                    active = None
+        elif depth == 1:
+            if len(active[2]) >= 256 or kind not in {'quote', 'word'}:
+                active[3] = False
+            elif active[3]:
+                active[2].append(token[1:-1] if kind == 'quote' else token)
+
+
+def cmake_path(path, value):
+    prefixes = ['${CMAKE_CURRENT_LIST_DIR}/']
+    if PurePosixPath(path).name == 'CMakeLists.txt':
+        prefixes.append('${CMAKE_CURRENT_SOURCE_DIR}/')
+    for prefix in prefixes:
+        if value.startswith(prefix):
+            value = value[len(prefix):]
+            break
+    if not re.fullmatch(r'[A-Za-z0-9_./+-]{1,240}', value) or value.startswith('/'):
+        return None
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), value))
+    if resolved == '..' or resolved.startswith('../') or resolved == '.':
+        return None
+    return resolved
 
 
 def extract(path, text):
@@ -237,6 +298,38 @@ def extract(path, text):
                 for child in current.named_children:
                     walk(child, owner)
             walk(tree.root_node, root)
+        elif extension == '.cmake' or PurePosixPath(path).name == 'CMakeLists.txt':
+            result.update(language='cmake', parser='bounded.cmake.literal', status='partial')
+            result['warnings'].append('Literal build relationships only; conditions, variables, generated files, external targets and compiler execution are not resolved')
+            for command, line, end, args in cmake_commands(text):
+                if not args:
+                    continue
+                first = args[0]
+                if command in {'add_library', 'add_executable', 'target_sources', 'target_link_libraries'}:
+                    if not CMAKE_TARGET.fullmatch(first):
+                        continue
+                    declaration = command in {'add_library', 'add_executable'}
+                    if declaration and {'ALIAS', 'IMPORTED'}.intersection(args[1:]):
+                        continue
+                    owner = node(first if declaration else command + ':' + first,
+                                 'build_target' if declaration else 'build_operation', line, end, root)
+                    if not declaration:
+                        reference(owner, first, 'cmake_configures_target', line)
+                    if command == 'target_link_libraries':
+                        for target in args[1:]:
+                            if target not in {'PUBLIC', 'PRIVATE', 'INTERFACE', 'debug', 'optimized', 'general', 'LINK_PUBLIC', 'LINK_PRIVATE'} and CMAKE_TARGET.fullmatch(target):
+                                reference(owner, target, 'cmake_links_target', line)
+                    else:
+                        for value in args[1:]:
+                            source = cmake_path(path, value)
+                            if source and PurePosixPath(source).suffix.lower() in {'.c', '.cc', '.cpp', '.cxx', '.h', '.hpp'} and permitted(source):
+                                reference(owner, source, 'cmake_build_source', line)
+                elif command in {'include', 'add_subdirectory'}:
+                    source = cmake_path(path, first)
+                    if source and command == 'add_subdirectory':
+                        source += '/CMakeLists.txt'
+                    if source and (source.endswith('.cmake') or PurePosixPath(source).name == 'CMakeLists.txt') and permitted(source):
+                        reference(root, source, 'cmake_includes_build', line)
         elif extension == '.cs':
             result.update(language='csharp', parser='bounded.csharp.structure', status='partial')
             result['warnings'].append('Source declarations and literal bridge calls only; compiler binding and execution are unverified')

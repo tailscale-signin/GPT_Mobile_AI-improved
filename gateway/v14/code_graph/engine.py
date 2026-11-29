@@ -64,8 +64,14 @@ class GraphStore:
             if value.get('schema_version') != SCHEMA_VERSION:
                 raise ValueError('Unsupported graph schema; rebuild required')
             # A parser change invalidates old fragments even at the same commit.
-            value['fragments'] = {path: fragment for path, fragment in value['fragments'].items()
-                                  if fragment.get('version') == EXTRACTOR_VERSION}
+            # Version 5 adds a previously excluded file family. Existing v4
+            # source parsers are unchanged, so preserve those exact fragments.
+            value['fragments'] = {
+                path: dict(fragment, version=EXTRACTOR_VERSION)
+                for path, fragment in value['fragments'].items()
+                if fragment.get('version') == EXTRACTOR_VERSION or
+                EXTRACTOR_VERSION == 5 and fragment.get('version') == 4
+            }
             if refresh_summary:
                 self._save_summary(db, namespace, value, row[2])
             return value
@@ -84,7 +90,8 @@ class GraphStore:
         snapshot = dict(snapshot, fragments={p: f for p, f in snapshot['fragments'].items() if f.get('version') == EXTRACTOR_VERSION})
         cursor = index_cursor(namespace, snapshot)
         value = {'extractor_version': EXTRACTOR_VERSION, 'snapshot_fingerprint': snapshot_fingerprint(snapshot), 'graph': snapshot_metadata(snapshot),
-                 'has_more': bool(cursor), 'index_cursor': cursor,
+                 'has_more': bool(cursor) or snapshot.get('manifest_extractor', EXTRACTOR_VERSION) != EXTRACTOR_VERSION,
+                 'index_cursor': cursor,
                  'sync_index_receipts': snapshot.get('sync_index_receipts', []),
                  'issues': [{'path': p, 'status': f['status'], 'warnings': f['warnings']} for p, f in snapshot['fragments'].items() if f['status'] != 'indexed'][:50]}
         payload = EngineeringCipher.encrypt(db, 'graph-summary:' + namespace + ':' + snapshot['sha'], encoded(value))
@@ -270,7 +277,8 @@ class GraphStore:
 def snapshot_metadata(snapshot):
     counts = collections.Counter(f['status'] for f in snapshot['fragments'].values())
     pending = max(0, len(snapshot['manifest']) - len(snapshot['fragments']))
-    discovered = not snapshot.get('tree_frontier') and not snapshot.get('session_subset')
+    manifest_refresh = snapshot.get('manifest_extractor', EXTRACTOR_VERSION) != EXTRACTOR_VERSION
+    discovered = not manifest_refresh and not snapshot.get('tree_frontier') and not snapshot.get('session_subset')
     complete = discovered and not pending and not any(counts[k] for k in ('partial', 'failed', 'unsupported'))
     languages, directories = {}, {}
     for path in snapshot['manifest']:
@@ -282,7 +290,8 @@ def snapshot_metadata(snapshot):
             'commit_sha': snapshot['sha'], 'expected_files': len(snapshot['manifest']),
             'processed_files': len(snapshot['fragments']), 'file_statuses': dict(counts), 'pending_files': pending,
             'complete': complete, 'processing_complete': discovered and not pending, 'coverage_complete': complete,
-            'tree_complete': discovered, 'pending_directories': len(snapshot.get('tree_frontier', [])),
+            'tree_complete': discovered, 'manifest_refresh_required': manifest_refresh,
+            'pending_directories': len(snapshot.get('tree_frontier', [])),
             'coverage_groups': {'columns': ['discovered', 'processed'], 'extension': dict(sorted(languages.items())[:32]),
                                 'directory': dict(sorted(directories.items())[:16]), 'directory_groups': len(directories)},
             'retryable_files': sum(f['status'] == 'failed' or f.get('retryable') is True for f in snapshot['fragments'].values()),
@@ -297,12 +306,14 @@ def snapshot_metadata(snapshot):
 
 
 def snapshot_fingerprint(snapshot):
-    return identity(snapshot['sha'], EXTRACTOR_VERSION, snapshot.get('tree_frontier', []),
+    return identity(snapshot['sha'], EXTRACTOR_VERSION, snapshot.get('manifest_extractor'), snapshot.get('tree_frontier', []),
                     [(p, snapshot['manifest'][p]['sha'], f.get('version'), f['status'], len(f['nodes']), len(f['references']))
                      for p, f in sorted(snapshot['fragments'].items())])
 
 
 def index_cursor(namespace, snapshot):
+    if snapshot.get('manifest_extractor', EXTRACTOR_VERSION) != EXTRACTOR_VERSION:
+        return None
     remaining = sorted(snapshot['manifest'].keys() - snapshot['fragments'].keys())
     frontier = snapshot.get('tree_frontier', [])
     return identity(namespace, snapshot['sha'], *remaining, frontier) if frontier else (
@@ -397,6 +408,23 @@ class Graph:
                 if not source:
                     continue
                 target_name = ref['name'].rsplit('.', 1)[-1]
+                if ref['relation'].startswith('cmake_'):
+                    if ref['relation'] in {'cmake_build_source', 'cmake_includes_build'}:
+                        candidate = file_nodes.get(ref['name'])
+                        candidates = [candidate] if candidate else []
+                    else:
+                        # Do not join equally named targets from unrelated native
+                        # projects. Included files in the same directory may
+                        # augment a single literal declaration.
+                        candidates = [n for n in by_name.get(ref['name'], []) if n['kind'] == 'build_target'
+                                      and posixpath.dirname(n['path']) == posixpath.dirname(path)]
+                    if len(candidates) == 1:
+                        self.edges.append(dict(source=ref['source'], target=candidates[0]['id'], relation=ref['relation'],
+                                               confidence='INFERRED', path=path, line=ref['line'], method='literal_build_candidate'))
+                    else:
+                        self.unresolved.append(dict(ref, confidence='AMBIGUOUS' if candidates else 'UNRESOLVED',
+                                                    candidates=[n['id'] for n in candidates[:12]]))
+                    continue
                 if ref['relation'] in {'invokes_bridge', 'binds_handler'}:
                     if ref['relation'] == 'invokes_bridge':
                         candidates = [n for n in by_name.get(target_name, []) if n['kind'] == 'bridge_command'
@@ -770,7 +798,7 @@ class Graph:
 
 
 def is_test(path):
-    return bool(re.search(r'(^|/)(tests?|androidTest)/|(^|/)(test_|Test)|(?:Test|Tests|Spec)\.|\.(?:test|spec)\.', path))
+    return bool(re.search(r'(^|/)(tests?|androidTest|testHost)/|(^|/)(test_|Test)|(?:Test|Tests|Spec)\.|\.(?:test|spec)\.|_test\.(?:c|cc|cpp|cxx)$', path))
 
 
 def python_import_target(source_path, imported):

@@ -217,7 +217,10 @@
     "Shape native responses to the remaining byte allowance, preserve useful projected source/graph evidence and exact issued recipes, and debit only the admitted representation while retaining hard caps and periodic progress controls.",
     "Preserve concurrent 35d7dc5 Portuguese speech implementation and its exact source, license, test and evidence paths while retaining separate host/native and current Android/device qualification boundaries.",
     "Add verified optional tiny-voca European Portuguese CPU voices and the complete local phoneme frontend to ordinary replies and paired translation, with experimental São Miguel final-R controls, duration-derived captions, single-owner tempo, durable accepted voice/profile replay, explicit silent delivery and observed Portuguese execution diagnostics.",
-    "Retain the separate desktop Piper Azorean pronunciation bridge, public-source research profiles and reproducible paired evaluation tooling alongside actual Android model, frontend, routing and lifecycle validation evidence."
+    "Retain the separate desktop Piper Azorean pronunciation bridge, public-source research profiles and reproducible paired evaluation tooling alongside actual Android model, frontend, routing and lifecycle validation evidence.",
+    "Reconcile exact previously implemented GitHub check-pagination, Gateway task scheduling and specialist context propagation, bounded graph traversal, and encrypted historical repair retrieval paths with the scoped candidate.",
+    "Bind JVM compiler evidence and cached projections to the admitted source manifest, report partial comparison coverage without inventing method additions or removals, and bound selected-method expansion.",
+    "Index literal CMake target, source, include and link relationships, recognize native test paths, and refresh existing graph manifests while retaining compatible exact-blob source fragments."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -269,7 +272,8 @@
     "The concurrent Portuguese speech implementation retains its own scoped host/native evidence. This GitHub follow-up does not qualify its combined Android package, physical-device behavior, latency or native-listener accent authenticity.",
     "Portuguese speech uses a designed mainland European Portuguese model. São Miguel pronunciation is experimental final-R control; it cannot reproduce the unsupported [y]/[ø] vowels or establish a complete native Azorean accent. Other islands retain base Portuguese pronunciation.",
     "Portuguese host and CI native execution establish the tested model path. Full Android packaging, physical-phone playback, microphone accuracy, memory/thermal behavior and native-listener accent qualification remain separate requirements. Fully offline translation also requires an installed local AI model and supported local recognition.",
-    "The desktop Piper bridge is a separate experimental evaluation tool, not the Android Portuguese speech backend. Its synthesis and rule checks do not establish native accent quality or physical-phone playback."
+    "The desktop Piper bridge is a separate experimental evaluation tool, not the Android Portuguese speech backend. Its synthesis and rule checks do not establish native accent quality or physical-phone playback.",
+    "Gateway CMake relationships remain literal build candidates, not resolved conditional configurations or executed native builds. JVM impact uses the observed compiler artifact and admitted source manifest; incomplete comparisons do not establish changes outside that coverage. Hosted and physical-device qualification remain separate."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -2317,7 +2321,18 @@
     "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/screen-extraction/compile.log",
     "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/screen-extraction/test-compile.log",
     "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/screen-extraction/junit.log",
-    "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/build-screen-extraction.py"
+    "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/build-screen-extraction.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthPagination.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthPaginationTest.kt",
+    "gateway/tests/test_gateway_engineering_specialists.py",
+    "gateway/tests/test_gateway_v14_code_graph.py",
+    "gateway/tests/test_gateway_v14_engineering_memory.py",
+    "gateway/tests/test_gateway_workspace_intelligence.py",
+    "gateway/v14/engineering_memory.py",
+    "gateway/v14/engineering_specialists.py",
+    "gateway/v14/workspace_task_plan.py",
+    "gateway/v14/code_graph/jvm_impact.py",
+    "gateway/tests/test_gateway_jvm_impact.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

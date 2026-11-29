@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "382e4c32000aa18531f8aeddb26be24a7c9d561cb36a911cb5d86ad57e2ddf46",
+  "source_digest": "952c2cdf050d4469411171e85aea2279aa19ec99f4fbccacda8d230e3c9b2dec",
   "file_count": 3437,
-  "indexed_line_count": 592421,
+  "indexed_line_count": 592592,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 301,
-      "indexed_line_count": 109855
+      "indexed_line_count": 110026
     },
     {
       "id": "authentication_service",
@@ -22817,22 +22817,22 @@
       "path": "gateway/v14/code_graph/__init__.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "60cd656cdad1a4458bfe5fafb52ff06872699344e7a6bb000461e5b16a0eaa2c",
+      "sha256": "449e83ee5ffb6c70776dbf48dad39365e181a63c20273356fc54490a2329a7f0",
       "indexed_lines": 4
     },
     {
       "path": "gateway/v14/code_graph/engine.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "4f3e703b6a020af50cb99c3e881072052d2b4c3c8670e102885839f4713e7dd8",
-      "indexed_lines": 846
+      "sha256": "25851d3340575765392ee28707f077d51a1f6dba9603c49ad374ba62370e23fa",
+      "indexed_lines": 874
     },
     {
       "path": "gateway/v14/code_graph/extract.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ea39c29798fb4ea481e2aac4be3829aefaa64b5663fe3bc6337cabcbba1c39c5",
-      "indexed_lines": 357
+      "sha256": "0243020d427781cccf267aa7de91b0b955847a226e4b13f1424b00882180a5ee",
+      "indexed_lines": 450
     },
     {
       "path": "gateway/v14/code_graph/index_jobs.py",
@@ -22845,8 +22845,8 @@
       "path": "gateway/v14/code_graph/jvm_impact.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "71673521cf9b95946bd2e6f998d64ccd4b953f1770e722d25ba4a988a220b3e6",
-      "indexed_lines": 246
+      "sha256": "b6eef93b4c6fc0fe3e9e5fe7d67d425b2c7e3583652c2b830473c9c25339eb98",
+      "indexed_lines": 284
     },
     {
       "path": "gateway/v14/code_graph/jvm_index_limits.py",
@@ -22880,8 +22880,8 @@
       "path": "gateway/v14/code_graph/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "0094046809312c94a3fd5998587c53bb6819c26c5c1e653cacbf36fcd5de9b22",
-      "indexed_lines": 788
+      "sha256": "5b29ede3bfacabff372d9755eea8d2cd2a4d13d304f48bec3c634c5f56807b06",
+      "indexed_lines": 800
     },
     {
       "path": "gateway/v14/code_graph/sync.py",

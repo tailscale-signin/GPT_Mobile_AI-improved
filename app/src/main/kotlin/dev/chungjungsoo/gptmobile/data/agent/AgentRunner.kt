@@ -1958,10 +1958,13 @@ class AgentRunner(
                     buildJsonObject {
                         put("reason", "UNKNOWN_TOOL")
                         put("message", message)
-                        put("correction_call", buildJsonObject {
-                            put("tool", ProgressiveToolCatalog.NAME)
-                            put("arguments", discoveryArguments)
-                        })
+                        put(
+                            "correction_call",
+                            buildJsonObject {
+                                put("tool", ProgressiveToolCatalog.NAME)
+                                put("arguments", discoveryArguments)
+                            }
+                        )
                     }
                 )
             }

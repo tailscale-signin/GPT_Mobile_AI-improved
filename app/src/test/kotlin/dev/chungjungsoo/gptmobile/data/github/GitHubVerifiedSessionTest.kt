@@ -2201,7 +2201,7 @@ class GitHubVerifiedSessionTest {
         assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().none { it.text.contains("private") })
     }
 
-    @Test fun claimExtractionResumesTheFailedBatchWithoutRegeneratingTheDraft() = runBlocking {
+    @Test fun exhaustedMinimumClaimBatchKeepsItsDiagnosisAndCompletedBatchesOnContinue() = runBlocking {
         val stored = mutableMapOf<String, JsonObject>()
         fun book() = GitHubEvidenceBook("b", "o/r", "main", emptySet(), now = { 1000 }, load = { stored[it] }, save = { key, value -> stored[key] = value })
         val task = "Explain the change\n- Document the source\n- Explain the effect\n- List the remaining work\n- Give the result"
@@ -2233,16 +2233,24 @@ class GitHubVerifiedSessionTest {
         val unavailableDraft = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("The saved draft must be reused")
         }
-        val resumed = GitHubVerifiedSession(unavailableDraft, book(), task, { 8192 }, { prompt ->
-            assertEquals(2, batch(prompt))
-            answer(response)
+        val before = requireNotNull(book().retainedClaimExtraction())
+        val completed = before.getValue("batches").jsonArray.first()
+        assertTrue(completed is JsonObject)
+        val resumed = GitHubVerifiedSession(unavailableDraft, book(), task, { 8192 }, {
+            error("The exhausted unchanged batch must not reopen the verifier")
         }, {}, {}, { 1000 }, currentRequest = "Continue")
         val delivered = resumed.streamRound(emptyList(), emptyList()).toList()
-        assertEquals(firstRequests + (2 to 1), requests)
+        val repeated = delivered.last() as ProviderEvent.Failed
+        assertEquals(firstRequests, requests)
+        assertEquals(first.errorCode, repeated.errorCode)
+        assertEquals(JsonPrimitive("UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST"), repeated.failureDetails?.get("recovery_action"))
+        assertEquals(JsonPrimitive(false), repeated.failureDetails?.get("retryable_without_new_input"))
         assertTrue(delivered.any { it is ProviderEvent.TextDelta })
-        val checkpoint = stored.entries.single { it.key.startsWith("claim_extraction_current_") }.value
-        assertEquals(JsonPrimitive(false), checkpoint["pending"])
+        val checkpoint = requireNotNull(book().retainedClaimExtraction())
+        assertEquals(JsonPrimitive(true), checkpoint["pending"])
         assertEquals(2, checkpoint.getValue("batches").jsonArray.size)
+        assertEquals(completed, checkpoint.getValue("batches").jsonArray.first())
+        assertEquals(JsonNull, checkpoint.getValue("batches").jsonArray[1])
     }
 
     @Test fun exhaustedSchemaRepairRetainsSuccessfulBatchesAndCannotRenewOnContinue() = runBlocking {

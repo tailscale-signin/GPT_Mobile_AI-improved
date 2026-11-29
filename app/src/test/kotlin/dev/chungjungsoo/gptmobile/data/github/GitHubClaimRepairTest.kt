@@ -209,6 +209,29 @@ class GitHubClaimRepairTest {
         }
     }
 
+    @Test fun minimumClaimOutputLimitRetainsItsDiagnosisWithoutRedispatchAfterRestart() = runBlocking {
+        val harness = Harness(request())
+        val limited = ProviderEvent.Failed("Output ceiling", errorCode = "OUTPUT_LIMIT", transportComplete = true)
+        val failed = failure {
+            harness.collect { flowOf(ProviderEvent.TextDelta("{"), limited, ProviderEvent.Completed) }
+        }
+        assertSame(limited, failed.providerFailure)
+        assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", failed.code)
+        assertFalse(failed.repairAllowed)
+        assertEquals(listOf(8, 1), harness.limits())
+        assertEquals(JsonPrimitive("OUTPUT_LIMIT_EXHAUSTED"), harness.retained?.get("attempt_state"))
+        val resumed = Harness(harness.request).also { it.retained = harness.retained }
+        val repeated = failure { resumed.collect { error("An unchanged exhausted batch cannot reopen a provider") } }
+        assertEquals(failed.code, repeated.code)
+        assertEquals(JsonPrimitive(1), repeated.observations?.get("claim_extraction_max_claims"))
+        assertEquals(JsonPrimitive("MINIMUM_CLAIM_OUTPUT_LIMIT"), repeated.observations?.get("claim_extraction_repair_blocker"))
+        assertEquals(JsonPrimitive(false), repeated.observations?.get("retryable_without_new_input"))
+        assertEquals("UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST", GitHubClaimExtraction.outputLimitRecovery(repeated.observations))
+        assertFalse(repeated.repairAllowed)
+        assertTrue(resumed.prompts.isEmpty())
+        assertTrue(resumed.checkpoints.isEmpty())
+    }
+
     @Test fun outputReductionUnknownOutcomeCannotDispatchAgainAfterRestart() = runBlocking {
         val uncertain = ProviderEvent.Failed(
             "Inspect the original reduced attempt",

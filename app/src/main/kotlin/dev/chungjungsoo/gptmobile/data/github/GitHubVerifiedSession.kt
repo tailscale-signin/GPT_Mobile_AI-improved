@@ -2297,7 +2297,7 @@ internal class GitHubVerifiedSession(
             } else {
                 when (code) {
                     "GITHUB_EXTRACTION_OUTPUT_LIMIT" -> if (GitHubClaimExtraction.outputLimitRecovery(observations) == "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST") {
-                        "Claim verification reached its output limit even with one claim. Review the selected profile's reasoning setting and output allowance, then resume the unfinished batch. The repository observations and completed claim batches are saved."
+                        "Claim verification reached its output limit even with one claim. Inspect the selected profile's reasoning setting and output allowance or revise the remaining request. Continuing the unchanged exhausted batch cannot renew its allowance. The repository observations and completed claim batches are saved."
                     } else {
                         "Claim verification reached its output limit. The repository observations and completed claim batches are saved."
                     }

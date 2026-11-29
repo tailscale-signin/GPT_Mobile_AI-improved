@@ -223,7 +223,9 @@
     "Index literal CMake target, source, include and link relationships, recognize native test paths, and refresh existing graph manifests while retaining compatible exact-blob source fragments.",
     "Expose explicit Gateway source-sharing readiness for the selected repository, account, AI model and host; block repeated automatic source acquisition after an exact pre-dispatch sharing rejection; separate verified, failed and not-verified conformance counts.",
     "Qualify bounded pagination from exact successful retained dispatch progress, and require live consistent first-page evidence before reporting no remote continuation.",
-    "Recover verification-reserve criterion types from the immutable accepted task when integration checkpoints omit them; preserve low-budget authorized reads without staged proof and reject unaccepted report criteria."
+    "Recover verification-reserve criterion types from the immutable accepted task when integration checkpoints omit them; preserve low-budget authorized reads without staged proof and reject unaccepted report criteria.",
+    "Persist confirmed minimum-claim output exhaustion with its specific recovery guidance, preserve completed claim batches across restart, and prevent unchanged continuation from submitting the exhausted extraction again.",
+    "Preserve the concurrent benchmark fixture budget recovery and per-call execution-evidence changes in the exact release scope."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -2338,7 +2340,10 @@
     "gateway/v14/code_graph/jvm_impact.py",
     "gateway/tests/test_gateway_jvm_impact.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphResponse.kt",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunnerTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

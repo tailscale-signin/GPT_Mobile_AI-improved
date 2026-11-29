@@ -97,6 +97,10 @@ Engineering is now a built-in Gateway capability. GitHub chat has no persistent 
 
 The Windows **Jobs** view pages through retained host work, including jobs from an old device identity. The authenticated PC supervisor can request cancellation through the original engine, with separate administrative receipts and revision checks. Pending cancellation remains visible until confirmed. Terminal entries can be removed from the current view and restored from **Removed**; their durable evidence remains intact. Failed engineering jobs and interrupted generations are terminal for open-work counts. No local action claims to cancel a Copilot worker when the GitHub preview API provides no such endpoint.
 
+### Protected engineering history backup
+
+From the Gateway directory on the host, use `python -m v14.engineering_backup backup <jobs.db> <archive.enc>` to create a password-encrypted offline snapshot, then `python -m v14.engineering_backup verify <archive.enc>` to authenticate it and check SQLite integrity without restoring or running any job. The verification receipt contains only the snapshot digest, byte and record counts, and terminal/nonterminal/leased job totals. It does not qualify remote operations or prove cleanup. Restore requires a new directory and a stopped Gateway. Verification never deletes the live journal or frees admission capacity; the 4,096-record limit remains enforced until a separate identity-preserving archival/compaction mechanism is qualified.
+
 ### Development workspace output
 
 Open a saved engineering job in Android and select **Workspace → Tests**. Each retained APK or test report shows its path and SHA-256. Use **Save** to verify all its pages and copy it to a document you choose.

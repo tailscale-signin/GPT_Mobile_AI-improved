@@ -16,6 +16,9 @@ The desktop Piper bridge is a separate experimental evaluation tool, not the And
 
 ## GitHub conformance, transport and repository preparation
 
+- Provide read-only authenticated Gateway history backup verification, preserve original request reconciliation at the hard history limit, and identify the admission-capacity blocker without deleting retained execution identities.
+- Offline backup verification authenticates the archive and SQLite integrity, not remote outcomes or all inner encrypted records. It does not reclaim live storage capacity or authorize journal pruning.
+
 - Allow one persisted claim-extraction recovery on an explicit resume with a larger admitted output allowance, while preserving completed evidence, the original request and uncertain-dispatch restrictions.
 
 - Persist confirmed minimum-claim output exhaustion with its specific recovery guidance, preserve completed claim batches across restart, and prevent unchanged continuation from submitting the exhausted extraction again.

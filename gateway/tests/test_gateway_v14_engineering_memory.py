@@ -18,7 +18,7 @@ from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
 from v14.engineering_memory import EngineeringMemory, embedding_configuration, hybrid_history_order, requirements
 from v14.evidence import EvidenceLedger, canonical
-from v14.engineering_backup import backup, restore
+from v14.engineering_backup import backup, restore, verify
 
 
 class EmbeddingResponse:
@@ -108,7 +108,23 @@ class EngineeringMemoryTests(unittest.TestCase):
         receipt = EvidenceLedger(self.store).append(self.job, 'api', {'result': {'count': 7}})
         archive = self.root / 'saved.enc'
         backup(self.database, archive, 'long private password')
-        self.assertNotIn(b'sensitive source', archive.read_bytes())
+        archive_bytes = archive.read_bytes()
+        self.assertNotIn(b'sensitive source', archive_bytes)
+        before = self.database.read_bytes()
+        receipt_info = verify(archive, 'long private password')
+        self.assertTrue(receipt_info['archive_authenticated'])
+        self.assertTrue(receipt_info['sqlite_integrity_verified'])
+        self.assertEqual(1, receipt_info['record_counts']['engineering_evidence'])
+        self.assertFalse(receipt_info['remote_outcomes_verified'])
+        self.assertFalse(receipt_info['live_storage_reclaimed'])
+        self.assertEqual(before, self.database.read_bytes())
+        self.assertEqual(archive_bytes, archive.read_bytes())
+        with self.assertRaises(InvalidTag):
+            verify(archive, 'wrong private password')
+        damaged = self.root / 'damaged.enc'
+        damaged.write_bytes(archive_bytes[:-1] + bytes([archive_bytes[-1] ^ 1]))
+        with self.assertRaises(InvalidTag):
+            verify(damaged, 'long private password')
         with self.assertRaises(InvalidTag):
             restore(archive, self.root / 'wrong', 'wrong private password')
         self.assertFalse((self.root / 'wrong').exists())
@@ -118,6 +134,25 @@ class EngineeringMemoryTests(unittest.TestCase):
         self.assertEqual(1, len(self.memory.recall(self.job, 'source')['records']))
         with self.assertRaises(ValueError):
             restore(archive, self.root / 'restored', 'long private password')
+
+    def test_backup_verification_keeps_terminal_leased_and_nonterminal_counts_distinct(self):
+        self.memory.remember(self.job, 'code', {'content': 'private'})
+        def seed(db):
+            for index, (state, lease) in enumerate((('COMPLETED', None), ('FAILED', None), ('READ', 'lease'), ('NEEDS_INPUT', None))):
+                identifier = f'job-{index}'
+                db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,?,?,?,?)',
+                           (identifier, 'owner', identifier, 'digest', state, 1, 1000., lease, '{}'))
+        self.store.tx(seed)
+        archive = self.root / 'counts.enc'
+        backup(self.database, archive, 'long private password')
+        receipt = verify(archive, 'long private password')
+        self.assertEqual(4, receipt['record_counts']['engineering_jobs'])
+        self.assertEqual(2, receipt['terminal_job_count'])
+        self.assertEqual(2, receipt['nonterminal_job_count'])
+        self.assertEqual(1, receipt['leased_job_count'])
+        self.assertEqual(64, len(receipt['database_sha256']))
+        self.assertNotIn('job-0', json.dumps(receipt))
+        self.assertNotIn('owner', json.dumps(receipt))
 
     def test_requirements_are_preserved_without_inventing_acceptance(self):
         task = '\n'.join('requirement ' + str(i) for i in range(100))

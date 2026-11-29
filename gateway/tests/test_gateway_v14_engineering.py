@@ -249,6 +249,18 @@ class DurableEngineeringTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.create('owner', dict(self.request, objective='different'))
 
+    def test_full_history_preserves_original_request_reconciliation_and_rejects_new_jobs(self):
+        created = self.store.create('owner', self.request)
+        with patch('v14.engineering.ENGINEERING_HISTORY_LIMIT', 1):
+            self.assertEqual(created['id'], self.store.create('owner', self.request)['id'])
+            with self.assertRaises(ExecutionBindingError) as rejected:
+                self.store.create('owner', dict(self.request, request_id='new-request'))
+            self.assertEqual('ENGINEERING_HISTORY_CAPACITY', rejected.exception.code)
+            self.assertEqual(409, rejected.exception.status)
+        self.assertEqual(created['id'], self.store.get(created['id'], 'owner')['id'])
+        self.assertEqual(1, self.store.tx(lambda db: db.execute('SELECT COUNT(*) FROM engineering_jobs').fetchone()[0]))
+        self.assertEqual([], self.backend.calls)
+
     def test_android_wire_contract_requires_explicit_scope_and_derives_only_an_owned_branch(self):
         fixture = json.loads((Path(__file__).resolve().parents[1] / 'contracts/engineering-request-scope-v1.json').read_text())
         request = fixture['request']

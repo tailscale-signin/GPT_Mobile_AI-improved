@@ -34,6 +34,7 @@ from v14.conversations import Conversations, ConversationConflict, short_title
 PHASES = ('PLAN', 'READ', 'IMPLEMENT', 'REVIEW', 'COMMIT', 'OPEN_PR', 'CI', 'PROMOTE', 'MERGE_READY', 'MERGE', 'VERIFY', 'COMPLETED')
 PAUSED = {'MERGE_READY', 'NEEDS_INPUT', 'COMPLETED', 'CANCELLED', 'FAILED', 'CANCELLING'}
 MUTATIONS = {'COMMIT', 'OPEN_PR', 'PROMOTE', 'MERGE'}
+ENGINEERING_HISTORY_LIMIT = 4096
 SHA = re.compile(r'^[0-9a-f]{40}$')
 
 
@@ -394,8 +395,12 @@ class EngineeringStore:
                 return self.decode(old[:3])
             if recovery_of is None:
                 self.require_new_jobs(db, principal)
-            if db.execute('SELECT COUNT(*) FROM engineering_jobs').fetchone()[0] >= 4096:
-                raise ValueError('Engineering history capacity reached; archive the journal before starting another job')
+            if db.execute('SELECT COUNT(*) FROM engineering_jobs').fetchone()[0] >= ENGINEERING_HISTORY_LIMIT:
+                raise ExecutionBindingError(
+                    'ENGINEERING_HISTORY_CAPACITY',
+                    'The retained engineering journal is full. Make and verify an encrypted offline backup before storage maintenance. '
+                    'Backup verification does not free live capacity; retained request identities and evidence must not be deleted to retry admission.',
+                    409)
             def replace_paused(db, previous_id):
                 prior = db.execute('SELECT data,state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?', (previous_id, principal)).fetchone()
                 previous = self.decode(prior)

@@ -230,7 +230,8 @@
     "Keep original fixture grades while separately reporting verified assisted delivery, bound known pre-dispatch repair, and project only redundant rejected error bodies while retaining all original call identities and exact successful evidence.",
     "Resume an interrupted remote Standard benchmark only from a verified between-case checkpoint on the exact source and unchanged profile; retain committed receipts, never replay uncertain attempts, and keep resumed results unranked.",
     "Allow one persisted claim-extraction recovery on an explicit resume with a larger admitted output allowance, while preserving completed evidence, the original request and uncertain-dispatch restrictions.",
-    "Report eight independently qualified offline benchmark capability tiers, separate observed progress and final-answer arrival, preserve bounded provider transport timing and model identifiers, and flag sampled low battery, thermal and memory conditions without claiming live qualification."
+    "Report eight independently qualified offline benchmark capability tiers, separate observed progress and final-answer arrival, preserve bounded provider transport timing and model identifiers, and flag sampled low battery, thermal and memory conditions without claiming live qualification.",
+    "Provide read-only authenticated Gateway history backup verification, preserve original request reconciliation at the hard history limit, and identify the admission-capacity blocker without deleting retained execution identities."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -285,7 +286,8 @@
     "The desktop Piper bridge is a separate experimental evaluation tool, not the Android Portuguese speech backend. Its synthesis and rule checks do not establish native accent quality or physical-phone playback.",
     "Gateway CMake relationships remain literal build candidates, not resolved conditional configurations or executed native builds. JVM impact uses the observed compiler artifact and admitted source manifest; incomplete comparisons do not establish changes outside that coverage. Hosted and physical-device qualification remain separate.",
     "The source-sharing check respects explicit consent and Privacy Mode. A blocked or incomplete graph does not establish a source-level defect; the updated report does not certify live mutation, CI execution, cleanup or physical-device behavior without corresponding observed evidence.",
-    "Offline benchmark fixture recovery and the intelligent execution policy require current-head Android and provider qualification; no new live provider score, resolved model revision, physical device performance or release qualification is established by source changes."
+    "Offline benchmark fixture recovery and the intelligent execution policy require current-head Android and provider qualification; no new live provider score, resolved model revision, physical device performance or release qualification is established by source changes.",
+    "Offline backup verification authenticates the archive and SQLite integrity, not remote outcomes or all inner encrypted records. It does not reclaim live storage capacity or authorize journal pruning."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -2360,7 +2362,8 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuiteTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkResourceRecorder.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkResourceRecorder.kt",
+    "gateway/v14/engineering_backup.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

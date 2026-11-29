@@ -1933,9 +1933,41 @@ class AgentRunner(
                 null -> " If none of these tools provides the capability, use the evidence already collected and explain what is missing."
                 else -> " Use the advertised $suggested schema for this request."
             }
+            val message = if (previouslyUnavailable) {
+                "The same advertised catalog already rejected this tool name. No dispatch or successful discovery is established. Continue independent work using an advertised tool."
+            } else {
+                "The requested tool '${call.name}' is not available in this round. Nothing was dispatched. Use an exact advertised tool name and its schema. Available tools: $availableList.$recovery"
+            }
+            val discoveryArguments = if (!previouslyUnavailable &&
+                suggested == ProgressiveToolCatalog.NAME &&
+                dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(call.name) != null
+            ) {
+                buildJsonObject {
+                    put("names", JsonArray(listOf(JsonPrimitive(call.name))))
+                    put("catalog_only", true)
+                }.takeIf { candidate ->
+                    availableCatalog[suggested]?.inputSchema?.let { ToolArgumentValidator.errors(candidate, it).isEmpty() } == true
+                }
+            } else {
+                null
+            }
+            val content = if (discoveryArguments == null) {
+                ToolResultContent.Text(message)
+            } else {
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("reason", "UNKNOWN_TOOL")
+                        put("message", message)
+                        put("correction_call", buildJsonObject {
+                            put("tool", ProgressiveToolCatalog.NAME)
+                            put("arguments", discoveryArguments)
+                        })
+                    }
+                )
+            }
             return@map AgentToolResult(
                 call.callId,
-                ToolResultContent.Text(if (previouslyUnavailable) "The authorized tool catalog is unchanged. The previous lookup for this tool found no executable route. Continue independent work using an advertised tool." else "The requested tool '${call.name}' is not available in this round. Nothing was dispatched. Use an exact advertised tool name and its schema. Available tools: $availableList.$recovery"),
+                content,
                 isError = true,
                 dispatched = false,
                 errorCode = "TOOL_NOT_AVAILABLE",

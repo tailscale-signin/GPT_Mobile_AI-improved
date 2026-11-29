@@ -22,11 +22,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapRepository.kt",
         "gateway/v14/graph_context.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextBundle.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextRanking.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapTopology.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLink.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLiteralCandidateIndex.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupService.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueue.kt"
@@ -38,8 +36,6 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSourceStorageTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextVariantWireTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryTaskContextReceiptTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryContextPackSelectionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneIndexDeadlineRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubFullToolVisibilityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLinkTest.kt",
@@ -4130,7 +4126,7 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portugal/Azores identity, phoneme bridge and acoustic evaluation",
+      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
@@ -4142,50 +4138,57 @@
         "island speech evaluation",
         "mainland Portuguese bridge",
         "dialect adaptation",
-        "Piper pt-PT"
+        "Piper pt-PT",
+        "Portuguese female male voice",
+        "tiny-voca",
+        "spoken Portuguese translation"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettings.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailability.kt",
-        "scripts/pocket_portuguese_voice.py",
-        "scripts/azorean_asr_evaluation.py",
-        "scripts/azorean_voice_reference.py",
-        "scripts/azorean_pronunciation_profile.py",
-        "scripts/azorean_dialect_bridge.py",
-        "scripts/azorean_bridge_evaluation.py"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechModelStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngine.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortuguesePlayback.kt",
+        "local-kokoro-runtime/src/main/cpp/tiny_voca_portuguese.cpp",
+        "local-kokoro-runtime/src/main/java/dev/melo/kokoro/TinyVocaPortuguese.java"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfileTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailabilityTest.kt",
-        "scripts/tests/test_pocket_portuguese_voice.py",
-        "scripts/tests/test_azorean_voice_reference.py",
-        "scripts/tests/test_azorean_pronunciation_profile.py",
-        "scripts/tests/test_azorean_dialect_bridge.py",
-        "scripts/tests/test_azorean_bridge_evaluation.py"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontendTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechModelStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactoryTest.kt",
+        "scripts/tests/test_portuguese_speech_native.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortuguesePlaybackTest.kt"
       ],
       "commands": [
         "python3 -m unittest scripts.tests.test_azorean_pronunciation_profile scripts.tests.test_azorean_dialect_bridge scripts.tests.test_azorean_bridge_evaluation scripts.tests.test_azorean_voice_reference"
       ],
       "documents": [
         "docs/architecture/azorean-portuguese.md",
-        "docs/android/azorean-video-reference-workflow.md",
-        "docs/android/azorean-dialect-bridge.md"
+        "docs/android/azorean-dialect-bridge.md",
+        "docs/android/portuguese-android-speech.md",
+        "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
-        "pt-PT/pt-BR stay distinct. PT-20/island are metadata; new Azores selects São Miguel, legacy unspecified remains.",
-        "Missing speech stays text-only. Preserve accepted locale/output/region, ownership, mute and Stop; no Brazilian/system substitution.",
-        "Pocket needs pinned CPU assets and permitted speech. Reference and ASR evidence remain identity-bound; no invented device or acoustic qualification.",
-        "Bridge changes source-aligned phonemes, never display spelling. Unsupported/untrained target phones fail; timing controls do not prove native cadence.",
-        "Paired speech uses one pinned pt-PT model and exact text. Human A/B ratings bind artifacts; missing ratings stay incomplete. Host output is not an Android voice."
+        "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
+        "Portuguese uses pinned verified assets and real CPU JNI, two voices, full local phonemes, bounded phrases, duration captions and one Sonic tempo owner.",
+        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
+        "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
+        "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked."
       ],
       "routing": {
         "role": "user_control",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettings.kt",
-        "proof": "Requested locale/region and compatible physical voice or explicit text-only output",
-        "admission": "Explicit regional preference; separately supplied recording permissions and bound evaluation evidence",
-        "decline": "Keep unavailable speech text-only; reject stale or substituted evaluation identity",
+        "proof": "Compatible verified Portuguese model, explicit output and captured regional profile",
+        "admission": "Explicit language/voice choice and verified bounded CPU runtime; optional model download by user",
+        "decline": "Keep unavailable or unknown historical speech text-only; preserve reply and captured profile",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailabilityTest.kt#supportedLanguageAliasesStillMatchTheirInstalledVoice",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailabilityTest.kt#portugalAndBrazilNeverShareTheSameVoicePermission",
         "plugins": [],

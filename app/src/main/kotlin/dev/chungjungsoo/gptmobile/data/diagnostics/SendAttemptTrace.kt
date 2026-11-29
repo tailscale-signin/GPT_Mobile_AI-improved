@@ -10,7 +10,8 @@ internal class SendAttemptTrace(
     private val onOutcome: (String) -> Unit = {},
     private val onAccepted: (List<String>, Int, Int) -> Unit = { _, _, _ -> },
     val voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy? = null,
-    private val stopRequested: AtomicBoolean = AtomicBoolean()
+    private val stopRequested: AtomicBoolean = AtomicBoolean(),
+    val voicePortuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null
 ) {
     private val closed = AtomicBoolean()
 
@@ -29,7 +30,7 @@ internal class SendAttemptTrace(
 
     fun stop() = stopRequested.set(true)
 
-    fun queuedContinuation() = SendAttemptTrace(requestId, record, onOutcome, onAccepted, voiceResponsePolicy, stopRequested)
+    fun queuedContinuation() = SendAttemptTrace(requestId, record, onOutcome, onAccepted, voiceResponsePolicy, stopRequested, voicePortuguesePlayback)
 
     fun accepted(runIds: List<String>, chatId: Int, messageId: Int) {
         if (!closed.compareAndSet(false, true)) return

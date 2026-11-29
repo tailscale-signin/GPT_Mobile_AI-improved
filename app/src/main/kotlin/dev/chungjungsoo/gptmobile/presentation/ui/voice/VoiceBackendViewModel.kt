@@ -26,6 +26,9 @@ import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentMemoryPolicy
 import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
+import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
+import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechModelStore
+import dev.chungjungsoo.gptmobile.data.voice.PortugueseVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.QualcommVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
@@ -34,6 +37,7 @@ import dev.chungjungsoo.gptmobile.data.voice.UnavailableVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstall
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
 import dev.chungjungsoo.gptmobile.data.voice.VoiceReplyLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
@@ -72,7 +76,9 @@ internal data class VoiceBackendSettings(
     val pocketCaptionModel: LocalVoiceModelState? = null,
     val pocketForcedAlignmentModel: LocalVoiceModelState? = null,
     val removingPocketForcedAlignment: Boolean = false,
-    val removingCompiledPocket: Boolean = false
+    val removingCompiledPocket: Boolean = false,
+    val portugueseModel: LocalVoiceModelState? = null,
+    val removingPortugueseModel: Boolean = false
 )
 
 internal fun VoiceSpeechBackend.streamingEngine(): MediaPipeSpeechEngine? = when (this) {
@@ -88,7 +94,9 @@ internal fun VoiceSpeechBackend.streamingEngine(): MediaPipeSpeechEngine? = when
 internal val VoiceSpeechBackend.usesKokoroVoices: Boolean get() = !isStreamingLocal || streamingEngine()?.isKokoro == true
 
 internal fun VoiceBackendSettings.synthesisProfile(synthesis: VoiceSynthesisPreferences): SpeechLanguage =
-    if (backend.isCompiledPocket) {
+    if (backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+        PortugueseSpeechCatalog.profile
+    } else if (backend.isCompiledPocket) {
         SpeechLanguage("en-US", "Hello. This is your selected voice. I am ready when you are.", PocketCompiledSpeechCatalog.VOICES)
     } else {
         backend.streamingEngine()?.takeUnless { it.isKokoro }?.let { engine ->
@@ -97,7 +105,9 @@ internal fun VoiceBackendSettings.synthesisProfile(synthesis: VoiceSynthesisPref
     }
 
 internal fun VoiceBackendSettings.replyLanguageProfiles(synthesis: VoiceSynthesisPreferences): List<SpeechLanguage> {
-    val available = if (backend.isCompiledPocket) {
+    val available = if (backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+        VoiceReplyLanguages.translationProfiles
+    } else if (backend.isCompiledPocket) {
         listOf(synthesisProfile(synthesis))
     } else {
         backend.streamingEngine()?.takeUnless { it.isKokoro }?.let(MediaPipeSpeechVoices::profiles) ?: SpeechLanguages.synthesis
@@ -105,14 +115,33 @@ internal fun VoiceBackendSettings.replyLanguageProfiles(synthesis: VoiceSynthesi
     return (available + listOfNotNull(VoiceReplyLanguages.profile("pt-PT"))).distinctBy { it.tag }
 }
 
-/** Select a physical voice only when one exists; requested text language is owned separately. */
 internal fun VoiceBackendSettings.selectReplyLanguage(
     tag: String,
     synthesis: VoiceSynthesisPreferences,
     selectStreamingVoice: (String) -> Unit,
     selectSynthesis: (VoiceSynthesisPreferences) -> Unit
+) = selectReplyLanguage(tag, synthesis, selectStreamingVoice, selectSynthesis, {})
+
+/** Select a physical voice only when one exists; requested text language is owned separately. */
+internal fun VoiceBackendSettings.selectReplyLanguage(
+    tag: String,
+    synthesis: VoiceSynthesisPreferences,
+    selectStreamingVoice: (String) -> Unit,
+    selectSynthesis: (VoiceSynthesisPreferences) -> Unit,
+    selectBackend: (VoiceSpeechBackend) -> Unit
 ) {
     val requested = VoiceReplyLanguages.canonicalLanguage(tag) ?: return
+    if (requested == "pt-PT") {
+        selectBackend(VoiceSpeechBackend.PORTUGUESE_CPU)
+        return
+    }
+    if (backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+        val profile = VoiceReplyLanguages.profile(requested) ?: return
+        if (profile.voices.isEmpty()) return
+        selectBackend(VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU)
+        selectStreamingVoice(profile.voices.first())
+        return
+    }
     val profile = replyLanguageProfiles(synthesis).firstOrNull { VoiceReplyLanguages.canonicalLanguage(it.tag) == requested } ?: return
     if (profile.voices.isEmpty()) return
     if (backend.isCompiledPocket) return
@@ -123,6 +152,13 @@ internal fun VoiceBackendSettings.selectReplyLanguage(
         selectSynthesis(synthesis.selectLanguage(profile.tag))
     }
 }
+
+internal fun VoiceBackendSettings.translationModelReady(language: String): Boolean =
+    if (VoiceReplyLanguages.canonicalLanguage(language) == "pt-PT") {
+        portugueseModel?.status == LocalVoiceModelStatus.READY
+    } else {
+        streamingModels[MediaPipeSpeechEngine.POCKET_MULTILINGUAL]?.status == LocalVoiceModelStatus.READY
+    }
 
 internal fun VoiceSynthesisPreferences.nativeVoice(previous: KokoroVoice?): KokoroVoice =
     KokoroVoice.fromStreamingId(voiceId) ?: previous ?: KokoroVoice.HEART
@@ -146,6 +182,7 @@ internal class VoiceBackendViewModel internal constructor(
     private val createCompiledPocketStore: (Context) -> PocketCompiledSpeechModelStore = ::PocketCompiledSpeechModelStore,
     private val createPocketCaptionStore: (Context) -> PocketCaptionModelStore = ::PocketCaptionModelStore,
     private val createPocketForcedAlignmentStore: (Context) -> PocketForcedAlignmentModelStore = ::PocketForcedAlignmentModelStore,
+    private val createPortugueseStore: (Context) -> PortugueseSpeechModelStore = ::PortugueseSpeechModelStore,
     private val createStreamingStore: (Context, CoroutineScope) -> MediaPipeSpeechModelStore = ::MediaPipeSpeechModelStore
 ) : ViewModel() {
     @Inject constructor(
@@ -163,10 +200,11 @@ internal class VoiceBackendViewModel internal constructor(
     private var catalogLoaded = false
     private var catalogError: String? = null
     private var backendStatus = "Loading speech settings…"
-    private data class Configuration(val preference: VoiceBackendPreference, val connection: ProviderConnection?, val voice: KokoroVoice, val rate: Float, val bucket: MediaPipeKokoroBucket, val incremental: Boolean, val nativeModelVariant: KokoroModelVariant, val synthesis: VoiceSynthesisPreferences)
+    private data class Configuration(val preference: VoiceBackendPreference, val connection: ProviderConnection?, val voice: KokoroVoice, val rate: Float, val bucket: MediaPipeKokoroBucket, val incremental: Boolean, val nativeModelVariant: KokoroModelVariant, val synthesis: VoiceSynthesisPreferences, val portugueseProfile: VoicePortugueseProfile)
     private var configuration: Configuration? = null
     private var voice = KokoroVoice.HEART
     private var synthesis = VoiceSynthesisPreferences()
+    private var portugueseProfile = VoicePortugueseProfile()
     private var speechRate = STANDARD_SPEECH_RATE
     private var kokoroBucket = MediaPipeKokoroBucket.AUTO
     private var incrementalSpeech = true
@@ -182,6 +220,9 @@ internal class VoiceBackendViewModel internal constructor(
     private val forcedAlignmentMemory = PocketForcedAlignmentMemoryPolicy(context)
     private var compiledPocketInstall: Job? = null
     private var compiledPocketRemoval: Job? = null
+    private var portugueseStore: PortugueseSpeechModelStore? = null
+    private var portugueseInstall: Job? = null
+    private var portugueseRemoval: Job? = null
     private val streamingInstalls = mutableMapOf<MediaPipeSpeechEngine, Job>()
     private var npuBaseSource: HttpsVoiceAssetSource? = null
     private val refreshedStreamingModels = ConcurrentHashMap.newKeySet<MediaPipeSpeechEngine>()
@@ -219,7 +260,9 @@ internal class VoiceBackendViewModel internal constructor(
     }
 
     fun selectBackend(backend: VoiceSpeechBackend) {
-        if (!mutable.value.loaded) return
+        // A region change can already be preparing an engine. The new explicit
+        // backend supersedes that generation once preferences are hydrated.
+        if (saved == null) return
         val value = (saved?.value ?: VoiceBackendPreference()).copy(backend = backend, gatewayUid = mutable.value.gatewayUid)
         preferences.save(value)
         saved = preferences.state.value
@@ -228,7 +271,18 @@ internal class VoiceBackendViewModel internal constructor(
     }
 
     fun selectStreamingVoice(voiceId: String) {
-        if (!mutable.value.loaded) return
+        // A language selection may have just started preparing its backend. The
+        // saved backend already owns this requested voice; no old engine is changed.
+        if (!mutable.value.loaded && saved?.value?.backend != mutable.value.backend) return
+        if (mutable.value.backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+            if (voiceId !in PortugueseSpeechCatalog.VOICES) return
+            val previous = saved?.value ?: return
+            if (previous.portugueseVoiceId == voiceId) return
+            preferences.save(previous.copy(portugueseVoiceId = voiceId))
+            saved = preferences.state.value
+            reconcile(force = true)
+            return
+        }
         if (mutable.value.backend.isCompiledPocket) {
             if (voiceId !in PocketCompiledSpeechCatalog.VOICES) return
             val previous = saved?.value ?: return
@@ -245,6 +299,13 @@ internal class VoiceBackendViewModel internal constructor(
         preferences.save(previous.copy(streamingVoices = previous.streamingVoices + (engine.name to voiceId)))
         saved = preferences.state.value
         reconcile(force = true)
+    }
+
+    fun configurePortuguese(profile: VoicePortugueseProfile) {
+        val next = profile.normalized()
+        if (portugueseProfile == next) return
+        portugueseProfile = next
+        reconcile()
     }
 
     fun configureSpeech(voice: KokoroVoice?, rate: Float, bucket: MediaPipeKokoroBucket = kokoroBucket, incremental: Boolean = incrementalSpeech, modelVariant: KokoroModelVariant = nativeModelVariant, synthesis: VoiceSynthesisPreferences? = null) {
@@ -268,9 +329,19 @@ internal class VoiceBackendViewModel internal constructor(
     }
 
     /** Prepare a turn-owned voice without changing the selected backend or active playback. */
-    suspend fun translationFactory(targetLanguage: String, voiceId: String): VoicePhraseEngineFactory {
+    suspend fun translationFactory(targetLanguage: String, voiceId: String, portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile()): VoicePhraseEngineFactory {
         val engine = MediaPipeSpeechEngine.POCKET_MULTILINGUAL
         val target = VoiceTranslationPair.canonicalLanguage(targetLanguage)
+        if (target == "pt-PT") {
+            require(voiceId in PortugueseSpeechCatalog.VOICES) { "Choose a Portuguese (Portugal) voice." }
+            val models = portugueseModels()
+            val profile = portugueseProfile.normalized()
+            return withContext(io) {
+                if (models.state.value.status != LocalVoiceModelStatus.DOWNLOADING) models.refresh(forceVerification = false)
+                if (!models.isReady()) throw IOException("Download the Portuguese (Portugal) voice pack in Language settings, then retry the saved text.")
+                PortugueseVoicePhraseEngineFactory(models, voiceId, profile)
+            }
+        }
         require(target != null && MediaPipeSpeechVoices.profile(engine, voiceId)?.tag == target) {
             "Choose a Pocket Multilingual voice that matches the translation language."
         }
@@ -306,11 +377,52 @@ internal class VoiceBackendViewModel internal constructor(
     fun refreshTranslationModel() {
         val engine = MediaPipeSpeechEngine.POCKET_MULTILINGUAL
         viewModelScope.launch {
+            portugueseModels()
             pocketForcedAlignmentModels()
             if (!refreshedStreamingModels.add(engine)) return@launch
             val models = streamingModels()
             if (models.localStore(engine).state.value.status != LocalVoiceModelStatus.DOWNLOADING) {
                 models.refresh(engine, forceVerification = false)
+            }
+        }
+    }
+
+    private suspend fun portugueseModels(): PortugueseSpeechModelStore = withContext(Dispatchers.Main.immediate) {
+        streamingStoreLock.withLock {
+            portugueseStore ?: withContext(io) { createPortugueseStore(context) }.also { store ->
+                portugueseStore = store
+                viewModelScope.launch { store.state.collect { model -> mutable.value = mutable.value.copy(portugueseModel = model) } }
+                viewModelScope.launch { store.refresh(forceVerification = false) }
+            }
+        }
+    }
+
+    fun refreshPortugueseModel() {
+        viewModelScope.launch { portugueseModels() }
+    }
+
+    fun installPortugueseModel() {
+        if (portugueseInstall?.isCompleted == false || portugueseRemoval?.isCompleted == false) return
+        portugueseInstall = viewModelScope.launch { portugueseModels().install() }
+    }
+
+    fun cancelPortugueseModel() {
+        portugueseInstall?.cancel()
+        portugueseStore?.cancelInstall()
+    }
+
+    /** Playback must retire first; the store also keeps every acquired native lease. */
+    fun removePortugueseModel() {
+        if (portugueseRemoval?.isCompleted == false) return
+        val installing = portugueseInstall
+        cancelPortugueseModel()
+        mutable.value = mutable.value.copy(removingPortugueseModel = true)
+        portugueseRemoval = viewModelScope.launch {
+            try {
+                installing?.join()
+                portugueseModels().remove()
+            } finally {
+                mutable.value = mutable.value.copy(removingPortugueseModel = false)
             }
         }
     }
@@ -433,6 +545,10 @@ internal class VoiceBackendViewModel internal constructor(
     }
 
     fun installStreamingModel() {
+        if (mutable.value.backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+            installPortugueseModel()
+            return
+        }
         if (mutable.value.backend.isCompiledPocket) {
             if (compiledPocketInstall?.isCompleted == false || compiledPocketRemoval?.isCompleted == false || pocketCaptionInstall?.isCompleted == false) return
             compiledPocketInstall = viewModelScope.launch {
@@ -487,6 +603,10 @@ internal class VoiceBackendViewModel internal constructor(
     }
 
     fun cancelStreamingInstall() {
+        if (mutable.value.backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+            cancelPortugueseModel()
+            return
+        }
         if (mutable.value.backend.isCompiledPocket) {
             cancelPocketCaptionInstall()
             compiledPocketInstall?.cancel()
@@ -507,6 +627,10 @@ internal class VoiceBackendViewModel internal constructor(
 
     /** The caller retires playback first; the model store also holds a native-use lease. */
     fun removeStreamingModel() {
+        if (mutable.value.backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+            removePortugueseModel()
+            return
+        }
         if (mutable.value.backend.isCompiledPocket) {
             if (compiledPocketRemoval?.isCompleted == false) return
             val installing = compiledPocketInstall
@@ -549,7 +673,11 @@ internal class VoiceBackendViewModel internal constructor(
         mutable.value = mutable.value.copy(
             backend = preference.backend,
             gatewayUid = preference.gatewayUid,
-            streamingVoiceId = if (preference.backend.isCompiledPocket) preference.compiledPocketVoiceId else engine?.takeUnless { it.isKokoro }?.let(preference::streamingVoice)
+            streamingVoiceId = when {
+                preference.backend == VoiceSpeechBackend.PORTUGUESE_CPU -> preference.portugueseVoiceId
+                preference.backend.isCompiledPocket -> preference.compiledPocketVoiceId
+                else -> engine?.takeUnless { it.isKokoro }?.let(preference::streamingVoice)
+            }
         )
         if (preference.backend == VoiceSpeechBackend.GATEWAY_CUDA && !catalogLoaded) {
             backendStatus = "Loading Gateway connections…"
@@ -558,7 +686,7 @@ internal class VoiceBackendViewModel internal constructor(
         }
         val connection = mutable.value.gateways.firstOrNull { it.uid == preference.gatewayUid }
             .takeIf { preference.backend == VoiceSpeechBackend.GATEWAY_CUDA }
-        val next = Configuration(preference, connection, voice, speechRate, kokoroBucket, incrementalSpeech, nativeModelVariant, synthesis)
+        val next = Configuration(preference, connection, voice, speechRate, kokoroBucket, incrementalSpeech, nativeModelVariant, synthesis, portugueseProfile)
         if (!force && configuration == next) {
             publishStatus()
             return
@@ -575,6 +703,7 @@ internal class VoiceBackendViewModel internal constructor(
         val capturedIncremental = incrementalSpeech
         val capturedVariant = nativeModelVariant
         val capturedSynthesis = synthesis
+        val capturedPortuguese = portugueseProfile
         update?.cancel()
         backendStatus = "Preparing speech settings…"
         mutable.value = mutable.value.copy(loaded = false)
@@ -591,7 +720,7 @@ internal class VoiceBackendViewModel internal constructor(
             try {
                 val prepared = withContext(io) {
                     if (retest) QualcommVoicePhraseEngineFactory.requestRetest(context, preference.backend)
-                    prepare(preference, report, retest, capturedVoice, capturedRate, capturedBucket, capturedIncremental, capturedVariant, capturedSynthesis.voiceId)
+                    prepare(preference, report, retest, capturedVoice, capturedRate, capturedBucket, capturedIncremental, capturedVariant, capturedSynthesis.voiceId, capturedPortuguese)
                 }
                 if (generation == epoch) {
                     backendStatus = prepared.status
@@ -612,7 +741,11 @@ internal class VoiceBackendViewModel internal constructor(
 
     private data class Prepared(val factory: VoicePhraseEngineFactory, val status: String)
 
-    private suspend fun prepare(value: VoiceBackendPreference, report: (String) -> Unit, retest: Boolean, voice: KokoroVoice, rate: Float, bucket: MediaPipeKokoroBucket, incremental: Boolean, modelVariant: KokoroModelVariant, streamingVoiceId: String): Prepared = when (value.backend) {
+    private suspend fun prepare(value: VoiceBackendPreference, report: (String) -> Unit, retest: Boolean, voice: KokoroVoice, rate: Float, bucket: MediaPipeKokoroBucket, incremental: Boolean, modelVariant: KokoroModelVariant, streamingVoiceId: String, portugueseProfile: VoicePortugueseProfile): Prepared = when (value.backend) {
+        VoiceSpeechBackend.PORTUGUESE_CPU -> Prepared(
+            PortugueseVoicePhraseEngineFactory(portugueseModels(), value.portugueseVoiceId, portugueseProfile),
+            "Portuguese speech runs on this phone's CPU once its voice pack is installed. São Miguel pronunciation is experimental. Translation also works offline when the selected AI model and recognition model run locally."
+        )
         VoiceSpeechBackend.CPU -> Prepared(QualcommVoicePhraseEngineFactory(context, value.backend, report, voice = voice, speechRate = rate, modelVariant = modelVariant), "Speech runs on this phone's CPU.")
         VoiceSpeechBackend.AUTO -> Prepared(
             QualcommVoicePhraseEngineFactory(context, value.backend, report, calibrateAll = retest, voice = voice, speechRate = rate, modelVariant = modelVariant),

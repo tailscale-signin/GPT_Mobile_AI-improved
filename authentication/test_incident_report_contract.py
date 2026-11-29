@@ -12,6 +12,18 @@ from authentication.issue_reports import CONTEXT_ENUMS_V6, CONTEXT_ENUMS_V7, CON
 
 
 class IncidentReportContractTest(unittest.TestCase):
+    def test_portuguese_native_voice_roundtrips_without_sdk_or_accelerator_claims(self):
+        values = {"voice_engine": "PORTUGUESE", "voice_selected_backend": "PORTUGUESE_CPU",
+                  "voice_effective_provider": "PORTUGUESE_CPU"}
+        capture = self.capture("VOICE", values)
+        validated = validate_diagnostics(capture)
+        self.assertEqual(values, {key: validated["values"][key] for key in values})
+        for field, value in values.items():
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("VOICE", {field: value + "_private_speech"}))
+            with self.subTest(wrong_area=field), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("PROVIDER", {field: value}))
+
     def test_review_allowance_failure_keeps_original_cause_without_inventing_transport(self):
         digest = hashlib.sha256(b"gptmobile.issue-context.v1:chat-error-code:GITHUB_REVIEW_CAPACITY").hexdigest()
         for dispatched in (None, False):

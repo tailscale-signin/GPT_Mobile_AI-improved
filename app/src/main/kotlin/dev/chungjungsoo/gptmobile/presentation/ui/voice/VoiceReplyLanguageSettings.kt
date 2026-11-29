@@ -26,7 +26,8 @@ internal fun VoiceReplyLanguageSettings(
     changeTranslationPair: (VoiceTranslationPair) -> Unit,
     portugueseProfile: VoicePortugueseProfile,
     changePortugueseProfile: (VoicePortugueseProfile) -> Unit,
-    translationSetup: @Composable () -> Unit
+    translationSetup: @Composable () -> Unit,
+    portugueseSetup: @Composable () -> Unit = {}
 ) {
     VoiceSettingSwitch("Translate only", translationMode, changeTranslationMode)
     if (translationMode) {
@@ -41,6 +42,7 @@ internal fun VoiceReplyLanguageSettings(
     }
     if (!translationMode && selected == "pt-PT" || translationMode && "pt-PT" in listOf(translationPair.baseLanguage, translationPair.translationLanguage)) {
         VoicePortugueseProfileChoices(portugueseProfile, changePortugueseProfile)
+        portugueseSetup()
     }
 }
 
@@ -57,11 +59,16 @@ internal fun VoiceTranslationPairSettings(value: VoiceTranslationPair, change: (
             })
         }
         Column(Modifier.testTag("voice_translation_base_voice")) {
+            if (base.tag == "pt-PT") {
+                VoiceChoice("Portuguese output", pair.baseOutput.name, VoiceLanguageOutput.entries.map { it.name to if (it == VoiceLanguageOutput.SPOKEN) "Spoken" else "Text only" }, {
+                    change(pair.copy(baseOutput = VoiceLanguageOutput.valueOf(it)).normalized())
+                })
+            }
             if (base.voices.isEmpty()) {
                 Text("${base.label} · Text only; no compatible voice is installed.", style = MaterialTheme.typography.bodySmall)
             } else {
-                VoiceChoice("Voice for ${base.label}", pair.baseVoiceId, base.voices.map { it to it.replaceFirstChar(Char::uppercaseChar) }, {
-                    change(pair.copy(baseVoiceId = it).normalized())
+                VoiceChoice("Voice for ${base.label}", pair.baseVoiceId, base.voices.map { it to VoiceReplyLanguages.voiceLabel(it) }, {
+                    change(pair.copy(baseVoiceId = it, baseOutput = VoiceLanguageOutput.SPOKEN).normalized())
                 })
             }
         }
@@ -71,11 +78,16 @@ internal fun VoiceTranslationPairSettings(value: VoiceTranslationPair, change: (
             })
         }
         Column(Modifier.testTag("voice_translation_target_voice")) {
+            if (target.tag == "pt-PT") {
+                VoiceChoice("Portuguese output", pair.translationOutput.name, VoiceLanguageOutput.entries.map { it.name to if (it == VoiceLanguageOutput.SPOKEN) "Spoken" else "Text only" }, {
+                    change(pair.copy(translationOutput = VoiceLanguageOutput.valueOf(it)).normalized())
+                })
+            }
             if (target.voices.isEmpty()) {
                 Text("${target.label} · Text only; no compatible voice is installed.", style = MaterialTheme.typography.bodySmall)
             } else {
-                VoiceChoice("Voice for ${target.label}", pair.translationVoiceId, target.voices.map { it to it.replaceFirstChar(Char::uppercaseChar) }, {
-                    change(pair.copy(translationVoiceId = it).normalized())
+                VoiceChoice("Voice for ${target.label}", pair.translationVoiceId, target.voices.map { it to VoiceReplyLanguages.voiceLabel(it) }, {
+                    change(pair.copy(translationVoiceId = it, translationOutput = VoiceLanguageOutput.SPOKEN).normalized())
                 })
             }
         }

@@ -166,6 +166,7 @@ internal data class VoiceSpeechPlaybackResult(
     val synthesisRealTimeFactor: Double? get() = (totalSynthesisMs.toDouble() / totalAudioMs).takeIf { totalAudioMs > 0 && chunks > 0 && it.isFinite() }
 
     val streamingStructureVerified: Boolean get() = requestedBackend.isStreamingLocal &&
+        requestedSpeechDelegate(requestedBackend) != "UNSUPPORTED" &&
         requestedDelegate == requestedSpeechDelegate(requestedBackend) &&
         observedProviderStatus == "NOT_EXPOSED_BY_SDK" &&
         streamedAudioValidated == true &&

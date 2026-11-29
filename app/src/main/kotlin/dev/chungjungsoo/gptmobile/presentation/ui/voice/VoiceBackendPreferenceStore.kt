@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechCatalog
+import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.VoicePreferenceWriter
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import javax.inject.Inject
@@ -27,7 +28,8 @@ internal data class VoiceBackendPreference(
     val backend: VoiceSpeechBackend = VoiceSpeechBackend.DEFAULT,
     val gatewayUid: String = "",
     val streamingVoices: Map<String, String> = emptyMap(),
-    val compiledPocketVoiceId: String = "alba"
+    val compiledPocketVoiceId: String = "alba",
+    val portugueseVoiceId: String = PortugueseSpeechCatalog.DEFAULT_VOICE
 ) {
     fun streamingVoice(engine: MediaPipeSpeechEngine): String = MediaPipeSpeechVoices.selected(engine, streamingVoices[engine.name])
 }
@@ -55,6 +57,7 @@ internal class VoiceBackendPreferenceStore internal constructor(private val open
                     .putString("gateway_uid", value.gatewayUid)
                     .putStringSet("streaming_voices", value.streamingVoices.map { (engine, voice) -> "$engine=$voice" }.toSet())
                     .putString("compiled_pocket_voice", value.compiledPocketVoiceId)
+                    .putString("portuguese_voice", value.portugueseVoiceId)
                     .commit()
             )
             null
@@ -79,7 +82,8 @@ internal class VoiceBackendPreferenceStore internal constructor(private val open
                         backend ?: VoiceSpeechBackend.DEFAULT,
                         uid,
                         MediaPipeSpeechVoices.restore(saved["streaming_voices"] as? Set<*>),
-                        (saved["compiled_pocket_voice"] as? String)?.takeIf { it in PocketCompiledSpeechCatalog.VOICES } ?: "alba"
+                        (saved["compiled_pocket_voice"] as? String)?.takeIf { it in PocketCompiledSpeechCatalog.VOICES } ?: "alba",
+                        (saved["portuguese_voice"] as? String)?.takeIf { it in PortugueseSpeechCatalog.VOICES } ?: PortugueseSpeechCatalog.DEFAULT_VOICE
                     ),
                     "Saved speech settings were invalid. Using ${VoiceSpeechBackend.DEFAULT.label}.".takeIf { saved["backend"] != null && backend == null }
                 )

@@ -7,6 +7,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechPlaybackMeasurementTest {
+    @Test fun portuguesePcmDoesNotInheritAnUnexposedSdkDelegateReceipt() {
+        val result = VoiceSpeechPlaybackResult(
+            requestedBackend = VoiceSpeechBackend.PORTUGUESE_CPU,
+            state = VoiceSpeechPlaybackState.COMPLETE,
+            chunks = 1,
+            totalAudioMs = 1000,
+            streamedAudioValidated = true,
+            requestedDelegate = "UNSUPPORTED",
+            observedProviderStatus = "NOT_EXPOSED_BY_SDK",
+            engineStreamCalls = 1
+        )
+        assertTrue(VoiceSpeechBackend.PORTUGUESE_CPU.isStreamingLocal)
+        assertFalse(result.streamingStructureVerified)
+        assertFalse(result.copy(requestedDelegate = "CPU").streamingStructureVerified)
+        assertTrue(result.copy(requestedBackend = VoiceSpeechBackend.POCKET_CPU, requestedDelegate = "CPU").streamingStructureVerified)
+    }
+
+    @Test fun portugueseNativeProgressAdmitsInferenceCancellationWithoutAnSdkStreamCall() {
+        val measurement = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.PORTUGUESE_CPU, 0) { 0 }
+        val progress = VoiceSpeechProgress(VoiceSpeechStage.SYNTHESIS, 1, 1, 20, 30, false, true)
+        assertTrue(measurement.reached(VoiceSpeechCancellationTarget.INFERENCE, progress))
+        assertFalse(measurement.reached(VoiceSpeechCancellationTarget.SDK_STREAM_CALL, progress))
+        assertFalse(measurement.reached(VoiceSpeechCancellationTarget.INFERENCE, progress.copy(active = false)))
+    }
+
     @Test fun productionStagesRetainTheirDistinctClockAndSumEveryChunk() {
         var now = 1_000_000_000L
         val receipt = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.CPU, 0) { now }

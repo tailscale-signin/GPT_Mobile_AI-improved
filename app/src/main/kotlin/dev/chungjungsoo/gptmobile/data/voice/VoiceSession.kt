@@ -162,6 +162,12 @@ class VoiceSession(
     /** A suspended replay preparation cannot survive any capture/playback cancellation. */
     internal fun playbackPreparationOwner(): Long? = generation.takeIf { accessAllowed() && state.phase == VoicePhase.PAUSED }?.also { preparingPlaybackOwner = it }
     internal fun ownsPlaybackPreparation(owner: Long?): Boolean = owner != null && preparingPlaybackOwner == owner && generation == owner && accessAllowed() && state.phase == VoicePhase.PAUSED
+
+    /** Automatic preparation may not outlive access changes or take a newer microphone/draft owner. */
+    internal fun automaticPlaybackPreparationOwner(): Long? = generation.takeIf {
+        accessAllowed() && automaticAudioAvailable() && state.phase !in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING)
+    }
+    internal fun ownsAutomaticPlaybackPreparation(owner: Long?): Boolean = owner != null && automaticPlaybackPreparationOwner() == owner
     private var diagnosticProbe = diagnosticTrace.advance(generation)
     init {
         audio.bindDiagnostics(diagnosticProbe)

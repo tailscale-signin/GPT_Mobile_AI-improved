@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechCatalog
+import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
@@ -11,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceReplyLanguageSelectionTest {
-    @Test fun compiledPocketOffersItsEnglishVoiceAndTextOnlyPortugalWithoutChangingTheNativeLanguagePreference() {
+    @Test fun compiledPocketOffersSeparatePortugalVoicesWithoutChangingTheNativeLanguagePreference() {
         val native = VoiceSynthesisPreferences("ja", mapOf("ja" to "jf_nezumi"))
         for (engine in listOf(VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU)) {
             val settings = VoiceBackendSettings(backend = engine, streamingVoiceId = "mary")
@@ -19,7 +20,7 @@ class VoiceReplyLanguageSelectionTest {
             assertEquals(listOf("en-US", "pt-PT"), profiles.map { it.tag })
             assertEquals(PocketCompiledSpeechCatalog.VOICES, profiles.first().voices)
             assertEquals(settings.synthesisProfile(native), profiles.first())
-            assertTrue(profiles.last().voices.isEmpty())
+            assertEquals(PortugueseSpeechCatalog.VOICES, profiles.last().voices)
             val selectedVoices = mutableListOf<String>()
             val selectedLanguages = mutableListOf<VoiceSynthesisPreferences>()
             for (tag in listOf("ja", "fr", "en-US", "pt-PT", "unknown")) {
@@ -60,8 +61,10 @@ class VoiceReplyLanguageSelectionTest {
     @Test fun portugalDoesNotSelectTheBundledBrazilianPocketVoice() {
         val settings = VoiceBackendSettings(backend = VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, streamingVoiceId = "alba")
         val selectedVoices = mutableListOf<String>()
-        settings.selectReplyLanguage("pt-PT", VoiceSynthesisPreferences(), selectedVoices::add) { error("No native voice should change") }
+        val selectedBackends = mutableListOf<VoiceSpeechBackend>()
+        settings.selectReplyLanguage("pt-PT", VoiceSynthesisPreferences(), selectedVoices::add, { error("No native voice should change") }, selectedBackends::add)
         assertTrue(selectedVoices.isEmpty())
+        assertEquals(listOf(VoiceSpeechBackend.PORTUGUESE_CPU), selectedBackends)
         settings.selectReplyLanguage("pt-BR", VoiceSynthesisPreferences(), selectedVoices::add) { error("No native voice should change") }
         assertEquals(listOf("rafael"), selectedVoices)
     }

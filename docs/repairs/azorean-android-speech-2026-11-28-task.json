@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "implementationParent": "89110a52b680c3dcd9c869ddb310c9c35741cae0",
+  "targetBranch": "feature/windows-native-benchmark-kit",
+  "workingBranch": "work/azorean-android-speech",
+  "intent": "Complete functional on-device Portuguese speech and experimental Sao Miguel pronunciation in ordinary voice replies and bidirectional translation, using existing public resources and best engineering judgment. Preserve concurrent work and explicit text-only/privacy/processor choices.",
+  "authorization": "User explicitly requested full implementation without requiring the additional recordings or listener resources previously discussed.",
+  "state": "implemented_validated_ready_for_publication",
+  "scope": [
+    "Pinned small European Portuguese two-voice acoustic model and full local phoneme frontend",
+    "Real CPU JNI inference with cancellation, bounded input/output and actual model durations",
+    "Verified optional download and model leases; no speech-triggered download",
+    "App voice selection, experimental Sao Miguel profile strength and frozen bidirectional translation routing",
+    "Continuous bounded phrase playback, actual-duration captions and pitch-preserving speech rate",
+    "Meaningful runtime/model/route tests and publication to latest PR branch"
+  ],
+  "qualificationLimits": [
+    "No human/native accent or physical-handset quality claim is inferred from successful synthesis.",
+    "The model cannot synthesize phonemes missing from its trained inventory; unavailable Azorean vowels remain explicit.",
+    "Offline translation additionally requires an installed local language model and supported local speech recognition.",
+    "Full Android APK compilation and physical-device playback were not established by the portable host validation. Exact published-head CI remains required."
+  ],
+  "validation": [
+    {
+      "kind": "real_native_inference",
+      "result": "passed",
+      "wavFiles": 24,
+      "assertions": 179,
+      "receipt": "docs/audits/portuguese-native-speech-validation-2026-11-28.json"
+    },
+    {
+      "kind": "release_native_boundaries",
+      "result": "passed",
+      "checks": 30
+    },
+    {
+      "kind": "real_kotlin_app_adapter_jni",
+      "result": "passed",
+      "scenarios": 14,
+      "unitTests": 28,
+      "receipt": "docs/audits/portuguese-app-adapter-validation-2026-11-28.json"
+    },
+    {
+      "kind": "publisher_frontend_parity",
+      "result": "passed",
+      "goldenVectors": 632,
+      "trainingSentences": 13582,
+      "mismatches": 0,
+      "receipt": "docs/audits/portuguese-frontend-validation-2026-11-28.json"
+    },
+    {
+      "kind": "telemetry_and_benchmark_boundaries",
+      "result": "passed",
+      "tests": 103,
+      "receipt": "docs/audits/portuguese-telemetry-validation-2026-11-28.json"
+    },
+    {
+      "kind": "closed_execution_diagnostics",
+      "result": "passed",
+      "tests": 9,
+      "scope": "Actual VoiceExecutionDiagnostics and JSON classes; full VoiceDiagnosticTrace graph not executed locally."
+    },
+    {
+      "kind": "report_contracts_and_readiness",
+      "result": "passed",
+      "tests": 159
+    },
+    {
+      "kind": "actual_reporting_http_receiver",
+      "result": "passed",
+      "tests": 80
+    },
+    {
+      "kind": "canonical_fast",
+      "result": "passed",
+      "tests": 1131,
+      "skipped": 7,
+      "androidIcuLiterals": 2480,
+      "androidIcuErrors": 0
+    },
+    {
+      "kind": "ktlint_changed_kotlin",
+      "result": "passed",
+      "files": 75
+    },
+    {
+      "kind": "full_android_compile_preflight",
+      "result": "blocked",
+      "reason": "8960MiB verified-headroom requirement not met; measurement status UNKNOWN. No full compile started; guard unchanged."
+    },
+    {
+      "kind": "app_routing_and_persistence",
+      "result": "passed",
+      "scopedTestExecutions": 305,
+      "coreSessionPreferences": 190,
+      "fullBackendViewModel": 22,
+      "playbackRouting": 29,
+      "realCompose": 59,
+      "queueTimelinePersistence": 2,
+      "mainScreenMetadataExcerpts": 3,
+      "receipt": "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/validation-summary.json"
+    }
+  ],
+  "publication": {
+    "normalPushAuthorized": true,
+    "mergePerformed": false,
+    "releasePublicationPerformed": false,
+    "expectedParent": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+    "strategy": "Rebase local work onto observed remote parent; publish exact validated tree with normal expected-head ref update; inspect remote commit and CI afterward.",
+    "reconciliation": "Local implementation rebased successfully onto the newer pagination-fix commit; concurrent change preserved.",
+    "postReconciliationFastGate": "passed",
+    "reviewedSourceIdentitiesMatch": true
+  },
+  "observedRemoteHead": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+  "model": {
+    "publisher": "joserui/tiny-voca-pt-pt",
+    "revision": "9d547821151d1f009eada6f49b5be73af77ae245",
+    "sha256": "bf12f20419b6485d986063348c497ad99bc0bf3d64339c8429e3c078ed0abf88",
+    "voices": [
+      "portuguese-f3",
+      "portuguese-m1"
+    ],
+    "downloadBytes": 21373686,
+    "license": "Apache-2.0"
+  },
+  "review": {
+    "independentCrossReview": true,
+    "fixed": [
+      "Android ICU-incompatible Java regex flags",
+      "Native preload and cleanup callback binding",
+      "Portuguese backend selection during preference/model preparation",
+      "Sole playback tempo ownership",
+      "Exact CPU thread residency and reporting",
+      "MediaPipe/benchmark evidence misclassification",
+      "Durable Portuguese voice/profile preservation during queued send, replay and retry",
+      "Missing-pack and legacy text-only queue delivery",
+      "Automatic replay ownership after newer capture or revoked lifecycle/settings access"
+    ]
+  },
+  "listeningEvidence": {
+    "samples": 14,
+    "source": "Fixed public validation phrases; real production app-adapter output on host",
+    "androidDeviceRecording": false,
+    "archiveSha256": "653ede392674a3ba343b955dd7e2b77f03f992bd6b6e43181cfb806f046fb7d8"
+  },
+  "reconciledRemoteHead": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def"
+}

@@ -590,6 +590,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.insert(4, "VOICE_STREAMING_PACK_EVIDENCE_V1")
         additions.insert(5, "VOICE_STREAMING_INSTALL_EVIDENCE_V1")
         additions.insert(6, "VOICE_POCKET_COMPILED_EVIDENCE_V1")
+        additions.insert(7, "VOICE_PORTUGUESE_EVIDENCE_V1")
         additions.insert(additions.index("VOICE_STREAMING_INSTALL_EVIDENCE_V1") + 1, "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1")
         additions.insert(additions.index("VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1") + 1, "VOICE_ALIGNMENT_INSTALL_V1")
         additions.insert(additions.index("VOICE_EXECUTION_EVIDENCE_V1") + 1, "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1")
@@ -747,12 +748,16 @@ class IssueReportHttpTest(unittest.TestCase):
         compiled_feature = "VOICE_POCKET_COMPILED_EVIDENCE_V1"
         self.assertNotIn(compiled_feature, self.client.get("/health/ready").json()["reportDiagnosticFeatures"])
         self.assertIn(compiled_feature, self.client.get("/health/ready?capabilities=extended").json()["reportDiagnosticFeatures"])
+        portuguese_feature = "VOICE_PORTUGUESE_EVIDENCE_V1"
+        self.assertNotIn(portuguese_feature, self.client.get("/health/ready").json()["reportDiagnosticFeatures"])
+        self.assertIn(portuguese_feature, self.client.get("/health/ready?capabilities=extended").json()["reportDiagnosticFeatures"])
         additions = {
-            "voice_engine": ("MEDIAPIPE", "COMPILED_POCKET"),
-            "voice_selected_backend": ("LITERT_KOKORO_CPU", "LITERT_KOKORO_GPU", "LITERT_KOKORO_NPU", "LITERT_KOKORO_GPU_OPTIMIZED", "LITERT_KOKORO_SM8750", "PHONON_CPU", "POCKET_CPU", "POCKET_GPU", "POCKET_NPU", "POCKET_MULTILINGUAL_CPU"),
-            "voice_failure_requested_backend": ("POCKET_GPU", "POCKET_NPU"),
+            "voice_engine": ("MEDIAPIPE", "COMPILED_POCKET", "PORTUGUESE"),
+            "voice_selected_backend": ("LITERT_KOKORO_CPU", "LITERT_KOKORO_GPU", "LITERT_KOKORO_NPU", "LITERT_KOKORO_GPU_OPTIMIZED", "LITERT_KOKORO_SM8750", "PHONON_CPU", "POCKET_CPU", "POCKET_GPU", "POCKET_NPU", "POCKET_MULTILINGUAL_CPU", "PORTUGUESE_CPU"),
+            "voice_failure_requested_backend": ("POCKET_GPU", "POCKET_NPU", "PORTUGUESE_CPU"),
+            "voice_effective_provider": ("PORTUGUESE_CPU",),
             "voice_install_pack": ("POCKET",),
-            "voice_fallback_source": ("LITERT_KOKORO", "PHONON", "POCKET"),
+            "voice_fallback_source": ("LITERT_KOKORO", "PHONON", "POCKET", "PORTUGUESE_CPU"),
         }
         for field, choices in additions.items():
             for value in choices:

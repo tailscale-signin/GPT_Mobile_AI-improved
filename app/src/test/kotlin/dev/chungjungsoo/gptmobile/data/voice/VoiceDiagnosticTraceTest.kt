@@ -37,6 +37,26 @@ class VoiceDiagnosticTraceTest {
         assertTrue("VOICE_FALLBACK_CAUSES_V1" in requireNotNull(VoiceDiagnosticTrace.manualSnapshot()).requiredServiceFeatures())
     }
 
+    @Test fun portugueseCpuKeepsItsObservedIdentityAndRequiresCompatibleReporting() {
+        var time = 100L
+        val trace = VoiceDiagnosticTrace({ time }, { 1_000 + time }, { true }, {})
+        val probe = trace.beginReply(1)
+        probe.engine(VoiceDiagnosticTrace.Engine.PORTUGUESE)
+        probe.selectedSpeechBackend("PORTUGUESE_CPU")
+        assertNull(trace.incidentFields()["voice_effective_provider"])
+        probe.responseText()
+        probe.speechProvider("tiny-voca-portuguese-cpu")
+        time += 200
+        probe.firstAudio(VoiceDiagnosticTrace.FirstAudio.PLAYBACK_HEAD)
+        assertEquals("PORTUGUESE", trace.incidentFields()["voice_engine"])
+        assertEquals("PORTUGUESE_CPU", trace.incidentFields()["voice_selected_backend"])
+        assertEquals("PORTUGUESE_CPU", trace.incidentFields()["voice_effective_provider"])
+        assertEquals("PORTUGUESE_CPU", trace.performance.snapshots.value.rows.single { it.metric == "text_to_audio" }.engine)
+        val snapshot = requireNotNull(VoiceDiagnosticTrace.manualSnapshot())
+        assertTrue("VOICE_PORTUGUESE_EVIDENCE_V1" in snapshot.requiredServiceFeatures())
+        assertFalse("VOICE_STREAMING_BACKEND_EVIDENCE_V1" in snapshot.requiredServiceFeatures())
+    }
+
     @Test fun streamingDelegateRequestCannotInheritObservedNativeExecution() {
         var time = 100L
         val trace = VoiceDiagnosticTrace({ time }, { 1_000 + time }, { true }, {})

@@ -19,6 +19,7 @@ NATIVE = ROOT / "local-kokoro-runtime/src/main/cpp"
 CMAKE = os.environ.get("KOKORO_TEST_CMAKE") or shutil.which("cmake")
 REQUIRED_TESTS = {
     "pocket_known_text_acoustic_alignment",
+    "portuguese_speech_model_boundary",
     "english_dictionary_misses",
     "speech_provider_execution_evidence",
     "speech_cache_audio_and_device_discovery",

@@ -20,8 +20,12 @@ import dev.chungjungsoo.gptmobile.data.voice.MediaPipeVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
+import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechModelStore
+import dev.chungjungsoo.gptmobile.data.voice.VoiceAzoresIsland
 import dev.chungjungsoo.gptmobile.data.voice.VoiceBackendCapabilityStore
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngine
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseRegion
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
 import io.mockk.coEvery
@@ -58,6 +62,94 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class VoiceBackendViewModelTest {
+    @Test fun portugueseVoiceAndProfileSurvivePreparationSupersessionWithoutDoubleApplyingTempo() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val owners = ViewModelStore()
+        try {
+            val saved = context().getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+            saved.edit().putString("backend", VoiceSpeechBackend.PORTUGUESE_CPU.name).putString("portuguese_voice", "portuguese-f3").commit()
+            val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
+            val settings = mockk<SettingRepository>()
+            every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
+            val portuguese = mockk<PortugueseSpeechModelStore>(relaxed = true)
+            every { portuguese.state } returns MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.READY))
+            every { portuguese.isReady() } returns true
+            val model = VoiceBackendViewModel(context(), settings, preferences, dispatcher, createPortugueseStore = { portuguese })
+            owners.put("voice", model)
+            runCurrent()
+            assertTrue(model.state.value.loaded)
+            assertEquals("pt-PT", model.state.value.synthesisProfile(VoiceSynthesisPreferences()).tag)
+            assertEquals("portuguese-f3", model.state.value.streamingVoiceId)
+            val profile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL, .5f)
+            model.configurePortuguese(profile)
+            assertFalse(model.state.value.loaded)
+            model.selectBackend(VoiceSpeechBackend.CPU)
+            assertEquals(VoiceSpeechBackend.CPU, model.state.value.backend)
+            model.selectBackend(VoiceSpeechBackend.PORTUGUESE_CPU)
+            model.configureSpeech(KokoroVoice.HEART, 1.5f)
+            runCurrent()
+            assertTrue(model.state.value.loaded)
+            assertTrue(model.state.value.factory.isReady())
+            val ordinary = model.state.value.factory
+            val translated = model.translationFactory("pt-PT", "portuguese-m1", profile)
+            assertEquals(VoiceSpeechBackend.PORTUGUESE_CPU, translated.selectedBackend)
+            assertTrue(translated.identity.contains("AZORES:SAO_MIGUEL:${.5f.toBits()}"))
+            assertTrue(translated.identity.endsWith("voice=portuguese-m1"))
+            assertSame(ordinary, model.state.value.factory)
+            assertTrue(runCatching { model.translationFactory("pt-PT", "rafael", profile) }.exceptionOrNull() is IllegalArgumentException)
+            model.selectStreamingVoice("portuguese-m1")
+            runCurrent()
+            assertEquals("portuguese-m1", saved.getString("portuguese_voice", null))
+            coVerify(exactly = 0) { portuguese.install() }
+        } finally {
+            owners.clear()
+            applicationScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun portugueseRemovalCancelsAndWaitsForTheInstallOwner() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val owners = ViewModelStore()
+        val finish = CompletableDeferred<Unit>()
+        try {
+            val disk = context().getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+            disk.edit().putString("backend", VoiceSpeechBackend.PORTUGUESE_CPU.name).commit()
+            val preferences = VoiceBackendPreferenceStore({ disk }, applicationScope)
+            val settings = mockk<SettingRepository>()
+            every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
+            val portuguese = mockk<PortugueseSpeechModelStore>(relaxed = true)
+            every { portuguese.state } returns MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))
+            coEvery { portuguese.install() } coAnswers {
+                withContext(NonCancellable) { finish.await() }
+                Unit
+            }
+            val model = VoiceBackendViewModel(context(), settings, preferences, dispatcher, createPortugueseStore = { portuguese })
+            owners.put("voice", model)
+            runCurrent()
+            model.installStreamingModel()
+            runCurrent()
+            model.removeStreamingModel()
+            runCurrent()
+            assertTrue(model.state.value.removingPortugueseModel)
+            verify(exactly = 1) { portuguese.cancelInstall() }
+            coVerify(exactly = 0) { portuguese.remove() }
+            finish.complete(Unit)
+            runCurrent()
+            coVerify(exactly = 1) { portuguese.remove() }
+            assertFalse(model.state.value.removingPortugueseModel)
+        } finally {
+            finish.complete(Unit)
+            owners.clear()
+            applicationScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun multilingualAlignmentInstallIsExplicitAndRemovalWaitsForCancelledOwner() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

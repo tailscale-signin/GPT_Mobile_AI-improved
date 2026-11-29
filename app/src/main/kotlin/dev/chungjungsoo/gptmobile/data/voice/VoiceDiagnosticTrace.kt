@@ -22,7 +22,7 @@ class VoiceDiagnosticTrace internal constructor(
     private val allowed: () -> Boolean = { LocalDiagnosticsPolicy.enabled && !AppLogRecorder.privateSessionActive && !IssueReportIncidents.privateSession.value },
     private val retainSnapshot: (IssueReportDiagnostics) -> Unit = ReportDiagnosticSnapshots::retain
 ) {
-    enum class Engine { SYSTEM, LOCAL, KOKORO, MEDIAPIPE, COMPILED_POCKET }
+    enum class Engine { SYSTEM, LOCAL, KOKORO, MEDIAPIPE, COMPILED_POCKET, PORTUGUESE }
     enum class Focus { GRANTED, DENIED, ERROR, NOT_REQUESTED }
     enum class PlaybackAudioMode {
         NORMAL,
@@ -171,7 +171,7 @@ class VoiceDiagnosticTrace internal constructor(
 
     private fun performanceEngine(metric: String): String = when (metric) {
         "final_to_request", "request_to_text", "text_to_queue" -> "SESSION"
-        else -> if (values["voice_engine"] in setOf(Engine.KOKORO.name, Engine.MEDIAPIPE.name, Engine.COMPILED_POCKET.name)) speechProvider ?: values["voice_engine"] as String else values["voice_engine"] as? String ?: "SESSION"
+        else -> if (values["voice_engine"] in setOf(Engine.KOKORO.name, Engine.MEDIAPIPE.name, Engine.COMPILED_POCKET.name, Engine.PORTUGUESE.name)) speechProvider ?: values["voice_engine"] as String else values["voice_engine"] as? String ?: "SESSION"
     }
 
     /** Backends retain this immutable ticket inside their capture/playback operation. */
@@ -210,6 +210,7 @@ class VoiceDiagnosticTrace internal constructor(
         fun speechProvider(raw: String) = owner.record(this) {
             val provider = when (raw) {
                 "cpu" -> "KOKORO_CPU"
+                "tiny-voca-portuguese-cpu" -> "PORTUGUESE_CPU"
                 "qnn-gpu" -> "QNN_GPU"
                 "qnn-htp" -> "QNN_HTP"
                 "gateway-cuda" -> "GATEWAY_CUDA"
@@ -238,6 +239,7 @@ class VoiceDiagnosticTrace internal constructor(
             if (outcome !in setOf("STARTED", "SUCCEEDED", "FAILED") || target !in setOf("SYSTEM", "KOKORO_CPU")) return@record
             val source = when (failure.sourceProvider) {
                 "cpu" -> "KOKORO_CPU"
+                "tiny-voca-portuguese-cpu" -> "PORTUGUESE_CPU"
                 "qnn-gpu" -> "QNN_GPU"
                 "qnn-htp" -> "QNN_HTP"
                 "gateway-cuda" -> "GATEWAY_CUDA"

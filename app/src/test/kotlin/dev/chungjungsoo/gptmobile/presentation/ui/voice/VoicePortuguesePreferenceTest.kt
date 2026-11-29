@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAzoresIsland
 import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
@@ -29,7 +30,7 @@ class VoicePortuguesePreferenceTest {
         val saved = readVoicePreferences(mapOf("reply_language" to "pt-PT", "language" to "pt-BR", "synthesis_language" to "pt-BR"))
         assertEquals("pt-PT", saved.replyLanguage)
         assertTrue(saved.replyLanguageExplicit)
-        assertEquals(VoiceLanguageOutput.TEXT_ONLY, saved.replyOutput)
+        assertEquals(VoiceLanguageOutput.SPOKEN, saved.replyOutput)
         assertEquals("pt-BR", saved.language)
         assertEquals("pt-BR", saved.synthesis.language)
         assertEquals(VoicePortugueseProfile(), saved.portugueseProfile)
@@ -88,7 +89,7 @@ class VoicePortuguesePreferenceTest {
         assertEquals("pt-PT", saved.language)
         assertEquals("pt-PT", saved.replyLanguage)
         assertTrue(saved.replyLanguageExplicit)
-        assertEquals(VoiceLanguageOutput.TEXT_ONLY, saved.replyOutput)
+        assertEquals(VoiceLanguageOutput.SPOKEN, saved.replyOutput)
         assertEquals(VoicePortugueseProfile(VoicePortugueseRegion.AZORES), saved.portugueseProfile)
         assertEquals(VoicePronunciationLocales.AZORES, saved.tuning.pronunciationLanguage("pt-PT"))
         assertEquals(mapOf("São" to "são", "Melo" to "mê lo"), saved.tuning.dictionary("pt-PT"))
@@ -101,11 +102,11 @@ class VoicePortuguesePreferenceTest {
             mapOf("reply_language" to "pt-PT", "portuguese_region" to "unknown", "portuguese_island" to "SAO_MIGUEL", "reply_output" to "unknown", "translation_target_language" to "pt-PT", "translation_target_voice" to "rafael", "translation_target_output" to "SPOKEN")
         )
         assertEquals(VoicePortugueseProfile(), saved.portugueseProfile)
-        assertEquals(VoiceLanguageOutput.TEXT_ONLY, saved.replyOutput)
+        assertEquals(VoiceLanguageOutput.SPOKEN, saved.replyOutput)
         assertEquals("pt-PT", saved.translationPair.translationLanguage)
-        assertEquals(VoiceLanguageOutput.TEXT_ONLY, saved.translationPair.translationOutput)
-        assertEquals("", saved.translationPair.translationVoiceId)
-        assertFalse(requireNotNull(saved.translationPair.resolve("en")).canSpeak)
+        assertEquals(VoiceLanguageOutput.SPOKEN, saved.translationPair.translationOutput)
+        assertEquals(PortugueseSpeechCatalog.VOICES.first(), saved.translationPair.translationVoiceId)
+        assertTrue(requireNotNull(saved.translationPair.resolve("en")).canSpeak)
     }
 
     @Test fun legacyRegionalTranslationTargetKeepsItsProfileWithoutChangingTheOrdinaryReplyLanguage() {
@@ -115,7 +116,7 @@ class VoicePortuguesePreferenceTest {
         assertEquals("pt-PT", saved.translationPair.translationLanguage)
         assertEquals(VoicePortugueseProfile(VoicePortugueseRegion.AZORES), saved.portugueseProfile)
         assertEquals(saved.portugueseProfile, saved.translationPair.portugueseProfile)
-        assertFalse(requireNotNull(saved.translationPair.resolve("en")).canSpeak)
+        assertTrue(requireNotNull(saved.translationPair.resolve("en")).canSpeak)
     }
 
     @Test fun regionalPreferenceAndTextOnlyPairPersistWithoutChangingExplicitNpuSelection() = runTest {
@@ -124,7 +125,7 @@ class VoicePortuguesePreferenceTest {
         disk.edit().clear().commit()
         val store = VoicePreferenceStore({ disk }, backgroundScope)
         runCurrent()
-        val profile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL)
+        val profile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL, .5f)
         val request = requireNotNull(store.preferences.value).copy(
             language = "pt-PT",
             replyLanguage = "pt-PT",
@@ -134,7 +135,7 @@ class VoicePortuguesePreferenceTest {
             recognitionModel = VoiceRecognitionModel.NEMOTRON_3_5,
             recognitionCompute = VoiceRecognitionCompute.NPU,
             recognitionComputeAutomatic = false,
-            translationPair = VoiceTranslationPair(translationLanguage = "pt-PT").normalized()
+            translationPair = VoiceTranslationPair(translationLanguage = "pt-PT", translationOutput = VoiceLanguageOutput.TEXT_ONLY).normalized()
         )
         store.save(request)
         runCurrent()
@@ -146,5 +147,6 @@ class VoicePortuguesePreferenceTest {
         assertEquals(profile, requireNotNull(restored.translationPair.resolve("en")).portugueseProfile)
         assertEquals("pt-PT", disk.getString("reply_language", null))
         assertEquals("TEXT_ONLY", disk.getString("translation_target_output", null))
+        assertEquals(.5f, disk.getFloat("portuguese_accent_strength", -1f), 0f)
     }
 }

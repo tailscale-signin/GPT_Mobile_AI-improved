@@ -53,6 +53,7 @@ internal class VoiceRuntime(
 
     // The accepted turn owns its output until playback drains, including screen recreation.
     val translationOutput = mutableStateOf<VoiceTranslationPlayback?>(null)
+    val portugueseOutput = mutableStateOf<VoicePortuguesePlaybackOutput?>(null)
 }
 
 /** Navigation owns native runtimes; a recreated composition only attaches a presentation. */

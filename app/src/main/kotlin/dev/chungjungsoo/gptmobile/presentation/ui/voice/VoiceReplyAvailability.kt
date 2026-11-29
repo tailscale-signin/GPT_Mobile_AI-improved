@@ -32,6 +32,8 @@ internal fun voiceReplyLanguageLabel(language: String, portuguese: VoicePortugue
 internal fun voiceReplyAvailabilityNotice(language: String, output: VoiceLanguageOutput, actualVoice: SpeechLanguage): String? =
     if (voiceReplyCanSpeak(language, output, actualVoice)) {
         null
+    } else if (output == VoiceLanguageOutput.TEXT_ONLY) {
+        "Text-only replies are selected. Choose spoken replies to enable speech."
     } else if (VoiceReplyLanguages.canonicalLanguage(language) == "pt-PT") {
         "Text-only replies. No compatible Portuguese (Portugal) speaking voice is installed."
     } else {

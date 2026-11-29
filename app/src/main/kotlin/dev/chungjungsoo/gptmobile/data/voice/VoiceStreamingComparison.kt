@@ -19,7 +19,7 @@ internal data class VoiceIndependentSpeechQuality(
     val outputRouteIdentity: String? = null
 ) {
     init {
-        require(backend.isStreamingLocal && modelSha256.matches(Regex("[a-f0-9]{64}")))
+        require(backend.isStreamingLocal && requestedSpeechDelegate(backend) != "UNSUPPORTED" && modelSha256.matches(Regex("[a-f0-9]{64}")))
         require(runtimeId.matches(Regex("[A-Za-z0-9_.:+-]{1,160}")) && voiceId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
         require(speechRate.isFinite() && speechRate in .5f..2f && route.matches(Regex("[a-z0-9_-]{1,64}")))
         require(pcmProcessingId.matches(Regex("[A-Za-z0-9._-]{1,160}")))

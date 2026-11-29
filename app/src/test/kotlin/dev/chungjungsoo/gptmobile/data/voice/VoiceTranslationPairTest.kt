@@ -105,14 +105,14 @@ class VoiceTranslationPairTest {
         assertEquals("fr-FR", VoiceResponsePolicy.TRANSLATE_FRENCH.targetLanguageTag)
     }
 
-    @Test fun portugalDefaultsToTextOnlyWithoutBorrowingTheBrazilianVoice() {
+    @Test fun portugalDefaultsToItsOwnVoiceWithoutBorrowingTheBrazilianVoice() {
         val selected = VoiceTranslationPair(translationLanguage = "pt-PT", translationVoiceId = "rafael").normalized()
         assertEquals("pt-PT", selected.translationLanguage)
-        assertEquals(VoiceLanguageOutput.TEXT_ONLY, selected.translationOutput)
-        assertEquals("", selected.translationVoiceId)
+        assertEquals(VoiceLanguageOutput.SPOKEN, selected.translationOutput)
+        assertEquals(PortugueseSpeechCatalog.VOICES.first(), selected.translationVoiceId)
         val target = requireNotNull(selected.resolve("en"))
         assertEquals("pt-PT", target.targetLanguage)
-        assertFalse(target.canSpeak)
+        assertTrue(target.canSpeak)
         assertEquals(VoiceResponsePolicy.TRANSLATE_EUROPEAN_PORTUGUESE, target.responsePolicy)
         assertNull(selected.copy(translationVoiceId = "rafael", translationOutput = VoiceLanguageOutput.SPOKEN).validated())
         assertNull(target.copy(voiceId = "rafael", output = VoiceLanguageOutput.SPOKEN).validated())
@@ -137,7 +137,7 @@ class VoiceTranslationPairTest {
         for (detected in listOf(null, "pt", "pt-PT", "pt-BR")) assertNull(pair.resolve(detected))
         assertNull(pair.copy(sourceLanguage = "pt").validated())
         assertEquals("pt-BR", requireNotNull(pair.copy(sourceLanguage = "pt-PT").resolve(null)).targetLanguage)
-        assertFalse(requireNotNull(pair.copy(sourceLanguage = "pt-BR").resolve(null)).canSpeak)
+        assertTrue(requireNotNull(pair.copy(sourceLanguage = "pt-BR").resolve(null)).canSpeak)
     }
 
     @Test fun acceptedAzoreanRegionAndIslandSurviveSerializationAndSettingsChanges() {

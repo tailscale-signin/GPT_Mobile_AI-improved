@@ -12,6 +12,11 @@ recordings for synthesis. No model training is performed. A successful render
 establishes that the selected phonemes ran through the recorded model, not that
 the result has an authentic or natural Azorean accent.
 
+For speech inside the Android app, see [Portuguese and experimental São Miguel
+speech](portuguese-android-speech.md). That implementation uses the separate
+two-voice tiny-voca model and a complete local frontend; the Piper artifacts in
+this document remain controlled desktop experiments.
+
 ## Reference scope
 
 The [public source catalogue](../audits/azorean-video-reference-sources.json)

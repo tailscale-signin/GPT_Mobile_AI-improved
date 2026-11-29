@@ -83,9 +83,9 @@ private fun voicePerformanceJson(snapshot: VoicePerformanceSnapshot, latest: Voi
                     add(
                         buildJsonObject {
                             put("metric", row.metric)
-                            val sdkFamily = row.engine.takeIf { it in SDK_FAMILIES }
-                            put("observedProvider", row.engine.takeIf { sdkFamily == null }?.let(::JsonPrimitive) ?: JsonNull)
-                            put("modelFamily", sdkFamily?.let(::JsonPrimitive) ?: JsonNull)
+                            val modelFamily = row.engine.takeIf { it in MODEL_FAMILIES }
+                            put("observedProvider", row.engine.takeIf { modelFamily == null }?.let(::JsonPrimitive) ?: JsonNull)
+                            put("modelFamily", modelFamily?.let(::JsonPrimitive) ?: JsonNull)
                             put("warm", row.warm?.let(::JsonPrimitive) ?: JsonNull)
                             put("samples", row.count)
                             put("observedSamples", row.observedSamples)
@@ -102,9 +102,10 @@ private fun voicePerformanceJson(snapshot: VoicePerformanceSnapshot, latest: Voi
             synthesis?.let { sample ->
                 buildJsonObject {
                     val sdk = streamingExecution(sample.executionProvider)
-                    val nativeThreads = sample.executionProvider in setOf("cpu", "qnn-gpu", "qnn-htp")
-                    put("observedProvider", sample.executionProvider.takeIf { it in setOf("cpu", "qnn-gpu", "qnn-htp", "gateway-cuda") }?.let(::JsonPrimitive) ?: JsonNull)
-                    put("modelFamily", sdk?.first?.let(::JsonPrimitive) ?: JsonNull)
+                    val nativeThreads = sample.executionProvider in NATIVE_THREAD_PROVIDERS
+                    put("observedProvider", sample.executionProvider.takeIf { it in OBSERVED_PROVIDERS }?.let(::JsonPrimitive) ?: JsonNull)
+                    val modelFamily = sdk?.first ?: "PORTUGUESE".takeIf { sample.executionProvider == "tiny-voca-portuguese-cpu" }
+                    put("modelFamily", modelFamily?.let(::JsonPrimitive) ?: JsonNull)
                     put("requestedDelegate", sdk?.second?.let(::JsonPrimitive) ?: JsonNull)
                     put("route", sample.route.takeIf { it in setOf("speaker", "earpiece", "bluetooth", "usb", "wired", "other") }?.let(::JsonPrimitive) ?: JsonNull)
                     put("clockBasis", sample.clockBasis.takeIf { it in setOf("audio_timestamp", "playback_head") }?.let(::JsonPrimitive) ?: JsonNull)
@@ -140,7 +141,9 @@ private fun voicePerformanceJson(snapshot: VoicePerformanceSnapshot, latest: Voi
     return document
 }
 
-private val SDK_FAMILIES = setOf("MEDIAPIPE", "MEDIAPIPE_KOKORO", "MEDIAPIPE_PHONON", "MEDIAPIPE_POCKET", "COMPILED_POCKET")
+private val MODEL_FAMILIES = setOf("MEDIAPIPE", "MEDIAPIPE_KOKORO", "MEDIAPIPE_PHONON", "MEDIAPIPE_POCKET", "COMPILED_POCKET", "PORTUGUESE")
+private val NATIVE_THREAD_PROVIDERS = setOf("cpu", "qnn-gpu", "qnn-htp", "tiny-voca-portuguese-cpu")
+private val OBSERVED_PROVIDERS = NATIVE_THREAD_PROVIDERS + "gateway-cuda"
 
 private fun streamingExecution(provider: String): Pair<String, String>? = when (provider) {
     "mediapipe-kokoro-cpu-requested" -> "MEDIAPIPE_KOKORO" to "CPU"
@@ -165,7 +168,7 @@ private fun performanceExecutionJson(evidence: VoiceSpeechExecutionEvidence) = b
     }
     val profiled = evidence.profileAvailable == true
     put("selectedBackend", evidence.selectedBackend.name)
-    put("effectiveProvider", evidence.effectiveProvider.takeIf { it in setOf("cpu", "qnn-gpu", "qnn-htp", "gateway-cuda") }?.let(::JsonPrimitive) ?: JsonNull)
+    put("effectiveProvider", evidence.effectiveProvider.takeIf { it in OBSERVED_PROVIDERS }?.let(::JsonPrimitive) ?: JsonNull)
     put("stage", evidence.stage.name)
     put("failure", evidence.failure?.name?.let(::JsonPrimitive) ?: JsonNull)
     put("audioTimingValidated", evidence.verifiedAudio)

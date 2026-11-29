@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceModelResidencyTest {
+    @Test fun portugueseNativeSessionRequiresTheSameCpuThreadCount() {
+        val factory = factory(VoiceSpeechBackend.PORTUGUESE_CPU, nativeAssets = false)
+        val warm = KokoroVoiceOutput.ModelKey("unused-native-lexicon", 2, factory)
+        assertTrue(warm.sameResident(KokoroVoiceOutput.ModelKey("another-unused-lexicon", 2, factory)))
+        assertFalse(warm.sameResident(KokoroVoiceOutput.ModelKey("unused-native-lexicon", 4, factory)))
+    }
+
     @Test fun compiledPocketReopensItsCpuTransformerWhenThreadsChange() {
         for (backend in listOf(VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU)) {
             val factory = factory(backend, nativeAssets = false)

@@ -12,7 +12,7 @@ class VoicePortugueseProfileTest {
         assertEquals("pt-BR", VoiceReplyLanguages.canonicalLanguage("pt-BR"))
         assertEquals("pt-BR", VoiceReplyLanguages.canonicalLanguage("pt"))
         assertEquals("pt-PT", VoiceReplyLanguages.canonicalLanguage("pt-PT-azores"))
-        assertTrue(requireNotNull(VoiceReplyLanguages.profile("pt-PT")).voices.isEmpty())
+        assertEquals(PortugueseSpeechCatalog.VOICES, requireNotNull(VoiceReplyLanguages.profile("pt-PT")).voices)
         assertEquals(listOf("pt-BR", "pt-PT"), VoiceReplyLanguages.translationProfiles.filter { it.dictionaryLanguage == "pt" }.map { it.tag })
         assertEquals("pt-BR", MediaPipeSpeechVoices.profile(MediaPipeSpeechEngine.POCKET_MULTILINGUAL, "rafael")?.tag)
         assertFalse(SpeechLanguages.synthesis.any { it.tag == "pt-PT" })
@@ -45,7 +45,8 @@ class VoicePortugueseProfileTest {
         assertTrue(regional.instruction().contains("Use standard Portuguese spelling"))
         assertTrue(regional.instruction().contains("do not invent dialect words"))
         assertEquals(VoiceResponsePolicy.REPLY_BRAZILIAN_PORTUGUESE, VoiceResponsePolicy.forLanguage("pt-BR", portugueseProfile = profile))
-        assertEquals(VoiceLanguageOutput.TEXT_ONLY, VoiceLanguageOutput.defaultForLanguage("pt-PT"))
+        assertEquals(VoiceLanguageOutput.SPOKEN, VoiceLanguageOutput.defaultForLanguage("pt-PT"))
+        assertEquals(VoiceLanguageOutput.TEXT_ONLY, VoiceLanguageOutput.restore("TEXT_ONLY", "pt-PT"))
         assertEquals(VoiceLanguageOutput.SPOKEN, VoiceLanguageOutput.defaultForLanguage("pt-BR"))
     }
 }

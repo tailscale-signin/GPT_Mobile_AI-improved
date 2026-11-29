@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
 class VoicePortugueseSettingsTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun portugalAndAzoresSelectPortugalTextWithoutInventingASpeakingVoice() {
+    @Test fun portugalAndAzoresSelectSeparatePortugalVoiceRouteWithoutStartingAnInstall() {
         var selected by mutableStateOf("en-US")
         var regional by mutableStateOf(VoicePortugueseProfile())
         val selections = mutableListOf<String>()
@@ -66,7 +66,7 @@ class VoicePortugueseSettingsTest {
         }
         compose.runOnIdle { assertTrue(selections.isEmpty()) }
         scrollTo("voice_reply_language_azores")
-        compose.onNodeWithText("Text only until a compatible voice is installed").assertIsDisplayed()
+        compose.onNodeWithText("Portugal voices with experimental São Miguel pronunciation").assertIsDisplayed()
         compose.onNodeWithTag("voice_reply_language_azores").performClick().assertIsSelected()
         compose.runOnIdle {
             assertEquals("pt-PT", selected)
@@ -74,12 +74,12 @@ class VoicePortugueseSettingsTest {
             assertEquals(0, installs)
         }
         scrollTo("voice_reply_language_pt-PT")
-        compose.onNodeWithText("Text only · voice unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Text only · voice unavailable").assertDoesNotExist()
         compose.onNodeWithTag("voice_reply_language_pt-PT").performClick().assertIsSelected()
         compose.runOnIdle {
             assertEquals(VoicePortugueseProfile(), regional)
             assertEquals(listOf("pt-PT", "pt-PT"), selections)
-            assertTrue(requireNotNull(VoiceReplyLanguages.profile(selected)).voices.isEmpty())
+            assertFalse(requireNotNull(VoiceReplyLanguages.profile(selected)).voices.isEmpty())
             assertEquals(0, installs)
         }
     }
@@ -121,10 +121,41 @@ class VoicePortugueseSettingsTest {
                 assertEquals("PT-20", regional.regionCode)
             }
         }
-        compose.onNodeWithText("Replies use European Portuguese spelling and preserve regional vocabulary. A regional preference does not install a speaking voice.").assertIsDisplayed()
+        compose.onNodeWithText("Replies preserve the selected island preference. Speech uses the Portuguese base voice; a distinct accent for this island is not implemented.").assertIsDisplayed()
         choose("Azores", "Portugal")
         compose.onNodeWithText("Island").assertDoesNotExist()
         compose.runOnIdle { assertEquals(VoicePortugueseProfile(), regional) }
+    }
+
+    @Test fun saoMiguelCoverageChoicesKeepTheirExactSavedLevels() {
+        var regional by mutableStateOf(VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL))
+        compose.setContent { MaterialTheme { VoicePortugueseProfileChoices(regional, { regional = it }) } }
+        choose("Expanded", "Light")
+        compose.runOnIdle { assertEquals(.5f, regional.accentStrength, 0f) }
+        choose("Light", "Mainland")
+        compose.runOnIdle { assertEquals(0f, regional.accentStrength, 0f) }
+        choose("Mainland", "Expanded")
+        compose.runOnIdle { assertEquals(1f, regional.accentStrength, 0f) }
+    }
+
+    @Test fun portugueseModelControlsFollowTheirOwnInstallationState() {
+        var model by mutableStateOf(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))
+        var installs = 0
+        var cancels = 0
+        var removes = 0
+        compose.setContent { MaterialTheme { PortugueseSpeechModelCard(model, true, { installs++ }, { cancels++ }, { removes++ }) } }
+        compose.onNodeWithTag("download_portuguese_speech").performClick()
+        compose.runOnIdle {
+            assertEquals(1, installs)
+            model = LocalVoiceModelState(LocalVoiceModelStatus.DOWNLOADING)
+        }
+        compose.onNodeWithTag("cancel_portuguese_speech").performClick()
+        compose.runOnIdle {
+            assertEquals(1, cancels)
+            model = LocalVoiceModelState(LocalVoiceModelStatus.READY)
+        }
+        compose.onNodeWithTag("remove_portuguese_speech").performClick()
+        compose.runOnIdle { assertEquals(1, removes) }
     }
 
     @Test fun disabledRegionalControlsCannotReplaceTheAcceptedPreference() {
@@ -136,7 +167,7 @@ class VoicePortugueseSettingsTest {
         compose.runOnIdle { assertEquals(0, changes) }
     }
 
-    @Test fun eitherTranslationSideUsesTextOnlyForPortugalAndRestoresSpokenForASupportedLanguage() {
+    @Test fun eitherTranslationSideSelectsPortugueseSpeechAndHonorsExplicitTextOnly() {
         var pair by mutableStateOf(VoiceTranslationPair())
         var installs = 0
         compose.setContent {
@@ -164,14 +195,19 @@ class VoicePortugueseSettingsTest {
             choose(originalLabel, portugalLabel)
             compose.runOnIdle {
                 assertEquals("pt-PT", if (baseSide) pair.baseLanguage else pair.translationLanguage)
-                assertEquals(VoiceLanguageOutput.TEXT_ONLY, if (baseSide) pair.baseOutput else pair.translationOutput)
-                assertEquals("", if (baseSide) pair.baseVoiceId else pair.translationVoiceId)
-                assertFalse(requireNotNull(pair.targetFor("pt-PT")).canSpeak)
+                assertEquals(VoiceLanguageOutput.SPOKEN, if (baseSide) pair.baseOutput else pair.translationOutput)
+                assertTrue((if (baseSide) pair.baseVoiceId else pair.translationVoiceId) in requireNotNull(VoiceReplyLanguages.profile("pt-PT")).voices)
+                assertTrue(requireNotNull(pair.targetFor("pt-PT")).canSpeak)
                 assertEquals(0, installs)
             }
             scrollTo(voiceTag)
-            compose.onNodeWithText("$portugalLabel · Text only; no compatible voice is installed.").assertIsDisplayed()
-            compose.onNodeWithText("Voice for $portugalLabel").assertDoesNotExist()
+            choose("Spoken", "Text only")
+            compose.runOnIdle {
+                assertEquals(VoiceLanguageOutput.TEXT_ONLY, if (baseSide) pair.baseOutput else pair.translationOutput)
+                assertEquals("", if (baseSide) pair.baseVoiceId else pair.translationVoiceId)
+                assertFalse(requireNotNull(pair.targetFor("pt-PT")).canSpeak)
+            }
+            compose.onNodeWithText("Voice for $portugalLabel").assertIsDisplayed()
             scrollTo(languageTag)
             choose(portugalLabel, originalLabel)
             compose.runOnIdle {
@@ -253,7 +289,7 @@ class VoicePortugueseSettingsTest {
             )
         }
         compose.onNodeWithTag("voice_translation_source_required").assertDoesNotExist()
-        compose.onNodeWithTag("local_voice_setup").assertExists()
+        compose.onNodeWithTag("local_voice_setup").assertIsDisplayed()
     }
 
     private fun scrollTo(tag: String) {

@@ -134,7 +134,12 @@ internal fun VoiceReplyLanguageDialog(
     cancelForcedAlignment: () -> Unit = {},
     removeForcedAlignment: () -> Unit = {},
     portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(),
-    changePortugueseProfile: (VoicePortugueseProfile) -> Unit = {}
+    changePortugueseProfile: (VoicePortugueseProfile) -> Unit = {},
+    portugueseModel: LocalVoiceModelState? = null,
+    portugueseModelEnabled: Boolean = true,
+    installPortugueseModel: () -> Unit = {},
+    cancelPortugueseModel: () -> Unit = {},
+    removePortugueseModel: () -> Unit = {}
 ) {
     AlertDialog(
         onDismissRequest = dismiss,
@@ -180,11 +185,16 @@ internal fun VoiceReplyLanguageDialog(
                     }
                     item {
                         Column(Modifier.testTag("voice_translation_base_voice").padding(bottom = 12.dp)) {
+                            if (base.tag == "pt-PT") {
+                                VoiceChoice("Portuguese output", pair.baseOutput.name, VoiceLanguageOutput.entries.map { it.name to if (it == VoiceLanguageOutput.SPOKEN) "Spoken" else "Text only" }, {
+                                    changeTranslationPair(pair.copy(baseOutput = VoiceLanguageOutput.valueOf(it)).normalized())
+                                })
+                            }
                             if (base.voices.isEmpty()) {
                                 Text("${base.label} · Text only; no compatible voice is installed.", style = MaterialTheme.typography.bodySmall)
                             } else {
-                                VoiceChoice("Voice for ${base.label}", pair.baseVoiceId, base.voices.map { it to it.replaceFirstChar(Char::uppercaseChar) }, {
-                                    changeTranslationPair(pair.copy(baseVoiceId = it).normalized())
+                                VoiceChoice("Voice for ${base.label}", pair.baseVoiceId, base.voices.map { it to VoiceReplyLanguages.voiceLabel(it) }, {
+                                    changeTranslationPair(pair.copy(baseVoiceId = it, baseOutput = VoiceLanguageOutput.SPOKEN).normalized())
                                 })
                             }
                         }
@@ -198,11 +208,16 @@ internal fun VoiceReplyLanguageDialog(
                     }
                     item {
                         Column(Modifier.testTag("voice_translation_target_voice").padding(bottom = 12.dp)) {
+                            if (target.tag == "pt-PT") {
+                                VoiceChoice("Portuguese output", pair.translationOutput.name, VoiceLanguageOutput.entries.map { it.name to if (it == VoiceLanguageOutput.SPOKEN) "Spoken" else "Text only" }, {
+                                    changeTranslationPair(pair.copy(translationOutput = VoiceLanguageOutput.valueOf(it)).normalized())
+                                })
+                            }
                             if (target.voices.isEmpty()) {
                                 Text("${target.label} · Text only; no compatible voice is installed.", style = MaterialTheme.typography.bodySmall)
                             } else {
-                                VoiceChoice("Voice for ${target.label}", pair.translationVoiceId, target.voices.map { it to it.replaceFirstChar(Char::uppercaseChar) }, {
-                                    changeTranslationPair(pair.copy(translationVoiceId = it).normalized())
+                                VoiceChoice("Voice for ${target.label}", pair.translationVoiceId, target.voices.map { it to VoiceReplyLanguages.voiceLabel(it) }, {
+                                    changeTranslationPair(pair.copy(translationVoiceId = it, translationOutput = VoiceLanguageOutput.SPOKEN).normalized())
                                 })
                             }
                         }
@@ -276,7 +291,7 @@ internal fun VoiceReplyLanguageDialog(
                                 RadioButton(checked, onClick = null)
                                 Column {
                                     Text("Portuguese · Azores")
-                                    Text("Text only until a compatible voice is installed", style = MaterialTheme.typography.bodySmall)
+                                    Text("Portugal voices with experimental São Miguel pronunciation", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -285,6 +300,7 @@ internal fun VoiceReplyLanguageDialog(
                 if (!translationMode && selected == "pt-PT" || translationMode && "pt-PT" in listOf(translationPair.baseLanguage, translationPair.translationLanguage)) {
                     item(key = "portuguese_profile") {
                         VoicePortugueseProfileChoices(portugueseProfile, changePortugueseProfile)
+                        PortugueseSpeechModelCard(portugueseModel, portugueseModelEnabled, installPortugueseModel, cancelPortugueseModel, removePortugueseModel)
                     }
                 }
             }
@@ -307,7 +323,7 @@ internal fun TranslationVoicePack(state: LocalVoiceModelState?, install: () -> U
                 TextButton(onClick = cancel, modifier = Modifier.testTag("voice_translation_pack_cancel")) { Text("Cancel download") }
             }
             else -> {
-                Text("Available translation voices use this pack. Portugal Portuguese and Azores replies remain text-only until a compatible voice is installed.", style = MaterialTheme.typography.bodySmall)
+                Text("English and the other Pocket translation voices use this pack. Portuguese from Portugal uses its separate Portuguese voice pack.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = install, modifier = Modifier.testTag("voice_translation_pack_install")) {
                     Text("Download multilingual voices · ${(model.downloadBytes + 524_288) / 1_048_576} MiB")
                 }

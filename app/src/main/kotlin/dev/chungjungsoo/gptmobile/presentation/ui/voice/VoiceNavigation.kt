@@ -55,7 +55,10 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         var advancedSetup by rememberSaveable { mutableStateOf(false) }
         var choosePreset by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(backendOwner, preferences) {
-            preferences?.let { backendOwner.configureSpeech(it.synthesis.nativeVoice(it.kokoroVoice), it.rate, it.kokoroBucket, it.incrementalSpeech, it.nativeModelVariant, it.synthesis) }
+            preferences?.let {
+                backendOwner.configurePortuguese(it.portugueseProfile)
+                backendOwner.configureSpeech(it.synthesis.nativeVoice(it.kokoroVoice), it.rate, it.kokoroBucket, it.incrementalSpeech, it.nativeModelVariant, it.synthesis)
+            }
         }
         val stores by voiceSettings.modelStores.collectAsStateWithLifecycle()
         val moonshine = stores?.moonshine?.state?.collectAsStateWithLifecycle()?.value
@@ -218,10 +221,20 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                             }
                         }
                     }
-                    VoiceEntrySpeechSettings(backend, backendOwner::selectBackend, backendOwner::selectGateway)
+                    VoiceEntrySpeechSettings(backend, { selected ->
+                        backendOwner.selectBackend(selected)
+                        if (selected == VoiceSpeechBackend.PORTUGUESE_CPU) {
+                            preferences?.let { voiceSettings.save(it.copy(replyLanguage = "pt-PT", replyLanguageExplicit = true, replyOutput = dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput.SPOKEN)) }
+                        }
+                    }, backendOwner::selectGateway)
+                    if (backend.backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+                        VoiceChoice("Portuguese voice", backend.streamingVoiceId ?: dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog.DEFAULT_VOICE, dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog.choices, backendOwner::selectStreamingVoice, enabled = backend.loaded)
+                        preferences?.let { saved -> VoicePortugueseProfileChoices(saved.portugueseProfile, { voiceSettings.save(saved.copy(portugueseProfile = it.normalized())) }) }
+                        PortugueseSpeechModelCard(backend.portugueseModel, backend.loaded && !backend.removingPortugueseModel, backendOwner::installPortugueseModel, backendOwner::cancelPortugueseModel, backendOwner::removePortugueseModel)
+                    }
                     if (moonshine != null && kokoro != null && defaultStreaming != null) {
                         val engine = backend.backend.streamingEngine()
-                        val bundleSelected = recognitionConfiguration.model == VoiceRecognitionModel.MOONSHINE_TINY && preferences?.spokenReplies != false && !backend.backend.isCompiledPocket && (engine == null || engine == MediaPipeSpeechCatalog.DEFAULT_ENGINE)
+                        val bundleSelected = recognitionConfiguration.model == VoiceRecognitionModel.MOONSHINE_TINY && preferences?.spokenReplies != false && !backend.backend.isCompiledPocket && backend.backend != VoiceSpeechBackend.PORTUGUESE_CPU && (engine == null || engine == MediaPipeSpeechCatalog.DEFAULT_ENGINE)
                         if (installation.pending || bundleSelected) {
                             VoicePluginSetup(
                                 moonshine,

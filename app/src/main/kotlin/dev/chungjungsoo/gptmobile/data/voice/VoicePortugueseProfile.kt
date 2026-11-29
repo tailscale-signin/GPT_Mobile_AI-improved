@@ -23,21 +23,25 @@ internal enum class VoiceAzoresIsland(val label: String) {
 @Serializable
 internal data class VoicePortugueseProfile(
     val region: VoicePortugueseRegion = VoicePortugueseRegion.STANDARD,
-    val island: VoiceAzoresIsland = VoiceAzoresIsland.UNSPECIFIED
+    val island: VoiceAzoresIsland = VoiceAzoresIsland.UNSPECIFIED,
+    val accentStrength: Float = 1f
 ) {
     val languageTag: String get() = "pt-PT"
     val regionCode: String? get() = if (region == VoicePortugueseRegion.AZORES) "PT-20" else null
 
-    fun normalized(): VoicePortugueseProfile = if (region == VoicePortugueseRegion.AZORES) this else copy(island = VoiceAzoresIsland.UNSPECIFIED)
+    fun normalized(): VoicePortugueseProfile = copy(
+        island = if (region == VoicePortugueseRegion.AZORES) island else VoiceAzoresIsland.UNSPECIFIED,
+        accentStrength = accentStrength.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 1f
+    )
 
     companion object {
         const val LEGACY_AZORES_TAG = "pt-PT-azores"
 
-        fun restore(region: Any?, island: Any?, legacyAzores: Boolean = false): VoicePortugueseProfile {
+        fun restore(region: Any?, island: Any?, legacyAzores: Boolean = false, accentStrength: Any? = null): VoicePortugueseProfile {
             val selectedRegion = VoicePortugueseRegion.entries.firstOrNull { it.name == region }
                 ?: if (legacyAzores) VoicePortugueseRegion.AZORES else VoicePortugueseRegion.STANDARD
             val selectedIsland = VoiceAzoresIsland.entries.firstOrNull { it.name == island } ?: VoiceAzoresIsland.UNSPECIFIED
-            return VoicePortugueseProfile(selectedRegion, selectedIsland).normalized()
+            return VoicePortugueseProfile(selectedRegion, selectedIsland, (accentStrength as? Number)?.toFloat() ?: 1f).normalized()
         }
     }
 }
@@ -49,8 +53,8 @@ internal enum class VoiceLanguageOutput {
     TEXT_ONLY;
 
     companion object {
-        fun defaultForLanguage(tag: String): VoiceLanguageOutput =
-            if (VoiceLanguageIdentity.reply(tag) == "pt-PT") TEXT_ONLY else SPOKEN
+        @Suppress("UNUSED_PARAMETER")
+        fun defaultForLanguage(tag: String): VoiceLanguageOutput = SPOKEN
 
         fun restore(saved: Any?, tag: String): VoiceLanguageOutput = entries.firstOrNull { it.name == saved } ?: defaultForLanguage(tag)
     }

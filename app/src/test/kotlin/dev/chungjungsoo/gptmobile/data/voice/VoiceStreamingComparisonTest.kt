@@ -8,10 +8,26 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceStreamingComparisonTest {
+    @Test fun portugueseNativeBackendCannotInheritAnSdkBenchmarkQualityClaim() {
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceIndependentSpeechQuality(
+                VoiceSpeechBackend.PORTUGUESE_CPU,
+                "a".repeat(64),
+                "ort1.31-tiny-voca-pt-pt-cpu-v1",
+                "ptpt-f3",
+                1f,
+                "speaker",
+                setOf("b".repeat(64))
+            )
+        }
+        assertTrue(VoiceSpeechBenchmarkEngine.entries.none { VoiceSpeechBackend.PORTUGUESE_CPU in it.supportedBackends })
+    }
+
     private val cpu = VoiceSpeechBackend.LITERT_KOKORO_CPU
     private val gpu = VoiceSpeechBackend.LITERT_KOKORO_GPU
     private val routeIdentity = "speaker:" + "d".repeat(32)

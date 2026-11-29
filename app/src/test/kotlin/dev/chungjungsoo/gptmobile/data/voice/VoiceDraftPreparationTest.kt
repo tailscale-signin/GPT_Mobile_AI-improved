@@ -352,6 +352,35 @@ class VoiceDraftPreparationTest {
         }
     }
 
+    @Test fun suspendedAutomaticPlaybackCannotTakeANewerCaptureOrRevokedAccess() {
+        for (action in listOf("settings", "background", "benchmark", "stop", "capture", "review")) {
+            val f = Fixture()
+            f.session.pause("automatic_reply_waiting_for_voice")
+            val owner = f.session.automaticPlaybackPreparationOwner()
+            assertTrue(action, f.session.ownsAutomaticPlaybackPreparation(owner))
+            when (action) {
+                "settings" -> f.session.pause("settings_opened")
+                "background" -> {
+                    f.session.access(true, true, false)
+                    f.session.access(true, true, true)
+                }
+                "benchmark" -> {
+                    f.session.holdAudio(true)
+                    f.session.holdAudio(false)
+                }
+                "stop" -> f.session.stopTurn()
+                "capture" -> f.session.listenForConversation()
+                "review" -> {
+                    f.capture()
+                    f.session.editDraft("New words must keep their owner.")
+                }
+            }
+            assertFalse(action, f.session.ownsAutomaticPlaybackPreparation(owner))
+            if (action in setOf("capture", "review")) assertNull(action, f.session.automaticPlaybackPreparationOwner())
+            f.session.close()
+        }
+    }
+
     @Test fun editingWhilePreparationRunsCancelsItAndOnlyTheNewDraftCanCommit() {
         val f = Fixture()
         f.capture()

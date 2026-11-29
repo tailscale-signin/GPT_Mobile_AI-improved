@@ -1,13 +1,16 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
-import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.UnavailableVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngineFactory
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
 import dev.chungjungsoo.gptmobile.data.voice.VoiceReplyLanguages
+import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
+import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationTarget
 
@@ -15,8 +18,23 @@ private val textOnlyVoiceFactory = UnavailableVoicePhraseEngineFactory("The sele
 
 internal data class VoiceTranslationPlayback(val target: VoiceTranslationTarget, val factory: VoicePhraseEngineFactory?)
 
+/** Null metadata keeps a known Portuguese legacy reply readable without inventing a saved voice. */
+internal data class VoicePortuguesePlaybackOutput(val accepted: VoicePortuguesePlayback?, val factory: VoicePhraseEngineFactory?)
+
 /** These are the settings captured when the multilingual factory is created. */
-internal data class VoiceTranslationFactorySettings(val rate: Float, val bucket: MediaPipeKokoroBucket, val incrementalInput: Boolean)
+internal data class VoiceTranslationFactorySettings(
+    val rate: Float,
+    val bucket: MediaPipeKokoroBucket,
+    val incrementalInput: Boolean,
+    val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile()
+)
+
+internal fun voiceTranslationFactoryKey(target: VoiceTranslationTarget): String {
+    val base = "${target.targetLanguage}:${target.voiceId}"
+    if (target.targetLanguage != "pt-PT") return base
+    val profile = target.portugueseProfile.normalized()
+    return "$base:${profile.region.name}:${profile.island.name}:${profile.accentStrength.toBits()}"
+}
 
 /** Call only after an explicit settings action has stopped playback, never during preference hydration. */
 internal fun translationPlaybackAfterSettingsChange(
@@ -80,7 +98,7 @@ internal fun selectTranslationPreparationFactory(
     val selected = pair.validated() ?: return null
     val preparation = selected.resolve(selected.sourceLanguage ?: selected.baseLanguage) ?: return null
     if (!preparation.canSpeak) return null
-    return cache["${preparation.targetLanguage}:${preparation.voiceId}"]
+    return cache[voiceTranslationFactoryKey(preparation)]
 }
 
 /** An accepted output survives presentation restoration until its owner is explicitly cleared. */
@@ -89,16 +107,26 @@ internal fun selectVoicePlayback(
     ordinaryProfile: SpeechLanguage,
     retainedTranslation: VoiceTranslationPlayback?,
     requestedLanguage: String = ordinaryProfile.tag,
-    requestedOutput: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(requestedLanguage)
+    requestedOutput: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(requestedLanguage),
+    retainedPortuguese: VoicePortuguesePlaybackOutput? = null
 ): VoicePlaybackSelection {
+    if (retainedTranslation == null && retainedPortuguese != null) {
+        val accepted = retainedPortuguese.accepted
+        val profile = VoiceReplyLanguages.profile("pt-PT") ?: ordinaryProfile
+        val valid = accepted?.validated(VoiceResponsePolicy.forLanguage("pt-PT", portugueseProfile = accepted.profile))
+        val canSpeak = valid?.canSpeak == true && retainedPortuguese.factory != null && valid.voiceId in profile.voices
+        return VoicePlaybackSelection(retainedPortuguese.factory?.takeIf { canSpeak } ?: textOnlyVoiceFactory, profile, requireLocalOutput = true, canSpeak = canSpeak)
+    }
     val target = retainedTranslation?.target
+    val ordinaryPortuguese = target == null && VoiceReplyLanguages.canonicalLanguage(requestedLanguage) == "pt-PT"
     val profile = if (target == null) {
         if (voiceReplyCanSpeak(requestedLanguage, requestedOutput, ordinaryProfile)) ordinaryProfile else VoiceReplyLanguages.profile(requestedLanguage) ?: ordinaryProfile
     } else {
-        MediaPipeSpeechVoices.forVoice(target.voiceId) ?: VoiceReplyLanguages.profile(target.targetLanguage) ?: ordinaryProfile
+        VoiceReplyLanguages.forVoice(target.voiceId) ?: VoiceReplyLanguages.profile(target.targetLanguage) ?: ordinaryProfile
     }
     val canSpeak = if (target == null) {
-        voiceReplyCanSpeak(requestedLanguage, requestedOutput, ordinaryProfile)
+        voiceReplyCanSpeak(requestedLanguage, requestedOutput, ordinaryProfile) &&
+            (!ordinaryPortuguese || ordinaryFactory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU && ordinaryFactory.isReady())
     } else {
         target.canSpeak && retainedTranslation.factory != null && voiceReplyCanSpeak(target.targetLanguage, target.output, profile)
     }
@@ -109,7 +137,7 @@ internal fun selectVoicePlayback(
             retainedTranslation?.factory ?: ordinaryFactory
         },
         profile = profile,
-        requireLocalOutput = retainedTranslation != null || !canSpeak,
+        requireLocalOutput = retainedTranslation != null || ordinaryPortuguese || !canSpeak,
         canSpeak = canSpeak
     )
 }

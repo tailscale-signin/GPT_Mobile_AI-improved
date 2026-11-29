@@ -78,6 +78,7 @@ internal class VoicePreferenceStore internal constructor(
                     .putString("reply_output", value.replyOutput.name)
                     .putString("portuguese_region", value.portugueseProfile.region.name)
                     .putString("portuguese_island", value.portugueseProfile.island.name)
+                    .putFloat("portuguese_accent_strength", value.portugueseProfile.accentStrength)
                     .putBoolean("translation_mode", value.translationMode)
                     .putString("translation_base_language", value.translationPair.baseLanguage)
                     .putString("translation_target_language", value.translationPair.translationLanguage)
@@ -220,7 +221,7 @@ internal fun readVoicePreferences(
     val legacyAzoresReply = listOf(saved["reply_language"], saved["language"], saved["synthesis_language"]).any { VoiceLanguageIdentity.isLegacyAzores(it as? String) } ||
         VoiceLanguageIdentity.isLegacyAzores(legacyPronunciation)
     val legacyAzoresPair = listOf(saved["translation_base_language"], saved["translation_target_language"]).any { VoiceLanguageIdentity.isLegacyAzores(it as? String) }
-    val portugueseProfile = VoicePortugueseProfile.restore(saved["portuguese_region"], saved["portuguese_island"], legacyAzoresReply || legacyAzoresPair)
+    val portugueseProfile = VoicePortugueseProfile.restore(saved["portuguese_region"], saved["portuguese_island"], legacyAzoresReply || legacyAzoresPair, saved["portuguese_accent_strength"])
     val savedReply = (saved["reply_language"] as? String)?.takeIf { VoiceLanguageIdentity.reply(it) != null }
     val explicitReply = legacyAzoresReply || savedReply != null && saved["reply_language_explicit"] != false
     val requestedReply = if (explicitReply) savedReply ?: "pt-PT" else legacyReplyLanguage ?: savedReply ?: saved["synthesis_language"] as? String ?: language

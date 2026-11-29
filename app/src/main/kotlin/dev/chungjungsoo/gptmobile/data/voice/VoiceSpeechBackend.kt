@@ -15,7 +15,8 @@ internal enum class VoiceSpeechBackend(val label: String) {
     POCKET_CPU("Pocket streaming · English CPU (default)"),
     POCKET_GPU("Pocket streaming · English GPU requested (experimental)"),
     POCKET_NPU("Pocket streaming · English Qualcomm NPU requested (experimental)"),
-    POCKET_MULTILINGUAL_CPU("Pocket streaming · 7 languages CPU");
+    POCKET_MULTILINGUAL_CPU("Pocket streaming · 7 languages CPU"),
+    PORTUGUESE_CPU("Portuguese · Portugal and São Miguel · CPU");
 
     val isLiteRtKokoro: Boolean
         get() = this in setOf(LITERT_KOKORO_CPU, LITERT_KOKORO_GPU, LITERT_KOKORO_NPU, LITERT_KOKORO_GPU_OPTIMIZED, LITERT_KOKORO_SM8750)
@@ -27,7 +28,7 @@ internal enum class VoiceSpeechBackend(val label: String) {
         }
 
     val isStreamingLocal: Boolean
-        get() = isLiteRtKokoro || isCompiledPocket || this == PHONON_CPU || this == POCKET_CPU || this == POCKET_MULTILINGUAL_CPU
+        get() = isLiteRtKokoro || isCompiledPocket || this == PHONON_CPU || this == POCKET_CPU || this == POCKET_MULTILINGUAL_CPU || this == PORTUGUESE_CPU
 
     val isCompiledPocket: Boolean
         get() = this == POCKET_GPU || this == POCKET_NPU

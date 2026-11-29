@@ -52,6 +52,8 @@ fun LicenseScreen(
                 "jsoup",
                 "sonic-NOTICES",
                 "kokoro-sherpa-onnx-NOTICES",
+                "tiny-voca-portuguese-LICENSE",
+                "tiny-voca-portuguese-NOTICE",
                 "mediapipe-speech-models-NOTICES",
                 "streaming-asr-NOTICES",
                 "recognition-models-NOTICES"

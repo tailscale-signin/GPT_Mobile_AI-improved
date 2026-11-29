@@ -70,7 +70,7 @@ internal data class VoiceTranslationPair(
         }
 
     companion object {
-        private val profiles get() = MediaPipeSpeechVoices.profiles(MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
+        private val profiles get() = VoiceReplyLanguages.translationProfiles
 
         fun canonicalLanguage(tag: String?): String? = VoiceLanguageIdentity.translation(tag)
 

@@ -654,6 +654,7 @@ class ChatViewModel @Inject constructor(
     }
 
     internal var voiceReplyPolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.RESPONSIVE
+    internal var voicePortuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null
     private var voiceAttempt: dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace? = null
     private var voicePreflightJob: kotlinx.coroutines.Job? = null
     private val _stoppedVoiceRuns = MutableStateFlow<Set<String>>(emptySet())
@@ -708,6 +709,7 @@ class ChatViewModel @Inject constructor(
     private fun voiceTrace(request: VoiceTurnAdmission, text: String) = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(
         requestId = request.requestId,
         voiceResponsePolicy = voiceReplyPolicy,
+        voicePortuguesePlayback = voicePortuguesePlayback?.validated(voiceReplyPolicy),
         onOutcome = { reason ->
             if (_voiceAdmission.value?.requestId == request.requestId && _voiceAdmission.value?.reason != "VOICE_TURN_STOPPED") {
                 updateVoiceAdmission(
@@ -1040,7 +1042,7 @@ class ChatViewModel @Inject constructor(
         // The first tap owns its frozen draft and resumes after admission.
         // Keyboard/accessibility taps can arrive before Compose disables Send.
         if (_sendPreparation.value.isNotEmpty()) return
-        val attempt = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(voiceResponsePolicy = voiceResponsePolicy)
+        val attempt = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(voiceResponsePolicy = voiceResponsePolicy, voicePortuguesePlayback = voicePortuguesePlayback?.validated(voiceResponsePolicy))
         val questionText = question.text.toString()
         val hasReadyAttachments = _selectedAttachments.value.any { it.status == ChatAttachmentDraft.Status.Ready }
         val hasPreparingAttachments = _selectedAttachments.value.any { it.status == ChatAttachmentDraft.Status.Preparing }
@@ -1168,9 +1170,9 @@ class ChatViewModel @Inject constructor(
         }
         val acceptedTools = try {
             if (attempt.voiceResponsePolicy?.translationOnly == true) {
-                _chatToolConfig.value.withVoicePolicy(attempt.voiceResponsePolicy)
+                _chatToolConfig.value.withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
             } else {
-                captureCombinedTools(questionText, combinedPrior?.userMessages.orEmpty()).withVoicePolicy(attempt.voiceResponsePolicy)
+                captureCombinedTools(questionText, combinedPrior?.userMessages.orEmpty()).withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
             }
         } catch (error: IllegalArgumentException) {
             _attachmentNotice.value = error.message ?: "Could not accept the Combined setup. Your draft is kept."
@@ -3067,7 +3069,10 @@ class ChatViewModel @Inject constructor(
                     return@withChatGate
                 }
                 val retryTools = (accepted?.tools?.copy(combined = accepted.context.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR, platform.uid)) ?: _chatToolConfig.value).let { tools ->
-                    tools.copy(voiceResponsePolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(contextMessages.userMessages, tools.voiceResponsePolicy))
+                    tools.copy(
+                        voiceResponsePolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(contextMessages.userMessages, tools.voiceResponsePolicy),
+                        voicePortuguesePlayback = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolvePortuguesePlayback(contextMessages.userMessages, tools.voiceResponsePolicy, tools.voicePortuguesePlayback)
+                    )
                 }
                 val prior = dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(contextMessages.userMessages)
                 val sourceMessageId = prior?.sourceMessageId ?: userMessage.id
@@ -3171,7 +3176,8 @@ class ChatViewModel @Inject constructor(
             try {
                 val original = acceptedHistory(user.chatId, user.id)
                 val captured = captureCombinedTools(user.content, original.userMessages.dropLast(1)).copy(
-                    voiceResponsePolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(original.userMessages)
+                    voiceResponsePolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(original.userMessages),
+                    voicePortuguesePlayback = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolvePortuguesePlayback(original.userMessages)
                 )
                 val requested = checkNotNull(captured.combined) { "The conversation is no longer in Combined mode." }
                 val profiles = requested.requested.participantUids.map { uid ->
@@ -4142,7 +4148,7 @@ class ChatViewModel @Inject constructor(
             attachments = attachments.mapNotNull { it.attachment },
             platformType = null,
             createdAt = currentTimeStamp
-        ).let { addMessage(dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.attach(it, acceptedTools.voiceResponsePolicy)) }
+        ).let { addMessage(dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.attach(it, acceptedTools.voiceResponsePolicy, acceptedTools.voicePortuguesePlayback)) }
         profileUid?.let { uid ->
             val index = enabledPlatformsInChat.indexOf(uid)
             if (index >= 0) _indexStates.update { states -> states.dropLast(1) + index }

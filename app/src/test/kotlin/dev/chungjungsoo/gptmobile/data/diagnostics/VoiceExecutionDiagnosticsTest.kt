@@ -11,6 +11,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceExecutionDiagnosticsTest {
+    @Test fun portugueseIdentityRequiresItsOwnReceiverAndRejectsFreeText() {
+        val fields = listOf("voice_selected_backend", "voice_effective_provider", "voice_fallback_source", "voice_failure_requested_backend")
+        for (field in fields) {
+            val value = JsonPrimitive("PORTUGUESE_CPU")
+            assertEquals(value, VoiceExecutionDiagnostics.validValue(field, value))
+            assertTrue(VoiceExecutionDiagnostics.requiresPortugueseSupport(mapOf(field to value)))
+            assertFalse(VoiceExecutionDiagnostics.requiresStreamingBackendSupport(mapOf(field to value)))
+            assertNull(VoiceExecutionDiagnostics.validValue(field, JsonPrimitive("PORTUGUESE_CPU_private_speech")))
+        }
+        assertTrue(VoiceExecutionDiagnostics.requiresPortugueseSupport(mapOf("voice_engine" to JsonPrimitive("PORTUGUESE"))))
+        assertFalse(VoiceExecutionDiagnostics.requiresPortugueseSupport(mapOf("private_text" to JsonPrimitive("PORTUGUESE_CPU"))))
+        assertFalse(VoiceExecutionDiagnostics.requiresPortugueseSupport(mapOf("voice_effective_provider" to JsonPrimitive("tiny-voca-portuguese-cpu"))))
+        assertFalse(VoiceExecutionDiagnostics.requiresPortugueseSupport(emptyMap()))
+    }
+
     @Test fun recognitionAndLeaseEvidenceRejectsRawIdentityFreeTextAndInventedResetSources() {
         val accepted = mapOf(
             "voice_recognition_platform_code" to JsonPrimitive(10),

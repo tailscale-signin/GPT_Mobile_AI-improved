@@ -133,7 +133,9 @@ internal data class VoiceConversationUiState(
     val translationRecognitionModel: LocalVoiceModelState? = null,
     val translationRecognitionConfiguration: VoiceRecognitionConfiguration? = VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU),
     val forcedAlignmentModel: LocalVoiceModelState? = null,
-    val forcedAlignmentEnabled: Boolean = true
+    val forcedAlignmentEnabled: Boolean = true,
+    val portugueseModel: LocalVoiceModelState? = null,
+    val portugueseModelEnabled: Boolean = true
 )
 
 internal class VoiceConversationActions(
@@ -163,7 +165,10 @@ internal class VoiceConversationActions(
     val installForcedAlignment: () -> Unit = {},
     val cancelForcedAlignment: () -> Unit = {},
     val removeForcedAlignment: () -> Unit = {},
-    val changeCaptions: (Boolean) -> Unit = {}
+    val changeCaptions: (Boolean) -> Unit = {},
+    val installPortugueseModel: () -> Unit = {},
+    val cancelPortugueseModel: () -> Unit = {},
+    val removePortugueseModel: () -> Unit = {}
 )
 
 @Composable
@@ -510,7 +515,12 @@ private fun VoiceConversationControls(state: VoiceConversationUiState, actions: 
             cancelForcedAlignment = actions.cancelForcedAlignment,
             removeForcedAlignment = actions.removeForcedAlignment,
             portugueseProfile = state.portugueseProfile,
-            changePortugueseProfile = actions.changePortugueseProfile
+            changePortugueseProfile = actions.changePortugueseProfile,
+            portugueseModel = state.portugueseModel,
+            portugueseModelEnabled = state.portugueseModelEnabled,
+            installPortugueseModel = actions.installPortugueseModel,
+            cancelPortugueseModel = actions.cancelPortugueseModel,
+            removePortugueseModel = actions.removePortugueseModel
         )
     } else if (choosingLanguage) {
         androidx.compose.runtime.LaunchedEffect(Unit) { choosingLanguage = false }

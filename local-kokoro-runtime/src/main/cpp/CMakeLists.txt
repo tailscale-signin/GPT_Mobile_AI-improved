@@ -107,6 +107,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/streaming_asr.cmake")
 # Known-text Pocket alignment shares the pinned CPU ORT and bandlimited fbank
 # resampler. It does not enable an offline recognizer or a new provider.
 target_sources(timed_kokoro PRIVATE pocket_forced_alignment.cpp)
+target_sources(timed_kokoro PRIVATE tiny_voca_portuguese.cpp)
 target_link_libraries(timed_kokoro PRIVATE kaldi-native-fbank-core)
 target_include_directories(timed_kokoro PRIVATE
     $<TARGET_PROPERTY:kaldi-native-fbank-core,INCLUDE_DIRECTORIES>)
@@ -116,6 +117,8 @@ if(NOT ANDROID)
     set(BUILD_TESTING "${kokoro_host_build_testing}")
     include(CTest)
     if(BUILD_TESTING)
+        add_executable(tiny_voca_validation_test tiny_voca_validation_test.cpp)
+        add_test(NAME portuguese_speech_model_boundary COMMAND tiny_voca_validation_test)
         add_executable(pocket_resample_fixture pocket_resample_fixture.cpp)
         target_link_libraries(pocket_resample_fixture PRIVATE kaldi-native-fbank-core)
         target_include_directories(pocket_resample_fixture PRIVATE

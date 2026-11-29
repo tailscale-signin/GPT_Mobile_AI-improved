@@ -494,7 +494,7 @@ internal class KokoroVoiceOutput(
             adaptive,
             hardware?.isModeratePressure == true,
             hardware?.isThrottlingRequired == true
-        )
+        ).let { if (speechFactory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU) it.coerceIn(1, 4) else it }
     }
 
     override fun benchmark(voice: KokoroVoice, completed: (String) -> Unit) {
@@ -564,7 +564,7 @@ internal class KokoroVoiceOutput(
     internal data class ModelKey(val lexicon: String, val threads: Int, val factory: VoicePhraseEngineFactory) {
         fun sameResident(other: ModelKey): Boolean = factory.residentIdentity == other.factory.residentIdentity &&
             factory.requiresKokoroAssets == other.factory.requiresKokoroAssets &&
-            (!factory.selectedBackend.isCompiledPocket || threads == other.threads) &&
+            (!(factory.selectedBackend.isCompiledPocket || factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU) || threads == other.threads) &&
             (!factory.requiresKokoroAssets || lexicon == other.lexicon && threads == other.threads)
     }
     private data class WarmupKey(val model: ModelKey, val speaker: Int, val rateBits: Int, val assetsOnly: Boolean, val performance: VoicePerformanceMode)
@@ -978,6 +978,7 @@ internal class KokoroVoiceOutput(
         measuredSynthesis.value = VoiceSynthesisFeedback(threads = playback.key.threads, warmAtRequest = playback.warmAtRequest, bufferState = "preparing")
         playback.diagnostics?.engine(
             when {
+                playback.key.factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU -> VoiceDiagnosticTrace.Engine.PORTUGUESE
                 playback.key.factory.selectedBackend.isCompiledPocket -> VoiceDiagnosticTrace.Engine.COMPILED_POCKET
                 playback.key.factory.selectedBackend.isStreamingLocal -> VoiceDiagnosticTrace.Engine.MEDIAPIPE
                 else -> VoiceDiagnosticTrace.Engine.KOKORO
@@ -1106,7 +1107,7 @@ internal class KokoroVoiceOutput(
                 playback.synthesizing = true
                 if (model.engine.supportsStreaming && !playback.key.factory.requiresKokoroAssets) {
                     segmentIndex++
-                    val plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = true)
+                    val plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = model.engine.synthesisLanguageTag != "pt-PT")
                     while (active === playback) {
                         val phrase = plan.next(playback.adaptive.phraseWords(bufferedAudioMs(playback))) ?: break
                         if (!streamPhrase(playback, model.engine, segmentIndex, segment, phrase.text, null, speed, silence, phrase.sourceCharacters)) return

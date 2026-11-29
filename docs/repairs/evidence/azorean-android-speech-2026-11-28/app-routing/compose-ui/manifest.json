@@ -1,0 +1,65 @@
+{
+  "repository_head": "89110a52b680c3dcd9c869ddb310c9c35741cae0",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsScreen.kt": "54279c68b1e05d34b4bcd2115184c02db14480326bec07e45db9c1aba96a642b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PortugueseSpeechModelCard.kt": "6195ecbff3ca7062fd178e22fb4c206417ae4cc16d98cd880e44156def674811",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityAppearance.kt": "4ba2c8117a9c7012105a609057b6d2cb439bbf0809001f9620b48105b0bd692a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButton.kt": "f9af315580679e944c27153514a44acfa7b6d8436992248df3a5b30bb470a34d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSelection.kt": "36a4f1ce61cdebb9235c9ea7e64c6b418245b22dfd21c8f4caf80379fdb4c60e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSettings.kt": "a91f319ca49322574b44b69f587fab0723e4cff098edb551def45d38bdaf4c61",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWave.kt": "7c5eab93d7b1c633e5440e96368a8ca49de492ed311342596200167c4c7c5c49",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetup.kt": "560802ea48848a27e0313e96ec2cb7cc54dfb57f8d4e95b4593fafc3f28a44d9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTransferProgress.kt": "c6eff3c66e7cded35e01fe207a30a7f709956137ef4f1d40902a747d27ea4b17",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/LocalVoiceSetupCard.kt": "3e05c8306179e4a959c1fedde2a336b7aa40740adf36e032676f4440e91cb13e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/KokoroPlaybackCard.kt": "5a2846ca8e2a242757a60e26d30a251045128444c06b95298a02baa9820aa76f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt": "60cc74af6b8c762bbaf32a7ffbd9205eba85ca339d1f32579cf917735128efd1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSettings.kt": "648dec08255c2f6100713f3d3c4e258d75f60da4f40fed51feb49c777fb30666",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCard.kt": "c98f64f39971d875e96c032e2acb1e6b8b9eef5f25dde6f2280bab38b0fd4bd7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettings.kt": "0cd622059a2ab661c4a093c284accaa396df5f15d0d00d85816b9589c5806069",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationContent.kt": "52cdf7647197fc4c6f9e54114247dd8438601fa5b8f0912ea8888f2c7cfc4418",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt": "28d33438a7d27bd47ef4d40f352fbb91515a035964c4dee44a5a04d72aaa80fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLine.kt": "540b07dbbb7210049638aee829dfd8c98166b64d7703a1e86d1a5e62f71308cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionDrawnLine.kt": "deb398f2e5fa9d41104eadee1a33c244453d3d9968e373485ddd18a44041dc66",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionMotion.kt": "cc96f042a5bbfc177497acd57861c1be95ba60faaf9bd5028dde7a50028c65c4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLayoutCache.kt": "f6bbd2116099c04edf09cc2753120848ec571d9065f01268507a37b58de77c9e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionTimingsDialog.kt": "238af8046696a3b49aff9460c4b000c76e9e9cd4477c5f7eb5ae004467d5dd4d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailability.kt": "e7d77b8ae10d5d31f075815aaa6269c6a1535954c8e9bb353ff07d238c2e541c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRepairAction.kt": "9b8b5d5d85b92ad9e6dc55cc9e3f285e9eb4a107ab47d60ecc9a668cebb633a2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameEffectsGuard.kt": "c189f17bbfbe37383777a897ca47749465e133aeb02c9bacb681be4bd7f6954d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneAppearanceTest.kt": "f9c4a373fb474d3194a2d2c20dff788714a059b29132ce8696f01e8644907b5a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityMotionTest.kt": "272617ae6a7600e816c94cf82943c2ef8243c7502848acf86ca8023cc939e5eb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionProcessorChoiceTest.kt": "1235a4b35124c22a4809167dc0cd5f45e3da117412f092da7bff298fd952c5ee",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWaveActivityTest.kt": "fd3ae06dcb3608281a7609d8037b3857401ce67576b087e1290ad6e32d5cb8ff",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSelectionTest.kt": "7155835e577ec33d32ed3c6fa1a403ec2d518e7f238f39eaa4ddea6c3313e8c6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetupTest.kt": "6366edef50bf4215214ac91366605d1e4580573ec6515c5b115eede8621cef74",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettingsTest.kt": "d126beee00f97931ad9300d68dbad6abaef36d5ae8ea0c962a15e6304a92bce0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetupTest.kt": "f528af105c89b45763b27c796ba4f13b3f42e5bc110dd5255352aa51f6473bef"
+  },
+  "extractions": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "8efb61120a04556cf64ecb879340f4ad06671215dbb9a4f3258a3eb62272a2d2",
+      "declaration_sha256": "8c5a1730e62884c1288ea7eed54af46552407c1463b4cf3fb20f2c76fe0fe859"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "8efb61120a04556cf64ecb879340f4ad06671215dbb9a4f3258a3eb62272a2d2",
+      "declaration_sha256": "bdb0681148d359714945d0d91f08fd3e9c6fd43f90ff5912529511bfe6b2e9fe",
+      "name": "VoiceSettingSwitch"
+    }
+  ],
+  "ports_sha256": {
+    "VoiceChoice.kt": "ef0e01626507c4322446028fbc8b5b47b55fa706f73451df289b0a4f144075ed",
+    "PopupPort.kt": "01b19642d2f2bb921d2aa0516c1e952fa9248c67666792d13bdc3ccd4f227189",
+    "SettingsSwitch.kt": "f2096e6307b7bd8b0944574d2d0f5479c22874643eae1a0b01f1656203097cd1",
+    "ProfilePort.kt": "9ef1df0900f982f6a0ad74831c756000d0dcd195d06bb3c8b425ebac515a7436"
+  },
+  "support_jar": "/workspace/scratch/c2fba99f511e/validation/app-routing/core-session/production.jar",
+  "support_sha256": "c4bde61df31c0e1ec26b3b559ca08a78a381cb84752697243ed625f1b461ab09",
+  "core_manifest_sha256": "5080d58dfcd36be9ef74764a7a02c5ea54038c8431fdf3c830d8c89c259be827",
+  "scope": "Whole current Portuguese profile/language dialog, conversation presenter, live captions/render helpers, activity/microphone/waveform, recognition and setup UI sources. Current complete Portuguese/core preferences jar supplies actual locale/translation/profile/session contracts with its documented unrelated native/reporting ports; no native execution. Whole current VoiceSettingsScreen is included; exact VoiceChoice and VoiceSettingSwitch helpers are extracted unchanged. Route declarations come from the hashed playback harness jar. Actual Compose/Material and cached AAPT resources with Robolectric SDK34 exercise click/render semantics. Profile DTO and dropdown wrapper are explicit ports. Includes all earlier selected appearance/motion/processor/selection/setup tests, now full translation recognition setup test, plus new Portuguese UI regressions. No whole VoiceChatScreen or navigation host compilation, full Android APK, physical audio or accent qualification.",
+  "production-compile_exit": 0,
+  "test-compile_exit": 0,
+  "junit_exit": 0,
+  "tests_passed": 59
+}

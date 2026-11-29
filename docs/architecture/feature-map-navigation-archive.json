@@ -1818,6 +1818,134 @@
       "blob_sha": "14b1bde9713b2ca772843eb7c8984d1e7d2de951",
       "bytes": 9238,
       "sha256": "16a8dfcf2daf8962676d7cd44f6aa69116aec47e45f3afaa0657e8579d9b29b1"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "paths",
+      "path": "scripts/pocket_portuguese_voice.py",
+      "blob_sha": "bd8b263b543e0cf176baa3a2eb558670e07d71b4",
+      "bytes": 35402,
+      "sha256": "79b2a40e75b208f26fadd5a97e034bbba0a2ce6e317410a0d4a415bb0dece6e3"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "paths",
+      "path": "scripts/azorean_asr_evaluation.py",
+      "blob_sha": "25c5a7f5f5f21dfbdac8113c7c030d368936cdd0",
+      "bytes": 20940,
+      "sha256": "a501512a954389e9e65415434cd32192f8d2750d699c16a770a849a5e4789895"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "paths",
+      "path": "scripts/azorean_voice_reference.py",
+      "blob_sha": "921f56c7e1677f74f784f92570e9e570fab31d07",
+      "bytes": 21846,
+      "sha256": "1719f32795b2414d42ea108892f3685d73d58d6c25b21c58cf6364b149fca180"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "paths",
+      "path": "scripts/azorean_pronunciation_profile.py",
+      "blob_sha": "f2392be9e5e9126056f7d3672b7c5852666e910c",
+      "bytes": 13057,
+      "sha256": "1098c0dd5f8d96c891928cf6c3ab3d0f5db80b156c0235b977baa898a384b8dc"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "paths",
+      "path": "scripts/azorean_dialect_bridge.py",
+      "blob_sha": "da6a439e8a0c06f175537c78d6c6a55d7da85791",
+      "bytes": 26653,
+      "sha256": "997a069f8843e4c8d70c1e5b6085b76170d1669553136c55c4e5093e3a9df132"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "paths",
+      "path": "scripts/azorean_bridge_evaluation.py",
+      "blob_sha": "d9565a3ef52f5716055f03490d193f17ebea2a69",
+      "bytes": 21477,
+      "sha256": "f9abaea8ba9969f08a15dd3eff424df8080d5f7145543e44e69ec95f9398e8ba"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "tests",
+      "path": "scripts/tests/test_pocket_portuguese_voice.py",
+      "blob_sha": "4d163560169e0dd996c7a8c05019a4681ac6195d",
+      "bytes": 28128,
+      "sha256": "2d55e6e92c93685e50b9fde1b7a498694b8428caf0c988d3180139ea26c557b2"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "tests",
+      "path": "scripts/tests/test_azorean_voice_reference.py",
+      "blob_sha": "32f637e88245cbdee79bbf29f0e7486dc33a198f",
+      "bytes": 25239,
+      "sha256": "1906bed068c733ca774574012911f1b4bffe8e36706257e7e578cbf41d9a2fd7"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "tests",
+      "path": "scripts/tests/test_azorean_pronunciation_profile.py",
+      "blob_sha": "8555ec47e93550bce70bb8b6f560b201272c4057",
+      "bytes": 8832,
+      "sha256": "bd94f7620f4fcd7b2961c9fd2b0cde94d498d8847d535c3c7e1c55c1b26a6e9f"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "tests",
+      "path": "scripts/tests/test_azorean_dialect_bridge.py",
+      "blob_sha": "c246780999643d15c867db55af29d1429b1b633d",
+      "bytes": 14923,
+      "sha256": "bdc31c1d3f42950a359fd4d89d842041faaf3fad2d60f4db8b1a857c1f923efb"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "tests",
+      "path": "scripts/tests/test_azorean_bridge_evaluation.py",
+      "blob_sha": "1819d3a60ecab04188cb74b8dd8c06cde1752ecd",
+      "bytes": 15892,
+      "sha256": "c802f7738b02df8a08abb44d4c961d53d7019e2e3fdb19407ca0b80ac805c058"
+    },
+    {
+      "feature": "voice-azorean-portuguese",
+      "field": "documents",
+      "path": "docs/android/azorean-video-reference-workflow.md",
+      "blob_sha": "05de82ed95e5d0d65eeefd33c84bddd1e28c38ab",
+      "bytes": 10025,
+      "sha256": "8251ddc93d2678eb0dc469fd1268639b4433741485a3a2848d472a8ed1b43aa7"
+    },
+    {
+      "feature": "github-context",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextRanking.kt",
+      "blob_sha": "a654e69b7f6cfef53bbbe9607b3277138194b7a0",
+      "bytes": 531,
+      "sha256": "d6f85454ab004ee1b4741d2482e6aa2acb947acfdc13b52539b05d79ff725f5d"
+    },
+    {
+      "feature": "github-context",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceLink.kt",
+      "blob_sha": "b2b5789fad71473ecb66ef1d2be026e4c18391b2",
+      "bytes": 7279,
+      "sha256": "5e28bc9eb1be12d99188a5f9e62358d7bfb25bd6c1b91d214002a500687c2475"
+    },
+    {
+      "feature": "github-context",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryContextPackSelectionTest.kt",
+      "blob_sha": "573aeb26a86441a22f3a7a23a427b20f53985058",
+      "bytes": 1597,
+      "sha256": "97773e474ecdb4b261eeb37456e40132a829550b8adbe391c30eae94dfa796ba"
+    },
+    {
+      "feature": "github-context",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneIndexDeadlineRecoveryTest.kt",
+      "blob_sha": "6a8a876477f044960f9087d75417c3883216ebcb",
+      "bytes": 25139,
+      "sha256": "29c698fae85642f3cd0114f133eded92f62ecaca0296d1d9bbf369622871610e"
     }
   ],
   "extensions": [
@@ -1841,6 +1969,19 @@
       "remote": "f66f38dca228090a9d0b60e6e07f9b68167d29c5",
       "rule": "Additional uniquely referenced auxiliary paths/tests beyond each unrelated feature first six entries, byte-identical to base and remote. Routing entry points and positive/negative cases remain active; source, tests and gates are unchanged. Exact auxiliary identities stay here.",
       "referencesAdded": 12
+    },
+    {
+      "task": "azorean-android-speech-2026-11-28",
+      "reviewed_at_head": "89110a52b680c3dcd9c869ddb310c9c35741cae0",
+      "rule": "Move the preceding desktop reference/Piper research navigation to this exact-identity archive as the same feature gains Android implementation entry points. All scripts, tests, docs and gates remain; the active Android guide links the research workflows. No authorization or qualification is transferred.",
+      "referencesAdded": 12
+    },
+    {
+      "task": "azorean-android-speech-2026-11-28-headroom",
+      "baseline": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+      "remote": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+      "rule": "Four uniquely referenced auxiliary paths/tests beyond unrelated features first six entries, byte-identical to base and latest remote. Route entries and positive/negative fixtures stay active. No source, tests, routing contract or validation gate changed. Keeps bounded runtime navigation below512KiB while adding accepted Portuguese replay coverage.",
+      "referencesAdded": 4
     }
   ]
 }

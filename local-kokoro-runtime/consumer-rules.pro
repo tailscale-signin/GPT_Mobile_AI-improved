@@ -11,3 +11,6 @@
 -keep class dev.melo.kokoro.PocketForcedAlignment { *; }
 -keep class dev.melo.kokoro.PocketForcedAlignment$Result { *; }
 -keep class dev.melo.kokoro.PocketForcedAlignment$Failure { *; }
+-keep class dev.melo.kokoro.TinyVocaPortuguese { *; }
+-keep class dev.melo.kokoro.TinyVocaPortuguese$Audio { *; }
+-keep class dev.melo.kokoro.TinyVocaPortuguese$Failure { *; }

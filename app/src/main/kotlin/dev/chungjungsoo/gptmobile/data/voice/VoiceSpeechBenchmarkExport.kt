@@ -349,8 +349,7 @@ private fun playbackBackendJson(report: VoiceSpeechBenchmarkReport, backend: Voi
                         put(
                             "status",
                             when {
-                                target == VoiceSpeechCancellationTarget.INFERENCE && backend.isStreamingLocal -> "UNAVAILABLE"
-                                target == VoiceSpeechCancellationTarget.SDK_STREAM_CALL && !backend.isStreamingLocal -> "UNAVAILABLE"
+                                target in setOf(VoiceSpeechCancellationTarget.INFERENCE, VoiceSpeechCancellationTarget.SDK_STREAM_CALL) && target !in targets -> "UNAVAILABLE"
                                 probe?.cancellationTargetReached == true -> "OBSERVED"
                                 probe != null -> "ATTEMPTED"
                                 scheduled && target in targets -> "PLANNED"

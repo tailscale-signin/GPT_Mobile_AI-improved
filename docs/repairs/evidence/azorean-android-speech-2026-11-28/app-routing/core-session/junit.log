@@ -1,0 +1,104 @@
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePreferenceStoreTest
+..........................OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+Time: 12.052
+
+OK (26 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRecognitionTranslationPreferenceTest
+.....
+Time: 0.031
+
+OK (5 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePortuguesePreferenceTest
+.......
+Time: 0.33
+
+OK (7 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceTuningPreferencesTest
+.....
+Time: 0.031
+
+OK (5 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlaybackTest
+....
+Time: 0.055
+
+OK (4 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceConversationListeningTest
+............
+Time: 0.183
+
+OK (12 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceDraftPreparationTest
+....................
+Time: 0.082
+
+OK (20 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceContinuousListeningTest
+.....
+Time: 0.003
+
+OK (5 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceSessionAdmissionRecoveryTest
+...
+Time: 0.002
+
+OK (3 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceSessionTest
+.............................................
+Time: 0.161
+
+OK (45 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceMessagePlaybackTest
+...............
+Time: 0.008
+
+OK (15 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPairTest
+............
+Time: 0.037
+
+OK (12 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPlaybackPolicyTest
+............
+Time: 0.006
+
+OK (12 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationSourceTest
+....
+Time: 0.016
+
+OK (4 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfileTest
+...
+Time: 0.005
+
+OK (3 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationTransferTest
+......
+Time: 0.044
+
+OK (6 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.SpeechLanguagesTest
+......
+Time: 0.002
+
+OK (6 tests)
+
+TOTAL tests=190 failures=0

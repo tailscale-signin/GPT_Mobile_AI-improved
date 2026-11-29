@@ -97,12 +97,12 @@ class VoiceTranslationPlaybackPolicyTest {
 
     @Test fun textOnlyPortugueseReplayKeepsItsAcceptedRegionAndIslandWithoutAnAudioVoice() {
         val profile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.TERCEIRA)
-        val original = VoiceTranslationPair(translationLanguage = "pt-PT", portugueseProfile = profile).normalized()
+        val original = VoiceTranslationPair(translationLanguage = "pt-PT", translationOutput = VoiceLanguageOutput.TEXT_ONLY, portugueseProfile = profile).normalized()
         val accepted = requireNotNull(original.resolve("en"))
         val changed = VoiceTranslationPair(translationLanguage = "pt-BR", translationVoiceId = "rafael")
         assertEquals(
             VoiceTranslationPlaybackSelection.Translated(accepted),
-            selectTranslationPlayback(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, changed, accepted)
+            selectTranslationPlayback(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, changed, accepted, VoicePortuguesePlayback.capture(accepted.responsePolicy, accepted.voiceId, accepted.output, accepted.portugueseProfile, accepted.sourceLanguage))
         )
         assertEquals(VoiceTranslationPlaybackSelection.IncompatiblePair, selectTranslationPlayback(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, changed))
         assertEquals(VoiceLanguageOutput.TEXT_ONLY, accepted.output)
@@ -112,10 +112,10 @@ class VoiceTranslationPlaybackPolicyTest {
     @Test fun savedRegionalPolicyOverridesNewPreferenceRegionWithoutInventingAnIsland() {
         val current = VoiceTranslationPair(translationLanguage = "pt-PT").normalized()
         val replay = requireNotNull(translationPlaybackTarget(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, current))
-        assertEquals(VoicePortugueseProfile(VoicePortugueseRegion.AZORES), replay.portugueseProfile)
+        assertEquals(VoicePortugueseProfile(VoicePortugueseRegion.AZORES, accentStrength = 0f), replay.portugueseProfile)
         assertEquals(VoiceResponsePolicy.TRANSLATE_AZOREAN_PORTUGUESE, replay.responsePolicy)
         val later = current.copy(portugueseProfile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL))
-        assertEquals(VoicePortugueseProfile(), requireNotNull(translationPlaybackTarget(VoiceResponsePolicy.TRANSLATE_EUROPEAN_PORTUGUESE, later)).portugueseProfile)
+        assertEquals(VoicePortugueseProfile(accentStrength = 0f), requireNotNull(translationPlaybackTarget(VoiceResponsePolicy.TRANSLATE_EUROPEAN_PORTUGUESE, later)).portugueseProfile)
     }
 
     @Test fun retainedBrazilianVoiceCannotAuthorizeSpokenPortugalReplay() {

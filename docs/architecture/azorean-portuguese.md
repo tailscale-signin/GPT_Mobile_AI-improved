@@ -4,8 +4,10 @@ The reply language is independent of the installed speaking voice and microphone
 language. **Portuguese (Portugal)** retains `pt-PT` wherever that locale is
 selected for text or recognition; selecting **Azores** adds `PT-20` and an island
 preference. Neither action claims
-that an Azorean acoustic voice is installed. The bundled Pocket `rafael` voice
-remains Brazilian Portuguese, `pt-BR`.
+that a native-qualified Azorean acoustic voice is installed. The optional
+[Portuguese Android voice pack](../android/portuguese-android-speech.md) supplies
+two real European Portuguese voices with experimental São Miguel pronunciation.
+The bundled Pocket `rafael` voice remains Brazilian Portuguese, `pt-BR`.
 
 ## Regional target and references
 
@@ -51,14 +53,16 @@ individual pronunciation.
 ## App behavior
 
 `VoiceLanguageIdentity` canonicalizes language aliases while keeping explicit
-Portugal and Brazil locales distinct. `VoicePortugueseProfile` stores the region
-and island. Ordinary reply preferences have their own language and output mode;
+Portugal and Brazil locales distinct. `VoicePortugueseProfile` stores the region,
+island and normalized experimental pronunciation strength. Ordinary reply preferences have their own language and output mode;
 they no longer derive the requested reply language from the microphone locale.
 Legacy users without an explicit reply-language preference retain the active
 physical voice's language when the backend finishes loading.
 
-The language dialog offers Portugal and Azores even when the selected backend
-has no matching voice. In that case the output is clearly **text-only**. Model
+The language dialog offers Portugal and Azores, with an explicit download for
+the two-voice Portuguese pack. Compatible installed speech can produce ordinary
+replies and translated output. Explicit text-only preferences and missing packs
+remain **text-only**. Model
 instructions request European Portuguese spelling, preserve grounded regional
 vocabulary and names, and avoid invented dialect words or phonetic spellings.
 The regional choice itself is not evidence that a specific speaker uses a
@@ -72,8 +76,10 @@ An active conversation can resume listening after an admitted text-only reply;
 the user's spoken-replies opt-out and stop/lifecycle ownership still take
 precedence. Replay checks the accepted reply's language before opening audio.
 
-Translation pairs retain language, explicit output mode and regional metadata
-per side. A bare detected `pt` can select the unique Portuguese side of a pair;
+Translation pairs retain language, explicit output mode, voice and regional
+metadata per side. Accepted Portuguese speech settings are stored with durable
+request/timeline JSON; replay uses that accepted profile after settings changes.
+Legacy Portuguese replies without captured speech metadata remain unknown. A bare detected `pt` can select the unique Portuguese side of a pair;
 `pt-PT` never resolves to `pt-BR`. A Portugal/Brazil pair requires an explicit
 source selection because detecting Portuguese does not establish its variety.
 The English or other supported destination retains its own installed voice.
@@ -85,7 +91,14 @@ selected CPU or NPU route. Automatic compute selection remains NPU on verified
 supported devices and CPU otherwise; execution does not switch processors after
 admission.
 
-## Actual acoustic work remains explicit
+## Actual speech and acoustic qualification
+
+- [Android Portuguese speech](../android/portuguese-android-speech.md): optional
+  pinned F3/M1 voices, full local frontend, actual JNI CPU synthesis, bounded
+  phrase streaming, duration-derived captions, Sonic tempo, verified installation
+  and accepted-profile replay. Mainland, Light and Expanded choices have explicit
+  scope; unsupported rounded-front vowels and other island accents are not
+  fabricated. Host tests include the production model and app adapter.
 
 - [Mainland-to-São-Miguel bridge](../android/azorean-dialect-bridge.md):
   a pinned, publisher-labeled `pt-PT` Piper baseline, contextual phoneme plans,
@@ -95,7 +108,7 @@ admission.
   requires front-rounded vowel support. The pinned baseline lists `y` but has
   no reported training occurrences, so that substitution is rejected before
   synthesis. No output is described as a complete, listener-qualified accent
-  or an Android-importable voice. Speaker identity remains a listening question
+  or an Android-importable Piper voice. Speaker identity remains a listening question
   even though both arms use the same model and speaker.
 - [Supplied video reference workflow](../android/azorean-video-reference-workflow.md):
   registers the user's six exact videos, keeps caption-derived research distinct
@@ -117,8 +130,9 @@ admission.
   WER/CER with explicit missing/failed/cancelled coverage. It neither runs a model
   nor treats a failed NPU run as a CPU success.
 
-Host and Compose regressions establish tested routing, persistence, ownership,
-UI and evaluation contracts. They do not establish recognition accuracy,
+Host model execution, Kotlin/Compose regressions and recorded source identities
+establish only their tested synthesis, routing, persistence, ownership, UI and
+evaluation contracts. They do not establish recognition accuracy,
 naturalness, artist similarity, physical microphone latency, Android custom-state
 compatibility or NPU execution. Qualifying an Azorean speaking voice requires
 the actual model assets, appropriate recordings, native listeners and target

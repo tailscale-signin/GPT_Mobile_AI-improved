@@ -37,10 +37,15 @@ data class ChatMcpToolConfig(
     val githubDraftRepair: GitHubDraftRepair? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val voicePortuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null,
     @kotlinx.serialization.Transient val githubRecoveryExecutionAllowed: Boolean = false,
     @kotlinx.serialization.Transient val githubPatchReviewAllowed: Boolean = false
 ) {
-    fun withVoicePolicy(policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?): ChatMcpToolConfig =
+    fun withVoicePolicy(
+        policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,
+        portuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null
+    ): ChatMcpToolConfig =
         if (policy?.translationOnly == true) {
             ChatMcpToolConfig(
                 allowAllByDefault = false,
@@ -50,10 +55,11 @@ data class ChatMcpToolConfig(
                 reasoning = reasoning,
                 delegation = ConversationDelegationSettings(enabled = false),
                 research = MultiSearchResearchSelection(),
-                voiceResponsePolicy = policy
+                voiceResponsePolicy = policy,
+                voicePortuguesePlayback = portuguesePlayback?.validated(policy)
             )
         } else {
-            copy(voiceResponsePolicy = policy)
+            copy(voiceResponsePolicy = policy, voicePortuguesePlayback = portuguesePlayback?.validated(policy))
         }
 
     fun effectiveDelegation(defaults: ModelDelegationSettings): ModelDelegationSettings =

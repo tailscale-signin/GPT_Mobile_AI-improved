@@ -12,6 +12,7 @@ internal object VoiceExecutionDiagnostics {
     const val STREAMING_PACK_FEATURE = "VOICE_STREAMING_PACK_EVIDENCE_V1"
     const val STREAMING_NPU_FEATURE = "VOICE_STREAMING_NPU_EVIDENCE_V1"
     const val POCKET_COMPILED_FEATURE = "VOICE_POCKET_COMPILED_EVIDENCE_V1"
+    const val PORTUGUESE_FEATURE = "VOICE_PORTUGUESE_EVIDENCE_V1"
     const val FALLBACK_CAUSES_FEATURE = "VOICE_FALLBACK_CAUSES_V1"
     const val RECOGNITION_LIFECYCLE_FEATURE = "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1"
     private val microphoneHashes = setOf("voice_microphone_owner_hash", "voice_microphone_waiter_hash")
@@ -45,11 +46,11 @@ internal object VoiceExecutionDiagnostics {
         "voice_fallback_source_observation",
         "voice_system_error_code"
     )
-    private val requestedBackends = setOf("AUTO", "CPU", "QNN_GPU", "QNN_HTP", "GATEWAY_CUDA", "LITERT_KOKORO_CPU", "LITERT_KOKORO_GPU", "LITERT_KOKORO_NPU", "LITERT_KOKORO_GPU_OPTIMIZED", "LITERT_KOKORO_SM8750", "PHONON_CPU", "POCKET_CPU", "POCKET_GPU", "POCKET_NPU", "POCKET_MULTILINGUAL_CPU")
+    private val requestedBackends = setOf("AUTO", "CPU", "QNN_GPU", "QNN_HTP", "GATEWAY_CUDA", "LITERT_KOKORO_CPU", "LITERT_KOKORO_GPU", "LITERT_KOKORO_NPU", "LITERT_KOKORO_GPU_OPTIMIZED", "LITERT_KOKORO_SM8750", "PHONON_CPU", "POCKET_CPU", "POCKET_GPU", "POCKET_NPU", "POCKET_MULTILINGUAL_CPU", "PORTUGUESE_CPU")
     val enums = mapOf(
         "voice_selected_backend" to requestedBackends,
-        "voice_effective_provider" to setOf("SYSTEM", "KOKORO_CPU", "QNN_GPU", "QNN_HTP", "GATEWAY_CUDA"),
-        "voice_fallback_source" to setOf("KOKORO", "KOKORO_CPU", "QNN_GPU", "QNN_HTP", "GATEWAY_CUDA", "LITERT_KOKORO", "PHONON", "POCKET"),
+        "voice_effective_provider" to setOf("SYSTEM", "KOKORO_CPU", "QNN_GPU", "QNN_HTP", "GATEWAY_CUDA", "PORTUGUESE_CPU"),
+        "voice_fallback_source" to setOf("KOKORO", "KOKORO_CPU", "QNN_GPU", "QNN_HTP", "GATEWAY_CUDA", "LITERT_KOKORO", "PHONON", "POCKET", "PORTUGUESE_CPU"),
         "voice_fallback_target" to setOf("SYSTEM", "KOKORO_CPU"),
         "voice_fallback_outcome" to setOf("STARTED", "SUCCEEDED", "FAILED"),
         "voice_fallback_failure" to playbackFailures,
@@ -77,6 +78,20 @@ internal object VoiceExecutionDiagnostics {
         "voice_failure_requested_backend" to setOf("POCKET_GPU", "POCKET_NPU"),
         "voice_install_pack" to setOf("POCKET")
     )
+
+    private val portugueseValues = mapOf(
+        "voice_engine" to setOf("PORTUGUESE"),
+        "voice_selected_backend" to setOf("PORTUGUESE_CPU"),
+        "voice_failure_requested_backend" to setOf("PORTUGUESE_CPU"),
+        "voice_effective_provider" to setOf("PORTUGUESE_CPU"),
+        "voice_fallback_source" to setOf("PORTUGUESE_CPU")
+    )
+
+    /** A Portugal voice requires a receiver that accepts its distinct closed identity. */
+    fun requiresPortugueseSupport(values: Map<String, JsonElement>): Boolean =
+        portugueseValues.any { (field, choices) ->
+            (values[field] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull in choices
+        }
 
     /** Older streaming receivers do not understand compiled Pocket or its newly reported install pack. */
     fun requiresPocketCompiledSupport(values: Map<String, JsonElement>): Boolean =

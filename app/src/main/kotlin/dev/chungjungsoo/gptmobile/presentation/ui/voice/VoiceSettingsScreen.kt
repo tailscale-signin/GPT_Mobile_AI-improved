@@ -255,7 +255,7 @@ private fun VoiceAdvancedPlaybackSettings(state: VoiceSettingsUiState, actions: 
     }
     if (state.speechBackend.isCompiledPocket) {
         VoiceChoice("Pocket decoder CPU threads", state.kokoroThreads.toString(), listOf("0" to "Automatic") + (1..VoiceCpuSchedulingPolicy.deviceLimit()).map { it.toString() to it.toString() }, { actions.selectKokoroThreads(it.toInt()) })
-    } else if (state.speechBackend.isStreamingLocal) {
+    } else if (state.speechBackend.isStreamingLocal && state.speechBackend != VoiceSpeechBackend.PORTUGUESE_CPU) {
         VoiceSettingSwitch("Keep one speech stream for each reply", state.incrementalSpeech, actions.changeIncrementalSpeech)
         if (state.speechBackend.streamingEngine()?.isKokoro == true) {
             VoiceChoice("Kokoro phrase capacity", state.kokoroBucket.name, MediaPipeKokoroBucket.entries.map { it.name to it.label }, { actions.changeKokoroBucket(MediaPipeKokoroBucket.valueOf(it)) })

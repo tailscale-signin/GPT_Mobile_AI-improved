@@ -2,11 +2,18 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
+import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.UnavailableVoicePhraseEngineFactory
+import dev.chungjungsoo.gptmobile.data.voice.VoiceAzoresIsland
 import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngine
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngineFactory
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
+import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseRegion
+import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
+import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationTarget
 import java.io.File
@@ -187,10 +194,10 @@ class VoicePlaybackSelectionTest {
     @Test fun textOnlyTranslationRetainsPortugalAndCannotReuseAnOrdinaryBrazilianFactory() {
         val ordinary = factory("ordinary-rafael")
         val brazil = requireNotNull(MediaPipeSpeechVoices.forVoice("rafael"))
-        val target = requireNotNull(VoiceTranslationPair(translationLanguage = "pt-PT").normalized().resolve("en-US"))
+        val target = requireNotNull(VoiceTranslationPair(translationLanguage = "pt-PT", translationOutput = VoiceLanguageOutput.TEXT_ONLY).normalized().resolve("en-US"))
         val selected = selectVoicePlayback(ordinary, brazil, VoiceTranslationPlayback(target, null))
         assertEquals("pt-PT", selected.profile.tag)
-        assertTrue(selected.profile.voices.isEmpty())
+        assertEquals(PortugueseSpeechCatalog.VOICES, selected.profile.voices)
         assertFalse(selected.canSpeak)
         assertTrue(selected.requireLocalOutput)
         assertTrue(selected.factory is UnavailableVoicePhraseEngineFactory)
@@ -211,7 +218,7 @@ class VoicePlaybackSelectionTest {
     }
 
     @Test fun textOnlyDestinationDoesNotPrewarmEvenIfACacheContainsAnOldVoice() {
-        val pair = VoiceTranslationPair(translationLanguage = "pt-PT", sourceLanguage = "en-US").normalized()
+        val pair = VoiceTranslationPair(translationLanguage = "pt-PT", sourceLanguage = "en-US", translationOutput = VoiceLanguageOutput.TEXT_ONLY).normalized()
         val cache = VoiceTranslationFactoryCache(factories = mapOf("pt-PT:" to factory("unexpected-portugal"), "pt-BR:rafael" to factory("brazil")))
         for (phase in listOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING)) {
             assertNull(selectTranslationPreparationFactory(true, pair, cache, null, phase, false))
@@ -234,11 +241,62 @@ class VoicePlaybackSelectionTest {
         val english = requireNotNull(MediaPipeSpeechVoices.forVoice("alba"))
         val before = selectVoicePlayback(factory("before"), brazil, null, "pt-PT")
         val after = selectVoicePlayback(factory("after"), english, null, "pt-PT")
-        val target = requireNotNull(VoiceTranslationPair(translationLanguage = "pt-PT").normalized().resolve("en-US"))
+        val target = requireNotNull(VoiceTranslationPair(translationLanguage = "pt-PT", translationOutput = VoiceLanguageOutput.TEXT_ONLY).normalized().resolve("en-US"))
         val translated = selectVoicePlayback(factory("translation"), brazil, VoiceTranslationPlayback(target, null))
         assertSame(before.factory, after.factory)
         assertSame(before.factory, translated.factory)
         assertFalse(before.factory.isReady())
+    }
+
+    @Test fun ordinaryPortugueseNeverUsesSystemFallbackAndMissingPackBecomesReadableText() {
+        var ready = false
+        val portuguese = object : VoicePhraseEngineFactory {
+            override val identity = "portuguese-pack"
+            override val selectedBackend = VoiceSpeechBackend.PORTUGUESE_CPU
+            override fun isReady() = ready
+            override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine = error("Selection cannot open an engine")
+        }
+        val absent = selectVoicePlayback(portuguese, PortugueseSpeechCatalog.profile, null)
+        assertFalse(absent.canSpeak)
+        assertTrue(absent.requireLocalOutput)
+        ready = true
+        val installed = selectVoicePlayback(portuguese, PortugueseSpeechCatalog.profile, null)
+        assertTrue(installed.canSpeak)
+        assertTrue(installed.requireLocalOutput)
+        assertSame(portuguese, installed.factory)
+        assertFalse(selectVoicePlayback(factory("previous-english-engine"), PortugueseSpeechCatalog.profile, null).canSpeak)
+    }
+
+    @Test fun acceptedOrdinaryPortugueseOutputOwnsItsFactoryAcrossGlobalLanguageChanges() {
+        val profile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL, .5f)
+        val accepted = requireNotNull(VoicePortuguesePlayback.capture(VoiceResponsePolicy.REPLY_AZOREAN_PORTUGUESE, "portuguese-f3", VoiceLanguageOutput.SPOKEN, profile))
+        val portuguese = factory("original-female-light-sao-miguel")
+        val current = factory("new-brazilian-selection")
+        val brazil = requireNotNull(MediaPipeSpeechVoices.forVoice("rafael"))
+        val output = selectVoicePlayback(current, brazil, null, "pt-BR", retainedPortuguese = VoicePortuguesePlaybackOutput(accepted, portuguese))
+        assertSame(portuguese, output.factory)
+        assertEquals("pt-PT", output.profile.tag)
+        assertTrue(output.canSpeak)
+        assertTrue(output.requireLocalOutput)
+        assertFalse(selectVoicePlayback(current, brazil, null, "pt-BR", retainedPortuguese = VoicePortuguesePlaybackOutput(accepted, null)).canSpeak)
+        val unknown = selectVoicePlayback(current, brazil, null, "pt-BR", retainedPortuguese = VoicePortuguesePlaybackOutput(null, null))
+        assertFalse(unknown.canSpeak)
+        assertTrue(unknown.requireLocalOutput)
+        assertEquals("pt-PT", unknown.profile.tag)
+        val textOnly = accepted.copy(output = "TEXT_ONLY", voiceId = "")
+        assertFalse(selectVoicePlayback(current, brazil, null, "pt-BR", retainedPortuguese = VoicePortuguesePlaybackOutput(textOnly, portuguese)).canSpeak)
+    }
+
+    @Test fun translationPreparationSeparatesPortugueseIslandCoverageAndVoiceIdentity() {
+        val target = requireNotNull(VoiceTranslationPair(translationLanguage = "pt-PT", sourceLanguage = "en-US").normalized().resolve(null))
+        val regional = target.copy(portugueseProfile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL, .5f))
+        val keys = listOf(target, regional, regional.copy(voiceId = PortugueseSpeechCatalog.DEFAULT_VOICE), regional.copy(portugueseProfile = regional.portugueseProfile.copy(accentStrength = 1f))).map(::voiceTranslationFactoryKey)
+        assertEquals(4, keys.distinct().size)
+        val portuguese = factory("portuguese-female-mainland")
+        val pair = VoiceTranslationPair(translationLanguage = "pt-PT", sourceLanguage = "en-US").normalized()
+        val cache = VoiceTranslationFactoryCache(factories = mapOf(voiceTranslationFactoryKey(target) to portuguese))
+        assertSame(portuguese, selectTranslationPreparationFactory(true, pair, cache, null, VoicePhase.LISTENING, false))
+        assertNull(selectTranslationPreparationFactory(true, pair.copy(portugueseProfile = regional.portugueseProfile), cache, null, VoicePhase.LISTENING, false))
     }
 
     private fun factory(name: String) = object : VoicePhraseEngineFactory {

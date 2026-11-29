@@ -16,6 +16,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePerformanceExportTest {
+    @Test fun portugueseNativeCpuProviderAndConfiguredThreadsRemainDistinctFromSdkRequests() {
+        val history = VoicePerformanceHistory()
+        history.observe("text_to_audio", 120, "PORTUGUESE", false)
+        history.observe("text_to_audio", 90, "PORTUGUESE_CPU", true)
+        val evidence = VoiceSpeechExecutionEvidence(
+            selectedBackend = VoiceSpeechBackend.PORTUGUESE_CPU,
+            effectiveProvider = "tiny-voca-portuguese-cpu",
+            modelSha256 = "private-model",
+            runtimeId = "private-runtime",
+            deviceKey = "private-device",
+            stage = VoiceSpeechStage.READY,
+            verifiedAudio = true,
+            observedAtMillis = 1,
+            profileAvailable = false,
+            acceleratorKernels = 99,
+            cpuKernels = 99
+        )
+        val sample = VoiceSynthesisFeedback(generatedAudioMs = 1000, synthesisMs = 90, executionProvider = "tiny-voca-portuguese-cpu", threads = 3, executionEvidence = evidence)
+        val exported = voicePerformanceExport(history.snapshots.value, sample)
+        assertFalse(exported.contains("private-"))
+        val document = Json.parseToJsonElement(exported).jsonObject
+        val rows = document.getValue("series").jsonArray.map { it.jsonObject }
+        val family = rows.single { it["modelFamily"] == JsonPrimitive("PORTUGUESE") }
+        assertEquals(JsonNull, family["observedProvider"])
+        assertEquals(1, rows.count { it["observedProvider"] == JsonPrimitive("PORTUGUESE_CPU") })
+        val synthesis = document.getValue("latestSynthesis").jsonObject
+        assertEquals(JsonPrimitive("tiny-voca-portuguese-cpu"), synthesis["observedProvider"])
+        assertEquals(JsonPrimitive("PORTUGUESE"), synthesis["modelFamily"])
+        assertEquals(JsonNull, synthesis["requestedDelegate"])
+        assertEquals(JsonPrimitive(3), synthesis["threads"])
+        assertEquals(JsonPrimitive("configured_native_cpu_threads"), synthesis["threadsScope"])
+        val observed = synthesis.getValue("executionEvidence").jsonObject
+        assertEquals(JsonPrimitive("PORTUGUESE_CPU"), observed["selectedBackend"])
+        assertEquals(JsonPrimitive("tiny-voca-portuguese-cpu"), observed["effectiveProvider"])
+        assertEquals(JsonPrimitive(false), observed["profileAvailable"])
+        assertEquals(JsonPrimitive("not_collected"), observed["profileScope"])
+        assertEquals(JsonNull, observed["acceleratorKernelEvents"])
+        assertEquals(JsonNull, observed["cpuKernelEvents"])
+    }
+
     @Test fun streamingModelAndDelegateRequestNeverBecomeProcessorOrThreadEvidence() {
         for ((family, provider, delegate) in listOf(
             Triple("MEDIAPIPE_KOKORO", "mediapipe-kokoro-cpu-requested", "CPU"),

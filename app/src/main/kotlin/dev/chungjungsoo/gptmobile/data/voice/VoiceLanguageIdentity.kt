@@ -48,14 +48,20 @@ internal object VoiceLanguageIdentity {
     fun recognition(tag: String): String = if (isLegacyAzores(tag)) "pt-PT" else tag
 }
 
-/** UI text-language choices; an empty voice list means that no bundled voice claims this locale. */
+/** Catalog availability and installation readiness are checked independently. */
 internal object VoiceReplyLanguages {
-    private val portugal = SpeechLanguage("pt-PT", "Olá. Esta é a sua seleção de português de Portugal.", emptyList())
+    private val portugal get() = PortugueseSpeechCatalog.profile
 
     val translationProfiles: List<SpeechLanguage>
         get() = MediaPipeSpeechVoices.profiles(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) + portugal
 
     fun canonicalLanguage(tag: String?): String? = VoiceLanguageIdentity.reply(tag)
+
+    fun forVoice(voiceId: String): SpeechLanguage? =
+        portugal.takeIf { voiceId in it.voices } ?: MediaPipeSpeechVoices.forVoice(voiceId)
+
+    fun voiceLabel(voiceId: String): String = PortugueseSpeechCatalog.choices.firstOrNull { it.first == voiceId }?.second
+        ?: voiceId.replaceFirstChar(Char::uppercaseChar)
 
     fun profile(tag: String?): SpeechLanguage? {
         val canonical = canonicalLanguage(tag) ?: return null

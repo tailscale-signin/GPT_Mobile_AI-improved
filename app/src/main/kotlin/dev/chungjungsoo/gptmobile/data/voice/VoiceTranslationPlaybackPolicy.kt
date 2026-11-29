@@ -15,7 +15,8 @@ internal sealed interface VoiceTranslationPlaybackSelection {
 internal fun selectTranslationPlayback(
     policy: VoiceResponsePolicy?,
     pair: VoiceTranslationPair,
-    retainedTarget: VoiceTranslationTarget? = null
+    retainedTarget: VoiceTranslationTarget? = null,
+    portuguesePlayback: VoicePortuguesePlayback? = null
 ): VoiceTranslationPlaybackSelection {
     if (policy == null) return VoiceTranslationPlaybackSelection.MissingPolicy
     if (!policy.translationOnly) return VoiceTranslationPlaybackSelection.Ordinary
@@ -23,9 +24,10 @@ internal fun selectTranslationPlayback(
     val retained = retainedTarget?.validated()?.takeIf { target ->
         acceptedLanguage != null &&
             target.targetLanguage == acceptedLanguage &&
+            acceptedLanguage != "pt-PT" &&
             (acceptedLanguage != "pt-PT" || target.portugueseProfile.region == policy.portugueseProfile?.region)
     }
-    val target = retained ?: translationPlaybackTarget(policy, pair)
+    val target = portuguesePlayback?.translationTarget(policy) ?: retained ?: translationPlaybackTarget(policy, pair)
     return if (target == null) VoiceTranslationPlaybackSelection.IncompatiblePair else VoiceTranslationPlaybackSelection.Translated(target)
 }
 
@@ -36,5 +38,10 @@ internal fun translationPlaybackTarget(policy: VoiceResponsePolicy?, pair: Voice
     val language = VoiceTranslationPair.canonicalLanguage(policy.targetLanguageTag) ?: return null
     val target = selected.targetFor(language) ?: return null
     // A persisted policy may outlive in-memory target metadata. Restore its region, never the user's newer region.
-    return if (language == "pt-PT") target.copy(portugueseProfile = policy.portugueseProfile ?: VoicePortugueseProfile()) else target
+    return if (language == "pt-PT") {
+        // Legacy requests have no accepted voice/island/strength. Keep that absence explicit.
+        target.copy(voiceId = "", output = VoiceLanguageOutput.TEXT_ONLY, portugueseProfile = (policy.portugueseProfile ?: VoicePortugueseProfile()).copy(accentStrength = 0f))
+    } else {
+        target
+    }
 }

@@ -39,9 +39,31 @@ internal fun VoicePortugueseProfileChoices(
             VoiceChoice("Island", value.island.name, VoiceAzoresIsland.entries.map { it.name to it.label }, {
                 change(value.copy(island = VoiceAzoresIsland.valueOf(it)))
             }, enabled)
+            if (value.island == VoiceAzoresIsland.SAO_MIGUEL) {
+                val level = when {
+                    value.normalized().accentStrength >= .75f -> "1.0"
+                    value.normalized().accentStrength >= .25f -> "0.5"
+                    else -> "0.0"
+                }
+                Column(Modifier.testTag("voice_portuguese_strength")) {
+                    VoiceChoice(
+                        "Experimental pronunciation",
+                        level,
+                        listOf("0.0" to "Mainland", "0.5" to "Light", "1.0" to "Expanded"),
+                        { change(value.copy(accentStrength = it.toFloat()).normalized()) },
+                        enabled
+                    )
+                }
+            }
         }
         Text(
-            "Replies use European Portuguese spelling and preserve regional vocabulary. A regional preference does not install a speaking voice.",
+            if (value.region == VoicePortugueseRegion.AZORES && value.island == VoiceAzoresIsland.SAO_MIGUEL) {
+                "European Portuguese speech with experimental São Miguel pronunciation. Light and Expanded apply different sets of supported sound adjustments; authenticity has not been validated by native listeners."
+            } else if (value.region == VoicePortugueseRegion.AZORES) {
+                "Replies preserve the selected island preference. Speech uses the Portuguese base voice; a distinct accent for this island is not implemented."
+            } else {
+                "European Portuguese speech uses the downloaded Portugal voice pack."
+            },
             style = MaterialTheme.typography.bodySmall
         )
     }

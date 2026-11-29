@@ -49,6 +49,7 @@ REQUIRED_NATIVE_TESTS = frozenset({
     "speech_provider_abi_ownership",
     "speech_asr_checked_qnn_retirement",
     "pocket_known_text_acoustic_alignment",
+    "portuguese_speech_model_boundary",
 })
 
 

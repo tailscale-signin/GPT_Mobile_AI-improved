@@ -208,6 +208,57 @@ class GitHubPaginationRuntimeResumeTest {
         assertEquals(JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED"), data["reason"])
     }
 
+    @Test fun rejectedCommitContinuationOffersScopedRestartWithoutClaimingCoverage() = runTest {
+        val revision = "a".repeat(40)
+        val requests = mutableListOf<JsonObject>()
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                requests += arguments
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("items", JsonArray(listOf(buildJsonObject { put("sha", "b".repeat(40)) })))
+                            put("has_more", false)
+                            put("commit_sha", revision)
+                        }
+                    ),
+                    false
+                )
+            }
+        }
+        val args = buildJsonObject {
+            put("action", "commits")
+            put("owner", "o")
+            put("repo", "r")
+            put("ref", revision)
+            put("commit_sha", revision)
+            put("per_page", 10)
+            put("page", 2)
+        }
+        val malformed = GitHubOperationTool("github_context", backend, "scope", loadPaginationCheckpoint = { JsonObject(emptyMap()) })
+        val checkpointFailure = malformed.execute("checkpoint-failure", args)
+        assertTrue(checkpointFailure.isError)
+        assertFalse(checkpointFailure.dispatched)
+        assertTrue(requests.isEmpty())
+        val checkpointData = (checkpointFailure.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(false), checkpointData["complete"])
+        val expected = JsonObject(args + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        assertEquals(expected, checkpointData.getValue("correction_call").jsonObject["arguments"])
+
+        val facade = GitHubOperationTool("github_context", backend, "scope")
+        assertTrue(facade.execute("sparse-terminal", args).isError)
+        val beyond = facade.execute("beyond-terminal", JsonObject(args + ("page" to JsonPrimitive(3))))
+        assertTrue(beyond.isError)
+        assertFalse(beyond.dispatched)
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", beyond.errorCode)
+        assertEquals(1, requests.size)
+        val beyondData = (beyond.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(false), beyondData["complete"])
+        assertEquals(expected, beyondData.getValue("correction_call").jsonObject["arguments"])
+    }
+
     @Test fun failedPageKeepsLastSuccessfulCheckpointForExactResumedDispatch() = runTest {
         val checkpoints = linkedMapOf<String, JsonObject>()
         val received = mutableListOf<Int>()

@@ -53,6 +53,56 @@ class GitHubReviewProgressTest {
         }
     )
 
+    @Test fun selectedReviewStatusUsesExactNativeRepositoryAndRef() {
+        val native = GitHubOperationTool.definition("github_context", "github_context__selected").copy(
+            githubSelectedRepository = "owner/repo",
+            githubSelectedRef = "feature"
+        )
+        val foreign = JsonObject(status() + mapOf("repository" to JsonPrimitive("owner/other"), "tool" to JsonPrimitive(native.name)))
+        val plan = requireNotNull(GitHubReviewComparison.plan("Review this branch", listOf(native), mapOf("foreign" to foreign)))
+        assertEquals(JsonPrimitive("HEAD_REQUIRED"), plan.checkpoint["state"])
+        val call = requireNotNull(plan.nextCall)
+        assertEquals(native.name, call.name)
+        assertEquals(JsonPrimitive("owner"), call.arguments["owner"])
+        assertEquals(JsonPrimitive("repo"), call.arguments["repo"])
+        assertEquals(JsonPrimitive("feature"), call.arguments["ref"])
+        assertEquals(JsonPrimitive(true), call.arguments["verify_live"])
+    }
+
+    @Test fun nativeReviewPrLookupFiltersBySelectedHeadBranch() {
+        val native = GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "feature")
+        val pull = GitHubOperationTool.definition("github_pr")
+        val feature = receipt("github_context", json("""{"action":"status","ref":"feature","verify_live":true}"""), json("""{"branch":"feature","default_branch":"main","commit_sha":"$head"}"""))
+        val next = requireNotNull(GitHubReviewComparison.plan("Review this branch", listOf(native, pull), mapOf("status" to feature))?.nextCall)
+        assertEquals(pull.name, next.name)
+        assertEquals(JsonPrimitive("owner:feature"), next.arguments["head"])
+        assertEquals(JsonPrimitive(true), next.arguments["verify_live"])
+    }
+
+    @Test fun flatPrHeaderPinsComparisonAndConflictingBasesRequireExplicitSelection() {
+        val feature = receipt("github_context", json("""{"action":"status"}"""), json("""{"branch":"feature","default_branch":"main","commit_sha":"$head"}"""))
+        fun header(number: Int, revision: String) = receipt(
+            "github_pr",
+            buildJsonObject {
+                put("action", "headers")
+                put("pull_number", number)
+            },
+            buildJsonObject {
+                put("number", number)
+                put("head_sha", head)
+                put("head_ref", "feature")
+                put("base_sha", revision)
+            }
+        )
+        val rows = mapOf("status" to feature, "pr" to header(1, base))
+        val resolved = requireNotNull(GitHubReviewComparison.plan("Review this branch", tools, rows))
+        assertEquals(JsonPrimitive("OBSERVED_PR_BASE"), resolved.checkpoint["comparison_policy"])
+        assertEquals(JsonPrimitive(base), resolved.nextCall?.arguments?.get("base_sha"))
+        val ambiguous = requireNotNull(GitHubReviewComparison.plan("Review this branch", tools, rows + ("second" to header(2, "c".repeat(40)))))
+        assertEquals(JsonPrimitive("BASELINE_REQUIRED"), ambiguous.checkpoint["state"])
+        assertNull(ambiguous.nextCall)
+    }
+
     @Test fun issueSearchAndRestoredFragmentsRemainMutableAtASelectedCommit() {
         val tool = "github_search__selected"
         fun args(query: String) = json("""{"query":"$query","commit_sha":"$head"}""")

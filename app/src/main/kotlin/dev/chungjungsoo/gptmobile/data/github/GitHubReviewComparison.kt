@@ -205,15 +205,24 @@ internal object GitHubReviewComparison {
         var head = ""
         var base = ""
         var policy = "UNRESOLVED"
-        var targetRepository = ""
+        // Native selection metadata is supplied by the resolved executor, not
+        // by model text. Bind the first read to that target before any receipt.
+        val nativeTargets = authorizedTools.filter { it.modelVisible && it.name.githubOperationFamily() == "github_context" }
+            .mapNotNull { tool ->
+                val repository = tool.githubSelectedRepository?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) } ?: return@mapNotNull null
+                val ref = tool.githubSelectedRef?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                Triple(repository.lowercase(java.util.Locale.ROOT), ref, tool.name.substringAfter("__", ""))
+            }.distinct()
+        val nativeTarget = nativeTargets.singleOrNull()
+        var targetRepository = nativeTarget?.first.orEmpty()
         var targetBinding: String? = null
-        var targetConnection: String? = null
+        var targetConnection: String? = nativeTarget?.third
         var headReceiptId: String? = null
         var baselineDecisionReceiptId: String? = null
         var comparisonCoverage: GitHubComparisonCoverage.Coverage? = null
         var sourceWork: GitHubReviewSourceQueue.Work? = null
         fun targetReceipt(row: JsonObject) = row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
-            (targetRepository.isBlank() || row.text("repository") == targetRepository) &&
+            (targetRepository.isBlank() || row.text("repository").equals(targetRepository, ignoreCase = true)) &&
             (targetBinding == null || row.text("binding") == targetBinding)
         fun call(operation: String, arguments: JsonObject, issuedToolName: String? = null): ProviderEvent.ToolCall? {
             // A retained page belongs to its issued facade and connection, even
@@ -333,15 +342,29 @@ internal object GitHubReviewComparison {
                 failure = failure
             )
         }
+        if (nativeTargets.size > 1) {
+            return state("HEAD_REQUIRED", "More than one authorized repository/ref is selected. Select the exact review target before resolving its revisions.", observation = "STATUS_CONNECTION_AMBIGUOUS")
+        }
         val context = eligible.lastOrNull {
-            operation(it) == "github_context" &&
+            targetReceipt(it) &&
+                (nativeTarget == null || it.text("tool").substringAfter("__", "") == nativeTarget.third &&
+                    (data(it).text("branch") == nativeTarget.second || sha.matches(nativeTarget.second) && data(it).text("commit_sha").equals(nativeTarget.second, ignoreCase = true))) &&
+                operation(it) == "github_context" &&
                 args(it).text("action") == "status" &&
                 sha.matches(data(it).text("commit_sha")) &&
                 it["repository_role"] != JsonPrimitive("READ_SOURCE") &&
                 (it.text("workspace_branch").isBlank() || data(it).text("branch") == it.text("workspace_branch"))
         }
         if (context == null) {
-            val arguments = buildJsonObject { put("action", "status") }
+            val arguments = buildJsonObject {
+                put("action", "status")
+                nativeTarget?.let { selected ->
+                    put("owner", selected.first.substringBefore('/'))
+                    put("repo", selected.first.substringAfter('/'))
+                    put("ref", selected.second)
+                    put("verify_live", true)
+                }
+            }
             val next = call("github_context", arguments)
             if (next != null) return state("HEAD_REQUIRED", "Resolve the selected branch and default branch before comparing.", next)
             val candidates = githubFamilyTools(tools, "github_context")
@@ -421,12 +444,26 @@ internal object GitHubReviewComparison {
         }
         if (base.isBlank()) {
             val pulls = eligible.filter { targetReceipt(it) && operation(it) == "github_pr" && args(it).text("action") in setOf("list", "headers", "context") }
-            val pull = pulls.asReversed().flatMap { row ->
+            // Headers are a flat GraphQL projection; full context/list uses
+            // nested refs. Both must bind the base to this exact selected head.
+            val matchingPullBases = pulls.asReversed().flatMap { row ->
                 val source = data(row)
-                ((source["items"] ?: source["pull_requests"]) as? JsonArray)?.filterIsInstance<JsonObject>() ?: listOfNotNull(source["pull_request"] as? JsonObject)
-            }.firstOrNull { (it["head"] as? JsonObject)?.text("sha") == head && sha.matches((it["base"] as? JsonObject)?.text("sha").orEmpty()) }
-            if (pull != null) {
-                base = (pull["base"] as JsonObject).text("sha")
+                ((source["items"] ?: source["pull_requests"]) as? JsonArray)?.filterIsInstance<JsonObject>()
+                    ?: listOf(source["pull_request"] as? JsonObject ?: source)
+            }.mapNotNull { pull ->
+                val headRef = (pull["head"] as? JsonObject)
+                val observedHead = headRef?.text("sha").orEmpty().ifBlank { pull.text("head_sha") }
+                val observedRef = headRef?.text("ref").orEmpty().ifBlank { pull.text("head_ref") }
+                val observedBase = (pull["base"] as? JsonObject)?.text("sha").orEmpty().ifBlank { pull.text("base_sha") }
+                if (!observedHead.equals(head, ignoreCase = true) || !sha.matches(observedBase)) return@mapNotNull null
+                if (branch.isNotBlank() && observedRef.isNotBlank() && observedRef != branch && !sha.matches(branch)) return@mapNotNull null
+                observedBase.lowercase(java.util.Locale.ROOT)
+            }.distinct()
+            if (matchingPullBases.size > 1) {
+                return state("BASELINE_REQUIRED", "Multiple observed pull requests match the selected head but have different base revisions. Specify the intended baseline explicitly; no arbitrary comparison was selected.")
+            }
+            if (matchingPullBases.size == 1) {
+                base = matchingPullBases.single()
                 policy = "OBSERVED_PR_BASE"
             } else {
                 // A review of the selected default branch has no implied comparison base.
@@ -491,6 +528,14 @@ internal object GitHubReviewComparison {
                                 put("action", "list")
                                 put("state", "open")
                                 put("per_page", 100)
+                                // GitHub accepts owner:branch. Scope the list to
+                                // the native target instead of scanning all PRs.
+                                nativeTarget?.let { selected ->
+                                    put("owner", selected.first.substringBefore('/'))
+                                    put("repo", selected.first.substringAfter('/'))
+                                    if (!sha.matches(selected.second)) put("head", selected.first.substringBefore('/') + ":" + selected.second)
+                                    put("verify_live", true)
+                                }
                             }
                         )
                     )

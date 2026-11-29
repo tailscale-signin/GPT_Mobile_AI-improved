@@ -100,7 +100,44 @@ internal class RepositoryGraphTool(
                 dispatched = false
             )
         }
-        val mapSource = arguments["map_source"] ?: JsonPrimitive(if (arguments["action"] == JsonPrimitive("task_context_bundle")) "phone" else defaultSource())
+        val mapSource = try {
+            arguments["map_source"] ?: JsonPrimitive(if (arguments["action"] == JsonPrimitive("task_context_bundle")) "phone" else defaultSource())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // Source selection is local admission, not evidence of a graph query.
+            // Do not implicitly switch connections or retry a policy rejection.
+            val privacyDenied = failure.isLocalPrivacyPolicyRejection()
+            val code = if (privacyDenied) UnverifiedServiceTransport.CODE else "REPOSITORY_GRAPH_UNAVAILABLE"
+            return AgentToolResult(
+                callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("code", code)
+                        put("operation", action)
+                        put("state", "PRECHECK_REJECTED")
+                        put("graph_available", false)
+                        put("graph_complete", false)
+                        put("selected_revision_qualification", "NOT_QUALIFIED")
+                        put("automatic_retry", false)
+                        put("recovery_kind", if (privacyDenied) "REVIEW_PRIVACY_MODE" else "RESTORE_SELECTED_CONFIGURATION_OR_GRANTS")
+                        put("message", "Repository map source selection failed before graph dispatch. Review the selected connection and its authorization, then recheck the same revision.")
+                    }
+                ),
+                isError = true,
+                errorCode = code,
+                dispatched = false,
+                executionReceipt = buildJsonObject {
+                    put("schema", RECEIPT_SCHEMA)
+                    put("call_id", callId)
+                    put("action", action)
+                    put("phase", "PREFLIGHT_REJECTED")
+                    put("reason_code", code)
+                    put("dispatched", false)
+                    put("retryable", false)
+                }
+            )
+        }
         val phone = mapSource == JsonPrimitive("phone")
         val phoneAccounting = if (phone) GitHubDispatchAccounting() else null
         val phoneInterruption = if (phone) currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.PhoneIndexInterruption]?.begin(callId, definition.name, arguments, repositoryScope, accountIdentity) else null

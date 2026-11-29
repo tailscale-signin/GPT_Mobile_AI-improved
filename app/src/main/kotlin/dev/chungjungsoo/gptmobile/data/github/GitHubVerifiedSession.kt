@@ -806,7 +806,7 @@ internal class GitHubVerifiedSession(
 
     private suspend fun refreshVerificationCriteria(report: JsonObject?): Int {
         val receipts = evidence.snapshot().first
-        return GitHubChecklistBudget.actionableProofCriteria(receipts, if (report == null) evidence.acceptedPromptContract() else null, report).also {
+        return GitHubChecklistBudget.actionableProofCriteria(receipts, evidence.acceptedPromptContract(), report).also {
             verificationBudgetChanged(it, GitHubChecklistBudget.cleanupReserve(receipts))
         }
     }

@@ -33,13 +33,21 @@ internal object GitHubChecklistBudget {
         GitHubAcceptanceContract.criteria(task, GitHubRequestCompletion.requirements(task)).count { it.producer.name in proofProducers }
 
     fun pendingProofCriteria(acceptedContract: JsonObject?, verificationReport: JsonObject?): Int {
+        val compiled = (acceptedContract?.get("acceptance_contract") as? JsonObject)?.get("criteria") as? kotlinx.serialization.json.JsonArray
         if (verificationReport != null) {
+            // Older integration checkpoints omit criterion_contract. Recover the
+            // producer only from the same accepted criterion, never from report prose.
+            val acceptedProducers = compiled.orEmpty().filterIsInstance<JsonObject>()
+                .associate { it["id"] to (it["evidence_producer"] as? JsonPrimitive)?.content }
             return GitHubAcceptanceWork.outstanding(verificationReport).count { row ->
-                !GitHubAcceptanceWork.deferred(row) &&
-                    ((row["criterion_contract"] as? JsonObject)?.get("evidence_producer") as? JsonPrimitive)?.content in proofProducers
+                val producer = if (compiled != null) {
+                    acceptedProducers[row["id"]]
+                } else {
+                    ((row["criterion_contract"] as? JsonObject)?.get("evidence_producer") as? JsonPrimitive)?.content
+                }
+                !GitHubAcceptanceWork.deferred(row) && producer in proofProducers
             }
         }
-        val compiled = (acceptedContract?.get("acceptance_contract") as? JsonObject)?.get("criteria") as? kotlinx.serialization.json.JsonArray
         if (compiled != null) return compiled.filterIsInstance<JsonObject>().count { (it["evidence_producer"] as? JsonPrimitive)?.content in proofProducers }
         val accepted = acceptedContract?.get("acceptance_criteria") as? kotlinx.serialization.json.JsonArray
         if (accepted != null) return accepted.filterIsInstance<JsonPrimitive>().filter { it.isString }.count { GitHubAcceptanceContract.producer(it.content).name in proofProducers }

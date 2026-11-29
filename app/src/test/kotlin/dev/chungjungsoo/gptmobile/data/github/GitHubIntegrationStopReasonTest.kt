@@ -100,7 +100,19 @@ class GitHubIntegrationStopReasonTest {
         assertEquals(JsonPrimitive("RECORDED_OPERATION_BLOCKERS"), stop["code"])
         assertTrue(stop["detail"].toString().contains("11 candidate reads"))
         assertEquals(JsonPrimitive("RESUME_UNVERIFIED_REQUIREMENTS"), stop["recovery_action"])
-        val reserve = GitHubIntegrationReport.stopReason("Test all tools", emptyMap(), emptyList(), 2, checkpoint)
+        val available = GitHubIntegrationReport.stopReason("Test all tools", emptyMap(), emptyList(), 2, checkpoint)
+        assertEquals(JsonPrimitive("RECORDED_OPERATION_BLOCKERS"), available["code"])
+        assertTrue(available["detail"].toString().contains("11 candidate reads"))
+
+        val proof = json("""{"trusted":true,"success":true,"tool":"github_write","result":{"status":"STAGED","stage_id":"owned","committed":false}}""")
+        val contract = buildJsonObject {
+            put("acceptance_criteria", JsonArray(listOf(JsonPrimitive("Run validation tests."))))
+            put("effective_tool_call_limit", 20)
+        }
+        val budget = GitHubChecklistBudget.checkpoint(mapOf("proof" to proof), 2, acceptedContract = contract)
+        assertEquals(JsonPrimitive(2), budget["verification_reserve"])
+        val reserved = JsonObject(checkpoint + ("stage_budget" to budget))
+        val reserve = GitHubIntegrationReport.stopReason("Test all tools", mapOf("proof" to proof), emptyList(), 2, reserved)
         assertEquals(JsonPrimitive("VERIFICATION_RESERVE_REACHED"), reserve["code"])
         assertFalse(reserve["detail"].toString().contains("candidate reads"))
     }
@@ -202,10 +214,39 @@ class GitHubIntegrationStopReasonTest {
         assertEquals(JsonPrimitive("INVENTORY_CONTINUATION_BLOCKED"), GitHubIntegrationReport.stopReason(task, receipts, tools, 100)["code"])
         assertFalse(GitHubIntegrationReport.stopReason(task, receipts, tools, 100).containsKey("inventory_stop_reason"))
         assertFalse(GitHubTestChecklist.apiComplete(task, receipts, tools))
-        for ((remaining, reason) in listOf(0 to "TOOL_BUDGET_EXHAUSTED", 2 to "VERIFICATION_RESERVE_REACHED")) {
-            assertNull(GitHubTestChecklist.nextCall(task, tools, admitted, remainingToolCalls = remaining))
-            assertEquals(JsonPrimitive(reason), GitHubIntegrationReport.stopReason(task, receipts, tools, remaining)["code"])
+        assertNull(GitHubTestChecklist.nextCall(task, tools, admitted, remainingToolCalls = 0))
+        assertEquals(JsonPrimitive("TOOL_BUDGET_EXHAUSTED"), GitHubIntegrationReport.stopReason(task, receipts, tools, 0)["code"])
+        for (remaining in listOf(1, 2)) {
+            assertEquals(nextPage["arguments"], GitHubTestChecklist.nextCall(task, tools, admitted, remainingToolCalls = remaining)?.arguments)
+            assertEquals(JsonPrimitive("INVENTORY_CONTINUATION_BLOCKED"), GitHubIntegrationReport.stopReason(task, receipts, tools, remaining)["code"])
         }
+        assertNull(GitHubTestChecklist.nextCall(task, tools, admitted, remainingToolCalls = 2, verificationReserve = 2))
+    }
+
+    @Test fun retainedProofTypeComesFromTheAcceptedCriterionNotMissingOrForgedReportMetadata() {
+        val requirement = "Run validation tests."
+        val id = GitHubRequestCompletion.id(requirement)
+        val contract = buildJsonObject {
+            put("acceptance_contract", GitHubAcceptanceContract.json(requirement, listOf(requirement)))
+            put("effective_tool_call_limit", 20)
+        }
+        val row = buildJsonObject {
+            put("id", id)
+            put("required", true)
+            put("acceptance_state", "NOT_TESTED")
+        }
+        fun report(value: JsonObject) = buildJsonObject { put("requirements", JsonArray(listOf(value))) }
+        val proof = json("""{"trusted":true,"success":true,"tool":"github_write","result":{"status":"STAGED","stage_id":"owned","committed":false}}""")
+        val receipts = mapOf("proof" to proof)
+        assertEquals(1, GitHubChecklistBudget.actionableProofCriteria(receipts, contract, report(row)))
+        assertEquals(0, GitHubChecklistBudget.actionableProofCriteria(emptyMap(), contract, report(row)))
+        assertEquals(0, GitHubChecklistBudget.actionableProofCriteria(receipts, contract, report(JsonObject(row + ("acceptance_state" to JsonPrimitive("PASS"))))))
+        val foreign = JsonObject(row + mapOf("id" to JsonPrimitive("unaccepted"), "criterion_contract" to json("""{"evidence_producer":"VALIDATION_JOBS"}""")))
+        assertEquals(0, GitHubChecklistBudget.actionableProofCriteria(receipts, contract, report(foreign)))
+        val forged = JsonObject(row + ("criterion_contract" to json("""{"evidence_producer":"SOURCE_OBSERVATION"}""")))
+        assertEquals(1, GitHubChecklistBudget.actionableProofCriteria(receipts, contract, report(forged)))
+        val deferred = JsonObject(row + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("prerequisite")))))
+        assertEquals(0, GitHubChecklistBudget.actionableProofCriteria(receipts, contract, report(deferred)))
     }
 
     @Test fun sharedCombinedDenialPreservesTheRemainingProfileAllowance() {

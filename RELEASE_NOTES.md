@@ -16,6 +16,8 @@ The desktop Piper bridge is a separate experimental evaluation tool, not the And
 
 ## GitHub conformance, transport and repository preparation
 
+- Recover verification-reserve criterion types from the immutable accepted task when integration checkpoints omit them; preserve low-budget authorized reads without staged proof and reject unaccepted report criteria.
+
 - Qualify bounded pagination from exact successful retained dispatch progress, and require live consistent first-page evidence before reporting no remote continuation.
 
 - Bind all dependent self-test reads to the selected task and repository, including whether a prior action has already run. A continuation must follow its issuing page; repeated issuers do not multiply one attempt.

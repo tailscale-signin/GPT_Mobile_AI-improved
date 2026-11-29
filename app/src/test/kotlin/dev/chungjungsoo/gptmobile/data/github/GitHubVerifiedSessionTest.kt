@@ -356,11 +356,15 @@ class GitHubVerifiedSessionTest {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): kotlinx.coroutines.flow.Flow<ProviderEvent> =
                 error("Acquisition must stop at the reserve")
         }
+        val task = "Implement a source change and run its tests"
+        val tools = listOf(AgentToolDefinition("github_context", "", buildJsonObject {}))
+        book.retainTaskContract(task, 1, tools, 20)
+        assertTrue(GitHubProofObligations.observed(book.snapshot().first))
         val gate = GitHubVerifiedSession(
-            forbidden, book, "Implement a source change and run its tests", { 8192 },
-            { error("No private draft needs extraction") }, {}, {}, now = { 1000L }, remainingToolCalls = { 2 }
+            forbidden, book, task, { 8192 },
+            { error("No private draft needs extraction") }, {}, {}, now = { 1000L }, remainingToolCalls = { 2 }, executionCallLimit = 20
         )
-        val events = gate.streamRound(listOf(AgentToolDefinition("github_context", "", buildJsonObject {})), emptyList()).toList()
+        val events = gate.streamRound(tools, emptyList()).toList()
         assertTrue(events.none { it is ProviderEvent.ToolCall || it is ProviderEvent.Completed })
         assertEquals("VERIFICATION_RESERVE_REACHED", (events.last() as ProviderEvent.Failed).errorCode)
         assertEquals(JsonPrimitive(false), verdict?.get("completion_verified"))
@@ -1620,6 +1624,7 @@ class GitHubVerifiedSessionTest {
                 )
             )
             if (stagedProof) {
+                book.retainTaskContract(task, 1, authorized, 192)
                 val staged = ProviderEvent.ToolCall("staged-proof", write.name, buildJsonObject { put("action", "commit") })
                 book.observe(
                     staged,

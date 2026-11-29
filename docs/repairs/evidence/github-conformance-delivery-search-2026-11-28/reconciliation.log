@@ -1,0 +1,10 @@
+Final exact-source evidence reconciliation
+Repository: /workspace/scratch/5372616b90f6/implementation
+HEAD before/after: 5f95c84c0ff43e1f6f348eb3b5ac7578da4fb204 / 5f95c84c0ff43e1f6f348eb3b5ac7578da4fb204
+Pagination helpers: 6 exact whole files; retained 15-test successful receipt.
+Pagination transport: 9 exact whole helpers, 7 exact production declarations, 2 exact test bodies; retained 3-test receipt.
+PR metadata lease: inherited exact transport plus exact lifecycle method and native negative test; retained 2-test receipt.
+Native CI admission: unchanged precondition body; changed whole helpers required one targeted fresh compile/run, 3 tests, compile=0, tests=0.
+Changed during reconciliation: []
+Qualified within declared boundaries: True
+No whole WorkspaceClient/GitHubTool/test-parent, Android packaging, live mutation, execution-journal or native approval-publication qualification is claimed.

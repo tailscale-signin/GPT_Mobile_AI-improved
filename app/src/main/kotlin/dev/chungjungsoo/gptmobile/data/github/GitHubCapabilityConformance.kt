@@ -12,10 +12,10 @@ import kotlinx.serialization.json.put
 
 /** One traceable report projects existing receipts; no count manufactures an unobserved execution. */
 internal object GitHubCapabilityConformance {
-    private val terminalStates = listOf("PASSED", "FAILED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "SKIPPED_UNSAFE", "INCONCLUSIVE", "PARTIAL", "CLEANUP_FAILED")
+    private val terminalStates = listOf("PASSED", "FAILED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "OUT_OF_SCOPE", "SKIPPED_UNSAFE", "INCONCLUSIVE", "PARTIAL", "CLEANUP_FAILED")
     private val secretKeys = Regex("(?i).*(?:token|secret|password|credential|authorization|cookie|private_key|access_key|body|content|patch|comment|message|prompt).*")
     private val tokenValue = Regex("(?i)(?:bearer\\s+\\S+|github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9_]+)")
-    private val safeArguments = setOf("action", "owner", "repo", "repository", "branch", "ref", "commit_sha", "head_sha", "base_sha", "expected_head_sha", "expected_blob_sha", "pull_number", "issue_number", "workflow_id", "run_id", "job_id", "artifact_id", "release_id", "tag", "tag_name", "page", "per_page", "verify_live", "state", "limit", "depth", "include_patches", "fixture_plan")
+    private val safeArguments = setOf("action", "owner", "repo", "repository", "branch", "ref", "commit_sha", "head_sha", "base_sha", "expected_head_sha", "expected_blob_sha", "pull_number", "issue_number", "workflow_id", "run_id", "job_id", "artifact_id", "release_id", "tag", "tag_name", "page", "per_page", "verify_live", "state", "limit", "depth", "include_patches", "fixture_plan", "fixture_resources")
 
     fun snapshot(task: String, capabilities: JsonArray, receipts: Map<String, JsonObject>, fixtures: JsonArray, catalog: JsonObject, continuations: JsonArray = JsonArray(emptyList())): JsonObject {
         val revision = GitHubIntegrationRunContext.snapshot(receipts)
@@ -37,13 +37,20 @@ internal object GitHubCapabilityConformance {
                 continuation.text("tool").githubOperationFamily() == family &&
                     (arguments?.text("action").isNullOrBlank() || arguments?.text("action") == action)
             }
-            val explicitlyIncomplete = row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL"
+            val boundedCollection = GitHubChecklistScope.boundedConformance(task) && GitHubPaginationConformance.collection(family, buildJsonObject { put("action", action) })
+            val explicitlyIncomplete = !boundedCollection && (row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL")
             // A bounded read sample may finish its operation proof while retaining
             // optional remote pages. Local fragments and explicitly partial work
             // remain required; sampling never certifies complete inventory coverage.
             val requiredPending = pending.filter { continuation ->
                 val arguments = continuation["arguments"] as? JsonObject
-                exhaustive || !read || explicitlyIncomplete || arguments == null || arguments.containsKey("view_cursor")
+                exhaustive ||
+                    !read ||
+                    explicitlyIncomplete ||
+                    arguments == null ||
+                    arguments.containsKey("view_cursor") ||
+                    GitHubChecklistScope.boundedConformance(task) &&
+                    GitHubPaginationConformance.required(task, continuation, observations)
             }
             val evidence = row.array("receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
             val succeeded = row.array("successful_receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
@@ -69,7 +76,7 @@ internal object GitHubCapabilityConformance {
             val fixtureBlocked = !read && evidence.isEmpty() && isolation["allow_create"] != JsonPrimitive(true)
             val fixtureIsolationRejected = evidence.lastOrNull()?.text("error_code") == "ISOLATED_FIXTURE_REPOSITORY_REQUIRED"
             val status = when {
-                !required -> "SKIPPED_UNSAFE"
+                !required -> if (GitHubIntegrationTestMode.selected(task) != null) "OUT_OF_SCOPE" else "SKIPPED_UNSAFE"
                 revision["state"] == JsonPrimitive("INVALIDATED") -> "INCONCLUSIVE"
                 denied -> "NOT_AUTHORIZED"
                 authorizationUnverified -> "BLOCKED_PREREQUISITE"
@@ -166,13 +173,14 @@ internal object GitHubCapabilityConformance {
                 put("full_request_evidence", "Open the immutable originals by evidence_receipt_ids; bounded previews do not omit any operation or change its result.")
                 put("pending_continuation_count", pending.size)
                 put("required_pending_continuation_count", requiredPending.size)
+                if (boundedCollection) put("pagination_conformance", GitHubPaginationConformance.snapshot(family, action, observations))
                 put("optional_pending_continuation_count", pending.size - requiredPending.size)
                 put("inventory_status", if (pending.isNotEmpty() || explicitlyIncomplete) JsonPrimitive("PARTIAL") else row["inventory_status"] ?: JsonNull)
                 put(
                     "next_transition",
                     when (status) {
                         "PASSED" -> "TERMINAL"
-                        "SKIPPED_UNSAFE" -> "NEW_AUTHORIZED_SCOPE_REQUIRED"
+                        "SKIPPED_UNSAFE", "OUT_OF_SCOPE" -> "NEW_AUTHORIZED_SCOPE_REQUIRED"
                         "CLEANUP_FAILED" -> "RECONCILE_OWNED_CLEANUP"
                         "NOT_AUTHORIZED" -> "RECHECK_EXACT_AUTHORIZATION"
                         "PARTIAL" -> "RESUME_RETAINED_CONTINUATION"
@@ -203,7 +211,16 @@ internal object GitHubCapabilityConformance {
         return buildJsonObject {
             put("schema", "github.capability-conformance-report.v1")
             put("suite_version", GitHubIntegrationRunContext.SUITE_VERSION)
-            put("pagination_mode", if (exhaustive) "COMPLETE_INVENTORY_REQUESTED" else "BOUNDED_SMOKE_SAMPLE")
+            put(
+                "pagination_mode",
+                if (exhaustive) {
+                    "COMPLETE_INVENTORY_REQUESTED"
+                } else if (GitHubChecklistScope.boundedConformance(task)) {
+                    "BOUNDED_CONFORMANCE"
+                } else {
+                    "BOUNDED_SMOKE_SAMPLE"
+                }
+            )
             put("report_id", "conformance_" + GitHubEvidenceBook.digest(task + ":" + revision + ":" + catalog + ":" + JsonArray(rows)).take(24))
             put("execution_context", context ?: JsonNull)
             put("revision_state", revision)

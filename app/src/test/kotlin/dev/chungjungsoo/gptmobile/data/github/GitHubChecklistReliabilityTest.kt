@@ -55,13 +55,15 @@ class GitHubChecklistReliabilityTest {
         }
     }
 
-    @Test fun reserveStopsAcquisitionWithoutExpandingTheCeiling() {
+    @Test fun diagnosticReadsUseTheRemainingAllowanceWhileConcreteProofStillReservesCalls() {
         val receipts = mapOf("selected" to selectedSource())
         assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), receipts, remainingToolCalls = 0))
-        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), receipts, remainingToolCalls = 2))
+        assertNotNull(GitHubTestChecklist.nextCall("test all tools", listOf(branches), receipts, remainingToolCalls = 2))
+        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", listOf(branches), receipts, remainingToolCalls = 2, verificationReserve = 2))
         assertNotNull(GitHubTestChecklist.nextCall("test all tools", listOf(branches), receipts, remainingToolCalls = 3))
         val checkpoint = GitHubTestChecklist.checkpoint("test all tools", emptyMap(), listOf(branches), remainingToolCalls = 2)
-        assertEquals(JsonPrimitive(false), (checkpoint["stage_budget"] as JsonObject)["acquisition_allowed"])
+        assertEquals(JsonPrimitive(true), (checkpoint["stage_budget"] as JsonObject)["acquisition_allowed"])
+        assertEquals(JsonPrimitive(0), (checkpoint["stage_budget"] as JsonObject)["verification_reserve"])
         assertTrue((checkpoint["resume_plan"] as JsonObject).containsKey("pending_capabilities"))
         val historical = mapOf("call" to json("""{"tool_budget":{"used":98,"limit":100,"configured":102,"final_response_reserved":2}}"""))
         assertEquals(2, GitHubChecklistBudget.remaining(historical))
@@ -78,7 +80,7 @@ class GitHubChecklistReliabilityTest {
         assertEquals(1, GitHubChecklistBudget.pendingCriteria(accepted, json("""{"remaining_requirements":[{"id":"last","state":"NOT_TESTED"}]}""")))
         assertEquals(0, GitHubChecklistBudget.ordinaryVerificationReserve(2, 169))
         assertEquals(2, GitHubChecklistBudget.ordinaryVerificationReserve(8, 169))
-        val contract = json("""{"tool_call_limit":32,"acceptance_criteria":["one","two","three"]}""")
+        val contract = json("""{"tool_call_limit":32,"acceptance_criteria":["Inspect source files","Run validation tests","Report validation results"]}""")
         val budget = GitHubChecklistBudget.checkpoint(emptyMap(), current = 1, acceptedContract = contract)
         assertEquals(JsonPrimitive(32), budget["effective_call_limit"])
         assertEquals(JsonPrimitive(31), budget["used_calls"])

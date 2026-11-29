@@ -20,7 +20,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import requests
 
 
-API_VERSION = '2022-11-28'
+API_VERSION = '2026-03-10'
 SUITE_VERSION = 'github-capability-conformance.v1'
 FIXTURE_TOPIC = 'gpt-mobile-integration-fixtures'
 TERMINAL = frozenset({'PASSED', 'FAILED', 'BLOCKED_PREREQUISITE', 'NOT_AUTHORIZED',
@@ -137,10 +137,17 @@ class Transport:
         self.request = request or requests.request
         self.sleep, self.clock = sleep, clock
         self.wall_clock = wall_clock
+        self._repository_ids = {}
+
+    def repository_id(self, path):
+        root = _repository_root(path)
+        return self._repository_ids.get((digest(self.credential), root.lower())) if root and self.credential else None
 
     @staticmethod
     def url(path):
         parsed = urlsplit(path)
+        if parsed.fragment:
+            raise QualificationError('INVALID_API_PATH', 'API paths cannot contain fragments', 'FAILED')
         if parsed.scheme or parsed.netloc:
             if parsed.scheme != 'https' or parsed.netloc != 'api.github.com' or parsed.username or parsed.password:
                 raise QualificationError('UNTRUSTED_API_ORIGIN', 'Continuation must remain on api.github.com', 'FAILED')
@@ -217,6 +224,10 @@ class Transport:
                     return ApiResponse(status, value, headers, receipt['receipt_id'])
                 self.sleep(delay)
                 continue
+            if method == 'GET' and status == 200:
+                repository_id = _repository_id(path, value)
+                if repository_id is not None:
+                    self._repository_ids[(digest(self.credential), _repository_root(path).lower())] = repository_id
             return ApiResponse(status, value, headers, receipt['receipt_id'])
         raise AssertionError('Unreachable retry state')
 
@@ -263,6 +274,8 @@ def retry_delay(headers, observed_at, limited, attempt):
 def _next_link(header):
     if not header:
         return None
+    if not isinstance(header, str) or len(header) > 8192:
+        raise QualificationError('MALFORMED_PAGINATION_CURSOR', 'Link header exceeds its bounded contract', 'PARTIAL')
     found = []
     for part in header.split(','):
         match = re.fullmatch(r'\s*<([^>]+)>\s*;\s*rel="([^"]+)"\s*', part)
@@ -275,15 +288,66 @@ def _next_link(header):
     return found[0] if found else None
 
 
-def _page_identity(url):
+def _repository_root(url):
+    path = urlsplit(Transport.url(url)).path
+    match = re.match(r'^(/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/|$)', path)
+    return match.group(1) if match else None
+
+
+def _repository_id(url, value):
+    """Only the successful authenticated named metadata endpoint binds a numeric alias."""
+    parts = urlsplit(Transport.url(url))
+    root = _repository_root(url)
+    if not root or parts.path != root or parts.query or not isinstance(value, dict):
+        return None
+    identifier, name = value.get('id'), value.get('full_name')
+    if type(identifier) is int and identifier > 0 and isinstance(name, str) and name.lower() == root[len('/repos/'):].lower():
+        return identifier
+    return None
+
+
+def _pagination_path(url, repository_path=None, repository_id=None):
+    path = urlsplit(Transport.url(url)).path
+    root = _repository_root(repository_path) if repository_path else None
+    if repository_id and root and path.startswith(root + '/'):
+        return '/repositories/' + str(repository_id) + path[len(root):]
+    return path
+
+
+def _page_identity(url, repository_path=None, repository_id=None):
     parts = urlsplit(Transport.url(url))
     stable = sorted((key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key not in ('page', 'after', 'before', 'cursor'))
-    return parts.scheme, parts.netloc, parts.path, tuple(stable)
+    return parts.scheme, parts.netloc, _pagination_path(url, repository_path, repository_id), tuple(stable)
 
 
-def _cursor_identity(url):
+def _cursor_identity(url, repository_path=None, repository_id=None):
     parts = urlsplit(Transport.url(url))
-    return parts.scheme, parts.netloc, parts.path, tuple(sorted(parse_qsl(parts.query, keep_blank_values=True)))
+    return parts.scheme, parts.netloc, _pagination_path(url, repository_path, repository_id), tuple(sorted(parse_qsl(parts.query, keep_blank_values=True)))
+
+
+def _verify_pagination_alias(api, path, candidate, repository_id):
+    if repository_id is not None:
+        return repository_id
+    root = _repository_root(path)
+    requested, target = _page_identity(path), _page_identity(candidate)
+    canonical = re.fullmatch(r'/repositories/([1-9][0-9]*)(/.*)', target[2])
+    if not root or not canonical or requested[:2] != target[:2] or requested[3] != target[3] or requested[2][len(root):] != canonical.group(2):
+        return None
+    # The only additional request is to the original named repository; a Link
+    # never supplies the host, credential, or metadata endpoint to authenticate.
+    metadata = accepted(api.call('GET', root, operation='pagination_identity'))
+    return _repository_id(root, metadata)
+
+
+def _validate_page_advance(current, target):
+    next_pages = [value for key, value in parse_qsl(urlsplit(target).query, keep_blank_values=True) if key == 'page']
+    if not next_pages:
+        return
+    current_pages = [value for key, value in parse_qsl(urlsplit(current).query, keep_blank_values=True) if key == 'page'] or ['1']
+    if (len(next_pages) != 1 or len(current_pages) != 1 or not next_pages[0].isdigit() or
+            not current_pages[0].isdigit() or int(next_pages[0]) != int(current_pages[0]) + 1 or
+            not 1 <= int(next_pages[0]) <= 10000):
+        raise QualificationError('MALFORMED_PAGINATION_CURSOR', 'Next page did not advance exactly once', 'PARTIAL')
 
 
 def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, project=None,
@@ -318,6 +382,7 @@ def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, pro
     if state['continuation_expiry'] <= wall_clock():
         raise QualificationError('CONTINUATION_EXPIRED', 'Pagination checkpoint expired; begin a new inventory', 'INCONCLUSIVE')
     attempted_pages = 0
+    repository_id = api.repository_id(path) if callable(getattr(api, 'repository_id', None)) else None
     state.pop('error_status', None)
     if state.get('duplicate_rows_seen') or state.get('collection_changed'):
         state.update(complete=False, reason='COLLECTION_CHANGED')
@@ -327,16 +392,17 @@ def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, pro
         return state
     while not state['complete'] and state.get('next') and attempted_pages < max_pages:
         current = state['next']
-        if _page_identity(current) != _page_identity(path):
-            state['reason'] = 'CONTINUATION_QUERY_CHANGED'
-            break
-        if _cursor_identity(current) in {_cursor_identity(item) for item in state['visited']}:
-            state['reason'] = 'REPEATED_CURSOR'
-            break
-        if state['pages'] >= 10000:
-            state['reason'] = 'TRAVERSAL_PAGE_LIMIT'
-            break
         try:
+            repository_id = _verify_pagination_alias(api, path, current, repository_id)
+            if _page_identity(current, path, repository_id) != _page_identity(path, path, repository_id):
+                state['reason'], state['next'] = 'CONTINUATION_QUERY_CHANGED', None
+                break
+            if _cursor_identity(current, path, repository_id) in {_cursor_identity(item, path, repository_id) for item in state['visited']}:
+                state['reason'], state['next'] = 'REPEATED_CURSOR', None
+                break
+            if state['pages'] >= 10000:
+                state['reason'] = 'TRAVERSAL_PAGE_LIMIT'
+                break
             response = api.call('GET', current, operation='pagination')
             value = accepted(response)
             rows = value.get(key) if key and isinstance(value, dict) else value if not key else None
@@ -344,9 +410,6 @@ def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, pro
                 raise QualificationError('API_CONTRACT_CHANGED', 'Paginated collection is missing', 'FAILED')
             if project:
                 rows = [project(row) for row in rows]
-            next_url = _next_link(response.headers.get('link'))
-            if next_url and _page_identity(next_url) != _page_identity(path):
-                raise QualificationError('CONTINUATION_QUERY_CHANGED', 'Next link changed origin, resource or filters', 'PARTIAL')
             total = value.get('total_count') if isinstance(value, dict) else None
             if total is not None and (type(total) is not int or total < 0):
                 raise QualificationError('API_CONTRACT_CHANGED', 'Invalid total_count', 'FAILED')
@@ -375,10 +438,21 @@ def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, pro
             state['visited'].append(current)
             state['pages'] += 1
             attempted_pages += 1
-            state['next'] = next_url
+            # Retain successfully observed rows before validating the continuation.
+            # Invalid headers must not discard evidence or leave an unsafe cursor.
+            state['next'], state['complete'] = None, False
             if total is not None:
                 state['total_count'] = total
             total = state.get('total_count')
+            next_url = _next_link(response.headers.get('link'))
+            if next_url:
+                repository_id = _verify_pagination_alias(api, path, next_url, repository_id)
+                if _page_identity(next_url, path, repository_id) != _page_identity(path, path, repository_id):
+                    raise QualificationError('CONTINUATION_QUERY_CHANGED', 'Next link changed origin, resource or filters', 'PARTIAL')
+                if _cursor_identity(next_url, path, repository_id) in {_cursor_identity(item, path, repository_id) for item in state['visited']}:
+                    raise QualificationError('REPEATED_CURSOR', 'Next cursor already supplied a page', 'PARTIAL')
+                _validate_page_advance(current, next_url)
+            state['next'] = next_url
             state['complete'] = next_url is None and not state['duplicate_rows_seen'] and not state.get('collection_changed') and not state.get('source_incomplete') and (total is None or len(state['items']) == total)
             state['reason'] = None if state['complete'] else 'COLLECTION_CHANGED' if state.get('collection_changed') or state['duplicate_rows_seen'] else 'SOURCE_RESULTS_INCOMPLETE' if state.get('source_incomplete') else 'MISSING_NEXT_CURSOR' if next_url is None else 'NEXT_PAGE_PENDING'
             _pagination_summary(state)
@@ -390,6 +464,8 @@ def traverse(api, path, key=None, max_pages=100, checkpoint=None, save=None, pro
             state['reason'] = error.code
             state['page_error_status'] = error.status
             state['error_status'] = 'PARTIAL' if state['pages'] and error.status == 'FAILED' else error.status
+            if error.code in ('REPEATED_CURSOR', 'MALFORMED_PAGINATION_CURSOR', 'CONTINUATION_QUERY_CHANGED', 'UNTRUSTED_API_ORIGIN', 'INVALID_API_PATH'):
+                state['next'] = None
             break
     if not state['complete'] and attempted_pages >= max_pages and state.get('reason') == 'NEXT_PAGE_PENDING':
         state['reason'] = 'PAGE_LIMIT'
@@ -412,7 +488,7 @@ def _pagination_summary(state):
         'SOURCE_CHANGED' if reason == 'COLLECTION_CHANGED' else
         'CONTINUATION_OMITTED' if reason == 'MISSING_NEXT_CURSOR' else
         'PAGE_REQUEST_FAILED' if reason in ('TRANSPORT_OUTCOME_UNKNOWN', 'RATE_LIMITED', 'UNEXPECTED_HTTP_STATUS') else
-        'CONTINUATION_INVALID' if reason in ('REPEATED_CURSOR', 'MALFORMED_PAGINATION_CURSOR', 'CONTINUATION_QUERY_CHANGED') else
+        'CONTINUATION_INVALID' if reason in ('REPEATED_CURSOR', 'MALFORMED_PAGINATION_CURSOR', 'CONTINUATION_QUERY_CHANGED', 'UNTRUSTED_API_ORIGIN', 'INVALID_API_PATH') else
         'CONTINUATION_PENDING'
     )
 

@@ -521,6 +521,16 @@ class GitHubTool(
                     )
                     put("select_created_branch", buildJsonObject { put("type", "boolean") })
                     put(
+                        "fixture_resources",
+                        buildJsonObject {
+                            put("type", "array")
+                            put("items", buildJsonObject { put("enum", JsonArray(listOf("pull_request", "issue", "workflow").map(::JsonPrimitive))) })
+                            put("uniqueItems", true)
+                            put("maxItems", 3)
+                        }
+                    )
+                    put("fixture_workflow", dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.planSchema())
+                    put(
                         "fixture_plan",
                         buildJsonObject {
                             put("type", "string")
@@ -1576,14 +1586,20 @@ class GitHubTool(
             var rejected: AgentToolResult? = null
             val result = try {
                 workspaceClient.trackExecution("ci.$action", identity) {
-                    val response = writeGitHubApi(base + path, HttpMethod.Post, body)
-                    val text = response.bodyAsText()
-                    if (!response.status.isSuccess()) {
-                        rejected = classifyGitHubHttpFailure(callId, action, arguments, response, text)
-                        if (response.status.value in 400..499) throw dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected(response.status.value, "GitHub rejected the CI request")
-                        throw java.io.IOException("CI response was not accepted; reconcile the saved execution before retrying")
+                    if (action == "dispatch_workflow") workspaceClient.prepareFixtureWorkflow(arguments)
+                    try {
+                        val response = writeGitHubApi(base + path, HttpMethod.Post, body)
+                        val text = response.bodyAsText()
+                        if (!response.status.isSuccess()) {
+                            rejected = classifyGitHubHttpFailure(callId, action, arguments, response, text)
+                            if (response.status.value in 400..499) throw dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected(response.status.value, "GitHub rejected the CI request")
+                            throw java.io.IOException("CI response was not accepted; reconcile the saved execution before retrying")
+                        }
+                        workflowReceipt(action, arguments, text, observedAttempt).also { if (action == "dispatch_workflow") workspaceClient.retainFixtureWorkflow(arguments, it) }
+                    } catch (failure: Throwable) {
+                        if (action == "dispatch_workflow") workspaceClient.releaseUnsentFixtureWorkflow(arguments, failure)
+                        throw failure
                     }
-                    workflowReceipt(action, arguments, text, observedAttempt)
                 }
             } catch (failure: dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected) {
                 return rejected ?: throw failure
@@ -1613,15 +1629,8 @@ class GitHubTool(
             }
             val payload = compactWorkflowPayload(action, text, page, perPage, arguments)
             val scoped = if (action == "list_workflow_jobs" && runObservation != null) {
-                val attempt = arguments["run_attempt"] ?: runObservation["run_attempt"]
                 val jobs = jsonParser.parseToJsonElement(payload).jsonObject
-                JsonObject(
-                    jobs + buildJsonObject {
-                        put("run_id", runObservation.getValue("id"))
-                        runObservation["head_sha"]?.let { put("head_sha", it) }
-                        attempt?.let { put("run_attempt", it) }
-                    }
-                ).toString()
+                dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.scopedJobs(jobs, runObservation, arguments).toString()
             } else {
                 payload
             }
@@ -1803,6 +1812,7 @@ class GitHubTool(
             dispatched = false
         )
         if (action == "dispatch_workflow") {
+            val fixture = workspaceClient.fixtureWorkflowPlan(args, cancelling = false)
             val workflow = normalizeGitHubWorkflowSelector(args["workflow_id"]?.jsonPrimitive?.content.orEmpty())
             require(!args["ref"]?.jsonPrimitive?.content.isNullOrBlank()) { "An explicit ref is required for workflow dispatch." }
             val expected = args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty()
@@ -1836,6 +1846,7 @@ class GitHubTool(
             }
             val path = workflowState["path"]?.jsonPrimitive?.content.orEmpty()
             require(path.startsWith(".github/workflows/") && path.removePrefix(".github/workflows/").matches(Regex("[A-Za-z0-9_.-]+[.]ya?ml"))) { "Workflow definition path is unavailable; inspect action=workflows." }
+            if (fixture != null) require(path == dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.PATH && workflowState["id"] == fixture["workflow_id"]) { "The registered workflow no longer matches the approved dedicated fixture." }
             val inputs = args["inputs"]?.let { it as? JsonObject ?: throw IllegalArgumentException("Workflow inputs must be an object") } ?: JsonObject(emptyMap())
             val repositoryResponse = getGitHubApi(base.removeSuffix("/actions"))
             val repositoryText = repositoryResponse.bodyAsText()
@@ -1851,6 +1862,7 @@ class GitHubTool(
                 val encoded = definition["content"]?.jsonPrimitive?.content.orEmpty()
                 require(encoded.length <= 360 * 1024) { "Workflow source exceeds the validation budget." }
                 val source = java.util.Base64.getMimeDecoder().decode(encoded).toString(Charsets.UTF_8)
+                if (fixture != null) dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.validateDefinition(source)
                 // Registration is checked on the default branch, inputs against the exact dispatched head.
                 dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowDispatch.validate(source, inputs, validateInputs = ref == expected)
             }
@@ -1861,6 +1873,12 @@ class GitHubTool(
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, action, args, response, text)
         val run = jsonParser.parseToJsonElement(text).jsonObject
+        dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.validateRun(run, args)
+        if (action == "cancel_workflow") {
+            workspaceClient.fixtureWorkflowPlan(args, cancelling = true)?.let { fixture ->
+                require(dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.runMatches(run, fixture, args.getValue("ref").jsonPrimitive.content, args.getValue("expected_head_sha").jsonPrimitive.content, runId)) { "The current run no longer matches the owned workflow, ref, commit and attempt; cancellation was not dispatched." }
+            }
+        }
         observed(run)
         val status = run["status"]?.jsonPrimitive?.content.orEmpty()
         if (status == "completed" && action == "cancel_workflow") {
@@ -1946,6 +1964,7 @@ class GitHubTool(
         val repo = arguments["repo"]?.jsonPrimitive?.content?.trim().orEmpty()
         val branch = dev.chungjungsoo.gptmobile.data.github.normalizeGitHubBranch(arguments["branch"]?.jsonPrimitive?.content.orEmpty())
         val base = dev.chungjungsoo.gptmobile.data.github.normalizeGitHubBranch(arguments["base"]?.jsonPrimitive?.content.orEmpty().ifBlank { "main" })
+        require(arguments["fixture_resources"] == null && arguments["fixture_workflow"] == null || arguments["fixture_plan"] == JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubOwnedFixtures.PLAN)) { "Fixture resources require the explicit owned content fixture plan." }
         if (arguments["fixture_plan"] != null) {
             require(arguments["fixture_plan"] == JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubOwnedFixtures.PLAN) && branch.matches(Regex("codex-self-test/[a-f0-9]{20}")) && arguments["select_created_branch"] == JsonPrimitive(false) && arguments["expected_head_sha"]?.jsonPrimitive?.content?.matches(Regex("[a-f0-9]{40}")) == true) {
                 "Content fixtures require their dedicated branch, explicit source head and preserved workspace selection."
@@ -2098,6 +2117,17 @@ class GitHubTool(
         val bodyText = arguments["body"]?.jsonPrimitive?.content.orEmpty()
         if (owner.isEmpty() || repo.isEmpty() || title.isEmpty() || head.isEmpty()) {
             return errorResult(callId, "Parameters 'owner', 'repo', 'title', and 'head' are required.")
+        }
+        if (head.matches(Regex("codex-self-test/[a-f0-9]{20}"))) {
+            for ((branch, field) in listOf(head to "expected_head_sha", base to "expected_base_sha")) {
+                val expected = (arguments[field] as? JsonPrimitive)?.content.orEmpty()
+                require(expected.matches(Regex("[a-fA-F0-9]{40}"))) { "An owned fixture PR requires the exact current $field." }
+                val observed = getGitHubApi("$BASE_URL/repos/$owner/$repo/git/ref/heads/${GitHubWorkspaceClient.segment(branch)}")
+                val text = observed.bodyAsText()
+                if (!observed.status.isSuccess()) return classifyGitHubHttpFailure(callId, "create_pull_request", arguments, observed, text)
+                val ref = jsonParser.parseToJsonElement(text).jsonObject
+                require(ref["ref"] == JsonPrimitive("refs/heads/$branch") && (ref["object"] as? JsonObject)?.get("sha") == JsonPrimitive(expected)) { "The owned fixture PR branch moved; refresh before creation." }
+            }
         }
         val response = writeGitHubApi(
             "$BASE_URL/repos/$owner/$repo/pulls",

@@ -15,6 +15,7 @@ import uuid
 import sys
 
 import requests
+from github_conformance_core import API_VERSION
 
 
 def main():
@@ -46,7 +47,7 @@ def main():
         if not credential:
             raise ValueError('Required acceptance credential was not supplied')
         with requests.request(method, 'https://api.github.com' + path, headers={'Authorization': 'Bearer ' + credential,
-                              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'},
+                              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': API_VERSION},
                               json=body, timeout=30, allow_redirects=False, stream=True) as response:
             raw = bytearray()
             for block in response.iter_content(8192):
@@ -143,7 +144,7 @@ def main():
         record('android_instrumentation', 'BLOCKED', reason='No live device execution; host API checks do not validate the Android UI, process death or reboot')
     for name in ('android_sign_in', 'android_refresh', 'android_revoked_private_access', 'android_interrupted_mutation', 'android_process_death', 'android_reboot_recovery', 'real_app_installation_token'):
         record(name, 'BLOCKED', reason='Requires case-specific live acceptance evidence; generic instrumentation success and host API checks do not establish this behavior')
-    report = {'schema': 'github.live-acceptance.v1', 'scope': 'LIVE_EXTERNAL_AND_DEVICE', 'inspected_source_sha': args.source_sha, 'running_app_source_sha': None,
+    report = {'schema': 'github.live-acceptance.v1', 'scope': 'LIVE_EXTERNAL_AND_DEVICE', 'api_version': API_VERSION, 'inspected_source_sha': args.source_sha, 'running_app_source_sha': None,
               'running_apk_sha256': apk_digest, 'mocked_results_included': False, 'results': records,
               'complete': bool(records) and all(row['status'] == 'PASSED' for row in records)}
     args.output.parent.mkdir(parents=True, exist_ok=True)

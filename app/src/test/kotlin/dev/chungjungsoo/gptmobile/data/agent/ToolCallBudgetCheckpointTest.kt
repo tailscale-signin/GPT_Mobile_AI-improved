@@ -28,7 +28,7 @@ class ToolCallBudgetCheckpointTest {
                 return AgentToolResult(callId, ToolResultContent.Text("receipt"), false)
             }
         }
-        val limits = AgentRunLimits(githubTask = true, maxToolCalls = 4)
+        val limits = AgentRunLimits(githubTask = true, githubTaskRequest = "Run validation tests", maxToolCalls = 4)
         try {
             val first = checkpoint()
             val initial = ToolExecutionBudget(limits, initialCalls = first.initialize(4), durableCalls = first)
@@ -138,7 +138,7 @@ class ToolCallBudgetCheckpointTest {
         checkpoint.initialize(4)
         checkpoint.acquire(4)
         checkpoint.acquire(4)
-        val limits = AgentRunLimits(githubTask = true, maxToolCalls = 4)
+        val limits = AgentRunLimits(githubTask = true, githubTaskRequest = "Run validation tests", maxToolCalls = 4)
         suspend fun restored() = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(4), durableCalls = checkpoint)
         val reserve = restored().bind(tool)
         assertEquals("VERIFICATION_RESERVE_REACHED", reserve.execute("source", buildJsonObject { put("ref", "main") }).errorCode)
@@ -180,7 +180,7 @@ class ToolCallBudgetCheckpointTest {
                 return AgentToolResult(callId, ToolResultContent.Text("retained bytes"), false)
             }
         }
-        val budget = ToolExecutionBudget(AgentRunLimits(githubTask = true, maxToolCalls = 4), initialCalls = 2)
+        val budget = ToolExecutionBudget(AgentRunLimits(githubTask = true, githubTaskRequest = "Run validation tests", maxToolCalls = 4), initialCalls = 2)
         val denied = budget.bind(tool, authorize = { _, _ -> false }).execute("revoked", buildJsonObject { put("view_cursor", "saved:0:1024") })
         assertEquals("AUTH_REQUIRED", denied.errorCode)
         assertFalse(dispatched)
@@ -339,7 +339,7 @@ class ToolCallBudgetCheckpointTest {
                 return AgentToolResult(callId, ToolResultContent.Text("receipt"), false)
             }
         }
-        val limits = AgentRunLimits(githubTask = true, maxToolCalls = 4)
+        val limits = AgentRunLimits(githubTask = true, githubTaskRequest = "Run validation tests", maxToolCalls = 4)
         val first = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(4), durableCalls = checkpoint)
         assertFalse(first.bind(tool("github_read")).execute("first", buildJsonObject {}).isError)
         val restored = ToolExecutionBudget(limits, initialCalls = checkpoint.initialize(4), durableCalls = checkpoint)

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Task-scoped authority for two known synthetic changes, never arbitrary unmerged branches. */
@@ -19,6 +20,14 @@ internal class GitHubOwnedFixtures(private val store: GitHubRepositoryStateStore
         fun message(branch: String, revised: Boolean): String = "test: ${if (revised) "revise" else "create"} self-test fixture ${branch.substringAfterLast('/')}"
         private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.content.orEmpty()
         private fun String.sha() = matches(Regex("[a-f0-9]{40}"))
+        private fun resources(arguments: JsonObject): JsonArray {
+            val selected = arguments["fixture_resources"] as? JsonArray ?: return JsonArray(emptyList()).also { require("fixture_resources" !in arguments && "fixture_workflow" !in arguments) { "Fixture resources must be an explicit array." } }
+            val names = selected.map { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+            require(names.all { it in GitHubCollaborationFixture.kinds || it == GitHubCiFixture.RESOURCE } && names.distinct().size == names.size) { "Unsupported or duplicate fixture resource lifecycle." }
+            require((GitHubCiFixture.RESOURCE in names) == (arguments["fixture_workflow"] != null)) { "An owned workflow needs its exact frozen definition and registration evidence." }
+            if (GitHubCiFixture.RESOURCE in names) require(GitHubCiFixture.plan(arguments) != null) { "The dedicated workflow plan is unverified or belongs to another source revision." }
+            return selected
+        }
     }
 
     private fun key(root: String, branch: String) = "fixture:" + GitHubRepositoryStateStore.digest("${root.lowercase()}|$branch")
@@ -28,24 +37,32 @@ internal class GitHubOwnedFixtures(private val store: GitHubRepositoryStateStore
         }
     }
 
+    /** Native approval may inspect an existing intent; this read cannot create ownership or consent. */
+    internal suspend fun approvalIntent(root: String, branch: String): JsonObject? = saved(root, branch)
+
     /** Save a cleanup obligation before creation escapes; intent alone never proves ownership. */
     suspend fun prepareCreation(root: String, arguments: JsonObject) {
         if (arguments.text("fixture_plan") != PLAN) return
         val branch = arguments.text("branch")
         val origin = arguments.text("expected_head_sha")
         val source = arguments.text("base").ifBlank { arguments.text("from_branch") }
+        val resources = resources(arguments)
         require(branchPattern.matches(branch) && source.isNotBlank() && source != branch && origin.sha() && arguments["select_created_branch"] == JsonPrimitive(false)) {
             "The fixture lifecycle must identify its dedicated branch, source head and cleanup scope before creation."
         }
         store.update(scope, key(root, branch)) { previous ->
             if (previous != null && previous.text("status") != "COMPLETED") {
                 require(previous.text("origin_head_sha") == origin && previous.text("source_branch") == source && previous.text("repository") == root.lowercase()) { "Another fixture intent owns this name; reconcile it before creating resources." }
+                require((previous["fixture_resources"] ?: JsonArray(emptyList())) == resources) { "The approved fixture resource plan changed; retain the original lifecycle." }
+                require(previous["fixture_workflow"] == arguments["fixture_workflow"]) { "The approved workflow definition or registration changed." }
                 require(previous["ownership_verified"] != JsonPrimitive(true)) { "An owned fixture already has a lifecycle. Reconcile its missing ref or cleanup; do not recreate it." }
                 previous
             } else {
                 buildJsonObject {
                     put("schema_version", 2)
                     put("fixture_plan", PLAN)
+                    put("fixture_resources", resources)
+                    arguments["fixture_workflow"]?.let { put("fixture_workflow", it) }
                     put("repository", root.lowercase())
                     put("branch", branch)
                     put("source_branch", source)
@@ -70,6 +87,7 @@ internal class GitHubOwnedFixtures(private val store: GitHubRepositoryStateStore
         val branch = arguments.text("branch")
         val origin = arguments.text("expected_head_sha")
         val source = arguments.text("base").ifBlank { arguments.text("from_branch") }
+        val resources = resources(arguments)
         require(branchPattern.matches(branch) && source.isNotBlank() && source != branch && origin.sha() && arguments["select_created_branch"] == JsonPrimitive(false)) {
             "A content fixture needs its dedicated branch, source head and preserved workspace selection."
         }
@@ -81,6 +99,8 @@ internal class GitHubOwnedFixtures(private val store: GitHubRepositoryStateStore
                 require(previous.text("repository") == root.lowercase() && previous.text("branch") == branch && previous.text("origin_head_sha") == origin && previous.text("source_branch") == source) {
                     "Fixture ownership changed; inspect the existing durable record."
                 }
+                require((previous["fixture_resources"] ?: JsonArray(emptyList())) == resources) { "The approved fixture resource plan changed." }
+                require(previous["fixture_workflow"] == arguments["fixture_workflow"]) { "The approved workflow definition or registration changed." }
                 if (previous["ownership_verified"] == JsonPrimitive(true)) {
                     previous
                 } else {
@@ -98,6 +118,8 @@ internal class GitHubOwnedFixtures(private val store: GitHubRepositoryStateStore
                 buildJsonObject {
                     put("schema_version", 1)
                     put("fixture_plan", PLAN)
+                    put("fixture_resources", resources)
+                    arguments["fixture_workflow"]?.let { put("fixture_workflow", it) }
                     put("repository", root.lowercase())
                     put("branch", branch)
                     put("source_branch", source)
@@ -114,7 +136,84 @@ internal class GitHubOwnedFixtures(private val store: GitHubRepositoryStateStore
                 }
             }
         }
-        return JsonObject(receipt + mapOf("fixture_plan" to JsonPrimitive(PLAN), "ownership_verified" to JsonPrimitive(true), "fixture_path" to JsonPrimitive(path(branch))))
+        return JsonObject(receipt + mapOf("fixture_plan" to JsonPrimitive(PLAN), "fixture_resources" to resources, "ownership_verified" to JsonPrimitive(true), "fixture_path" to JsonPrimitive(path(branch))) + arguments.filterKeys { it == "fixture_workflow" })
+    }
+
+    /** A frozen definition and current owned head must still agree at native dispatch admission. */
+    suspend fun workflowPlan(root: String, arguments: JsonObject, cancelling: Boolean): JsonObject {
+        val branch = arguments.text("ref")
+        val retained = requireNotNull(saved(root, branch)) { "FIXTURE_OWNERSHIP_UNAVAILABLE: No task-owned workflow branch is recorded." }
+        require(branchPattern.matches(branch) && retained["ownership_verified"] == JsonPrimitive(true) && retained["cleanup_started"] != JsonPrimitive(true) && retained.text("status") != "COMPLETED" && retained["pending_commit"] == null && retained["pending_approval"] == null) { "The owned fixture is not ready for workflow mutation." }
+        require(arguments.text("expected_head_sha") == retained.text("head_sha")) { "The workflow source differs from the current owned commit." }
+        val plan = requireNotNull(retained["fixture_workflow"] as? JsonObject) { "DEDICATED_FIXTURE_WORKFLOW_REQUIRED: No workflow was selected in the original approved fixture plan." }
+        require((retained["fixture_resources"] as? JsonArray)?.contains(JsonPrimitive(GitHubCiFixture.RESOURCE)) == true) { "The approved fixture plan excludes workflow mutations." }
+        val expected = if (cancelling) {
+            val dispatch = requireNotNull(retained["workflow_dispatch"] as? JsonObject) { "An acknowledged owned dispatch is required before cancellation." }
+            val run = requireNotNull((dispatch["run_id"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }) { "The original dispatch has no verified run association; do not guess a run to cancel." }
+            GitHubCiFixture.cancellation(plan, branch, retained.text("head_sha"), run)
+        } else {
+            GitHubCiFixture.dispatch(plan, branch, retained.text("head_sha"))
+        }
+        require(expected.filterKeys { it != "action" }.all { (key, value) -> arguments[key] == value }) { "The workflow operation differs from the frozen owned lifecycle, run identity or attempt lease." }
+        return plan
+    }
+
+    suspend fun prepareWorkflow(root: String, arguments: JsonObject) {
+        workflowPlan(root, arguments, cancelling = false)
+        val branch = arguments.text("ref")
+        val selected = JsonObject(arguments.filterKeys { it in setOf("workflow_id", "ref", "expected_head_sha", "execution_id", "inputs") })
+        store.update(scope, key(root, branch)) { previous ->
+            requireNotNull(previous) { "The owned fixture record disappeared during workflow admission." }
+            require(previous.text("head_sha") == arguments.text("expected_head_sha") && previous["cleanup_started"] != JsonPrimitive(true)) { "The fixture changed during workflow admission." }
+            val existing = previous["workflow_dispatch"] as? JsonObject
+            // Exact journal replays return before reaching this block. A changed
+            // envelope must not bypass the payload-scoped ownership fence.
+            require(existing == null) { "An earlier workflow dispatch owns this fixture; reconcile it instead of starting another run." }
+            JsonObject(
+                previous + (
+                    "workflow_dispatch" to buildJsonObject {
+                        put("arguments", selected)
+                        put("status", "DISPATCH_PENDING")
+                        put("cleanup_obligation", "VERIFY_EXACT_RETURNED_RUN_TERMINAL_BEFORE_BRANCH_REMOVAL")
+                    }
+                    )
+            )
+        }
+    }
+
+    suspend fun acceptWorkflow(root: String, arguments: JsonObject, receipt: JsonObject) {
+        val branch = arguments.text("ref")
+        val run = GitHubCiFixture.acceptedRun(receipt)
+        store.update(scope, key(root, branch)) { previous ->
+            requireNotNull(previous) { "The owned fixture record disappeared before workflow acknowledgment." }
+            val dispatch = requireNotNull(previous["workflow_dispatch"] as? JsonObject) { "Workflow intent was not retained." }
+            val expected = dispatch["arguments"] as? JsonObject
+            require(expected != null && expected.all { (key, value) -> arguments[key] == value }) { "Workflow receipt differs from its retained intent." }
+            JsonObject(
+                previous + (
+                    "workflow_dispatch" to JsonObject(
+                        dispatch + buildJsonObject {
+                            put("status", if (run == null) "RUN_ASSOCIATION_UNVERIFIED" else "DISPATCH_ACCEPTED")
+                            run?.let {
+                                put("run_id", it)
+                                put("run_attempt", 1)
+                            }
+                        }
+                    )
+                    )
+            )
+        }
+    }
+
+    suspend fun releaseUnsentWorkflow(root: String, arguments: JsonObject, failure: Throwable) {
+        val unsent = failure is GitHubRequestCircuit.Open || failure is GitHubRequestScheduler.Capacity || failure is GitHubRequestRejected && failure.status in 400..499 && failure.status != 408
+        if (!unsent) return
+        val branch = arguments.text("ref")
+        store.update(scope, key(root, branch)) { previous ->
+            requireNotNull(previous) { "The owned fixture record disappeared during rejection recovery." }
+            val dispatch = previous["workflow_dispatch"] as? JsonObject
+            if (dispatch?.text("status") == "DISPATCH_PENDING" && (dispatch["arguments"] as? JsonObject)?.all { (key, value) -> arguments[key] == value } == true) JsonObject(requireNotNull(previous) - "workflow_dispatch") else previous
+        }
     }
 
     /** Retain exact bounded intent before any tree, commit or ref publication can escape. */
@@ -381,6 +480,13 @@ internal class GitHubOwnedFixtures(private val store: GitHubRepositoryStateStore
             retained = requireNotNull(saved(root, branch))
         }
         require(retained.text("head_sha") == expected) { "Fixture current head differs from the supplied lease; inspect its branch before cleanup." }
+        (retained["workflow_dispatch"] as? JsonObject)?.let { dispatch ->
+            val runId = requireNotNull((dispatch["run_id"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }) { "FIXTURE_WORKFLOW_RUN_ASSOCIATION_UNVERIFIED: Retain the branch until the original dispatch has an exact acknowledged run ID." }
+            val plan = requireNotNull(retained["fixture_workflow"] as? JsonObject)
+            val run = read("$root/actions/runs/$runId").jsonObject
+            require(GitHubCiFixture.runMatches(run, plan, branch, expected, runId)) { "FIXTURE_WORKFLOW_IDENTITY_CHANGED: The observed workflow, ref, commit or attempt differs from the owned dispatch." }
+            require(GitHubCiFixture.terminal(run)) { "FIXTURE_WORKFLOW_CLEANUP_PENDING: The owned run is still active; retain its branch until terminal state is independently verified." }
+        }
         val metadata = read(root).jsonObject
         require(branch != metadata.text("default_branch") && branch != selectedBranch) { "Cannot remove the default or selected branch." }
         val encoded = GitHubWorkspaceClient.segment(branch)

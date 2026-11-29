@@ -10,6 +10,27 @@ import kotlinx.serialization.json.put
 
 /** A successful local staging result is a durable decision boundary, not a published commit. */
 internal object GitHubPendingApproval {
+    /** Missing or mixed native consent descriptors retain the ordinary review requirement. */
+    fun requiresUserInput(pending: JsonArray): Boolean = pending.isEmpty() ||
+        pending.any { value ->
+            val row = value as? JsonObject
+            (row?.get("approval_source") as? JsonPrimitive)?.contentOrNull !in GitHubFixturePatchConsent.sources || row?.get("user_input_required") != JsonPrimitive(false)
+        }
+
+    /** Keep the displayed card and retained failure metadata aligned with the pending decisions. */
+    fun reviewDescriptor(pending: JsonArray): JsonObject? = pending.filterIsInstance<JsonObject>()
+        .firstOrNull { requiresUserInput(JsonArray(listOf(it))) }
+        ?: pending.firstOrNull() as? JsonObject
+
+    fun failureDetails(pending: JsonArray): JsonObject = buildJsonObject {
+        put("failed_stage", "approval")
+        put("failure_domain", "APPROVAL")
+        put("dispatched", false)
+        put("user_input_required", requiresUserInput(pending))
+        put("retryable", false)
+        put("pending_approvals", pending)
+    }
+
     fun waiting(exchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>): Boolean {
         val receipts = linkedMapOf<String, JsonObject>()
         exchanges.forEach { exchange ->
@@ -127,6 +148,9 @@ internal object GitHubPendingApproval {
                 val expectedHead = arguments.text("expected_head_sha").ifBlank { root.text("expected_head_sha") }
                 val patchDigest = root.text("patch_digest").ifBlank { arguments.text("patch_digest") }
                 val bindingDigest = GitHubApprovalBinding.dedupeKey(chatId, repository, branch, expectedHead, patchDigest, taskId)
+                val exactFixture = root.text("approval_source") in GitHubFixturePatchConsent.sources &&
+                    root["user_input_required"] == JsonPrimitive(false) &&
+                    root["fixture_consent_binding_sha256"] == JsonPrimitive(bindingDigest)
                 val descriptor = buildJsonObject {
                     put("state", "WAITING_FOR_APPROVAL")
                     put("engineering_task_id", taskId)
@@ -138,12 +162,14 @@ internal object GitHubPendingApproval {
                     if (expectedHead.isNotBlank()) put("expected_head_sha", expectedHead)
                     if (patchDigest.isNotBlank()) put("patch_digest", patchDigest)
                     put("approval_binding_sha256", bindingDigest)
+                    if (exactFixture) put("approval_source", root.getValue("approval_source"))
+                    put("user_input_required", !exactFixture)
                     arguments["stage_id"]?.let { put("stage_id", it) }
                     put("staged_arguments_sha256", GitHubEvidenceBook.digest(arguments.toString()))
                     put("patch_source", "EXISTING_ENGINEERING_TASK_AND_IMMUTABLE_RECEIPT")
-                    put("risk", "No remote commit has been published. Review the exact frozen patch before approval.")
+                    put("risk", if (exactFixture) "The exact synthetic patch has task-bound lifecycle consent. Native recovery must revalidate its ownership, frozen content and current permissions before publication." else "No remote commit has been published. Review the exact frozen patch before approval.")
                     root["recovery_call"]?.let { put("recovery_call", it) }
-                    put("next_action", "Open the existing Approve & Commit card to review this exact patch. A generic Continue does not grant approval. Keep its fixture until approval is resolved.")
+                    put("next_action", if (exactFixture) GitHubFixturePatchConsent.PENDING_MESSAGE else "Open the existing Approve & Commit card to review this exact patch. A generic Continue does not grant approval. Keep its fixture until approval is resolved.")
                 }
                 // A later status read must not replace the original staged patch identity.
                 pending.putIfAbsent(taskId, receipt to descriptor)

@@ -85,7 +85,7 @@ class GitHubFixtureTestModeTest {
     @Test fun selectingAModeAddsScopeMetadataWithoutInventingAcceptanceWork() {
         val original = GitHubWorkflowPreset.selected("test_integration").prompt()
         val requirements = GitHubRequestCompletion.requirements(original)
-        for (mode in GitHubFixtureTestMode.entries.filter { it != GitHubFixtureTestMode.EXISTING_READ_ONLY }) {
+        for (mode in GitHubFixtureTestMode.entries.filter { it !in setOf(GitHubFixtureTestMode.EXISTING_READ_ONLY, GitHubFixtureTestMode.COMPLETE_READ_ONLY_INVENTORY) }) {
             assertEquals(requirements, GitHubRequestCompletion.requirements(mode.prompt(original)))
         }
     }

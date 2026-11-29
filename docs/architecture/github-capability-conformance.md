@@ -91,7 +91,7 @@ cleanup-dependent behavior as appropriate. The conformance projection records:
 - a distinct terminal result.
 
 Terminal results are `PASSED`, `FAILED`, `BLOCKED_PREREQUISITE`, `NOT_AUTHORIZED`,
-`SKIPPED_UNSAFE`, `INCONCLUSIVE`, `PARTIAL` and `CLEANUP_FAILED`. Internal historic
+`OUT_OF_SCOPE`, `SKIPPED_UNSAFE`, `INCONCLUSIVE`, `PARTIAL` and `CLEANUP_FAILED`. Internal historic
 statuses remain available for compatibility but cannot override this projection.
 Every non-pass names its reason and next transition.
 
@@ -122,15 +122,24 @@ reintroduce a large repeated-context payload into the agent loop.
 
 ## Pagination and continuation
 
-New full integration requests use the full-traversal preset. A saved v2 preset or
-an explicit sampled request keeps its accepted sampling contract. Traversal does
-not enlarge the user's call, time or context budget.
+New integration health requests use the v4 bounded-conformance preset: a small
+first page and one independently observed continuation per collection operation.
+A single-page collection needs no invented continuation. The separate complete
+inventory selection requests full traversal. Retained v3 full-inventory tasks,
+saved v2 samples and explicit historical scopes keep their accepted contracts.
+The saved pagination mode is authoritative across Continue; quoted examples and
+conflicting metadata cannot widen it. Traversal never enlarges the accepted call,
+time or context budget.
 
 An explicit instruction not to complete pending pages keeps pagination bounded,
 including when a full preset is present. A restriction on an unrelated action,
 such as publishing, does not cancel an affirmative pagination request.
 
-A qualified bounded read sample can pass while optional remote pages remain. The
+A qualified bounded read sample can pass while optional remote pages remain. Its
+hop must follow an actually issued same-query recipe, preserve the source and
+execution context, and prove additional unique records or an empty terminal
+page. Cursor text, timestamps, cached success, an unissued page number and a
+duplicate page do not establish advancement. The
 report preserves those recipes and labels inventory coverage `PARTIAL`; it records
 required and optional continuation counts separately. Full-traversal requests,
 local saved fragments, write continuations and explicitly incomplete operation
@@ -138,7 +147,12 @@ rows still require their pending work. Source, authorization, contract identity,
 completed catalog and independent acceptance evidence remain required in both
 modes.
 
-REST Link metadata is accepted only for the same API origin, endpoint and query.
+REST Link metadata is accepted only for the same API origin, resource and query.
+GitHub's canonical `/repositories/{id}` continuation is admitted only after the
+authenticated named repository has supplied that exact repository ID. A foreign
+numeric resource or altered query remains rejected. Cached bodies and HTTP 304
+revalidation retain the Link metadata belonging to the same response; followers
+of a coalesced request record their own pagination observation.
 Opaque cursor cycles, including A–B–A cycles, are rejected before another request.
 A dispatch ceiling bounds the history. Missing or malformed continuation,
 page limits, source changes and transient failures retain explicit partial
@@ -178,8 +192,19 @@ blocked with their required resources identified.
 The persisted dependency plan lists each capability's required inputs,
 prerequisite operations, fixture, permission, approval and cleanup obligation.
 Repository context and schema-valid identifier reads precede dependent operations.
+Resolved PR, issue, workflow, run, job, tag and source-range inputs retain the
+receipt and source field that supplied them. An issue list's PR row cannot supply
+an issue-only ID, and a job cannot supply a workflow-run identity. Planning
+provenance is evidence of readiness, not mutation authority.
 Ready work can continue while unrelated capabilities remain blocked. Complete
 requested inventory traversal precedes new fixture preparation.
+
+Read-only diagnostics reserve no speculative verification calls. Concrete
+outstanding test/revision/validation/publication proof and unfinished owned
+cleanup determine the reserve used by both scheduling and reporting. Progress
+counts verified page advancement, newly available prerequisites, acknowledged
+source intervals and revision-bound graph preparation. Repeated timestamps,
+cursor changes without work and reordered known inventories cannot reset a stall.
 
 The fixture proposal includes its exact repository, source revision, disposable
 branch, changed files, synthetic contents, operations, side effects and cleanup.
@@ -189,8 +214,20 @@ Approval must still match the original task, repository and plan after a restart
 declining keeps completed reads and excludes the write lanes for that run.
 Suggested answers, notification shortcuts and custom text cannot approve a fixture
 plan. Exact mutation/protected modes cannot borrow the automatic fixture-only
-approval policy. Exact file patches retain their native review cards, while live
-permissions, resource ownership and cleanup remain independently enforced.
+approval policy. New full-plan consent also covers the exact frozen synthetic
+patches and commit messages. Native bindings retain the decision and owned-head
+chain, rechecking current account, permission and workspace policy before every
+publication callback. Legacy approvals and changed patches retain their native
+review requirement. Approved publication reports no new user-input obligation;
+mixed approval lists identify the actual manual card. Live permissions, resource
+ownership and cleanup remain independently enforced.
+
+The Android fixture lane freezes PR, issue and dedicated synthetic-workflow
+resources before creation. It verifies the registered, pinned workflow template,
+acknowledged run, exact first attempt and complete successful jobs before claiming
+CI success. Unused cancellation is excluded only after successful workflow proof
+and verified branch removal. Cancelled or incompletely verified executions remain
+partial. Closed collaboration records and terminal workflow history are retained.
 
 ## Isolated fixtures and interruption recovery
 

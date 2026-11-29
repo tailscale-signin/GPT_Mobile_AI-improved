@@ -16,7 +16,7 @@ internal enum class GitHubIntegrationTestMode(val token: String) {
     companion object {
         private val marker = Regex("^\\[github-integration-mode:([^]\\r\\n]+)]$")
 
-        fun metadataLine(line: String): Boolean = marker.matches(line.trim())
+        fun metadataLine(line: String): Boolean = marker.matches(line.trim()) || GitHubChecklistScope.paginationMetadataLine(line)
 
         /** Unmarked saved tasks keep their accepted scope. Conflicting new selections fail closed. */
         fun selected(task: String): GitHubIntegrationTestMode? {
@@ -33,9 +33,10 @@ internal enum class GitHubIntegrationTestMode(val token: String) {
 
         /** The saved mode is a separate scope field. Original request bytes and their digest stay immutable. */
         fun effectiveTask(task: String, contract: JsonObject?): String {
-            val value = (contract?.get("integration_test_mode") as? JsonPrimitive)?.contentOrNull ?: return task
-            val mode = entries.firstOrNull { it.name == value } ?: READ_ONLY
-            return if (selected(task) == mode) task else "$task\n\n${mode.marker}"
+            val value = (contract?.get("integration_test_mode") as? JsonPrimitive)?.contentOrNull
+            val mode = value?.let { entries.firstOrNull { it.name == value } ?: READ_ONLY }
+            val effective = if (mode == null || selected(task) == mode) task else "$task\n\n${mode.marker}"
+            return GitHubChecklistScope.effectivePagination(effective, contract)
         }
 
         fun lane(tool: String, action: String, read: Boolean): GitHubIntegrationTestMode = when {

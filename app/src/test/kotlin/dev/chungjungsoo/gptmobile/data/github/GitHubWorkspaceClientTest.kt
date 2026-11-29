@@ -10,6 +10,9 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import java.util.Base64
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -159,6 +162,112 @@ class GitHubWorkspaceClientTest {
         }
     }
 
+    @Test fun anotherClientHydratesPaginationFromSharedFreshAndNotModifiedBodies() = runTest {
+        for (action in listOf("list_tags", "list_branches")) {
+            var requests = 0
+            val cache = GitHubResponseCache()
+            val http = HttpClient(
+                MockEngine { request ->
+                    requests++
+                    if (requests == 1) {
+                        respond(
+                            """[{"name":"retained"}]""",
+                            headers = io.ktor.http.headersOf(
+                                "ETag" to listOf("\"inventory\""),
+                                "Link" to listOf("<https://api.github.com/repos/o/r/${action.removePrefix("list_")}?per_page=30&page=2>; rel=\"next\"")
+                            )
+                        )
+                    } else {
+                        assertEquals("\"inventory\"", request.headers["If-None-Match"])
+                        respond("", HttpStatusCode.NotModified)
+                    }
+                }
+            )
+            try {
+                val args = buildJsonObject {
+                    put("owner", "o")
+                    put("repo", "r")
+                }
+                val first = GitHubWorkspaceClient("token", http, responseCache = cache).execute(action, args).jsonObject
+                val second = GitHubWorkspaceClient("token", http, responseCache = cache).execute(action, args).jsonObject
+                for (page in listOf(first, second)) {
+                    assertEquals(JsonPrimitive(2), page["next_page"])
+                    assertEquals(JsonPrimitive("GITHUB_LINK_HEADER"), page["pagination_source"])
+                    assertEquals(JsonPrimitive(true), page["has_more"])
+                }
+                assertEquals(if (action == "list_branches") 1 else 2, requests)
+            } finally {
+                http.close()
+            }
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun coalescedUncacheableReadsDeliverPaginationMetadataToEveryClient() = runTest {
+        var requests = 0
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val scheduler = GitHubRequestScheduler(concurrency = 1)
+        val http = HttpClient(
+            MockEngine {
+                requests++
+                entered.complete(Unit)
+                release.await()
+                respond("""[{"name":"v1"}]""", headers = io.ktor.http.headersOf("Link", "<https://api.github.com/repos/o/r/tags?per_page=30&page=2>; rel=\"next\""))
+            }
+        )
+        try {
+            val args = buildJsonObject {
+                put("owner", "o")
+                put("repo", "r")
+            }
+            val first = async { GitHubWorkspaceClient("token", http, conditionalReads = false, scheduler = scheduler).execute("list_tags", args).jsonObject }
+            entered.await()
+            val second = async { GitHubWorkspaceClient("token", http, conditionalReads = false, scheduler = scheduler).execute("list_tags", args).jsonObject }
+            runCurrent()
+            release.complete(Unit)
+            for (page in listOf(first.await(), second.await())) {
+                assertEquals(JsonPrimitive(2), page["next_page"])
+                assertEquals(JsonPrimitive("GITHUB_LINK_HEADER"), page["pagination_source"])
+            }
+            assertEquals(1, requests)
+        } finally {
+            http.close()
+        }
+    }
+
+    @Test fun rejectedCanonicalContinuationRetainsTheObservedPage() = runTest {
+        val paths = mutableListOf<String>()
+        val http = HttpClient(
+            MockEngine { request ->
+                paths += request.url.encodedPath
+                if (request.url.encodedPath == "/repos/o/r") {
+                    respond("""{"id":123,"full_name":"o/r"}""")
+                } else {
+                    respond("""[{"name":"v1"}]""", headers = io.ktor.http.headersOf("Link", "<https://api.github.com/repositories/999/tags?per_page=30&page=2>; rel=\"next\""))
+                }
+            }
+        )
+        try {
+            val args = buildJsonObject {
+                put("action", "list_tags")
+                put("owner", "o")
+                put("repo", "r")
+            }
+            val boundary = GitHubPaginationBoundary()
+            val dispatch = boundary.preparePage("github_release", args)
+            val result = boundary.assessPage("github_release", args, GitHubWorkspaceClient("token", http).execute("list_tags", args), dispatch.observation)
+            assertEquals("GITHUB_PAGINATION_INCOMPLETE", result.errorCode)
+            assertEquals(JsonPrimitive(false), result.data["complete"])
+            assertEquals(JsonPrimitive(1), result.data.getValue("pagination_progress").jsonObject["unique_records_observed"])
+            assertEquals(JsonPrimitive("v1"), result.data.getValue("items").jsonArray.single().jsonObject["name"])
+            assertEquals(listOf("/repos/o/r/tags", "/repos/o/r"), paths)
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun successfulHundredItemPagesContinueBeforeCoverageIsEvaluated() = runTest {
         val pinned = "a".repeat(40)
         for ((operation, action) in listOf(
@@ -167,12 +276,16 @@ class GitHubWorkspaceClientTest {
             "github_release" to "list_tags",
             "github_release" to "list_releases"
         )) {
-            for (withLink in listOf(true, false)) {
+            for (linkMode in listOf("named", "canonical", "absent")) {
                 val pages = mutableListOf<Int>()
+                var metadataReads = 0
                 val http = HttpClient(
                     MockEngine { request ->
                         assertEquals(HttpMethod.Get, request.method)
-                        if (request.url.encodedPath in setOf("/repos/o/r/commits/main", "/repos/o/r/commits/$pinned")) {
+                        if (request.url.encodedPath == "/repos/o/r") {
+                            metadataReads++
+                            respond("""{"id":123,"full_name":"o/r"}""")
+                        } else if (request.url.encodedPath in setOf("/repos/o/r/commits/main", "/repos/o/r/commits/$pinned")) {
                             respond("""{"sha":"$pinned"}""")
                         } else {
                             assertEquals("/repos/o/r/${action.removePrefix("list_")}", request.url.encodedPath)
@@ -192,10 +305,12 @@ class GitHubWorkspaceClientTest {
                                     )
                                 }
                             }
-                            val next = io.ktor.http.URLBuilder(request.url).apply { parameters["page"] = "2" }.buildString()
+                            val next = io.ktor.http.URLBuilder(request.url).apply { parameters["page"] = "2" }.buildString().let {
+                                if (linkMode == "canonical") it.replace("/repos/o/r/", "/repositories/123/") else it
+                            }
                             respond(
                                 body.toString(),
-                                headers = if (withLink && page == 1) io.ktor.http.headersOf("Link", "<$next>; rel=\"next\"") else io.ktor.http.Headers.Empty
+                                headers = if (linkMode != "absent" && page == 1) io.ktor.http.headersOf("Link", "<$next>; rel=\"next\"") else io.ktor.http.Headers.Empty
                             )
                         }
                     }
@@ -213,7 +328,7 @@ class GitHubWorkspaceClientTest {
                     val dispatch = boundary.preparePage(operation, arguments)
                     assertEquals(null, dispatch.errorCode)
                     val first = boundary.assessPage(operation, arguments, client.execute(action, arguments).jsonObject, dispatch.observation)
-                    assertEquals("$action first page (Link=$withLink)", null, first.errorCode)
+                    assertEquals("$action first page (Link=$linkMode)", null, first.errorCode)
                     assertEquals(JsonPrimitive(true), first.data["has_more"])
                     assertEquals(JsonPrimitive(2), first.data["next_page"])
                     assertEquals(JsonPrimitive(100), first.data.getValue("pagination_progress").jsonObject["unique_records_observed"])
@@ -225,6 +340,7 @@ class GitHubWorkspaceClientTest {
                     assertEquals(JsonPrimitive(true), last.data["complete"])
                     assertEquals(JsonPrimitive(101), last.data.getValue("pagination_progress").jsonObject["unique_records_observed"])
                     assertEquals(listOf(1, 2), pages)
+                    assertEquals(if (linkMode == "canonical") 1 else 0, metadataReads)
                 } finally {
                     http.close()
                 }
@@ -539,6 +655,37 @@ class GitHubWorkspaceClientTest {
             val recovery = runCatching { client.execute("update_issue", args) }.exceptionOrNull()
             assertTrue(recovery is GitHubExecutionBlocked)
             assertEquals(1, writes)
+        } finally {
+            http.close()
+        }
+    }
+
+    @Test fun pullRequestClosureRejectsAChangedMetadataLeaseBeforeDispatch() = runTest {
+        val sha = "b".repeat(40)
+        var writes = 0
+        val http = HttpClient(
+            MockEngine { request ->
+                if (request.method == HttpMethod.Patch) writes++
+                respond("""{"id":1,"number":1,"updated_at":"changed","head":{"sha":"$sha"},"state":"open"}""")
+            }
+        )
+        try {
+            val client = GitHubWorkspaceClient("token", http, conditionalReads = false)
+            val failure = runCatching {
+                client.execute(
+                    "update_pull_request",
+                    buildJsonObject {
+                        put("owner", "o")
+                        put("repo", "r")
+                        put("pull_number", 1)
+                        put("expected_head_sha", sha)
+                        put("expected_updated_at", "observed")
+                        put("state", "closed")
+                    }
+                )
+            }.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().contains("Pull request metadata changed"))
+            assertEquals(0, writes)
         } finally {
             http.close()
         }

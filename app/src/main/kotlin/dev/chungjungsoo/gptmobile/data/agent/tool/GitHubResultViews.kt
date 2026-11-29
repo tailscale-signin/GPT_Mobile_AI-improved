@@ -164,7 +164,7 @@ internal class GitHubResultViews(
             return upstream.copy(
                 content = ToolResultContent.Json(visible),
                 executionReceipt = JsonObject(
-                    upstream.executionReceipt.orEmpty() + sourceIdentity(entry) + buildJsonObject {
+                    upstream.executionReceipt.orEmpty() + sourceIdentity(entry, visible) + buildJsonObject {
                         summary?.let { put("semantic_summary", it) }
                         if (upstream.retainedContent != null) {
                             put("retained_original_complete", true)
@@ -183,7 +183,7 @@ internal class GitHubResultViews(
         val retainedRecipes = JsonArray(continuations)
         val completeRecipes = continuations.size <= 128 && retainedRecipes.toString().encodeToByteArray().size <= 64 * 1024
         val receipt = JsonObject(
-            upstream.executionReceipt.orEmpty() + sourceIdentity(entry) + buildJsonObject {
+            upstream.executionReceipt.orEmpty() + sourceIdentity(entry, first) + buildJsonObject {
                 summary?.let { put("semantic_summary", it) }
                 put("retained_original_complete", completeRecipes)
                 if (completeRecipes) put("retained_remote_continuations", retainedRecipes)
@@ -419,9 +419,36 @@ internal class GitHubResultViews(
     }
 
     /** A fragment links to its original observation; opening it cannot refresh that observation. */
-    private fun sourceIdentity(entry: Entry): JsonObject = buildJsonObject {
+    private fun sourceIdentity(entry: Entry, initialPage: JsonObject? = null): JsonObject = buildJsonObject {
         entry.sourceSha256?.let { put("saved_view_source_sha256", it) }
         entry.sourceCallId?.let { put("saved_view_source_call_id", it) }
+        // A first source response has no view_cursor invocation yet. Retain its
+        // exact native identity so replay can prefer its bounded body to old
+        // history without treating allocation as proof of model delivery.
+        if (entry.operation == "github_read" &&
+            !entry.originalError &&
+            initialPage != null &&
+            !entry.sourceCallId.isNullOrBlank() &&
+            entry.sourceSha256 != null &&
+            (initialPage["source_page"] == JsonPrimitive(true) || initialPage["data"]?.let(GitHubSourcePages::supports) == true)
+        ) {
+            val serialized = initialPage.toString()
+            val bytes = serialized.encodeToByteArray().size
+            if (bytes in 1..8192) {
+                put(
+                    "initial_source_page",
+                    buildJsonObject {
+                        put("schema", "github.initial-source-page.v1")
+                        put("call_id", entry.sourceCallId)
+                        put("tool", entry.modelName)
+                        put("scope_sha256", GitHubRepositoryStateStore.digest("github.saved-view.scope.v1\u0000${entry.scope}"))
+                        put("source_sha256", entry.sourceSha256)
+                        put("body_sha256", GitHubRepositoryStateStore.digest(serialized))
+                        put("body_bytes", bytes)
+                    }
+                )
+            }
+        }
     }
 
     /** Durable bodies and issued handles are stored separately to avoid rewriting source on every page. */
@@ -859,7 +886,7 @@ internal class GitHubResultViews(
             content = ToolResultContent.Json(first),
             retainedContent = upstream.retainedContent ?: upstream.content,
             executionReceipt = JsonObject(
-                upstream.executionReceipt.orEmpty() + sourceIdentity(entry) + buildJsonObject {
+                upstream.executionReceipt.orEmpty() + sourceIdentity(entry, first) + buildJsonObject {
                     put("retained_original_complete", true)
                     put("retained_remote_continuations", JsonArray(continuations))
                     put("saved_result_encoding", "GZIP_JSON_UTF8")

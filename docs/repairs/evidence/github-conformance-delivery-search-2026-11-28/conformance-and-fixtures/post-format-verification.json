@@ -1,0 +1,38 @@
+{
+  "verified_at_utc": "2026-11-29T03:21:21.086208+00:00",
+  "base_head": "5f95c84c0ff43e1f6f348eb3b5ac7578da4fb204",
+  "source_snapshot": "Integrated working-tree source identified by the original manifest SHA-256 and Git blob hashes; HEAD alone does not identify uncommitted integration changes.",
+  "passed_tests": 177,
+  "suite_breakdown": {
+    "conformance": 90,
+    "whole_integration_acceptance": 30,
+    "fixture_ledger_and_workflow_evidence": 56,
+    "actual_fixture_catalog_probe": 1
+  },
+  "source_files_verified_after_format": 136,
+  "source_changed_during_validation": [],
+  "source_changed_after_format": [],
+  "source_not_at_base_head": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionBlocker.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPendingApproval.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureCleanupScope.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistProgressEvidence.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreflightTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistProgressEvidenceTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureCleanupScopeTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAcceptanceTest.kt"
+  ],
+  "ktlint_1_3_1_check_exit": 0,
+  "ktlint_1_3_1_format_exit": 0,
+  "artifact_sha256": {
+    "/workspace/scratch/5372616b90f6/validation/conformance/ci-catalog-probe/compile.log": "03d5fd07d4602bb3907e9c0161bf997bf6354a66c49f891e21c6018a487b9bfa",
+    "/workspace/scratch/5372616b90f6/validation/conformance/ci-catalog-probe/junit.log": "8ab65a758005569e47c5b3e1d7834ee40bce7d1405b2cd2ebdd4928448422ec6",
+    "/workspace/scratch/5372616b90f6/validation/conformance/ci-catalog-probe/probe-manifest.json": "ba42d2d1300d54372fdaa9b7e54fac166d2126385dd23d93a98e61c72c54fb27",
+    "/workspace/scratch/5372616b90f6/fixture-validation/build_catalog_probe.py": "cdbedbd559087295de078285d3cfcde1b504dc444ff14a9a39d4330cba41bab2",
+    "/workspace/scratch/5372616b90f6/validation/conformance/build.py": "035cc6488c56e01123ce6654b2742d75d6924200e9a97cf1498170b31f436830",
+    "/workspace/scratch/5372616b90f6/validation/conformance/helpers.py": "dbe2f78a730ed4b252b8152016298ed2b07d89145c14101d2c15adb8f91a4136",
+    "/workspace/scratch/5372616b90f6/validation/conformance/wide-support.py": "f39eb9a57133d0fdc1179d034a08c2baed7e58b8f6476971597ef08e5de2d9e9"
+  }
+}

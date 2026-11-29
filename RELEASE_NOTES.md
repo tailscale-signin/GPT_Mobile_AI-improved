@@ -1,5 +1,17 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## GitHub conformance, source delivery and background preparation
+
+- Use bounded read-only health checks with a small first page and one verified continuation per collection. Keep complete inventory as an explicit selection and preserve previously accepted scopes and unfinished pages.
+- Resolve dependent PR, workflow, run, job, tag and source reads from observed identifiers with receipt provenance. Count real prerequisite, page, source-interval and graph-frontier progress across Continue.
+- Accept verified canonical repository-ID pagination links and retain response pagination metadata through cache hits, conditional requests and coalesced reads.
+- Advance source pages from acknowledged immutable intervals, preserve small current source reads when replay capacity permits, and retain useful revision-bound graph summaries for later questions.
+- Reserve calls for concrete outstanding proof and owned cleanup. Freeze exact synthetic patches and fixture child resources in one lifecycle approval, rechecking current permissions before publication. Retain legacy and changed-patch review requirements.
+- Verify owned PR/issue closure and dedicated synthetic workflow identity, terminal state and complete jobs evidence. Exclude unneeded cancellation after verified cleanup, preserve partial CI proof, and retain ambiguous mutations for reconciliation.
+- Use encrypted exact candidate filters to reduce unnecessary pinned-source downloads. Warm the phone repository map in bounded background batches when existing cache settings permit it, yielding to foreground work and honoring privacy, permission and source changes.
+
+GitHub conformance and background preparation have focused production-source JVM and host regression coverage. Full Android, provider/device and live fixture execution are not qualified by these checks; the unchanged Android compilation memory gate remains required.
+
 ## GitHub test workflow reliability
 
 - Default new integration checks to read-only, with separate disposable-fixture, exact-mutation and protected-resource modes. Persist prerequisite plans and exact fixture approval/cleanup scope before dependent work.

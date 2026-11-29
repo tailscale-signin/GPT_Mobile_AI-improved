@@ -265,6 +265,8 @@ internal object GitHubOperationArguments {
                     "branch" -> {
                         required("branch", "expected_head_sha")
                         unused("stage_id", "message")
+                        if (("fixture_resources" in args || "fixture_workflow" in args) && text("fixture_plan") != dev.chungjungsoo.gptmobile.data.github.GitHubOwnedFixtures.PLAN) errors += "fixture_resources requires the explicit content fixture plan"
+                        if ("fixture_workflow" in args) required("fixture_resources")
                     }
                     "delete_branch" -> {
                         required("branch", "expected_head_sha")
@@ -276,6 +278,7 @@ internal object GitHubOperationArguments {
                     }
                     else -> required("stage_id", "expected_head_sha", "branch", "message")
                 }
+                if (text("action") != "branch") unused("fixture_resources", "fixture_workflow")
                 if ("expected_head_sha" in args && !text("expected_head_sha").matches(Regex("[a-fA-F0-9]{40}"))) errors += "expected_head_sha must be the current 40-character branch head"
             }
             "github_stage_patch" -> {
@@ -365,7 +368,7 @@ internal object GitHubOperationArguments {
                     "copilot_tasks" -> unused(*copilotFields, "expected_base_sha", "expected_head_sha")
                     "create" -> {
                         required("title", "head", "base")
-                        unused("pull_number", "comment_id", "event", "comments", "state")
+                        unused("pull_number", "comment_id", "event", "comments", "state", "expected_updated_at")
                         if (text("head").isNotBlank() && text("head") == text("base")) errors += "head and base must differ; discover branches and existing pull requests before creating a PR"
                     }
                     "update" -> {

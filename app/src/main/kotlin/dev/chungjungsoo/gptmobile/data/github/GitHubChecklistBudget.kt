@@ -13,7 +13,7 @@ internal object GitHubChecklistBudget {
 
     // A one- or two-call task can spend its approved allowance on the requested read.
     fun ordinaryVerificationReserve(callLimit: Int?, outstandingCriteria: Int = 0): Int {
-        if (callLimit != null && callLimit <= VERIFICATION_RESERVE) return 0
+        if (outstandingCriteria <= 0 || callLimit != null && callLimit <= VERIFICATION_RESERVE) return 0
         val proofWindows = (outstandingCriteria.coerceAtLeast(0).toLong() + GitHubClaimBatches.REQUIREMENTS_PER_BATCH - 1) / GitHubClaimBatches.REQUIREMENTS_PER_BATCH
         val ceiling = minOf(GitHubClaimBatches.MAX_BATCHES, callLimit?.div(4)?.coerceAtLeast(VERIFICATION_RESERVE) ?: GitHubClaimBatches.MAX_BATCHES)
         return maxOf(VERIFICATION_RESERVE, minOf(proofWindows, ceiling.toLong()).toInt())
@@ -26,11 +26,32 @@ internal object GitHubChecklistBudget {
             (acceptedContract?.get("acceptance_criteria") as? kotlinx.serialization.json.JsonArray)?.size ?: 0
         }
 
+    private val proofProducers = setOf("REVISION_AND_TESTS", "REGRESSION_AND_TESTS", "VALIDATION_JOBS", "DRAFT_PULL_REQUEST")
+
+    /** Source discovery and writing an answer are not future tool-call obligations. */
+    fun requestedProofCriteria(task: String): Int =
+        GitHubAcceptanceContract.criteria(task, GitHubRequestCompletion.requirements(task)).count { it.producer.name in proofProducers }
+
+    fun pendingProofCriteria(acceptedContract: JsonObject?, verificationReport: JsonObject?): Int {
+        if (verificationReport != null) {
+            return GitHubAcceptanceWork.outstanding(verificationReport).count { row ->
+                !GitHubAcceptanceWork.deferred(row) &&
+                    ((row["criterion_contract"] as? JsonObject)?.get("evidence_producer") as? JsonPrimitive)?.content in proofProducers
+            }
+        }
+        val compiled = (acceptedContract?.get("acceptance_contract") as? JsonObject)?.get("criteria") as? kotlinx.serialization.json.JsonArray
+        if (compiled != null) return compiled.filterIsInstance<JsonObject>().count { (it["evidence_producer"] as? JsonPrimitive)?.content in proofProducers }
+        val accepted = acceptedContract?.get("acceptance_criteria") as? kotlinx.serialization.json.JsonArray
+        if (accepted != null) return accepted.filterIsInstance<JsonPrimitive>().filter { it.isString }.count { GitHubAcceptanceContract.producer(it.content).name in proofProducers }
+        return (acceptedContract?.get("requested_actions") as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::requestedProofCriteria) ?: 0
+    }
+
     /** Once a fixture exists, optional reads cannot spend its reconciliation/cleanup allowance. */
     fun cleanupReserve(receipts: Map<String, JsonObject>): Int =
-        if (GitHubSelfTestFixtures.checkpoint(receipts).filterIsInstance<JsonObject>().any { it["final_state_verified"] != JsonPrimitive(true) }) FIXTURE_CALLS else 0
+        GitHubSelfTestFixtures.checkpoint(receipts).filterIsInstance<JsonObject>().filter { it["final_state_verified"] != JsonPrimitive(true) }
+            .sumOf { maxOf(FIXTURE_CALLS, it.number("cleanup_call_reserve")?.coerceIn(0, 128) ?: FIXTURE_CALLS) }
 
-    fun acquisitionAllowed(receipts: Map<String, JsonObject>, current: Int? = null, verificationReserve: Int = VERIFICATION_RESERVE): Boolean =
+    fun acquisitionAllowed(receipts: Map<String, JsonObject>, current: Int? = null, verificationReserve: Int = 0): Boolean =
         remaining(receipts, current)?.let { it > verificationReserve + cleanupReserve(receipts) } != false
 
     fun remaining(receipts: Map<String, JsonObject>, current: Int? = null): Int? {
@@ -112,10 +133,12 @@ internal object GitHubChecklistBudget {
         put("counter_scope", "Shared task allowance, including automatic result paging and recovery; live execution remaining supersedes receipt snapshots.")
         put("remaining_known", remaining != null)
         val outstanding = pendingCriteria(acceptedContract, verificationReport)
-        val verificationReserve = ordinaryVerificationReserve(limit, outstanding)
+        val proofOutstanding = pendingProofCriteria(acceptedContract, verificationReport)
+        val verificationReserve = ordinaryVerificationReserve(limit, proofOutstanding)
         put("verification_reserve", minOf(remaining ?: verificationReserve, verificationReserve))
         put("verification_pending_criteria", outstanding)
-        put("verification_reserve_scope", "Read missing proof for accepted criteria; extraction and final response do not consume tool calls.")
+        put("proof_pending_criteria", proofOutstanding)
+        put("verification_reserve_scope", "Concrete actionable test or remote readback obligations only; source discovery, claim extraction and final response do not reserve tool calls.")
         put("verification_acquisition_allowed", remaining?.let { it > cleanupReserve(receipts) } == true)
         put("cleanup_reserve", minOf(remaining ?: FIXTURE_CALLS, cleanupReserve(receipts)))
         put("cleanup_reserve_scope", "Remaining reconciliation and verified cleanup of the existing task-owned fixture; does not raise the accepted allowance.")

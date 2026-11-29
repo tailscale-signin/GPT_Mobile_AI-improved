@@ -32,8 +32,9 @@ class GitHubIntegrationPreflightTest {
         assertEquals(2, readonly.count { it["required"] == JsonPrimitive(true) })
         assertTrue(readonly.filter { it["test_lane"] != JsonPrimitive("READ_ONLY") }.all { it["status"] == JsonPrimitive("NOT_REQUESTED") && it["exclusion_reason"] != null })
         val fixture = rows(GitHubIntegrationTestMode.FIXTURE)
-        assertEquals(4, fixture.count { it["required"] == JsonPrimitive(true) })
-        assertEquals(2, fixture.count { it["test_lane"] == JsonPrimitive("FIXTURE") })
+        assertEquals(5, fixture.count { it["required"] == JsonPrimitive(true) })
+        assertEquals(3, fixture.count { it["test_lane"] == JsonPrimitive("FIXTURE") })
+        assertEquals(JsonPrimitive("FIXTURE"), fixture.single { it["id"] == JsonPrimitive("github_issue:create") }["test_lane"])
         val mutations = rows(GitHubIntegrationTestMode.MUTATION)
         assertEquals(5, mutations.count { it["required"] == JsonPrimitive(true) })
         assertEquals(JsonPrimitive("EXCLUDED_PROTECTED_RESOURCE_MODE_REQUIRED"), mutations.single { it["id"] == JsonPrimitive("github_pr:merge") }["exclusion_reason"])
@@ -48,6 +49,27 @@ class GitHubIntegrationPreflightTest {
         val preparation = checkpoint.getValue("preparation").jsonObject
         assertEquals(JsonPrimitive(false), preparation["owned_fixture_creation_admissible"])
         assertEquals(JsonPrimitive("AWAITING_EXACT_APPROVAL"), preparation.getValue("fixture_approval_plan").jsonObject["approval_state"])
+    }
+
+    @Test fun fixtureCiNamesMissingDedicatedWorkflowAndDefinitionWhileReadonlyExcludesIt() {
+        val available = listOf(
+            tool("github_context", "status"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_read"),
+            AgentToolDefinition("github_watch_checks", "Bounded check observation", json("""{"type":"object"}"""))
+        )
+        fun dispatch(mode: GitHubIntegrationTestMode, records: Map<String, JsonObject>) = GitHubTestChecklist.rows(records, available, "$task\n${mode.marker}", approval)
+            .map { it.jsonObject }.single { it["id"] == JsonPrimitive("github_ci:dispatch") }
+        val records = mapOf("source" to source)
+        assertEquals(JsonPrimitive("DEDICATED_FIXTURE_WORKFLOW_DISCOVERY_REQUIRED"), dispatch(GitHubIntegrationTestMode.FIXTURE, records)["blocker_code"])
+        assertEquals(JsonPrimitive("BLOCKED"), dispatch(GitHubIntegrationTestMode.FIXTURE, records)["status"])
+        val absent = receipt("absent", "github_ci", """{"action":"workflows","page":1,"per_page":100,"verify_live":true}""", """{"workflows":[],"has_more":false}""")
+        assertEquals(JsonPrimitive("DEDICATED_FIXTURE_WORKFLOW_REQUIRED"), dispatch(GitHubIntegrationTestMode.FIXTURE, records + ("absent" to absent))["blocker_code"])
+        val registration = receipt("workflows", "github_ci", """{"action":"workflows"}""", """{"workflows":[{"id":73,"path":".github/workflows/integration-test.yml","state":"active"}]}""")
+        assertEquals(JsonPrimitive("FIXTURE_WORKFLOW_DEFINITION_REQUIRED"), dispatch(GitHubIntegrationTestMode.FIXTURE, records + ("workflows" to registration))["blocker_code"])
+        val readonly = dispatch(GitHubIntegrationTestMode.READ_ONLY, records)
+        assertEquals(JsonPrimitive("NOT_REQUESTED"), readonly["status"])
+        assertEquals(JsonPrimitive(false), readonly["required"])
     }
 
     @Test fun readIdentifierBecomesRunnableOnlyAfterItsOwnInventorySuppliesIt() {

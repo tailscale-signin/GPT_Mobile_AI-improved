@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSourcePages
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -531,7 +532,8 @@ internal object GitHubReplayRecovery {
     ): ProviderEvent.ToolCall? {
         exchanges.forEach { state?.record(it.calls, it.results) }
         val calls = exchanges.flatMap { it.calls }
-        val maximumBytes = (maxReplayResultTokens.toLong().coerceAtLeast(0) * 3).coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
+        val roundBytes = if (admittedReplayTokens > 0) (admittedReplayTokens.toLong() - 512).coerceAtLeast(0) * 3 else Long.MAX_VALUE
+        val maximumBytes = (maxReplayResultTokens.toLong().coerceAtLeast(0) * 3).coerceAtMost(roundBytes).coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
         // A proven native capacity refusal may use more of the existing round's
         // allowance. Reserve room for its call, controls and other evidence; do
         // not enlarge the accepted context or tool-output budget.
@@ -640,16 +642,69 @@ internal object GitHubReplayRecovery {
         return null
     }
 
-    /** Native-admitted local pages get space until exact delivery, independently of the call ID's origin. */
+    /** Allocation prefers an exact native source body; only a provider acknowledgement proves delivery. */
+    private fun initialSourcePageBytes(call: ProviderEvent.ToolCall, result: AgentToolResult): Int? {
+        if (GitHubOperationTool.operationName(call.name) != "github_read" ||
+            "view_cursor" in call.arguments ||
+            result.callId != call.callId ||
+            result.isError ||
+            result.errorCode != null ||
+            result.sharedResult ||
+            result.toolCallBudgetExhausted ||
+            result.outputBudgetExhausted ||
+            result.combinedWorkBudgetExhausted
+        ) {
+            return null
+        }
+        val receipt = result.executionReceipt ?: return null
+        if (listOf("requires_reconciliation", "requiresReconciliation").any { receipt[it] == JsonPrimitive(true) }) return null
+        val proof = receipt["initial_source_page"] as? JsonObject ?: return null
+        if (proof["schema"] != JsonPrimitive("github.initial-source-page.v1") ||
+            proof["call_id"] != JsonPrimitive(call.callId) ||
+            proof["tool"] != JsonPrimitive(call.name) ||
+            receipt["saved_view_source_call_id"] != JsonPrimitive(call.callId) ||
+            proof["source_sha256"] != receipt["saved_view_source_sha256"] ||
+            listOf("scope_sha256", "source_sha256", "body_sha256").any { field ->
+                (proof[field] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(ToolResultDeliveryProof::valid) != true
+            }
+        ) {
+            return null
+        }
+        val body = envelope(result.content) ?: return null
+        if (body["schema"] != JsonPrimitive("github.operation.v1") ||
+            body["operation"] != JsonPrimitive("github_read") ||
+            listOf("replay_compacted", "observationTruncated", "page_capacity_exceeded").any { body[it] == JsonPrimitive(true) } ||
+            body["source_page"] != JsonPrimitive(true) &&
+            body["data"]?.let(GitHubSourcePages::supports) != true
+        ) {
+            return null
+        }
+        val source = if (body["source_page"] == JsonPrimitive(true)) body else body["data"] as? JsonObject ?: return null
+        if (call.arguments["commit_sha"]?.let { it != source["commit_sha"] } == true) return null
+        val bytes = (proof["body_bytes"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 1..8192 } ?: return null
+        val serialized = ToolHandoffReceipt.payload(result.content)
+        if (serialized.encodeToByteArray().size != bytes || proof["body_sha256"] != JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(serialized))) return null
+        return bytes
+    }
+
+    /** Native local pages and the pending first source page share the current bounded replay allowance. */
     fun savedPageResultAllowances(exchanges: List<AgentToolExchange>, consumedCallIds: Set<String>, maxReplayTokens: Int, defaultResultTokens: Int): Map<String, Int> {
         val available = (maxReplayTokens.toLong() - 512).coerceAtLeast(0).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         if (available == 0 || defaultResultTokens <= 0) return emptyMap()
+        val pendingCallIds = ToolReplayEnvelopeBudget.pendingCallIds(exchanges)
         return buildMap {
             exchanges.forEach { exchange ->
                 val results = exchange.results.groupBy { it.callId }
                 exchange.calls.forEach callLoop@{ call ->
                     if (call.callId in consumedCallIds) return@callLoop
                     val result = results[call.callId]?.singleOrNull() ?: return@callLoop
+                    if (call.callId in pendingCallIds) {
+                        initialSourcePageBytes(call, result)?.let { bytes ->
+                            val required = (bytes + 2) / 3
+                            if (required <= available) put(call.callId, required)
+                            return@callLoop
+                        }
+                    }
                     if (savedPageKey(call, result) == null) return@callLoop
                     val body = envelope(result.content) ?: return@callLoop
                     if (body["schema"] != JsonPrimitive("github.operation.v1") ||
@@ -681,6 +736,12 @@ internal object GitHubReplayRecovery {
         val source = envelope(content) ?: return null
         val controls = source.filterKeys { it in setOf("schema", "operation", "status", "local_page_complete", "continuation_call", "continuation_options", "remote_continuations", "correction_call", "source_recovery_call", "source_read_call", "previous_call_id", "metadata", "recovery_required", "recovery_action", "mutation_replay_allowed", "agent_instruction", "reason", "semantic_summary", "retained_original_complete", "source_result_sha256", "source_projection_delivered", "receipt_reference") }
         val result = controls.toMutableMap()
+        if (source["source_page"] == JsonPrimitive(true)) {
+            // Immutable source rows already carry their revision, blob and range.
+            // Repeated envelope metadata must not displace those exact characters.
+            result.remove("metadata")
+            result.remove("semantic_summary")
+        }
         result["replay_compacted"] = JsonPrimitive(true)
         result["previously_delivered"] = JsonPrimitive(consumed)
         // The omitted page may never have reached the model. Recover that exact

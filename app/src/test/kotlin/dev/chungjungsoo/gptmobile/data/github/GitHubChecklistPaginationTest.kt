@@ -142,8 +142,10 @@ class GitHubChecklistPaginationTest {
         assertFalse(GitHubChecklistScope.exhaustive(legacy))
         assertFalse(remote["arguments"] == nextAfterLiveStatus(legacy, tools, records)?.arguments)
         assertEquals(JsonPrimitive(2), GitHubTestChecklist.paginationResume(legacy, records, tools)["scope_version"])
-        assertEquals(JsonPrimitive(3), GitHubTestChecklist.paginationResume(prompt, records, tools)["scope_version"])
-        for (full in listOf(prompt, "$legacy\n$explicit", "$prompt\n$explicit", "$legacy\nFetch all branches.")) {
+        assertEquals(JsonPrimitive(4), GitHubTestChecklist.paginationResume(prompt, records, tools)["scope_version"])
+        assertTrue(GitHubChecklistScope.boundedConformance(prompt))
+        val historical = prompt.replace(GitHubChecklistScope.BOUNDED_SCOPE, GitHubChecklistScope.PRESET_SCOPE)
+        for (full in listOf(historical, "$legacy\n$explicit", "$prompt\n$explicit", "$legacy\nFetch all branches.")) {
             assertTrue(GitHubChecklistScope.exhaustive(full))
             assertEquals(remote["arguments"], nextAfterLiveStatus(full, tools, records)?.arguments)
             assertEquals(JsonPrimitive("COMPLETE_INVENTORY_REQUESTED"), GitHubTestChecklist.paginationResume(full, records, tools)["mode"])
@@ -344,7 +346,8 @@ class GitHubChecklistPaginationTest {
         val ci = AgentToolDefinition("github_ci", "CI", json("""{"properties":{"action":{"enum":["runs","jobs","job","logs"]}}}"""))
         val next = nextAfterLiveStatus(sampledTask, listOf(ci), records)
         assertEquals(remote["arguments"], next?.arguments)
-        assertEquals(null, nextAfterLiveStatus(sampledTask, listOf(ci), records, remainingToolCalls = 2))
+        assertEquals(remote["arguments"], nextAfterLiveStatus(sampledTask, listOf(ci), records, remainingToolCalls = 2)?.arguments)
+        assertEquals(null, nextAfterLiveStatus(sampledTask, listOf(ci), records, remainingToolCalls = 0))
         val foreignIssuer = JsonObject(records.getValue("runs") + ("binding" to JsonPrimitive("other-task")))
         assertEquals(null, nextAfterLiveStatus(sampledTask, listOf(ci), records + ("runs" to foreignIssuer)))
         val job = """{"id":31,"run_attempt":1,"head_sha":"$sha","status":"completed","conclusion":"success"}"""
@@ -402,7 +405,8 @@ class GitHubChecklistPaginationTest {
         assertTrue(GitHubChecklistScope.readOnly(task))
         val resume = GitHubTestChecklist.paginationResume(task, receipts, tools, remainingToolCalls = 2)
         assertEquals(JsonPrimitive(1), resume["pending_count"])
-        assertFalse(resume.containsKey("next_call"))
+        assertTrue(resume.containsKey("next_call"))
+        assertFalse(GitHubTestChecklist.paginationResume(task, receipts, tools, remainingToolCalls = 2, verificationReserve = 2).containsKey("next_call"))
         assertFalse(GitHubTestChecklist.apiComplete(task, receipts, tools))
     }
 

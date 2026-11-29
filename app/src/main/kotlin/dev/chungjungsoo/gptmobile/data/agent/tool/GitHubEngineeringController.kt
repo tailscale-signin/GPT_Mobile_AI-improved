@@ -336,7 +336,10 @@ class GitHubEngineeringController @Inject constructor(
                     require(existing == null && file.before.isEmpty() || existing?.optString("sha") == gitBlob(file.before)) { "Original blob changed: ${file.path}" }
                     require(existing == null || existing.getString("mode") in setOf("100644", "100755")) { "Only ordinary text files can be replaced" }
                 }
-                suspend fun authorize() = GitHubEngineeringAuthorization.requireApproval(requireNotNull(ledger.task(taskId)), requireNotNull(dao.run(taskId)), identity, System.currentTimeMillis())
+                suspend fun authorize() {
+                    GitHubEngineeringAuthorization.requireApproval(requireNotNull(ledger.task(taskId)), requireNotNull(dao.run(taskId)), identity, System.currentTimeMillis())
+                    check(automaticAuthority?.invoke() != false) { "Automatic approval authority changed before staging Git objects." }
+                }
                 if (snapshot.stage == GitSagaStage.PENDING) {
                     for (file in files) {
                         if (file.delete) continue

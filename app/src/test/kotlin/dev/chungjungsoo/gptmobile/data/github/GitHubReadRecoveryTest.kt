@@ -110,9 +110,7 @@ class GitHubReadRecoveryTest {
             "min_lines" to JsonPrimitive(1),
             "max_lines" to JsonPrimitive(10),
             "context_lines" to JsonPrimitive(5),
-            "fuzzy_threshold" to JsonPrimitive(0.9),
-            "batch_size" to JsonPrimitive(1),
-            "max_new_blobs" to JsonPrimitive(1)
+            "fuzzy_threshold" to JsonPrimitive(0.9)
         )
         for ((field, value) in changes) {
             val fixture = fixture()
@@ -129,6 +127,48 @@ class GitHubReadRecoveryTest {
             val next = fixture.session.execute("search_repository", "owner", "repo", original).jsonObject
             assertEquals(JsonPrimitive(2), next["interval_start"])
         }
+    }
+
+    @Test fun workBudgetChangesResumeTheSameCoverageWithoutRestartingTheQuery() = runBlocking {
+        val fixture = fixture()
+        val first = fixture.session.execute("search_repository", "owner", "repo", search()).jsonObject
+        val issued = first.getValue("continuation").jsonObject
+        val next = fixture.session.execute(
+            "search_repository",
+            "owner",
+            "repo",
+            JsonObject(issued + mapOf("batch_size" to JsonPrimitive(4), "max_new_blobs" to JsonPrimitive(10)))
+        ).jsonObject
+        assertEquals(first["search_id"], next["search_id"])
+        assertEquals(JsonPrimitive(2), next["interval_start"])
+        assertEquals(JsonPrimitive(6), next["interval_end"])
+        assertEquals(JsonPrimitive(true), next["complete"])
+        assertFalse(next.containsKey("recovery"))
+        assertEquals(0, fixture.blobs.get())
+    }
+
+    @Test fun legacyIssuedSearchDefinitionAndCoverageSurviveBudgetMigration() = runBlocking {
+        val store = GitHubRepositoryStateStore()
+        val fixture = fixture(store = store)
+        val first = fixture.session.execute("search_repository", "owner", "repo", search()).jsonObject
+        val issued = first.getValue("continuation").jsonObject
+        val scope = "account:connection:chat:task"
+        val id = first.getValue("search_id").jsonPrimitive.content
+        val semantic = requireNotNull(store.read(scope, "search-definition:$id"))
+        val legacy = JsonObject(semantic + mapOf("batch_size" to JsonPrimitive(2), "max_new_blobs" to JsonPrimitive(2)))
+        val legacyId = GitHubRepositoryStateStore.digest("$GITHUB_TREE_CACHE_VERSION:$legacy")
+        store.write(scope, "search-definition:$legacyId", legacy)
+        store.write(scope, "search-coverage:$legacyId:2", requireNotNull(store.read(scope, "search-coverage:$id:2")))
+        val migrated = fixture(store = store).session.execute(
+            "search_repository",
+            "owner",
+            "repo",
+            JsonObject(issued + mapOf("search_id" to JsonPrimitive(legacyId), "max_new_blobs" to JsonPrimitive(8), "batch_size" to JsonPrimitive(4)))
+        ).jsonObject
+        assertEquals(JsonPrimitive(legacyId), migrated["search_id"])
+        assertEquals(JsonPrimitive(2), migrated["interval_start"])
+        assertEquals(JsonPrimitive(true), migrated["matches_complete"])
+        assertFalse(migrated.containsKey("recovery"))
     }
 
     @Test fun restartedTraversalDoesNotDuplicateOrSkipMatchingPaths() = runBlocking {

@@ -271,7 +271,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
 
     private fun sourceTier(key: String): String? = when {
         key.startsWith("blob:") -> "source-blobs"
-        key.startsWith("phone-graph:") || key.startsWith("source-symbols:") || key.startsWith("task-context:") -> "source-index"
+        key.startsWith("phone-graph:") || key.startsWith("source-symbols:") || key.startsWith("source-literal:") || key.startsWith("task-context:") -> "source-index"
         else -> null
     }
 

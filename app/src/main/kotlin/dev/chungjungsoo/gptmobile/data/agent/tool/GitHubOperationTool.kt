@@ -1381,7 +1381,10 @@ internal class GitHubOperationTool(
                     }
                     properties["mode"] = choice("literal", "definitions", "references", "paths", "tests", "patterns")
                     properties["index_cursor"] = field("integer")
-                    properties["search_id"] = field("string")
+                    properties["search_id"] = buildJsonObject {
+                        put("type", "string")
+                        put("description", "Copy the issued identity for this pinned revision, query and filters. Per-call batch and download limits may change without restarting the search.")
+                    }
                     properties["file_extension"] = field("string")
                     properties["path_suffix"] = field("string")
                     properties["case_sensitive"] = field("boolean")
@@ -1396,8 +1399,8 @@ internal class GitHubOperationTool(
                     }
                     listOf("min_lines", "max_lines").forEach { properties[it] = field("integer") }
                     properties["context_lines"] = integer(0, 100)
-                    properties["max_new_blobs"] = integer(1, 100, default = 4)
-                    properties["batch_size"] = integer(1, 1000, default = 1000)
+                    properties["max_new_blobs"] = integer(1, 100, "Per-call download allowance; may increase on an issued continuation while retaining its search_id and index_cursor.", default = 4)
+                    properties["batch_size"] = integer(1, 1000, "Per-call candidate allowance; may change on an issued continuation without changing query identity.", default = 1000)
                     properties["page"] = field("integer")
                 }
                 "github_read" -> {
@@ -1480,6 +1483,15 @@ internal class GitHubOperationTool(
                     properties["action"] = choice("commit", "commit_staged_patch", "branch", "delete_branch", "delete_fixture_branch")
                     listOf("stage_id", "branch", "message", "expected_head_sha", "from_branch", "origin_head_sha").forEach { properties[it] = field("string") }
                     properties["fixture_plan"] = choice(dev.chungjungsoo.gptmobile.data.github.GitHubOwnedFixtures.PLAN)
+                    properties["fixture_resources"] = buildJsonObject {
+                        put("type", "array")
+                        put("minItems", 1)
+                        put("maxItems", 3)
+                        put("uniqueItems", true)
+                        put("items", choice("pull_request", "issue", "workflow"))
+                        put("description", "For an approved content fixture branch only: bind the child resource lifecycles before creation. Each resource reaches its independently verified cleanup state; GitHub retains PR/issue/run audit records.")
+                    }
+                    properties["fixture_workflow"] = dev.chungjungsoo.gptmobile.data.github.GitHubCiFixture.planSchema()
                     properties["select_created_branch"] = buildJsonObject {
                         put("type", "boolean")
                         put("description", "For action=branch only. Defaults to true. Use false for an explicitly authorized disposable fixture; read back its ref without changing the selected workspace.")
@@ -1568,7 +1580,7 @@ internal class GitHubOperationTool(
                         put("items", choice("fix_ci", "resolve_merge_conflicts"))
                         put("description", "Explicit Copilot repair permissions; never enables automatic PR merging. Optional on enable (uses locally configured allowances), required on update.")
                     }
-                    listOf("title", "body", "head", "base", "expected_head_sha", "expected_base_sha").forEach { properties[it] = field("string") }
+                    listOf("title", "body", "head", "base", "expected_head_sha", "expected_base_sha", "expected_updated_at").forEach { properties[it] = field("string") }
                     properties["request_id"] = buildJsonObject {
                         put("type", "string")
                         put("pattern", "^[A-Za-z0-9_.:-]{1,80}$")

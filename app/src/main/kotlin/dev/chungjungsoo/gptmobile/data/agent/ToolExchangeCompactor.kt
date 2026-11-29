@@ -182,7 +182,7 @@ internal object ToolExchangeCompactor {
                 val call = calls[result.callId]
                 if (relevance != null) {
                     val projected = (result.content as? ToolResultContent.Json)?.value as? JsonObject
-                    val summary = (result.executionReceipt?.get("semantic_summary") ?: projected?.get("semantic_summary")) as? JsonObject
+                    val summary = retainedSummary(result, call, projected, taskRequest)
                     scores[result.callId] = relevance.score(call?.arguments, summary)
                 }
                 // hardBound reorders complete call/result pairs after result allocation.
@@ -272,7 +272,7 @@ internal object ToolExchangeCompactor {
                 val duplicate = index !in requiredBodies && retainedOccurrence[fingerprints[index]] != index
                 val maxChars = resultBudgets[index] * CHARS_PER_TOKEN
                 val raw by lazy(LazyThreadSafetyMode.NONE) { renderCache?.render(result.content) ?: render(result.content) }
-                val semantic by lazy(LazyThreadSafetyMode.NONE) { semanticContent(result, result.callId in consumedCallIds) }
+                val semantic by lazy(LazyThreadSafetyMode.NONE) { semanticContent(result, result.callId in consumedCallIds, exchange.calls.firstOrNull { it.callId == result.callId }, taskRequest) }
                 val summaryProjection = ((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("schema") == JsonPrimitive("github.evidence-summary.v1")
                 when {
                     index in requiredBodies && resultBudgets[index] >= measurements[index].tokens -> result
@@ -280,7 +280,7 @@ internal object ToolExchangeCompactor {
                     summaryProjection && semantic != null -> result.copy(content = requireNotNull(semantic))
                     consumedPayloads[index] -> result.copy(content = semantic ?: ToolResultContent.Text(CONSUMED_RESULT))
                     resultBudgets[index] == 0 -> result.copy(content = semantic ?: ToolResultContent.Text(OMITTED_RESULT))
-                    result.executionReceipt?.get("retained_original_complete") == JsonPrimitive(true) && raw.length > maxChars && semantic != null && render(requireNotNull(semantic)).length <= maxChars ->
+                    (result.executionReceipt?.get("retained_original_complete") == JsonPrimitive(true) || exchange.calls.any { it.callId == result.callId && it.name.substringBefore("__") == "repository_graph" }) && raw.length > maxChars && semantic != null && render(requireNotNull(semantic)).length <= maxChars ->
                         result.copy(content = requireNotNull(semantic))
                     GitHubReplayRecovery.envelope(result.content) != null ->
                         if (raw.length <= maxChars) result else result.copy(content = GitHubReplayRecovery.compact(result.content, maxChars, result.callId in consumedCallIds) ?: result.content)
@@ -299,14 +299,14 @@ internal object ToolExchangeCompactor {
         // call/result pairs in relevance order. The latest real handoff
         // remains exact; an irreducible pending batch must fail replay admission instead
         // of changing its arguments or losing a terminal result.
-        return if (estimateTokens(compacted, renderCache) <= hardBudget) compacted else hardBound(compacted, hardBudget, consumedCallIds, renderCache, pendingIndex, scores)
+        return if (estimateTokens(compacted, renderCache) <= hardBudget) compacted else hardBound(compacted, hardBudget, consumedCallIds, renderCache, pendingIndex, scores, taskRequest)
     }
 
     /** Small immutable facts survive projection; the hard bound below still governs replay size. */
-    private fun semanticContent(result: AgentToolResult, consumed: Boolean): ToolResultContent? {
+    private fun semanticContent(result: AgentToolResult, consumed: Boolean, call: ProviderEvent.ToolCall?, taskRequest: String? = null): ToolResultContent? {
         GitHubContinuationMemory.control(result)?.let { return ToolResultContent.Json(it) }
         val source = GitHubReplayRecovery.envelope(result.content) ?: (result.content as? ToolResultContent.Json)?.value as? JsonObject
-        val summary = (result.executionReceipt?.get("semantic_summary") ?: source?.get("semantic_summary")) as? JsonObject ?: return null
+        val summary = retainedSummary(result, call, source, taskRequest) ?: return null
         // Retaining a source or rendering its summary is not proof of model delivery.
         // The runner checkpoints consumption only after a successful provider round
         // received the exact body. A delivered summary must not become a full-source
@@ -327,6 +327,14 @@ internal object ToolExchangeCompactor {
                 (result.executionReceipt?.get("retained_original_complete") ?: source?.get("retained_original_complete"))?.let { put("retained_original_complete", it) }
             }
         )
+    }
+
+    /** Old authorized graph observations can hydrate a new request without another remote operation. */
+    private fun retainedSummary(result: AgentToolResult, call: ProviderEvent.ToolCall?, source: JsonObject?, taskRequest: String? = null): JsonObject? {
+        val retained = (result.executionReceipt?.get("semantic_summary") ?: source?.get("semantic_summary")) as? JsonObject
+        if (retained != null && (taskRequest.isNullOrBlank() || call?.name?.substringBefore("__") != "repository_graph" || source == null || source["schema"] == JsonPrimitive("github.evidence-summary.v1"))) return retained
+        if (result.isError || call?.name?.substringBefore("__") != "repository_graph" || source == null || source["schema"] == JsonPrimitive("github.evidence-summary.v1")) return null
+        return dev.chungjungsoo.gptmobile.data.github.RepositoryGraphSummary.from(call.arguments, source, (retained?.get("captured_at_epoch_ms") as? JsonPrimitive)?.content?.toLongOrNull(), taskRequest)
     }
 
     private fun recoveryPage(content: ToolResultContent): JsonObject? =
@@ -356,12 +364,12 @@ internal object ToolExchangeCompactor {
         }
     }
 
-    private fun hardBound(exchanges: List<AgentToolExchange>, hardBudget: Int, consumedCallIds: Set<String>, renderCache: RenderCache?, pendingIndex: Int, scores: Map<String, Int>): List<AgentToolExchange> {
+    private fun hardBound(exchanges: List<AgentToolExchange>, hardBudget: Int, consumedCallIds: Set<String>, renderCache: RenderCache?, pendingIndex: Int, scores: Map<String, Int>, taskRequest: String? = null): List<AgentToolExchange> {
         // Automatic saved-view reads may follow a still-pending provider batch.
         // Preserve that whole batch before spending space on local or older history.
         var pending = exchanges[pendingIndex]
         if (estimateTokens(listOf(pending), renderCache) > hardBudget) {
-            pending = pending.copy(results = pending.results.map { result -> result.copy(content = semanticContent(result, result.callId in consumedCallIds) ?: ToolResultContent.Text(OMITTED_RESULT)) })
+            pending = pending.copy(results = pending.results.map { result -> result.copy(content = semanticContent(result, result.callId in consumedCallIds, pending.calls.firstOrNull { it.callId == result.callId }, taskRequest) ?: ToolResultContent.Text(OMITTED_RESULT)) })
         }
         if (estimateTokens(listOf(pending), renderCache) > hardBudget) {
             pending = pending.copy(results = pending.results.map { it.copy(content = ToolResultContent.Text(OMITTED_RESULT)) })
@@ -382,7 +390,7 @@ internal object ToolExchangeCompactor {
             if (cost > remaining) {
                 // A fingerprint field does not replace the original wire arguments.
                 // Shrink result bodies or evict whole historical pairs instead.
-                keptResult = result.copy(content = semanticContent(result, result.callId in consumedCallIds) ?: ToolResultContent.Text(OMITTED_RESULT))
+                keptResult = result.copy(content = semanticContent(result, result.callId in consumedCallIds, call, taskRequest) ?: ToolResultContent.Text(OMITTED_RESULT))
                 cost = estimateTokens(listOf(AgentToolExchange(listOf(call), listOf(keptResult))), renderCache)
                 if (cost > remaining) {
                     keptResult = result.copy(content = ToolResultContent.Text(OMITTED_RESULT))

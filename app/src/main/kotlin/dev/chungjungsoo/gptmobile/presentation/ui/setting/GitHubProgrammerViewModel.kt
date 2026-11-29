@@ -35,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -89,7 +90,8 @@ class GitHubProgrammerViewModel @Inject constructor(
     private val savedStateHandle: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle(),
     private val bootstrapper: dev.chungjungsoo.gptmobile.data.github.GitHubSessionBootstrapper? = null,
     private val approvalRecovery: dev.chungjungsoo.gptmobile.data.github.GitHubNativeApprovalRecovery? = null,
-    private val gatewayEngineeringDefaults: dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringDefaults? = null
+    private val gatewayEngineeringDefaults: dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringDefaults? = null,
+    private val phoneWarmup: dev.chungjungsoo.gptmobile.data.github.PhoneRepositoryWarmupService? = null
 ) : ViewModel() {
     internal suspend fun admissionSetting(profileUid: String, gatewayUid: String, previous: GatewayAdmissionSetting?): GatewayAdmissionSetting {
         val gateway = settings.engineeringGateway(profileUid)
@@ -125,6 +127,13 @@ class GitHubProgrammerViewModel @Inject constructor(
     )
     private val conversationCreation = kotlinx.coroutines.sync.Mutex()
     private var preparedChat: Pair<String, Int>? = null
+    private data class WarmupSelection(val context: GitHubConversationContext?, val chatId: Int, val privacyLocked: Boolean?)
+
+    private fun warmupSelection(state: GitHubProgrammerState, session: SessionSelection) = WarmupSelection(
+        state.context?.copy(stagedFileCount = null, recentCommits = emptyList(), observedAtMillis = null),
+        state.chatId ?: 0,
+        state.privacyModeLocked.takeIf { session.configured && state.conversationResolved && !state.conversationRestoreFailed }
+    )
 
     fun configureSession(profileUid: String?, chatId: Int? = null, newConversation: Boolean = false, privacyModeLocked: Boolean = false) {
         if (sessionConfigured) return
@@ -238,6 +247,29 @@ class GitHubProgrammerViewModel @Inject constructor(
     private fun key(context: GitHubConversationContext) = "programmer:${context.connectionUid}:${context.owner.lowercase()}/${context.repo.lowercase()}:${context.ref}:${context.mainProfileUid}"
 
     init {
+        // Room restoration establishes privacy first. Scheduling stays off the
+        // composer path, and live changes revoke the previous durable selection.
+        viewModelScope.launch(Dispatchers.IO) {
+            var previous: GitHubConversationContext? = null
+            combine(state, selection, settings.observeFeatureSettings()) { state, session, features ->
+                val selected = warmupSelection(state, session)
+                val configured = selected.context?.let { context ->
+                    dev.chungjungsoo.gptmobile.data.github.PhoneRepositoryWarmupAdmission.configured(context, state.profiles.singleOrNull { it.uid == context.mainProfileUid }, features)
+                } == true
+                selected to configured
+            }.distinctUntilChanged().collect { (selected, configured) ->
+                try {
+                    phoneWarmup?.selected(previous, selected.context, selected.chatId, selected.privacyLocked.takeIf { configured }) {
+                        selected == warmupSelection(state.value, selection.value)
+                    }
+                    previous = selected.context
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Optional preparation must not prevent selecting or using a repository.
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             combine(settings.observePlatformV2s(), settings.observeFeatureSettings(), destination, selection, restoreRevision) { profiles, features, workspace, session, _ -> DestinationInput(profiles, features, workspace, session) }.collect { (profiles, features, workspace, session) ->
                 if (session != selection.value || workspace != destination.value) return@collect

@@ -97,7 +97,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Cache source files", style = MaterialTheme.typography.titleSmall)
-                Text("Cache file contents for on-demand reads and progressive Repository map analysis on this phone. Gateway is optional.", style = MaterialTheme.typography.bodySmall)
+                Text("Automatically prepare source search and Repository map data for the selected revision in small background batches on this phone. Preparation pauses during active work. Gateway is optional.", style = MaterialTheme.typography.bodySmall)
             }
             Switch(state.prepareIndex, onIndex, modifier = Modifier.testTag("github_index_option"))
         }

@@ -113,7 +113,9 @@ class GitHubSavedPageRepairTest {
         assertNotNull(GitHubTestChecklist.nextCall(task, tools, records))
         assertEquals(null, GitHubTestChecklist.nextCall(task, emptyList(), records))
         assertEquals(null, GitHubTestChecklist.nextCall(task, tools.map { it.copy(modelVisible = false) }, records))
-        assertEquals(null, GitHubTestChecklist.nextCall(task, tools, records, remainingToolCalls = 2))
+        assertNotNull(GitHubTestChecklist.nextCall(task, tools, records, remainingToolCalls = 2))
+        assertEquals(null, GitHubTestChecklist.nextCall(task, tools, records, remainingToolCalls = 0))
+        assertEquals(null, GitHubTestChecklist.nextCall(task, tools, records, remainingToolCalls = 2, verificationReserve = 2))
     }
 
     @Test fun savedPageCorrectionRequiresLiveSelectedRepositoryContext() {

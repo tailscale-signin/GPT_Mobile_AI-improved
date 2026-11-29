@@ -57,4 +57,17 @@ class GitHubResponseCacheTest {
             assertNull(cache.get("key"))
         }
     }
+
+    @Test fun revalidationPreservesOmittedLinkAndReplacesExplicitMetadataWithinTheBudget() {
+        val cache = GitHubResponseCache(maxCharacters = 12)
+        val value = JsonPrimitive("body")
+        cache.putResponse("key", "etag", value, immutable = false, bodyCharacters = 4, link = "next")
+        cache.revalidated("key", requireNotNull(cache.get("key")))
+        assertEquals("next", cache.get("key")?.link)
+        cache.revalidated("key", requireNotNull(cache.get("key")), link = "terminal")
+        assertEquals("terminal", cache.get("key")?.link)
+        assertSame(value, cache.get("key")?.value)
+        cache.revalidated("key", requireNotNull(cache.get("key")), link = "too-long-header")
+        assertNull(cache.get("key"))
+    }
 }

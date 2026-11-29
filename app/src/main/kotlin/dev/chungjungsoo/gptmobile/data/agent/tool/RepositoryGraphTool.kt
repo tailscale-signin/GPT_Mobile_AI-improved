@@ -438,7 +438,25 @@ internal class RepositoryGraphTool(
                 }
             )
         }
-        return if (phoneAccounting == null) result else phoneResult(phoneAccounting, result, arguments)
+        val accounted = if (phoneAccounting == null) result else phoneResult(phoneAccounting, result, arguments)
+        val observed = (accounted.content as? ToolResultContent.Json)?.value as? JsonObject
+        if (accounted.isError || observed == null) return accounted
+        return accounted.copy(
+            executionReceipt = buildJsonObject {
+                accounted.executionReceipt?.forEach { (key, value) -> put(key, value) }
+                put("schema", RECEIPT_SCHEMA)
+                put("call_id", callId)
+                put("action", requireNotNull(arguments["action"]))
+                put("map_source", mapSource)
+                put("phase", "COMPLETED")
+                if (repositoryScope != null && !accountIdentity.isNullOrBlank()) {
+                    put("scope_hash", dev.chungjungsoo.gptmobile.data.agent.PhoneIndexInterruption.scopeHash(repositoryScope, accountIdentity))
+                    put("repository_scope", "${repositoryScope.owner}/${repositoryScope.repo}")
+                    put("source_head_sha", repositoryScope.commitSha)
+                }
+                put("semantic_summary", dev.chungjungsoo.gptmobile.data.github.RepositoryGraphSummary.from(arguments, observed, System.currentTimeMillis()))
+            }
+        )
     }
 
     /** The rejected request cannot erase earlier reads or turn local indexing into a remote write. */

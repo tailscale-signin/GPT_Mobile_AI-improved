@@ -25,7 +25,7 @@ internal object GitHubSelfTestReads {
     fun next(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): ProviderEvent.ToolCall? = available(tools, receipts).firstOrNull()
 
     /** Compute dependency recipes once per checklist, rather than once per capability row. */
-    fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): List<ProviderEvent.ToolCall> {
+    fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>, task: String = ""): List<ProviderEvent.ToolCall> {
         val ready = mutableListOf<ProviderEvent.ToolCall>()
         val retiredRead = GitHubSelfTestFixtures.retiredReadPredicate(receipts.mapIndexed { index, receipt -> index.toString() to receipt }.toMap())
         // Supplemental source repositories cannot supply identifiers or completed
@@ -93,7 +93,13 @@ internal object GitHubSelfTestReads {
                 add(
                     tool to buildJsonObject {
                         put("action", action)
-                        if (tool in setOf("github_issue", "github_release") && action in setOf("list", "tags") && tools.any { it.name.githubOperationFamily() == tool && (it.inputSchema["properties"] as? JsonObject)?.containsKey("per_page") == true }) put("per_page", 100)
+                        if (tools.any { it.name.githubOperationFamily() == tool && (it.inputSchema["properties"] as? JsonObject)?.containsKey("per_page") == true }) {
+                            if (GitHubChecklistScope.boundedConformance(task) && GitHubPaginationConformance.collection(tool, buildJsonObject { put("action", action) })) {
+                                put("per_page", 10)
+                            } else if (tool in setOf("github_issue", "github_release") && action in setOf("list", "tags")) {
+                                put("per_page", 100)
+                            }
+                        }
                         if (tool == "github_issue" && action == "list" && tools.any { it.name.githubOperationFamily() == tool && (it.inputSchema["properties"] as? JsonObject)?.containsKey("direction") == true }) {
                             put("sort", "created")
                             put("direction", "desc")

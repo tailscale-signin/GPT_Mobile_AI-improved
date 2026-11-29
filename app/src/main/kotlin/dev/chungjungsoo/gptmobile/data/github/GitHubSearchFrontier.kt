@@ -36,6 +36,7 @@ internal object GitHubSearchFrontier {
             put("schema", "github.search-frontier.v1")
             data.filterKeys { it in coverageKeys }.forEach { (key, value) -> put(key, value) }
             put("query_identity", identity)
+            put("query_identity_version", 2)
             put("query_identity_sha256", GitHubRepositoryStateStore.digest(identity.toString()))
             continuation?.let { put("continuation_call", it) }
             put("continuation_available", continuation != null)
@@ -60,7 +61,11 @@ internal object GitHubSearchFrontier {
         if ((arguments.integer("index_cursor") ?: 0) != start || next["search_id"] != frontier["search_id"] || next["commit_sha"] != frontier["commit_sha"]) return null
         if (arguments["search_id"] != null && arguments["search_id"] != frontier["search_id"] || arguments["commit_sha"] != null && arguments["commit_sha"] != frontier["commit_sha"]) return null
         val identity = identity(arguments) ?: return null
-        if (identity != frontier["query_identity"] || identity(next) != identity || GitHubRepositoryStateStore.digest(identity.toString()) != frontier.text("query_identity_sha256")) return null
+        val retainedIdentity = frontier["query_identity"] as? JsonObject ?: return null
+        // Legacy frontiers hashed per-call work limits into the query. Verify
+        // their original digest before comparing the semantic portion.
+        val semanticIdentity = JsonObject(retainedIdentity - setOf("batch_size", "max_new_blobs"))
+        if (identity != semanticIdentity || identity(next) != identity || GitHubRepositoryStateStore.digest(retainedIdentity.toString()) != frontier.text("query_identity_sha256")) return null
         for (key in listOf("owner", "repo")) {
             val selected = resource.text(key) ?: return null
             if (!selected.equals(resolved.text(key), true) || !selected.equals(next.text(key), true)) return null
@@ -85,8 +90,6 @@ internal object GitHubSearchFrontier {
             put("mode", arguments["mode"] ?: JsonPrimitive("literal"))
             put("path_prefix", arguments["path_prefix"] ?: JsonPrimitive(""))
             put("file_extension", arguments.text("file_extension").orEmpty().removePrefix(".").lowercase(java.util.Locale.ROOT))
-            put("batch_size", arguments["batch_size"] ?: JsonPrimitive(1000))
-            put("max_new_blobs", arguments["max_new_blobs"] ?: JsonPrimitive(4))
             options.json().forEach { (key, value) -> put(key, value) }
         }.takeIf { it.toString().length <= 2048 }
     }

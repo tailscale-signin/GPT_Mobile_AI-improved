@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.network.isLocalPrivacyPolicyRejection
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -40,6 +41,8 @@ class PhoneRepositoryGraphRepository internal constructor(
 
     private data class IndexBatch(val identity: String, val connection: String, val repository: String, val arguments: JsonObject, val cache: Boolean)
     private val activeBatches = ConcurrentHashMap<IndexBatch, CompletableDeferred<Unit>>()
+    private val foregroundReaders = AtomicInteger()
+    internal val hasForegroundReads: Boolean get() = foregroundReaders.get() > 0
 
     private class IndexTiming {
         private var started = System.nanoTime()
@@ -64,17 +67,23 @@ class PhoneRepositoryGraphRepository internal constructor(
         arguments: JsonObject,
         forModel: Boolean = false
     ): GatewayGraphResponse {
-        if (arguments["action"] != JsonPrimitive("index")) return executeAdmittedForMap(context, arguments, forModel)
-        val timing = IndexTiming()
-        return GitHubReadWorkBudget(indexOperationTimeoutMs).run { executeAdmittedForMap(context, arguments, forModel, timing) }
-            ?: throw GatewayGraphOperationException(
-                GatewayGraphResultException("READ_DEADLINE", "The foreground phone index reached its deadline during ${timing.phase}. Completed immutable source is retained. Read current phone status before continuing.", "READ_PHONE_INDEX_STATUS"),
-                "",
-                "On this phone",
-                "READ_PHONE_INDEX_STATUS",
-                false,
-                targetRevision = context.commitSha
-            )
+        val foreground = currentCoroutineContext()[PhoneRepositoryWarmupBudget] == null
+        if (foreground) foregroundReaders.incrementAndGet()
+        try {
+            if (arguments["action"] != JsonPrimitive("index")) return executeAdmittedForMap(context, arguments, forModel)
+            val timing = IndexTiming()
+            return GitHubReadWorkBudget(indexOperationTimeoutMs).run { executeAdmittedForMap(context, arguments, forModel, timing) }
+                ?: throw GatewayGraphOperationException(
+                    GatewayGraphResultException("READ_DEADLINE", "The phone index reached its deadline during ${timing.phase}. Completed immutable source is retained. Read current phone status before continuing.", "READ_PHONE_INDEX_STATUS"),
+                    "",
+                    "On this phone",
+                    "READ_PHONE_INDEX_STATUS",
+                    false,
+                    targetRevision = context.commitSha
+                )
+        } finally {
+            if (foreground) foregroundReaders.decrementAndGet()
+        }
     }
 
     private suspend fun executeAdmittedForMap(
@@ -87,17 +96,20 @@ class PhoneRepositoryGraphRepository internal constructor(
         require(arguments.keys.none { it in setOf("repository", "owner", "repo", "branch", "commit_sha", "ref") }) {
             "Repository map arguments cannot replace the selected repository or revision."
         }
+        val warmup = currentCoroutineContext()[PhoneRepositoryWarmupBudget]
+        warmup?.check()
         val admitted = admission(context)
         val initialToken = token(admitted.connection)
         val identity = identity(admitted.connection)
         verifyAdmission(context, admitted, identity)
         currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.PhoneIndexInterruption.AttemptKey]?.admit(context, identity, arguments)
         val credentials: suspend () -> String = {
+            warmup?.check()
             verifyAdmission(context, admitted, identity)
             token(requireNotNull(connections.getConnection(context.connectionUid)))
                 .also { verifyAdmission(context, admitted, identity) }
         }
-        val config = PhoneGraphClientConfiguration(initialToken, identity, admitted.connection, admitted.features, context, state, credentials)
+        val config = PhoneGraphClientConfiguration(initialToken, identity, admitted.connection, admitted.features, context, state, credentials, background = warmup != null)
         val client = clientFactory(config)
         // Credential and repository authorization precede cached source reads too.
         // The immutable tree and blobs remain reusable after this current access check.
@@ -253,15 +265,16 @@ internal class PhoneGraphClientConfiguration(
     private val features: AppFeatureSettings,
     private val context: GitHubConversationContext,
     private val state: GitHubRepositoryStateStore,
-    private val credentialProvider: suspend () -> String
+    private val credentialProvider: suspend () -> String,
+    private val background: Boolean = false
 ) {
     fun createClient(http: io.ktor.client.HttpClient? = null): GitHubWorkspaceClient {
         val conversation = "phone-map:${context.mainProfileUid}"
         val task = "phone-map:${GitHubRepositoryStateStore.digest("${context.owner.lowercase()}/${context.repo.lowercase()}|${context.ref}|${context.commitSha}")}"
         return if (http == null) {
-            GitHubWorkspaceClient(token, conditionalReads = false, blobCache = features.githubBlobCache, connectionUid = connection.connectionUid, conversationId = conversation, taskId = task, stateStore = state, durableIdentity = identity, credentialProvider = credentialProvider, apiOrigins = GitHubApiOrigins.fromEndpoint(connection.endpointUrl))
+            GitHubWorkspaceClient(token, conditionalReads = false, blobCache = features.githubBlobCache, connectionUid = connection.connectionUid, conversationId = conversation, taskId = task, stateStore = state, durableIdentity = identity, credentialProvider = credentialProvider, apiOrigins = GitHubApiOrigins.fromEndpoint(connection.endpointUrl), requestPriority = if (background) -10 else 0)
         } else {
-            GitHubWorkspaceClient(token, client = http, conditionalReads = false, blobCache = features.githubBlobCache, connectionUid = connection.connectionUid, conversationId = conversation, taskId = task, stateStore = state, durableIdentity = identity, credentialProvider = credentialProvider, apiOrigins = GitHubApiOrigins.fromEndpoint(connection.endpointUrl))
+            GitHubWorkspaceClient(token, client = http, conditionalReads = false, blobCache = features.githubBlobCache, connectionUid = connection.connectionUid, conversationId = conversation, taskId = task, stateStore = state, durableIdentity = identity, credentialProvider = credentialProvider, apiOrigins = GitHubApiOrigins.fromEndpoint(connection.endpointUrl), requestPriority = if (background) -10 else 0)
         }
     }
 

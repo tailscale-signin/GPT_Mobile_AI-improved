@@ -91,8 +91,8 @@ class FixtureApi:
         self.context, self.receipts, self.calls = {}, [], []
         self.source_sha, self.fixture_sha = SHA, FIXTURE_SHA
         self.account = {'id': 7, 'login': 'fixture-tester'}
-        self.source_metadata = {'full_name': 'owner/source', 'permissions': {'pull': True}}
-        self.metadata = {'full_name': 'owner/fixtures', 'private': True, 'default_branch': 'main',
+        self.source_metadata = {'id': 1300192, 'full_name': 'owner/source', 'permissions': {'pull': True}}
+        self.metadata = {'id': 1300193, 'full_name': 'owner/fixtures', 'private': True, 'default_branch': 'main',
                          'topics': [core.FIXTURE_TOPIC], 'permissions': {'push': True}}
         self.refs, self.labels, self.issues = {}, {}, []
         self.tags, self.files, self.commits = {}, {}, {}
@@ -300,6 +300,19 @@ class ReadOnlyApi(FixtureApi):
 
 
 class TransportTests(ConformanceCase):
+    def test_host_and_android_select_the_same_explicit_api_version(self):
+        native = (SCRIPTS.parent / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt').read_text()
+        self.assertIn('const val API_VERSION = "' + core.API_VERSION + '"', native)
+
+    def test_repository_alias_binding_is_scoped_to_the_authenticated_credential(self):
+        request = Mock(return_value=Response(body={'id': 1300192, 'full_name': 'owner/source'}))
+        api = core.Transport('credential-a', {}, [], request)
+        api.call('GET', '/repos/owner/source')
+        self.assertEqual(1300192, api.repository_id('/repos/owner/source/issues'))
+        self.assertIsNone(api.repository_id('/repos/owner/other/issues'))
+        api.credential = 'credential-b'
+        self.assertIsNone(api.repository_id('/repos/owner/source/issues'))
+
     def test_reads_retry_transient_http_and_record_each_attempt(self):
         request = Mock(side_effect=[Response(503), Response(200, {'id': 9}, {
             'X-GitHub-Request-ID': 'request-2', 'X-RateLimit-Remaining': '20', 'Deprecation': '@1800000000'})])
@@ -378,6 +391,64 @@ class PaginationTests(ConformanceCase):
     path = '/repos/owner/source/issues?per_page=2'
     next_url = 'https://api.github.com/repos/owner/source/issues?per_page=2&page=2'
 
+    def test_canonical_repository_link_uses_authenticated_metadata_and_retains_page_progress(self):
+        canonical = 'https://api.github.com/repositories/1300192/issues?per_page=2&page=2'
+        request = Mock(side_effect=[
+            Response(body=[{'id': 1}, {'id': 2}], headers={'Link': '<' + canonical + '>; rel="next"'}),
+            Response(body={'id': 1300192, 'full_name': 'owner/source'}),
+            Response(body=[{'id': 3}]),
+        ])
+        api = core.Transport('credential', {'commit_sha': SHA}, [], request)
+        state = core.traverse(api, self.path)
+        self.assertEqual((3, 2, 'PASSED'), (state['count'], state['pages'], state['status']))
+        self.assertEqual(['https://api.github.com' + self.path, 'https://api.github.com/repos/owner/source', canonical],
+                         [call.args[1] for call in request.call_args_list])
+        self.assertEqual(1300192, api.repository_id(self.path))
+
+    def test_preflight_repository_binding_avoids_an_extra_metadata_request(self):
+        canonical = 'https://api.github.com/repositories/1300192/issues?per_page=2&page=2'
+        request = Mock(side_effect=[Response(body={'id': 1300192, 'full_name': 'owner/source'}),
+                                   Response(body=[{'id': 1}], headers={'Link': '<' + canonical + '>; rel="next"'}),
+                                   Response(body=[{'id': 2}])])
+        api = core.Transport('credential', {}, [], request)
+        api.call('GET', '/repos/owner/source')
+        self.assertTrue(core.traverse(api, self.path)['complete'])
+        self.assertEqual(3, request.call_count)
+
+    def test_wrong_repository_alias_or_unverified_metadata_keeps_first_page_without_following(self):
+        canonical = 'https://api.github.com/repositories/1300192/issues?per_page=2&page=2'
+        for metadata in ({'id': 999, 'full_name': 'owner/source'}, {'id': 1300192, 'full_name': 'owner/other'},
+                         {'id': '1300192', 'full_name': 'owner/source'}, {'id': True, 'full_name': 'owner/source'}):
+            with self.subTest(metadata=metadata):
+                request = Mock(side_effect=[Response(body=[{'id': 1}], headers={'Link': '<' + canonical + '>; rel="next"'}),
+                                           Response(body=metadata)])
+                state = core.traverse(core.Transport('credential', {}, [], request), self.path)
+                self.assertEqual((1, 1, 'PARTIAL'), (state['count'], state['pages'], state['status']))
+                self.assertEqual('CONTINUATION_INVALID', state['completion_state'])
+                self.assertIsNone(state['next'])
+                self.assertEqual(2, request.call_count)
+
+    def test_resuming_a_canonical_cursor_reverifies_its_repository_under_the_new_transport(self):
+        canonical = 'https://api.github.com/repositories/1300192/issues?per_page=2&page=2'
+        initial = Mock(side_effect=[Response(body=[{'id': 1}], headers={'Link': '<' + canonical + '>; rel="next"'}),
+                                    Response(body={'id': 1300192, 'full_name': 'owner/source'})])
+        state = core.traverse(core.Transport('credential', {'commit_sha': SHA}, [], initial), self.path, max_pages=1)
+        resumed = Mock(side_effect=[Response(body={'id': 1300192, 'full_name': 'owner/source'}), Response(body=[{'id': 2}])])
+        result = core.traverse(core.Transport('credential', {'commit_sha': SHA}, [], resumed), self.path, checkpoint=state)
+        self.assertTrue(result['complete'])
+        self.assertEqual((2, 2), (result['count'], result['pages']))
+        self.assertEqual(['https://api.github.com/repos/owner/source', canonical], [call.args[1] for call in resumed.call_args_list])
+
+    def test_skipped_duplicate_or_fragment_page_cursors_never_erase_observed_rows(self):
+        for target in (self.next_url.replace('page=2', 'page=3'), self.next_url + '&page=2', self.next_url + '#fragment'):
+            with self.subTest(target=target):
+                api = SequenceApi(response([{'id': 17}], headers={'link': '<' + target + '>; rel="next"'}))
+                state = core.traverse(api, self.path)
+                self.assertEqual((1, 1, 'PARTIAL'), (state['count'], state['pages'], state['status']))
+                self.assertEqual('CONTINUATION_INVALID', state['completion_state'])
+                self.assertIsNone(state['next_cursor'])
+                self.assertEqual(1, len(api.calls))
+
     def test_all_pages_follow_exact_next_links_and_report_final_unique_count(self):
         api = SequenceApi(response([{'id': 1}, {'id': 2}], headers={'link': '<' + self.next_url + '>; rel="next"'}),
                           response([{'id': 3}]))
@@ -422,11 +493,13 @@ class PaginationTests(ConformanceCase):
                 self.assertEqual(1, len(api.calls))
 
     def test_malformed_cursor_fails_closed_without_followup_dispatch(self):
-        api = SequenceApi(response([], headers={'link': 'not-a-link'}))
+        api = SequenceApi(response([{'id': 17}], headers={'link': 'not-a-link'}))
         state = core.traverse(api, self.path)
         self.assertEqual('MALFORMED_PAGINATION_CURSOR', state['reason'])
         self.assertEqual('PARTIAL', state['status'])
         self.assertEqual(1, len(api.calls))
+        self.assertEqual((1, 1), (state['count'], state['pages']))
+        self.assertIsNone(state['next'])
 
     def test_overlapping_rows_never_count_as_complete_coverage(self):
         api = SequenceApi(response({'total_count': 3, 'items': [{'id': 1}, {'id': 2}]}, headers={'link': '<' + self.next_url + '>; rel="next"'}),
@@ -466,6 +539,22 @@ class PaginationTests(ConformanceCase):
 class JournalTests(ConformanceCase):
     def journal(self, **context):
         return core.Journal(self.directory / 'journal.json', {'repository': 'owner/fixtures', 'commit_sha': SHA, **context}, RUN_ID)
+
+    def test_current_workflow_dispatch_success_reconciles_and_never_dispatches_twice(self):
+        journal = self.journal(api_version=core.API_VERSION)
+        owned = {'id': 71, 'head_sha': SHA, 'head_branch': 'codex-self-test/' + RUN_ID[:20]}
+        payload = {'ref': owned['head_branch'], 'inputs': {'fixture_id': RUN_ID}}
+        response_body = {'workflow_run_id': 71,
+                         'run_url': 'https://api.github.com/repos/owner/fixtures/actions/runs/71',
+                         'html_url': 'https://github.com/owner/fixtures/actions/runs/71'}
+        send = Mock(return_value=response(response_body, status=200))
+        probe = Mock(side_effect=[('ABSENT', None), ('FOUND', owned), ('FOUND', owned)])
+        self.assertEqual(owned, journal.mutate('workflow_dispatch', payload, send, probe, cleanup=('run', {'marker': RUN_ID})))
+        self.assertEqual(owned, journal.mutate('workflow_dispatch', payload, send, probe))
+        send.assert_called_once()
+        receipt = next(iter(journal.data['mutations'].values()))
+        self.assertEqual((200, 'APPLIED', 1), (receipt['response_status'], receipt['state'], receipt['dispatch_count']))
+        self.assertEqual('PENDING', journal.data['resources'][0]['cleanup_status'])
 
     def test_process_interruption_persists_intent_and_cleanup_before_dispatch(self):
         journal = self.journal()

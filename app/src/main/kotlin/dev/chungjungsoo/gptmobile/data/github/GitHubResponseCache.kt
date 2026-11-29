@@ -32,7 +32,8 @@ class GitHubResponseCache(
         val etag: String,
         val value: JsonElement,
         val storedAtMillis: Long = System.currentTimeMillis(),
-        val immutable: Boolean = false
+        val immutable: Boolean = false,
+        val link: String? = null
     )
     data class DecodedBlob(val content: String, val storedAtMillis: Long = System.currentTimeMillis())
 
@@ -45,29 +46,33 @@ class GitHubResponseCache(
 
     @Synchronized fun get(key: String): Entry? = entries[key]
 
-    @Synchronized internal fun revalidated(key: String, previous: Entry) {
-        if (entries[key] === previous) entries[key] = previous.copy(storedAtMillis = System.currentTimeMillis())
+    @Synchronized internal fun revalidated(key: String, previous: Entry, link: String? = null) {
+        if (entries[key] === previous) {
+            storeResponse(key, previous.etag, previous.value, previous.immutable, entrySizes[key]?.minus(previous.link?.length ?: 0), link ?: previous.link)
+        }
     }
 
     @Synchronized internal fun invalidatedByMutation(key: String): Boolean = key in mutationInvalidations
 
     fun put(key: String, etag: String?, value: JsonElement, immutable: Boolean = false, allowWithoutEtag: Boolean = false) {
         val size = if (etag.isNullOrBlank() && !immutable && !allowWithoutEtag) null else value.toString().length
-        storeResponse(key, etag, value, immutable, size)
+        storeResponse(key, etag, value, immutable, size, null)
     }
 
     /** The HTTP reader already measured the response. Avoid re-encoding large trees while holding the cache lock. */
-    internal fun putResponse(key: String, etag: String?, value: JsonElement, immutable: Boolean, bodyCharacters: Int) {
-        storeResponse(key, etag, value, immutable, bodyCharacters.takeIf { immutable || !etag.isNullOrBlank() })
+    internal fun putResponse(key: String, etag: String?, value: JsonElement, immutable: Boolean, bodyCharacters: Int, link: String? = null) {
+        storeResponse(key, etag, value, immutable, bodyCharacters.takeIf { immutable || !etag.isNullOrBlank() }, link)
     }
 
-    @Synchronized private fun storeResponse(key: String, etag: String?, value: JsonElement, immutable: Boolean, size: Int?) {
-        if (size == null || size !in 0..maxCharacters) {
+    @Synchronized private fun storeResponse(key: String, etag: String?, value: JsonElement, immutable: Boolean, bodySize: Int?, link: String?) {
+        val measured = bodySize?.toLong()?.plus(link?.length ?: 0)
+        if (bodySize == null || bodySize < 0 || measured == null || measured !in 0..maxCharacters.toLong()) {
             removeEntry(key)
             return
         }
+        val size = measured.toInt()
         entryCharacters += size - (entrySizes.put(key, size) ?: 0)
-        entries[key] = Entry(etag.orEmpty(), value, immutable = immutable)
+        entries[key] = Entry(etag.orEmpty(), value, immutable = immutable, link = link)
         mutationInvalidations.remove(key)
         while (entries.size > maxEntries.coerceAtLeast(1) || entryCharacters > maxCharacters) {
             removeEntry(entries.keys.first())

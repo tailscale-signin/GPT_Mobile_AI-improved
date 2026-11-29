@@ -31,7 +31,7 @@ internal object GitHubContentFixture {
         }
     )
 
-    private fun creation(branch: String, source: String, sha: String) = Recipe(
+    private fun creation(branch: String, source: String, sha: String, resources: List<String> = emptyList(), workflow: JsonObject? = null) = Recipe(
         "github_commit",
         buildJsonObject {
             put("action", "branch")
@@ -40,6 +40,8 @@ internal object GitHubContentFixture {
             put("expected_head_sha", sha)
             put("select_created_branch", false)
             put("fixture_plan", GitHubOwnedFixtures.PLAN)
+            if (resources.isNotEmpty()) put("fixture_resources", JsonArray(resources.map(::JsonPrimitive)))
+            workflow?.let { put("fixture_workflow", it) }
         }
     )
 
@@ -213,7 +215,16 @@ internal object GitHubContentFixture {
         val sourceBranch = status.text("branch")
         val observations = (if (creationReceipt == null) receipts.values else listOf(creationReceipt) + GitHubSelfTestFixtures.lifecycle(creationReceipt, receipts))
             .filter { eligible(it) && it["binding"] == source["binding"] && it["repository"] == source["repository"] }
-        if (creationReceipt == null) return if (allowCreate && !cleanupOnly && available(tools, branch, sourceBranch, origin)) call(creation(branch, sourceBranch, origin), tools, observations) else null
+        if (creationReceipt == null) {
+            if (cleanupOnly) return null
+            GitHubCiFixture.preparation(source, tools, observations)?.let { return it }
+            val workflow = GitHubCiFixture.selection(source, tools, observations).takeIf { it["state"] == JsonPrimitive("READY") }
+            // The requested branch -> content -> PR -> CI lifecycle cannot become
+            // a passing content-only fixture when its dedicated workflow is absent.
+            if (GitHubCiFixture.requested(tools) && workflow == null) return null
+            val resources = GitHubCollaborationFixture.available(tools, branch, sourceBranch, origin) + if (workflow == null) emptyList() else listOf(GitHubCiFixture.RESOURCE)
+            return if (allowCreate && available(tools, branch, sourceBranch, origin)) call(creation(branch, sourceBranch, origin, resources, workflow), tools, observations) else null
+        }
         if (!owned(source, creationReceipt)) return null
         val savedCheckpoint = checkpoint(creationReceipt, receipts)
         if (savedCheckpoint["final_state_verified"] == JsonPrimitive(true) ||
@@ -314,6 +325,10 @@ internal object GitHubContentFixture {
                 return if (cleanupOnly) null else call(recipe, tools, observations)
             }
         }
+        val children = GitHubCollaborationFixture.next(creationReceipt, head, tools, observations, allowCreate, cleanupOnly || abortIncomplete)
+        if (!children.settled) return children.call
+        val workflow = GitHubCiFixture.next(creationReceipt, head, tools, observations, allowCreate, cleanupOnly || abortIncomplete)
+        if (!workflow.settled) return workflow.call
         return call(cleanup(branch, origin, head), tools, observations)
     }
 
@@ -353,6 +368,8 @@ internal object GitHubContentFixture {
             result.text("head_sha") == origin &&
             result["created"] == JsonPrimitive(true) &&
             result["receipt_verified"] == JsonPrimitive(true) &&
+            (result["fixture_resources"] ?: JsonArray(emptyList())) == (args["fixture_resources"] ?: JsonArray(emptyList())) &&
+            result["fixture_workflow"] == args["fixture_workflow"] &&
             result["ownership_verified"] == JsonPrimitive(true)
     }
 
@@ -371,7 +388,11 @@ internal object GitHubContentFixture {
         val commitProposal = first?.takeIf { stageId.isNotBlank() }?.let { prior(commit(branch, it, stageId), observations) }
         val committed = resolvedApproval(commitProposal, observations)
         val final = first?.let { contentReceipt(committed, branch, it, true) }
-        val proved = listOfNotNull(creation, written, staged, committed).mapNotNull { it["receipt_id"] }
+        val children = GitHubCollaborationFixture.checkpoint(creation, final ?: first ?: origin, observations).filterIsInstance<JsonObject>() + listOfNotNull(GitHubCiFixture.checkpoint(creation, final ?: first ?: origin, observations))
+        val childrenSettled = children.all { it["final_state_verified"] == JsonPrimitive(true) }
+        val childrenExercised = children.all { it["exercised"] == JsonPrimitive(true) }
+        val childMutations = children.flatMap { (it["mutation_receipts"] as? JsonArray).orEmpty() }
+        val proved = listOfNotNull(creation, written, staged, committed).mapNotNull { it["receipt_id"] } + childMutations
         val stageVerified = staged != null && successful(staged) && root(staged)?.text("expected_head_sha") == first && root(staged)?.text("branch") == branch
         val complete = ownership && stageVerified && final != null && listOf(requireNotNull(first) to false, final to true).all { (head, revised) -> evidence(branch, origin, head, revised).all { recipe -> evidenceVerified(recipe, prior(recipe, observations), branch, origin, head, revised) } }
         val approvalProofs = if (complete) {
@@ -410,7 +431,7 @@ internal object GitHubContentFixture {
         fun cleanupOrigin(cleanup: JsonObject) = arguments(cleanup)?.text(if (cleanup.text("tool").githubOperationFamily() == "github_context") "base_sha" else "origin_head_sha")
         fun verified(cleanup: JsonObject) = ownership && successful(cleanup) && (!complete || cleanupHead(cleanup) == final) && cleanupOrigin(cleanup) == origin && root(cleanup)?.text("origin_head_sha") == origin && root(cleanup)?.text("branch") == branch && root(cleanup)?.text("observed_head_sha") == cleanupHead(cleanup) && root(cleanup)?.get("ownership_verified") == JsonPrimitive(true) && root(cleanup)?.get("deleted") == JsonPrimitive(true) && root(cleanup)?.get("absence_verified") == JsonPrimitive(true)
         val verifiedCleanup = cleanups.lastOrNull(::verified)
-        val cleaned = verifiedCleanup != null
+        val cleaned = verifiedCleanup != null && childrenSettled
         val reconciledDeletions = if (verifiedCleanup?.text("tool")?.githubOperationFamily() == "github_context") {
             val expected = requireNotNull(cleanupHead(verifiedCleanup))
             cleanups.takeWhile { it != verifiedCleanup }.filter {
@@ -439,6 +460,10 @@ internal object GitHubContentFixture {
             put("fixture_plan", GitHubOwnedFixtures.PLAN)
             put("ownership_verified", ownership)
             put("content_verified", complete)
+            put("resource_fixtures", JsonArray(children))
+            put("resource_coverage_complete", childrenExercised)
+            put("reconciled_mutation_receipts", JsonArray(children.flatMap { (it["reconciled_mutation_receipts"] as? JsonArray).orEmpty() }))
+            put("cleanup_call_reserve", if (cleaned) 0 else 4 + children.sumOf { (it["cleanup_call_reserve"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 4 })
             put("final_state_verified", cleaned)
             put("purpose", "BOUNDED_SYNTHETIC_CONTENT_INTEGRATION_TEST")
             put("owner_task_binding", creation["binding"] ?: JsonPrimitive("unknown"))

@@ -108,6 +108,72 @@ class PhoneRepositoryGraphSessionTest {
         assertTrue("Map preparation posted ${resumes.get()} times to the caller for $treeSize files", resumes.get() <= 3)
     }
 
+    @Test fun automaticWarmupUsesSmallBatchesAndRetainsTheSamePinnedFrontier() = runTest {
+        val first = withContext(PhoneRepositoryWarmupBudget { true }) { session().repositoryMap("owner", "repo", arguments("index")) }
+        assertEquals(PhoneRepositoryWarmupBudget.MAX_ATTEMPTS, blobs)
+        assertEquals(JsonPrimitive(8), first["prepared_through"])
+        assertEquals(JsonPrimitive(true), first["has_more"])
+        assertEquals(JsonPrimitive(false), first.getValue("graph").jsonObject["coverage_complete"])
+        val next = withContext(PhoneRepositoryWarmupBudget { true }) { session("restored-worker").repositoryMap("owner", "repo", arguments("index")) }
+        assertEquals(16, blobs)
+        assertEquals(JsonPrimitive(16), next["prepared_through"])
+        assertEquals(first["commit_sha"], next["commit_sha"])
+        assertTrue(state.contains("account:owner/repo", GitHubLiteralCandidateIndex.key("%040x".format(1))))
+    }
+
+    @Test fun warmupYieldKeepsCompletedSourceAndDoesNotFetchAfterForegroundStarts() = runTest {
+        val budget = PhoneRepositoryWarmupBudget { blobs < 2 }
+        val failure = runCatching { withContext(budget) { session().repositoryMap("owner", "repo", arguments("index")) } }.exceptionOrNull()
+        assertTrue(failure is PhoneRepositoryWarmupDeferred)
+        assertEquals(2, blobs)
+        val saved = session().repositoryMap("owner", "repo", arguments("status"))
+        assertEquals(JsonPrimitive(1), saved["prepared_through"])
+        assertEquals(JsonPrimitive(1), saved["indexed_blobs"])
+    }
+
+    @Test fun warmupRevocationDuringBlobDownloadPreventsSourceAndIndexPublication() = runTest {
+        var permitted = true
+        val reader = GitHubRepositorySession(
+            "account",
+            "connection",
+            "map-conversation",
+            "map",
+            state,
+            { path -> request(path).also { if ("/git/blobs/" in path) permitted = false } },
+            { _, _ -> error("Warmup cannot mutate GitHub") }
+        )
+        val failure = runCatching { withContext(PhoneRepositoryWarmupBudget { permitted }) { reader.repositoryMap("owner", "repo", arguments("index")) } }.exceptionOrNull()
+        assertTrue(failure is PhoneRepositoryWarmupDeferred)
+        assertEquals(1, blobs)
+        val sha = "%040x".format(1)
+        assertFalse(state.contains("account:owner/repo", "blob:$sha"))
+        assertFalse(state.contains("account:owner/repo", GitHubLiteralCandidateIndex.key(sha)))
+        assertFalse(state.contains("account:owner/repo", "phone-graph:${PhoneRepositoryGraph.PARSER_VERSION}:kt:$sha"))
+    }
+
+    @Test fun completedLegacyGraphMigratesLiteralFiltersInBoundedBatches() = runTest {
+        treeSize = 12
+        session().repositoryMap("owner", "repo", arguments("index"))
+        assertEquals(12, blobs)
+        val scope = "account:owner/repo"
+        val checkpoint = "phone-map-progress:v$GITHUB_TREE_CACHE_VERSION:$head:${PhoneRepositoryGraph.PARSER_VERSION}:order:${RepositorySourcePriority.VERSION}:repository"
+        state.update(scope, checkpoint) { JsonObject(requireNotNull(it) - "literal_index_version") }
+        for (number in 1..12) {
+            val sha = "%040x".format(number)
+            state.remove(scope, "blob:$sha")
+            state.remove(scope, GitHubLiteralCandidateIndex.key(sha))
+        }
+        val first = withContext(PhoneRepositoryWarmupBudget { true }) { session().repositoryMap("owner", "repo", arguments("index")) }
+        assertEquals(20, blobs)
+        assertEquals(JsonPrimitive(8), first["prepared_through"])
+        assertEquals(JsonPrimitive(false), first["preparation_finished"])
+        val second = withContext(PhoneRepositoryWarmupBudget { true }) { session().repositoryMap("owner", "repo", arguments("index")) }
+        assertEquals(24, blobs)
+        assertEquals(JsonPrimitive(12), second["prepared_through"])
+        assertEquals(JsonPrimitive(true), second["preparation_finished"])
+        for (number in 1..12) assertTrue(state.contains(scope, GitHubLiteralCandidateIndex.key("%040x".format(number))))
+    }
+
     @Test fun repeatedBlobDeadlinesStopRefetchingAndIndependentPinnedReadsCanRecoverTheBundle() = runTest {
         treeSize = 2
         delayedBlob = "%040x".format(1)

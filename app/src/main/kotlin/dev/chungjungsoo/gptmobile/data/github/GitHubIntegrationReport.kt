@@ -13,6 +13,8 @@ import kotlinx.serialization.json.put
 internal object GitHubIntegrationReport {
     fun stopReason(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>, remainingToolCalls: Int? = null, checklist: JsonObject = GitHubTestChecklist.checkpoint(task, receipts, tools, remainingToolCalls)): JsonObject {
         val remaining = (checklist["stage_budget"] as? JsonObject)?.number("remaining_calls") ?: GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
+        val verificationReserve = (checklist["stage_budget"] as? JsonObject)?.number("verification_reserve") ?: 0
+        val cleanupReserve = (checklist["stage_budget"] as? JsonObject)?.number("cleanup_reserve") ?: GitHubChecklistBudget.cleanupReserve(receipts)
         val capabilities = checklist.array("capabilities")
         val catalog = checklist.getValue("authorized_catalog") as JsonObject
         val fixtures = checklist.array("fixtures")
@@ -46,10 +48,10 @@ internal object GitHubIntegrationReport {
             receipts.values.lastOrNull()?.get("error_code") == JsonPrimitive("COMBINED_BUDGET_EXHAUSTED") ->
                 "COMBINED_BUDGET_EXHAUSTED" to "The shared Combined turn allowance blocked the next operation. Individual profile calls may remain. Completed checks and pending operations have been saved."
             remaining == 0 -> "TOOL_BUDGET_EXHAUSTED" to "The recorded authorized tool-call budget has no remaining calls. Resume requires a new authorized budget."
-            remaining != null && remaining <= GitHubChecklistBudget.VERIFICATION_RESERVE -> "VERIFICATION_RESERVE_REACHED" to "The remaining $remaining calls are reserved for verification and cleanup; acquisition stopped before the hard ceiling."
             cleanupStoppedBeforeDispatch -> "FIXTURE_CLEANUP_UNVERIFIED" to "GitHub cleanup stopped during preflight. The fixture still needs a guarded cleanup and a fresh absence check."
             openFixtures.isNotEmpty() -> "FIXTURE_CLEANUP_UNVERIFIED" to "An owned fixture has unverified final state or cleanup. Reconcile its retained mutation receipt before further writes."
             admitted > 0 || discoverySelected -> "ADMISSIBLE_WORK_REMAINING" to "The retained plan has $admitted admitted candidate calls${if (discoverySelected) " and an exact schema-discovery call" else ""} within the current authorization and budget. Continue independent work before treating earlier operation failures as a stopping condition."
+            remaining != null && verificationReserve > 0 && remaining <= verificationReserve + cleanupReserve -> "VERIFICATION_RESERVE_REACHED" to "The remaining $remaining calls include $verificationReserve reserved for actionable proof and $cleanupReserve for owned cleanup. Continue those retained obligations within the accepted ceiling."
             admissions.isNotEmpty() -> "CANDIDATE_ADMISSION_BLOCKED" to "${admissions.size} planned calls remain unexecuted with explicit admission reasons: ${admissionReasons.entries.joinToString { "${it.key} (${it.value})" }}. Their exact recipes and discovery receipts remain retained."
             catalogRequested && GitHubAuthorizedCatalog.required(tools, receipts) && catalog["complete"] != JsonPrimitive(true) -> "AUTHORIZED_CATALOG_INCOMPLETE" to "Authorized discovery is ${catalog.text("status").lowercase()}; ${catalog.text("blocker").ifBlank { "the retained version-bound continuation must complete before the denominator is final" }}."
             capabilities.any { it.text("status") in setOf("FAILED", "PREFLIGHT_REJECTED") } -> "RECORDED_OPERATION_BLOCKERS" to "Unresolved operation errors remain. The exact error codes, resources and receipt IDs identify the recovery prerequisites."
@@ -73,7 +75,7 @@ internal object GitHubIntegrationReport {
             val readyReads = preparation?.takeIf {
                 it.text("schema") == "github.integration-preparation.v1" && it.text("status") == "BOUNDED_READS_PREPARED" && it.array("ready_reads").isNotEmpty()
             }?.number("ready_read_count") ?: 0
-            val actionable = schedule == null && reason.first == "RECORDED_OPERATION_BLOCKERS" && readyReads > 0 && remaining != null && remaining > GitHubChecklistBudget.VERIFICATION_RESERVE
+            val actionable = schedule == null && reason.first == "RECORDED_OPERATION_BLOCKERS" && readyReads > 0 && remaining != null && remaining > verificationReserve + cleanupReserve
             put("detail", if (actionable) "${reason.second} The retained preparation lists $readyReads candidate reads. Resume from its issued read recipes after rechecking current permissions and remaining allowance." else reason.second)
             if (reason.first == "AUTHORIZED_CATALOG_INCOMPLETE") {
                 put("blocker", catalog["blocker"] ?: JsonPrimitive("CATALOG_INCOMPLETE"))

@@ -48,10 +48,11 @@ internal object GitHubIntegrationPreparation {
         val source = receipts.values.firstOrNull { it["receipt_id"] == pinned?.get("source_receipt_id") }
             ?: receipts.values.firstOrNull { it.text("tool").githubOperationFamily() == "github_context" && (it["arguments"] as? JsonObject)?.text("action") == "status" && it["success"] == JsonPrimitive(true) }
         val isolation = GitHubFixtureRepositoryPolicy.snapshot(source)
-        val acquisitionAllowed = !deadlineReached && !revisionInvalidated && GitHubChecklistBudget.acquisitionAllowed(receipts, remaining)
-        val minimum = GitHubSelfTestFixtures.minimumCalls(tools) + GitHubChecklistBudget.VERIFICATION_RESERVE
+        val verificationReserve = (budget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+        val acquisitionAllowed = !deadlineReached && !revisionInvalidated && GitHubChecklistBudget.acquisitionAllowed(receipts, remaining, verificationReserve)
+        val minimum = GitHubSelfTestFixtures.minimumCalls(tools) + verificationReserve
         val readCalls = if (acquisitionAllowed) {
-            val dependent = if (pinned != null) GitHubSelfTestReads.available(tools, receipts.values.toList()) else emptyList()
+            val dependent = if (pinned != null) GitHubSelfTestReads.available(tools, receipts.values.toList(), task) else emptyList()
             val initial = capabilities.filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) && it.text("fixture_state") == "NOT_APPLICABLE" }.mapNotNull { row ->
                 val recipe = row["next_call"] as? JsonObject ?: return@mapNotNull null
                 val arguments = recipe["arguments"] as? JsonObject ?: return@mapNotNull null
@@ -103,7 +104,7 @@ internal object GitHubIntegrationPreparation {
             put("automatic_permission_changes", false)
             put("revision_state", revision)
             put("fixture_repository_preflight", isolation)
-            put("dependency_plan", GitHubIntegrationPreflight.snapshot(task, capabilities, revision, acquisitionAllowed, fixtureCall))
+            put("dependency_plan", GitHubIntegrationPreflight.snapshot(task, capabilities, revision, acquisitionAllowed, fixtureCall, receipts))
             put("automatic_budget_increase", false)
             put("scope", "Prepare exact authorized reads and the supported task-owned content fixture. Missing IDs, approval or cleanup recipes remain explicit prerequisites.")
             put("budget", if (deadlineReached) GitHubChecklistBudget.afterDeadline(budget) else budget)

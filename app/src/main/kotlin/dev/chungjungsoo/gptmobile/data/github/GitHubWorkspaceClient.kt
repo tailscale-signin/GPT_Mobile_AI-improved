@@ -235,6 +235,18 @@ class GitHubWorkspaceClient(
     }
     internal suspend fun retainFixtureCreation(arguments: JsonObject, receipt: JsonObject): JsonObject =
         ownedFixtures.register("/repos/${segment(arguments.getValue("owner").jsonPrimitive.content)}/${segment(arguments.getValue("repo").jsonPrimitive.content)}", arguments, receipt)
+    private fun fixtureRoot(arguments: JsonObject) = "/repos/${segment(arguments.getValue("owner").jsonPrimitive.content)}/${segment(arguments.getValue("repo").jsonPrimitive.content)}"
+    internal suspend fun fixtureWorkflowPlan(arguments: JsonObject, cancelling: Boolean): JsonObject? =
+        if (GitHubCiFixture.isOwnedRef((arguments["ref"] as? JsonPrimitive)?.content.orEmpty())) ownedFixtures.workflowPlan(fixtureRoot(arguments), arguments, cancelling) else null
+    internal suspend fun prepareFixtureWorkflow(arguments: JsonObject) {
+        if (GitHubCiFixture.isOwnedRef((arguments["ref"] as? JsonPrimitive)?.content.orEmpty())) ownedFixtures.prepareWorkflow(fixtureRoot(arguments), arguments)
+    }
+    internal suspend fun retainFixtureWorkflow(arguments: JsonObject, receipt: JsonObject) {
+        if (GitHubCiFixture.isOwnedRef((arguments["ref"] as? JsonPrimitive)?.content.orEmpty())) ownedFixtures.acceptWorkflow(fixtureRoot(arguments), arguments, receipt)
+    }
+    internal suspend fun releaseUnsentFixtureWorkflow(arguments: JsonObject, failure: Throwable) {
+        if (GitHubCiFixture.isOwnedRef((arguments["ref"] as? JsonPrimitive)?.content.orEmpty())) ownedFixtures.releaseUnsentWorkflow(fixtureRoot(arguments), arguments, failure)
+    }
     internal suspend fun trackExecution(action: String, arguments: JsonObject, reconcile: (suspend () -> JsonElement?)? = null, block: suspend () -> JsonElement): JsonObject {
         if (action != "publish_release") return executionJournal.run(action, arguments, reconcile = reconcile, block = block).jsonObject
         val retained = hasRetainedRequestClaim(action, arguments)
@@ -258,6 +270,7 @@ class GitHubWorkspaceClient(
             if (refreshed != token) {
                 token = refreshed
                 responseCache.clear()
+                restPagination.clear()
                 pullFileInventory.clear()
                 refAvailability = if (sharedCredentialAdmission) GitHubSessionCaches.refsForCredential(refreshed, apiOrigins.hostIdentity) else GitHubRefAvailability()
                 authenticationRejected = if (sharedCredentialAdmission) GitHubSessionCaches.authenticationForCredential(refreshed, apiOrigins.hostIdentity) else java.util.concurrent.atomic.AtomicBoolean()
@@ -1098,7 +1111,7 @@ class GitHubWorkspaceClient(
             null
         }
         return buildJsonObject {
-            put("pull_request", project(pr, "number", "title", "state", "draft", "merged", "mergeable", "mergeable_state", "html_url", "changed_files", "additions", "deletions", "head", "base"))
+            put("pull_request", project(pr, "id", "number", "title", "state", "draft", "merged", "updated_at", "mergeable", "mergeable_state", "html_url", "changed_files", "additions", "deletions", "head", "base"))
             (pr["body"] as? JsonPrimitive)?.takeIf { it.isString }?.let { put("body_sha256", GitHubRepositoryStateStore.digest(it.content)) }
             health?.let { put("merge_health", json.encodeToJsonElement(GitHubPullRequestHealth.serializer(), it)) }
             put("expected_head", head)
@@ -1455,6 +1468,10 @@ class GitHubWorkspaceClient(
         require(Regex("[a-fA-F0-9]{40}").matches(expected)) { "Read the current PR head and supply expected_head_sha." }
         val pr = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
         check(pr["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == expected) { "Pull request head changed. Refresh before continuing." }
+        args["expected_updated_at"]?.let { expectedUpdate ->
+            require(action == "update_pull_request" && (expectedUpdate as? JsonPrimitive)?.content?.isNotBlank() == true) { "expected_updated_at requires an explicit PR update and observed timestamp." }
+            check(pr["updated_at"] == expectedUpdate) { "Pull request metadata changed. Refresh before continuing." }
+        }
         args["expected_base_sha"]?.let { check(pr["base"]?.jsonObject?.get("sha") == it) { "Pull request base changed. Refresh before continuing." } }
         if (action != "update_pull_request") check(pr["state"]?.jsonPrimitive?.content == "open") { "Pull request is no longer open." }
         val body = args["body"]?.jsonPrimitive?.content.orEmpty()
@@ -3023,6 +3040,26 @@ class GitHubWorkspaceClient(
         if (!marker.isPayloadIdentityScope()) throw legacyHttpScopeBlocked()
     }
 
+    private data class RestResponse(val body: JsonElement, val link: String? = null)
+
+    private suspend fun consumeRestResponse(response: RestResponse, path: String, credential: GitHubRequestCredential): JsonElement {
+        val authentication = credential.token.takeIf(String::isNotBlank)?.let(GitHubRepositoryStateStore::digest)
+        restPagination.observeRepository(response.body, apiOrigins.rest, path, authentication)
+        restPagination.repositoryToVerify(apiOrigins.rest, path, response.link, authentication)?.let { repository ->
+            try {
+                // This runs after admission has been released. Nested scheduler
+                // admission could otherwise deadlock when every read needs metadata.
+                requestUntracked(repository, HttpMethod.Get, null, authenticated = true)
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                // Keep this successfully observed page. Without verified metadata
+                // the alias remains invalid and never becomes an executable cursor.
+            }
+        }
+        restPagination.observe(response.body, apiOrigins.rest, path, response.link, authentication)
+        return response.body
+    }
+
     private suspend fun requestUntracked(
         path: String,
         method: HttpMethod,
@@ -3051,13 +3088,13 @@ class GitHubWorkspaceClient(
         if (cached != null && cached.immutable) {
             GitHubDispatchAccounting.cached(cached.storedAtMillis, immutable = true)
             scheduler.recordCacheHit()
-            return cached.value
+            return consumeRestResponse(RestResponse(cached.value, cached.link), path, credential)
         }
         if (cached != null && freshList && fresh) {
             GitHubDispatchAccounting.cached(cached.storedAtMillis)
-            return cached.value
+            return consumeRestResponse(RestResponse(cached.value, cached.link), path, credential)
         }
-        return GitHubReadRetry.run(readOnly = method == HttpMethod.Get) {
+        val observed = GitHubReadRetry.run(readOnly = method == HttpMethod.Get) {
             scheduler.execute(if (method == HttpMethod.Get && !forceLive) cacheKey else null, priority = requestPriority) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
@@ -3118,14 +3155,14 @@ class GitHubWorkspaceClient(
                 }
                 if (response.status.value == 304 && cached != null) {
                     GitHubDispatchAccounting.freshness(path, GitHubReadFreshness.CONDITIONAL_BODY_UNCHANGED, cached.storedAtMillis)
-                    responseCache.revalidated(cacheKey, cached)
+                    responseCache.revalidated(cacheKey, cached, response.headers["Link"])
                     scheduler.recordCacheHit()
-                    return@execute cached.value
+                    return@execute RestResponse(cached.value, response.headers["Link"] ?: cached.link)
                 }
 
                 val text = response.bodyAsText()
                 scheduler.recordBytes(text.encodeToByteArray().size.toLong())
-                if (expectedOwnedRefAbsence && response.status.value == 404) return@execute JsonNull
+                if (expectedOwnedRefAbsence && response.status.value == 404) return@execute RestResponse(JsonNull)
                 if (GitHubReadRetry.transientStatus(response.status.value)) {
                     throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"])
                 }
@@ -3185,7 +3222,6 @@ class GitHubWorkspaceClient(
                     )
                 }
                 val parsed = parseContractResponse(path, response.status.value, text, observationId, method = method.value)
-                if (method == HttpMethod.Get) restPagination.observe(parsed, apiOrigins.rest, path, response.headers["Link"])
                 if (method == HttpMethod.Get) GitHubRepositoryIndex.checkPinnedTreeResponse(path, parsed)
                 if (method == HttpMethod.Get &&
                     cached != null &&
@@ -3197,10 +3233,13 @@ class GitHubWorkspaceClient(
                 }
                 if (method == HttpMethod.Get) credential.refAvailability.succeeded(path)
                 if (method != HttpMethod.Get) responseCache.invalidateMutable(path.substringBefore("/git/").substringBefore("/pulls/").substringBefore("/releases"))
-                if (cacheable) responseCache.putResponse(cacheKey, response.headers[HttpHeaders.ETag], parsed, GitHubResponseCache.isImmutableRequest(path), text.length)
-                parsed
+                if (cacheable) responseCache.putResponse(cacheKey, response.headers[HttpHeaders.ETag], parsed, GitHubResponseCache.isImmutableRequest(path), text.length, response.headers["Link"])
+                RestResponse(parsed, response.headers["Link"])
             }
         }
+        // Every joining client must hydrate its own pagination observer, including
+        // cache hits and 304 responses whose Link header was omitted by the server.
+        return if (method == HttpMethod.Get) consumeRestResponse(observed, path, credential) else observed.body
     }
 
     private suspend fun parseContractResponse(path: String, status: Int, text: String, observationId: String?, transport: String = "REST", method: String = "GET"): JsonElement {

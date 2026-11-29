@@ -23,6 +23,8 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
     private val ciProgress = GitHubCiReadProgress(acceptedTask)
     private val checklistDiscovery = GitHubChecklistDiscoveryProgress(acceptedTask)
     private val checklistReads = GitHubChecklistReadProgress(acceptedTask)
+    private val graphProgress = GitHubGraphReadProgress()
+    private val prerequisiteProgress = GitHubReadPrerequisiteProgress(acceptedTask)
     private val partialReads = GitHubPartialReadProgress()
     var partialPageAdvanced = false
         private set
@@ -54,6 +56,11 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
                 continue
             }
             if (call.name.githubOperationFamily() == "github_decide") continue
+            val graphAdvanced = graphProgress.observe(call, result)
+            if (graphAdvanced != null) {
+                if (graphAdvanced) acquired = true
+                continue
+            }
             // Native search pagination is traversal evidence. A changed response hash,
             // query or cursor alone must not restart the useful-source progress budget.
             val raw = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject
@@ -62,6 +69,7 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
             // useful checklist progress, independently of source/test evidence.
             // Replayed pages, schema prose and merely changed timestamps do not qualify.
             if (checklistReads.advances(call, result)) acquired = true
+            if (prerequisiteProgress.advances(call, result)) acquired = true
             val ciAdvanced = ciProgress.observe(call, result)
             if (ciAdvanced != null) {
                 if (ciAdvanced) acquired = true

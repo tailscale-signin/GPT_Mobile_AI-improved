@@ -356,21 +356,27 @@ internal class GitHubVerifiedSession(
             if (saved != null && GitHubTaskContinuity.control(currentRequest)) {
                 validatePublication()
                 val (body, verdict) = saved
-                val approval = pendingApprovals.first() as JsonObject
+                val approval = GitHubPendingApproval.reviewDescriptor(pendingApprovals) ?: JsonObject(emptyMap())
                 fun approvalText(key: String) = (approval[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
                 val taskId = approvalText("engineering_task_id")
                 val cardId = approvalText("card_id")
                 val branch = approvalText("branch")
                 val patch = approvalText("patch_digest").take(12)
+                val requiresInput = GitHubPendingApproval.requiresUserInput(pendingApprovals)
                 val text = buildString {
-                    append("## Waiting for approval\n\n")
-                    append("Resolve the existing approval card")
-                    if (cardId.isNotBlank()) append(" `$cardId`")
-                    append(" before continuing. No commit has been published.\n\n")
+                    if (requiresInput) {
+                        append("## Waiting for approval\n\n")
+                        append("Resolve the existing approval card")
+                        if (cardId.isNotBlank()) append(" `$cardId`")
+                        append(" before continuing. No commit has been published.\n\n")
+                    } else {
+                        append("## Completing approved fixture\n\n")
+                        append("The approved fixture is being published. The saved task resumes after native verification.\n\n")
+                    }
                     if (taskId.isNotBlank()) append("Task: `$taskId`\n")
                     if (branch.isNotBlank()) append("Branch: `$branch`\n")
                     if (patch.isNotBlank()) append("Patch: `$patch`\n")
-                    append("Choose Approve & Commit, Reject, or Keep fixture on that card. Generic Continue is paused while approval is pending.\n\n")
+                    if (requiresInput) append("Choose Approve & Commit, Reject, or Keep fixture on that card. Generic Continue is paused while approval is pending.\n\n")
                     append(body)
                 }
                 val delivered = evidence.retainVerdict(
@@ -383,6 +389,7 @@ internal class GitHubVerifiedSession(
                             put("blocking_condition", "WAITING_FOR_APPROVAL")
                             put("completion_verified", false)
                             put("pending_approvals", pendingApprovals)
+                            put("user_input_required", requiresInput)
                             put("response_delivered", true)
                             put("response_sha256", GitHubEvidenceBook.digest(text))
                             put("delivery_mode", "RETAINED_APPROVAL_CHECKPOINT")
@@ -391,7 +398,15 @@ internal class GitHubVerifiedSession(
                 )
                 onPublication(delivered)
                 emit(ProviderEvent.TextDelta(text, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT)))
-                emit(ProviderEvent.Failed("Review the saved change to continue.", errorCode = "WAITING_FOR_APPROVAL", transportComplete = true, taskOutcome = "WAITING_FOR_APPROVAL"))
+                emit(
+                    ProviderEvent.Failed(
+                        if (requiresInput) "Review the saved change to continue." else "The approved fixture is being published. The saved task resumes after native verification.",
+                        errorCode = "WAITING_FOR_APPROVAL",
+                        transportComplete = true,
+                        taskOutcome = "WAITING_FOR_APPROVAL",
+                        failureDetails = GitHubPendingApproval.failureDetails(pendingApprovals)
+                    )
+                )
             } else {
                 emitAll(publish(null, GitHubAcceptancePublicationEvidence.Entry.APPROVAL_CHECKPOINT))
             }
@@ -552,7 +567,15 @@ internal class GitHubVerifiedSession(
             val planningRemaining = remainingToolCalls()
             val planningBudget = evidence.stageBudget(receipts, planningRemaining, GitHubSelfTestFixtures.minimumCalls(authorizedTools))
             val (checkpoint, schedule) = withContext(computationDispatcher) {
-                val schedule = GitHubTestChecklist.schedule(task, authorizedTools, tools, receipts, planningRemaining, fixturePreflight)
+                val schedule = GitHubTestChecklist.schedule(
+                    task,
+                    authorizedTools,
+                    tools,
+                    receipts,
+                    planningRemaining,
+                    fixturePreflight,
+                    verificationReserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+                )
                 JsonObject(
                     GitHubTestChecklist.checkpoint(task, receipts, authorizedTools, planningRemaining, fixturePreflight, planningBudget) +
                         ("execution_plan" to schedule.snapshot)
@@ -569,7 +592,8 @@ internal class GitHubVerifiedSession(
                 val prerequisites = if (firstCheckpoint) " " + GitHubIntegrationPreparation.preflightSummary(task, fixturePreflight) else ""
                 if (receipts.isEmpty()) {
                     val limit = planningBudget["effective_call_limit"] ?: planningRemaining
-                    progress("Starting GitHub integration checks" + (limit?.let { " with $it tool calls available and ${GitHubChecklistBudget.VERIFICATION_RESERVE} reserved for verification" } ?: "") + ".$prerequisites")
+                    val reserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+                    progress("Starting GitHub integration checks" + (limit?.let { " with $it tool calls available and $reserve reserved for verification" } ?: "") + ".$prerequisites")
                 } else {
                     progress(GitHubTestChecklist.progressSummary(checkpoint, next) + prerequisites)
                 }
@@ -746,7 +770,7 @@ internal class GitHubVerifiedSession(
             val comparisonTools = if (remainingToolCalls()?.let { it > 0 } != false) tools else emptyList()
             val comparison = withContext(computationDispatcher) {
                 val receipts = evidence.snapshot().first
-                val sourceAllowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit))
+                val sourceAllowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic())))
                 GitHubReviewComparison.plan(task, comparisonTools, receipts, authorizedTools, acquireSource = sourceAllowed)
             }
             comparison?.nextCall?.let { next ->
@@ -781,7 +805,7 @@ internal class GitHubVerifiedSession(
     }
 
     private suspend fun refreshVerificationCriteria(report: JsonObject?): Int =
-        GitHubChecklistBudget.pendingCriteria(if (report == null) evidence.acceptedPromptContract() else null, report).also {
+        GitHubChecklistBudget.pendingProofCriteria(if (report == null) evidence.acceptedPromptContract() else null, report).also {
             verificationBudgetChanged(it, GitHubChecklistBudget.cleanupReserve(evidence.snapshot().first))
         }
 
@@ -1008,7 +1032,7 @@ internal class GitHubVerifiedSession(
     private suspend fun firstRepositoryObservation(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? {
         if (exchanges.any { exchange -> exchange.calls.any { it.name != GitHubAuthorizedCatalog.TOOL } } ||
             evidence.snapshot().first.isNotEmpty() ||
-            remainingToolCalls()?.let { it > GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit) } != true ||
+            remainingToolCalls()?.let { it > GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic())) } != true ||
             evidence.remainingTaskMillis() == 0L ||
             GitHubRepositoryLifecycle.intent(task) != null ||
             evidence.taskAdmissionFailure() != null
@@ -1097,8 +1121,9 @@ internal class GitHubVerifiedSession(
             // one bounded reconciliation read; retain the original obligation.
             // A fixture mutation or another graph operation cannot use this path.
             if (GitHubTestChecklist.integration(task) && (remaining == null || remaining > cleanup)) {
+                val allocation = evidence.stageBudget(receipts, remaining, GitHubSelfTestFixtures.minimumCalls(tools))
                 val independent = withContext(computationDispatcher) {
-                    GitHubTestChecklist.nextIndependentRead(task, tools, receipts, remainingToolCalls())
+                    GitHubTestChecklist.nextIndependentRead(task, tools, receipts, remainingToolCalls(), (allocation["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0)
                         ?.takeIf { "view_cursor" in it.arguments || (GitHubTransportRecovery.retryNotBefore(receipts.values) ?: 0L) <= now() }
                 }
                 if (independent != null) {
@@ -1191,7 +1216,7 @@ internal class GitHubVerifiedSession(
             (contract["repository"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true &&
             acceptedCalls > 0 &&
             remaining <= acceptedCalls &&
-            remaining > GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit) &&
+            remaining > GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic())) &&
             evidence.taskAdmissionFailure() == null &&
             readOnlyEvidenceTools(tools).isNotEmpty() &&
             receipts.values.none {
@@ -1792,7 +1817,9 @@ internal class GitHubVerifiedSession(
                 ""
             }
             val approvalNotice = if ((executionLedger?.get("pending_approvals") as? JsonArray)?.isNotEmpty() == true) {
-                if (originalFailure != null) {
+                if (!GitHubPendingApproval.requiresUserInput(requireNotNull(executionLedger)["pending_approvals"] as JsonArray)) {
+                    "**Completing approved fixture.** The approved fixture is being published. The saved task resumes after native verification.\n\n"
+                } else if (originalFailure != null) {
                     "A saved approval is still unresolved in this checkpoint. Check its current state before approving or repeating a change.\n\n"
                 } else {
                     "**Review needed.** Open the saved **Approve & Commit** card to review the change.\n\n"
@@ -2035,6 +2062,8 @@ internal class GitHubVerifiedSession(
         val unresolved = ((delivered["execution_ledger"] as? JsonObject)?.get("unresolved_remote_outcomes") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()?.let { it > 0 } == true
         val extractionCode = (delivered["failure_code"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeUnless { it == "null" }
         val waitingApproval = (delivered["execution_ledger"] as? JsonObject)?.get("recovery") == kotlinx.serialization.json.JsonPrimitive("WAITING_FOR_APPROVAL")
+        val publicationApprovals = (delivered["pending_approvals"] ?: (delivered["execution_ledger"] as? JsonObject)?.get("pending_approvals")) as? JsonArray ?: JsonArray(emptyList())
+        val approvalRequiresInput = GitHubPendingApproval.requiresUserInput(publicationApprovals)
         // Only the extraction attempted by this publication owns its live failure
         // and invocation. Its claim checkpoint is resumed separately from primary
         // generation; it cannot authorize generic provider-wait replay.
@@ -2054,7 +2083,11 @@ internal class GitHubVerifiedSession(
             lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.VERIFICATION_REJECTED)
             emit(
                 ProviderEvent.Failed(
-                    if (approvalIsPrimary) "Review the saved change to continue." else currentFailure?.message ?: GitHubExecutionContinuation.incompleteMessage(delivered, evidence.snapshot().first),
+                    if (approvalIsPrimary) {
+                        if (approvalRequiresInput) "Review the saved change to continue." else "The approved fixture is being published. The saved task resumes after native verification."
+                    } else {
+                        currentFailure?.message ?: GitHubExecutionContinuation.incompleteMessage(delivered, evidence.snapshot().first)
+                    },
                     errorCode = if (unresolved) {
                         "RECONCILIATION_REQUIRED"
                     } else if (currentFailure != null) {
@@ -2074,14 +2107,7 @@ internal class GitHubVerifiedSession(
                         else -> "PARTIAL"
                     },
                     failureDetails = if (approvalIsPrimary) {
-                        buildJsonObject {
-                            put("failed_stage", "approval")
-                            put("failure_domain", "APPROVAL")
-                            put("dispatched", false)
-                            put("user_input_required", true)
-                            put("retryable", false)
-                            put("pending_approvals", delivered["pending_approvals"] ?: (delivered["execution_ledger"] as? JsonObject)?.get("pending_approvals") ?: JsonArray(emptyList()))
-                        }
+                        GitHubPendingApproval.failureDetails(publicationApprovals)
                     } else if (currentFailure?.failureDetails?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) {
                         JsonObject(GitHubAcceptanceReportDiagnostics.fields(delivered, retainedReport = true) + currentFailure.failureDetails.orEmpty())
                     } else if (currentFailure?.failureDetails?.get("tools_withheld_for_finalization") == JsonPrimitive(true)) {

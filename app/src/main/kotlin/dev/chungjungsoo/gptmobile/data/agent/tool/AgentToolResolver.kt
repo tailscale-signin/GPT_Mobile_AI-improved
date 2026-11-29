@@ -1490,6 +1490,11 @@ class AgentToolResolver @Inject constructor(
             }
         }.orEmpty()
 
+        val durableIdentity = if (!authorizationFailed && actualConnection != null && gitHubPublicAuth != null && token.isNotBlank()) {
+            gitHubPublicAuth.durableIdentity(actualConnection.connectionUid)
+        } else {
+            dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(token)
+        }
         val features = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, workspaceContext)
         val approvalProfile = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }
         val engineeringPrepare: (suspend (String, JsonObject) -> JsonObject)? = if (actualConnection != null && engineeringController != null) {
@@ -1502,7 +1507,37 @@ class AgentToolResolver @Inject constructor(
                 val branch = (args["branch"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
                 val expectedHead = (args["expected_head_sha"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                 var approvalBindingDigest: String? = null
+                var exactFixtureApproved = false
+                var fixtureApprovalSource: kotlinx.serialization.json.JsonElement? = null
                 if (workspaceContext != null && gitHubRepositoryState != null && userMessage != null) {
+                    val fixtureConsent = if (!authorizationFailed && gitHubPublicAuth != null && gitHubDecisions != null && stagedRun != null && expectedHead != null) {
+                        val authority = dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.Authority(
+                            workspaceContext,
+                            userMessage.chatId,
+                            userMessage.id,
+                            features.conversationIdentities[userMessage.chatId].orEmpty(),
+                            durableIdentity,
+                            dev.chungjungsoo.gptmobile.data.github.GitHubAuthorizationIdentity.permission(actualConnection.authType, actualConnection.toolPolicy, actualConnection.approvedReadTools, actualConnection.endpointUrl),
+                            dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(userMessage.content)
+                        )
+                        val patch = dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.Patch(
+                            engineeringTaskId,
+                            branch,
+                            expectedHead,
+                            stagedRun.patchDigest,
+                            stagedRun.policyBranch,
+                            stagedRun.commitMessage,
+                            GitHubEngineeringAuthorization.files(stagedRun.patchJson)
+                        )
+                        dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.capture(gitHubRepositoryState, gitHubDecisions, authority, patch)
+                            ?: if (features.githubDecisionMode(userMessage.chatId, workspaceContext) == GitHubDecisionMode.AUTO_APPROVE) {
+                                dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.captureAutomatic(gitHubRepositoryState, gitHubDecisions, authority, patch, userMessage.content)
+                            } else {
+                                null
+                            }
+                    } else {
+                        null
+                    }
                     approvalBindingDigest = dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding.bind(
                         gitHubRepositoryState,
                         engineeringTaskId,
@@ -1515,8 +1550,15 @@ class AgentToolResolver @Inject constructor(
                         expectedHead,
                         stagedRun?.patchDigest,
                         requireSameSource = true,
-                        integrationTestMode = dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationTestMode.newlyAccepted(userMessage.content)
+                        integrationTestMode = dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationTestMode.newlyAccepted(userMessage.content),
+                        integrationPaginationMode = dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScope.newlyAcceptedPagination(userMessage.content),
+                        fixturePatchConsent = fixtureConsent
                     )
+                    // Existing cards never inherit newly supplied consent. Only the native binding that
+                    // retained this exact grant can advertise that another user decision is unnecessary.
+                    exactFixtureApproved = fixtureConsent != null &&
+                        dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding.fixturePatchConsent(gitHubRepositoryState, engineeringTaskId) == fixtureConsent
+                    if (exactFixtureApproved) fixtureApprovalSource = fixtureConsent?.get("approval_source")
                     dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding.recordEvent(
                         gitHubRepositoryState,
                         engineeringTaskId,
@@ -1526,12 +1568,21 @@ class AgentToolResolver @Inject constructor(
                             put("branch", branch)
                             expectedHead?.let { put("expected_head_sha", it) }
                             stagedRun?.patchDigest?.let { put("patch_digest", it) }
-                            put("risk", if (stagedRun?.patchDigest.isNullOrBlank()) "PATCH_DIGEST_UNAVAILABLE" else "REVIEW_REQUIRED_NO_REMOTE_WRITE")
+                            put(
+                                "risk",
+                                if (exactFixtureApproved) {
+                                    "EXACT_FIXTURE_CONSENT_PENDING_NATIVE_REVALIDATION"
+                                } else if (stagedRun?.patchDigest.isNullOrBlank()) {
+                                    "PATCH_DIGEST_UNAVAILABLE"
+                                } else {
+                                    "REVIEW_REQUIRED_NO_REMOTE_WRITE"
+                                }
+                            )
                         }
                     )
                     engineeringController.scheduleApprovalRecovery(engineeringTaskId)
                 }
-                userMessage?.takeIf { it.chatId > 0 && it.id > 0 }?.let {
+                userMessage?.takeIf { !exactFixtureApproved && it.chatId > 0 && it.id > 0 }?.let {
                     gitHubDecisionNotifications?.prompt(
                         "github-approval-$engineeringTaskId",
                         it.chatId,
@@ -1552,19 +1603,18 @@ class AgentToolResolver @Inject constructor(
                     }
                     stagedRun?.patchDigest?.let { put("patch_digest", it) }
                     approvalBindingDigest?.let { put("approval_binding_sha256", it) }
-                    put("user_input_required", true)
+                    put("user_input_required", !exactFixtureApproved)
+                    if (exactFixtureApproved) {
+                        put("approval_source", requireNotNull(fixtureApprovalSource))
+                        put("fixture_consent_binding_sha256", requireNotNull(approvalBindingDigest))
+                    }
                     args["branch"]?.let { put("branch", it) }
                     expectedHead?.let { put("expected_head_sha", it) }
-                    put("next_action", "The exact patch is awaiting native approval in the GitHub chat card. Stop polling or restating the plan. Approve & Commit resumes the chat automatically; no remote write has occurred.")
+                    put("next_action", if (exactFixtureApproved) dev.chungjungsoo.gptmobile.data.github.GitHubFixturePatchConsent.PENDING_MESSAGE else "The exact patch is awaiting native approval in the GitHub chat card. Stop polling or restating the plan. Approve & Commit resumes the chat automatically; no remote write has occurred.")
                 }
             }
         } else {
             null
-        }
-        val durableIdentity = if (!authorizationFailed && actualConnection != null && gitHubPublicAuth != null && token.isNotBlank()) {
-            gitHubPublicAuth.durableIdentity(actualConnection.connectionUid)
-        } else {
-            dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(token)
         }
         val credentialProvider: (suspend () -> String)? = if (!authorizationFailed && actualConnection != null && gitHubPublicAuth != null && token.isNotBlank()) {
             {

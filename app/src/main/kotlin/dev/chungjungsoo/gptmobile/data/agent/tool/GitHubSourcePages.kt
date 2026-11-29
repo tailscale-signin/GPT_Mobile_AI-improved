@@ -90,6 +90,12 @@ internal object GitHubSourcePages {
             put("items", JsonArray(slices))
             if (jumps.isNotEmpty()) put("range_calls", JsonArray(jumps))
             put("source_page", true)
+            // The cursor is a position in this immutable multi-range view, not
+            // a UTF-8 byte offset. Delivery accounting must use the same domain.
+            put("source_view_offset", offset)
+            put("source_view_end", next)
+            put("source_view_total", end)
+            put("source_view_unit", "UTF16_WITH_RANGE_SEPARATORS")
             put("local_page_complete", next == end)
             source["evidence_id"]?.let { put("evidence_id", it) }
             (source["failed_ranges"] as? JsonArray)?.let { put("failed_range_count", it.size) }

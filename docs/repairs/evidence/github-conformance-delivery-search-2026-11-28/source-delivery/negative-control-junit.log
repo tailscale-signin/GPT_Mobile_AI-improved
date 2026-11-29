@@ -1,0 +1,47 @@
+JUnit version 4.13.2
+.........................................................E.E.E...............
+Time: 0.721
+There were 3 failures:
+1) sourcePrefixAndMalformedExtentNeverAcknowledgeUnreadCharacters(dev.chungjungsoo.gptmobile.data.agent.GitHubSourceDeliveryProgressTest)
+java.util.NoSuchElementException: Key source_view_end is missing in the map.
+	at kotlin.collections.MapsKt__MapWithDefaultKt.getOrImplicitDefaultNullable(MapWithDefault.kt:25)
+	at kotlin.collections.MapsKt__MapsKt.getValue(Maps.kt:437)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSourceDeliveryProgressTest.sourcePrefixAndMalformedExtentNeverAcknowledgeUnreadCharacters(GitHubSourceDeliveryProgressTest.kt:125)
+2) sourceCompactionRetainsLocatedCharactersBeforeRepeatedEnvelopeMetadata(dev.chungjungsoo.gptmobile.data.agent.GitHubSourceDeliveryProgressTest)
+java.lang.ClassCastException: class dev.chungjungsoo.gptmobile.data.agent.ToolResultContent$Text cannot be cast to class dev.chungjungsoo.gptmobile.data.agent.ToolResultContent$Json (dev.chungjungsoo.gptmobile.data.agent.ToolResultContent$Text and dev.chungjungsoo.gptmobile.data.agent.ToolResultContent$Json are in unnamed module of loader 'app')
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSourceDeliveryProgressTest.sourceCompactionRetainsLocatedCharactersBeforeRepeatedEnvelopeMetadata(GitHubSourceDeliveryProgressTest.kt:165)
+3) sourceDeliveryTraversesUnicodeRangesThroughProjectionAcknowledgementAndRestart(dev.chungjungsoo.gptmobile.data.agent.GitHubSourceDeliveryProgressTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSourceDeliveryProgressTest$sourceDeliveryTraversesUnicodeRangesThroughProjectionAcknowledgementAndRestart$1.invokeSuspend(GitHubSourceDeliveryProgressTest.kt:50)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSourceDeliveryProgressTest$sourceDeliveryTraversesUnicodeRangesThroughProjectionAcknowledgementAndRestart$1.invoke(GitHubSourceDeliveryProgressTest.kt)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSourceDeliveryProgressTest$sourceDeliveryTraversesUnicodeRangesThroughProjectionAcknowledgementAndRestart$1.invoke(GitHubSourceDeliveryProgressTest.kt)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$1.invokeSuspend(TestBuilders.kt:317)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.tryRunNextTaskUnless$kotlinx_coroutines_test(TestCoroutineScheduler.kt:98)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$workRunner$1.invokeSuspend(TestBuilders.kt:326)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at kotlinx.coroutines.test.TestBuildersJvmKt.createTestResult(TestBuildersJvm.kt:10)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:309)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:167)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:159)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:1)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubSourceDeliveryProgressTest.sourceDeliveryTraversesUnicodeRangesThroughProjectionAcknowledgementAndRestart(GitHubSourceDeliveryProgressTest.kt:24)
+
+FAILURES!!!
+Tests run: 74,  Failures: 3

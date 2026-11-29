@@ -14,11 +14,23 @@ import kotlinx.serialization.json.put
 internal object GitHubIntegrationPreflight {
     fun approvalPlan(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>, approval: JsonObject?): JsonObject? {
         if (GitHubChecklistScope.readOnly(task) || GitHubIntegrationRunContext.invalidated(receipts)) return null
-        val proposal = GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = true)?.takeIf { it.arguments["action"] == JsonPrimitive("branch") } ?: return null
+        val created = GitHubSelfTestFixtures.checkpoint(receipts).filterIsInstance<JsonObject>().firstNotNullOfOrNull { fixture ->
+            receipts.values.firstOrNull { receipt ->
+                receipt["receipt_id"] == fixture["creation_receipt"] &&
+                    receipt["trusted"] == JsonPrimitive(true) &&
+                    receipt["success"] == JsonPrimitive(true) &&
+                    receipt["verification_eligible"] != JsonPrimitive(false) &&
+                    (receipt["arguments"] as? JsonObject)?.text("action") == "branch"
+            }
+        }
+        val proposal = created?.let { receipt ->
+            (receipt["arguments"] as? JsonObject)?.let { ProviderEvent.ToolCall("retained-fixture-plan", receipt.text("tool"), it) }
+        } ?: GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = true)?.takeIf { it.arguments["action"] == JsonPrimitive("branch") } ?: return null
         val source = receipts.values.firstOrNull {
             it["trusted"] == JsonPrimitive(true) &&
                 it["verification_eligible"] != JsonPrimitive(false) &&
                 it["success"] == JsonPrimitive(true) &&
+                (created == null || it["binding"] == created["binding"] && it["repository"] == created["repository"]) &&
                 it.text("tool").githubOperationFamily() == "github_context" &&
                 (it["arguments"] as? JsonObject)?.text("action") == "status"
         } ?: return null
@@ -32,7 +44,7 @@ internal object GitHubIntegrationPreflight {
             approvalPlan(task, receipts, tools, approval)?.let { GitHubFixtureApproval.approved(it, approval) } == true
     }
 
-    fun snapshot(task: String, capabilities: JsonArray, revision: JsonObject, acquisitionAllowed: Boolean, fixtureCall: ProviderEvent.ToolCall?): JsonObject {
+    fun snapshot(task: String, capabilities: JsonArray, revision: JsonObject, acquisitionAllowed: Boolean, fixtureCall: ProviderEvent.ToolCall?, receipts: Map<String, JsonObject> = emptyMap()): JsonObject {
         val context = revision["context"] as? JsonObject
         val nodes = capabilities.filterIsInstance<JsonObject>().map { row ->
             val id = row.text("id")
@@ -67,6 +79,9 @@ internal object GitHubIntegrationPreflight {
                 put("required", row["required"] ?: JsonPrimitive(false))
                 put("depends_on", JsonArray(dependencies.map(::JsonPrimitive)))
                 put("required_input", row["required_inputs"] ?: JsonArray(inputs(blocker).map(::JsonPrimitive)))
+                if (read) put("resolved_inputs", GitHubReadDependencyEvidence.resolve(ready, receipts))
+                put("observation_receipt_ids", row["receipt_ids"] ?: JsonArray(emptyList()))
+                put("successful_observation_receipt_ids", row["successful_receipt_ids"] ?: JsonArray(emptyList()))
                 put(
                     "required_fixture",
                     if (read) {
@@ -119,6 +134,7 @@ internal object GitHubIntegrationPreflight {
             put("result_evaluation", "Readiness is not a test verdict. The original capability rows retain exact receipt IDs; conformance independently evaluates execution and source identity.")
             put("execution_policy", "Dispatch only a schema-valid ready recipe under current authorization and accepted budget. Read identifiers come from observed inventories. A plan, selected mode or dependency edge cannot authorize a write.")
             put("resume_policy", "Rebuild readiness from retained receipts and current authorization; preserve approvals, original mutation identities and owned cleanup obligations.")
+            put("dependency_state_sha256", GitHubEvidenceBook.digest(JsonArray(nodes).toString()))
         }
     }
 
@@ -127,6 +143,8 @@ internal object GitHubIntegrationPreflight {
         val arguments = proposal.arguments
         val branch = arguments.text("branch")
         val content = arguments.text("fixture_plan") == GitHubOwnedFixtures.PLAN
+        val resources = (arguments["fixture_resources"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { kind -> kind in GitHubCollaborationFixture.kinds || kind == GitHubCiFixture.RESOURCE } }.takeIf { content }.orEmpty()
+        val workflow = GitHubCiFixture.plan(arguments)
         val operations = buildList {
             add(
                 buildJsonObject {
@@ -169,6 +187,8 @@ internal object GitHubIntegrationPreflight {
                     }
                 )
             }
+            addAll(GitHubCollaborationFixture.plan(resources, branch))
+            workflow?.let { add(GitHubCiFixture.disclosure(it, branch)) }
             add(
                 buildJsonObject {
                     put("tool", "github_commit")
@@ -179,7 +199,7 @@ internal object GitHubIntegrationPreflight {
                 }
             )
         }
-        val plan = buildJsonObject {
+        val displayedPlan = buildJsonObject {
             put("schema", "github.fixture-approval-plan.v1")
             put("request_digest", GitHubEvidenceBook.digest(task))
             put("binding", source["binding"] ?: JsonNull)
@@ -190,14 +210,18 @@ internal object GitHubIntegrationPreflight {
             put("target_branch", branch)
             put("disposable", branch.matches(Regex("codex-self-test/[a-f0-9]{20}")))
             put("changed_files", JsonArray(if (content) listOf(JsonPrimitive(GitHubOwnedFixtures.path(branch))) else emptyList()))
+            if (content) put("native_patch_approval", GitHubFixturePatchConsent.POLICY)
             put("operations", JsonArray(operations))
-            put("expected_cleanup", "Delete only the task-owned disposable branch after verifying its exact unchanged owned chain; independently verify remote absence. Preserve uncertain results for reconciliation.")
+            put("fixture_resources", JsonArray(resources.map(::JsonPrimitive)))
+            workflow?.let { put("fixture_workflow", it) }
+            put("expected_cleanup", (if (resources.none(GitHubCollaborationFixture.kinds::contains)) "" else "Close only the acknowledged task-owned PR/issue under current metadata and head leases; verify CLOSED_RETAINED audit records before branch teardown. ") + (if (workflow == null) "" else "Verify the exact owned workflow run is terminal; after the bounded wait, cancel only that still-active owned run under its exact attempt/head leases and independently verify terminal state. Retain unresolved runs and their branch. ") + "Delete only the task-owned disposable branch after verifying its exact unchanged owned chain; independently verify remote absence. Preserve uncertain results for reconciliation.")
             put("default_branch_write_planned", false)
             put("protected_resource_approval_included", false)
             put("branch_protection", "Recheck current repository rules before each admitted mutation; this plan cannot override protection")
-            put("expected_side_effects", JsonArray(listOf("Disposable branch creation and deletion", if (content) "Two synthetic content commits confined to the named branch" else "No file changes", "Repository-configured push workflows or notifications may run").map(::JsonPrimitive)))
+            put("expected_side_effects", JsonArray((listOf("Disposable branch creation and deletion", if (content) "Two synthetic content commits confined to the named branch" else "No file changes", "Repository-configured push workflows or notifications may run") + resources.map { if (it == GitHubCiFixture.RESOURCE) "One reviewed synthetic workflow run is dispatched; its terminal run/log audit remains and its artifact expires after one day" else "One owned $it is created and closed; its audit record and repository notifications remain" }).map(::JsonPrimitive)))
             put("unknown_outcome_policy", "Read back the original resource and operation identity; do not repeat an uncertain mutation")
         }
+        val plan = GitHubFixtureApproval.preserveLegacyPlan(displayedPlan, approval?.get("exact_fixture_consent") as? JsonObject)
         return JsonObject(
             plan + mapOf(
                 "plan_id" to JsonPrimitive("fixture_plan_" + GitHubEvidenceBook.digest(plan.toString()).take(24)),

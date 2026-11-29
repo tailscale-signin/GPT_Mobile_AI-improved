@@ -1,0 +1,7 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+validation/source-warmup-integrated/sources/GitHubRepositorySession.kt:1559:33: warning: condition is always 'false'.
+        if (identity == null || item == null) return
+                                ^^^^^^^^^^^^
+validation/source-warmup-integrated/sources/PhoneRepositoryGraphRepository.kt:227:70: warning: unnecessary safe call on a non-null receiver of type 'GitHubChatProfileOverride'.
+            GitHubChatPolicy.settings(original, profile.uid, context)?.githubTools == false
+                                                                     ^^

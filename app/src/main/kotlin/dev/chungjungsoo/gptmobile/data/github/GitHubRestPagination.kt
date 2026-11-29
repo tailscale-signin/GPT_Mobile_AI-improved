@@ -5,7 +5,9 @@ import java.net.URLDecoder
 import java.util.IdentityHashMap
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Retain Link metadata with the exact parsed body; never execute an upstream URL as an instruction. */
@@ -13,8 +15,43 @@ internal class GitHubRestPagination {
     private data class Page(val current: Int, val size: Int, val next: Int?, val invalid: Boolean)
     private val observations = IdentityHashMap<JsonElement, Page>()
     private val order = ArrayDeque<JsonElement>()
+    private val repositories = linkedMapOf<String, Long>()
 
-    @Synchronized fun observe(body: JsonElement, origin: String, path: String, link: String?) {
+    /** Only a successful authenticated read of the named repository may establish its numeric alias. */
+    @Synchronized fun observeRepository(body: JsonElement, origin: String, path: String, authentication: String?) {
+        if (authentication.isNullOrBlank()) return
+        val repository = REPOSITORY.matchEntire(path)?.groupValues?.get(1) ?: return
+        val value = body as? JsonObject ?: return
+        val fullName = (value["full_name"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return
+        val id = (value["id"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 } ?: return
+        if (!repository.equals(fullName, ignoreCase = true)) return
+        repositories[repositoryKey(origin, authentication, repository)] = id
+        while (repositories.size > 256) repositories.remove(repositories.keys.first())
+    }
+
+    /** Request metadata through the fixed named endpoint, never through an unverified Link URL. */
+    @Synchronized fun repositoryToVerify(origin: String, path: String, link: String?, authentication: String?): String? {
+        if (authentication.isNullOrBlank() || link == null || link.length > 8192) return null
+        val repository = NAMED_ENDPOINT.matchEntire(path.substringBefore('?')) ?: return null
+        val name = repository.groupValues[1]
+        if (repositoryKey(origin, authentication, name) in repositories) return null
+        val links = NEXT.findAll(link).toList()
+        if (NEXT.replace(link, "").any { !it.isWhitespace() && it != ',' }) return null
+        val next = links.filter { it.groupValues[2].split(' ').any { relation -> relation.equals("next", true) } }.singleOrNull() ?: return null
+        val current = runCatching { URI(origin + path) }.getOrNull() ?: return null
+        val target = runCatching { URI(next.groupValues[1]) }.getOrNull() ?: return null
+        val args = query(current) ?: return null
+        val number = args["page"]?.singleOrNull()?.toIntOrNull() ?: 1
+        val params = query(target) ?: return null
+        val page = params["page"]?.singleOrNull()?.toIntOrNull()
+        if (!sameOrigin(current, target) || params.minus("page") != args.minus("page") || page != number + 1 || page !in 1..1000) return null
+        val base = URI(origin).rawPath
+        val canonical = CANONICAL_ENDPOINT.matchEntire(target.rawPath.takeIf { it.startsWith("$base/") }?.removePrefix(base) ?: return null) ?: return null
+        if (canonical.groupValues[2] != repository.groupValues[2]) return null
+        return "/repos/$name"
+    }
+
+    @Synchronized fun observe(body: JsonElement, origin: String, path: String, link: String?, authentication: String? = null) {
         // A missing header keeps the conservative length-based fallback. An explicit
         // Link header is authoritative only for this same origin, endpoint and query.
         if (link == null) return
@@ -32,11 +69,8 @@ internal class GitHubRestPagination {
             val params = target?.let(::query)
             val page = params?.get("page")?.singleOrNull()?.toIntOrNull()
             val same = target != null &&
-                target.scheme == current.scheme &&
-                target.rawAuthority == current.rawAuthority &&
-                target.rawUserInfo == null &&
-                target.rawFragment == null &&
-                target.rawPath == current.rawPath &&
+                sameOrigin(current, target) &&
+                sameEndpoint(current, target, origin, authentication) &&
                 params?.minus("page") == args.minus("page") &&
                 page == number + 1 &&
                 page in 1..1000
@@ -48,6 +82,26 @@ internal class GitHubRestPagination {
         order.addLast(body)
         while (order.size > 256) observations.remove(order.removeFirst())
     }
+
+    @Synchronized fun clear() {
+        observations.clear()
+        order.clear()
+        repositories.clear()
+    }
+
+    private fun sameOrigin(current: URI, target: URI): Boolean =
+        target.scheme == current.scheme && target.rawAuthority == current.rawAuthority && target.rawUserInfo == null && target.rawFragment == null
+
+    private fun sameEndpoint(current: URI, target: URI, origin: String, authentication: String?): Boolean {
+        if (current.rawPath == target.rawPath) return true
+        if (authentication.isNullOrBlank()) return false
+        val base = URI(origin).rawPath
+        val named = NAMED_ENDPOINT.matchEntire(current.rawPath.removePrefix(base)) ?: return false
+        val id = repositories[repositoryKey(origin, authentication, named.groupValues[1])] ?: return false
+        return target.rawPath == "$base/repositories/$id${named.groupValues[2]}"
+    }
+
+    private fun repositoryKey(origin: String, authentication: String, repository: String): String = "$origin|$authentication|${repository.lowercase()}"
 
     @Synchronized fun fields(body: JsonElement, page: Int, size: Int): JsonObject? = observations[body]?.takeIf { it.current == page && it.size == size }?.let { observed ->
         buildJsonObject {
@@ -72,5 +126,8 @@ internal class GitHubRestPagination {
 
     companion object {
         private val NEXT = Regex("<([^>]+)>\\s*;\\s*rel=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+        private val REPOSITORY = Regex("/repos/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)")
+        private val NAMED_ENDPOINT = Regex("/repos/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(/.*)")
+        private val CANONICAL_ENDPOINT = Regex("/repositories/([1-9][0-9]*)(/.*)")
     }
 }

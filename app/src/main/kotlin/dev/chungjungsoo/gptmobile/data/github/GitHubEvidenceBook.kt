@@ -82,7 +82,7 @@ internal class GitHubEvidenceBook(
         if (original["state"] == JsonPrimitive("READY") && GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task)) return original
         val plan = GitHubIntegrationPreflight.approvalPlan(task, receipts, tools, original) ?: return original
         val consent = fixtureApprovalRequest(plan, request) ?: return original
-        check(consent["plan_id"] == plan["plan_id"] && consent["plan"] == GitHubFixtureApproval.canonical(plan)) { "The saved fixture choice belongs to another plan." }
+        check(GitHubFixtureApproval.retainedPlanMatches(plan, consent)) { "The saved fixture choice belongs to another plan." }
         mutex.withLock { exactFixtureConsent = consent }
         return fixtureApprovalPreflight()
     }
@@ -851,6 +851,7 @@ internal class GitHubEvidenceBook(
             put("request_digest", digest(task))
             put("requested_actions", task)
             GitHubIntegrationTestMode.newlyAccepted(task)?.let { put("integration_test_mode", it.name) }
+            GitHubChecklistScope.newlyAcceptedPagination(task)?.let { put("integration_pagination_mode", it) }
             val criteria = GitHubRequestCompletion.requirements(task)
             put("acceptance_criteria", JsonArray(criteria.map(::JsonPrimitive)))
             put("acceptance_contract", GitHubAcceptanceContract.json(task, criteria))

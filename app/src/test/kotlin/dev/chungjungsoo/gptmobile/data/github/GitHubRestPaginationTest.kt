@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -9,6 +10,46 @@ import org.junit.Test
 class GitHubRestPaginationTest {
     private val origin = "https://api.github.com"
     private val path = "/repos/o/r/tags?per_page=30&page=1"
+
+    @Test fun numericRepositoryAliasesRequireMatchingAuthenticatedMetadata() {
+        for (endpoint in listOf("issues", "tags", "releases", "branches", "commits", "commits/sha/check-runs")) {
+            val reader = GitHubRestPagination()
+            val request = "/repos/o/r/$endpoint?per_page=30&page=1"
+            val link = "<$origin/repositories/123/$endpoint?per_page=30&page=2>; rel=\"next\""
+            assertEquals("/repos/o/r", reader.repositoryToVerify(origin, request, link, "credential-a"))
+            reader.observeRepository(Json.parseToJsonElement("""{"id":123,"full_name":"O/R"}"""), origin, "/repos/o/r", "credential-a")
+            val body = JsonArray(emptyList())
+            reader.observe(body, origin, request, link, "credential-a")
+            assertEquals(endpoint, JsonPrimitive(2), reader.fields(body, 1, 30)?.get("next_page"))
+            assertNull(reader.repositoryToVerify(origin, request, link, "credential-a"))
+            for (credential in listOf(null, "credential-b")) {
+                reader.observe(body, origin, request, link, credential)
+                assertEquals(JsonPrimitive("INVALID_NEXT_LINK"), reader.fields(body, 1, 30)?.get("pagination_link_status"))
+            }
+            reader.observe(body, origin, request, link.replace("/123/", "/999/"), "credential-a")
+            assertEquals(JsonPrimitive("INVALID_NEXT_LINK"), reader.fields(body, 1, 30)?.get("pagination_link_status"))
+        }
+    }
+
+    @Test fun aliasesCannotEscapeTheEnterpriseApiRootOrBorrowUnrelatedMetadata() {
+        val reader = GitHubRestPagination()
+        val enterprise = "https://ghe.example/api/v3"
+        val canonical = "<$enterprise/repositories/123/tags?per_page=30&page=2>; rel=\"next\""
+        val body = JsonArray(emptyList())
+        for (metadata in listOf("""{"id":123,"full_name":"o/other"}""", """{"id":"123","full_name":"o/r"}""", """{"id":0,"full_name":"o/r"}""")) {
+            reader.observeRepository(Json.parseToJsonElement(metadata), enterprise, "/repos/o/r", "credential")
+            reader.observe(body, enterprise, path, canonical, "credential")
+            assertNull(reader.fields(body, 1, 30)?.get("next_page"))
+        }
+        reader.observeRepository(Json.parseToJsonElement("""{"id":123,"full_name":"o/r"}"""), enterprise, "/repos/o/r", "credential")
+        reader.observe(body, enterprise, path, canonical, "credential")
+        assertEquals(JsonPrimitive(2), reader.fields(body, 1, 30)?.get("next_page"))
+        reader.observe(body, enterprise, path, canonical.replace("/api/v3", ""), "credential")
+        assertEquals(JsonPrimitive("INVALID_NEXT_LINK"), reader.fields(body, 1, 30)?.get("pagination_link_status"))
+        reader.clear()
+        reader.observe(body, enterprise, path, canonical, "credential")
+        assertNull(reader.fields(body, 1, 30)?.get("next_page"))
+    }
 
     @Test fun explicitNextAndTerminalLinksOverridePageLengthWithoutChangingQuery() {
         val reader = GitHubRestPagination()

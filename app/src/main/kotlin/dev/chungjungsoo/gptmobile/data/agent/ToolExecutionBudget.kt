@@ -54,7 +54,7 @@ class ToolExecutionBudget(
             VerificationAllocation(
                 dev.chungjungsoo.gptmobile.data.github.GitHubChecklistBudget.ordinaryVerificationReserve(
                     executionLimit,
-                    limits.githubTaskRequest?.let { dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletion.requirements(it).size } ?: 0
+                    limits.githubTaskRequest?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistBudget::requestedProofCriteria) ?: 0
                 ),
                 0
             )

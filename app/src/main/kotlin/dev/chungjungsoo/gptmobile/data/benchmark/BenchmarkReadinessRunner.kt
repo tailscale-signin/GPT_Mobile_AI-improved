@@ -13,7 +13,14 @@ internal class BenchmarkReadinessRunner(
     private val persist: suspend (BenchmarkReadinessReceipt) -> Unit,
     private val now: () -> Long = System::currentTimeMillis
 ) {
-    suspend fun run(plan: List<BenchmarkCase>, policy: BenchmarkExecutionPolicy, local: Boolean, supportsTools: Boolean): BenchmarkReadinessReceipt {
+    suspend fun run(
+        plan: List<BenchmarkCase>,
+        policy: BenchmarkExecutionPolicy,
+        local: Boolean,
+        supportsTools: Boolean,
+        scopedCapabilities: Boolean = false
+    ): BenchmarkReadinessReceipt {
+        val scoped = scopedCapabilities && !local
         val schemas = plan.filter { it.responseSchemaJson != null }.groupBy { requireNotNull(it.responseSchemaJson) }
         val requiresTools = supportsTools && plan.any { it.category == "tools" }
         val initial = try {
@@ -23,7 +30,7 @@ internal class BenchmarkReadinessRunner(
             if (failure is BenchmarkStorageFailure) throw failure
             BenchmarkReadinessReceipt(now(), null, listOf(BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.FAILED, benchmarkFailure(failure, "readiness").message)), setOf("configuration"), executionPolicy = policy)
         }
-        var receipt = initial.copy(finishedAt = null, executionPolicy = policy)
+        var receipt = initial.copy(finishedAt = null, executionPolicy = policy, policy = if (scoped) "benchmark-readiness-scoped-v1" else initial.policy, scopedBlockedCheckIds = emptySet())
         receipt = receipt.copy(checks = receipt.checks.filterNot { it.id == "json" }, requiredCheckIds = receipt.requiredCheckIds - "json" + schemas.keys.map { "json:${benchmarkHash(it)}" } + (if (requiresTools) setOf("tools") else emptySet()))
 
         suspend fun save() = withContext(NonCancellable) { persist(receipt) }
@@ -68,7 +75,7 @@ internal class BenchmarkReadinessRunner(
             save()
             return receipt
         }
-        if (schemas.isEmpty()) {
+        if (schemas.isEmpty() || scoped) {
             receipt = receipt.copy(requiredCheckIds = receipt.requiredCheckIds + "initialization")
             val test = BenchmarkCase("readiness-text", "Initialization readiness", "task", "Reply with exactly READY and nothing else.", "READY", validatorVersion = "benchmark-validator-v5")
             val result = probe(test, BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
@@ -112,7 +119,13 @@ internal class BenchmarkReadinessRunner(
                 }
             }
             if (accepted == null) {
-                check(checkId, BenchmarkReadinessStatus.FAILED, "Three strict JSON probes with one matching loaded configuration were not established.", receipt.probes.lastOrNull()?.sample)
+                val failed = receipt.probes.lastOrNull()?.sample
+                check(checkId, BenchmarkReadinessStatus.FAILED, "Three strict JSON probes with one matching loaded configuration were not established.", failed)
+                if (scoped && failed != null && benchmarkCanScopeReadinessFailure(checkId, failed)) {
+                    receipt = receipt.copy(scopedBlockedCheckIds = receipt.scopedBlockedCheckIds + checkId)
+                    save()
+                    continue
+                }
                 break
             }
             receipt = receipt.copy(
@@ -122,10 +135,16 @@ internal class BenchmarkReadinessRunner(
             check(checkId, BenchmarkReadinessStatus.PASSED, "Three separate strict JSON probes passed for the exact schema and loaded configuration; mode=${accepted.name}.")
             save()
         }
-        if (requiresTools && receipt.requiredCheckIds.filter { it.startsWith("json:") }.all { id -> receipt.checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }) {
+        if (requiresTools && receipt.requiredCheckIds.filter { it.startsWith("json:") }.all { id ->
+                id in receipt.scopedBlockedCheckIds || receipt.checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED
+            }
+        ) {
             val test = BenchmarkCase("readiness-tools", "Offline tool readiness", "tools", "Call benchmark_lookup exactly once with key=parcel and reply only with its returned code.", validatorVersion = "benchmark-validator-v5", outputPolicy = "TYPED_PROGRESS_V1")
             val result = probe(test, BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
             check("tools", if (result.passed) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED, sample = result.sample)
+            if (scoped && !result.passed && result.sample?.let { benchmarkCanScopeReadinessFailure("tools", it) } == true) {
+                receipt = receipt.copy(scopedBlockedCheckIds = receipt.scopedBlockedCheckIds + "tools")
+            }
         }
         if (!supportsTools && plan.any { it.category == "tools" }) check("tools", BenchmarkReadinessStatus.UNSUPPORTED, "Tool support is unavailable; the main manifest retains unsupported tool cases.")
         receipt = receipt.copy(finishedAt = now(), structuredOutputMode = receipt.schemaModes.values.distinct().singleOrNull() ?: BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, verifiedStructuredCompatibilityKey = receipt.verifiedStructuredCompatibilityKeys.values.distinct().singleOrNull())
@@ -137,4 +156,40 @@ internal class BenchmarkReadinessRunner(
         const val PROBE_DEADLINE_MS = 90_000L
         val PROMPT_FALLBACK_FAILURES = setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED")
     }
+}
+
+/** Only positively retired, host-managed capability failures are scoped. No provider outage is ignored. */
+internal fun benchmarkCanScopeReadinessFailure(checkId: String, sample: BenchmarkSample): Boolean {
+    if (checkId != "tools" && !checkId.startsWith("json:")) return false
+    if (sample.cleanupReceipt != "not_required" || sample.runtimeCleanup != null || sample.runtimeExecutions.isNotEmpty() || sample.gatewayJobIdHash != null) return false
+    if (sample.terminalReceived != true || sample.requestDispatched != true || !sample.knownExecuted()) return false
+    if (checkId == "tools" && sample.fixtureRoundRetired != true) return false
+    if (sample.recoveryAction() != BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES) return false
+    return sample.outcome == BenchmarkOutcome.FAILED ||
+        (checkId == "tools" && sample.failureCategory in setOf(BENCHMARK_TOOL_CALL_LIMIT, BENCHMARK_TOOL_NO_PROGRESS))
+}
+
+/** Capability gates apply to the exact fixture, not the entire profile. */
+internal fun benchmarkReadinessDisposition(test: BenchmarkCase, readiness: BenchmarkReadinessReceipt?): BenchmarkSample? {
+    if (readiness == null || !readiness.independentCasesReady) return null
+    val checkId = when {
+        test.category == "tools" -> "tools"
+        test.responseSchemaJson != null -> "json:${benchmarkHash(test.responseSchemaJson)}"
+        else -> return null
+    }
+    if (checkId !in readiness.scopedBlockedCheckIds) return null
+    val check = readiness.checks.singleOrNull { it.id == checkId } ?: return null
+    val cause = check.sample?.failure?.eventId ?: check.sample?.attemptId?.let { "$it:failure" }
+    return benchmarkUnattemptedDisposition(
+        test,
+        BenchmarkFailure(
+            "SKIPPED_CAPABILITY_READINESS",
+            "readiness",
+            if (checkId == "tools") "Offline tool readiness failed; this tool fixture was not dispatched." else "Exact-schema readiness failed; this structured fixture was not dispatched.",
+            owner = "benchmark",
+            scope = "dependency",
+            failureScope = BenchmarkFailureScope.DEPENDENCY,
+            eventId = cause
+        )
+    )
 }

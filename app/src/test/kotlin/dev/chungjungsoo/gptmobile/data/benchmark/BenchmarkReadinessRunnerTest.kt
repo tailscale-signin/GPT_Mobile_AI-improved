@@ -163,4 +163,59 @@ class BenchmarkReadinessRunnerTest {
         assertTrue("tools" in result.requiredCheckIds)
         assertEquals(BenchmarkReadinessStatus.FAILED, result.checks.single { it.id == "tools" }.status)
     }
+
+    @Test fun retiredSchemaFailureBlocksOnlyItsExactSchemaAndToolsAreStillProbed() = runTest {
+        val schema = requireNotNull(plan.single().responseSchemaJson)
+        val second = BenchmarkCase("second-json", "Other JSON", "json", "Return ready", "{\"status\":\"ready\"}", responseSchemaJson = "{\"type\":\"object\"}")
+        val tool = BenchmarkCase("tool", "Tool", "tools", "Call a fixture")
+        val basic = BenchmarkCase("plain", "Plain", "task", "Reply READY", "READY")
+        val calls = mutableListOf<String>()
+        val receipt = BenchmarkReadinessRunner(
+            { _, _ -> metadata(false) },
+            { test, _, retained ->
+                calls += test.id
+                val sample = passed(test, null, false).copy(cleanupReceipt = "not_required")
+                val result = if (test.responseSchemaJson == schema) {
+                    sample.copy(outcome = BenchmarkOutcome.FAILED, failureCategory = "MODEL_QUALITY", canonicalAnswer = "wrong")
+                } else {
+                    sample
+                }
+                result.also { retained(it) }
+            },
+            {}
+        ).run(plan + second + tool + basic, policy, false, true, scopedCapabilities = true)
+        assertFalse(receipt.ready)
+        assertTrue(receipt.independentCasesReady)
+        assertEquals(setOf("json:${benchmarkHash(schema)}"), receipt.scopedBlockedCheckIds)
+        assertEquals("readiness-text", calls.first())
+        assertEquals("readiness-tools", calls.last())
+        val skipped = requireNotNull(benchmarkReadinessDisposition(plan.single(), receipt))
+        assertEquals("SKIPPED_CAPABILITY_READINESS", skipped.failureCategory)
+        assertTrue(skipped.dispositionOnly)
+        assertEquals(false, skipped.requestDispatched)
+        assertNull(benchmarkReadinessDisposition(second, receipt))
+        assertNull(benchmarkReadinessDisposition(tool, receipt))
+        assertNull(benchmarkReadinessDisposition(basic, receipt))
+    }
+
+    @Test fun uncertainOrUnsafeReadinessNeverEnablesIndependentCases() = runTest {
+        val tool = BenchmarkCase("tool", "Tool", "tools", "Call a fixture")
+        for (failure in listOf("AUTHENTICATION_FAILED", "QUOTA_BLOCKED", "EXECUTION_FAILED")) {
+            val receipt = BenchmarkReadinessRunner(
+                { _, _ -> metadata(false) },
+                { test, _, retained ->
+                    val result = if (test.category == "tools") {
+                        failed(test, failure).copy(runtimeCleanup = null, cleanupReceipt = "not_required")
+                    } else {
+                        passed(test, null, false)
+                    }
+                    result.also { retained(it) }
+                },
+                {}
+            ).run(listOf(tool), policy, false, true, scopedCapabilities = true)
+            assertFalse(receipt.ready)
+            assertFalse(receipt.independentCasesReady)
+            assertTrue(receipt.scopedBlockedCheckIds.isEmpty())
+        }
+    }
 }

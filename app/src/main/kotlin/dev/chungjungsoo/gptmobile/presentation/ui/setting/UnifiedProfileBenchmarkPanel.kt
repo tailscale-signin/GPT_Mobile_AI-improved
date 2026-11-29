@@ -61,6 +61,9 @@ internal fun UnifiedProfileBenchmarkPanel(
             run?.let {
                 Text("${it.provider} · ${it.model} · ${benchmarkResultDate(it.startedAt)}", style = MaterialTheme.typography.bodySmall)
                 BenchmarkPreparationDetails(it)
+                it.readiness?.takeIf { receipt -> !receipt.ready && receipt.independentCasesReady }?.let { receipt ->
+                    Text("Partial readiness: ${receipt.scopedBlockedCheckIds.size} capability gates blocked. Independent cases retained; full qualification is unavailable.", style = MaterialTheme.typography.bodySmall)
+                }
                 if (it.resumedFromCheckpoint) Text("Resumed across a process interruption. Retained case results are diagnostic; overall ranking requires an uninterrupted qualified run.", style = MaterialTheme.typography.bodySmall)
                 if (it.cancellationOrigin == BenchmarkStopOrigin.USER_STOP) Text("Stopped by you. Completed evidence is retained; unstarted cases are not failed answers.", style = MaterialTheme.typography.bodySmall)
                 if (currentConfigKey != null && it.configKey != currentConfigKey) {

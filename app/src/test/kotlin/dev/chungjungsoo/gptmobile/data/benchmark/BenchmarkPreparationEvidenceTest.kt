@@ -87,4 +87,13 @@ class BenchmarkPreparationEvidenceTest {
         val completed = pending.copy(preparation = pending.preparation!!.copy(status = "COMPLETED", endedAt = 16))
         assertEquals(completed, completed.withInterruptedPreparation(BenchmarkStopOrigin.PROCESS_INTERRUPTION))
     }
+
+    @Test fun profileWideFailureDoesNotInventCaseDependencies() {
+        val fixture = BenchmarkCase("independent", "Independent", "task", "Reply READY", "READY")
+        val failure = BenchmarkFailure("AUTHENTICATION_FAILED", "request", "Credential rejected", eventId = "root")
+        val skipped = benchmarkUnattemptedDisposition(fixture, failure)
+        assertEquals("RUN_STOPPED_BY_FAILURE", skipped.failureCategory)
+        assertEquals("root", skipped.causedByEventId)
+        assertTrue(skipped.dispositionOnly)
+    }
 }

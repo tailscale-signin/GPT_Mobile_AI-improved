@@ -192,9 +192,26 @@ data class BenchmarkReadinessReceipt(
     val nativePrimaryFailureRetained: Boolean = false,
     val schemaModes: Map<String, BenchmarkStructuredOutputMode> = emptyMap(),
     val verifiedStructuredCompatibilityKeys: Map<String, String> = emptyMap(),
-    val policy: String = "benchmark-readiness-v1"
+    val policy: String = "benchmark-readiness-v1",
+    val scopedBlockedCheckIds: Set<String> = emptySet()
 ) {
     val ready: Boolean get() = finishedAt != null && requiredCheckIds.isNotEmpty() && requiredCheckIds.all { id -> checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
+
+    /** A failed capability probe is not a successful overall readiness check. */
+    val independentCasesReady: Boolean get() = ready || (
+        finishedAt != null &&
+            policy == "benchmark-readiness-scoped-v1" &&
+            scopedBlockedCheckIds.isNotEmpty() &&
+            "initialization" in requiredCheckIds &&
+            scopedBlockedCheckIds.all { id ->
+                id in requiredCheckIds &&
+                    (id == "tools" || id.startsWith("json:")) &&
+                    checks.singleOrNull { it.id == id }?.let { check ->
+                        check.status == BenchmarkReadinessStatus.FAILED && check.sample?.let { benchmarkCanScopeReadinessFailure(id, it) } == true
+                    } == true
+            } &&
+            requiredCheckIds.all { id -> id in scopedBlockedCheckIds || checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
+        )
 }
 
 /** Legacy enrollment keys remain readable; each explicit policy owns a separate revision. */

@@ -51,13 +51,15 @@ internal fun benchmarkUnattemptedDisposition(test: BenchmarkCase, cause: Benchma
         "USER_SKIP" -> "USER_SKIP"
         "SERVICE_INTERRUPTION", "PROCESS_INTERRUPTION" -> "RUN_INTERRUPTED"
         "SKIPPED_DEPENDENCY" -> "SKIPPED_DEPENDENCY"
-        else -> if (cause.failureScope in setOf(BenchmarkFailureScope.PROFILE, BenchmarkFailureScope.RUNTIME, BenchmarkFailureScope.BATCH)) "RUN_STOPPED_BY_FAILURE" else "SKIPPED_DEPENDENCY"
+        "SKIPPED_CAPABILITY_READINESS" -> "SKIPPED_CAPABILITY_READINESS"
+        else -> if (cause.failureScope == BenchmarkFailureScope.DEPENDENCY) "SKIPPED_DEPENDENCY" else "RUN_STOPPED_BY_FAILURE"
     }
     val detail = when (code) {
         "RUN_STOPPED_BY_USER" -> "Not run because the benchmark was stopped by the user."
         "USER_SKIP" -> "Not run because the profile was skipped by the user."
         "RUN_INTERRUPTED" -> "Not run because benchmark execution was interrupted."
         "RUN_STOPPED_BY_FAILURE" -> "Not run because the profile or runtime could not safely continue."
+        "SKIPPED_CAPABILITY_READINESS" -> cause.message
         else -> cause.message.takeIf { cause.code == "SKIPPED_DEPENDENCY" } ?: "Not run because a required earlier operation did not finish."
     }
     val disposition = BenchmarkFailure(

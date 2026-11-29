@@ -460,10 +460,17 @@ class BenchmarkBatchRunner @Inject constructor(
                         run = run.copy(readiness = receipt, structuredOutputMode = receipt.structuredOutputMode, structuredSchemaModes = receipt.schemaModes, verifiedStructuredCompatibilityKeys = receipt.verifiedStructuredCompatibilityKeys)
                         checkpointAfterCleanup(batch.id, run, event = "READINESS_CHECKPOINT")
                     }
-                ).run(suite, policy, usesLocal, supportsTools)
-                if (!readiness.ready) {
-                    val cause = readiness.probes.firstNotNullOfOrNull { it.sample?.failure }
-                        ?: BenchmarkFailure("READINESS_NOT_VERIFIED", "readiness", readiness.checks.firstOrNull { it.id in readiness.requiredCheckIds && it.status != BenchmarkReadinessStatus.PASSED }?.detail ?: "Required readiness checks were not positively verified.", owner = "benchmark", scope = "profile")
+                ).run(
+                    suite,
+                    policy,
+                    usesLocal,
+                    supportsTools,
+                    scopedCapabilities = batch.mode == BenchmarkMode.STANDARD && item.auditModelBinding == null && primary.compatibleType in setOf(ClientType.OPENAI, ClientType.OPENROUTER, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.NVIDIA)
+                )
+                if (!readiness.independentCasesReady) {
+                    val blocker = readiness.checks.firstOrNull { it.id in readiness.requiredCheckIds && it.id !in readiness.scopedBlockedCheckIds && it.status != BenchmarkReadinessStatus.PASSED }
+                    val cause = blocker?.sample?.failure
+                        ?: BenchmarkFailure("READINESS_NOT_VERIFIED", "readiness", blocker?.detail ?: "Required readiness checks were not positively verified.", owner = "benchmark", scope = "profile", failureScope = BenchmarkFailureScope.PROFILE)
                     return appendDependentSkips(run.copy(stoppedReason = cause.message), suite, cause)
                 }
                 checkpointAfterCleanup(batch.id, run, event = "READINESS_FINISHED")
@@ -473,6 +480,12 @@ class BenchmarkBatchRunner @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 if ((engineering != null || item.resumeCommittedCases) && run.samples.any { it.testId == test.id }) continue
                 // No admission lease, attempt identity or generation receipt for an unmet dependency.
+                val capability = benchmarkReadinessDisposition(test, run.readiness)
+                if (capability != null) {
+                    run = run.copy(samples = run.samples + capability)
+                    checkpointAfterCleanup(batch.id, run, event = "CASE_CAPABILITY_SKIPPED")
+                    continue
+                }
                 val dependency = benchmarkUnmetDependency(test, run.samples)
                 if (dependency != null) {
                     run = run.copy(samples = run.samples + dependency)
@@ -871,7 +884,7 @@ class BenchmarkBatchRunner @Inject constructor(
             loadRegime = resident?.regime ?: "remote_unknown", residentMatch = resident, cacheConfigured = after?.loaded?.cacheEnabled
         )
         result = result.withPreparationEvidence(beforeInspection, latestInspection, started, android.os.SystemClock.elapsedRealtime(), before)
-        result = result.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion, readiness = true), settingsReceipt = benchmarkSettingsReceipt(profile, test, request.executionPolicy, result, request), cacheRegime = benchmarkObservedCache(result))
+        result = result.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion, readiness = true), settingsReceipt = benchmarkSettingsReceipt(profile, test, request.executionPolicy, result, request), cacheRegime = benchmarkObservedCache(result)).withFailureScope(true)
         withContext(NonCancellable) { retained(result) }
         failure?.takeIf { it is CancellationException }?.let { throw it }
         return result

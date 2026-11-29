@@ -91,6 +91,18 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive(head), runs.arguments["commit_sha"])
     }
 
+    @Test fun shorthandDiagnosisStartsSelectedTargetBootstrap() {
+        for (task in listOf("Diagnose CI", "Please investigate CI on the current branch.")) {
+            val plan = GitHubCiInvestigationRecovery(task)
+            assertTrue(plan.bootstrap(selectedTools))
+            val status = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(context, status.name)
+            assertEquals(JsonPrimitive("status"), status.arguments["action"])
+            assertEquals(JsonPrimitive(true), status.arguments["verify_live"])
+        }
+        assertFalse(GitHubCiInvestigationRecovery("Explain CI").bootstrap(selectedTools))
+    }
+
     @Test fun bootstrapRequiresExactSelectionAdmissionAndDiagnosisIntent() {
         assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(tools))
         assertFalse(GitHubCiInvestigationRecovery("Diagnose CI failures").bootstrap(selectedTools) { false })

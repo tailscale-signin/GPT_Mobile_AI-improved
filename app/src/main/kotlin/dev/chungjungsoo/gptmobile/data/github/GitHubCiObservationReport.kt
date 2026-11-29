@@ -14,12 +14,14 @@ internal object GitHubCiObservationReport {
     private val sha = Regex("[a-fA-F0-9]{40}")
     private val simpleDiagnosis = Regex("(?i)^(?:please\\s+)?(?:diagnose|investigate|inspect|check)\\s+(?:CI|workflow)\\s+(?:failures?|errors?)(?:\\s+on\\s+the\\s+(?:selected|current)\\s+(?:revision|branch))?[.!?]?$")
 
+    private val directDiagnosis = Regex("(?i)^(?:please\\s+)?(?:diagnose|investigate)\\s+CI(?:\\s+on\\s+the\\s+(?:selected|current)\\s+(?:revision|branch))?[.!?]?$")
+
     fun matches(task: String): Boolean {
         val requirements = GitHubRequestCompletion.requirements(task)
         val preset = GitHubWorkflowPreset.selected("diagnose_ci")
         return requirements == GitHubRequestCompletion.requirements(preset.prompt()) ||
             requirements.size == 1 &&
-            simpleDiagnosis.matches(requirements.single())
+            (simpleDiagnosis.matches(requirements.single()) || directDiagnosis.matches(requirements.single()))
     }
 
     fun render(task: String, receipts: Map<String, JsonObject>, now: Long, epoch: Long): Pair<String, JsonObject>? =

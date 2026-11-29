@@ -377,6 +377,23 @@ internal class GitHubDispatchAccounting(
                 )
                 put("expected_absence_responses", expectedAbsenceResponses)
                 put("unobserved_read_requests", pending.values.count { !it.mutation })
+                // Transport silence has no HTTP status. Keep bounded per-request
+                // identities for recovery without retaining private paths or queries.
+                if (pending.isNotEmpty()) {
+                    put("unanswered_requests", JsonArray(pending.entries.take(32).map { (id, request) ->
+                        buildJsonObject {
+                            put("request_id", id)
+                            put("endpoint_class", request.endpoint)
+                            request.targetDigest?.let { put("target_sha256", it) }
+                            request.requestDigest?.let { put("request_sha256", it) }
+                            put("mutation", request.mutation)
+                            put("state", if (request.mutation) "UNKNOWN_OUTCOME" else "NO_RESPONSE_OBSERVED")
+                            put("elapsed_ms", (now() - request.startedAt).coerceAtLeast(0))
+                            request.readAttempt?.let { put("read_attempt", it) }
+                        }
+                    }))
+                    put("omitted_unanswered_requests", (pending.size - 32).coerceAtLeast(0))
+                }
                 put("observation_mismatches", observationMismatches)
                 put("cached_read_observations", cachedReads)
                 if (freshnessObservations.isNotEmpty()) put("read_freshness", kotlinx.serialization.json.JsonArray(freshnessObservations.values.toList()))

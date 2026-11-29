@@ -13,6 +13,28 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GitHubDispatchAccountingTest {
+    @Test fun unansweredReadRetainsItsOwnEndpointIdentityWithoutInventingHttpStatus() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        withContext(accounting) {
+            val metadata = GitHubDispatchAccounting.started(false, "/repos/o/r")
+            GitHubDispatchAccounting.responded(false, 200, metadata)
+            GitHubDispatchAccounting.started(false, "/repos/o/r/actions/runs?private=value")
+        }
+        val result = accounting.finish(
+            AgentToolResult("diagnosis", ToolResultContent.Text("DNS failure"), true, errorCode = "GITHUB_TRANSIENT_NETWORK"),
+            false
+        )
+        val receipt = requireNotNull(result.executionReceipt)
+        val unanswered = (receipt["unanswered_requests"] as JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive("ACTIONS"), unanswered["endpoint_class"])
+        assertEquals(JsonPrimitive("NO_RESPONSE_OBSERVED"), unanswered["state"])
+        assertEquals(JsonPrimitive(false), unanswered["mutation"])
+        assertEquals(null, unanswered["http_status"])
+        assertEquals(null, receipt["http_status"])
+        assertEquals(false, receipt.toString().contains("private=value"))
+        assertEquals(JsonPrimitive(0), receipt["omitted_unanswered_requests"])
+    }
+
     @Test fun nativeResponseRetainsVersionPermissionsRateStateAndContractWithRequestIdentity() = runTest {
         val accounting = GitHubDispatchAccounting(record = {})
         val headers = mapOf("X-GitHub-Api-Version-Selected" to "2026-03-10", "X-RateLimit-Remaining" to "42", "X-Accepted-GitHub-Permissions" to "actions=read")

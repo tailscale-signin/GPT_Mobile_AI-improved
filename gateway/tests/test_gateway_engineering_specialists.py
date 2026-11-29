@@ -40,6 +40,25 @@ class SpecialistTests(unittest.TestCase):
         self.assertEqual(2, self.backend.model.call_count)
         self.assertFalse(any(key.startswith('private_') for key in self.job['data']))
 
+    def test_parallel_specialists_preserve_the_request_principal_context(self):
+        from gateway_security import current_device
+        barrier = threading.Barrier(2)
+        seen = []
+
+        def model(local, role, evidence):
+            barrier.wait(timeout=2)
+            seen.append(current_device.get())
+            return {'findings': [role], 'paths': ['file.py']}
+
+        self.backend.model.side_effect = model
+        token = current_device.set('specialist-owner')
+        try:
+            result = investigate(self.backend, self.job, self.tasks)
+        finally:
+            current_device.reset(token)
+        self.assertEqual(['specialist-owner', 'specialist-owner'], seen)
+        self.assertTrue(all(row['status'] == 'COMPLETED' for row in result))
+
     def test_worker_cannot_execute_commands_or_edit(self):
         for action in ('check', 'commit', 'write'):
             with self.subTest(action=action):

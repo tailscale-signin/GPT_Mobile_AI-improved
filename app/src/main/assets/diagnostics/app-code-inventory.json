@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "bdec127fdadb1bab06b8226561df87080800b0a8a2de67b305983ffeb8aeb59f",
+  "source_digest": "fe4c32a2d289750a886bae30c683fc607912f90ed1ad01ee370d501c9d231ed7",
   "file_count": 3437,
-  "indexed_line_count": 592243,
+  "indexed_line_count": 592295,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 51640
+      "indexed_line_count": 51642
     },
     {
       "id": "agent_tools",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 301,
-      "indexed_line_count": 109679
+      "indexed_line_count": 109729
     },
     {
       "id": "authentication_service",
@@ -1712,8 +1712,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "6101edd4b7e66f33f911099d7532276da170fafd9b0edec5bd37f5ea819f536b",
-      "indexed_lines": 293
+      "sha256": "f66a30ee6d170d1189411667f0be0040f8afafbb7cdfc4c879a17b62069e1655",
+      "indexed_lines": 295
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNoOutputProgress.kt",
@@ -22824,8 +22824,8 @@
       "path": "gateway/v14/code_graph/engine.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "51c2acea95bbadd35959e197c63ead8a75a2a3e365bc60c52484ce5ad6bc4cb6",
-      "indexed_lines": 730
+      "sha256": "5e1203b57a3eee47a63b0613ed401093760cf3b908fd4a854390f84d049d2c59",
+      "indexed_lines": 753
     },
     {
       "path": "gateway/v14/code_graph/extract.py",
@@ -23174,8 +23174,8 @@
       "path": "gateway/v14/engineering_specialists.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "756e4c17ac7207231c195b2c1606d7712acec0eaaa07db01ac0e81917716419e",
-      "indexed_lines": 123
+      "sha256": "b01cdc5cb2b515d5eeb22b184239ee9b4e649f005f8564020aab4b1d7be9abc4",
+      "indexed_lines": 127
     },
     {
       "path": "gateway/v14/engineering_validation.py",
@@ -23636,8 +23636,8 @@
       "path": "gateway/v14/workspace_task_plan.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c8d41312052b78b43b342957032a4415a2dfc6b080e79b956ccc3e3489b54858",
-      "indexed_lines": 192
+      "sha256": "fee5f458ba4fadced914788ede7a710fd0605390e0983a2deda222a1f2dd2782",
+      "indexed_lines": 215
     },
     {
       "path": "gateway/v14/workspace_terminal.py",

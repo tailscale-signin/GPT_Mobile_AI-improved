@@ -14,6 +14,7 @@ from . import SCHEMA_VERSION, EXTRACTOR_VERSION
 from .extract import identity, compact_fragment
 
 MAX_GRAPH_BYTES = 128 * 1024 * 1024
+MAX_IMPACT_NODES = 10000
 
 
 def encoded(value):
@@ -500,18 +501,38 @@ class Graph:
         return {'status': 'NO_PATH_IN_INDEX', 'visited_nodes': len(seen), 'hop_limit': max_hops}
 
     def impact(self, paths, depth=2):
-        seeds = {key for key, n in self.nodes.items() if n['path'] in paths}
-        distances = {key: 0 for key in seeds}
-        frontier = set(seeds)
+        requested = set(paths)
+        seeds = sorted((key for key, n in self.nodes.items() if n['path'] in requested),
+                       key=lambda key: (self.nodes[key]['path'], self.nodes[key]['line'], key))
+        distances = {key: 0 for key in seeds[:MAX_IMPACT_NODES]}
+        frontier = list(distances)
+        truncated = len(seeds) > len(frontier)
+        # Expand only nodes actually admitted under the cap. An omitted frontier
+        # must never become a new traversal root or silently disappear from coverage.
         for step in range(1, min(depth, 6) + 1):
-            following = set()
+            if truncated or not frontier:
+                break
+            following = []
             for key in frontier:
-                for edge in self.incoming[key] + self.out[key]:
-                    if edge['relation'] != 'contains':
-                        following.update([edge['source'], edge['target']])
-            frontier = following - distances.keys()
-            for key in sorted(frontier)[:max(0, 10000 - len(distances))]:
-                distances[key] = step
+                # Reverse dependencies first: callers and affected tests are more
+                # useful for impact inspection than unrelated outgoing branches.
+                for edges in (self.incoming[key], self.out[key]):
+                    for edge in edges:
+                        if edge['relation'] == 'contains':
+                            continue
+                        other = edge['source'] if edge['target'] == key else edge['target']
+                        if other in distances or other not in self.nodes:
+                            continue
+                        if len(distances) >= MAX_IMPACT_NODES:
+                            truncated = True
+                            break
+                        distances[other] = step
+                        following.append(other)
+                    if truncated:
+                        break
+                if truncated:
+                    break
+            frontier = following
         files = {}
         for key, distance in distances.items():
             path = self.nodes[key]['path']
@@ -519,8 +540,10 @@ class Graph:
         tests = [{'path': path, 'distance': distance, 'reason': 'Indexed dependency path', 'execution_status': 'NOT_RUN'}
                  for path, distance in sorted(files.items(), key=lambda pair: (pair[1], pair[0])) if is_test(path)]
         return {'paths': [{'path': p, 'distance': d} for p, d in sorted(files.items(), key=lambda pair: (pair[1], pair[0]))],
-                'tests': tests, 'unindexed_paths': sorted(set(paths) - {n['path'] for n in self.nodes.values()}),
-                'max_depth': depth, 'required_ci_unchanged': True, 'runtime_verified': False}
+                'tests': tests, 'unindexed_paths': sorted(requested - {n['path'] for n in self.nodes.values()}),
+                'max_depth': depth, 'visited_nodes': len(distances), 'seed_nodes': len(seeds),
+                'truncated': truncated, 'confidence': 'SOURCE_CANDIDATES',
+                'required_ci_unchanged': True, 'runtime_verified': False}
 
     def architecture(self):
         dependencies = collections.defaultdict(set)

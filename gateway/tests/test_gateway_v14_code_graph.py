@@ -77,6 +77,23 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual('NOT_RUN', result['tests'][0]['execution_status'])
         self.assertTrue(result['required_ci_unchanged'])
 
+    def test_impact_bounds_the_seed_set_and_each_expanded_frontier(self):
+        graph = Graph(snapshot({'service.py': 'def run(): return 1\n',
+                                **{f'tests/test_{i}.py': 'from service import run\ndef check(): return run()\n'
+                                   for i in range(8)}}))
+        with patch('v14.code_graph.engine.MAX_IMPACT_NODES', 4):
+            impact = graph.impact(['service.py'], depth=6)
+            self.assertTrue(impact['truncated'])
+            self.assertEqual(4, impact['visited_nodes'])
+            self.assertEqual('SOURCE_CANDIDATES', impact['confidence'])
+            self.assertTrue(impact['required_ci_unchanged'])
+            self.assertFalse(impact['runtime_verified'])
+            all_seeds = graph.impact(list(graph.snapshot['manifest']), depth=6)
+            self.assertTrue(all_seeds['truncated'])
+            self.assertEqual(4, all_seeds['visited_nodes'])
+            self.assertGreater(all_seeds['seed_nodes'], 4)
+        self.assertFalse(graph.impact(['service.py'])['truncated'])
+
     def test_changing_callee_invalidates_unchanged_callers(self):
         files = {'service.py': 'def run(): return 1\n', 'tests/test_service.py': 'from service import run\ndef test_run():\n    run()\n'}
         old = Graph(snapshot(files))

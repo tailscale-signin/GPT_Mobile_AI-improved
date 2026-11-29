@@ -25,13 +25,23 @@ def status(job):
     if data.get('changes'):
         from v14.engineering_validation import patch_identity
         active_patch = patch_identity(data['head_sha'], data['changes'])
+    accepted = {row['id']: row for row in job['request'].get('acceptance', [])}
+    receipts = {row.get('receipt_sha256'): row for row in data.get('workspace_receipts', [])}
     rows, observed = [], set()
     for item in plan['items']:
         state = item['state'] if current else 'STALE'
         dependencies_observed = observed.issuperset(item['depends_on'])
-        if state == 'EVIDENCE_OBSERVED' and (not dependencies_observed or
-                active_patch is not None and item.get('observed_patch_identity') != active_patch):
-            state = 'PENDING'
+        if state == 'EVIDENCE_OBSERVED':
+            # A checkpoint is a reference to proof, not proof itself. Revalidate
+            # after restart, receipt retirement or a superseding check result.
+            expected = required_cases(accepted, item)
+            proof = [observed_check(data, receipts.get(ref)) for ref in item.get('receipt_ids', [])]
+            patch = item.get('observed_patch_identity')
+            cases = set().union(*(entry[1] for entry in proof if entry is not None))
+            if (not dependencies_observed or not patch or not expected or not proof
+                    or any(entry is None or entry[0] != patch for entry in proof)
+                    or not expected <= cases or active_patch is not None and patch != active_patch):
+                state = 'PENDING'
         if state == 'EVIDENCE_OBSERVED':
             observed.add(item['id'])
         rows.append(dict(item, state=state, ready=state == 'PENDING' and dependencies_observed))
@@ -85,11 +95,23 @@ def next_work(job):
         from v14.engineering_validation import patch_identity
         patch = patch_identity(data['head_sha'], data['changes'])
         observations = {patch: observations.get(patch, [])}
-    children = {item['id']: 0 for item in ready}
+    children = {item['id']: set() for item in plan['items']}
     for item in plan['items']:
-        for dependency in item['depends_on']:
-            if dependency in children:
-                children[dependency] += 1
+        if item['state'] != 'EVIDENCE_OBSERVED':
+            for dependency in item['depends_on']:
+                children[dependency].add(item['id'])
+
+    def downstream(root):
+        # The admitted DAG has at most 80 nodes; count distinct reachable
+        # outstanding packages rather than double-counting diamond dependencies.
+        seen, pending = {root}, list(children[root])
+        while pending:
+            child = pending.pop()
+            if child not in seen:
+                seen.add(child)
+                pending.extend(children[child])
+        return len(seen) - 1
+
     decisions = []
     for item in ready:
         expected = required_cases(accepted, item)
@@ -109,7 +131,8 @@ def next_work(job):
         else:
             decision.update(reason='READY_DEPENDENCIES', role=item['role'], paths=item['paths'][:4],
                             evidence_cases=sorted(expected)[:8])
-        priority = (shortest is None, -children[item['id']], -len(item['requirement_ids']), len(item['paths']), item['id'])
+        priority = (shortest is None, -downstream(item['id']), -len(children[item['id']]),
+                    -len(item['requirement_ids']), len(item['paths']), item['id'])
         decisions.append((priority, decision))
     return min(decisions, key=lambda candidate: candidate[0])[1]
 

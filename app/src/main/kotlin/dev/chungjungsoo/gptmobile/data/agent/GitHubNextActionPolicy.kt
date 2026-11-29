@@ -191,6 +191,7 @@ internal object GitHubNextActionPolicy {
             (row["pending_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>()
                 .map { it.content }.distinct().map { it to row.text("id") }
         }.groupBy({ it.first }, { it.second })
+
         // A long prerequisite chain can be more valuable than an equally sized
         // immediate fan-out. Count unique reachable outstanding criteria with a
         // bounded, cycle-safe walk; this is scheduling priority, never proof.
@@ -207,6 +208,7 @@ internal object GitHubNextActionPolicy {
             }
             return visited.size - 1
         }
+
         val waitingForCi = report["observation_state"] == JsonPrimitive("WAITING_FOR_CI")
         var unavailable = 0
         var blockedCount = 0

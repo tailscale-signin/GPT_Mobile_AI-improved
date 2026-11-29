@@ -273,6 +273,37 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
         self.job['data']['head_sha'] = 'b' * 40
         self.assertIsNone(workspace_task_plan.next_work(self.job))
 
+    def test_scheduler_prioritizes_transitive_outstanding_dependencies(self):
+        self.observe_check('unrelated', [])
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'a-short', 'requirement_ids': ['r1']},
+            {'id': 'z-long', 'requirement_ids': ['r2']},
+            {'id': 'short-child', 'requirement_ids': ['r1'], 'depends_on': ['a-short']},
+            {'id': 'long-child', 'requirement_ids': ['r2'], 'depends_on': ['z-long']},
+            {'id': 'long-grandchild', 'requirement_ids': ['r2'], 'depends_on': ['long-child']},
+        ]})
+        self.assertEqual('z-long', workspace_task_plan.next_work(self.job)['id'])
+
+    def test_restarted_plan_revalidates_receipts_and_reopens_dependent_work(self):
+        self.observe_check('first', ['test.one'])
+        self.observe_check('second', ['test.two'])
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'one', 'requirement_ids': ['r1']},
+            {'id': 'two', 'requirement_ids': ['r2'], 'depends_on': ['one']},
+        ]})
+        for name, ref in (('one', 'first'), ('two', 'second')):
+            workspace_task_plan.act(self.job, {'action': 'task_plan_complete', 'id': name, 'receipt_sha256': [ref]})
+        self.assertEqual(2, workspace_task_plan.status(self.job)['completed'])
+        self.job['data']['workspace_checks']['first']['status'] = 'FAILED'
+        plan = workspace_task_plan.status(self.job)
+        self.assertEqual(0, plan['completed'])
+        self.assertTrue(plan['items'][0]['ready'])
+        self.assertFalse(plan['items'][1]['ready'])
+        self.assertEqual('one', workspace_task_plan.next_work(self.job)['id'])
+        self.job['data']['workspace_checks']['first']['status'] = 'PASSED'
+        self.job['data']['workspace_receipts'].pop(0)
+        self.assertEqual(0, workspace_task_plan.status(self.job)['completed'])
+
     def test_next_work_does_not_combine_different_candidate_patches(self):
         self.observe_check('one', ['test.one'], patch_id='1' * 64)
         self.observe_check('two', ['test.two'], patch_id='2' * 64)

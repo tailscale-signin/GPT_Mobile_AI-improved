@@ -1,5 +1,5 @@
 CI policy passed
-App audit inventory: 3425 files, 26 areas; executed-line coverage unavailable.
+App audit inventory: 3437 files, 26 areas; executed-line coverage unavailable.
 Dependency declarations use the shared version catalog.
 .{"status": "SUFFICIENT"}
 .{"status": "SUFFICIENT"}
@@ -11,8 +11,8 @@ Dependency declarations use the shared version catalog.
 ..{"status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
 {"status": "UNKNOWN", "swapCountsAsHeadroom": false}
 .{"status": "SUFFICIENT"}
-........................................................................................................................................................................................................................................................................................................................................................................................................................................{"output": "/tmp/tmpa5z218k4/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
-{"output": "/tmp/tmpa5z218k4/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+........................................................................................................................................................................................................................................................................................................................................................................................................................................{"output": "/tmp/tmpme4_3hfw/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
+{"output": "/tmp/tmpme4_3hfw/qualification.json", "source_areas": 2, "reports": 2, "report_errors": 0}
 {"qualification": "NOT_QUALIFIED", "reason": "BEFORE_MEASUREMENT_IDENTITY_MISSING", "candidateCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 Warning: An error occurred while preparing SDK package CMake 3.22.1: Error reading Zip content from a SeekableByteChannel.:
 Caused by: java.util.zip.ZipException: Archive is not a ZIP archive
@@ -57,7 +57,7 @@ Retry 2/4 after 0s. Gradle cache is retained.
 ..Could not resolve dependency. HTTP 503
 Build process deadline expired; terminating its process group. No automatic retry.
 .Could not GET resource. HTTP 429
-Retry 2/4 after 0.09883656799502205s. Gradle cache is retained.
+Retry 2/4 after 0.09556289800093509s. Gradle cache is retained.
 ..Downloading https://services.gradle.org/distributions/gradle-9.8.0-bin.zip
 Server returned HTTP response code: 500 for URL: https://github.com/gradle/gradle-distributions/releases/download/v9.8.0/gradle-9.8.0-bin.zip
 Retry 2/4 after 0s. Gradle cache is retained.
@@ -189,7 +189,7 @@ Robolectric source cooldowns exceed the remaining provisioning deadline
 universal.apk: v2 and v3 signatures verified
 .............................................................................................................
 ----------------------------------------------------------------------
-Ran 1131 tests in 32.528s
+Ran 1131 tests in 32.623s
 
 OK (skipped=7)
 Prepared pinned Kokoro and streaming ASR JNI inputs; the required model execution gates have not run.
@@ -200,7 +200,7 @@ Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-
 Formal promotions: 0. Receipt review and complete case qualification still required.
 Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-only cases: 1
 Formal promotions: 0. Receipt review and complete case qualification still required.
-Android regex check: 2480 literal patterns, 158 dynamic patterns skipped, 0 errors.
+Android regex check: 2491 literal patterns, 165 dynamic patterns skipped, 0 errors.
 Resource preflight passed (38 XML files checked).
 Icon resources match the reference SVG.
 QNN provenance matches LiteRT-LM 0.18.0 / QAIRT 2.52.0 / QNN EP 2.8.0; device execution remains unverified.

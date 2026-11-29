@@ -24,3 +24,11 @@ Automatic preparation is checked against VoiceSession generation, microphone/dra
 ## Limits
 
 These are scoped host tests with actual source and explicitly identified external ports. They do not compile the entire ChatViewModel, VoiceChatScreen or Android APK, execute Room dispatch transactions, or qualify physical-device speech performance or native-listener accent authenticity. The main-screen receipt compiles only the named exact metadata functions; its remaining lifecycle wiring received an independent source review. Separate native/frontend/adapter receipts cover actual ONNX generation and phonological behavior.
+
+## Packaged-method follow-up
+
+The implementation commit `35d7dc5d24267f711437a7f69d6d4256b9d5c221` compiled and assembled an Android APK in CI. Its next gate measured `VoiceChatSessionScreen` at 18,506 DEX code units, exceeding the unchanged exclusive 16,383 limit. The follow-up extracts 21 lifecycle-aware collectors and 7 preparation effects, preserving live State handles, original effect keys/bodies and queue/replay ownership.
+
+`screen-extraction/manifest.json` records compilation of the actual helpers and 3 actual-effect timing regressions. They revoke room readiness or lifecycle before the original effect executes, with recomposition stopped; an unchanged-access control confirms preflight admission. A controlled model port counts preflight calls, so this does not execute the real repository preflight implementation. The main-metadata receipt was refreshed and its 3 tests passed again. The original 305 checks plus 3 new cases total 308 scoped test executions.
+
+The final follow-up still requires real full-application packaging and a successful packaged DEX-size check. The checker and limit were not changed. See the parent task record for CI identities and publication state. Log files preserve their content with edge whitespace normalized to one final newline.

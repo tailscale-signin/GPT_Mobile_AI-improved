@@ -21,6 +21,7 @@ from test_gitleaks_model_pin import (
     MOCKK_EVIDENCE_PATH,
     MODEL_PACK_PATH,
     NATIVE_PATH,
+    POCKET_FLOW_BASELINE_COMMIT,
     POCKET_PROVENANCE_PATH,
     RECOGNITION_PROVENANCE_PATH,
     REVIEWED_PROVENANCE_PATH,
@@ -29,9 +30,11 @@ from test_gitleaks_model_pin import (
     WAVEFORM_EVIDENCE_PATH,
     isolated_environment,
     pocket_history_fixture_inputs,
+    portuguese_history_fixture_inputs,
     recognition_historical_inputs,
     reviewed_historical_inputs,
     quiet,
+    verified_public_object,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,6 +106,11 @@ def main():
         inputs.update(pocket_history_fixture_inputs())
         inputs.update(recognition_historical_inputs())
         inputs.update(reviewed_historical_inputs())
+        inputs.update(portuguese_history_fixture_inputs())
+        public_commit = verified_public_object(POCKET_FLOW_BASELINE_COMMIT, "commit")
+        summary["publicReferenceObjects"] = [{
+            "object": POCKET_FLOW_BASELINE_COMMIT, "type": "commit", "bytes": len(public_commit),
+        }]
         summary["sourceInputsSha256"] = {
             path: hashlib.sha256(raw).hexdigest() for path, raw in inputs.items()}
         with tempfile.TemporaryDirectory(prefix="secret-history-integrity-") as temporary:
@@ -118,6 +126,13 @@ def main():
             (binary_directory / "gitleaks").symlink_to(scanner)
             environment["PATH"] = str(binary_directory) + os.pathsep + environment.get("PATH", "")
             quiet(["git", "init", "--quiet", "--template="], directory, environment)
+            # Preserve the actual reviewed commit preimage without adding a ref or
+            # changing the fixture history used by the missing-blob assertions.
+            imported = subprocess.run(
+                ["git", "hash-object", "-w", "-t", "commit", "--stdin"], cwd=directory,
+                env=environment, input=public_commit, capture_output=True, timeout=10)
+            if imported.returncode or imported.stdout.decode().strip() != POCKET_FLOW_BASELINE_COMMIT:
+                raise ValueError("public_commit_fixture_identity")
             historical = directory / "history-inert.txt"
             historical.write_text("Ordinary historical content for the missing-object control.\n")
             quiet(["git", "add", "--all"], directory, environment)

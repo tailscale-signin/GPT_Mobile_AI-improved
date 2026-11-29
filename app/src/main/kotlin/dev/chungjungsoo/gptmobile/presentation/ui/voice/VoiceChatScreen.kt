@@ -79,7 +79,6 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
-import dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints
 import dev.chungjungsoo.gptmobile.data.voice.KokoroModelVariant
 import dev.chungjungsoo.gptmobile.data.voice.KokoroOutput
 import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
@@ -101,8 +100,6 @@ import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback
 import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
 import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseRegion
-import dev.chungjungsoo.gptmobile.data.voice.VoicePreparation
-import dev.chungjungsoo.gptmobile.data.voice.VoicePreparationPolicy
 import dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationLocales
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
@@ -239,6 +236,10 @@ internal fun VoiceChatScreen(
         }
         return
     }
+    // Resolve the same navigation/activity owners outside the large session composition.
+    val runtimeOwner: VoiceRuntimeViewModel = hiltViewModel()
+    val backendOwner: VoiceBackendViewModel = hiltViewModel()
+    val benchmarkOwner: VoiceSpeechBenchmarkViewModel = hiltViewModel(LocalActivity.current as? ViewModelStoreOwner ?: checkNotNull(LocalViewModelStoreOwner.current))
     VoiceChatSessionScreen(
         onEnd,
         model,
@@ -246,12 +247,15 @@ internal fun VoiceChatScreen(
         stores,
         initialChatView,
         VoiceChatDestinations(onNavigateToLocalModels, onReviewEvidenceAccess, onProfileSettings, onOpenConversation),
-        bottomInteractionContent
+        bottomInteractionContent,
+        runtimeOwner,
+        backendOwner,
+        benchmarkOwner
     )
 }
 
 /** Saveable State handles stay shared by the screen's effects and action callbacks. */
-private class VoiceChatSessionSavedState(
+internal class VoiceChatSessionSavedState(
     val listeningEntry: VoiceListeningEntry,
     val retainedMessageId: MutableIntState,
     val retainedRunId: MutableState<String>,
@@ -330,7 +334,7 @@ private fun rememberVoiceChatSessionState(initialChatView: Boolean, stores: Voic
     preferencesInitialized = rememberSaveable { mutableStateOf(false) }
 )
 
-private class VoiceChatSessionTransientState(
+internal class VoiceChatSessionTransientState(
     val feedback: VoiceButtonFeedback,
     val profilePreflightReady: MutableState<Boolean>,
     val profilePreflightError: MutableState<String?>,
@@ -421,32 +425,34 @@ private fun VoiceChatSessionScreen(
     initialChatView: Boolean,
     destinations: VoiceChatDestinations,
     bottomInteractionContent: (@Composable () -> Unit)?,
-    runtimeOwner: VoiceRuntimeViewModel = hiltViewModel(),
-    backendOwner: VoiceBackendViewModel = hiltViewModel(),
-    benchmarkOwner: VoiceSpeechBenchmarkViewModel = hiltViewModel(LocalActivity.current as? ViewModelStoreOwner ?: checkNotNull(LocalViewModelStoreOwner.current))
+    runtimeOwner: VoiceRuntimeViewModel,
+    backendOwner: VoiceBackendViewModel,
+    benchmarkOwner: VoiceSpeechBenchmarkViewModel
 ) {
     val context = LocalContext.current
     val settingsScope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
-    val backend by backendOwner.state.collectAsStateWithLifecycle()
+    val lifecycleObservation = lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val lifecycleState by lifecycleObservation
+    val observations = rememberVoiceChatSessionObservations(model, voiceSettings, backendOwner, runtimeOwner)
+    val backend by observations.backend
     // A canceled worker can outlive both its settings subtree and its navigation owner.
     val benchmarkOwnership = VoiceSpeechBenchmarkViewModel.audioOwnership
     val benchmarkLease by benchmarkOwnership.collectAsStateWithLifecycle()
     val benchmarkRunning = benchmarkLease != null
-    val loaded by model.isLoaded.collectAsStateWithLifecycle()
-    val roomReady by model.voiceRoomReady.collectAsStateWithLifecycle()
-    val admission by model.voiceAdmission.collectAsStateWithLifecycle()
-    val saveError by voiceSettings.saveError.collectAsStateWithLifecycle()
-    val features by model.featureSettings.collectAsStateWithLifecycle()
-    val messages by model.groupedMessages.collectAsStateWithLifecycle()
-    val runs by model.agentRunsById.collectAsStateWithLifecycle()
-    val stoppedRuns by model.stoppedVoiceRuns.collectAsStateWithLifecycle()
-    val toolEvents by model.toolEventsByRun.collectAsStateWithLifecycle()
-    val profiles by model.platformsInApp.collectAsStateWithLifecycle()
-    val activeProfiles by model.activePlatformUids.collectAsStateWithLifecycle()
-    val room by model.chatRoom.collectAsStateWithLifecycle()
-    val chatModels by model.chatPlatformModels.collectAsStateWithLifecycle()
+    val loaded by observations.loaded
+    val roomReady by observations.roomReady
+    val admission by observations.admission
+    val saveError by observations.saveError
+    val features by observations.features
+    val messages by observations.messages
+    val runs by observations.runs
+    val stoppedRuns by observations.stoppedRuns
+    val toolEvents by observations.toolEvents
+    val profiles by observations.profiles
+    val activeProfiles by observations.activeProfiles
+    val room by observations.room
+    val chatModels by observations.chatModels
     val savedState = rememberVoiceChatSessionState(initialChatView, stores)
     val listeningEntry = savedState.listeningEntry
     var retainedMessageId by savedState.retainedMessageId
@@ -469,7 +475,7 @@ private fun VoiceChatSessionScreen(
     var retainedReview by savedState.retainedReview
     var retainedSubmittedRequestId by savedState.retainedSubmittedRequestId
     var retainedMuted by savedState.retainedMuted
-    val speakingNotification by runtimeOwner.background.notification.collectAsStateWithLifecycle()
+    val speakingNotification by observations.speakingNotification
     val runtime = remember(model, stores, runtimeOwner) {
         runtimeOwner.acquire(model, stores) { session ->
             session.restore(retainedTranscript, retainedReply, retainedReview, pending = false, pendingRequestId = retainedSubmittedRequestId, translationSource = retainedTranslationSource)
@@ -481,10 +487,11 @@ private fun VoiceChatSessionScreen(
     var profilePreflightError by transientState.profilePreflightError
     val systemAudio = runtime.system
     val localRecognition = runtime.recognition
-    val recognitionEvidence by localRecognition.executionEvidence.collectAsStateWithLifecycle()
+    val runtimeObservations = rememberVoiceChatRuntimeObservations(runtime, stores)
+    val recognitionEvidence by runtimeObservations.recognitionEvidence
     val kokoroOutput = runtime.kokoro
     val audio = runtime.audio
-    val playbackHasMeter by audio.playbackHasMeter.collectAsStateWithLifecycle()
+    val playbackHasMeter by runtimeObservations.playbackHasMeter
     val session = runtime.session
     SideEffect { session.holdAudio(benchmarkOwnership.value != null) }
     val tuningConfiguration = runtime.tuningConfiguration
@@ -497,8 +504,8 @@ private fun VoiceChatSessionScreen(
     var manualMessage by runtime.manualMessage
     var refreshMutedBaseline by runtime.refreshMutedBaseline
     val voiceReady = loaded && roomReady && backend.loaded && playbackPrimed && selectedProfile != null && profilePreflightReady
-    val kokoroModel by stores.kokoro.state.collectAsStateWithLifecycle()
-    val state by session.presentationStates.collectAsStateWithLifecycle()
+    val kokoroModel by runtimeObservations.kokoroModel
+    val state by runtimeObservations.state
     SideEffect {
         if (state.phase != VoicePhase.CLOSED) {
             retainedTranscript = state.transcript
@@ -510,8 +517,8 @@ private fun VoiceChatSessionScreen(
         }
     }
     val enabled = features.isToolPluginEnabled(ToolPluginId.VOICE_CHAT)
-    val savedPreferences by voiceSettings.preferences.collectAsStateWithLifecycle()
-    val setupPlans by voiceSettings.setupPlans.collectAsStateWithLifecycle()
+    val savedPreferences by observations.savedPreferences
+    val setupPlans by observations.setupPlans
     var preferencesApplied by transientState.preferencesApplied
     val currentEnabled by rememberUpdatedState(enabled && loaded && roomReady && backend.loaded)
     val currentReadyForNewWork by rememberUpdatedState(preferencesApplied)
@@ -535,7 +542,8 @@ private fun VoiceChatSessionScreen(
     var recognitionThreads by savedState.recognitionThreads
     val recognitionConfiguration = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads, recognitionComputeAutomatic).supported()
     val recognitionStore = remember(stores, recognitionConfiguration) { stores.recognition.store(recognitionConfiguration) }
-    val localModel by recognitionStore.state.collectAsStateWithLifecycle()
+    val localModelObservation = recognitionStore.state.collectAsStateWithLifecycle()
+    val localModel by localModelObservation
     LaunchedEffect(recognitionStore) { recognitionStore.refresh(forceVerification = false) }
     var synthesis by transientState.synthesis
     var replyLanguage by transientState.replyLanguage
@@ -630,28 +638,7 @@ private fun VoiceChatSessionScreen(
     var modelChangeError by transientState.modelChangeError
     var tuning by transientState.tuning
     var preferencesInitialized by savedState.preferencesInitialized
-    LaunchedEffect(model, enabled, roomReady, room.id, room.privacyModeLocked, selectedProfile, lifecycleState, settingsOpen) {
-        profilePreflightReady = false
-        profilePreflightError = null
-        val profile = selectedProfile ?: return@LaunchedEffect
-        if (!enabled || !roomReady || settingsOpen || lifecycleState != Lifecycle.State.RESUMED) return@LaunchedEffect
-        try {
-            // This checks the same retained account/policy used at dispatch. A
-            // changed selection cancels the old check before it can open capture.
-            model.preflightVoiceProfile(profile)
-            currentCoroutineContext().ensureActive()
-            profilePreflightReady = true
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: IllegalStateException) {
-            currentCoroutineContext().ensureActive()
-            profilePreflightError = failure.message?.removePrefix("POLICY_RESTRICTED:")?.trim()
-                ?: "This AI profile needs attention. Choose another profile or review its settings in chat."
-        } catch (_: Exception) {
-            currentCoroutineContext().ensureActive()
-            profilePreflightError = "Could not check this AI profile. Open chat to review its connection, or choose another profile."
-        }
-    }
+    VoiceChatProfilePreflightEffect(model, observations, selectedProfile, lifecycleObservation, enabled, savedState, transientState)
     LaunchedEffect(savedPreferences, runtime, backend.loaded) {
         val saved = savedPreferences ?: return@LaunchedEffect
         if (!preferencesApplied && backend.loaded) {
@@ -937,77 +924,27 @@ private fun VoiceChatSessionScreen(
         session.automaticListeningAvailable = { automaticListeningReady && !runtimeOwner.background.playingElsewhere(runtime) }
         if (chatView || settingsOpen || routeOpen) listeningEntry.cancel()
     }
-    val installOnVoiceLaunch = foregroundVoice && loaded && room.id > 0 && !chatView
-    LaunchedEffect(voiceSettings, installOnVoiceLaunch) {
-        if (installOnVoiceLaunch) voiceSettings.onVoiceLaunch()
-    }
-    val prepareProfile = foregroundVoice && room.id > 0 && !chatView && profilePreflightReady && features.readiness.enabled && !state.awaitingReply
-    val networkEpoch by ReadinessHints.networkEpoch.collectAsStateWithLifecycle()
-    val readinessEpoch by dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.changes.collectAsStateWithLifecycle()
-    val chatTools by model.chatToolConfig.collectAsStateWithLifecycle()
-    val prepareListening = foregroundVoice && profilePreflightReady && features.readiness.enabled && !chatView && !translationMode && !room.privacyModeLocked && !room.isTemporary
-    LaunchedEffect(prepareListening, session, selectedProfile, room.id, chatTools, features.readiness, features.remoteMcpConnections, networkEpoch, readinessEpoch) {
-        val profile = selectedProfile ?: return@LaunchedEffect
-        if (prepareListening) {
-            model.prepareListeningSession(session.states, profile, chatTools, features.remoteMcpConnections && runtimeOwner.canPrepareRemoteCatalogues(features.readiness))
-        }
-    }
-    LaunchedEffect(prepareProfile, selectedProfile, features.readiness, room.id, room.privacyModeLocked, networkEpoch) {
-        val profile = selectedProfile ?: return@LaunchedEffect
-        if (prepareProfile) runtimeOwner.prepareProfile(profile, features.readiness, room.id, room.privacyModeLocked)
-    }
-    LaunchedEffect(session, state.reply, state.awaitingReply, performance, speakWhileGenerating, foregroundVoice) {
-        if (!foregroundVoice) return@LaunchedEffect
-        session.awaitSpeechFlush()
-    }
-    val preparingTranslation = translationOutput != null || portugueseOutput != null || translationPreparationFactory != null
-    val localSpeech = preparingTranslation || backend.backend != VoiceSpeechBackend.GATEWAY_CUDA
-    val prepareSpeech = voiceScreenActive &&
-        preferencesApplied &&
-        spokenReplies &&
-        (translationPreparationFactory != null || outputSelection().canSpeak) &&
-        backend.loaded &&
-        (if (translationMode && translationOutput == null) translationPreparationFactory != null else true) &&
-        selectedOutputFactory.isReady() &&
-        (!selectedOutputFactory.requiresKokoroAssets || kokoroModel?.status == LocalVoiceModelStatus.READY) &&
-        (preparingTranslation || backend.backend.forSynthesis(synthesis) == backend.backend) &&
-        (localSpeech || voiceReady) &&
-        (!chatView || state.awaitingReply)
-    val preparation = if (prepareSpeech) {
-        VoicePreparationPolicy.stage(
-            state.phase,
-            state.awaitingReply,
-            state.hasDraft,
-            localSpeech,
-            admission?.stage == VoiceAdmissionStage.ACCEPTED,
-            openingMicrophone = captureBackend() == VoiceRecognitionBackend.LOCAL_MOONSHINE && !state.muted && (recognitionReady || localModel.status == LocalVoiceModelStatus.CHECKING),
-            turnReady = roomReady && selectedProfile != null
-        )
-    } else {
-        VoicePreparation.NONE
-    }
-    // STARTING may cancel an earlier output as the microphone takes ownership. Re-arm the
-    // asset stage there, then queue native preparation once capture owns the exclusive gate.
-    LaunchedEffect(kokoroOutput, preparation, state.phase, kokoroVoice, rate, kokoroThreads, performance, selectedOutputFactory, enabled, loaded, roomReady, synthesis) {
-        val voice = kokoroVoice ?: KokoroVoice.HEART.takeIf { preparingTranslation }
-        if (preparation != VoicePreparation.NONE && voice != null && benchmarkOwnership.value == null) {
-            kokoroOutput?.prewarm(voice, assetsOnly = preparation == VoicePreparation.ASSETS)
-        } else {
-            kokoroOutput?.cancelPrewarm()
-            if (!enabled || !roomReady || !outputSelection().canSpeak && translationPreparationFactory == null || translationOutput == null && portugueseOutput == null && !translationMode && backend.backend.forSynthesis(synthesis) != backend.backend) kokoroOutput?.releaseWarmModel()
-        }
-    }
-    LaunchedEffect(localRecognition, recognitionConfiguration, captureLanguage(), captureLanguages(), recognitionReady, preferencesApplied, voiceScreenActive, state.phase, captureBackend()) {
-        if (voiceScreenActive &&
-            preferencesApplied &&
-            recognitionReady &&
-            captureBackend() == VoiceRecognitionBackend.LOCAL_MOONSHINE &&
-            benchmarkOwnership.value == null &&
-            state.phase in setOf(VoicePhase.PAUSED, VoicePhase.REVIEWING, VoicePhase.THINKING)
-        ) {
-            localRecognition.prewarm()
-        }
-    }
+    VoiceChatReadinessEffects(model, voiceSettings, runtimeOwner, runtime, observations, runtimeObservations, selectedProfile, foregroundVoice, savedState, transientState)
+    VoiceChatSpeechPreparationEffects(
+        runtime = runtime,
+        observations = observations,
+        runtimeObservations = runtimeObservations,
+        localModelObservation = localModelObservation,
+        voiceScreenActive = voiceScreenActive,
+        enabled = enabled,
+        selectedProfile = selectedProfile,
+        voiceReady = voiceReady,
+        recognitionReady = recognitionReady,
+        recognitionConfiguration = recognitionConfiguration,
+        translationPreparationFactory = translationPreparationFactory,
+        selectedOutputFactory = selectedOutputFactory,
+        savedState = savedState,
+        transientState = transientState,
+        outputSelection = ::outputSelection,
+        captureLanguage = ::captureLanguage,
+        captureLanguages = ::captureLanguages,
+        captureBackend = ::captureBackend
+    )
     val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissionRequestInFlight = false
         permission = granted

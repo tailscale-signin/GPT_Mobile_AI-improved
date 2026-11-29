@@ -215,7 +215,9 @@
     "Return source-rich cached-first task context, explicit diagnostic hydration, pinned deferred ranges and authorized background preparation; rank retained metadata with BM25F and bounded on-device summary embeddings under current memory policy.",
     "Project indexed graph queries by relevance and incident degree with separate node/edge continuations, and resolve lightweight JVM import/alias/extension candidates without claiming compiler or exhaustive coverage.",
     "Shape native responses to the remaining byte allowance, preserve useful projected source/graph evidence and exact issued recipes, and debit only the admitted representation while retaining hard caps and periodic progress controls.",
-    "Preserve concurrent 35d7dc5 Portuguese speech implementation and its exact source, license, test and evidence paths while retaining separate host/native and current Android/device qualification boundaries."
+    "Preserve concurrent 35d7dc5 Portuguese speech implementation and its exact source, license, test and evidence paths while retaining separate host/native and current Android/device qualification boundaries.",
+    "Add verified optional tiny-voca European Portuguese CPU voices and the complete local phoneme frontend to ordinary replies and paired translation, with experimental São Miguel final-R controls, duration-derived captions, single-owner tempo, durable accepted voice/profile replay, explicit silent delivery and observed Portuguese execution diagnostics.",
+    "Retain the separate desktop Piper Azorean pronunciation bridge, public-source research profiles and reproducible paired evaluation tooling alongside actual Android model, frontend, routing and lifecycle validation evidence."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -264,7 +266,10 @@
     "The optional Portuguese CPU voice pack and experimental Sao Miguel rules have host/native evidence from their implementation work; this issue sweep does not qualify physical handset playback, a complete native Azorean accent, or full current-head Android execution.",
     "The standalone mainland-to-Azorean bridge is an experimental CPU research workflow, not an installed or qualified Android accent voice. Front-vowel candidates unsupported by the pinned voice training evidence remain rejected; native-listener accent validation and Android voice import remain unqualified.",
     "On-device preparation and graph improvements have scoped host regressions; live repository-wide index coverage, an 80 percent reference-resolution gain, native embedding quality and sub-500 ms device latency are not yet measured. Exact snippet tokenizer counts remain unknown without an authorized selected tokenizer.",
-    "The concurrent Portuguese speech implementation retains its own scoped host/native evidence. This GitHub follow-up does not qualify its combined Android package, physical-device behavior, latency or native-listener accent authenticity."
+    "The concurrent Portuguese speech implementation retains its own scoped host/native evidence. This GitHub follow-up does not qualify its combined Android package, physical-device behavior, latency or native-listener accent authenticity.",
+    "Portuguese speech uses a designed mainland European Portuguese model. São Miguel pronunciation is experimental final-R control; it cannot reproduce the unsupported [y]/[ø] vowels or establish a complete native Azorean accent. Other islands retain base Portuguese pronunciation.",
+    "Portuguese host and CI native execution establish the tested model path. Full Android packaging, physical-phone playback, microphone accuracy, memory/thermal behavior and native-listener accent qualification remain separate requirements. Fully offline translation also requires an installed local AI model and supported local recognition.",
+    "The desktop Piper bridge is a separate experimental evaluation tool, not the Android Portuguese speech backend. Its synthesis and rule checks do not establish native accent quality or physical-phone playback."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -2304,7 +2309,15 @@
     "docs/repairs/evidence/github-conformance-transport-2026-11-28/transport.json",
     "docs/repairs/evidence/github-conformance-transport-2026-11-28/transport.junit.log",
     "docs/repairs/evidence/github-conformance-transport-2026-11-28/verification.json",
-    "docs/repairs/github-branch-review-2026-11-29.md"
+    "docs/repairs/github-branch-review-2026-11-29.md",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatSessionObservations.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatPreparationEffects.kt",
+    "docs/repairs/evidence/azorean-android-speech-2026-11-28/credential-scan-followup.json",
+    "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/screen-extraction/manifest.json",
+    "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/screen-extraction/compile.log",
+    "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/screen-extraction/test-compile.log",
+    "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/screen-extraction/junit.log",
+    "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/build-screen-extraction.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

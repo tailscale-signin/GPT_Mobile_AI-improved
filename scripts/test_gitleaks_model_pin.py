@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import tempfile
 from xml.etree import ElementTree
@@ -102,6 +103,136 @@ REVIEWED_HISTORICAL_BLOBS = (
     ("docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json", "623c8fe854e86caf3d1308dbcb28d417c4e7d95d"),
     ("app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt", "253bcc0ebc9534b69b7e73896fb033a58aef5d6b"),
 )
+
+
+# Public phoneme evidence from implementation commit 35d7dc5d24267f711437a7f69d6d4256b9d5c221.
+# The six preimages were independently reproduced with the pinned production frontend;
+# these are phoneme IDs and stress flags, not authentication material. Each tuple is
+# (name, receipt cases, public text, chunks of (IDs, stressed positions)). The Python
+# proof reconstructs bytes without Kotlin, an ONNX model, or a network dependency.
+PORTUGUESE_EVIDENCE_PATH = "docs/audits/portuguese-app-adapter-validation-2026-11-28.json"
+PORTUGUESE_EVIDENCE_BLOB = "70adca47cd009219cb190b76441ad1ef7b6f0249"
+PORTUGUESE_FRONTEND_BLOBS = (('scripts/validation/PortugueseAppAdapterHostIntegration.kt', 'ffccc96ec2fddbf08c07846ef0c78f5665c5a338'),
+ ('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt',
+  'df158f891bd9b8ec535d8a7f1fa62033d9b65aaf'),
+ ('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechText.kt',
+  'e552ef91ab0de8b72920b22d7128fb7b295dc5ab'),
+ ('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonology.kt',
+  '4e07c113e3fe3df60230f361427ab77bb667cde9'),
+ ('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechLexicon.kt',
+  '81b7297b5a04d84c51d51c8bbcc64c85792ba1b7'),
+ ('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt',
+  '546236ddd63de2dec26f8647cee6f0f8ecfbdbf5'))
+PORTUGUESE_PHONEME_PREIMAGES = (
+    (
+        'mainland',
+        ('mainland-male', 'mainland-female', 'mainland-male-speed150', 'mainland-male-speed075', 'sao-miguel-zero', 'terceira-control'),
+        'Quero comer e passear, cantar e ver o mar.',
+        (
+            (
+                (
+                    1, 21, 40, 34, 45, 3, 21, 45, 29, 39, 34, 3, 38, 3, 17, 42, 25, 36, 41, 34,
+                    5, 21, 49, 19, 41, 34, 3, 38, 3, 24, 39, 34, 3, 45, 3, 29, 41, 34, 6, 2,
+                ),
+                (2, 9, 18, 24, 30, 36),
+            ),
+        ),
+    ),
+    (
+        'reset',
+        ('reset-after-cancel',),
+        'Olá.',
+        (
+            (
+                (
+                    1, 45, 32, 41, 6, 2,
+                ),
+                (3,),
+            ),
+        ),
+    ),
+    (
+        'light',
+        ('light-male', 'light-female'),
+        'Quero comer e passear, cantar e ver o mar.',
+        (
+            (
+                (
+                    1, 21, 40, 34, 45, 3, 21, 45, 29, 39, 3, 38, 3, 17, 42, 25, 36, 41, 5, 21,
+                    49, 19, 41, 34, 3, 38, 3, 24, 39, 34, 3, 45, 3, 29, 41, 34, 6, 2,
+                ),
+                (2, 9, 17, 22, 28, 34),
+            ),
+        ),
+    ),
+    (
+        'expanded',
+        ('expanded-male', 'expanded-female'),
+        'Quero comer e passear, cantar e ver o mar.',
+        (
+            (
+                (
+                    1, 21, 40, 34, 45, 3, 21, 45, 29, 39, 3, 38, 3, 17, 42, 25, 36, 41, 5, 21,
+                    49, 19, 41, 3, 38, 3, 24, 39, 3, 45, 3, 29, 41, 6, 2,
+                ),
+                (2, 9, 17, 22, 27, 32),
+            ),
+        ),
+    ),
+    (
+        'unicode',
+        ('unicode-numbers-male', 'unicode-numbers-female'),
+        '🙂 Café às 10h30: 12,50 €.',
+        (
+            (
+                (
+                    1, 21, 42, 23, 40, 3, 41, 28, 3, 20, 40, 26, 3, 38, 3, 19, 34, 47, 19, 42,
+                    10, 20, 44, 26, 46, 3, 39, 37, 34, 45, 26, 3, 38, 3, 25, 47, 21, 48, 19, 42,
+                    3, 25, 48, 19, 38, 29, 45, 27, 6, 2,
+                ),
+                (4, 10, 17, 22, 26, 37, 42),
+            ),
+        ),
+    ),
+    (
+        'long',
+        ('multiple-model-chunks',),
+        'Hoje vamos passear pelas Furnas e comer pão com queijo. Depois vamos visitar o jardim, ver as flores e conversar com os amigos. Amanhã podemos voltar ao mar e caminhar pela cidade.',
+        (
+            (
+                (
+                    1, 44, 28, 46, 3, 24, 42, 29, 45, 27, 3, 17, 42, 25, 36, 41, 3, 17, 46, 32,
+                    42, 27, 3, 23, 45, 34, 30, 42, 26, 3, 38, 3, 21, 45, 29, 39, 3, 17, 52, 3,
+                    21, 50, 3, 21, 42, 36, 28, 45, 6, 20, 46, 17, 44, 36, 28, 3, 24, 42, 29, 45,
+                    28, 3, 24, 38, 26, 38, 19, 41, 3, 45, 3, 28, 42, 34, 20, 47, 5, 24, 39, 3,
+                    42, 27, 3, 23, 32, 44, 34, 46, 26, 3, 38, 3, 21, 50, 24, 46, 34, 25, 41, 3,
+                    21, 50, 3, 45, 26, 3, 42, 29, 38, 22, 45, 27, 6, 42, 29, 42, 31, 49, 3, 17,
+                    45, 20, 39, 29, 45, 28, 2,
+                ),
+                (1, 6, 15, 24, 35, 38, 44, 52, 57, 67, 75, 78, 85, 98, 108, 117, 122),
+            ),
+            (
+                (
+                    1, 24, 45, 32, 19, 41, 3, 41, 37, 3, 29, 41, 3, 38, 3, 21, 42, 29, 38, 31,
+                    41, 3, 17, 46, 32, 42, 3, 25, 38, 20, 41, 20, 46, 6, 2,
+                ),
+                (5, 11, 20, 30),
+            ),
+        ),
+    ),
+)
+
+# Independently retrieved from Kyutai's pinned public Portuguese tokenizer URL:
+# https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/<revision>/languages/portuguese/tokenizer.json
+# The optional byte-proof argument rechecks the 247,014 publisher bytes locally.
+POCKET_PORTUGUESE_SCRIPT = "scripts/pocket_portuguese_voice.py"
+POCKET_PORTUGUESE_SCRIPT_BLOB = "bd8b263b543e0cf176baa3a2eb558670e07d71b4"
+PUBLIC_PORTUGUESE_REVISION = "4e1e0a3e611c51c0b4ed8174fc10f32a54644303"
+PUBLIC_PORTUGUESE_DIGEST = "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab"
+PUBLIC_PORTUGUESE_BYTES = 247_014
+POCKET_FLOW_EVIDENCE_PATH = "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/controls/english-factory-intake/manifest.json"
+POCKET_FLOW_EVIDENCE_BLOB = "7c8d3a8e91130bb662b78caff13707c25aad852e"
+POCKET_FLOW_BASELINE_COMMIT = "e6fabfb087b47e7bf0e0d426e3959d535e33d205"
 
 
 def model_digest():
@@ -538,6 +669,128 @@ def outer_evidence_cases(alternate_digest):
     ]
 
 
+
+def verified_public_object(identity, kind):
+    """Verify retained immutable Git bytes; never emit their contents on failure."""
+    result = subprocess.run(["git", "cat-file", kind, identity], cwd=ROOT,
+                            env=isolated_environment(), capture_output=True, timeout=10)
+    raw = result.stdout
+    if (result.returncode or len(raw) > 2 * 1024 * 1024
+            or hashlib.sha1(kind.encode() + b" " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != identity):
+        raise ValueError("public_reference_object_identity")
+    return raw
+
+
+def strict_public_declaration_cases(name, path, field, value, exact, alternate_digest):
+    """Pin only a complete reviewed declaration, including same-line credential controls."""
+    adjacent = '  "apiKey": "' + alternate_digest + '",'
+    return [
+        (name + "_exact", path, exact, 0),
+        (name + "_different_value", path, exact.replace(value, alternate_digest[:len(value)], 1), 1),
+        (name + "_different_path", path + ".other", exact, 1),
+        (name + "_different_field", path, exact.replace(field, "other_api_key", 1), 1),
+        (name + "_prefix_content", path, '"extra": true, ' + exact.lstrip(), 1),
+        (name + "_trailing_content", path, exact + ' "extra": true,', 1),
+        (name + "_secret_before", path, adjacent + "\n" + exact, 1),
+        (name + "_secret_after", path, exact + "\n" + adjacent, 1, 3),
+        (name + "_trailing_credential", path, exact + " " + adjacent.lstrip(), 2),
+        (name + "_preceding_credential", path, adjacent + " " + exact.lstrip(), 2),
+    ]
+
+
+def portuguese_history_fixture_inputs():
+    """Provide the exact reviewed blobs to the isolated whole-gate regression."""
+    identities = dict(PORTUGUESE_FRONTEND_BLOBS)
+    identities.update({
+        PORTUGUESE_EVIDENCE_PATH: PORTUGUESE_EVIDENCE_BLOB,
+        POCKET_PORTUGUESE_SCRIPT: POCKET_PORTUGUESE_SCRIPT_BLOB,
+        POCKET_FLOW_EVIDENCE_PATH: POCKET_FLOW_EVIDENCE_BLOB,
+    })
+    return {path: verified_public_object(identity, "blob") for path, identity in identities.items()}
+
+
+def portuguese_phoneme_declaration_cases(alternate_digest):
+    """Reproduce all six digest preimages and bind every row to immutable public source."""
+    evidence = json.loads(verified_public_object(PORTUGUESE_EVIDENCE_BLOB, "blob"))
+    source_digests = {row["path"]: row["sha256"] for row in evidence["sources"]}
+    for path, identity in PORTUGUESE_FRONTEND_BLOBS:
+        raw = verified_public_object(identity, "blob")
+        if source_digests.get(path) != hashlib.sha256(raw).hexdigest():
+            raise ValueError("portuguese_frontend_source_provenance")
+    rows = {row["id"]: row for row in evidence["cases"] if row.get("summary") is not True}
+    expected_ids = [identifier for _, identifiers, _, _ in PORTUGUESE_PHONEME_PREIMAGES
+                    for identifier in identifiers]
+    if len(expected_ids) != 14 or len(set(expected_ids)) != 14 or set(rows) != set(expected_ids):
+        raise ValueError("portuguese_evidence_case_identity")
+    declarations = []
+    reproduced = set()
+    for name, identifiers, text, chunks in PORTUGUESE_PHONEME_PREIMAGES:
+        payload = bytearray()
+        for ids, stress_positions in chunks:
+            if (not 2 <= len(ids) <= 128 or ids[0] != 1 or ids[-1] != 2
+                    or any(type(value) is not int or not 3 <= value <= 52 or value == 4 for value in ids[1:-1])
+                    or len(set(stress_positions)) != len(stress_positions)
+                    or any(type(index) is not int or not 0 < index < len(ids) - 1 for index in stress_positions)):
+                raise ValueError("portuguese_phoneme_preimage_shape")
+            for index, value in enumerate(ids):
+                payload.extend(struct.pack("<qq", value, int(index in stress_positions)))
+        digest = hashlib.sha256(payload).hexdigest()
+        reproduced.add(digest)
+        for identifier in identifiers:
+            row = rows[identifier]
+            if (row["tokenSha256"] != digest or row["sourceSha256"] != hashlib.sha256(text.encode()).hexdigest()
+                    or row["modelTokens"] != sum(len(ids) for ids, _ in chunks)
+                    or row["modelChunks"] != len(chunks)):
+                raise ValueError("portuguese_phoneme_preimage_evidence")
+        exact = '  "tokenSha256": "' + digest + '",'
+        declarations.extend(strict_public_declaration_cases(
+            "portuguese_phonemes_" + name, PORTUGUESE_EVIDENCE_PATH, "tokenSha256", digest,
+            exact, alternate_digest))
+    if len(reproduced) != 6:
+        raise ValueError("portuguese_phoneme_digest_count")
+    return declarations
+
+
+def portuguese_public_reference_cases(alternate_digest, publisher_file=None):
+    """Bind historical tokenizer pins to publisher bytes and a baseline ref to its Git object."""
+    source = verified_public_object(POCKET_PORTUGUESE_SCRIPT_BLOB, "blob").decode("utf-8")
+    declarations = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            if node.targets[0].id in {"TOKENIZER_REVISION", "TOKENIZER_SHA256"}:
+                declarations[node.targets[0].id] = ast.literal_eval(node.value)
+    expected = {"TOKENIZER_REVISION": PUBLIC_PORTUGUESE_REVISION,
+                "TOKENIZER_SHA256": PUBLIC_PORTUGUESE_DIGEST}
+    if (declarations != expected or '"kyutai/pocket-tts-without-voice-cloning"' not in source
+            or '"languages/portuguese/tokenizer.json"' not in source):
+        raise ValueError("portuguese_public_model_provenance")
+    if publisher_file is not None:
+        with publisher_file.open("rb") as stream:
+            raw = stream.read(PUBLIC_PORTUGUESE_BYTES + 1)
+        if len(raw) != PUBLIC_PORTUGUESE_BYTES or hashlib.sha256(raw).hexdigest() != PUBLIC_PORTUGUESE_DIGEST:
+            raise ValueError("portuguese_public_model_bytes")
+    cases = []
+    for field, value in expected.items():
+        lines = [line for line in source.splitlines() if line == field + ' = "' + value + '"']
+        if len(lines) != 1:
+            raise ValueError("portuguese_public_model_declaration")
+        cases.extend(strict_public_declaration_cases(
+            "portuguese_public_" + ("revision" if field.endswith("REVISION") else "digest"),
+            POCKET_PORTUGUESE_SCRIPT, field, value, lines[0], alternate_digest))
+    proof = json.loads(verified_public_object(POCKET_FLOW_EVIDENCE_BLOB, "blob"))
+    field = "baseline_wrapper_and_mediapipe_factory_ref"
+    if proof[field] != POCKET_FLOW_BASELINE_COMMIT:
+        raise ValueError("pocket_flow_baseline_declaration")
+    commit = verified_public_object(POCKET_FLOW_BASELINE_COMMIT, "commit")
+    if not re.match(rb"tree [0-9a-f]{40}\n", commit):
+        raise ValueError("pocket_flow_baseline_object")
+    exact = '  "' + field + '": "' + POCKET_FLOW_BASELINE_COMMIT + '",'
+    cases.extend(strict_public_declaration_cases(
+        "pocket_flow_baseline", POCKET_FLOW_EVIDENCE_PATH, field,
+        POCKET_FLOW_BASELINE_COMMIT, exact, alternate_digest))
+    return cases
+
+
 def isolated_environment():
     environment = {key: value for key, value in os.environ.items()
                    if not key.startswith(("GIT_", "GITLEAKS_"))}
@@ -595,6 +848,8 @@ def main():
                         help="Optionally verify publisher token bytes in zipformer-en/ and zipformer-fr/")
     parser.add_argument("--alignment-tokens", type=Path,
                         help="Optionally reproduce the pinned public multilingual vocabulary byte proof")
+    parser.add_argument("--portuguese-tokenizer", type=Path,
+                        help="Optionally reproduce the pinned public Portuguese tokenizer byte proof")
     args = parser.parse_args()
     scanner, config = args.scanner.resolve(), args.config.resolve()
     summary = {"scannerVersion": VERSION, "cases": [], "passed": False}
@@ -676,6 +931,11 @@ def main():
         summary["recognitionArtifactBytesVerified"] = args.recognition_model_root is not None
         cases.extend(reviewed_declaration_cases(alternate_digest, args.alignment_tokens))
         summary["alignmentArtifactBytesVerified"] = args.alignment_tokens is not None
+        cases.extend(portuguese_phoneme_declaration_cases(alternate_digest))
+        summary["portuguesePhonemeDigestsReproduced"] = 6
+        summary["portugueseEvidenceRowsReproduced"] = 14
+        cases.extend(portuguese_public_reference_cases(alternate_digest, args.portuguese_tokenizer))
+        summary["portuguesePublisherBytesVerified"] = args.portuguese_tokenizer is not None
         if len({case[0] for case in cases}) != len(cases):
             raise ValueError("duplicate_scanner_case")
         with tempfile.TemporaryDirectory(prefix="gitleaks-model-pin-") as temporary:

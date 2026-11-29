@@ -1,7 +1,7 @@
 {
   "scope": "Three exact unmodified VoiceChatScreen local metadata functions are compiled inside a host wrapper against actual route/config/persistence/core declarations. Room/run/grouping holders are typed immutable DTO ports; actual MessageV2/timeline and policy/voice selection behavior run. This excludes the remaining Compose VoiceChatScreen lifecycle/LaunchedEffect body and full ChatViewModel/Room dispatch, Android APK, audio and accent qualification. Independent actual VoiceSession tests cover generation/access/capture ownership.",
   "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
-  "parentSha256": "8efb61120a04556cf64ecb879340f4ad06671215dbb9a4f3258a3eb62272a2d2",
+  "parentSha256": "d964a0a3497b8fdc6fe6a9004b89cb4ed5d5dc1fc8131c52e7678da50273a505",
   "excerpts": {
     "acceptedPortugueseSettings": "c556852d4cd1b848d3c80ad182883804060e8c986dea5ca182168257016c6739",
     "acceptedPortuguesePlayback": "33b343c4dbfc1690a6575fd763a4247800a12c266ea99948fe98c2220cbf0e3e",

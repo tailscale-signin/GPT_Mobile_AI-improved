@@ -1,5 +1,19 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Local Portuguese voices and experimental São Miguel pronunciation
+
+- Add an optional verified 21,373,686-byte Portuguese CPU voice pack with Female F3 and Male M1 voices for ordinary spoken replies and the Portuguese destination of paired translation. The complete local frontend preserves normal written Portuguese and plans the model's phonemes, stress, numbers and source spans.
+- Offer Mainland, Light and Expanded pronunciation settings for Azores / São Miguel. Light removes the final rhotic in final-stressed `comer` and `passear`; Expanded applies the supported final-rhotic rule to final-stressed words. Other islands keep their regional text preferences and the base Portuguese phoneme plan.
+- Capture the accepted speaker, output mode, region, island, strength and translation source for queued sends, retry and replay. Missing packs and explicit text-only choices still deliver readable answers without preparing an unrelated voice.
+- Use actual model durations for captions and one pitch-preserving playback-rate processor. Preserve cancellation, reset, bounded phrase output, verified model leases, exact CPU-thread residency and distinct Portuguese diagnostics with report-receiver capability negotiation.
+- Retain the independent desktop Piper bridge, public-source pronunciation research and paired evaluation tools. Include reproducible actual-model, frontend-parity, app-adapter and routing evidence, and execute both Portuguese voices through the required production-JNI CI check.
+
+Portuguese speech uses a designed mainland European Portuguese model. São Miguel pronunciation is experimental final-R control; it cannot reproduce the unsupported [y]/[ø] vowels or establish a complete native Azorean accent. Other islands retain base Portuguese pronunciation.
+
+Portuguese host and CI native execution establish the tested model path. Full Android packaging, physical-phone playback, microphone accuracy, memory/thermal behavior and native-listener accent qualification remain separate requirements. Fully offline translation also requires an installed local AI model and supported local recognition.
+
+The desktop Piper bridge is a separate experimental evaluation tool, not the Android Portuguese speech backend. Its synthesis and rule checks do not establish native accent quality or physical-phone playback.
+
 ## GitHub conformance, transport and repository preparation
 
 - Bind all dependent self-test reads to the selected task and repository, including whether a prior action has already run. A continuation must follow its issuing page; repeated issuers do not multiply one attempt.

@@ -354,9 +354,14 @@ class GitHubProgrammerViewModel @Inject constructor(
                     val review = it.reviewer?.let { reviewer -> " Reviewer: ${reviewer.name} (${reviewer.model})." }.orEmpty()
                     "$helper$review"
                 }
-                val sourcePriorityPaths = context?.let {
-                    dev.chungjungsoo.gptmobile.data.github.RepositorySourcePriority.focused(workspace.staged.map { file -> file.path } + workspace.editorDrafts.keys + dev.chungjungsoo.gptmobile.data.github.RepositorySourcePriority.pullRequestPaths(it, workspace.pullPackage))
-                }.orEmpty()
+                val sourcePriorityPaths = if (context != null && workspace != null) {
+                    dev.chungjungsoo.gptmobile.data.github.RepositorySourcePriority.focused(
+                        workspace.staged.map { file -> file.path } + workspace.editorDrafts.keys +
+                            dev.chungjungsoo.gptmobile.data.github.RepositorySourcePriority.pullRequestPaths(context, workspace.pullPackage)
+                    )
+                } else {
+                    emptyList()
+                }
                 mutable.update { it.copy(patchReviewerKey = patchReviewer?.consent, patchReviewerName = patchReviewer?.profile?.let { profile -> "${profile.name} (${profile.model})" }, recoveryAdvisors = recoveryProfiles(false), recoveryExecutionProfiles = recoveryProfiles(true), engineeringTeamKey = team?.consent, engineeringTeamDescription = teamDescription, profiles = enabled, profileUid = uid, selectedProfileUid = requestedUid, profileOverrideUid = session.profileUid ?: storedUid, profileSettings = features.githubProfileOverrides[uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile, context = context, prepareIndex = prepare, sourcePriorityPaths = sourcePriorityPaths, draftLoaded = it.draftLoaded && previousKey == nextKey, conversationResolved = retainResolvedConversation, conversationRestoreFailed = false, error = it.error.takeUnless(::isRestoreError)) }
                 if (previousKey != nextKey || !mutable.value.draftLoaded) {
                     try {

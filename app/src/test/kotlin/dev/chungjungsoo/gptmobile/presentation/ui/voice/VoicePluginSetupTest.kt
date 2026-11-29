@@ -44,7 +44,7 @@ class VoicePluginSetupTest {
         compose.setContent {
             MaterialTheme {
                 Column {
-                    RecognitionLanguageChoice("en-US", engine) { _, selected -> engine = selected }
+                    RecognitionLanguageChoice("en-US", engine, VoiceRecognitionModel.MOONSHINE_TINY) { _, selected -> engine = selected }
                     SynthesisLanguageChoices(synthesis, true) { synthesis = it }
                 }
             }

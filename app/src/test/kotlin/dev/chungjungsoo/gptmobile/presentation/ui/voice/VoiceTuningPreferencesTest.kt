@@ -5,7 +5,12 @@ import dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationOverrides
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class VoiceTuningPreferencesTest {
     @Test fun pronunciationEditorPreservesWordsAndRejectsAmbiguousOrExecutableInput() {
         assertEquals(mapOf("Melo" to "mellow", "Kokoro" to "koh koh roh"), parsePronunciationEditor("Melo = mellow\nKokoro = koh koh roh"))

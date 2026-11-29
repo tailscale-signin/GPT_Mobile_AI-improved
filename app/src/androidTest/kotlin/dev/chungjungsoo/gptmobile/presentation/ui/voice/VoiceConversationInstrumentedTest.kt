@@ -168,7 +168,7 @@ class VoiceConversationInstrumentedTest {
         }
         val microphone = compose.onNodeWithTag("voice_microphone_toggle")
         val language = compose.onNodeWithTag("voice_reply_language")
-        compose.onNodeWithTag("voice_captions_toggle").assertDoesNotExist()
+        compose.onNodeWithTag("voice_captions_toggle").assertIsDisplayed().assertIsNotEnabled().assertIsOn()
         compose.onNodeWithText("Audio").assertDoesNotExist()
         language.assertIsNotEnabled()
         compose.runOnIdle { current.value = current.value.copy(preferencesApplied = true) }
@@ -259,11 +259,15 @@ class VoiceConversationInstrumentedTest {
         val source = VoiceTranslationPrompt(1L, words)
         val session = mutableStateOf(VoiceState(phase = VoicePhase.LISTENING, transcript = words, translationPrompt = source))
         val translating = mutableStateOf(true)
+        val captions = mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.4f)) {
                 MaterialTheme {
                     Box(Modifier.width(320.dp).fillMaxHeight()) {
-                        VoiceConversationScreen(state(session.value).copy(translationMode = translating.value, captions = false), actions())
+                        VoiceConversationScreen(
+                            state(session.value).copy(translationMode = translating.value, captions = captions.value),
+                            actions(captions = { captions.value = it })
+                        )
                     }
                 }
             }
@@ -274,13 +278,21 @@ class VoiceConversationInstrumentedTest {
         bottom.assertDoesNotExist()
         val microphone = compose.onNodeWithTag("voice_microphone_toggle")
         val controls = microphone.fetchSemanticsNode().boundsInRoot
+        val captionsToggle = compose.onNodeWithTag("voice_captions_toggle")
+        captionsToggle.assertIsOff()
+        compose.runOnIdle { session.value = session.value.copy(phase = VoicePhase.SPEAKING, transcript = "", reply = translated) }
+        top.assertTextEquals(words).assertIsDisplayed()
+        bottom.assertDoesNotExist()
+        captionsToggle.performClick().assertIsOn()
         for (phase in listOf(VoicePhase.THINKING, VoicePhase.SPEAKING, VoicePhase.PAUSED, VoicePhase.STARTING)) {
             compose.runOnIdle { session.value = session.value.copy(phase = phase, transcript = "", reply = translated) }
             top.assertTextEquals(words).assertIsDisplayed()
             bottom.assertTextEquals(translated).assertIsDisplayed()
             assertTrue(top.fetchSemanticsNode().boundsInRoot.bottom <= bottom.fetchSemanticsNode().boundsInRoot.top)
-            assertTrue(bottom.fetchSemanticsNode().boundsInRoot.bottom <= controls.top)
-            assertEquals(controls, microphone.fetchSemanticsNode().boundsInRoot)
+            val bounds = microphone.fetchSemanticsNode().boundsInRoot
+            assertTrue(bottom.fetchSemanticsNode().boundsInRoot.bottom <= bounds.top)
+            assertEquals(controls.center.x, bounds.center.x, 1f)
+            assertEquals(controls.center.y, bounds.center.y, 1f)
         }
         compose.runOnIdle { session.value = session.value.copy(phase = VoicePhase.LISTENING, translationPrompt = null) }
         top.assertDoesNotExist()
@@ -289,9 +301,14 @@ class VoiceConversationInstrumentedTest {
         compose.runOnIdle { session.value = session.value.copy(translationPrompt = VoiceTranslationPrompt(2L, longText), reply = "", phase = VoicePhase.THINKING) }
         top.assertTextEquals(longText).assertIsDisplayed()
         bottom.assertTextEquals(translated).assertIsDisplayed()
-        assertEquals(controls, microphone.fetchSemanticsNode().boundsInRoot)
+        val bounds = microphone.fetchSemanticsNode().boundsInRoot
+        assertEquals(controls.center.x, bounds.center.x, 1f)
+        assertEquals(controls.center.y, bounds.center.y, 1f)
         compose.runOnIdle { session.value = session.value.copy(reply = "Le prochain train arrive.", replyComplete = true) }
         bottom.assertTextEquals("Le prochain train arrive.")
+        captionsToggle.performClick().assertIsOff()
+        top.assertTextEquals(longText).assertIsDisplayed()
+        bottom.assertDoesNotExist()
         compose.runOnIdle { translating.value = false }
         top.assertDoesNotExist()
         bottom.assertDoesNotExist()
@@ -516,7 +533,7 @@ class VoiceConversationInstrumentedTest {
     @Test fun correctedCaptionTextKeepsTheReadersPositionAndControlsStable() {
         val original = (1..40).joinToString("\n") { "Recognized phrase $it" }
         val session = mutableStateOf(VoiceState(phase = VoicePhase.LISTENING, transcript = original))
-        compose.setContent { MaterialTheme { VoiceConversationScreen(state(session.value), actions()) } }
+        compose.setContent { MaterialTheme { VoiceConversationScreen(state(session.value).copy(captions = false), actions()) } }
         val caption = compose.onNodeWithTag("voice_caption_text")
         fun range() = caption.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
         compose.waitForIdle()
@@ -529,7 +546,14 @@ class VoiceConversationInstrumentedTest {
         }
         compose.waitForIdle()
         assertEquals(readingPosition, range().value(), 1f)
-        assertEquals(controlBounds, compose.onNodeWithTag("voice_microphone_toggle").fetchSemanticsNode().boundsInRoot)
+        val updated = compose.onNodeWithTag("voice_microphone_toggle").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        // The capture pulse scales about a fixed center without moving the control slot.
+        assertEquals(controlBounds.center.x, updated.center.x, 1f)
+        assertEquals(controlBounds.center.y, updated.center.y, 1f)
+        assertTrue(updated.width <= controlBounds.width * 1.24f + 1f)
+        assertTrue(controlBounds.width <= updated.width * 1.24f + 1f)
+        assertTrue(updated.height <= controlBounds.height * 1.24f + 1f)
+        assertTrue(controlBounds.height <= updated.height * 1.24f + 1f)
     }
 
     @Test fun themedVoiceStagesRetainRenderedEvidence() {
@@ -588,7 +612,7 @@ class VoiceConversationInstrumentedTest {
         draft = ""
     )
 
-    private fun actions(stop: () -> Unit = {}, select: (String) -> Unit = {}, language: (String) -> Unit = {}, translate: (Boolean) -> Unit = {}) = VoiceConversationActions(
+    private fun actions(stop: () -> Unit = {}, select: (String) -> Unit = {}, language: (String) -> Unit = {}, translate: (Boolean) -> Unit = {}, captions: (Boolean) -> Unit = {}) = VoiceConversationActions(
         selectProfile = select,
         openSettings = {},
         showSettings = {},
@@ -605,6 +629,7 @@ class VoiceConversationInstrumentedTest {
         toggleMicrophone = stop,
         changeReplyLanguage = language,
         changeTranslationMode = translate,
+        changeCaptions = captions,
         end = {}
     )
 }

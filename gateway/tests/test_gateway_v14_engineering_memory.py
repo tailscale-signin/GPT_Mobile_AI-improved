@@ -18,7 +18,8 @@ from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
 from v14.engineering_memory import EngineeringMemory, embedding_configuration, hybrid_history_order, requirements
 from v14.evidence import EvidenceLedger, canonical
-from v14.engineering_backup import backup, restore, verify
+from v14.engineering_backup import backup, restore, verify, register_history_archive, history_capacity
+from v14.state_lock import StateDirectoryLock, StateDirectoryAlreadyOwned
 
 
 class EmbeddingResponse:
@@ -153,6 +154,53 @@ class EngineeringMemoryTests(unittest.TestCase):
         self.assertEqual(64, len(receipt['database_sha256']))
         self.assertNotIn('job-0', json.dumps(receipt))
         self.assertNotIn('owner', json.dumps(receipt))
+
+    def test_archive_registration_credits_exact_terminal_rows_only_and_is_idempotent(self):
+        self.memory.remember(self.job, 'code', {'content': 'private'})
+        def seed(db):
+            for index, (state, lease) in enumerate((('COMPLETED', None), ('FAILED', None), ('READ', 'lease'), ('CANCELLED', 'lease'), ('NEEDS_INPUT', None))):
+                identifier = f'job-{index}'
+                db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,?,?,?,?)',
+                           (identifier, 'owner', identifier, 'digest', state, 1, 1000., lease, '{}'))
+        self.store.tx(seed)
+        archive = self.root / 'terminal.enc'
+        backup(self.database, archive, 'long private password')
+        self.store.tx(lambda db: db.execute("UPDATE engineering_jobs SET revision=2 WHERE id='job-1'"))
+        report = register_history_archive(archive, self.database, 'long private password')
+        self.assertEqual(1, report['registered_terminal_jobs'])
+        self.assertEqual(1, report['skipped_unmatched_terminal_jobs'])
+        self.assertEqual({'retained': 5, 'credited': 1, 'uncredited': 4}, report['history_after'])
+        self.assertFalse(report['live_storage_reclaimed'])
+        self.assertFalse(report['remote_outcomes_verified'])
+        self.assertTrue(report['source_records_preserved'])
+        self.assertEqual(0, register_history_archive(archive, self.database, 'long private password')['registered_terminal_jobs'])
+        self.store.tx(lambda db: db.execute("UPDATE engineering_jobs SET lease=NULL WHERE id='job-0'"))
+        self.assertEqual(1, self.store.tx(history_capacity)['credited'])
+        self.store.tx(lambda db: db.execute("UPDATE engineering_jobs SET data='{\"changed\":true}' WHERE id='job-0'"))
+        self.assertEqual({'retained': 5, 'credited': 0, 'uncredited': 5}, self.store.tx(history_capacity))
+        self.assertEqual(0, register_history_archive(archive, self.database, 'long private password')['registered_terminal_jobs'])
+
+    def test_registration_rejects_running_gateway_and_wrong_installation(self):
+        self.memory.remember(self.job, 'code', {'content': 'private'})
+        archive = self.root / 'identity.enc'
+        backup(self.database, archive, 'long private password')
+        lock = StateDirectoryLock(self.database)
+        lock.acquire()
+        try:
+            with self.assertRaises(StateDirectoryAlreadyOwned):
+                register_history_archive(archive, self.database, 'long private password')
+        finally:
+            lock.release()
+        other = restore(archive, self.root / 'other', 'long private password')
+        db = sqlite3.connect(other)
+        try:
+            with db:
+                db.execute("UPDATE gateway_installation SET value='different' WHERE key='gateway_id'")
+        finally:
+            db.close()
+        with self.assertRaisesRegex(ValueError, 'installation identity'):
+            register_history_archive(archive, other, 'long private password')
+        self.assertEqual({'retained': 0, 'credited': 0, 'uncredited': 0}, self.store.tx(history_capacity))
 
     def test_requirements_are_preserved_without_inventing_acceptance(self):
         task = '\n'.join('requirement ' + str(i) for i in range(100))

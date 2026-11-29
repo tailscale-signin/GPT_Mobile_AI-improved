@@ -16,6 +16,9 @@ The desktop Piper bridge is a separate experimental evaluation tool, not the And
 
 ## GitHub conformance, transport and repository preparation
 
+- Register authenticated offline snapshots of exact terminal engineering jobs to release admission slots without deleting original identities or evidence; reject active, changed, leased, foreign-installation and duplicate archival credit.
+- Archive registration is local stopped-host maintenance and admission accounting only. It preserves live records, does not reclaim physical disk space, and enforces an absolute 16,384 retained-job ceiling alongside the 4,096 uncredited-job ceiling.
+
 - Provide read-only authenticated Gateway history backup verification, preserve original request reconciliation at the hard history limit, and identify the admission-capacity blocker without deleting retained execution identities.
 - Offline backup verification authenticates the archive and SQLite integrity, not remote outcomes or all inner encrypted records. It does not reclaim live storage capacity or authorize journal pruning.
 

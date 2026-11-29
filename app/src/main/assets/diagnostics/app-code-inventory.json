@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "e1f50d3d6cc7e80eb6ce4b41b0f8a04ea8cee65aa134321df74ece82364107ef",
+  "source_digest": "53a86123f36e980f60120d563563fb80b112167a1eecbe86ac3120cfd7a98c6b",
   "file_count": 3437,
-  "indexed_line_count": 593625,
+  "indexed_line_count": 593823,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 159,
-      "indexed_line_count": 27059
+      "indexed_line_count": 27149
     },
     {
       "id": "auth_and_security",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 301,
-      "indexed_line_count": 110073
+      "indexed_line_count": 110181
     },
     {
       "id": "authentication_service",
@@ -4330,8 +4330,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "734faf39264175d0087f2f6a3a489b655b04a5513b28dd73c13e00d68edc91a4",
-      "indexed_lines": 1104
+      "sha256": "e6078716b42b3ef865416aec831c09f5107c2ce6faacd3ea6a47427fe328244a",
+      "indexed_lines": 1117
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCapabilitySuite.kt",
@@ -4484,8 +4484,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionPolicy.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "3e3e1f71a256eafafc3ce5d146835cbbd636b09548a6031b6bf269f13b9c036d",
-      "indexed_lines": 231
+      "sha256": "40701ec6a6ce1c5eada2415e3298d3741260a8160918c1ec7050d12de301b678",
+      "indexed_lines": 248
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExport.kt",
@@ -4603,8 +4603,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidence.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "4ca62e1444989d59369d98990d7a6227297b2037143d729b74d7489f88a4e734",
-      "indexed_lines": 127
+      "sha256": "994ab901d1a53bbd299214bb03f5ef9b9140a3b54a22048c59d4cacb3919331e",
+      "indexed_lines": 129
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPricingExport.kt",
@@ -4631,8 +4631,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "aabc9dfd454a90c8d132149123377fcc66db43bba9f9d104c41566954d835a22",
-      "indexed_lines": 140
+      "sha256": "a3c9f58f2aa187423b39229b8fe97fd303409701efa5748eb6836c97baafc524",
+      "indexed_lines": 195
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkResourceRecorder.kt",
@@ -4687,7 +4687,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStore.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "6cb712116e88567262428b11ca112ea59c98ee83c511ebe7e95eea7c46b304bb",
+      "sha256": "3faab4b53aa362de81ea499cccee65674453ebaf0e345f247fc21646079662a0",
       "indexed_lines": 1113
     },
     {
@@ -19198,8 +19198,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UnifiedProfileBenchmarkPanel.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "f5c7849f7e117cd95f4e65f13c49e1c05d195c2a452c92ab29e4f94dd349fbbd",
-      "indexed_lines": 115
+      "sha256": "460e5106c496f2247f35757f0f22c3f1b47cd69f1d136ad405261ecb41ceb51e",
+      "indexed_lines": 118
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UsageStatisticsScreen.kt",
@@ -22999,8 +22999,8 @@
       "path": "gateway/v14/engineering.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "5bd879cd52a401b304895d75fc3996fc31375b32da334270f91784e5197f27e6",
-      "indexed_lines": 2054
+      "sha256": "a8f84c1aa1a6cf0ae6dee22b0b2fab642b9100ca42c6be48f388581e99ec74ac",
+      "indexed_lines": 2062
     },
     {
       "path": "gateway/v14/engineering_acceptance.py",
@@ -23027,8 +23027,8 @@
       "path": "gateway/v14/engineering_backup.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "22e9a422ea663d799d0233a721e6f1a1b644e0227a858c99835a375b1ecbe94a",
-      "indexed_lines": 145
+      "sha256": "bbe2d0f723fe29faa62e4ab3854dfc328b3f1fbcd89c962f79fb3a5b351746d6",
+      "indexed_lines": 245
     },
     {
       "path": "gateway/v14/engineering_batch_plan.py",

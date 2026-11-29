@@ -23,6 +23,7 @@ from v14.inference_capabilities import InferenceCapabilities
 from v14.inference_scheduler import install_scheduler
 from v14.graph_context import public_graph_receipt
 from v14.engineering_artifacts import EngineeringArtifacts
+from v14.engineering_backup import ENGINEERING_RETAINED_HISTORY_LIMIT, history_capacity, history_schema
 from v14.engineering_operations import EngineeringOperations
 from v14.engineering_recovery import CONTINUOUS_SESSIONS, SESSION_REPAIRS, SESSION_STEPS, continuous_progress, retry_summary
 from v14.engineering_defaults import EXECUTION_BUDGET_LIMITS, new_request_defaults, retained_request_defaults, effective_execution_budget
@@ -239,6 +240,7 @@ class EngineeringStore:
                                'id TEXT PRIMARY KEY, principal TEXT NOT NULL, request_id TEXT NOT NULL, request_digest TEXT NOT NULL, '
                                'state TEXT NOT NULL, revision INTEGER NOT NULL, next_at REAL NOT NULL, lease TEXT, data TEXT NOT NULL, '
                                'UNIQUE(principal,request_id))')
+                    history_schema(db)
                     db.execute('CREATE TABLE IF NOT EXISTS engineering_receipts ('
                                'job_id TEXT NOT NULL, revision INTEGER NOT NULL, phase TEXT NOT NULL, status TEXT NOT NULL, '
                                'input_digest TEXT NOT NULL, output_json TEXT, PRIMARY KEY(job_id,revision))')
@@ -395,11 +397,17 @@ class EngineeringStore:
                 return self.decode(old[:3])
             if recovery_of is None:
                 self.require_new_jobs(db, principal)
-            if db.execute('SELECT COUNT(*) FROM engineering_jobs').fetchone()[0] >= ENGINEERING_HISTORY_LIMIT:
+            history = history_capacity(db)
+            if history['retained'] >= ENGINEERING_RETAINED_HISTORY_LIMIT:
                 raise ExecutionBindingError(
                     'ENGINEERING_HISTORY_CAPACITY',
-                    'The retained engineering journal is full. Make and verify an encrypted offline backup before storage maintenance. '
-                    'Backup verification does not free live capacity; retained request identities and evidence must not be deleted to retry admission.',
+                    'The absolute retained engineering history limit is reached. Archive registration cannot reclaim disk space or permit more retained records.',
+                    409)
+            if history['uncredited'] >= ENGINEERING_HISTORY_LIMIT:
+                raise ExecutionBindingError(
+                    'ENGINEERING_HISTORY_CAPACITY',
+                    'The uncredited engineering history limit is reached. Stop the Gateway and register a verified encrypted backup of exact terminal jobs. '
+                    'Existing execution identities and evidence remain retained; archive verification alone does not grant admission credit.',
                     409)
             def replace_paused(db, previous_id):
                 prior = db.execute('SELECT data,state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?', (previous_id, principal)).fetchone()

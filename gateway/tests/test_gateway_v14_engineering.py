@@ -261,6 +261,36 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertEqual(1, self.store.tx(lambda db: db.execute('SELECT COUNT(*) FROM engineering_jobs').fetchone()[0]))
         self.assertEqual([], self.backend.calls)
 
+    def test_registered_history_releases_admission_slots_without_losing_request_identity(self):
+        from v14.engineering_backup import backup, register_history_archive, history_capacity
+        from v14.engineering_crypto import EngineeringCipher
+
+        first = self.store.create('owner', self.request)
+        cancelled = self.store.control(first['id'], 'owner', 'cancel', first['revision'])
+        self.assertEqual('CANCELLED', cancelled['state'])
+        before_events = self.store.updates(first['id'])
+        self.store.tx(lambda db: EngineeringCipher.key(db, create=True))
+        database = Path(self.temp.name) / 'jobs.db'
+        archive = Path(self.temp.name) / 'history.enc'
+        backup(database, archive, 'long private password')
+        with patch('v14.engineering.ENGINEERING_HISTORY_LIMIT', 1):
+            with self.assertRaises(ExecutionBindingError):
+                self.store.create('owner', dict(self.request, request_id='new-request'))
+            registered = register_history_archive(archive, database, 'long private password')
+            self.assertEqual(1, registered['registered_terminal_jobs'])
+            second = self.store.create('owner', dict(self.request, request_id='new-request'))
+            self.assertNotEqual(first['id'], second['id'])
+            self.assertEqual(first['id'], self.store.create('owner', self.request)['id'])
+            with self.assertRaises(ValueError):
+                self.store.create('owner', dict(self.request, objective='changed'))
+            self.assertIsNone(self.store.claim(first['id']))
+            self.assertIsNone(self.store.get(first['id'], 'other'))
+            self.assertEqual(before_events, self.store.updates(first['id']))
+        with patch('v14.engineering.ENGINEERING_RETAINED_HISTORY_LIMIT', 2):
+            with self.assertRaises(ExecutionBindingError):
+                self.store.create('owner', dict(self.request, request_id='third-request'))
+        self.assertEqual({'retained': 2, 'credited': 1, 'uncredited': 1}, self.store.tx(history_capacity))
+
     def test_android_wire_contract_requires_explicit_scope_and_derives_only_an_owned_branch(self):
         fixture = json.loads((Path(__file__).resolve().parents[1] / 'contracts/engineering-request-scope-v1.json').read_text())
         request = fixture['request']

@@ -45,6 +45,9 @@ LISTENING_REFERENCES = [
     {"person": "Jorge Ferreira", "url": "https://lusopress.tv/2024/05/09/jorge-ferreira-o-sonho-americano-do-musico-acoriano/"},
     {"person": "Jorge Ferreira", "url": "https://ondalivrefm.net/2024/11/08/entrevista-a-jorge-ferreira/"},
     {"person": "Tony de Melo (Starlight)", "url": "https://camoestv.com/sentir-pensar-e-agir/tony-de-melo/"},
+    {"title": "Açoriano legendado", "url": "https://www.youtube.com/watch?v=u7efyRaaTUU"},
+    {"title": "Azores Conversation", "url": "https://www.youtube.com/watch?v=IeVHjELjR9s"},
+    {"title": "Sotaque e expressões dos AÇORES - São Miguel", "url": "https://www.youtube.com/watch?v=6IqeBcjK_fk"},
 ]
 
 
@@ -225,6 +228,20 @@ def validate_consent(path, reference_sha):
     return consent
 
 
+def load_reference_provenance(path, reference, speaker_id):
+    """Load the optional excerpt provenance without importing a speech model."""
+    if __package__:
+        from .azorean_voice_reference import validate_reference_provenance
+    else:
+        try:
+            from azorean_voice_reference import validate_reference_provenance
+        except ModuleNotFoundError as error:
+            if error.name != "azorean_voice_reference":
+                raise
+            from scripts.azorean_voice_reference import validate_reference_provenance
+    return validate_reference_provenance(path, reference, speaker_id)
+
+
 @contextmanager
 def offline_cpu_environment():
     values = {"HF_HUB_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "TRANSFORMERS_OFFLINE": "1",
@@ -313,13 +330,21 @@ def generate(args, runtime_factory=PocketCpuRuntime):
     require(valid_id(args.voice_id) and args.island in ISLANDS, "Invalid candidate voice or island ID")
     require(1 <= args.threads <= 16 and 0 <= args.seed < 2**31 and 0 <= args.temperature <= 1, "Invalid CPU generation settings")
     require(1 <= args.max_seconds <= 90 and 1 <= args.timeout <= 1800, "Invalid generation bounds")
-    input_paths = (args.model / "model.json", args.corpus, args.consent)
+    provenance_path = getattr(args, "reference_provenance", None)
+    input_paths = [args.model / "model.json", args.corpus, args.consent]
+    if provenance_path is not None:
+        input_paths.append(provenance_path)
     input_hashes = {path: sha256(path) for path in input_paths}
-    model_manifest, config = load_model_bundle(args.model)
     rows = read_corpus(args.corpus)
     reference = file_identity(args.reference)
     reference.update(inspect_wav(args.reference, reference=True))
     consent = validate_consent(args.consent, reference["sha256"])
+    provenance = None
+    if provenance_path is not None:
+        provenance = load_reference_provenance(provenance_path, args.reference, consent["speakerId"])
+        require(provenance["targetIsland"] == args.island, "Reference provenance target differs from the requested island")
+        require(provenance["recordSha256"] == input_hashes[provenance_path], "Reference provenance changed before generation")
+    model_manifest, config = load_model_bundle(args.model)
     with staged_output(args.output) as stage:
         conditioning = stage / "conditioning.wav"
         shutil.copyfile(args.reference, conditioning)
@@ -350,6 +375,9 @@ def generate(args, runtime_factory=PocketCpuRuntime):
         config_path.unlink()
         require(sha256(Path(__file__)) == LOADED_TOOL_SHA256, "Workflow source changed during generation")
         require(all(sha256(path) == digest for path, digest in input_hashes.items()), "An input manifest changed during generation")
+        if provenance_path is not None:
+            require(load_reference_provenance(provenance_path, args.reference, consent["speakerId"]) == provenance,
+                    "Reference provenance or audio changed during generation")
         for record in (model_manifest["weights"], model_manifest["tokenizer"], model_manifest["config"]):
             checked_file(args.model, record)
         manifest = {
@@ -364,9 +392,12 @@ def generate(args, runtime_factory=PocketCpuRuntime):
             "consent": {"consentId": consent["consentId"], "speakerId": consent["speakerId"], "recordSha256": input_hashes[args.consent]},
             "voiceState": file_identity(stage / "voice.safetensors"), "clips": clips,
             "androidImportCompatible": False, "acousticQualification": "not evaluated",
-            "listeningReferences": {"status": "source discovery only; no audio downloaded or acoustically verified by this tool",
-                                    "use": "listening comparison only, never conditioning input or a voice preset", "sources": LISTENING_REFERENCES},
+            "listeningReferences": {"status": "reference leads; source metadata and caption research are not acoustic qualification",
+                                    "use": "a linked video is not a voice preset; conditioning requires separately reviewed local audio and permission",
+                                    "sources": LISTENING_REFERENCES},
         }
+        if provenance is not None:
+            manifest["referenceProvenance"] = provenance
         write_json(stage / "candidate.json", manifest)
     return manifest
 
@@ -376,6 +407,12 @@ def checked_candidate(folder):
     require(manifest.get("schemaVersion") == 1 and manifest.get("kind") == "pocket-portuguese-candidate", "Unknown candidate bundle")
     require(manifest.get("targetIsland") in ISLANDS and valid_id(manifest.get("candidateId")), "Invalid candidate identity")
     require(manifest.get("androidImportCompatible") is False and manifest.get("acousticQualification") == "not evaluated", "Candidate qualification label changed")
+    provenance = manifest.get("referenceProvenance")
+    if provenance is not None:
+        require(isinstance(provenance, dict) and digest_value(provenance.get("recordSha256"))
+                and provenance.get("referenceSha256") == manifest.get("reference", {}).get("sha256")
+                and provenance.get("speakerId") == manifest.get("consent", {}).get("speakerId")
+                and provenance.get("targetIsland") == manifest.get("targetIsland"), "Candidate reference provenance identity mismatch")
     checked_file(folder, manifest["voiceState"])
     clips = manifest.get("clips")
     require(isinstance(clips, list) and 1 <= len(clips) <= 100, "Invalid candidate clip list")
@@ -537,6 +574,8 @@ def main():
     generation = commands.add_parser("generate", help="Create an unqualified CPU voice candidate from a consented recording")
     for name in ("model", "reference", "consent", "corpus", "output"):
         generation.add_argument(f"--{name}", type=Path, required=True)
+    generation.add_argument("--reference-provenance", type=Path,
+                            help="Optional prepared reference.json; bind its source, reviewed excerpt and speaker to this candidate")
     generation.add_argument("--voice-id", required=True)
     generation.add_argument("--island", choices=ISLANDS, default="sao-miguel")
     generation.add_argument("--threads", type=int, default=2)

@@ -87,6 +87,12 @@ admission.
 
 ## Actual acoustic work remains explicit
 
+- [Supplied video reference workflow](../android/azorean-video-reference-workflow.md):
+  registers the user's three exact videos, keeps caption-derived research distinct
+  from acoustic evidence, prepares explicitly reviewed local speech intervals,
+  and binds source/stream/channel/speaker provenance into Pocket candidates.
+  Original-audio confirmation matters because an automatic dub was exposed by
+  one source. Full source audio was not retrieved during this change.
 - [CPU Pocket candidate workflow](../android/pocket-portuguese-custom-voice.md):
   pinned local Portuguese model assets, separately supplied reference speech and
   permission, upstream voice-state export, exact PCM streaming, and blinded

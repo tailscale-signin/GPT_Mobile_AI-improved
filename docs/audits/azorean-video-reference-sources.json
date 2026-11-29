@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "kind": "azorean-listening-reference-sources",
+  "observedAtUtc": "2026-11-29T02:06:22.056059+00:00",
+  "purpose": "User-selected accent listening references for Portuguese voice development.",
+  "requestedTarget": {
+    "languageTag": "pt-PT",
+    "subdivision": "PT-20",
+    "island": "sao-miguel",
+    "status": "Requested evaluation target; not an inferred property of every source speaker."
+  },
+  "sources": [
+    {
+      "videoId": "u7efyRaaTUU",
+      "url": "https://www.youtube.com/watch?v=u7efyRaaTUU",
+      "title": "Açoriano legendado",
+      "channelName": "Guilherme Freire",
+      "channelUrl": "https://www.youtube.com/@guilhermefreire8093",
+      "durationSeconds": 60,
+      "metadataEvidence": {
+        "metadataSource": "Official YouTube oEmbed and watch-page ytInitialPlayerResponse",
+        "watchHtmlSha256": "e681570e5f34840b7bee5f87ad6a2f9b53fb05ab9bbab7eda8c32e2f3cfeee75"
+      },
+      "audioDownloaded": false,
+      "audioListened": false,
+      "acousticAnalysis": "not performed",
+      "speakerIdentity": "not verified",
+      "rights": {
+        "voiceConditioning": "not-established",
+        "training": "not-established",
+        "redistribution": "not-established",
+        "note": "A public URL is an accent-reference selection, not a permission receipt for a speaker."
+      },
+      "regionEvidence": {
+        "island": "sao-miguel",
+        "basis": "Uploader description identifies Rabo de Peixe; the uploader is not assumed to be the interview speaker."
+      },
+      "selectionNotes": [
+        "The retrieved player exposed an English auto-dubbed default track. Select and review the original audio explicitly.",
+        "The platform original-track locale label does not establish Portuguese variety.",
+        "Displayed and automatic subtitles need independent checking against original audio."
+      ]
+    },
+    {
+      "videoId": "IeVHjELjR9s",
+      "url": "https://www.youtube.com/watch?v=IeVHjELjR9s",
+      "title": "Azores Conversation",
+      "channelName": "SavioVideo",
+      "channelUrl": "https://www.youtube.com/@SavioVideo",
+      "durationSeconds": 286,
+      "metadataEvidence": {
+        "metadataSource": "Official YouTube oEmbed and watch-page ytInitialPlayerResponse",
+        "watchHtmlSha256": "d1ed0c837751774120db52efd06c31f0558024a560b7b1da1af22022851d381a"
+      },
+      "audioDownloaded": false,
+      "audioListened": false,
+      "acousticAnalysis": "not performed",
+      "speakerIdentity": "not verified",
+      "rights": {
+        "voiceConditioning": "not-established",
+        "training": "not-established",
+        "redistribution": "not-established",
+        "note": "A public URL is an accent-reference selection, not a permission receipt for a speaker."
+      },
+      "regionEvidence": {
+        "island": null,
+        "basis": "Title says Azores; description does not verify an island or speaker identity."
+      },
+      "selectionNotes": [
+        "Review speaker turns before choosing an excerpt.",
+        "Do not infer a Sao Miguel or diaspora identity from the title alone."
+      ]
+    },
+    {
+      "videoId": "6IqeBcjK_fk",
+      "url": "https://www.youtube.com/watch?v=6IqeBcjK_fk",
+      "title": "Sotaque e expressões dos AÇORES - São Miguel",
+      "channelName": "Portuguese With Leo",
+      "channelUrl": "https://www.youtube.com/@PortugueseWithLeo",
+      "durationSeconds": 1091,
+      "metadataEvidence": {
+        "metadataSource": "Official YouTube oEmbed and watch-page ytInitialPlayerResponse",
+        "watchHtmlSha256": "6ea392eb385d2c5c38fa5a5e2ae655f32ec22f78e86754793f92dd2f170a1047"
+      },
+      "audioDownloaded": false,
+      "audioListened": false,
+      "acousticAnalysis": "not performed",
+      "speakerIdentity": "not verified",
+      "rights": {
+        "voiceConditioning": "not-established",
+        "training": "not-established",
+        "redistribution": "not-established",
+        "note": "A public URL is an accent-reference selection, not a permission receipt for a speaker."
+      },
+      "regionEvidence": {
+        "island": "sao-miguel",
+        "basis": "Creator title and captioned discussion identify Sao Miguel and distinguish it from other islands."
+      },
+      "captionEvidence": {
+        "languageTag": "pt-PT",
+        "kind": "creator-provided captions",
+        "sha256": "136c4684a7f65b4005a138474192b800a218a388ec9341b1d83f0c48ee6d5313",
+        "status": "Read for research; not acoustically verified. Full captions are not distributed here."
+      },
+      "chapterLeads": [
+        {
+          "startSeconds": 147,
+          "subject": "São Miguel accent"
+        },
+        {
+          "startSeconds": 283,
+          "subject": "São Miguel vocabulary"
+        },
+        {
+          "startSeconds": 775,
+          "subject": "São Miguel expressions"
+        },
+        {
+          "startSeconds": 847,
+          "subject": "English-derived vocabulary"
+        }
+      ],
+      "reviewTopics": [
+        {
+          "startSeconds": 148.27,
+          "endSeconds": 196.03,
+          "topic": "Island variation; preserve the Sao Miguel-specific scope."
+        },
+        {
+          "startSeconds": 196.03,
+          "endSeconds": 282.62,
+          "topic": "Stress-sensitive vowel variation, nasal endings and infinitive-final R; guest corrections must remain separate from host descriptions."
+        }
+      ],
+      "selectionNotes": [
+        "Chapter boundaries are research leads, not selected single-speaker conditioning segments.",
+        "Keep host and guest separate; do not combine their voices into one reference.",
+        "Discussion captions guide listening questions, not automatic phoneme substitutions."
+      ],
+      "audioAccessResult": "Ordinary public media request returned HTTP 403; no audio retrieved."
+    }
+  ]
+}

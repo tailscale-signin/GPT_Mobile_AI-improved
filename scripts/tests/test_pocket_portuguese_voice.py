@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import threading
@@ -88,6 +89,29 @@ class PocketPortugueseVoiceTest(unittest.TestCase):
     def generate(self, runtime=FixtureRuntime):
         return voice.generate(self.args, runtime)
 
+    def prepared_reference(self):
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("FFmpeg/ffprobe are required for real reference preparation")
+        from scripts import azorean_voice_reference as intake
+        review = self.root / "source-review.json"
+        voice.write_json(review, {
+            "schemaVersion": 1, "sourceVideoId": "6IqeBcjK_fk", "sourceSha256": voice.sha256(self.reference),
+            "startSeconds": 0, "endSeconds": 2, "audioStream": 0, "channel": 0,
+            "speakerId": "speaker-01", "reviewerId": "fixture-reviewer", "originalAudio": True,
+            "speechOnly": True, "singleSpeaker": True, "noMusic": True, "targetIsland": "sao-miguel",
+            "transcript": {"text": "Synthetic test declaration; not a real recording or transcript.",
+                           "verification": "human-checked", "verifierId": "fixture-reviewer"},
+        })
+        folder = self.root / "prepared-reference"
+        manifest = intake.prepare_reference(SimpleNamespace(input=self.reference, review=review,
+            catalog=intake.DEFAULT_CATALOG, output=folder, timeout=10))
+        self.args.reference = folder / "reference.wav"
+        self.args.reference_provenance = folder / "reference.json"
+        consent = voice.read_json(self.consent)
+        consent["referenceSha256"] = voice.sha256(self.args.reference)
+        voice.write_json(self.consent, consent)
+        return folder, manifest
+
     def review(self, output="review", listeners=2):
         if not self.args.output.exists():
             self.generate()
@@ -155,6 +179,89 @@ class PocketPortugueseVoiceTest(unittest.TestCase):
                     self.generate()
                 self.assertEqual(FixtureRuntime.instances, [])
                 self.assertFalse(self.args.output.exists())
+
+    def test_prepared_source_and_excerpt_reach_candidate_without_full_review_or_transcript(self):
+        folder, source = self.prepared_reference()
+        receipt = self.generate()
+        provenance = receipt["referenceProvenance"]
+        self.assertEqual(provenance["source"], source["source"])
+        self.assertEqual(provenance["excerpt"], source["excerpt"])
+        self.assertEqual(provenance["recordSha256"], voice.sha256(folder / "reference.json"))
+        self.assertEqual(provenance["referenceSha256"], receipt["reference"]["sha256"])
+        self.assertEqual(provenance["speakerId"], receipt["consent"]["speakerId"])
+        self.assertEqual(provenance["targetIsland"], receipt["targetIsland"])
+        self.assertNotIn("transcript", json.dumps(provenance))
+        self.assertNotIn(str(self.root), json.dumps(provenance))
+        self.assertFalse(receipt["androidImportCompatible"])
+        self.assertEqual(voice.checked_candidate(self.args.output)["referenceProvenance"], provenance)
+
+    def test_reference_preparation_template_cannot_authorize_generation(self):
+        folder, _ = self.prepared_reference()
+        self.args.consent = folder / "consent.template.json"
+        with patch.object(voice, "load_model_bundle") as loader:
+            with self.assertRaisesRegex(ValueError, "permission"):
+                self.generate()
+        loader.assert_not_called()
+        self.assertEqual(FixtureRuntime.instances, [])
+        self.assertFalse(self.args.output.exists())
+
+    def test_provenance_speaker_island_and_audio_must_match_before_model_load(self):
+        folder, _ = self.prepared_reference()
+        consent = voice.read_json(self.consent)
+        for mismatch in ("speaker", "island", "audio"):
+            with self.subTest(mismatch=mismatch):
+                voice.write_json(self.consent, consent)
+                self.args.island = "sao-miguel"
+                self.args.reference = folder / "reference.wav"
+                if mismatch == "speaker":
+                    voice.write_json(self.consent, {**consent, "speakerId": "another-speaker"})
+                elif mismatch == "island":
+                    self.args.island = "faial"
+                else:
+                    changed = self.root / "different-reference.wav"
+                    self.wav(changed, frames=48001)
+                    self.args.reference = changed
+                    voice.write_json(self.consent, {**consent, "referenceSha256": voice.sha256(changed)})
+                with patch.object(voice, "load_model_bundle") as loader:
+                    with self.assertRaises(ValueError):
+                        self.generate()
+                loader.assert_not_called()
+                self.assertEqual(FixtureRuntime.instances, [])
+                self.assertFalse(self.args.output.exists())
+
+    def test_source_provenance_changed_during_generation_discards_staged_output(self):
+        self.prepared_reference()
+        provenance = self.args.reference_provenance
+        class Changed(FixtureRuntime):
+            def stream(self, *args):
+                provenance.write_bytes(provenance.read_bytes() + b" ")
+                yield [0.2] * 10
+        with self.assertRaisesRegex(ValueError, "input manifest changed"):
+            self.generate(Changed)
+        self.assertFalse(self.args.output.exists())
+        self.assertEqual(list(self.root.glob(".candidate-*")), [])
+
+    def test_prepared_reference_changed_during_generation_discards_staged_output(self):
+        self.prepared_reference()
+        reference = self.args.reference
+        class Changed(FixtureRuntime):
+            def stream(self, *args):
+                reference.write_bytes(reference.read_bytes() + b"changed")
+                yield [0.2] * 10
+        with self.assertRaisesRegex(ValueError, "identity mismatch"):
+            self.generate(Changed)
+        self.assertFalse(self.args.output.exists())
+
+    def test_candidate_rejects_detached_reference_provenance(self):
+        self.prepared_reference()
+        original = self.generate()
+        for key, value in (("targetIsland", "faial"), ("speakerId", "someone-else"), ("referenceSha256", "0" * 64)):
+            with self.subTest(key=key):
+                receipt = copy.deepcopy(original)
+                receipt["referenceProvenance"][key] = value
+                voice.write_json(self.args.output / "candidate.json", receipt)
+                with self.assertRaisesRegex(ValueError, "provenance identity mismatch"):
+                    voice.checked_candidate(self.args.output)
 
     def test_model_and_tokenizer_bytes_are_checked_before_generation(self):
         (self.model / "model.safetensors").write_bytes(b"changed model bytes")

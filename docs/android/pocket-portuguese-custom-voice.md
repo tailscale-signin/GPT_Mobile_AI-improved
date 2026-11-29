@@ -6,6 +6,12 @@ voice conditioning**. It uses Pocket TTS's Portuguese model and exports its
 reusable upstream voice state plus review WAVs. It does not install a voice in
 Android or change the Gateway speech route.
 
+For the user's three supplied video references, begin with the
+[reviewed local excerpt workflow](azorean-video-reference-workflow.md). It prepares
+an explicitly selected original-audio interval, records its provenance, and passes
+that provenance to `generate --reference-provenance`. It does not infer speaker
+permission, a verified transcript or accent quality from a public video link.
+
 The initial listening target is **São Miguel / Micaelense, including the user's
 chosen diaspora references**. `pt-PT`, `PT-20` and the island are requested
 regional metadata. They are not a measured property of the model's output.
@@ -265,6 +271,12 @@ listening leads; they do not measure a person's current speech or establish a
 universal Azorean accent. The two diaspora contexts can differ. These names are
 not voice preset IDs and do not grant recording or cloning rights. Use a
 separately supplied, appropriately permitted recording as the actual reference.
+
+The subsequent user-selected YouTube sources and creator-caption research are
+recorded separately in the [video reference guide](azorean-video-reference-workflow.md)
+and [source catalogue](../audits/azorean-video-reference-sources.json). Their source
+metadata and the third video's captions were inspected; their audio could not be
+retrieved in that run. No full transcript or media payload is bundled.
 
 ## Android and Gateway handoff
 

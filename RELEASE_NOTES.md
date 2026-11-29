@@ -430,3 +430,5 @@ Offline benchmark fixture recovery and the intelligent execution policy require 
 - Keep original fixture grades while separately reporting verified assisted delivery, bound known pre-dispatch repair, and project only redundant rejected error bodies while retaining all original call identities and exact successful evidence. Projection character counts are not provider token savings; live execution remains unqualified.
 
 - Resume an interrupted remote Standard benchmark only from a verified between-case checkpoint on the exact source and unchanged profile; retain committed receipts, never replay uncertain attempts, and keep resumed results unranked. Local, live engineering and interrupted-in-flight cases keep their existing recovery rules.
+
+- Report eight independently qualified offline benchmark capability tiers, separate observed progress and final-answer arrival, preserve bounded provider transport timing and model identifiers, and flag sampled low battery, thermal and memory conditions without claiming live qualification. Provider-reported model names do not establish immutable model revisions; PSS observations do not diagnose leaks.

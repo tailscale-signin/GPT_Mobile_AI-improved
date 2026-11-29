@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStopOrigin
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkTaskEfficiency
 import dev.chungjungsoo.gptmobile.data.benchmark.DynamicScoreEngine
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkCoverage
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkObservedConditions
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkTaskEfficiency
 
 /** The current attempt and any retained qualified population keep separate identities. */
@@ -142,6 +143,7 @@ private fun BenchmarkResultDetails(result: BenchmarkResultPresentation, efficien
     run?.let {
         BenchmarkConfigurationDetails(it)
         BenchmarkFixtureTimeline(it)
+        BenchmarkConditionsSummary(it)
     }
     if (result.attemptMetrics.isEmpty()) Text("No measured metric population is available for this attempt.")
     result.attemptMetrics.forEach { BenchmarkMetricDetails(it) }
@@ -247,6 +249,16 @@ internal fun BenchmarkFixtureTimeline(run: BenchmarkRun) {
                 Text("${sample.label} · ${receipts.size} requests · ${sample.outcome.name.lowercase()}")
             }
             if (selected == sample.testId) {
+                if (sample.firstPublicProgressMs != null || sample.firstFinalAnswerMs != null) {
+                    Text("First progress: ${sample.firstPublicProgressMs?.let { "$it ms" } ?: "not observed"} · first final answer: ${sample.firstFinalAnswerMs?.let { "$it ms" } ?: "not observed"}", style = MaterialTheme.typography.bodySmall)
+                }
+                val modelIds = sample.rounds.flatMap { it.reportedModelIds }.distinct()
+                Text("Provider-reported model: ${modelIds.joinToString().ifBlank { "not observed" }} · immutable serving revision not established", style = MaterialTheme.typography.labelSmall)
+                sample.rounds.take(16).forEach { round ->
+                    if (round.providerTimingObservations.isNotEmpty()) {
+                        Text("Round ${round.round + 1}: ${round.elapsedMs?.let { "$it ms" } ?: "elapsed unknown"} · ${round.providerTimingObservations.size} transport observations", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 sample.assistedOutcome?.let { outcome ->
                     Text("Assisted delivery: ${if (outcome.deliveredAnswerMatches) "verified" else "not verified"} · format correction ${if (outcome.correctedFormat) "applied" else "not applied"} · raw grade unchanged", style = MaterialTheme.typography.bodySmall)
                 }
@@ -272,4 +284,16 @@ internal fun BenchmarkFixtureTimeline(run: BenchmarkRun) {
             }
         }
     }
+}
+
+@Composable
+internal fun BenchmarkConditionsSummary(run: BenchmarkRun) {
+    val conditions = remember(run) { benchmarkObservedConditions(run) }
+    if (conditions.minimumBatteryPercent != null && conditions.minimumBatteryPercent <= 15) {
+        Text("Low battery observed (${conditions.minimumBatteryPercent}%). Treat performance measurements as condition-dependent.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+    if (conditions.maximumThermalStatus != null && conditions.maximumThermalStatus >= 3) {
+        Text("Severe or higher Android thermal status observed; timing may not be comparable to cool-device runs.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+    conditions.peakPssKb?.let { Text("Peak sampled client PSS: $it KiB · ${conditions.cleanupPssChangesKb.size} matched before/after cleanup observations. Memory changes alone do not establish a leak.", style = MaterialTheme.typography.labelSmall) }
 }

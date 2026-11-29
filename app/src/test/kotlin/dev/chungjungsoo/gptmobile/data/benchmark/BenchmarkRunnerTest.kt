@@ -764,4 +764,16 @@ class BenchmarkRunnerTest {
         assertEquals("MODEL_TOOL_ROUND_LIMIT", result.failureCategory)
         assertEquals(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, result.recoveryAction())
     }
+
+    @Test
+    fun channelArrivalDistinguishesProgressFromFinalAnswerAndMissingEvidence() {
+        val raw = "<progress_update>Working</progress_update>READY"
+        val output = benchmarkOutputView(raw)
+        val split = raw.indexOf("READY")
+        val arrivals = listOf(BenchmarkTextArrival(0, split, 100), BenchmarkTextArrival(split, raw.length, 500))
+        assertEquals(100L, benchmarkChannelArrival(raw, output.parts, arrivals, BenchmarkOutputChannel.PUBLIC_PROGRESS))
+        assertEquals(500L, benchmarkChannelArrival(raw, output.parts, arrivals, BenchmarkOutputChannel.FINAL_ANSWER, split))
+        assertNull(benchmarkChannelArrival(raw, output.parts, arrivals.take(1), BenchmarkOutputChannel.FINAL_ANSWER, split))
+    }
+
 }

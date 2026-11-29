@@ -98,6 +98,8 @@ class BenchmarkRunner(
         return retry.copy(
             durationMs = first.durationMs + retry.durationMs,
             firstTextMs = retry.firstTextMs?.plus(first.durationMs),
+            firstPublicProgressMs = retry.firstPublicProgressMs?.plus(first.durationMs),
+            firstFinalAnswerMs = retry.firstFinalAnswerMs?.plus(first.durationMs),
             lastTextMs = retry.lastTextMs?.plus(first.durationMs),
             inputTokens = first.inputTokens + retry.inputTokens,
             outputTokens = first.outputTokens + retry.outputTokens,

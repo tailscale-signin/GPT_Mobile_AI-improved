@@ -9,3 +9,22 @@ internal class BenchmarkResourceRecorder(private val capture: (String) -> Benchm
     val peakExecutionWorkerPssBytes: Long? get() = snapshots().filter { it.scope in setOf("execution", "before_cleanup") }.mapNotNull { it.workerPssBytes }.maxOrNull()
     val peakExecutionClientPssKb: Long? get() = snapshots().filter { it.scope in setOf("execution", "before_cleanup") }.maxOfOrNull { it.processPssKb }
 }
+
+/** Sampled device conditions; a PSS change is not a diagnosis of leaked memory. */
+internal data class BenchmarkObservedConditions(
+    val minimumBatteryPercent: Int?,
+    val maximumThermalStatus: Int?,
+    val peakPssKb: Long?,
+    val cleanupPssChangesKb: List<Long>
+)
+
+internal fun benchmarkObservedConditions(run: BenchmarkRun): BenchmarkObservedConditions {
+    val battery = (listOfNotNull(run.batteryBefore, run.batteryAfter) + run.resources.mapNotNull { it.batteryPercent }).filter { it in 0..100 }
+    val thermal = (listOfNotNull(run.thermalBefore, run.thermalAfter) + run.resources.mapNotNull { it.thermalStatus }).filter { it in 0..6 }
+    val changes = run.resources.groupBy { it.testId }.values.mapNotNull { samples ->
+        val before = samples.filter { it.scope == "before_execution" }.singleOrNull()
+        val after = samples.filter { it.scope == "after_cleanup" }.singleOrNull()
+        if (before == null || after == null || after.recordedAt < before.recordedAt) null else after.processPssKb - before.processPssKb
+    }
+    return BenchmarkObservedConditions(battery.minOrNull(), thermal.maxOrNull(), run.resources.maxOfOrNull { it.processPssKb }, changes)
+}

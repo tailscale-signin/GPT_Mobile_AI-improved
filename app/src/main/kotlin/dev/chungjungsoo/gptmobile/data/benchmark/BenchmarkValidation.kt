@@ -126,3 +126,21 @@ internal fun benchmarkRepetitionDiagnostic(answer: String): String? {
     val repeat = sentences.groupingBy { it }.eachCount().maxByOrNull { it.value } ?: return null
     return if (repeat.value >= 4 && repeat.value * repeat.key.length >= answer.length / 3) "REPEATED_PASSAGE:${repeat.value}:${benchmarkHash(repeat.key)}" else null
 }
+
+/** Chunk offsets refer to received text, not separators synthesized by the harness. */
+internal data class BenchmarkTextArrival(val start: Int, val end: Int, val elapsedMs: Long)
+
+internal fun benchmarkChannelArrival(
+    raw: String,
+    parts: List<BenchmarkOutputPart>,
+    arrivals: List<BenchmarkTextArrival>,
+    channel: BenchmarkOutputChannel,
+    minimumOffset: Int = 0
+): Long? {
+    val offset = parts.asSequence().filter { it.channel == channel }.mapNotNull { part ->
+        val start = maxOf(part.startUtf16, minimumOffset)
+        val end = minOf(part.endUtf16, raw.length)
+        (start until end).firstOrNull { !raw[it].isWhitespace() }
+    }.firstOrNull() ?: return null
+    return arrivals.firstOrNull { offset in it.start until it.end }?.elapsedMs
+}

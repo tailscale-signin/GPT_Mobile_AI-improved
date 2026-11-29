@@ -99,6 +99,14 @@ internal fun UnifiedProfileBenchmarkPanel(
                 }
             }
             run?.let { BenchmarkFixtureTimeline(it) }
+            result?.let { observed ->
+                Text("Independent capability qualification", style = MaterialTheme.typography.titleMedium)
+                observed.capabilityTiers.forEach { tier ->
+                    Text("${tier.level}. ${tier.label} · ${tier.status.replace('_', ' ').lowercase()} · ${tier.passed}/${tier.required} verified · ${tier.failed} failed · ${tier.ungraded} ungraded", style = MaterialTheme.typography.bodySmall)
+                }
+                Text("These are independently evaluated offline fixture levels, not live GitHub capability or cumulative readiness certification.", style = MaterialTheme.typography.labelSmall)
+            }
+            run?.let { BenchmarkConditionsSummary(it) }
             Text(UnifiedProfileBenchmarkSuite.LIMITATION, style = MaterialTheme.typography.bodySmall)
             Text("Speed contributes 5%. It requires a correct completed answer and uses fixed 1-second first-text and 20-second total-time anchors. Cost, tokens, retries and original receipts remain in the export.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onExport, enabled = exportEnabled && run != null) { Text("Export results and evidence") }

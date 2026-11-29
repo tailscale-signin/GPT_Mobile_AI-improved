@@ -167,4 +167,19 @@ class UnifiedProfileBenchmarkScoreTest {
         assertTrue(benchmarkSuiteForVersion(13, BenchmarkMode.STANDARD).isEmpty())
         assertEquals(BenchmarkSuiteRegistry.cases(BenchmarkMode.QUICK, 0), benchmarkSuiteForVersion(13, BenchmarkMode.QUICK, 0))
     }
+
+    @Test fun capabilityTiersKeepLowerLevelEvidenceWhenEngineeringIsUngraded() {
+        val original = run()
+        val samples = original.samples.map {
+            if (it.testId.endsWith(":release-gate")) it.copy(outcome = BenchmarkOutcome.ERROR, validation = null) else it
+        }
+        val result = unifiedProfileBenchmarkScore(original.copy(samples = samples))!!
+        assertEquals(8, result.capabilityTiers.size)
+        assertEquals("VERIFIED", result.capabilityTiers.single { it.level == 1 }.status)
+        assertEquals("VERIFIED", result.capabilityTiers.single { it.level == 4 }.status)
+        assertEquals("PARTIAL", result.capabilityTiers.single { it.level == 7 }.status)
+        assertEquals(1, result.capabilityTiers.single { it.level == 7 }.ungraded)
+        assertNull(result.overall)
+    }
+
 }

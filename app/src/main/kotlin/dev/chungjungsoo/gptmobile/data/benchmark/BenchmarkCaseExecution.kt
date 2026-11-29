@@ -51,6 +51,12 @@ internal class BenchmarkCaseExecution(
     private var estimated = false
     private var roundTokens: Int? = null
     private var roundStart = 0
+    private var roundStartedAt: Long? = null
+    private var finalRoundStart: Int? = null
+    private val textArrivals = mutableListOf<BenchmarkTextArrival>()
+    private val roundProviderTiming = linkedSetOf<BenchmarkProviderTimingReceipt>()
+    private var roundProviderTimingTruncated = false
+    private val roundReportedModels = linkedSetOf<String>()
     private var roundAccounted = true
     private var providerFailure: ProviderEvent.Failed? = null
     private var providerFailureStage: String? = null
@@ -96,7 +102,7 @@ internal class BenchmarkCaseExecution(
     }
 
     private fun fixtureResult(call: ProviderEvent.ToolCall, result: AgentToolResult) {
-        if (scenario.valid(call) && !result.isError) successful.add(call.callId)
+        if (scenario.valid(call) && result.dispatched && !result.isError) successful.add(call.callId)
         val expected = scenario.expectedError(call, result)
         if (expected) expectedErrors.add(call.callId)
         val disposition = when {
@@ -143,6 +149,26 @@ internal class BenchmarkCaseExecution(
     } else {
         "unknown"
     }
+    private fun roundMetrics(): BenchmarkRoundMetrics = BenchmarkRoundMetrics(
+        round = rounds.size,
+        inputTokens = roundInputTokens,
+        outputTokens = roundTokens ?: ((text.length - roundStart + 3) / 4),
+        estimatedOutput = !measuredUsageSource(roundOutputUsage.source, roundOutputUsage.phase),
+        finishReason = finishReason,
+        terminalReceived = roundCompleted,
+        inputTokenSource = roundInputSource(),
+        outputTokenSource = roundOutputSource(),
+        inputTokenConfidence = benchmarkUsageConfidence(roundInputUsage),
+        outputTokenConfidence = roundOutputConfidence(),
+        reasoningTokens = roundReasoningUsage.value?.toInt(),
+        reasoningTokenSource = if (roundReasoningUsage.value == null) "unknown" else roundReasoningUsage.source,
+        reasoningTokenConfidence = benchmarkUsageConfidence(roundReasoningUsage),
+        elapsedMs = roundStartedAt?.let { (now() - it).coerceAtLeast(0) },
+        providerTimingObservations = roundProviderTiming.toList(),
+        providerTimingTruncated = roundProviderTimingTruncated,
+        reportedModelIds = roundReportedModels.toList()
+    )
+
     private fun sample(outcome: BenchmarkOutcome, error: String? = null): BenchmarkSample {
         captureExecution()
         val measuredAt = now()
@@ -176,9 +202,7 @@ internal class BenchmarkCaseExecution(
             effectiveSettingsConfirmed = effectiveSettingsConfirmed,
             localSegments = segments.toList(),
             rounds = rounds.toList() + if (!roundAccounted && (roundInputUsage.value != null || roundOutputUsage.value != null || roundReasoningUsage.value != null || text.length > roundStart || roundCompleted || fixtureCallReceipts.values.any { it.round == rounds.size })) {
-                listOf(
-                    BenchmarkRoundMetrics(rounds.size, roundInputTokens, roundTokens ?: ((text.length - roundStart + 3) / 4), !measuredUsageSource(roundOutputUsage.source, roundOutputUsage.phase), finishReason, roundCompleted, roundInputSource(), roundOutputSource(), benchmarkUsageConfidence(roundInputUsage), roundOutputConfidence(), roundReasoningUsage.value?.toInt(), if (roundReasoningUsage.value == null) "unknown" else roundReasoningUsage.source, benchmarkUsageConfidence(roundReasoningUsage))
-                )
+                listOf(roundMetrics())
             } else {
                 emptyList()
             },
@@ -235,6 +259,10 @@ internal class BenchmarkCaseExecution(
             performanceTrial = test.performanceTrial,
             fixtureCallReceipts = fixtureCallReceipts.values.toList(),
             fixtureReplayReceipts = fixtureReplayReceipts.toList(),
+            firstPublicProgressMs = if (output.protocolComplete && test.outputPolicy == "TYPED_PROGRESS_V1") benchmarkChannelArrival(raw, output.parts, textArrivals, BenchmarkOutputChannel.PUBLIC_PROGRESS) else null,
+            firstFinalAnswerMs = finalRoundStart?.takeIf { output.protocolComplete && truncatedAnswerHash == null }?.let {
+                benchmarkChannelArrival(raw, output.parts, textArrivals, BenchmarkOutputChannel.FINAL_ANSWER, it)
+            },
             fixtureRoundRetired = fixtureRoundRetired.takeIf { test.category == "tools" },
             adapterRequestSettings = configured?.let { request ->
                 buildMap {
@@ -354,6 +382,10 @@ internal class BenchmarkCaseExecution(
             if (done) return@repeat
             val roundCalls = linkedMapOf<String, ProviderEvent.ToolCall>()
             roundStart = text.length
+            roundStartedAt = now()
+            roundProviderTiming.clear()
+            roundProviderTimingTruncated = false
+            roundReportedModels.clear()
             roundTokens = null
             roundInputTokens = 0
             roundInputUsage = ProviderUsageCounter()
@@ -390,7 +422,7 @@ internal class BenchmarkCaseExecution(
             if (!outputMeasured) estimated = true
             tokens += roundTokens ?: ((text.length - roundStart + 3) / 4)
             inputTokens += roundInputTokens
-            rounds.add(BenchmarkRoundMetrics(rounds.size, roundInputTokens, roundTokens ?: ((text.length - roundStart + 3) / 4), !outputMeasured, finishReason, roundCompleted, roundInputSource(), roundOutputSource(), benchmarkUsageConfidence(roundInputUsage), roundOutputConfidence(), roundReasoningUsage.value?.toInt(), if (roundReasoningUsage.value == null) "unknown" else roundReasoningUsage.source, benchmarkUsageConfidence(roundReasoningUsage)))
+            rounds.add(roundMetrics())
             roundAccounted = true
             fixtureRoundRetired = roundCompleted && providerFailure == null && !session.handlesToolsInternally
             if (calls.size > maxToolCalls || calls.keys.any(dispatchGate::wasDenied)) {
@@ -401,6 +433,7 @@ internal class BenchmarkCaseExecution(
                 return true
             }
             if (roundCalls.isEmpty() || session.handlesToolsInternally) {
+                if (roundCalls.isEmpty() && (!session.handlesToolsInternally || calls.isEmpty()) && (roundCompleted || throughputCutoff)) finalRoundStart = roundStart
                 done = true
             } else {
                 phases.transition("fixture_tools", rounds.size - 1)
@@ -474,6 +507,7 @@ internal class BenchmarkCaseExecution(
                     text.append(event.text.take((16_384 - text.length).coerceAtLeast(0)))
                     error("Response exceeded the benchmark size limit; retained answer is truncated.")
                 }
+                if (textArrivals.size < 4096) textArrivals.add(BenchmarkTextArrival(text.length, text.length + event.text.length, (time - started).coerceAtLeast(0)))
                 text.append(event.text)
             }
             is ProviderEvent.ToolCall -> {
@@ -484,6 +518,7 @@ internal class BenchmarkCaseExecution(
                 check(calls.size < maxToolCalls + 64) { "Fixture tool request receipt overflow" }
                 calls[event.callId] = event
                 roundCalls[event.callId] = event
+                event.reportedModelId?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}")) && roundReportedModels.size < 16 }?.let(roundReportedModels::add)
                 fixtureCallReceipts[event.callId] = benchmarkFixtureCallReceipt(
                     calls.size,
                     rounds.size,
@@ -508,6 +543,18 @@ internal class BenchmarkCaseExecution(
                 event.providerResponseTiming?.let { timing ->
                     timing.httpStatus?.takeIf { it in 100..599 }?.let { providerHttpStatus = it }
                     timing.serverRequestId?.let { providerRequestIdHash = benchmarkHash(it) }
+                    val observation = BenchmarkProviderTimingReceipt(
+                        event.invocationId?.let(::benchmarkHash),
+                        timing.serverRequestId?.let(::benchmarkHash),
+                        timing.generationId?.let(::benchmarkHash),
+                        timing.responseHeadersMs?.takeIf { it >= 0 },
+                        timing.firstParsedEventMs?.takeIf { it >= 0 },
+                        timing.firstParsedPayloadMs?.takeIf { it >= 0 },
+                        timing.httpStatus?.takeIf { it in 100..599 }
+                    )
+                    if (observation !in roundProviderTiming) {
+                        if (roundProviderTiming.size < 32) roundProviderTiming.add(observation) else roundProviderTimingTruncated = true
+                    }
                 }
                 event.decodeTokensPerSecond?.takeIf { it.isFinite() && it > 0 }?.let { providerDecodeTokensPerSecond = it }
                 event.gatewayTiming?.observedFields()?.takeIf { it.isNotEmpty() }?.let { gatewayBackendTimingMs = it }

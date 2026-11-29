@@ -65,6 +65,18 @@ data class DelegationBenchmarkMetrics(
     val timeEfficiencyPercent: Double? = null
 )
 
+/** Transport observations do not establish UI paint, serving revision, or billing. */
+@Serializable
+data class BenchmarkProviderTimingReceipt(
+    val invocationIdHash: String?,
+    val requestIdHash: String?,
+    val generationIdHash: String?,
+    val responseHeadersMs: Long?,
+    val firstParsedEventMs: Long?,
+    val firstParsedPayloadMs: Long?,
+    val httpStatus: Int?
+)
+
 @Serializable
 data class BenchmarkRoundMetrics(
     val round: Int,
@@ -79,7 +91,11 @@ data class BenchmarkRoundMetrics(
     val outputTokenConfidence: String = "unknown",
     val reasoningTokens: Int? = null,
     val reasoningTokenSource: String = "unknown",
-    val reasoningTokenConfidence: String = "unknown"
+    val reasoningTokenConfidence: String = "unknown",
+    val elapsedMs: Long? = null,
+    val providerTimingObservations: List<BenchmarkProviderTimingReceipt> = emptyList(),
+    val providerTimingTruncated: Boolean = false,
+    val reportedModelIds: List<String> = emptyList()
 )
 
 @Serializable
@@ -212,7 +228,9 @@ data class BenchmarkSample(
     /** Host-managed provider round fully drained; this is not a remote worker cleanup receipt. */
     val fixtureRoundRetired: Boolean? = null,
     val fixtureReplayReceipts: List<BenchmarkFixtureReplayReceipt> = emptyList(),
-    val assistedOutcome: BenchmarkAssistedOutcome? = null
+    val assistedOutcome: BenchmarkAssistedOutcome? = null,
+    val firstPublicProgressMs: Long? = null,
+    val firstFinalAnswerMs: Long? = null
 ) {
     val runtimeExecution: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? get() = runtimeExecutions.lastOrNull()
     val rawReferenceSpeed: Double? get() = firstTextMs?.let { first ->

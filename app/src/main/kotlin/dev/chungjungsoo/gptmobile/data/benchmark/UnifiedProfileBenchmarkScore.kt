@@ -37,6 +37,18 @@ data class UnifiedBenchmarkCategoryScore(
     val complete: Boolean get() = planned > 0 && evaluated == planned
 }
 
+/** Each tier reports its own fixture observations, never implied live permissions. */
+@Serializable
+data class BenchmarkCapabilityTier(
+    val level: Int,
+    val label: String,
+    val status: String,
+    val required: Int,
+    val passed: Int,
+    val failed: Int,
+    val ungraded: Int
+)
+
 @Serializable
 data class UnifiedProfileBenchmarkScore(
     val runId: String,
@@ -48,7 +60,8 @@ data class UnifiedProfileBenchmarkScore(
     val coveragePercent: Double,
     val policy: String = "unified-profile-score-v1",
     val evidenceScope: String = UnifiedProfileBenchmarkSuite.SCOPE,
-    val limitation: String = UnifiedProfileBenchmarkSuite.LIMITATION
+    val limitation: String = UnifiedProfileBenchmarkSuite.LIMITATION,
+    val capabilityTiers: List<BenchmarkCapabilityTier> = emptyList()
 )
 
 /**
@@ -166,6 +179,38 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
             )
         )
     }
+    val tiers = listOf(
+        "Basic response" to expected.filter { it.category == "task" },
+        "Structured output" to expected.filter { it.category == "json" },
+        "Single tool and result" to expected.filter { it.id in setOf("diagnostic-selection", "diagnostic-reading", "diagnostic-final-handling", "diagnostic-distractors") },
+        "Typed tool arguments" to expected.filter { it.id == "diagnostic-arguments" },
+        "Multi-step orchestration" to expected.filter { it.id == "diagnostic-research" },
+        "Recovery and pagination" to expected.filter { it.id in UnifiedProfileBenchmarkSuite.recoveryCaseIds || it.id.endsWith(":pagination") },
+        "Engineering verification" to expected.filter { it.id.endsWith(":release-gate") || it.id.endsWith(":security-review") },
+        "Autonomy and uncertain outcomes" to expected.filter { it.id.substringAfterLast(':') in setOf("copilot-handshake", "agent-merge", "unknown-dispatch", "copilot-default-off") }
+    ).mapIndexed { index, (label, fixtures) ->
+        val grades = fixtures.map { fixture ->
+            val observed = sample(fixture)
+            val eligible = if (fixture.category != "tools") {
+                observed
+            } else if (fixture.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) {
+                observed?.takeIf { it.toolAssessment?.workflowCompleted != null }
+            } else {
+                observed?.takeIf { it.toolAssessment != null }
+            }
+            grade(fixture, eligible)
+        }
+        val passes = grades.count { it == 100.0 }
+        val failures = grades.count { it == 0.0 }
+        val unknown = grades.count { it == null }
+        val status = when {
+            failures > 0 -> "FAILED"
+            grades.isEmpty() || unknown == grades.size -> "NOT_VERIFIED"
+            unknown > 0 -> "PARTIAL"
+            else -> "VERIFIED"
+        }
+        BenchmarkCapabilityTier(index + 1, label, status, fixtures.size, passes, failures, unknown)
+    }
     val evaluated = categories.sumOf { it.evaluated }
     val planned = categories.sumOf { it.planned }
     val complete = validManifest && run.finished && !run.canceled && !run.resumedFromCheckpoint && run.stoppedReason == null && run.fixtureExecutionPolicy != "mixed-legacy-fixture-execution" && categories.all { it.complete }
@@ -176,6 +221,7 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
         evaluated,
         planned,
         complete,
-        if (planned == 0) 0.0 else evaluated * 100.0 / planned
+        if (planned == 0) 0.0 else evaluated * 100.0 / planned,
+        capabilityTiers = tiers
     )
 }

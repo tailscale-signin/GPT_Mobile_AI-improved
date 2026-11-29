@@ -535,10 +535,13 @@ internal class GitHubOperationTool(
                             put("has_more", false)
                             put("traversal_state", "INCOMPLETE")
                             commitRestart?.let { candidate ->
-                                put("correction_call", buildJsonObject {
-                                    put("tool", definition.name)
-                                    put("arguments", candidate)
-                                })
+                                put(
+                                    "correction_call",
+                                    buildJsonObject {
+                                        put("tool", definition.name)
+                                        put("arguments", candidate)
+                                    }
+                                )
                             }
                             put("message", "The retained traversal cannot be resumed at this query and observation. Retain its earlier receipts and refresh page 1 with verify_live=true; no remote request was sent.")
                         }
@@ -574,10 +577,13 @@ internal class GitHubOperationTool(
                         put("maximum_pages", dev.chungjungsoo.gptmobile.data.github.GitHubComparisonPage.MAX_COVERAGE_PAGES)
                         if (error == "GITHUB_PAGINATION_INCOMPLETE") {
                             commitRestart?.let { candidate ->
-                                put("correction_call", buildJsonObject {
-                                    put("tool", definition.name)
-                                    put("arguments", candidate)
-                                })
+                                put(
+                                    "correction_call",
+                                    buildJsonObject {
+                                        put("tool", definition.name)
+                                        put("arguments", candidate)
+                                    }
+                                )
                             }
                         }
                         put(

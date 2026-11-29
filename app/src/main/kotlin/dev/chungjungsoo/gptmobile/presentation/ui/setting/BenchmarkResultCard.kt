@@ -247,6 +247,14 @@ internal fun BenchmarkFixtureTimeline(run: BenchmarkRun) {
                 Text("${sample.label} · ${receipts.size} requests · ${sample.outcome.name.lowercase()}")
             }
             if (selected == sample.testId) {
+                sample.assistedOutcome?.let { outcome ->
+                    Text("Assisted delivery: ${if (outcome.deliveredAnswerMatches) "verified" else "not verified"} · format correction ${if (outcome.correctedFormat) "applied" else "not applied"} · raw grade unchanged", style = MaterialTheme.typography.bodySmall)
+                }
+                if (sample.fixtureReplayReceipts.isNotEmpty()) {
+                    val projected = sample.fixtureReplayReceipts.sumOf { it.projectedResults }
+                    val characters = sample.fixtureReplayReceipts.sumOf { it.originalCharacters - it.projectedCharacters }
+                    Text("Replay projection: $projected repeated error bodies, $characters fewer projected characters (not measured token savings)", style = MaterialTheme.typography.labelSmall)
+                }
                 receipts.groupingBy { it.disposition }.eachCount().forEach { (status, count) ->
                     Text("${status.replace('_', ' ').lowercase()}: $count", style = MaterialTheme.typography.labelSmall)
                 }

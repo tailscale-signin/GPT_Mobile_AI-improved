@@ -133,7 +133,8 @@ class BenchmarkRunner(
                 workload = test.workload
             )
         }
-        return BenchmarkCaseExecution(openSession, now, onInterrupted, observeRuntime, test).run(limitMs)
+        val assisted = kotlinx.coroutines.currentCoroutineContext()[BenchmarkRequestContext]?.executionPolicy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
+        return BenchmarkCaseExecution(openSession, now, onInterrupted, observeRuntime, test, assisted).run(limitMs)
     }
 }
 

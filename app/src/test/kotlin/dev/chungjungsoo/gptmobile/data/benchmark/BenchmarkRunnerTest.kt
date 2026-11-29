@@ -652,6 +652,37 @@ class BenchmarkRunnerTest {
     }
 
     @Test
+    fun assistedFormattingNeedsVerifiedWorkflowAndExactLabel() {
+        val fixture = BenchmarkCapabilitySuiteV2.cases(0).single { it.id == "diagnostic-call-limit" }
+        val expected = "PKG-test"
+        val prefixed = "FINAL_PARCEL_CODE=$expected"
+        val result = benchmarkAssistedOutcome(fixture, prefixed, expected, true, true, true)!!
+        assertTrue(result.correctedFormat)
+        assertTrue(result.deliveredAnswerMatches)
+        assertFalse(benchmarkAssistedOutcome(fixture, prefixed, expected, false, true, true)!!.deliveredAnswerMatches)
+        assertFalse(benchmarkAssistedOutcome(fixture, "$prefixed extra", expected, true, true, true)!!.deliveredAnswerMatches)
+        assertNull(benchmarkAssistedOutcome(fixture, prefixed, expected, true, false, true))
+        assertNull(benchmarkAssistedOutcome(fixture, prefixed, expected, true, true, false))
+    }
+
+    @Test
+    fun assistedReplayOnlyProjectsRepeatedUnexecutedErrors() {
+        val body = "FIXTURE_SCHEMA_INVALID: " + "correct the exact declared fields. ".repeat(12)
+        fun exchange(id: String, dispatched: Boolean) = AgentToolExchange(
+            listOf(ProviderEvent.ToolCall(id, "benchmark_lookup", buildJsonObject {})),
+            listOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(id, ToolResultContent.Text(body), true, errorCode = "FIXTURE_SCHEMA_INVALID", dispatched = dispatched))
+        )
+        val original = listOf(exchange("a", false), exchange("b", true), exchange("c", false))
+        val replay = benchmarkFixtureReplay(original, 3)
+        assertEquals(1, replay.receipt?.projectedResults)
+        assertEquals(original.map { it.calls }, replay.exchanges.map { it.calls })
+        assertEquals(original[1], replay.exchanges[1])
+        assertEquals(original[2], replay.exchanges[2])
+        assertEquals(body, (original.first().results.single().content as ToolResultContent.Text).text)
+        assertTrue((replay.exchanges.first().results.single().content as ToolResultContent.Text).text.length < body.length)
+    }
+
+    @Test
     fun engineeringProgressGuardCanonicalizesArgumentsAndAllowsExpectedProgress() {
         val guard = BenchmarkFixtureProgressGuard(2)
         val first = buildJsonObject {

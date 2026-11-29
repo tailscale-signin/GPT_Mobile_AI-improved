@@ -210,7 +210,9 @@ data class BenchmarkSample(
     val causedByEventId: String? = null,
     val fixtureCallReceipts: List<BenchmarkFixtureCallReceipt> = emptyList(),
     /** Host-managed provider round fully drained; this is not a remote worker cleanup receipt. */
-    val fixtureRoundRetired: Boolean? = null
+    val fixtureRoundRetired: Boolean? = null,
+    val fixtureReplayReceipts: List<BenchmarkFixtureReplayReceipt> = emptyList(),
+    val assistedOutcome: BenchmarkAssistedOutcome? = null
 ) {
     val runtimeExecution: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? get() = runtimeExecutions.lastOrNull()
     val rawReferenceSpeed: Double? get() = firstTextMs?.let { first ->

@@ -226,7 +226,8 @@
     "Recover verification-reserve criterion types from the immutable accepted task when integration checkpoints omit them; preserve low-budget authorized reads without staged proof and reject unaccepted report criteria.",
     "Persist confirmed minimum-claim output exhaustion with its specific recovery guidance, preserve completed claim batches across restart, and prevent unchanged continuation from submitting the exhausted extraction again.",
     "Preserve the concurrent benchmark fixture budget recovery and per-call execution-evidence changes in the exact release scope.",
-    "Separate intelligent engineering reasoning from raw capability and saved-profile benchmark cohorts, retain tool attempt evidence, and continue independent fixtures after confirmed retirement."
+    "Separate intelligent engineering reasoning from raw capability and saved-profile benchmark cohorts, retain tool attempt evidence, and continue independent fixtures after confirmed retirement.",
+    "Keep original fixture grades while separately reporting verified assisted delivery, bound known pre-dispatch repair, and project only redundant rejected error bodies while retaining all original call identities and exact successful evidence."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -2351,7 +2352,10 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfile.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkLlamaReasoningTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfileTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfileTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuiteTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -22,7 +22,8 @@ internal class BenchmarkCaseExecution(
     private val now: () -> Long,
     private val onInterrupted: (BenchmarkSample) -> Unit,
     private val observeRuntime: () -> dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt?,
-    private val test: BenchmarkCase
+    private val test: BenchmarkCase,
+    private val assisted: Boolean = false
 ) {
     private val started = now()
     private val phases = BenchmarkPhaseTimeline(started, now)
@@ -72,6 +73,7 @@ internal class BenchmarkCaseExecution(
     private var nativeMetrics: dev.chungjungsoo.gptmobile.data.localruntime.NativeInferenceMetrics? = null
     private val calls = linkedMapOf<String, ProviderEvent.ToolCall>()
     private val fixtureCallReceipts = linkedMapOf<String, BenchmarkFixtureCallReceipt>()
+    private val fixtureReplayReceipts = mutableListOf<BenchmarkFixtureReplayReceipt>()
     private val maxToolCalls = test.engineeringBudget?.maxToolCalls ?: if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) 10 else 3
     private val maxModelRounds = test.engineeringBudget?.maxModelRounds ?: if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) 10 else 3
     private val dispatchGate = BenchmarkFixtureDispatchGate(maxToolCalls)
@@ -81,9 +83,16 @@ internal class BenchmarkCaseExecution(
     private val progressGuard = BenchmarkFixtureProgressGuard(test.engineeringBudget?.maxRepairAttempts ?: 2)
     private val guardEngineeringProgress = test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD
 
-    private fun recordFixtureDisposition(callId: String, disposition: String, errorCode: String? = null) {
+    private fun recordFixtureDisposition(callId: String, disposition: String, errorCode: String? = null, result: AgentToolResult? = null) {
         val receipt = fixtureCallReceipts[callId] ?: return
-        fixtureCallReceipts[callId] = receipt.copy(disposition = disposition, errorCode = errorCode)
+        val body = (result?.content as? ToolResultContent.Text)?.text
+        fixtureCallReceipts[callId] = receipt.copy(
+            disposition = disposition,
+            errorCode = errorCode,
+            resultDigest = body?.let(::benchmarkHash) ?: receipt.resultDigest,
+            resultCharacters = body?.length ?: receipt.resultCharacters,
+            dispatched = result?.dispatched ?: false.takeIf { disposition.startsWith("REJECTED_") } ?: receipt.dispatched
+        )
     }
 
     private fun fixtureResult(call: ProviderEvent.ToolCall, result: AgentToolResult) {
@@ -92,16 +101,17 @@ internal class BenchmarkCaseExecution(
         if (expected) expectedErrors.add(call.callId)
         val disposition = when {
             dispatchGate.wasDenied(call.callId) -> "REJECTED_BUDGET"
+            !result.dispatched -> "REJECTED_BEFORE_DISPATCH"
             !dispatchGate.wasAdmitted(call.callId) -> "RESULT_OBSERVED_DISPATCH_UNCONFIRMED"
             expected -> "EXECUTED_EXPECTED_ERROR"
             result.isError -> "EXECUTED_ERROR"
             else -> "EXECUTED_SUCCESS"
         }
-        recordFixtureDisposition(call.callId, disposition, result.errorCode?.takeIf { it.matches(Regex("(?:BENCHMARK|SIMULATED|FIXTURE|MODEL_TOOL)_[A-Z0-9_]{1,64}")) })
+        recordFixtureDisposition(call.callId, disposition, result.errorCode?.takeIf { it.matches(Regex("(?:BENCHMARK|SIMULATED|FIXTURE|MODEL_TOOL)_[A-Z0-9_]{1,64}")) }, result)
     }
     private val successful = mutableSetOf<String>()
     private val code = test.expected.takeIf { test.calculatorExpression != null || test.workload == "permanent_error_decision" } ?: "PKG-${UUID.randomUUID().toString().take(8)}"
-    private val scenario = BenchmarkToolScenario(test, code)
+    private val scenario = BenchmarkToolScenario(test, code, assisted)
     private val expectedErrors = mutableSetOf<String>()
 
     /** Completed tool rounds without a usable final answer are graded as model failures. */
@@ -224,6 +234,7 @@ internal class BenchmarkCaseExecution(
             },
             performanceTrial = test.performanceTrial,
             fixtureCallReceipts = fixtureCallReceipts.values.toList(),
+            fixtureReplayReceipts = fixtureReplayReceipts.toList(),
             fixtureRoundRetired = fixtureRoundRetired.takeIf { test.category == "tools" },
             adapterRequestSettings = configured?.let { request ->
                 buildMap {
@@ -336,6 +347,7 @@ internal class BenchmarkCaseExecution(
         }
         val tools = if (test.category == "tools") scenario.tools.map(dispatchGate::wrap) else emptyList()
         val session = openSession(turns, tools)
+        val definitions = tools.map { it.definition }
         val exchanges = mutableListOf<AgentToolExchange>()
         var done = false
         repeat(maxModelRounds) {
@@ -355,7 +367,9 @@ internal class BenchmarkCaseExecution(
             roundNativeOperations.clear()
             finishReason = null
             phases.transition("provider_request", rounds.size)
-            session.streamRound(tools.map { it.definition }, exchanges.toList()).collect { event ->
+            val replay = if (assisted && !session.handlesToolsInternally) benchmarkFixtureReplay(exchanges, rounds.size) else BenchmarkFixtureReplay(exchanges.toList(), null)
+            replay.receipt?.let(fixtureReplayReceipts::add)
+            session.streamRound(definitions, replay.exchanges).collect { event ->
                 accept(event, roundCalls)
             }
             captureExecution()
@@ -409,9 +423,10 @@ internal class BenchmarkCaseExecution(
                             "FIXTURE_SCHEMA_INVALID" -> "Correct the advertised schema. Missing required fields: ${receipt.missingFields.joinToString(", ").ifBlank { "none" }}. Unexpected field count: ${receipt.unexpectedFieldCount ?: "unknown"}. Check declared field types and allowed values."
                             else -> "The tool or arguments do not satisfy this fixture's contract. Recheck the task and previously returned evidence."
                         }
-                        recordFixtureDisposition(call.callId, "REJECTED_BEFORE_DISPATCH", rejection)
                         if (guardEngineeringProgress) progressGuard.recordFailure(call.name, call.arguments)
-                        AgentToolResult(call.callId, ToolResultContent.Text("$rejection: $guidance"), true, errorCode = rejection)
+                        AgentToolResult(call.callId, ToolResultContent.Text("$rejection: $guidance"), true, errorCode = rejection, dispatched = false).also {
+                            recordFixtureDisposition(call.callId, "REJECTED_BEFORE_DISPATCH", rejection, it)
+                        }
                     } else {
                         requireNotNull(tool).execute(call.callId, call.arguments).also {
                             fixtureResult(call, it)
@@ -581,17 +596,30 @@ internal class BenchmarkCaseExecution(
             }
         }.distinct()
         validation = details.copy(gradePassed = passed, timingExclusions = exclusions)
+        val assistedDelivery = if (assisted && !toolRoundLimitReached && finishReason?.lowercase() !in setOf("length", "max_tokens", "output_limit")) {
+            benchmarkAssistedOutcome(
+                test,
+                answer,
+                code,
+                scenario.verifiedWorkflow(calls.values.toList(), successful, expectedErrors),
+                details.protocolCompliant == true,
+                terminalReceived && !toolCallLimitReached && !toolNoProgressReached
+            )
+        } else {
+            null
+        }
         val result = sample(
             if (passed) BenchmarkOutcome.PASSED else BenchmarkOutcome.FAILED,
             when {
                 toolRoundLimitReached -> "Model round budget exhausted without a final answer."
                 insufficientTiming -> "Insufficient timing sample: $referenceUnits reference units produced; ${BenchmarkSuiteRegistry.MIN_TIMING_REFERENCE_UNITS} required."
                 intelligenceGrade != null && !intelligenceGrade.parseable -> "Semantic intelligence ungraded: output is not parseable JSON; raw JSON compliance failed."
-                intelligenceGrade != null -> "${intelligenceGrade.answers.values.count { it }}/${intelligenceGrade.answers.size} correct; raw JSON compliance: ${intelligenceGrade.formatCompliant}; parseable: ${intelligenceGrade.parseable}."
                 passed -> null
+                intelligenceGrade != null -> "${intelligenceGrade.answers.values.count { it }}/${intelligenceGrade.answers.size} correct; raw JSON compliance: ${intelligenceGrade.formatCompliant}; parseable: ${intelligenceGrade.parseable}."
                 else -> details.reasons.joinToString("; ").ifBlank { "Response did not meet the fixture's expected result." }
             }
         ).copy(
+            assistedOutcome = assistedDelivery,
             intelligenceAnswers = intelligenceGrade?.answers.orEmpty(),
             intelligenceFormatCompliant = intelligenceGrade?.formatCompliant,
             intelligenceParseable = intelligenceGrade?.parseable,

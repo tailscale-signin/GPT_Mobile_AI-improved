@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.benchmark
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
@@ -56,7 +57,10 @@ data class BenchmarkFixtureCallReceipt(
     val missingFields: List<String> = emptyList(),
     val unexpectedFieldCount: Int? = null,
     val disposition: String = "REQUESTED",
-    val errorCode: String? = null
+    val errorCode: String? = null,
+    val resultDigest: String? = null,
+    val resultCharacters: Int? = null,
+    val dispatched: Boolean? = null
 )
 
 internal const val BENCHMARK_FIXTURE_EXECUTION_POLICY = "fixture-execution-v2"
@@ -122,7 +126,8 @@ internal class BenchmarkFixtureDispatchGate(private val limit: Int) {
                     callId,
                     ToolResultContent.Text("Fixture tool budget exhausted or call identity already used; do not repeat the operation."),
                     true,
-                    errorCode = BENCHMARK_TOOL_CALL_LIMIT
+                    errorCode = BENCHMARK_TOOL_CALL_LIMIT,
+                    dispatched = false
                 )
             }
             return tool.execute(callId, arguments)
@@ -151,4 +156,85 @@ internal fun benchmarkFixtureCallReceipt(
         required.filter { it !in arguments }.sorted().take(32),
         properties?.let { (arguments.keys - it).size }
     )
+}
+
+/** A projection of redundant, known-unexecuted errors only. Original tool pairs and evidence stay intact. */
+@Serializable
+data class BenchmarkFixtureReplayReceipt(
+    val round: Int,
+    val projectedResults: Int,
+    val originalCharacters: Int,
+    val projectedCharacters: Int
+)
+
+internal data class BenchmarkFixtureReplay(
+    val exchanges: List<AgentToolExchange>,
+    val receipt: BenchmarkFixtureReplayReceipt?
+)
+
+internal fun benchmarkFixtureReplay(exchanges: List<AgentToolExchange>, round: Int): BenchmarkFixtureReplay {
+    val newestByError = linkedMapOf<Pair<String, String>, String>()
+    fun eligible(result: AgentToolResult): Pair<String, String>? {
+        if (!result.isError || result.dispatched || result.errorCode !in setOf("FIXTURE_TOOL_UNKNOWN", "FIXTURE_SCHEMA_INVALID", "FIXTURE_ARGUMENTS_REJECTED", "FIXTURE_REPEATED_NO_PROGRESS", "SIMULATED_PRECHECK_REJECTED")) return null
+        val body = (result.content as? ToolResultContent.Text)?.text ?: return null
+        return requireNotNull(result.errorCode) to body
+    }
+    exchanges.forEach { exchange ->
+        exchange.results.forEach { result ->
+            eligible(result)?.let { newestByError[it] = result.callId }
+        }
+    }
+    var count = 0
+    var original = 0
+    var projected = 0
+    val compacted = exchanges.map { exchange ->
+        exchange.copy(
+            results = exchange.results.map { result ->
+                val key = eligible(result)
+                if (key == null || newestByError[key] == result.callId) {
+                    result
+                } else {
+                    val summary = "${key.first}: repeated rejected request; identical details retained in a later result."
+                    if (summary.length >= key.second.length) {
+                        result
+                    } else {
+                        count++
+                        original += key.second.length
+                        projected += summary.length
+                        result.copy(content = ToolResultContent.Text(summary))
+                    }
+                }
+            }
+        )
+    }
+    return BenchmarkFixtureReplay(compacted, BenchmarkFixtureReplayReceipt(round, count, original, projected).takeIf { count > 0 })
+}
+
+/** A corrected delivery is not a rewritten strict fixture grade. */
+@Serializable
+data class BenchmarkAssistedOutcome(
+    val verifiedWorkflow: Boolean,
+    val deliveredAnswerMatches: Boolean,
+    val correctedFormat: Boolean,
+    val correctedAnswerDigest: String? = null,
+    val policy: String = "benchmark-assisted-delivery-v1"
+)
+
+internal fun benchmarkAssistedOutcome(
+    test: BenchmarkCase,
+    answer: String,
+    expected: String,
+    verifiedWorkflow: Boolean,
+    protocolCompliant: Boolean,
+    terminal: Boolean
+): BenchmarkAssistedOutcome? {
+    if (test.category != "tools" || !terminal || !protocolCompliant) return null
+    val prefix = when {
+        test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD || test.workload == GitHubProfileAuditSuite.WORKLOAD -> "FIXTURE_CODE="
+        test.id in setOf("diagnostic-call-limit", "diagnostic-final-handling", "diagnostic-distractors", "diagnostic-research", "diagnostic-reading") -> "FINAL_PARCEL_CODE="
+        else -> null
+    }
+    val corrected = verifiedWorkflow && prefix != null && answer == prefix + expected
+    val matched = verifiedWorkflow && (answer == expected || corrected)
+    return BenchmarkAssistedOutcome(verifiedWorkflow, matched, corrected, benchmarkHash(expected).takeIf { corrected })
 }

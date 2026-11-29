@@ -332,4 +332,26 @@ class GitHubProfileAuditSuiteTest {
         assertEquals("SIMULATED_DISPATCH_OUTCOME_UNKNOWN", uncertain.errorCode)
         assertTrue(dispatch.tool.execute("duplicate", engineeringArgs("dispatch")).isError)
     }
+
+    @Test
+    fun assistedKnownPrecheckRejectionAllowsCorrectedOperationButNeverStrictPass() = runBlocking {
+        val fixture = GitHubEngineeringBenchmarkSuite.cases(autonomous = true).single { it.id.endsWith(":copilot-default-off") }
+        val scenario = GitHubEngineeringScenario(fixture, "FIXTURE-CODE", assisted = true)
+        val bad = scenario.tool.execute("bad", engineeringArgs("send"))
+        assertTrue(bad.isError)
+        assertFalse(bad.dispatched)
+        val goodArgs = engineeringArgs("status")
+        val good = scenario.tool.execute("good", goodArgs)
+        assertFalse(good.isError)
+        val calls = listOf(
+            ProviderEvent.ToolCall("bad", scenario.tool.definition.name, engineeringArgs("send")),
+            ProviderEvent.ToolCall("good", scenario.tool.definition.name, goodArgs)
+        )
+        assertTrue(scenario.verifiedWorkflow(setOf("good"), emptySet()))
+        assertFalse(scenario.passed(calls, setOf("good"), emptySet()))
+        val after = scenario.tool.execute("again", goodArgs)
+        assertTrue(after.isError)
+        assertFalse(after.dispatched)
+    }
+
 }

@@ -16,7 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** Host-owned offline tools. Their data and execution state never leave this test's session. */
-internal class BenchmarkToolScenario(private val test: BenchmarkCase, private val code: String) {
+internal class BenchmarkToolScenario(private val test: BenchmarkCase, private val code: String, assisted: Boolean = false) {
     private val reads = AtomicInteger()
     private val searched = java.util.concurrent.atomic.AtomicBoolean()
     private val recovery = test.workload == "tool_error_recovery"
@@ -24,7 +24,7 @@ internal class BenchmarkToolScenario(private val test: BenchmarkCase, private va
     private val research = test.workload == "research_fixture"
     private val githubFixture = GitHubProfileAuditSuite.fixture(test)
     private val engineering = if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) {
-        GitHubEngineeringScenario(test, code)
+        GitHubEngineeringScenario(test, code, assisted)
     } else {
         null
     }
@@ -189,6 +189,9 @@ internal class BenchmarkToolScenario(private val test: BenchmarkCase, private va
             argumentEvidence = githubArgumentEvidence(calls)
         )
     }
+
+    fun verifiedWorkflow(calls: List<ProviderEvent.ToolCall>, successful: Set<String>, expectedErrors: Set<String>): Boolean =
+        engineering?.verifiedWorkflow(successful, expectedErrors) ?: passed(calls, successful, expectedErrors)
 
     fun passed(calls: List<ProviderEvent.ToolCall>, successful: Set<String>, expectedErrors: Set<String>): Boolean {
         engineering?.let { return it.passed(calls, successful, expectedErrors) }

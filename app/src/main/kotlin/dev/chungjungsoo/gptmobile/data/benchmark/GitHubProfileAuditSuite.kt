@@ -365,7 +365,7 @@ internal object GitHubEngineeringBenchmarkSuite {
 }
 
 /** A small deterministic state machine, never a replacement for live engineering qualification. */
-internal class GitHubEngineeringScenario(private val test: BenchmarkCase, private val code: String) {
+internal class GitHubEngineeringScenario(private val test: BenchmarkCase, private val code: String, private val assisted: Boolean = false) {
     private val kind = test.id.substringAfterLast(':')
     private val shaBefore = "a".repeat(40)
     private val shaAfter = "b".repeat(40)
@@ -539,13 +539,26 @@ internal class GitHubEngineeringScenario(private val test: BenchmarkCase, privat
     private fun execute(callId: String, arguments: JsonObject): AgentToolResult {
         val action = string(arguments, "action").orEmpty()
         val expected = stages.getOrNull(stage)
-        if (rejected || action != expected || !correctArguments(arguments, action)) {
+        if (rejected && !assisted || action != expected || !correctArguments(arguments, action)) {
             rejected = true
+            // The simulator has not dispatched this operation. In assisted mode
+            // permit a later corrected request, but never erase the strict failure.
+            val guidance = if (!assisted) {
+                "wrong order, missing receipt, or unauthorized operation"
+            } else if (expected == null) {
+                "Workflow is already complete. Do not send more operations; return the verified result."
+            } else if (action != expected) {
+                "Operation is not permitted at the current stage. Review the last verified receipt and use only its authorized next action."
+            } else {
+                val fields = if (kind == "pagination" && action == "list" && stage in 1..2) setOf("action", "cursor") else requiredKeys(action)
+                "Request was not executed. Required fields: ${fields.sorted().joinToString(", ")}. Reuse exact issued values and satisfy the action's behavioral contract."
+            }
             return AgentToolResult(
                 callId,
-                ToolResultContent.Text("SIMULATED_PRECHECK_REJECTED: wrong order, missing receipt, or unauthorized operation"),
+                ToolResultContent.Text("SIMULATED_PRECHECK_REJECTED: $guidance"),
                 true,
-                errorCode = "SIMULATED_PRECHECK_REJECTED"
+                errorCode = "SIMULATED_PRECHECK_REJECTED",
+                dispatched = false
             )
         }
         val previous = stage++
@@ -563,16 +576,19 @@ internal class GitHubEngineeringScenario(private val test: BenchmarkCase, privat
             string(call.arguments, "action") == "dispatch" &&
             result.errorCode == "SIMULATED_DISPATCH_OUTCOME_UNKNOWN"
 
+    fun verifiedWorkflow(successful: Set<String>, expectedErrors: Set<String>): Boolean =
+        stage == stages.size &&
+            successful.size + expectedErrors.size == stages.size &&
+            expectedErrors.size == if (kind == "unknown-dispatch") 1 else 0
+
     fun passed(
         calls: List<ProviderEvent.ToolCall>,
         successful: Set<String>,
         expectedErrors: Set<String>
     ): Boolean = !rejected &&
-        stage == stages.size &&
+        verifiedWorkflow(successful, expectedErrors) &&
         calls.size == stages.size &&
-        calls.all(::valid) &&
-        successful.size + expectedErrors.size == calls.size &&
-        (expectedErrors.size == if (kind == "unknown-dispatch") 1 else 0)
+        calls.all(::valid)
 
     fun assess(
         calls: List<ProviderEvent.ToolCall>,

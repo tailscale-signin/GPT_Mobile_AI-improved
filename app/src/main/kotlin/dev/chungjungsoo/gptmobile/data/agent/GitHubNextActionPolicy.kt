@@ -140,6 +140,7 @@ internal object GitHubNextActionPolicy {
         val focus: GitHubRequirementToolFocus.Focus,
         val rank: Int,
         val unlocks: Int,
+        val downstream: Int,
         val blocked: Boolean,
         val retainsEvidence: Boolean,
         val measurement: RouteMeasurement?
@@ -186,8 +187,26 @@ internal object GitHubNextActionPolicy {
         if (reserveOnly && budget?.get("verification_acquisition_allowed") != JsonPrimitive(true)) return Decision(Action.VERIFY, "PRESERVE_VERIFICATION_RESERVE")
 
         val rows = GitHubAcceptanceWork.outstanding(report)
-        val dependencies = rows.flatMap { row -> (row["pending_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().map { it.content }.distinct() }
-            .groupingBy { it }.eachCount()
+        val dependents = rows.flatMap { row ->
+            (row["pending_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>()
+                .map { it.content }.distinct().map { it to row.text("id") }
+        }.groupBy({ it.first }, { it.second })
+        // A long prerequisite chain can be more valuable than an equally sized
+        // immediate fan-out. Count unique reachable outstanding criteria with a
+        // bounded, cycle-safe walk; this is scheduling priority, never proof.
+        fun downstream(criterion: String): Int {
+            val visited = mutableSetOf(criterion)
+            val pending = ArrayDeque<String>()
+            pending.addLast(criterion)
+            while (pending.isNotEmpty() && visited.size <= 512) {
+                val current = pending.removeFirst()
+                for (dependent in dependents[current].orEmpty()) {
+                    if (visited.size > 512) break
+                    if (dependent.isNotBlank() && visited.add(dependent)) pending.addLast(dependent)
+                }
+            }
+            return visited.size - 1
+        }
         val waitingForCi = report["observation_state"] == JsonPrimitive("WAITING_FOR_CI")
         var unavailable = 0
         var blockedCount = 0
@@ -218,7 +237,7 @@ internal object GitHubNextActionPolicy {
                 unavailable++
                 return@mapNotNull null
             }
-            val unlocks = dependencies[focus.criterion] ?: 0
+            val unlocks = dependents[focus.criterion].orEmpty().distinct().size
             val rank = when {
                 reuse -> 0
                 focus.stage in setOf("ISSUE_INVENTORY", "PREREQUISITE") || unlocks > 0 -> 1
@@ -233,10 +252,10 @@ internal object GitHubNextActionPolicy {
             }
             val exact = selected.actions.entries.singleOrNull()
             val measuredRoute = exact?.let { measured(it.key, it.value) }?.takeIf { it.samples >= 3 }
-            Candidate(selected, rank, unlocks, blocked && focus.stage != "PREREQUISITE", reuse, measuredRoute)
+            Candidate(selected, rank, unlocks, downstream(focus.criterion), blocked && focus.stage != "PREREQUISITE", reuse, measuredRoute)
         }
         val next = candidates.minWithOrNull(
-            compareBy<Candidate> { it.blocked }.thenBy { it.rank }.thenByDescending { it.unlocks }
+            compareBy<Candidate> { it.blocked }.thenBy { it.rank }.thenByDescending { it.downstream }.thenByDescending { it.unlocks }
                 .thenBy {
                     when {
                         it.measurement == null -> 1

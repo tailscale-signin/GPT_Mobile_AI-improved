@@ -57,6 +57,7 @@ class ProgressiveToolCatalog(
     private val completedStagedContracts = mutableMapOf<String, String>()
     private var candidateRevision = 0L
     private var requirementFocusKey: Pair<String, Long>? = null
+    private var requirementFocusNames = emptyList<String>()
 
     @Volatile private var conciseReadSchemas = false
 
@@ -386,7 +387,9 @@ class ProgressiveToolCatalog(
                         (contractFingerprint(definition) == selection.contract || selection.action?.let { action -> schemaProjections.project(requireNotNull(candidate), action) == definition } == true)
                 }
         }
-        return pending?.name ?: allowed.firstOrNull { it.name in requirementActions }?.name
+        return pending?.name ?: requirementFocusNames.firstOrNull { name ->
+            allowed.any { it.modelVisible && it.name == name }
+        }
     }
 
     @Synchronized
@@ -457,14 +460,17 @@ class ProgressiveToolCatalog(
             // WAIT/VERIFY has no acquisition target. Retire its old action projection
             // and allow the same criterion to be selected again after its blocker clears.
             val previous = presentedSchemas()
+            val hadFocus = requirementFocusNames.isNotEmpty()
             requirementActions.clear()
+            requirementFocusNames = emptyList()
             requirementFocusKey = null
-            return previous != presentedSchemas()
+            return hadFocus || previous != presentedSchemas()
         }
         val key = focus.identity to candidateRevision
         if (requirementFocusKey == key) return false
         val previous = presentedSchemas()
         val previousActive = active.toList()
+        val previousFocus = requirementFocusNames
         requirementActions.clear()
         val focused = focus.operations.flatMap { operation ->
             candidates.values.filter { (dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) ?: it.name.substringBefore("__")) == operation }
@@ -477,7 +483,8 @@ class ProgressiveToolCatalog(
             if (schemaProjections.project(tool, action) != null) requirementActions[tool.name] = contractFingerprint(tool) to action
         }
         val pending = pendingDiscovery?.takeIf { candidates[it.name]?.let(::contractFingerprint) == it.contract }?.name
-        val explicit = (listOfNotNull(pending) + explicitlyRequiredToolNames(taskText, candidates.keys) + explicitSelections).mapNotNull { candidates[resolveName(it)] }
+        val explicit = (listOfNotNull(pending) + explicitlyRequiredToolNames(taskText, candidates.keys)).mapNotNull { candidates[resolveName(it)] }
+        val retainedDiscovery = explicitSelections.mapNotNull(candidates::get)
         val recovery = taskRequired.filter { it.name == "read_recovery_context" || AgentToolCapability.USER_DECISION in it.capabilities }
         // The focused action's declared evidence sources can fit in the same schema window.
         // Resolve exact, already-authorized aliases; prefetch never calls or acquires a tool.
@@ -486,7 +493,9 @@ class ProgressiveToolCatalog(
             val action = focus.actions[operation] ?: return@flatMap emptyList()
             tool.workflowLinks.filter { it.action == action && it.sourceTool != tool.name }.mapNotNull { candidates[it.sourceTool] }
         }
-        val ordered = explicit + recovery + focused + sources + ranked(focus.query) + taskRequired + active.mapNotNull(candidates::get)
+        // A prior discovery must not starve the current admitted implementation phase.
+        // The pending exact action and explicit user requirements remain first.
+        val ordered = explicit + recovery + focused + sources + retainedDiscovery + ranked(focus.query) + taskRequired + active.mapNotNull(candidates::get)
         val expanded = mutableListOf<AgentToolDefinition>()
         val included = mutableSetOf<String>()
         fun include(tool: AgentToolDefinition) {
@@ -502,8 +511,9 @@ class ProgressiveToolCatalog(
             active.addAll(selected.map { it.name })
             discovered.addAll(active)
         }
+        requirementFocusNames = focused.map { it.name }.distinct().filter { it in active }
         requirementFocusKey = key
-        return previousActive != active.toList() || previous != presentedSchemas()
+        return previousFocus != requirementFocusNames || previousActive != active.toList() || previous != presentedSchemas()
     }
 
     /** Reflect trusted execution wrappers without adding names or changing discovery selection. */

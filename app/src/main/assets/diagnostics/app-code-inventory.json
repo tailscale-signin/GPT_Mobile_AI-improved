@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "27e6ceffb7a12d85438bdcde6d5ab63d5c4ac28106683e812e74ae1a0d1c0638",
+  "source_digest": "bdec127fdadb1bab06b8226561df87080800b0a8a2de67b305983ffeb8aeb59f",
   "file_count": 3437,
-  "indexed_line_count": 592189,
+  "indexed_line_count": 592243,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 51611
+      "indexed_line_count": 51640
     },
     {
       "id": "agent_tools",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 369,
-      "indexed_line_count": 69704
+      "indexed_line_count": 69729
     },
     {
       "id": "research",
@@ -1712,8 +1712,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "7cb2e6155d4642b3734b9b02e10ac591641e6bcf9a890bde862439688648bd28",
-      "indexed_lines": 274
+      "sha256": "6101edd4b7e66f33f911099d7532276da170fafd9b0edec5bd37f5ea819f536b",
+      "indexed_lines": 293
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNoOutputProgress.kt",
@@ -1999,8 +1999,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "d457392d049292e34144e942735500d6c5d2a4b21b11433ae6349cdca8329d0f",
-      "indexed_lines": 1249
+      "sha256": "997292cfcebb91c6593da26c58d0a6ec573a615e8b89badfb7917aacd23ac650",
+      "indexed_lines": 1259
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderLimitResumeWorker.kt",
@@ -8278,8 +8278,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthPagination.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "cba2427d91a7853c7f4728785b769a1595dac95968d505fd4378bb60065db7e1",
-      "indexed_lines": 67
+      "sha256": "0fcfc78b20e35d21f07e969eb255a49c6554ca018c76c4e85f9ee348b3260d35",
+      "indexed_lines": 73
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHybridRanking.kt",
@@ -9160,8 +9160,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextPreparation.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "d0b48e5d893caad2ae07d018808669501b0250effa7b999697cbeaa7eea158f2",
-      "indexed_lines": 130
+      "sha256": "75b375b75bd2ddaa9badf3bee2bf527963e7314c3152d8a14e939f434ac7ce48",
+      "indexed_lines": 149
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextProjection.kt",

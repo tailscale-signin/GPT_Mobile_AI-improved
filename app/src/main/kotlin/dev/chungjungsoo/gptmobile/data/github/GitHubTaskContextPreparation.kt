@@ -65,25 +65,42 @@ class GitHubTaskContextPreparation @Inject constructor(
         val connection = connections.getConnection(context.connectionUid) ?: return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_UNAVAILABLE)
         val compact = contextTokens < 8192 || availableTokens < 1024
         val ranker = rankers.create(context, connection, memoryMode) { connections.getConnection(context.connectionUid) == connection }
+        suspend fun load(compactRead: Boolean, timeoutMillis: Long): JsonObject? = withTimeoutOrNull(timeoutMillis) {
+            withContext(ranker) {
+                maps.executeForMap(
+                    context,
+                    buildJsonObject {
+                        if (compactRead) {
+                            put("action", "cached_path_hints")
+                            put("query", query.take(2048))
+                        } else {
+                            put("action", "task_context_bundle")
+                            put("query", query.take(6000))
+                            put("variant", variant.name)
+                            put("budget_bytes", minOf(contextTokens / 2, (availableTokens.toLong() * 3).coerceAtMost(12_000).toInt()).coerceAtLeast(GitHubTaskContextPacket.MIN_BYTES))
+                            put("preparation_budget_ms", 5000)
+                        }
+                    },
+                    forModel = true
+                ).result
+            }
+        }
+        var usedCompact = compact
+        var accessChanged = false
         val receipt = try {
-            withTimeoutOrNull(if (compact) 1500L else 8000L) {
-                withContext(ranker) {
-                    maps.executeForMap(
-                        context,
-                        buildJsonObject {
-                            if (compact) {
-                                put("action", "cached_path_hints")
-                                put("query", query.take(2048))
-                            } else {
-                                put("action", "task_context_bundle")
-                                put("query", query.take(6000))
-                                put("variant", variant.name)
-                                put("budget_bytes", minOf(contextTokens / 2, (availableTokens.toLong() * 3).coerceAtMost(12_000).toInt()).coerceAtLeast(GitHubTaskContextPacket.MIN_BYTES))
-                                put("preparation_budget_ms", 5000)
-                            }
-                        },
-                        forModel = true
-                    ).result
+            if (compact) {
+                load(true, 1500L)
+            } else {
+                // Preserve the original 8 s foreground ceiling. A slow full packet
+                // leaves one bounded cached-only attempt for useful pinned source hints.
+                withTimeoutOrNull(8000L) {
+                    load(false, 6500L) ?: if (connections.getConnection(context.connectionUid) != connection) {
+                        accessChanged = true
+                        null
+                    } else {
+                        usedCompact = true
+                        load(true, 1500L)
+                    }
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -95,7 +112,9 @@ class GitHubTaskContextPreparation @Inject constructor(
                 else -> RepositoryContextAvailability.FAILED
             }
             return PreparedRepositoryContext(availability)
-        } ?: return PreparedRepositoryContext(RepositoryContextAvailability.DEADLINE)
+        }
+        if (accessChanged) return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_CHANGED)
+        if (receipt == null) return PreparedRepositoryContext(RepositoryContextAvailability.DEADLINE)
         if (connections.getConnection(context.connectionUid) != connection) return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_CHANGED)
         if (!(receipt["source_sha"] as? JsonPrimitive)?.contentOrNull.equals(context.commitSha, ignoreCase = true)) {
             return PreparedRepositoryContext(RepositoryContextAvailability.FAILED)
@@ -107,7 +126,7 @@ class GitHubTaskContextPreparation @Inject constructor(
             window != null || !(receipt["selected_ranges"] as? JsonArray).isNullOrEmpty() -> RepositoryContextAvailability.SOURCE
             !(receipt["documents"] as? JsonArray).isNullOrEmpty() -> RepositoryContextAvailability.REFERENCES
             !paths.isNullOrEmpty() -> RepositoryContextAvailability.PATHS_ONLY
-            compact && reusedTree == false -> RepositoryContextAvailability.NO_CACHED_TREE
+            usedCompact && reusedTree == false -> RepositoryContextAvailability.NO_CACHED_TREE
             else -> RepositoryContextAvailability.NO_MATCH
         }
         if (availability !in setOf(RepositoryContextAvailability.SOURCE, RepositoryContextAvailability.REFERENCES, RepositoryContextAvailability.PATHS_ONLY)) {

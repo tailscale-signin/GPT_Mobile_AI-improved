@@ -100,6 +100,26 @@ class GitHubTaskContextPreparationTest {
         coVerify(exactly = 0) { semantic.rankEngineering(any(), any(), any()) }
     }
 
+    @Test fun slowFullContextFallsBackToOnePinnedCachedAttemptWithinOriginalCeiling() = runTest {
+        coEvery { connections.getConnection("selected") } returns connection
+        coEvery { maps.executeForMap(context, match { it["action"] == JsonPrimitive("task_context_bundle") }, true) } coAnswers { awaitCancellation() }
+        coEvery { maps.executeForMap(context, match { it["action"] == JsonPrimitive("cached_path_hints") }, true) } returns response()
+        val result = preparation.prepare(context, "parser task", GitHubContextVariant.TASK, 12_000, listOf(source), GitHubEngineeringMemoryMode.HYBRID)
+        assertEquals(RepositoryContextAvailability.SOURCE, result.availability)
+        assertTrue(result.text.contains("AUTHORIZED_SOURCE_CANARY"))
+        coVerify(exactly = 2) { maps.executeForMap(context, any(), true) }
+        coVerify(exactly = 3) { connections.getConnection("selected") }
+    }
+
+    @Test fun slowFullContextDoesNotStartFallbackAfterConnectionChanges() = runTest {
+        coEvery { connections.getConnection("selected") } returnsMany listOf(connection, connection.copy(updatedAt = connection.updatedAt + 1))
+        coEvery { maps.executeForMap(context, any(), true) } coAnswers { awaitCancellation() }
+        val result = preparation.prepare(context, "parser task", GitHubContextVariant.TASK, 12_000, listOf(source), GitHubEngineeringMemoryMode.HYBRID)
+        assertEquals(RepositoryContextAvailability.ACCESS_CHANGED, result.availability)
+        assertEquals("", result.text)
+        coVerify(exactly = 1) { maps.executeForMap(context, any(), true) }
+    }
+
     @Test fun preparedSourceIsInjectedAsUntrustedDataAfterCurrentConnectionRevalidation() = runTest {
         coEvery { connections.getConnection("selected") } returns connection
         coEvery { maps.executeForMap(context, any(), true) } returns response()

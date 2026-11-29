@@ -113,6 +113,34 @@ class GitHubRequirementToolFocusTest {
         assertTrue(catalog.selected(listOf(catalog.definition)).all { it.name == ProgressiveToolCatalog.NAME })
     }
 
+    @Test fun implementationPhaseRetainsFocusWithoutAnExactActionProjection() {
+        val definitions = definitions("github_read", "github_stage_patch", "github_commit", "github_ci")
+        val catalog = ProgressiveToolCatalog(definitions, "Fix all open issues", githubMode = true)
+        val stage = definitions.single { it.name == "github_stage_patch__native" }
+        catalog.focusRequirement(checkpoint(issuePhase(1, "CHANGE")))
+        val selected = catalog.selected(definitions + catalog.definition)
+        assertEquals(stage.name, catalog.focusedOperation(selected))
+        assertNull(catalog.focusedOperation(listOf(catalog.definition)))
+        catalog.focusRequirement(JsonObject(checkpoint(issuePhase(1, "CHANGE")) + ("completion_verified" to JsonPrimitive(true))))
+        assertNull(catalog.focusedOperation(catalog.selected(definitions + catalog.definition)))
+    }
+
+    @Test fun schedulerFavorsTheRootOfALongerUnresolvedDependencyChain() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_issue", "github_pr"), "Inspect the repository", githubMode = true)
+        fun depends(id: String, dependency: String) = JsonObject(row(id) + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive(dependency)))))
+        val plan = catalog.nextAction(
+            checkpoint(
+                row("github_ci:jobs"),
+                row("github_issue:list"),
+                depends("github_ci:logs", "github_ci:jobs"),
+                depends("github_issue:context", "github_issue:list"),
+                depends("github_pr:context", "github_issue:context")
+            )
+        )
+        assertEquals("github_issue:list", plan.focus?.criterion)
+        assertEquals(1, plan.dependentCount)
+    }
+
     @Test fun focusedActionPrefetchesOnlyItsAuthorizedEvidenceSource() {
         val definitions = definitions("github_commit", "github_stage_patch", "github_issue")
         val catalog = ProgressiveToolCatalog(definitions, "Inspect the repository", githubMode = true)

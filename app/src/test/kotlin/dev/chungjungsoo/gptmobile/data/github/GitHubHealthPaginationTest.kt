@@ -44,6 +44,34 @@ class GitHubHealthPaginationTest {
         assertEquals(listOf("one", "two"), nodes.map { it.jsonObject.getValue("id").toString().trim('"') })
     }
 
+    @Test fun overlappingPagesCannotOverwriteAnEarlierFailure() = runBlocking {
+        val first = page("one", "FAILURE", true)
+        val duplicate = page("one", "SUCCESS", false)
+        var reads = 0
+        assertEquals(first, collectGitHubHealth { listOf(first, duplicate)[reads++] })
+        assertEquals(2, reads)
+    }
+
+    @Test fun refreshedPageMustMatchTheOriginalBoundaryNotAnyAccumulatedRow() = runBlocking {
+        val first = page("one", "SUCCESS", true)
+        val second = page("two", "SUCCESS", false)
+        val reordered = page("two", "SUCCESS", true)
+        var reads = 0
+        assertEquals(reordered, collectGitHubHealth { listOf(first, second, reordered)[reads++] })
+        assertEquals(3, reads)
+    }
+
+    @Test fun terminalPageCannotClaimCompletenessWithMissingChecks() = runBlocking {
+        val first = page("one", "SUCCESS", true)
+        // Keep the server total unchanged while returning an empty terminal page.
+        val terminal = Json.parseToJsonElement(
+            """{"data":{"repository":{"pullRequest":{"headRefOid":"head","baseRefOid":"base","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS","contexts":{"totalCount":2,"pageInfo":{"hasNextPage":false},"nodes":[]}}}}]}}}}}"""
+        ) as JsonObject
+        var reads = 0
+        assertEquals(first, collectGitHubHealth { listOf(first, terminal)[reads++] })
+        assertEquals(2, reads)
+    }
+
     @Test fun anIntermediateGraphQlErrorCannotDisappearDuringAggregation() = runBlocking {
         val first = page("one", "SUCCESS", true)
         val failed = JsonObject(page("two", "SUCCESS", false) + ("errors" to Json.parseToJsonElement("""[{"message":"denied"}]""")))

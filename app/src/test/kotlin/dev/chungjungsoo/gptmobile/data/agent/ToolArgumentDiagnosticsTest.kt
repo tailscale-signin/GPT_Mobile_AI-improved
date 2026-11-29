@@ -280,6 +280,52 @@ class ToolArgumentDiagnosticsTest {
         assertFalse(rejected.executionReceipt.toString().contains("docs/README.md"))
     }
 
+    @Test fun immutableReadAliasPreservesRevisionAndRange() {
+        val schema = GitHubOperationTool.definition("github_read").inputSchema
+        val revision = "a".repeat(40)
+        for (action in listOf("ranges", "read", "file", "read_file")) {
+            val args = buildJsonObject {
+                put("action", action)
+                put("path", "docs/README.md")
+                put("ref", revision)
+                put("start_line", 9)
+                put("max_lines", 12)
+            }
+            val rejected = ToolArgumentValidator.rejection("read-alias", "github_read", args, schema)
+            val body = (rejected.content as ToolResultContent.Json).value as JsonObject
+            val fixed = (body.getValue("correction_call") as JsonObject).getValue("arguments") as JsonObject
+            assertFalse(rejected.dispatched)
+            assertEquals(JsonPrimitive(revision), fixed["commit_sha"])
+            assertEquals(JsonPrimitive("ranges"), fixed["action"])
+            assertFalse("ref" in fixed)
+            assertEquals(
+                JsonArray(listOf(buildJsonObject {
+                    put("path", "docs/README.md")
+                    put("start_line", 9)
+                    put("max_lines", 12)
+                })),
+                fixed["ranges"]
+            )
+            assertTrue(ToolArgumentValidator.errors(fixed, schema).isEmpty())
+            assertTrue(GitHubOperationArguments.errors("github_read", fixed).isEmpty())
+        }
+    }
+
+    @Test fun mutableConflictingAndUnknownReadSelectorsNeverBecomeCorrections() {
+        val revision = "a".repeat(40)
+        val base = buildJsonObject {
+            put("action", "read_file")
+            put("path", "docs/README.md")
+            put("ref", revision)
+        }
+        assertNull(ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("ref" to JsonPrimitive("main")))))
+        assertNull(ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("commit_sha" to JsonPrimitive("b".repeat(40))))))
+        assertNull(ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("action" to JsonPrimitive("delete")))))
+        assertNull(ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("path" to JsonPrimitive("../private.txt")))))
+        val agreeing = ToolArgumentValidator.sourceReadArgumentCorrection(JsonObject(base + ("commit_sha" to JsonPrimitive(revision))))
+        assertEquals(JsonPrimitive(revision), agreeing?.get("commit_sha"))
+    }
+
     @Test fun unsafeReadPathCannotBecomeACorrection() {
         val schema = GitHubOperationTool.definition("github_read").inputSchema
         val rejected = ToolArgumentValidator.rejection(

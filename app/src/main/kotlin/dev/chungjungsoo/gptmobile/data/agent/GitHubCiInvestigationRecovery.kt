@@ -26,7 +26,15 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
     private data class BootstrapTarget(val ciName: String, val scope: JsonObject)
     private var bootstrapTarget: BootstrapTarget? = null
 
-    private data class Observation(val call: ProviderEvent.ToolCall, val successful: Boolean, val scope: JsonObject, val data: JsonObject, val requestedRepository: Pair<String?, String?>?)
+    private data class Observation(
+        val call: ProviderEvent.ToolCall,
+        val successful: Boolean,
+        val scope: JsonObject,
+        val data: JsonObject,
+        val requestedRepository: Pair<String?, String?>?,
+        val boundResource: Boolean,
+        val liveRead: Boolean
+    )
 
     /** Capture bounded identities before the runner discards full retained payloads for replay. */
     fun observe(exchange: AgentToolExchange) {
@@ -76,7 +84,10 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 repository(arguments)?.let { requested ->
                     val bound = resolved?.let(::repository)
                     (requested.first ?: bound?.first) to (requested.second ?: bound?.second)
-                }
+                },
+                scope?.text("owner").orEmpty().isNotBlank() && scope?.text("repo").orEmpty().isNotBlank(),
+                result.dispatched && !result.sharedResult &&
+                    result.executionReceipt?.get("live_read_status") in setOf(null, JsonPrimitive("PERFORMED"))
             )
             while (observations.size > 128) observations.remove(observations.keys.first())
         }
@@ -91,12 +102,13 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
     }
 
     /**
-     * A fresh explicit CI diagnosis must not need a model-generated call to start.
-     * The native selected target is not an observation. Require one unambiguous
-     * connection with both read contracts and admit the exact status action first.
+     * Fresh or restored CI diagnosis must not depend on a model-generated call
+     * to start. The native selection is not evidence. A complete task checkpoint
+     * can resume its already observed live status and exact run/job identities,
+     * subject to current admission. Projected cross-task history is not imported.
      */
     fun bootstrap(tools: Collection<AgentToolDefinition>, admit: (ProviderEvent.ToolCall) -> Boolean = { true }): Boolean {
-        if (!diagnosisOnly || active || observations.values.any { it.call.name.substringBefore("__") == "github_ci" }) return false
+        if (!diagnosisOnly || active) return false
         val candidates = tools.filter { it.modelVisible && operationIdentity(it.name)?.substringBefore("__") == "github_ci" }
             .mapNotNull { ci ->
                 val name = operationIdentity(ci.name) ?: return@mapNotNull null
@@ -158,7 +170,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 listOf("owner", "repo").all { key ->
                     val expected = seedScope.text(key)
                     val actual = observation.scope.text(key)
-                    if (bootstrap != null) expected.equals(actual, ignoreCase = true) else expected.isBlank() || actual.isBlank() || expected.equals(actual, ignoreCase = true)
+                    if (bootstrap != null) observation.boundResource && expected.equals(actual, ignoreCase = true) else expected.isBlank() || actual.isBlank() || expected.equals(actual, ignoreCase = true)
                 } &&
                 (
                     selectedRef.isBlank() ||
@@ -204,6 +216,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             it.successful &&
                 it.call.name == contextName &&
                 it.call.arguments.text("action") == "status" &&
+                (bootstrap == null || it.boundResource && it.liveRead && it.call.arguments["verify_live"] == JsonPrimitive(true)) &&
                 (!SHA.matches(selectedRef) || it.data.text("commit_sha").equals(selectedRef, ignoreCase = true))
         }
             ?.data?.text("commit_sha")?.takeIf(SHA::matches)
@@ -267,6 +280,17 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             if (workflows.isEmpty()) {
                 call(ciName, buildJsonObject { put("action", "workflows") })?.let { return it }
             }
+            return call(
+                contextName,
+                buildJsonObject {
+                    put("action", "checks")
+                    put("commit_sha", head)
+                }
+            )
+        }
+        // An empty or unsuccessful run inventory does not establish green CI.
+        // Bootstrap can still read the independent exact-head check endpoint.
+        if (bootstrap != null && runs.isEmpty()) {
             return call(
                 contextName,
                 buildJsonObject {

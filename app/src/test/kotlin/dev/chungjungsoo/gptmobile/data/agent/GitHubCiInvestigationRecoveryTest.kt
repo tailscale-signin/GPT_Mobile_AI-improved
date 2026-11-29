@@ -131,6 +131,54 @@ class GitHubCiInvestigationRecoveryTest {
         }
     }
 
+    @Test fun restoredExactTaskStatusAndRunResumeAtJobsWithoutRepeatingReads() {
+        val original = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        assertTrue(original.bootstrap(selectedTools))
+        val status = requireNotNull(original.nextCall(selectedTools))
+        val revision = buildJsonObject {
+            put("commit_sha", head)
+            put("branch", "main")
+        }
+        observe(original, status, revision)
+        val runs = requireNotNull(original.nextCall(selectedTools))
+        val restored = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        observe(restored, status, revision)
+        observe(restored, runs, buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+        assertTrue(restored.bootstrap(selectedTools))
+        val jobs = requireNotNull(restored.nextCall(selectedTools))
+        assertEquals(ci, jobs.name)
+        assertEquals(JsonPrimitive("jobs"), jobs.arguments["action"])
+        assertEquals(JsonPrimitive(head), jobs.arguments["expected_head_sha"])
+        assertEquals(JsonPrimitive(4_000_000_001L), jobs.arguments["run_id"])
+    }
+
+    @Test fun restoredForeignOrNonLiveStatusCannotPinTheSelectedBranch() {
+        val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        val cached = ProviderEvent.ToolCall(
+            "cached-status",
+            context,
+            buildJsonObject {
+                put("action", "status")
+                put("ref", "main")
+            }
+        )
+        observe(plan, cached, buildJsonObject { put("commit_sha", head) })
+        assertTrue(plan.bootstrap(selectedTools))
+        assertEquals(JsonPrimitive(true), requireNotNull(plan.nextCall(selectedTools)).arguments["verify_live"])
+    }
+
+    @Test fun emptyRunInventoryStillChecksThePinnedRevision() {
+        val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        assertTrue(plan.bootstrap(selectedTools))
+        observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+        val runs = requireNotNull(plan.nextCall(selectedTools))
+        observe(plan, runs, buildJsonObject { put("workflow_runs", JsonArray(emptyList())) })
+        val checks = requireNotNull(plan.nextCall(selectedTools))
+        assertEquals(context, checks.name)
+        assertEquals(JsonPrimitive("checks"), checks.arguments["action"])
+        assertEquals(JsonPrimitive(head), checks.arguments["commit_sha"])
+    }
+
     @Test fun utilityHeavyHistoryYieldsToPinnedFailureAndValidationReads() {
         val plan = pinned()
         val initial = requireNotNull(plan.nextCall(tools))

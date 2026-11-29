@@ -39,7 +39,8 @@ internal object ToolArgumentValidator {
             }
             "github_read" ->
                 "Use one to eight ranges with a repository-relative path and start_line>=1. " +
-                    "Choose either max_lines (1..2000) or end_line, never both; omit both for a bounded default read. end_line=-1 means bounded EOF. "
+                    "Choose either max_lines (1..2000) or end_line, never both; omit both for a bounded default read. end_line=-1 means bounded EOF. " +
+                    "Use commit_sha for an immutable revision; resolve a symbolic ref through github_context before reading. Do not discard the requested ref. "
             "github_ci" ->
                 "Use only the declared fields for the selected action. Runs filters use status; returned runs include conclusion. " +
                     "For failed runs set status=failure. For logs, use the job_id from action=jobs for the matching run and attempt. Find the run_id with action=runs on the requested head. " +
@@ -469,8 +470,16 @@ internal object ToolArgumentValidator {
     }
 
     internal fun sourceReadArgumentCorrection(arguments: JsonObject): JsonObject? {
-        val argumentFields = setOf("owner", "repo", "commit_sha", "action", "response_detail", "path", "start_line", "end_line", "max_lines")
-        if (arguments["action"] !in setOf(null, JsonPrimitive("ranges")) || arguments.keys.any { it !in argumentFields }) return null
+        val argumentFields = setOf("owner", "repo", "commit_sha", "ref", "action", "response_detail", "path", "start_line", "end_line", "max_lines")
+        val readActions = setOf(null, JsonPrimitive("ranges"), JsonPrimitive("read"), JsonPrimitive("file"), JsonPrimitive("read_file"))
+        if (arguments["action"] !in readActions || arguments.keys.any { it !in argumentFields }) return null
+        // A full ref SHA is an immutable alias, not permission to change the selected repository revision.
+        // Symbolic or conflicting refs require explicit context resolution before any correction.
+        val ref = arguments["ref"]?.let {
+            dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(it) ?: return null
+        }
+        val suppliedCommit = arguments["commit_sha"]
+        if (ref != null && suppliedCommit != null && dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(suppliedCommit) != ref) return null
         val rawPath = arguments["path"] as? JsonPrimitive
         val path = rawPath?.takeIf { it.isString }?.content
         if (path.isNullOrBlank() || path.startsWith("/") || path.contains('\\') || path.split('/').any { it == "." || it == ".." }) {
@@ -479,7 +488,8 @@ internal object ToolArgumentValidator {
         val window = setOf("path", "start_line", "end_line", "max_lines")
         val range = JsonObject(arguments.filterKeys { it in window })
         return JsonObject(
-            arguments.filterKeys { it !in window } +
+            arguments.filterKeys { it !in window && it != "ref" } +
+                (ref?.let { mapOf("commit_sha" to it) } ?: emptyMap()) +
                 ("action" to JsonPrimitive("ranges")) +
                 ("ranges" to JsonArray(listOf(range)))
         )

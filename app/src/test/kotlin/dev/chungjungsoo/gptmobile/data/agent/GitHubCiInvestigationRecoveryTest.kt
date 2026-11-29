@@ -83,6 +83,7 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive("owner"), status.arguments["owner"])
         assertEquals(JsonPrimitive("repo"), status.arguments["repo"])
         assertEquals(JsonPrimitive("main"), status.arguments["ref"])
+        assertEquals(JsonPrimitive(true), status.arguments["verify_live"])
         observe(plan, status, buildJsonObject { put("commit_sha", head) })
         val runs = requireNotNull(plan.nextCall(selectedTools))
         assertEquals(ci, runs.name)

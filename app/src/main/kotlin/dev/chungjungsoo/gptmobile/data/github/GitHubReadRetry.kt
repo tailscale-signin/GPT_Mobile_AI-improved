@@ -36,7 +36,16 @@ internal object GitHubReadRetry {
         }
     }
 
-    class HttpFailure(val status: Int, val retryAfter: String?) : IOException("GitHub HTTP $status: temporarily unavailable; read retries exhausted or deferred.")
+    class HttpFailure(val status: Int, val retryAfter: String?, requestPath: String? = null) : IOException("GitHub HTTP $status: temporarily unavailable; request failed or recovery was deferred.") {
+        // Only the originating API path is model-facing. Never retain query
+        // parameters, fragments, redirect URLs, authorization headers or bodies.
+        val endpoint: String? = safeEndpoint(requestPath)
+    }
+
+    fun safeEndpoint(path: String?): String? = path?.substringBefore('?')?.substringBefore('#')?.takeIf {
+        it.startsWith("/") && !it.startsWith("//") && it.length <= 512 &&
+            it.none { character -> character.isWhitespace() || character.code < 32 || character.code == 127 || character == '\\' }
+    }
 
     fun transientStatus(status: Int): Boolean = status in setOf(500, 502, 503, 504)
 

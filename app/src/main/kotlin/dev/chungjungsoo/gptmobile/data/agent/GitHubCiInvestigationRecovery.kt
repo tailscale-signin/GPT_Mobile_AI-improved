@@ -213,6 +213,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 buildJsonObject {
                     put("action", "status")
                     selectedRef.takeIf(String::isNotBlank)?.let { put("ref", it) }
+                    if (bootstrap != null) put("verify_live", true)
                 }
             )
         }

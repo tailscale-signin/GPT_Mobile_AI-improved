@@ -2628,7 +2628,7 @@ class GitHubWorkspaceClient(
                 rateLimits.record(response.headers, response.status.value)
                 val text = response.bodyAsText()
                 if (readOnlyQuery && GitHubReadRetry.transientStatus(response.status.value)) {
-                    throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"])
+                    throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"], "/graphql")
                 }
                 if (!response.status.isSuccess()) {
                     val githubMessage = runCatching {
@@ -3172,7 +3172,7 @@ class GitHubWorkspaceClient(
                 scheduler.recordBytes(text.encodeToByteArray().size.toLong())
                 if (expectedOwnedRefAbsence && response.status.value == 404) return@execute RestResponse(JsonNull)
                 if (GitHubReadRetry.transientStatus(response.status.value)) {
-                    throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"])
+                    throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"], path)
                 }
                 if (!response.status.isSuccess()) {
                     if (method != HttpMethod.Get && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
@@ -3194,6 +3194,7 @@ class GitHubWorkspaceClient(
                     }.joinToString(" · ")
                     throw GitHubRequestRejected.observedResponse(
                         "$category · GitHub HTTP ${response.status.value}" +
+                            GitHubReadRetry.safeEndpoint(path)?.let { " · endpoint=$it" }.orEmpty() +
                             (if (details.isBlank()) ". " else " · $details. ") +
                             (
                                 if (response.status.value == 403 && path.contains("/actions/") && response.headers["X-RateLimit-Remaining"] != "0") {

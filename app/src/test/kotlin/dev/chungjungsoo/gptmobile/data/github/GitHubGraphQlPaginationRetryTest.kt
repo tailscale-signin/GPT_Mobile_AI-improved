@@ -72,12 +72,22 @@ class GitHubGraphQlPaginationRetryTest {
         try {
             val failure = runCatching { GitHubWorkspaceClient("token", http).execute("list_issues", arguments()) }.exceptionOrNull()
             assertTrue(failure is GitHubReadRetry.HttpFailure)
+            assertEquals(502, (failure as GitHubReadRetry.HttpFailure).status)
+            assertEquals("/graphql", failure.endpoint)
             assertEquals(3, bodies.size)
             assertEquals(1, bodies.toSet().size)
             assertEquals(3000L, testScheduler.currentTime)
         } finally {
             http.close()
         }
+    }
+
+    @Test fun failureEndpointNeverCarriesQueriesFragmentsOrRedirectOrigins() {
+        assertEquals("/repos/o/r/actions/runs", GitHubReadRetry.safeEndpoint("/repos/o/r/actions/runs?page=2#fragment"))
+        assertEquals(null, GitHubReadRetry.safeEndpoint("https://example.invalid/signed"))
+        assertEquals(null, GitHubReadRetry.safeEndpoint("//example.invalid/signed"))
+        assertEquals(null, GitHubReadRetry.safeEndpoint("/repos/o/r\ninvalid"))
+        assertEquals(null, GitHubReadRetry.safeEndpoint("/" + "x".repeat(512)))
     }
 
     @Test fun forbiddenAndLongServerCooldownsAreNotRetriedEarly() = runTest {

@@ -2282,7 +2282,10 @@ class GitHubTool(
                 action in MUTATING_ACTIONS -> "GitHub connection interrupted during the checks before this change. No write was sent."
                 else -> "GitHub connection interrupted after bounded read retries. Resume this read when the connection recovers."
             }
-            return transportFailure(callId, if (httpFailure != null) "GITHUB_TRANSIENT_SERVER" else "GITHUB_TRANSIENT_NETWORK", message, cooldown, if (httpFailure != null) "HTTP" else networkFailureKind(throwable).name)
+            val observedFailure = httpFailure?.let { failure ->
+                "GitHub HTTP ${failure.status}" + failure.endpoint?.let { " · endpoint=$it" }.orEmpty() + ". "
+            }.orEmpty()
+            return transportFailure(callId, if (httpFailure != null) "GITHUB_TRANSIENT_SERVER" else "GITHUB_TRANSIENT_NETWORK", observedFailure + message, cooldown, if (httpFailure != null) "HTTP" else networkFailureKind(throwable).name)
         }
         val normalized = detail.substringBefore(" · ").substringBefore(": ")
         if (normalized in dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.codes || normalized in setOf("GITHUB_AUTHENTICATION_REQUIRED", "GITHUB_NOT_FOUND")) {
@@ -2437,11 +2440,13 @@ class GitHubTool(
         val category = dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.classify(response.status.value, githubMessage.orEmpty(), response.headers["X-RateLimit-Remaining"], response.headers["Retry-After"], response.headers["X-GitHub-SSO"])
         if (dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.isRateLimited(category)) {
             if (category == "GITHUB_SECONDARY_RATE_LIMITED") rateLimits.cooldown(dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry.retryAfterMillis(response.headers["Retry-After"])?.let { it / 1000 + if (it % 1000 == 0L) 0 else 1 } ?: 60)
-            return AgentToolResult(callId, ToolResultContent.Text("$category · GitHub HTTP ${response.status.value}. Respect Retry-After or quota reset; use the retained receipts. This is not evidence of a permission deficit."), true, errorCode = category)
+            val endpoint = response.requestEndpoint?.let { " · endpoint=$it" }.orEmpty()
+            return AgentToolResult(callId, ToolResultContent.Text("$category · GitHub HTTP ${response.status.value}$endpoint. Respect Retry-After or quota reset; use the retained receipts. This is not evidence of a permission deficit."), true, errorCode = category)
         }
         val detail = buildString {
             append("GitHub API returned HTTP ")
             append(response.status.value)
+            response.requestEndpoint?.let { append(" · endpoint=").append(it) }
             githubMessage?.let {
                 append(" · message=")
                 append(it)
@@ -2490,7 +2495,7 @@ class GitHubTool(
             response.status.value == 404 ->
                 AgentToolResult(
                     callId,
-                    ToolResultContent.Json(dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.notFoundEvidence(action, arguments, reportedOAuthScopes = response.headers["X-OAuth-Scopes"], acceptedOAuthScopes = response.headers["X-Accepted-OAuth-Scopes"])),
+                    ToolResultContent.Json(dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.notFoundEvidence(action, arguments, endpoint = response.requestEndpoint, reportedOAuthScopes = response.headers["X-OAuth-Scopes"], acceptedOAuthScopes = response.headers["X-Accepted-OAuth-Scopes"])),
                     true,
                     errorCode = category,
                     retainedContent = ToolResultContent.Text(detail)
@@ -2621,7 +2626,7 @@ class GitHubTool(
                     credential.refAvailability.failed(resourcePath, it.status.value, message)
                 }
                 if (dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry.transientStatus(it.status.value)) {
-                    throw dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry.HttpFailure(it.status.value, it.headers["Retry-After"])
+                    throw dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry.HttpFailure(it.status.value, it.headers["Retry-After"], resourcePath)
                 }
             }
         }

@@ -44,6 +44,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class IssueReportIncidentsTest {
     @Test fun reviewCapacityRetainsItsCauseAndObservedPhaseWithoutInventingTransport() {
+        LocalDiagnosticsPolicy.setEnabled(true)
         IssueReportIncidents.chatFailure(
             "GITHUB_REVIEW_CAPACITY",
             false,
@@ -63,6 +64,7 @@ class IssueReportIncidentsTest {
     }
 
     @Test fun reviewCapacityKeepsAnObservedUnsentAttemptDistinctFromUnknownTransport() {
+        LocalDiagnosticsPolicy.setEnabled(true)
         IssueReportIncidents.chatFailure(
             "GITHUB_REVIEW_CAPACITY",
             false,

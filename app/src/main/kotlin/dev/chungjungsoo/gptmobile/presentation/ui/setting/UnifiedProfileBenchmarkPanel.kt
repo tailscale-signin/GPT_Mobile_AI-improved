@@ -81,12 +81,23 @@ internal fun UnifiedProfileBenchmarkPanel(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(category.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Text(observation?.score?.let { "${score(it)}/100" } ?: "Not evaluated", style = MaterialTheme.typography.labelLarge)
+                        val status = observation?.execution?.let { execution ->
+                            when {
+                                execution.executedCases > 0 -> "Attempted · ungraded"
+                                execution.notStartedCases == execution.plannedCases && execution.plannedCases > 0 -> "Not started"
+                                else -> "Not evaluated"
+                            }
+                        } ?: "Not evaluated"
+                        Text(observation?.score?.let { "${score(it)}/100" } ?: status, style = MaterialTheme.typography.labelLarge)
                     }
                     observation?.score?.let { value -> LinearProgressIndicator(progress = { (value / 100.0).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()) }
                     Text("Weight ${category.weight}%" + (observation?.let { " · ${it.evaluated}/${it.planned} evaluated${if (!it.complete && it.evaluated > 0) " · partial" else ""}" } ?: ""), style = MaterialTheme.typography.labelSmall)
+                    observation?.execution?.let { execution ->
+                        Text("Cases: ${execution.executedCases}/${execution.plannedCases} executed · ${execution.passedCases} passed · ${execution.unsuccessfulCases} unsuccessful · ${execution.notStartedCases} not started · ${execution.unknownCases} unknown", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
+            run?.let { BenchmarkFixtureTimeline(it) }
             Text(UnifiedProfileBenchmarkSuite.LIMITATION, style = MaterialTheme.typography.bodySmall)
             Text("Speed contributes 5%. It requires a correct completed answer and uses fixed 1-second first-text and 20-second total-time anchors. Cost, tokens, retries and original receipts remain in the export.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onExport, enabled = exportEnabled && run != null) { Text("Export results and evidence") }

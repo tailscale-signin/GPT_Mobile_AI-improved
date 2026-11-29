@@ -15,12 +15,24 @@ enum class UnifiedBenchmarkCategory(val label: String, val weight: Int) {
     EFFICIENCY("Speed and efficiency", 5)
 }
 
+/** Operational counts are case counts, not question counts or semantic grades. */
+@Serializable
+data class UnifiedCategoryExecution(
+    val plannedCases: Int,
+    val executedCases: Int,
+    val passedCases: Int,
+    val unsuccessfulCases: Int,
+    val notStartedCases: Int,
+    val unknownCases: Int
+)
+
 @Serializable
 data class UnifiedBenchmarkCategoryScore(
     val category: UnifiedBenchmarkCategory,
     val score: Double?,
     val evaluated: Int,
-    val planned: Int
+    val planned: Int,
+    val execution: UnifiedCategoryExecution? = null
 ) {
     val complete: Boolean get() = planned > 0 && evaluated == planned
 }
@@ -51,8 +63,9 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
     val byId = manifest.groupBy { it.id }
     val samples = run.samples.groupBy { it.testId }
     val observations = UnifiedBenchmarkCategory.entries.associateWith { mutableListOf<Double?>() }
+    val categoryCases = UnifiedBenchmarkCategory.entries.associateWith { linkedSetOf<BenchmarkCase>() }
 
-    fun sample(test: BenchmarkCase): BenchmarkSample? {
+    fun matchingSample(test: BenchmarkCase): BenchmarkSample? {
         val accepted = byId[test.id]?.singleOrNull() ?: return null
         // The retained plan and receipt must both match the canonical versioned
         // fixture. Matching a changed receipt to a changed imported plan is insufficient.
@@ -60,25 +73,28 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
         return samples[test.id]?.singleOrNull()?.takeIf {
             it.fixtureContentHash == accepted.contentHash &&
                 it.validatorVersion == accepted.validatorVersion &&
-                it.outcome in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED) &&
-                it.terminalReceived == true &&
-                it.knownExecuted() &&
                 !it.warmup &&
                 it.category == accepted.category &&
                 it.workload == accepted.workload &&
-                it.evidenceScope == if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) {
+                (it.dispositionOnly && it.requestDispatched == false || it.evidenceScope == if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) {
                     "OFFLINE_ENGINEERING_SIMULATION"
                 } else {
                     "SYNTHETIC_BENCHMARK"
-                }
+                })
         }
+    }
+
+    fun sample(test: BenchmarkCase): BenchmarkSample? = matchingSample(test)?.takeIf {
+        !it.dispositionOnly && it.outcome in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED) &&
+            it.terminalReceived == true && it.knownExecuted()
     }
     fun Boolean?.points(): Double? = this?.let { if (it) 100.0 else 0.0 }
     fun grade(test: BenchmarkCase, observed: BenchmarkSample?): Double? = observed?.validation
         ?.takeIf { it.validatorVersion == test.validatorVersion }
         ?.gradePassed.points()
-    fun add(category: UnifiedBenchmarkCategory, value: Double?) {
+    fun add(test: BenchmarkCase, category: UnifiedBenchmarkCategory, value: Double?) {
         observations.getValue(category).add(value)
+        categoryCases.getValue(category).add(test)
     }
 
     expected.filterNot { it.warmup }.forEach { test ->
@@ -91,16 +107,17 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
                         it.questionDigests[question.id] == question.contentDigest && it.questionDomains[question.id] == question.domain
                     }?.perQuestion?.get(question.id)
                     add(
+                        test,
                         if (question.domain in setOf("Knowledge", "Grounded reasoning")) UnifiedBenchmarkCategory.RESEARCH else UnifiedBenchmarkCategory.REASONING,
                         correct.points()
                     )
                 }
-                add(UnifiedBenchmarkCategory.INSTRUCTIONS, evidence?.formatCompliant.points())
+                add(test, UnifiedBenchmarkCategory.INSTRUCTIONS, evidence?.formatCompliant.points())
             }
-            test.category in setOf("task", "json") -> add(UnifiedBenchmarkCategory.INSTRUCTIONS, grade(test, observed))
-            test.id in UnifiedProfileBenchmarkSuite.toolCaseIds -> add(UnifiedBenchmarkCategory.TOOLS, grade(test, observed?.takeIf { it.toolAssessment != null }))
-            test.id == "diagnostic-research" -> add(UnifiedBenchmarkCategory.RESEARCH, grade(test, observed?.takeIf { it.toolAssessment != null }))
-            test.id in UnifiedProfileBenchmarkSuite.recoveryCaseIds -> add(UnifiedBenchmarkCategory.RECOVERY, grade(test, observed?.takeIf { it.toolAssessment != null }))
+            test.category in setOf("task", "json") -> add(test, UnifiedBenchmarkCategory.INSTRUCTIONS, grade(test, observed))
+            test.id in UnifiedProfileBenchmarkSuite.toolCaseIds -> add(test, UnifiedBenchmarkCategory.TOOLS, grade(test, observed?.takeIf { it.toolAssessment != null }))
+            test.id == "diagnostic-research" -> add(test, UnifiedBenchmarkCategory.RESEARCH, grade(test, observed?.takeIf { it.toolAssessment != null }))
+            test.id in UnifiedProfileBenchmarkSuite.recoveryCaseIds -> add(test, UnifiedBenchmarkCategory.RECOVERY, grade(test, observed?.takeIf { it.toolAssessment != null }))
             test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD -> {
                 val category = when (test.id.substringAfterLast(':')) {
                     "release-gate", "security-review" -> UnifiedBenchmarkCategory.CODING
@@ -108,7 +125,7 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
                     "copilot-handshake", "agent-merge" -> UnifiedBenchmarkCategory.AUTONOMY
                     else -> UnifiedBenchmarkCategory.RECOVERY
                 }
-                add(category, grade(test, observed?.takeIf { it.toolAssessment?.workflowCompleted != null }))
+                add(test, category, grade(test, observed?.takeIf { it.toolAssessment?.workflowCompleted != null }))
             }
             test.category == "speed" -> {
                 // Fixed, disclosed anchors; no changing leaderboard population. Invalid answers
@@ -121,17 +138,28 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
                     valid == 0.0 -> 0.0
                     else -> 50.0 * (1_000.0 / maxOf(1_000L, first)) + 50.0 * (20_000.0 / maxOf(20_000L, duration))
                 }
-                add(UnifiedBenchmarkCategory.EFFICIENCY, efficiency)
+                add(test, UnifiedBenchmarkCategory.EFFICIENCY, efficiency)
             }
         }
     }
     val categories = observations.map { (category, values) ->
         val known = values.filterNotNull()
-        UnifiedBenchmarkCategoryScore(category, known.takeIf { it.isNotEmpty() }?.average(), known.size, values.size)
+        val plannedCases = categoryCases.getValue(category)
+        val retained = plannedCases.mapNotNull(::matchingSample)
+        val executed = retained.filter { !it.dispositionOnly && it.knownExecuted() }
+        val notStarted = retained.count { it.requestDispatched == false && !it.knownExecuted() }
+        UnifiedBenchmarkCategoryScore(
+            category, known.takeIf { it.isNotEmpty() }?.average(), known.size, values.size,
+            UnifiedCategoryExecution(
+                plannedCases.size, executed.size, executed.count { it.outcome == BenchmarkOutcome.PASSED && it.terminalReceived == true },
+                executed.count { it.outcome != BenchmarkOutcome.PASSED || it.terminalReceived != true },
+                notStarted, (plannedCases.size - executed.size - notStarted).coerceAtLeast(0)
+            )
+        )
     }
     val evaluated = categories.sumOf { it.evaluated }
     val planned = categories.sumOf { it.planned }
-    val complete = validManifest && run.finished && !run.canceled && run.stoppedReason == null && categories.all { it.complete }
+    val complete = validManifest && run.finished && !run.canceled && run.stoppedReason == null && run.fixtureExecutionPolicy != "mixed-legacy-fixture-execution" && categories.all { it.complete }
     return UnifiedProfileBenchmarkScore(
         run.id,
         categories,

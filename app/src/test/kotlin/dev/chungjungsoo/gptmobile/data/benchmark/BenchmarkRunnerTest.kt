@@ -652,6 +652,53 @@ class BenchmarkRunnerTest {
     }
 
     @Test
+    fun engineeringProgressGuardCanonicalizesArgumentsAndAllowsExpectedProgress() {
+        val guard = BenchmarkFixtureProgressGuard(2)
+        val first = buildJsonObject {
+            put("action", "read")
+            put("path", "missing")
+        }
+        val reordered = buildJsonObject {
+            put("path", "missing")
+            put("action", "read")
+        }
+        guard.recordFailure("benchmark_github_workflow", first)
+        assertTrue(guard.repeatedFailure("benchmark_github_workflow", reordered))
+        assertFalse(guard.finishRound(false))
+        assertFalse(guard.finishRound(false))
+        assertTrue(guard.finishRound(false))
+        assertFalse(guard.finishRound(true))
+        assertFalse(guard.repeatedFailure("benchmark_github_workflow", reordered))
+    }
+
+    @Test
+    fun exhaustedEngineeringCaseSkipsOnlyItsDependentAndRetainsIndependentCase() = runTest {
+        val first = BenchmarkCase("engineering", "Engineering", "tools", "fixture")
+        val dependent = BenchmarkCase("dependent", "Dependent", "task", "fixture", dependsOn = setOf(first.id))
+        val independent = BenchmarkCase("speed", "Speed", "speed", "fixture")
+        val invoked = mutableListOf<String>()
+        val retained = mutableListOf<BenchmarkSample>()
+        val reason = runBenchmarkSuite(
+            listOf(first, dependent, independent),
+            { _, fixture ->
+                invoked.add(fixture.id)
+                if (fixture.id == first.id) {
+                    BenchmarkSample(fixture.id, fixture.label, fixture.category, BenchmarkOutcome.ERROR, failureCategory = BENCHMARK_TOOL_NO_PROGRESS, terminalReceived = true, fixtureRoundRetired = true, cleanupReceipt = "not_required", failure = BenchmarkFailure(BENCHMARK_TOOL_NO_PROGRESS, "fixture_tools", "No progress", eventId = "root"))
+                } else {
+                    BenchmarkSample(fixture.id, fixture.label, fixture.category, BenchmarkOutcome.PASSED, terminalReceived = true)
+                }
+            },
+            { retained.add(it) }
+        )
+        assertNull(reason)
+        assertEquals(listOf(first.id, independent.id), invoked)
+        assertTrue(retained[1].dispositionOnly)
+        assertEquals(false, retained[1].requestDispatched)
+        assertEquals("root", retained[1].causedByEventId)
+        assertEquals(BenchmarkOutcome.PASSED, retained.last().outcome)
+    }
+
+    @Test
     fun fixtureDispatchFenceDoesNotAdmitDuplicateOrOverBudgetCalls() {
         val fence = BenchmarkFixtureDispatchGate(2)
         assertTrue(fence.reserve("first"))

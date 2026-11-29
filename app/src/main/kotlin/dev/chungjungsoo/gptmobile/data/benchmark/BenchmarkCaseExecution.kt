@@ -76,7 +76,10 @@ internal class BenchmarkCaseExecution(
     private val maxModelRounds = test.engineeringBudget?.maxModelRounds ?: if (test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD) 10 else 3
     private val dispatchGate = BenchmarkFixtureDispatchGate(maxToolCalls)
     private var toolCallLimitReached = false
+    private var toolNoProgressReached = false
     private var fixtureRoundRetired = false
+    private val progressGuard = BenchmarkFixtureProgressGuard(test.engineeringBudget?.maxRepairAttempts ?: 2)
+    private val guardEngineeringProgress = test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD
 
     private fun recordFixtureDisposition(callId: String, disposition: String, errorCode: String? = null) {
         val receipt = fixtureCallReceipts[callId] ?: return
@@ -201,7 +204,7 @@ internal class BenchmarkCaseExecution(
             reportedCachedPromptTokens = reportedCachedPromptTokens,
             runtimeExecutions = executionReceipts.values.toList(),
             outputParts = output.parts,
-            finalAnswer = output.finalAnswer.takeUnless { toolCallLimitReached || toolRoundLimitReached },
+            finalAnswer = output.finalAnswer.takeUnless { toolCallLimitReached || toolRoundLimitReached || toolNoProgressReached },
             repetitionDiagnostic = benchmarkRepetitionDiagnostic(output.finalAnswer),
             fixtureContentHash = test.contentHash,
             repeatIndex = test.repeatIndex,
@@ -240,11 +243,16 @@ internal class BenchmarkCaseExecution(
                     "Exceeded ${limitMs / 1000}s remaining per-test limit"
                 ).copy(failureCategory = "REQUEST_DEADLINE_EXCEEDED", failure = BenchmarkFailure("REQUEST_DEADLINE_EXCEEDED", phases.phase, "Exceeded ${limitMs / 1000}s per-test deadline", owner = "request", retryable = true), runtimeStage = phases.phase, timingEligible = false, throughputExclusion = "REQUEST_DEADLINE_EXCEEDED")
             }
-            if (toolCallLimitReached) {
-                val failure = BenchmarkFailure(BENCHMARK_TOOL_CALL_LIMIT, "fixture_tools", "Tool call budget exhausted; the provider round was retained and no further fixture operation was admitted.", owner = "request", scope = "request", failureScope = BenchmarkFailureScope.REQUEST)
+            if (toolCallLimitReached || toolNoProgressReached) {
+                val failure = BenchmarkFailure(
+                    if (toolCallLimitReached) BENCHMARK_TOOL_CALL_LIMIT else BENCHMARK_TOOL_NO_PROGRESS,
+                    "fixture_tools",
+                    if (toolCallLimitReached) "Tool call budget exhausted; the provider round was retained and no further fixture operation was admitted." else "Engineering fixture made no progress within its bounded repair attempts; independent cases may continue after retirement.",
+                    owner = "request", scope = "request", failureScope = BenchmarkFailureScope.REQUEST
+                )
                 return sample(BenchmarkOutcome.ERROR, failure.message).copy(
                     failureCategory = failure.code, failure = failure, runtimeStage = failure.stage,
-                    completionKind = "tool_call_limit", timingEligible = false, throughputExclusion = failure.code
+                    completionKind = if (toolCallLimitReached) "tool_call_limit" else "tool_no_progress", timingEligible = false, throughputExclusion = failure.code
                 )
             }
             return validate()
@@ -372,10 +380,12 @@ internal class BenchmarkCaseExecution(
                 done = true
             } else {
                 phases.transition("fixture_tools", rounds.size - 1)
+                var advanced = false
                 val results = roundCalls.values.map { call ->
                     val tool = tools.singleOrNull { it.definition.name == call.name }
                     val errors = tool?.let { dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(call.arguments, it.definition.inputSchema) }.orEmpty()
                     val rejection = when {
+                        guardEngineeringProgress && progressGuard.repeatedFailure(call.name, call.arguments) -> "FIXTURE_REPEATED_NO_PROGRESS"
                         tool == null -> "FIXTURE_TOOL_UNKNOWN"
                         errors.isNotEmpty() -> "FIXTURE_SCHEMA_INVALID"
                         !scenario.valid(call) -> "FIXTURE_ARGUMENTS_REJECTED"
@@ -384,17 +394,30 @@ internal class BenchmarkCaseExecution(
                     if (rejection != null) {
                         val receipt = fixtureCallReceipts.getValue(call.callId)
                         val guidance = when (rejection) {
+                            "FIXTURE_REPEATED_NO_PROGRESS" -> "This exact request already failed without advancing the fixture. Change the operation or correct its arguments."
                             "FIXTURE_TOOL_UNKNOWN" -> "Select an advertised fixture tool."
                             "FIXTURE_SCHEMA_INVALID" -> "Correct the advertised schema. Missing required fields: ${receipt.missingFields.joinToString(", ").ifBlank { "none" }}. Unexpected field count: ${receipt.unexpectedFieldCount ?: "unknown"}. Check declared field types and allowed values."
                             else -> "The tool or arguments do not satisfy this fixture's contract. Recheck the task and previously returned evidence."
                         }
                         recordFixtureDisposition(call.callId, "REJECTED_BEFORE_DISPATCH", rejection)
+                        if (guardEngineeringProgress) progressGuard.recordFailure(call.name, call.arguments)
                         AgentToolResult(call.callId, ToolResultContent.Text("$rejection: $guidance"), true, errorCode = rejection)
                     } else {
-                        requireNotNull(tool).execute(call.callId, call.arguments).also { fixtureResult(call, it) }
+                        requireNotNull(tool).execute(call.callId, call.arguments).also {
+                            fixtureResult(call, it)
+                            if (!it.isError || scenario.expectedError(call, it)) {
+                                advanced = true
+                            } else if (guardEngineeringProgress) {
+                                progressGuard.recordFailure(call.name, call.arguments)
+                            }
+                        }
                     }
                 }
                 exchanges.add(AgentToolExchange(roundCalls.values.toList(), results))
+                if (guardEngineeringProgress && progressGuard.finishRound(advanced)) {
+                    toolNoProgressReached = true
+                    return true
+                }
                 // Preserve unsolicited prose so strict final-output checks can detect it.
                 if (text.isNotEmpty()) text.append('\n')
             }

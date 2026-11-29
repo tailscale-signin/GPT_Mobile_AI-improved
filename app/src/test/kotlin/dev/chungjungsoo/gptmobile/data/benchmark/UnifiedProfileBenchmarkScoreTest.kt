@@ -141,6 +141,27 @@ class UnifiedProfileBenchmarkScoreTest {
         assertNull(unifiedProfileBenchmarkScore(missing)!!.overall)
     }
 
+    @Test fun failedEngineeringAttemptIsOperationallyVisibleWithoutInventingSemanticGrade() {
+        val original = run()
+        val absent = plan.single { it.id.endsWith(":security-review") }
+        val cause = BenchmarkFailure(BENCHMARK_TOOL_NO_PROGRESS, "fixture_tools", "No progress", eventId = "root")
+        val samples = original.samples.map {
+            when {
+                it.testId.endsWith(":release-gate") -> it.copy(outcome = BenchmarkOutcome.ERROR, validation = null, failure = cause, failureCategory = cause.code)
+                it.testId == absent.id -> benchmarkUnattemptedDisposition(absent, cause)
+                else -> it
+            }
+        }
+        val result = unifiedProfileBenchmarkScore(original.copy(samples = samples))!!
+        val coding = result.categories.single { it.category == UnifiedBenchmarkCategory.CODING }
+        assertNull(coding.score)
+        assertEquals(0, coding.evaluated)
+        assertEquals(1, coding.execution!!.executedCases)
+        assertEquals(1, coding.execution!!.unsuccessfulCases)
+        assertEquals(1, coding.execution!!.notStartedCases)
+        assertNull(result.overall)
+    }
+
     @Test fun oldSuiteCannotBeReinterpretedAsTheNewBenchmark() {
         assertNull(unifiedProfileBenchmarkScore(run().copy(suiteVersion = 13)))
         assertTrue(benchmarkSuiteForVersion(13, BenchmarkMode.STANDARD).isEmpty())

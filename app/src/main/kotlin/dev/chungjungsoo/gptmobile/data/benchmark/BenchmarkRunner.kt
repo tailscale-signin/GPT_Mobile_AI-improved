@@ -151,6 +151,20 @@ internal fun benchmarkInfrastructureFailure(sample: BenchmarkSample): Boolean {
     ).any { detail.contains(it, ignoreCase = true) }
 }
 
+/** A missing or incomplete predecessor produces a manifest disposition, never a fabricated request. */
+internal fun benchmarkUnmetDependency(test: BenchmarkCase, samples: Collection<BenchmarkSample>): BenchmarkSample? {
+    val predecessor = test.dependsOn.firstOrNull { dependencyId ->
+        samples.none { it.testId == dependencyId && it.completed && it.terminalReceived != false && it.completionKind !in setOf("tool_round_limit", "tool_call_limit", "tool_no_progress") }
+    } ?: return null
+    val previous = samples.firstOrNull { it.testId == predecessor }
+    val cause = BenchmarkFailure(
+        "SKIPPED_DEPENDENCY", "not_started", "Required predecessor $predecessor did not complete.",
+        owner = "benchmark", scope = "dependency", failureScope = BenchmarkFailureScope.DEPENDENCY,
+        eventId = previous?.failure?.eventId ?: previous?.causedByEventId
+    )
+    return benchmarkUnattemptedDisposition(test, cause)
+}
+
 /** Preserve completed samples, but do not send the rest of a suite to a blocked provider. */
 suspend fun runBenchmarkSuite(
     suite: List<BenchmarkCase>,
@@ -160,8 +174,7 @@ suspend fun runBenchmarkSuite(
 ): String? {
     val saved = mutableMapOf<String, BenchmarkSample>()
     for ((index, test) in suite.withIndex()) {
-        val dependency = test.dependsOn.mapNotNull(saved::get).firstOrNull { !it.completed }
-        val sample = if (dependency == null) runCase(index, test) else BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.SKIPPED, error = "Required predecessor ${dependency.testId} did not complete.", failureCategory = "SKIPPED_DEPENDENCY", requestDispatched = false, warmup = test.warmup, workload = test.workload)
+        val sample = benchmarkUnmetDependency(test, saved.values) ?: runCase(index, test)
         saved[test.id] = sample
         onSample(sample)
         val action = sample.recoveryAction()
@@ -172,8 +185,9 @@ suspend fun runBenchmarkSuite(
             else -> null
         }
         if (reason != null) {
+            val cause = sample.failure ?: BenchmarkFailure(sample.failureCategory ?: "EXECUTION_FAILED", "request", reason, failureScope = BenchmarkFailureScope.PROFILE)
             for (remaining in suite.drop(index + 1)) {
-                onSample(BenchmarkSample(remaining.id, remaining.label, remaining.category, BenchmarkOutcome.SKIPPED, error = reason, failureCategory = "SKIPPED_DEPENDENCY", tokenBasis = ReferenceTextTokenizer.VERSION, warmup = remaining.warmup, workload = remaining.workload, requestDispatched = false))
+                onSample(benchmarkUnattemptedDisposition(remaining, cause))
             }
             return reason
         }

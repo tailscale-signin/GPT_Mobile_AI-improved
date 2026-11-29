@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -60,6 +61,38 @@ data class BenchmarkFixtureCallReceipt(
 
 internal const val BENCHMARK_FIXTURE_EXECUTION_POLICY = "fixture-execution-v2"
 internal const val BENCHMARK_TOOL_CALL_LIMIT = "MODEL_TOOL_CALL_LIMIT"
+internal const val BENCHMARK_TOOL_NO_PROGRESS = "MODEL_TOOL_NO_PROGRESS"
+
+/** Never retain raw argument values or block an intentional retry after an expected fixture error. */
+internal class BenchmarkFixtureProgressGuard(private val maxRepairAttempts: Int) {
+    private val unsuccessful = mutableSetOf<String>()
+    private var consecutiveFailedRounds = 0
+
+    private fun canonical(value: JsonElement): JsonElement = when (value) {
+        is JsonObject -> JsonObject(value.toSortedMap().mapValues { canonical(it.value) })
+        is JsonArray -> JsonArray(value.map(::canonical))
+        else -> value
+    }
+
+    private fun key(name: String, arguments: JsonObject) = benchmarkHash(name + "\u0000" + canonical(arguments))
+
+    fun repeatedFailure(name: String, arguments: JsonObject): Boolean = key(name, arguments) in unsuccessful
+
+    fun recordFailure(name: String, arguments: JsonObject) {
+        unsuccessful.add(key(name, arguments))
+    }
+
+    fun finishRound(advanced: Boolean): Boolean {
+        if (advanced) {
+            unsuccessful.clear()
+            consecutiveFailedRounds = 0
+        } else {
+            consecutiveFailedRounds++
+        }
+        // The first unsuccessful round is not itself a repair attempt.
+        return consecutiveFailedRounds > maxRepairAttempts
+    }
+}
 
 /** Physical dispatch fence shared by host execution and internally handled fixture callbacks. */
 internal class BenchmarkFixtureDispatchGate(private val limit: Int) {

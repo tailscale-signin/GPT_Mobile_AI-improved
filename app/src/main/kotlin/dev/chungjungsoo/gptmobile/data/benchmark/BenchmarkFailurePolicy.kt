@@ -127,7 +127,7 @@ internal fun BenchmarkSample.recoveryAction(allowConfirmedRecovery: Boolean = tr
     if (failureCategory in unsupportedReasoning || failure?.code in unsupportedReasoning) return BenchmarkRecoveryAction.STOP_PROFILE
     if (!executionFailure() || failureCategory == "FIXTURE_INVALID") return BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES
     if (outcome in setOf(BenchmarkOutcome.QUOTA_BLOCKED, BenchmarkOutcome.POLICY_BLOCKED)) return BenchmarkRecoveryAction.STOP_PROFILE
-    if (allowConfirmedRecovery && failureCategory == BENCHMARK_TOOL_CALL_LIMIT && terminalReceived == true &&
+    if (allowConfirmedRecovery && failureCategory in setOf(BENCHMARK_TOOL_CALL_LIMIT, BENCHMARK_TOOL_NO_PROGRESS) && terminalReceived == true &&
         (runtimeCleanup?.safeForSuccessor == true || fixtureRoundRetired == true && cleanupReceipt == "not_required" && runtimeExecutions.isEmpty() && runtimeCleanup == null)
     ) return BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES
     if (allowConfirmedRecovery && runtimeCleanup?.safeForSuccessor == true) {

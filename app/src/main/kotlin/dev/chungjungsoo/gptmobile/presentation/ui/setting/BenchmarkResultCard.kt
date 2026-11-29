@@ -139,7 +139,10 @@ private fun BenchmarkResultDetails(result: BenchmarkResultPresentation, efficien
     BenchmarkIntelligenceDetails(result)
     BenchmarkPerformanceDetails(result.performance)
     BenchmarkCleanupMemoryDetails(result.cleanupMemory)
-    run?.let { BenchmarkConfigurationDetails(it) }
+    run?.let {
+        BenchmarkConfigurationDetails(it)
+        BenchmarkFixtureTimeline(it)
+    }
     if (result.attemptMetrics.isEmpty()) Text("No measured metric population is available for this attempt.")
     result.attemptMetrics.forEach { BenchmarkMetricDetails(it) }
     run?.let {
@@ -168,8 +171,12 @@ private fun BenchmarkResultDetails(result: BenchmarkResultPresentation, efficien
                 Text("Accepted grade: ${if (validation.gradePassed) "pass" else "fail"} · factual ${observation(validation.factualCorrect)} · units ${observation(validation.unitsCompliant)} · format ${observation(validation.formatCompliant)} · length ${observation(validation.lengthCompliant)} · tool ${observation(validation.toolExecutionSuccessful)}", style = MaterialTheme.typography.bodySmall)
                 if (validation.reasons.isNotEmpty()) Text(validation.reasons.joinToString("; "), style = MaterialTheme.typography.bodySmall)
             }
-            Text("Native decode rate: ${benchmarkMetricText(sample.nativeMetrics?.takeIf { it.isValid }?.decodeTokensPerSecond, "model tokenizer tokens/s")} · scope ${sample.nativeMetricScope}", style = MaterialTheme.typography.bodySmall)
-            Text("Native tokenizer rates describe this runtime measurement; they are separate from reference text units and answer quality.", style = MaterialTheme.typography.labelSmall)
+            if (it.local) {
+                Text("Native decode rate: ${benchmarkMetricText(sample.nativeMetrics?.takeIf { it.isValid }?.decodeTokensPerSecond, "model tokenizer tokens/s")} · scope ${sample.nativeMetricScope}", style = MaterialTheme.typography.bodySmall)
+                Text("Native tokenizer rates describe this runtime measurement; they are separate from reference text units and answer quality.", style = MaterialTheme.typography.labelSmall)
+            } else {
+                Text("Native device decode metrics: not applicable to remote provider execution.", style = MaterialTheme.typography.bodySmall)
+            }
             val cleanup = sample.runtimeCleanup
             Text(
                 "Cleanup: ${when {
@@ -220,5 +227,41 @@ private fun BenchmarkCpuTrialDetails(run: BenchmarkRun) {
         val configuration = sample.runtimeExecution?.configuration
         val trial = configuration?.experiment
         Text("${sample.label}: ${sample.outcome.name.lowercase()} · requested threads ${trial?.threadCount ?: "not recorded"} · observed threads ${configuration?.cpuThreads ?: "not recorded"} · ${trial?.cacheRegime ?: "cache regime not recorded"} · reused prompt tokens ${configuration?.reusedPromptTokens ?: "not measured"} · generation ${benchmarkMetricText(sample.generationDurationMs?.toDouble(), "ms", 0)}", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Bounded, opt-in timeline for each measured fixture; the full receipt list is exported. */
+@Composable
+internal fun BenchmarkFixtureTimeline(run: BenchmarkRun) {
+    val samples = remember(run) { run.samples.filter { it.fixtureCallReceipts.isNotEmpty() } }
+    if (samples.isEmpty()) return
+    var expanded by remember(run.id) { mutableStateOf(false) }
+    var selected by remember(run.id) { mutableStateOf<String?>(null) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide tool execution timeline" else "Tool execution timeline · ${samples.sumOf { it.fixtureCallReceipts.size }} requests")
+    }
+    if (expanded) {
+        samples.forEach { sample ->
+            val receipts = sample.fixtureCallReceipts
+            TextButton(onClick = { selected = if (selected == sample.testId) null else sample.testId }) {
+                Text("${sample.label} · ${receipts.size} requests · ${sample.outcome.name.lowercase()}")
+            }
+            if (selected == sample.testId) {
+                receipts.groupingBy { it.disposition }.eachCount().forEach { (status, count) ->
+                    Text("${status.replace('_', ' ').lowercase()}: $count", style = MaterialTheme.typography.labelSmall)
+                }
+                receipts.take(32).forEach { receipt ->
+                    Text("#${receipt.ordinal} · round ${receipt.round + 1} · ${receipt.toolName ?: "unrecognized tool"} · ${receipt.disposition.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
+                    val details = listOfNotNull(
+                        receipt.errorCode,
+                        receipt.schemaValid?.let { "schema ${if (it) "valid" else "invalid"}" },
+                        receipt.missingFields.takeIf { it.isNotEmpty() }?.joinToString(prefix = "missing: "),
+                        receipt.unexpectedFieldCount?.takeIf { it > 0 }?.let { "$it unexpected fields" }
+                    )
+                    if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+                }
+                if (receipts.size > 32) Text("Showing the first 32 requests. Export results for all ${receipts.size} receipts.", style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }

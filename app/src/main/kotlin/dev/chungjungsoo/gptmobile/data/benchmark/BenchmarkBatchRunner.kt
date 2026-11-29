@@ -462,17 +462,9 @@ class BenchmarkBatchRunner @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 if (engineering != null && run.samples.any { it.testId == test.id }) continue
                 // No admission lease, attempt identity or generation receipt for an unmet dependency.
-                val predecessor = test.dependsOn.firstOrNull { dependencyId ->
-                    run.samples.none { it.testId == dependencyId && it.completed && it.completionKind != "tool_round_limit" }
-                }
-                if (predecessor != null) {
-                    val previous = run.samples.firstOrNull { it.testId == predecessor }
-                    val cause = BenchmarkFailure(
-                        "SKIPPED_DEPENDENCY", "not_started", "Required predecessor $predecessor did not complete.",
-                        owner = "benchmark", scope = "dependency", failureScope = BenchmarkFailureScope.DEPENDENCY,
-                        eventId = previous?.failure?.eventId ?: previous?.causedByEventId
-                    )
-                    run = run.copy(samples = run.samples + benchmarkUnattemptedDisposition(test, cause))
+                val dependency = benchmarkUnmetDependency(test, run.samples)
+                if (dependency != null) {
+                    run = run.copy(samples = run.samples + dependency)
                     checkpointAfterCleanup(batch.id, run, event = "CASE_DEPENDENCY_SKIPPED")
                     continue
                 }

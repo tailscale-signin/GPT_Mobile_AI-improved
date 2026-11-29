@@ -255,6 +255,9 @@ internal fun BenchmarkFixtureTimeline(run: BenchmarkRun) {
                 val modelIds = sample.rounds.flatMap { it.reportedModelIds }.distinct()
                 Text("Provider-reported model: ${modelIds.joinToString().ifBlank { "not observed" }} · immutable serving revision not established", style = MaterialTheme.typography.labelSmall)
                 sample.rounds.take(16).forEach { round ->
+                    if (round.requestSettings.isNotEmpty() || round.cacheObservations.isNotEmpty()) {
+                        Text("Round ${round.round + 1}: ${round.requestSettings.size} adapter settings observations · ${round.cacheObservations.size} cache observations · settings confirmation ${if (round.settingsConfirmedByProvider == true) "reported" else "unknown"}", style = MaterialTheme.typography.labelSmall)
+                    }
                     if (round.providerTimingObservations.isNotEmpty()) {
                         Text("Round ${round.round + 1}: ${round.elapsedMs?.let { "$it ms" } ?: "elapsed unknown"} · ${round.providerTimingObservations.size} transport observations", style = MaterialTheme.typography.labelSmall)
                     }

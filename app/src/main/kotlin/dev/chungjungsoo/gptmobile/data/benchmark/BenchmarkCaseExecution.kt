@@ -57,6 +57,10 @@ internal class BenchmarkCaseExecution(
     private val roundProviderTiming = linkedSetOf<BenchmarkProviderTimingReceipt>()
     private var roundProviderTimingTruncated = false
     private val roundReportedModels = linkedSetOf<String>()
+    private val roundSettings = mutableListOf<BenchmarkRoundSettingsObservation>()
+    private val roundCache = linkedSetOf<BenchmarkCacheObservation>()
+    private var roundSettingsConfirmed: Boolean? = null
+    private var roundSettingsTruncated = false
     private var roundAccounted = true
     private var providerFailure: ProviderEvent.Failed? = null
     private var providerFailureStage: String? = null
@@ -166,7 +170,11 @@ internal class BenchmarkCaseExecution(
         elapsedMs = roundStartedAt?.let { (now() - it).coerceAtLeast(0) },
         providerTimingObservations = roundProviderTiming.toList(),
         providerTimingTruncated = roundProviderTimingTruncated,
-        reportedModelIds = roundReportedModels.toList()
+        reportedModelIds = roundReportedModels.toList(),
+        requestSettings = roundSettings.toList(),
+        cacheObservations = roundCache.toList(),
+        settingsConfirmedByProvider = roundSettingsConfirmed,
+        settingsObservationsTruncated = roundSettingsTruncated
     )
 
     private fun sample(outcome: BenchmarkOutcome, error: String? = null): BenchmarkSample {
@@ -264,15 +272,7 @@ internal class BenchmarkCaseExecution(
                 benchmarkChannelArrival(raw, output.parts, textArrivals, BenchmarkOutputChannel.FINAL_ANSWER, it)
             },
             fixtureRoundRetired = fixtureRoundRetired.takeIf { test.category == "tools" },
-            adapterRequestSettings = configured?.let { request ->
-                buildMap {
-                    request.requestedOutputTokens?.let { put("requestedOutputTokens", it.toString()) }
-                    request.effectiveOutputTokens?.let { put("effectiveOutputTokens", it.toString()) }
-                    request.serializedOutputTokens?.let { put("serializedOutputTokens", it.toString()) }
-                    request.reasoningEffort?.let { put("reasoningEffort", it) }
-                    request.advertisedToolCount?.let { put("advertisedToolCount", it.toString()) }
-                }
-            }.orEmpty()
+            adapterRequestSettings = configured?.let(::benchmarkAdapterSettings).orEmpty()
         )
     }
     private var roundCompleted = false
@@ -386,6 +386,10 @@ internal class BenchmarkCaseExecution(
             roundProviderTiming.clear()
             roundProviderTimingTruncated = false
             roundReportedModels.clear()
+            roundSettings.clear()
+            roundCache.clear()
+            roundSettingsConfirmed = null
+            roundSettingsTruncated = false
             roundTokens = null
             roundInputTokens = 0
             roundInputUsage = ProviderUsageCounter()
@@ -489,9 +493,14 @@ internal class BenchmarkCaseExecution(
         return true
     }
 
+    private fun observeReportedModel(id: String?) {
+        id?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}")) && roundReportedModels.size < 16 }?.let(roundReportedModels::add)
+    }
+
     private fun accept(event: ProviderEvent, roundCalls: MutableMap<String, ProviderEvent.ToolCall>) {
         when (event) {
             is ProviderEvent.TextDelta -> if (event.text.isNotEmpty()) {
+                observeReportedModel(event.lineage.reportedModelId)
                 val time = now()
                 phases.transition("visible_output", rounds.size)
                 if (first == null) {
@@ -518,7 +527,7 @@ internal class BenchmarkCaseExecution(
                 check(calls.size < maxToolCalls + 64) { "Fixture tool request receipt overflow" }
                 calls[event.callId] = event
                 roundCalls[event.callId] = event
-                event.reportedModelId?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}")) && roundReportedModels.size < 16 }?.let(roundReportedModels::add)
+                observeReportedModel(event.reportedModelId)
                 fixtureCallReceipts[event.callId] = benchmarkFixtureCallReceipt(
                     calls.size,
                     rounds.size,
@@ -532,6 +541,14 @@ internal class BenchmarkCaseExecution(
             }
             is ProviderEvent.RequestConfigured -> {
                 configured = event
+                val fields = benchmarkAdapterSettings(event)
+                if (fields.isNotEmpty() && roundSettings.lastOrNull()?.fields != fields) {
+                    if (roundSettings.size < 32) {
+                        roundSettings.add(BenchmarkRoundSettingsObservation(roundStartedAt?.let { (now() - it).coerceAtLeast(0) }, fields))
+                    } else {
+                        roundSettingsTruncated = true
+                    }
+                }
                 requestedOutputTokens = event.requestedOutputTokens ?: event.configuredProfileOutputTokens
                 effectiveRequestOutputTokens = event.effectiveOutputTokens
                 requestedReasoningEffort = event.reasoningEffort
@@ -558,11 +575,19 @@ internal class BenchmarkCaseExecution(
                 }
                 event.decodeTokensPerSecond?.takeIf { it.isFinite() && it > 0 }?.let { providerDecodeTokensPerSecond = it }
                 event.gatewayTiming?.observedFields()?.takeIf { it.isNotEmpty() }?.let { gatewayBackendTimingMs = it }
-                event.cachedPromptTokens?.takeIf { it >= 0 }?.let { reportedCachedPromptTokens = it }
+                event.cachedPromptTokens?.takeIf { it >= 0 }?.let { count ->
+                    reportedCachedPromptTokens = count
+                    val observation = BenchmarkCacheObservation(event.invocationId?.let(::benchmarkHash), count, event.phase.name)
+                    if (observation !in roundCache) {
+                        if (roundCache.size < 32) roundCache.add(observation) else roundSettingsTruncated = true
+                    }
+                }
                 event.retryDurationMs?.let { retryDurationMs = maxOf(retryDurationMs, it) }
                 event.retryAttempts?.let { reconnectAttempts = maxOf(reconnectAttempts, it) }
                 if (event.finishReason != null) finishReason = event.finishReason
                 effectiveSettingsConfirmed = effectiveSettingsConfirmed || event.effectiveSettingsConfirmed
+                // Only a positive confirmation is affirmative evidence.
+                if (event.effectiveSettingsConfirmed) roundSettingsConfirmed = true
                 roundInputUsage.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
                 roundOutputUsage.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)
                 roundReasoningUsage.accept(event.reasoningTokens, event.cumulative, event.outputSource, event.phase)

@@ -337,6 +337,7 @@ class BenchmarkBatchRunner @Inject constructor(
             else -> benchmarkSuiteForVersion(batch.suiteVersion, batch.mode, batch.fixtureRotationSeed ?: 0)
         }
         require(plan.isNotEmpty()) { "FIXTURE_INVALID: Unknown suite ${batch.suiteVersion}" }
+        benchmarkManifestIssue(plan)?.let { throw BenchmarkProviderFailureException(it, "FIXTURE_INVALID") }
         val preflightContext = BenchmarkRequestContext(policy, plannedRequestCategories = plan.map { it.requestCategoryFor(policy) }.toSet())
         // Persist the exact accepted suite before admission. A canceled 14-case smoke
         // audit must never be reconstructed as the default 114-action full audit.
@@ -644,7 +645,8 @@ class BenchmarkBatchRunner @Inject constructor(
                                 peakExecutionWorkerPssBytes = resources.peakExecutionWorkerPssBytes, peakExecutionClientPssKb = resources.peakExecutionClientPssKb
                             )
                             retained = retained.withPreparationEvidence(beforeInspectionId, latestInspection, attemptStartedElapsed, android.os.SystemClock.elapsedRealtime(), before)
-                            retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy)), cacheRegime = benchmarkObservedCache(retained)).withFailureScope(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1")
+                            retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
+                            retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy))).withFailureScope(batch.recoveryPolicy == "INDEPENDENT_CASES_AFTER_CONFIRMED_CLEANUP_V1")
                             if (test.cpuExperiment?.cacheRegime == "cache_hot" && retained.cacheRegime != "observed_cached_prefix") retained = retained.copy(timingEligible = false, throughputExclusion = "REQUESTED_CACHE_HOT_REUSE_NOT_OBSERVED")
                             val allSamples = run.samples.filterNot { it.testId == retained.testId } + retained
                             val observedTimingCache = allSamples.filter { it.category == "speed" && !it.warmup && it.knownExecuted() }.map { it.cacheRegime }.distinct()
@@ -678,6 +680,7 @@ class BenchmarkBatchRunner @Inject constructor(
                                 peakExecutionWorkerPssBytes = resources.peakExecutionWorkerPssBytes, peakExecutionClientPssKb = resources.peakExecutionClientPssKb
                             )
                             retained = retained.withPreparationEvidence(beforeInspectionId, latestInspection, attemptStartedElapsed, android.os.SystemClock.elapsedRealtime(), before)
+                            retained = retained.copy(cacheRegime = benchmarkObservedCache(retained))
                             retained = retained.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion), settingsReceipt = benchmarkSettingsReceipt(primary, test, policy, retained, requestContext(run, test, policy)))
                             run = run.copy(samples = run.samples.filterNot { it.testId == retained.testId } + retained, resources = run.resources + resources.snapshots(), peakClientPssKb = listOfNotNull(run.peakClientPssKb, resources.peakClientPssKb).maxOrNull(), peakExecutionWorkerPssBytes = listOfNotNull(run.peakExecutionWorkerPssBytes, resources.peakExecutionWorkerPssBytes).maxOrNull(), peakExecutionClientPssKb = listOfNotNull(run.peakExecutionClientPssKb, resources.peakExecutionClientPssKb).maxOrNull(), runtimeCleanup = cleanupDetails, cleanupReceipt = cleanup)
                             // The receipt is committed before releasing measurement/native ownership.
@@ -884,7 +887,8 @@ class BenchmarkBatchRunner @Inject constructor(
             loadRegime = resident?.regime ?: "remote_unknown", residentMatch = resident, cacheConfigured = after?.loaded?.cacheEnabled
         )
         result = result.withPreparationEvidence(beforeInspection, latestInspection, started, android.os.SystemClock.elapsedRealtime(), before)
-        result = result.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion, readiness = true), settingsReceipt = benchmarkSettingsReceipt(profile, test, request.executionPolicy, result, request), cacheRegime = benchmarkObservedCache(result)).withFailureScope(true)
+        result = result.copy(cacheRegime = benchmarkObservedCache(result))
+        result = result.copy(deadlineReceipt = benchmarkDeadlineReceipt(batch.mode, test, batch.suiteVersion, readiness = true), settingsReceipt = benchmarkSettingsReceipt(profile, test, request.executionPolicy, result, request)).withFailureScope(true)
         withContext(NonCancellable) { retained(result) }
         failure?.takeIf { it is CancellationException }?.let { throw it }
         return result

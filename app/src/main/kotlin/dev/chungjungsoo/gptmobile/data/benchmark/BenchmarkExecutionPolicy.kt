@@ -102,6 +102,16 @@ internal fun benchmarkProfileSettings(profile: PlatformV2) = BenchmarkProfileSet
     batchMode = profile.batchMode
 )
 
+internal fun benchmarkAdapterSettings(request: dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.RequestConfigured): Map<String, String> = buildMap {
+    request.configuredProfileOutputTokens?.let { put("configuredProfileOutputTokens", it.toString()) }
+    request.requestedOutputTokens?.let { put("requestedOutputTokens", it.toString()) }
+    request.effectiveOutputTokens?.let { put("effectiveOutputTokens", it.toString()) }
+    request.serializedOutputTokens?.let { put("serializedOutputTokens", it.toString()) }
+    request.providerOutputCeiling?.let { put("providerOutputCeiling", it.toString()) }
+    request.reasoningEffort?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,40}")) }?.let { put("reasoningEffort", it) }
+    request.advertisedToolCount?.let { put("advertisedToolCount", it.toString()) }
+}
+
 internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, policy: BenchmarkExecutionPolicy, sample: BenchmarkSample, context: BenchmarkRequestContext? = null): BenchmarkSettingsReceipt {
     val original = benchmarkProfileSettings(profile)
     val local = profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM
@@ -133,7 +143,7 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
         },
         acknowledgedGenerationIds = configurations.map { it.generationId }.toSet(), acknowledgedFields = configurations.flatMap { it.nativeAcknowledgedFields }.toSet(),
         sent = sample.adapterRequestSettings.takeIf { it.isNotEmpty() }?.let {
-            BenchmarkSettingsEvidence("ADAPTER_REQUEST_CONFIGURED", it, "Last recorded adapter request; absent fields, earlier request settings and provider acceptance remain unknown unless per-generation receipts confirm them.")
+            BenchmarkSettingsEvidence("ADAPTER_REQUEST_CONFIGURED", it, "Last adapter request observation; per-round settings preserve earlier reports. Neither establishes provider acceptance.")
         },
         acknowledged = configurations.takeIf { it.isNotEmpty() }?.let {
             BenchmarkSettingsEvidence("NATIVE_CONFIGURATION_RECEIPTS", mapOf("generationReceiptCount" to it.size.toString()), "Acknowledged field names and exact values remain in per-generation native configuration receipts.")
@@ -145,6 +155,9 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
                 put("chunks", sample.chunks.toString())
                 put("settingsConfirmed", sample.effectiveSettingsConfirmed.toString())
                 put("cacheRegime", sample.cacheRegime)
+                put("roundsWithAdapterSettings", sample.rounds.count { it.requestSettings.isNotEmpty() }.toString())
+                put("roundsWithPositiveSettingsConfirmation", sample.rounds.count { it.settingsConfirmedByProvider == true }.toString())
+                sample.reportedCachedPromptTokens?.let { put("lastReportedCachedPromptTokens", it.toString()) }
                 sample.providerHttpStatus?.let { put("httpStatus", it.toString()) }
                 sample.reasoningTokens?.let { put("reportedReasoningTokens", it.toString()) }
             },
@@ -198,8 +211,9 @@ data class BenchmarkReadinessReceipt(
     val ready: Boolean get() = finishedAt != null && requiredCheckIds.isNotEmpty() && requiredCheckIds.all { id -> checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
 
     /** A failed capability probe is not a successful overall readiness check. */
-    val independentCasesReady: Boolean get() = ready || (
-        finishedAt != null &&
+    val independentCasesReady: Boolean get() = ready ||
+        (
+            finishedAt != null &&
             policy == "benchmark-readiness-scoped-v1" &&
             scopedBlockedCheckIds.isNotEmpty() &&
             "initialization" in requiredCheckIds &&

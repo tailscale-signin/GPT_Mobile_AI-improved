@@ -440,3 +440,5 @@ Offline benchmark fixture recovery and the intelligent execution policy require 
 - Report eight independently qualified offline benchmark capability tiers, separate observed progress and final-answer arrival, preserve bounded provider transport timing and model identifiers, and flag sampled low battery, thermal and memory conditions without claiming live qualification. Provider-reported model names do not establish immutable model revisions; PSS observations do not diagnose leaks.
 
 - For hosted remote Standard benchmarks, scope positively retired JSON/tool readiness failures to their exact dependent fixtures, preserve all probe evidence, continue independent cases, and keep full readiness unverified. Native, live engineering, audit-bound, uncertain and provider-wide failures retain their existing hard gates.
+
+- Validate frozen case identities and dependency ordering before benchmark dispatch; retain per-round adapter settings, cache observations, and positive provider confirmations without inferring an immutable serving revision. Unobserved confirmations and provider revisions remain unknown.

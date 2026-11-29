@@ -775,4 +775,60 @@ class BenchmarkRunnerTest {
         assertEquals(500L, benchmarkChannelArrival(raw, output.parts, arrivals, BenchmarkOutputChannel.FINAL_ANSWER, split))
         assertNull(benchmarkChannelArrival(raw, output.parts, arrivals.take(1), BenchmarkOutputChannel.FINAL_ANSWER, split))
     }
+
+    @Test fun malformedDependenciesFailBeforeAnyDispatch() = runTest {
+        val first = BenchmarkCase("first", "First", "task", "Reply READY", "READY")
+        val second = BenchmarkCase("second", "Second", "task", "Reply OK", "OK", dependsOn = setOf("first"))
+        val malformed = listOf(
+            listOf(first, first),
+            listOf(second),
+            listOf(second, first),
+            listOf(first.copy(dependsOn = setOf("second")), second)
+        )
+        malformed.forEach { suite ->
+            var dispatches = 0
+            val reason = runBenchmarkSuite(
+                suite,
+                { _, test ->
+                    dispatches++
+                    BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PASSED)
+                },
+                {}
+            )
+            assertTrue(reason.orEmpty().startsWith("FIXTURE_INVALID:"))
+            assertEquals(0, dispatches)
+        }
+        assertNull(benchmarkManifestIssue(listOf(first, second)))
+        assertNull(benchmarkManifestIssue(UnifiedProfileBenchmarkSuite.cases(0)))
+        assertNull(benchmarkManifestIssue(BenchmarkSuiteRegistry.full))
+    }
+
+    @Test fun adapterSettingsAreRetainedPerRoundWithoutClaimingProviderConfirmation() = runTest {
+        val runner = BenchmarkRunner({ _, _ ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    emit(ProviderEvent.RequestConfigured(requestedOutputTokens = 2048, effectiveOutputTokens = 1024, advertisedToolCount = tools.size))
+                    emit(ProviderEvent.RequestConfigured(serializedOutputTokens = 512))
+                    emit(ProviderEvent.Usage(inputTokens = 17, outputTokens = 2, cachedPromptTokens = 0))
+                    if (exchanges.isEmpty()) {
+                        emit(ProviderEvent.ToolCall("first", "benchmark_lookup", buildJsonObject { put("key", "parcel") }))
+                    } else {
+                        val result = exchanges.last().results.single().content as ToolResultContent.Text
+                        emit(ProviderEvent.TextDelta(result.text))
+                        emit(ProviderEvent.Usage(effectiveSettingsConfirmed = true, cachedPromptTokens = 7))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        })
+        val result = runner.run(BenchmarkCase("tool", "Tool", "tools", "Look up parcel"), true)
+        assertEquals(BenchmarkOutcome.PASSED, result.outcome)
+        assertEquals(2, result.rounds.size)
+        assertEquals(2, result.rounds[0].requestSettings.size)
+        assertEquals("1024", result.rounds[0].requestSettings.first().fields["effectiveOutputTokens"])
+        assertEquals("512", result.rounds[0].requestSettings.last().fields["serializedOutputTokens"])
+        assertNull(result.rounds[0].settingsConfirmedByProvider)
+        assertEquals(true, result.rounds[1].settingsConfirmedByProvider)
+        assertEquals(listOf(0, 7), result.rounds[1].cacheObservations.map { it.cachedPromptTokens })
+    }
 }

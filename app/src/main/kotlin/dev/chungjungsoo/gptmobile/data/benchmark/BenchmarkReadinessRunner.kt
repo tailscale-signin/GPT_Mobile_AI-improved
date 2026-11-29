@@ -135,7 +135,8 @@ internal class BenchmarkReadinessRunner(
             check(checkId, BenchmarkReadinessStatus.PASSED, "Three separate strict JSON probes passed for the exact schema and loaded configuration; mode=${accepted.name}.")
             save()
         }
-        if (requiresTools && receipt.requiredCheckIds.filter { it.startsWith("json:") }.all { id ->
+        if (requiresTools &&
+            receipt.requiredCheckIds.filter { it.startsWith("json:") }.all { id ->
                 id in receipt.scopedBlockedCheckIds || receipt.checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED
             }
         ) {

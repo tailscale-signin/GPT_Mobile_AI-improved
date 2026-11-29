@@ -154,6 +154,21 @@ internal fun benchmarkInfrastructureFailure(sample: BenchmarkSample): Boolean {
     ).any { detail.contains(it, ignoreCase = true) }
 }
 
+/** Frozen order is authoritative; missing, duplicate or forward prerequisites are invalid. */
+internal fun benchmarkManifestIssue(suite: List<BenchmarkCase>): String? {
+    val ids = suite.map { it.id }
+    if (ids.any { it.isBlank() } || ids.distinct().size != ids.size) return "FIXTURE_INVALID: Blank or duplicate case identity."
+    val seen = mutableSetOf<String>()
+    val all = ids.toSet()
+    for (test in suite) {
+        if (test.engineeringBudget?.valid() == false) return "FIXTURE_INVALID: Invalid engineering budget."
+        if (test.dependsOn.any { it !in all }) return "FIXTURE_INVALID: A required predecessor is missing."
+        if (test.dependsOn.any { it !in seen }) return "FIXTURE_INVALID: Case order contains a forward or cyclic dependency."
+        seen.add(test.id)
+    }
+    return null
+}
+
 /** A missing or incomplete predecessor produces a manifest disposition, never a fabricated request. */
 internal fun benchmarkUnmetDependency(test: BenchmarkCase, samples: Collection<BenchmarkSample>): BenchmarkSample? {
     val predecessor = test.dependsOn.firstOrNull { dependencyId ->
@@ -179,6 +194,7 @@ suspend fun runBenchmarkSuite(
     onSample: suspend (BenchmarkSample) -> Unit,
     stopOnError: Boolean = true
 ): String? {
+    benchmarkManifestIssue(suite)?.let { return it }
     val saved = mutableMapOf<String, BenchmarkSample>()
     for ((index, test) in suite.withIndex()) {
         val sample = benchmarkUnmetDependency(test, saved.values) ?: runCase(index, test)

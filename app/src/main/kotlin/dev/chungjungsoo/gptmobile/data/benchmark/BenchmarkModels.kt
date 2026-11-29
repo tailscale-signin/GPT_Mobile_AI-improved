@@ -77,6 +77,20 @@ data class BenchmarkProviderTimingReceipt(
     val httpStatus: Int?
 )
 
+/** Adapter reports are not provider acknowledgements. Preserve each observed setting. */
+@Serializable
+data class BenchmarkRoundSettingsObservation(
+    val elapsedMs: Long?,
+    val fields: Map<String, String>
+)
+
+@Serializable
+data class BenchmarkCacheObservation(
+    val invocationIdHash: String?,
+    val cachedPromptTokens: Int,
+    val phase: String
+)
+
 @Serializable
 data class BenchmarkRoundMetrics(
     val round: Int,
@@ -95,7 +109,11 @@ data class BenchmarkRoundMetrics(
     val elapsedMs: Long? = null,
     val providerTimingObservations: List<BenchmarkProviderTimingReceipt> = emptyList(),
     val providerTimingTruncated: Boolean = false,
-    val reportedModelIds: List<String> = emptyList()
+    val reportedModelIds: List<String> = emptyList(),
+    val requestSettings: List<BenchmarkRoundSettingsObservation> = emptyList(),
+    val cacheObservations: List<BenchmarkCacheObservation> = emptyList(),
+    val settingsConfirmedByProvider: Boolean? = null,
+    val settingsObservationsTruncated: Boolean = false
 )
 
 @Serializable

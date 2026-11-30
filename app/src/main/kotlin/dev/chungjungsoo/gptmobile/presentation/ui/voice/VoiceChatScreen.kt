@@ -1242,14 +1242,20 @@ private fun VoiceChatSessionScreen(
                 !settingsOpen &&
                 !routeOpen &&
                 benchmarkOwnership.value == null
+            var allowCandidateSpeech = candidate.readAloud
             if (candidate.readAloud) {
                 // Message and run flows can publish separately. Missing source metadata is
                 // not evidence that this is ordinary speech in the previous output language.
                 when (val selection = selectTranslationPlayback(acceptedVoicePolicy(candidate.identity), translationPair, translationOutput?.target, acceptedPortuguesePlayback(candidate.identity))) {
                     VoiceTranslationPlaybackSelection.MissingPolicy -> return@LaunchedEffect
                     VoiceTranslationPlaybackSelection.IncompatiblePair -> {
-                        if (acceptedVoicePolicy(candidate.identity)?.targetLanguageTag != "pt-PT") return@LaunchedEffect
-                        applyPortugueseOutput(null, null)
+                        // Settings may have changed since admission. Preserve text and release the queue;
+                        // do not infer a different language or play it with an unrelated voice.
+                        allowCandidateSpeech = false
+                        translationSetupNotice = "This translation uses an earlier language pair. Select its original languages to replay it."
+                        if (acceptedVoicePolicy(candidate.identity)?.targetLanguageTag == "pt-PT") {
+                            applyPortugueseOutput(null, null)
+                        }
                     }
                     is VoiceTranslationPlaybackSelection.Translated -> {
                         val target = selection.target
@@ -1299,6 +1305,8 @@ private fun VoiceChatSessionScreen(
                 val selected = selectTranslationPlayback(policy, translationPair, translationOutput?.target, acceptedPortuguesePlayback(candidate.identity))
                 if (selected is VoiceTranslationPlaybackSelection.Translated) {
                     applyTranslationOutput(selected.target, null)
+                } else if (selected == VoiceTranslationPlaybackSelection.IncompatiblePair) {
+                    translationSetupNotice = "This translation uses an earlier language pair. Select its original languages to replay it."
                 } else if (policy.targetLanguageTag == "pt-PT") {
                     applyPortugueseOutput(null, null)
                 }
@@ -1306,7 +1314,8 @@ private fun VoiceChatSessionScreen(
             if (!ownsAutomaticPreparation()) return@LaunchedEffect
             val next = playback.next(opening?.identity) ?: return@LaunchedEffect
             val acceptedPolicy = acceptedVoicePolicy(next.identity)
-            val readAloud = next.readAloud &&
+            val readAloud = allowCandidateSpeech &&
+                next.readAloud &&
                 (acceptedPolicy?.targetLanguageTag != "pt-PT" || acceptedPortuguesePlayback(next.identity) != null) &&
                 outputSelection().canSpeak &&
                 (acceptedPolicy?.targetLanguageTag?.let { voiceReplyCanSpeak(it, VoiceLanguageOutput.SPOKEN, outputSpeechProfile()) } ?: true)
@@ -2049,7 +2058,7 @@ private fun VoiceChatSessionScreen(
                     recognitionBackend = captureBackend(),
                     replyLanguage = replyLanguage,
                     portugueseProfile = portugueseProfile,
-                    textOnlyReply = !outputSelection().canSpeak || translationMode && !spokenReplies,
+                    textOnlyReply = !outputSelection().canSpeak || translationMode && (!spokenReplies || translationSetupNotice != null),
                     portugueseReplayReady = portugueseReplayAvailable(
                         acceptedPortuguesePlayback(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision)),
                         backend.portugueseModel?.status

@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Prepare pinned Sopro LiteRT Android audition assets, never qualify inference."""
+import argparse
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import tempfile
+from urllib.parse import quote
+from urllib.request import urlopen
+
+MANIFEST = Path(__file__).with_name("sopro_litert_android_assets.json")
+REVISION = "a92f0dda86b17e3976756743af3a60fa81f7acc2"
+REPOSITORY = "litert-community/sopro-v2-turbo"
+BLOCK_BYTES = 1024 * 1024
+
+
+def verify(path, entry):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Missing or non-regular asset: " + entry["file"])
+    if path.stat().st_size != entry["bytes"]:
+        raise ValueError("Asset length mismatch: " + entry["file"])
+    with path.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual != entry["sha256"]:
+        raise ValueError("Asset SHA256 mismatch: " + entry["file"])
+
+
+def destination(root, name):
+    relative = PurePosixPath(name)
+    if (relative.is_absolute() or not relative.parts or ".." in relative.parts
+            or "\\" in name or ":" in name):
+        raise ValueError("Unsafe asset path")
+    path = root
+    for part in relative.parts:
+        path = path / part
+        if path.is_symlink():
+            raise ValueError("Symbolic link in asset path: " + name)
+    return path
+
+
+def stage(root, entry, download=False, opener=urlopen):
+    path = destination(root, entry["file"])
+    if path.exists():
+        verify(path, entry)
+        return
+    if not download:
+        raise ValueError("Missing asset: " + entry["file"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Only the immutable publisher revision is used; never download a voice reference.
+    source = entry["source"]
+    destination(root, source)
+    url = "https://huggingface.co/" + REPOSITORY + "/resolve/" + REVISION + "/" + quote(source, safe="/")
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".sopro-", delete=False) as output:
+            temporary = Path(output.name)
+            received = 0
+            with opener(url, timeout=60) as response:
+                while True:
+                    block = response.read(BLOCK_BYTES)
+                    if not block:
+                        break
+                    received += len(block)
+                    if received > entry["bytes"]:
+                        raise ValueError("Asset exceeds pinned length: " + entry["file"])
+                    output.write(block)
+        verify(temporary, entry)
+        # A concurrent installation may have won; do not overwrite it.
+        if path.exists():
+            verify(path, entry)
+        else:
+            temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def validate_manifest(manifest):
+    if (manifest.get("schema") != "sopro-litert-android-candidate-v1"
+            or manifest.get("revision") != REVISION
+            or manifest.get("repository") != REPOSITORY
+            or manifest.get("candidate_only") is not True
+            or manifest.get("reference_included") is not False):
+        raise ValueError("Unexpected Sopro candidate manifest")
+    files = manifest["files"]
+    if len(files) != 20 or len({entry["file"] for entry in files}) != 20:
+        raise ValueError("Incomplete or duplicate asset inventory")
+    if any(type(entry["bytes"]) is not int or entry["bytes"] <= 0
+           or len(entry["sha256"]) != 64
+           or any(c not in "0123456789abcdef" for c in entry["sha256"])
+           or entry["file"].lower().endswith(".wav") or entry["source"].lower().endswith(".wav")
+           for entry in files):
+        raise ValueError("Invalid candidate asset metadata")
+    return files
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--asset-dir", required=True, type=Path)
+    parser.add_argument("--download", action="store_true", help="Explicitly download missing pinned assets")
+    args = parser.parse_args()
+    files = validate_manifest(json.loads(MANIFEST.read_text(encoding="utf-8")))
+    root = args.asset_dir.resolve()
+    if args.download:
+        root.mkdir(parents=True, exist_ok=True)
+    for entry in files:
+        stage(root, entry, args.download)
+    print(json.dumps({
+        "schema": "sopro-litert-android-preflight-v1",
+        "asset_integrity": "VERIFIED",
+        "revision": REVISION,
+        "files": len(files),
+        "bytes": sum(entry["bytes"] for entry in files),
+        "reference": "NOT_INCLUDED",
+        "inference": "NOT_TESTED",
+        "android_playback": "NOT_TESTED",
+        "accent_quality": "NOT_TESTED",
+        "candidate_only": True,
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()

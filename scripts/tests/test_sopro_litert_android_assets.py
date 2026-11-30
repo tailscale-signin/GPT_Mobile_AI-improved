@@ -1,0 +1,67 @@
+"""Sopro candidate package integrity controls; no model downloads or inference."""
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location(
+    "sopro_assets", ROOT / "scripts/validation/prepare_sopro_litert_android.py")
+ASSETS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(ASSETS)
+
+
+class SoproLiteRtAssetsTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.data = b"test candidate asset"
+        self.entry = {"file": "graphs/example.tflite", "source": "graphs/example.tflite",
+                      "bytes": len(self.data), "sha256": hashlib.sha256(self.data).hexdigest()}
+
+    def test_pinned_inventory(self):
+        rows = ASSETS.validate_manifest(json.loads(ASSETS.MANIFEST.read_text(encoding="utf-8")))
+        self.assertEqual(20, len(rows))
+        self.assertEqual(446854823, sum(row["bytes"] for row in rows))
+
+    def test_no_download_without_opt_in(self):
+        with self.assertRaisesRegex(ValueError, "Missing asset"):
+            ASSETS.stage(self.root, self.entry, opener=lambda *a, **k: self.fail("network"))
+
+    def test_correct_download_and_reuse(self):
+        def response(url, timeout):
+            self.assertIn(ASSETS.REVISION, url)
+            return io.BytesIO(self.data)
+        ASSETS.stage(self.root, self.entry, True, response)
+        ASSETS.stage(self.root, self.entry, True, lambda *a, **k: self.fail("network"))
+        self.assertEqual(self.data, (self.root / self.entry["file"]).read_bytes())
+
+    def test_bad_download_is_not_installed(self):
+        for data in (b"x", self.data + b"x", b"x" * len(self.data)):
+            with self.subTest(data=data):
+                with self.assertRaises(ValueError):
+                    ASSETS.stage(self.root, self.entry, True, lambda *a, **k: io.BytesIO(data))
+                self.assertFalse((self.root / self.entry["file"]).exists())
+                self.assertFalse(list(self.root.rglob(".sopro-*")))
+
+    def test_corrupt_existing_asset_is_not_overwritten(self):
+        path = self.root / self.entry["file"]
+        path.parent.mkdir()
+        path.write_bytes(b"wrong")
+        with self.assertRaises(ValueError):
+            ASSETS.stage(self.root, self.entry, True, lambda *a, **k: self.fail("network"))
+        self.assertEqual(b"wrong", path.read_bytes())
+
+    def test_path_escape_is_rejected(self):
+        for name in ("../outside", "/outside", "C:/outside", "graphs\\outside"):
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    ASSETS.destination(self.root, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

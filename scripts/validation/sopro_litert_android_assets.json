@@ -1,0 +1,131 @@
+{
+  "schema": "sopro-litert-android-candidate-v1",
+  "repository": "litert-community/sopro-v2-turbo",
+  "revision": "a92f0dda86b17e3976756743af3a60fa81f7acc2",
+  "upstream_model_revision": "f747f9edfb7b0233a3b7105af3a75603a7213d26",
+  "license": "Apache-2.0",
+  "candidate_only": true,
+  "reference_included": false,
+  "files": [
+    {
+      "file": "contract.json",
+      "source": "contract.json",
+      "bytes": 98047,
+      "sha256": "e4ea40c95fd2d3bbc937377e5f3734b89771b3c55fe4f778821a4d77a8442a6f"
+    },
+    {
+      "file": "contract_r6.json",
+      "source": "contract_r6.json",
+      "bytes": 93961,
+      "sha256": "6fbc6bb3e96ba84d8a0e0ebb11668e15062cf9c76d56dde13f5ac12665bd4820"
+    },
+    {
+      "file": "contract_r9.json",
+      "source": "contract_r9.json",
+      "bytes": 2383,
+      "sha256": "ac8d892dac48d546ebe36220fee693e176bef78437bb32f91b33ed486321abbe"
+    },
+    {
+      "file": "host_assets/ar_tables_fp32.bin",
+      "source": "host_assets/ar_tables_fp32.bin",
+      "bytes": 25741312,
+      "sha256": "9c6c89d2af9efffbf3c0a486acbd1f708c610b5cd0d67ab338abce0841f3b88a"
+    },
+    {
+      "file": "host_assets/ar_tables_fp32.json",
+      "source": "host_assets/ar_tables_fp32.json",
+      "bytes": 801,
+      "sha256": "9b42a5f8923891627a6c36b151ebc0c9153221939f01a5c46bf1a57282f8349f"
+    },
+    {
+      "file": "host_assets/dsp_constants_fp32.bin",
+      "source": "host_assets/dsp_constants_fp32.bin",
+      "bytes": 446224,
+      "sha256": "d52b5b6dacba6ba21a6e0d44578575211f13d0711bbebeb5c06e0c6656ede574"
+    },
+    {
+      "file": "host_assets/host_assets.json",
+      "source": "host_assets/host_assets.json",
+      "bytes": 6665,
+      "sha256": "68e37b921b8a91d578ef157092427a4bd691354e543f82c40dee91efae3ac16e"
+    },
+    {
+      "file": "host_assets/tokenizer.model",
+      "source": "host_assets/tokenizer.model",
+      "bytes": 370821,
+      "sha256": "2d76e7a4e8dbd0a4d2137c13200ac9710ad3fd93fad20a61f71102ab7bae754d"
+    },
+    {
+      "file": "r6/int8/sopro_ar_merged_i8native.tflite",
+      "source": "int8/sopro_ar_merged_r6_int8.tflite",
+      "bytes": 55249192,
+      "sha256": "3d80c19472006c6e6602977629f6419c33903fd12a12924c65407b03cf941f2e"
+    },
+    {
+      "file": "r6/wfp16/sopro_acoustic_condition_t4096_wfp16.tflite",
+      "source": "wfp16/sopro_acoustic_condition_t4096_r6_wfp16.tflite",
+      "bytes": 50820160,
+      "sha256": "23e6866a3f1c0f016999e21f288481e31574ee0da1ce3cf2336ffb0c87550add"
+    },
+    {
+      "file": "r6/wfp16/sopro_acoustic_condition_wfp16.tflite",
+      "source": "wfp16/sopro_acoustic_condition_r6_wfp16.tflite",
+      "bytes": 50820160,
+      "sha256": "ad5ef423f523dc903e5909b2310bd82311f4a972b82c4a0c145d255999eb7d0e"
+    },
+    {
+      "file": "r6/wfp16/sopro_acoustic_velocity_t4096_wfp16.tflite",
+      "source": "wfp16/sopro_acoustic_velocity_t4096_r6_wfp16.tflite",
+      "bytes": 65712384,
+      "sha256": "51aa464fbca8240b906621ba334d8891835d12c51ccc95a76b4ec6a2775e54c6"
+    },
+    {
+      "file": "r6/wfp16/sopro_acoustic_velocity_wfp16.tflite",
+      "source": "wfp16/sopro_acoustic_velocity_r6_wfp16.tflite",
+      "bytes": 64655616,
+      "sha256": "8b78862126487e49fffefbfa1aed5b28c4f9eb45384f224023706514352f6a7b"
+    },
+    {
+      "file": "r6/wfp16/sopro_semantic_encoder_wfp16.tflite",
+      "source": "wfp16/sopro_semantic_encoder_r6_wfp16.tflite",
+      "bytes": 41371840,
+      "sha256": "0b1af43d356f225b3707746364b23187b18fcdb59318c0369a5596482d431484"
+    },
+    {
+      "file": "r9/fp32/sopro_style_prefix_fp32.tflite",
+      "source": "fp32/sopro_style_prefix_r9_fp32.tflite",
+      "bytes": 3193116,
+      "sha256": "5dbe43a551015ab2a03451a015918dfeaa550e9456f0d277a7646db92769eaf5"
+    },
+    {
+      "file": "wfp16/sopro_speaker_encoder_wfp16.tflite",
+      "source": "wfp16/sopro_speaker_encoder_wfp16.tflite",
+      "bytes": 6516144,
+      "sha256": "39f46f2b66bc6c3f73b48f69faf7e480efc72d3a20a5a0cca8b4ee325ecabd0e"
+    },
+    {
+      "file": "wfp16/sopro_vocoder_stream_flush_wfp16.tflite",
+      "source": "wfp16/sopro_vocoder_stream_flush_wfp16.tflite",
+      "bytes": 27246640,
+      "sha256": "adb45a266fc98e69d3731cd2ebf8db47ff692feaf1fda35b4cc53a18e4e9e4d3"
+    },
+    {
+      "file": "wfp16/sopro_vocoder_stream_start_wfp16.tflite",
+      "source": "wfp16/sopro_vocoder_stream_start_wfp16.tflite",
+      "bytes": 27250512,
+      "sha256": "5da076e8414f62db2bf99357495be848c87fe5921608b32ff38e39e59811d65f"
+    },
+    {
+      "file": "wfp16/sopro_vocoder_stream_step_wfp16.tflite",
+      "source": "wfp16/sopro_vocoder_stream_step_wfp16.tflite",
+      "bytes": 27247488,
+      "sha256": "8657d179710ffba7d0a5dec3227226c93c8b7868bc51cd34ae19d8eb9ecf634a"
+    },
+    {
+      "file": "LICENSE",
+      "source": "LICENSE",
+      "bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    }
+  ]
+}

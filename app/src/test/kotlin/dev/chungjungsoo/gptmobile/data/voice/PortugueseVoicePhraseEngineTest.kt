@@ -252,7 +252,7 @@ class PortugueseVoicePhraseEngineTest {
             val measured = requireNotNull(engine.executionEvidence)
             assertEquals(pcm.size.toLong(), measured.outputFrames)
             assertTrue(pcm.all { abs(it) <= PortugueseSpeechPcm.PEAK_LIMIT + .00001f })
-            assertEquals(pcm.maxOf { abs(it).toDouble() }, measured.audioPeak, .00001)
+            assertEquals(pcm.maxOf { abs(it).toDouble() }, requireNotNull(measured.audioPeak), .00001)
         }
     }
 

@@ -133,6 +133,19 @@ class GitHubTaskAcceptanceScopeTest {
         assertNull(nativeScope.officialReadTarget(read))
     }
 
+    @Test fun suppliedEvidenceCannotCreateNativeOrOfficialMcpAcceptanceScope() {
+        val request = "Analyze GitHub evidence offline:\nInspect the GitHub repository owner/project"
+        val native = mcpRead("get_repository").copy(nativeGitHub = true, gitHubPlanningContext = target)
+        val read = mcpRead("get_repository")
+        val scope = GitHubTaskScope.fromTools(request, workspace, listOf(native, read))
+        assertFalse(scope.requiresAcceptance)
+        assertFalse(scope.usesRepositoryIntelligence)
+        assertNull(scope.observedCommitSha)
+        assertNull(scope.officialReadTarget(read))
+        assertEquals(0, scope.targetCount)
+        assertEquals(scope, GitHubTaskScope.select(request, workspace, listOf(target), true))
+    }
+
     @Test fun differentObservationsOfOneTargetKeepItsBindingAndLeaveTheHeadUnresolved() {
         val scope = GitHubTaskScope.select("Show PR #12", null, listOf(target, target.copy(observedCommitSha = "b".repeat(40))), true)
         assertEquals(repository, scope.repository)

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f2031eb1a9399f915938179d63482f83522f0eea8fdd8cdc4c7f6ea227b4f563",
+  "source_digest": "9fdd62ce339b8ecca4243ab3138980800cf1961559586f80855ec315fe5b3aa1",
   "file_count": 3437,
-  "indexed_line_count": 595667,
+  "indexed_line_count": 595690,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 52025
+      "indexed_line_count": 52048
     },
     {
       "id": "agent_tools",
@@ -2307,8 +2307,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "ec7d9f1d69977fbdeb881b1252c888118befc472a851679e7dea8b8d744a46f7",
-      "indexed_lines": 780
+      "sha256": "da9803aafc7808f11dd07c5c7c31ff5e3ee6f734955b58d02a7dcf10643c6e48",
+      "indexed_lines": 792
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
@@ -2412,8 +2412,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "03632c2390d3a6b2ae000ee17679be1079f3da043ff23653feafc6d8f2de1dc7",
-      "indexed_lines": 511
+      "sha256": "f2ad3713a6b89b573f2772a69381225c7b870a4d929c72abe6750013d309b8d6",
+      "indexed_lines": 522
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",

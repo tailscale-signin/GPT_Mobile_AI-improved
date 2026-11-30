@@ -486,8 +486,20 @@ internal object ToolArgumentValidator {
         if (action !in modes || action in actions) return null
         val canonical = listOf("search", "search_repository", "search_code").map(::JsonPrimitive).firstOrNull { it in actions }
             ?: return null
-        val corrected = JsonObject(arguments + mapOf("action" to canonical, "mode" to action))
-        return corrected.takeIf {
+        // Compose only the first-page corrections already supported for source searches.
+        // An unknown semantic field or advanced cursor still invalidates the entire proposal.
+        val corrected = (arguments + mapOf("action" to canonical, "mode" to action)).toMutableMap()
+        for (field in listOf("per_page", "response_detail")) {
+            if (field !in properties) corrected.remove(field)
+        }
+        val blobRules = properties["max_new_blobs"] as? JsonObject
+        val requested = integer(corrected["max_new_blobs"])
+        val minimum = integer(blobRules?.get("minimum"))
+        val maximum = integer(blobRules?.get("maximum"))
+        if (requested != null && minimum != null && maximum != null && minimum <= maximum) {
+            corrected["max_new_blobs"] = JsonPrimitive(requested.coerceIn(minimum, maximum))
+        }
+        return JsonObject(corrected).takeIf {
             errors(it, schema).isEmpty() &&
                 GitHubOperationArguments.errors("github_search", it).isEmpty()
         }

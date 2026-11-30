@@ -381,6 +381,34 @@ class GitHubRecoveryCallsTest {
         }
     }
 
+    @Test fun combinedFirstPageSearchCorrectionsPreserveModeQueryAndInvocation() {
+        val registered = tool("github_search__selected")
+        val schema = registered.definition.inputSchema
+        val original = Json.parseToJsonElement(
+            """{"action":"paths","query":"README","per_page":50,"response_detail":"full","max_new_blobs":0,"index_cursor":0}"""
+        ).jsonObject
+        val call = ProviderEvent.ToolCall("combined-search", registered.definition.name, original).captureProviderInvocation()
+        val expected = Json.parseToJsonElement(
+            """{"action":"search","mode":"paths","query":"README","max_new_blobs":1,"index_cursor":0}"""
+        ).jsonObject
+        val repaired = GitHubRecoveryCalls.repairSourceRead(call, registered)
+        assertEquals(expected, repaired.arguments)
+        assertEquals(call.callId, repaired.callId)
+        assertEquals(call.providerInvocation(), repaired.providerInvocation())
+        assertEquals(emptyList<String>(), ToolArgumentValidator.errors(repaired.arguments, schema))
+        assertEquals(repaired, GitHubRecoveryCalls.repairSourceRead(repaired, registered))
+        for (raw in listOf(
+            """{"action":"paths","query":"README","per_page":50,"pattern_match":true}""",
+            """{"action":"paths","query":"README","per_page":50,"mode":"definitions"}""",
+            """{"action":"paths","query":"README","per_page":50,"index_cursor":2}""",
+            """{"action":"paths","query":"README","per_page":50,"max_new_blobs":"0"}""",
+            """{"action":"paths","query":"README","per_page":50,"view_cursor":"unissued"}"""
+        )) {
+            val rejected = call.copy(arguments = Json.parseToJsonElement(raw).jsonObject)
+            assertEquals(rejected, GitHubRecoveryCalls.repairSourceRead(rejected, registered))
+        }
+    }
+
     @Test fun searchRepairNeverChangesAdvancedCursorsOrMalformedBlobTypes() {
         val tool = tool("github_search")
         for (raw in listOf(

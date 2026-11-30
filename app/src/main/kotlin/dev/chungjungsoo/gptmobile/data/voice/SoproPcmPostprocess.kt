@@ -139,7 +139,7 @@ internal object SoproPcmPostprocess {
         if (samples.size <= 2 * FADE) return samples
         return samples.copyOf().also { output ->
             for (index in 0 until FADE) {
-                output[output.lastIndex - index] *= (FADE - 1 - index).toFloat() / (FADE - 1)
+                output[output.lastIndex - index] *= index.toFloat() / (FADE - 1)
             }
         }
     }

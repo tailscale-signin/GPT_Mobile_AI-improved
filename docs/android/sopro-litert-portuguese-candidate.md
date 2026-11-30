@@ -89,3 +89,21 @@ new regression tests use synthetic fixtures; they are not speech quality tests.
   tokenizer loading, AR prefill/step sampling, native acoustic graph binding,
   both vocoder paths and waveform reconstruction, then end-to-end device tests.
   The existing user-visible Portuguese route is unchanged.
+
+## Autoregressive host and merged CPU graph
+
+The experimental candidate now verifies and reads the original FP32 embedding
+table, assembles the 256-position style/text/reference/BOS prefix, constructs
+causal masks and rotary values, and maintains a per-utterance 1024-position
+packed key/value cache. The merged INT8 LiteRT CPU prefill/step graph is bound
+using the pinned R6 descriptor's explicit buffer indices and validated tensor
+sizes. The sampler masks BOS, delays EOS until the tenth draw, limits generation
+to 704 draws, and distinguishes EOS from a length stop. Its numerical parity
+with the publisher's float32 sampling fixture is still unmeasured.
+
+The pure host regression tests do not execute LiteRT. Cache allocation alone
+is 50,331,648 bytes; an eventual session must admit both host and native buffers
+before opening this graph. Reference/text tokenization and actual graph execution
+are not qualified; neither the existing voice setting nor translation route changes.
+
+Design source (Apache-2.0): https://huggingface.co/litert-community/sopro-v2-turbo/tree/a92f0dda86b17e3976756743af3a60fa81f7acc2/android .

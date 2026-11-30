@@ -1,6 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReport
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
 import kotlinx.serialization.json.JsonObject
@@ -54,7 +58,7 @@ class GitHubCapabilityReadinessTest {
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
         assertEquals(JsonPrimitive("NO"), failure.failureDetails?.get("remote_acceptance"))
         assertEquals(JsonPrimitive(0), failure.failureDetails?.get("github_authorized_tool_count"))
-        assertTrue(failure.message.contains("offline analysis"))
+        assertTrue(failure.message.contains("Analyze GitHub evidence offline:"))
     }
 
     @Test fun authorizedReadOrAdvertisedDiscoveryCanStillProceed() {
@@ -63,6 +67,42 @@ class GitHubCapabilityReadinessTest {
         assertEquals(null, GitHubCapabilityReadiness.initialFailure(emptyList(), listOf(read)))
         assertEquals(null, GitHubCapabilityReadiness.initialFailure(listOf(discovery), emptyList()))
         assertTrue(GitHubCapabilityReadiness.initialFailure(emptyList(), listOf(read.copy(modelVisible = false))) != null)
+    }
+
+    @Test fun preflightUsesOnlyOneNativeSelectedRepositoryAndLiveStatusAction() {
+        val selected = GitHubOperationTool.definition("github_context", "github_context__selected").copy(
+            githubSelectedRepository = "owner/repo",
+            githubSelectedRef = "feature/current"
+        )
+        val call = requireNotNull(GitHubCapabilityReadiness.statusProbe(listOf(selected)))
+        assertEquals(selected.name, call.name)
+        assertEquals(JsonPrimitive("status"), call.arguments["action"])
+        assertEquals(JsonPrimitive("owner"), call.arguments["owner"])
+        assertEquals(JsonPrimitive("repo"), call.arguments["repo"])
+        assertEquals(JsonPrimitive("feature/current"), call.arguments["ref"])
+        assertEquals(JsonPrimitive(true), call.arguments["verify_live"])
+        assertEquals(call, GitHubCapabilityReadiness.statusProbe(listOf(selected)))
+        assertEquals(null, GitHubCapabilityReadiness.statusProbe(listOf(selected.copy(modelVisible = false))))
+        assertEquals(null, GitHubCapabilityReadiness.statusProbe(listOf(selected.copy(githubSelectedRef = null))))
+        assertEquals(null, GitHubCapabilityReadiness.statusProbe(listOf(selected, selected.copy(name = "github_context__other"))))
+    }
+
+    @Test fun preflightBlocksTypedAccessErrorsButNotRateLimitsOrUnrelatedResults() {
+        val definition = GitHubOperationTool.definition("github_context").copy(
+            githubSelectedRepository = "owner/repo",
+            githubSelectedRef = "main"
+        )
+        val call = requireNotNull(GitHubCapabilityReadiness.statusProbe(listOf(definition)))
+        val denied = AgentToolResult(call.callId, ToolResultContent.Text("Denied"), true, errorCode = "GITHUB_NOT_FOUND_OR_INACCESSIBLE")
+        val exchange = AgentToolExchange(listOf(call), listOf(denied))
+        val blocker = requireNotNull(GitHubCapabilityReadiness.probeFailure(exchange))
+        assertEquals("BLOCKED", blocker.taskOutcome)
+        assertEquals("GITHUB_NOT_FOUND_OR_INACCESSIBLE", blocker.errorCode)
+        assertTrue(blocker.message.contains("absent or inaccessible"))
+        assertEquals(null, GitHubCapabilityReadiness.probeFailure(exchange.copy(results = listOf(denied.copy(errorCode = "GITHUB_PRIMARY_RATE_LIMITED")))))
+        assertEquals(null, GitHubCapabilityReadiness.probeFailure(exchange.copy(results = listOf(denied.copy(isError = false)))))
+        assertEquals(null, GitHubCapabilityReadiness.probeFailure(exchange.copy(results = listOf(denied.copy(sharedResult = true)))))
+        assertEquals(null, GitHubCapabilityReadiness.probeFailure(exchange.copy(results = listOf(denied.copy(callId = "different")))))
     }
 
     @Test fun bothCapabilityCausesAndCountsSurviveReportSanitization() {

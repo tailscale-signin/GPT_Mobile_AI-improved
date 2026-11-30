@@ -183,7 +183,7 @@ internal object PortugueseAppAdapterHostIntegration {
     }
 
     private fun render(id: String, text: String, engine: PortugueseVoicePhraseEngine, session: ObservedSession, profile: VoicePortugueseProfile, voice: String, speed: Float): Result {
-        val plans = PortugueseSpeechFrontend.plan(text, profile)
+        val plans = PortugueseSpeechFrontend.planForPlayback(text, profile, TinyVocaPortuguese.MAX_INPUT_TOKENS)
         val firstCall = session.invocations.size
         val validation = VoiceStreamFrames(text)
         val finalWords = mutableListOf<Pair<Int, Int>>()

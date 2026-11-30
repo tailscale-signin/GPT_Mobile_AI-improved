@@ -304,3 +304,21 @@ parity receipt (including failed comparisons). No recordings or generated voice
 audio are involved. A missing download, mismatched token sequence or failed
 compiler invocation fails the job, rather than counting as qualification.
 This job does not qualify the neural graphs or device playback.
+
+## Actual host neural graph smoke
+
+The speech-engine CI now includes an independent Linux CPU Interpreter 2.4.1
+probe of the 12 pinned model files (13 signatures). Deterministic synthetic
+inputs, not reference audio, exercise the speaker encoder, semantic-to-style
+embedding path, AR prefill-to-step cache transfer, both acoustic buckets and
+both vocoder paths, including actual start/step/flush state transfer. It checks
+the Android adapter's expected tensor sizes and publisher descriptor against
+real runtime signature metadata, uses named inputs, rejects nonfinite outputs,
+and retains per-graph hashes, output summaries and the exact source hashes.
+Each stage group runs in a separately bounded process, so a runtime failure
+or timeout cannot be counted as a pass or discard all other observations.
+Only numerical metadata and logs are retained, not waveform or reference audio.
+This is graph-level Linux host execution; Android CompiledModel buffer ordering,
+complete speech generation, playback, latency and regional quality remain
+separate unqualified gates. The CPU Interpreter is intentionally distinct from
+the app's Android CompiledModel API.

@@ -62,9 +62,15 @@ class GitHubRateLimitManager(private val clockMillis: () -> Long = System::curre
         // still-active resource reset. Retry-After is independently retained
         // by the shared deadline, even when the response has no quota fields.
         if (previous == null || nowMillis >= previous.observedAtMillis) {
-            val incompleteQuota = previous != null &&
-                (state.remaining == null && previous.remaining != null ||
-                    state.remaining == 0L && previous.remaining == 0L && state.resetEpochSeconds == null)
+            val incompleteQuota = if (previous == null) {
+                false
+            } else {
+                val missingRemaining = state.remaining == null && previous.remaining != null
+                val missingReset = state.remaining == 0L &&
+                    previous.remaining == 0L &&
+                    state.resetEpochSeconds == null
+                missingRemaining || missingReset
+            }
             if (!incompleteQuota && (state.remaining != null || retryDeadline != null)) {
                 resources[resource] = state
             }

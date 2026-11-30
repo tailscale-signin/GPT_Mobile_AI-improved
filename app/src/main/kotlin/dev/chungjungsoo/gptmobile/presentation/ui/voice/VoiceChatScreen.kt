@@ -2057,8 +2057,10 @@ private fun VoiceChatSessionScreen(
                     portugueseModel = backend.portugueseModel,
                     portugueseModelEnabled = backend.loaded && !backend.removingPortugueseModel && !benchmarkRunning,
                     portugueseSetupRequired = spokenReplies && if (translationMode) {
-                        translationPair.baseLanguage == "pt-PT" && translationPair.baseOutput == VoiceLanguageOutput.SPOKEN ||
-                            translationPair.translationLanguage == "pt-PT" && translationPair.translationOutput == VoiceLanguageOutput.SPOKEN
+                        val baseSpoken = translationPair.baseLanguage == "pt-PT" && translationPair.baseOutput == VoiceLanguageOutput.SPOKEN
+                        val translationSpoken = translationPair.translationLanguage == "pt-PT" &&
+                            translationPair.translationOutput == VoiceLanguageOutput.SPOKEN
+                        baseSpoken || translationSpoken
                     } else {
                         replyLanguage == "pt-PT" && replyOutput == VoiceLanguageOutput.SPOKEN
                     },

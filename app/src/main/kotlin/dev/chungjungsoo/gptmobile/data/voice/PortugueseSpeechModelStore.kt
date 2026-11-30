@@ -28,6 +28,7 @@ class PortugueseSpeechModelStore internal constructor(
     fun isReady(): Boolean = store.isInstalled()
     fun modelDirectory(): File = store.modelDirectory()
     suspend fun refresh(forceVerification: Boolean = false) = store.refresh(forceVerification)
+
     /** Optional verification must not steal a user's explicit download tap. */
     suspend fun install() = store.install(waitForOwner = true)
     fun cancelInstall() = store.cancelInstall()

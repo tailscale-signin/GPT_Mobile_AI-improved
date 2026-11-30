@@ -67,13 +67,12 @@ internal object GitHubComparisonCoverage {
         }.associate { it.toPair() }
         val chain = GitHubTestChecklist.paginationReceipts(generationRows) { root(it) && identity(it) == identity }
         val observedPages = chain.values.filter { row ->
+            val incompleteCoverage = data(row)["reason"] == JsonPrimitive("INCOMPLETE_REMOTE_COVERAGE") &&
+                data(row)["files"] is JsonArray
+            val retainedGap = root(row) && retainedGapPage(row)
             row["success"] == JsonPrimitive(true) ||
                 row["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
-                (
-                    data(row)["reason"] == JsonPrimitive("INCOMPLETE_REMOTE_COVERAGE") &&
-                        data(row)["files"] is JsonArray ||
-                        root(row) && retainedGapPage(row)
-                    )
+                (incompleteCoverage || retainedGap)
         }
         val completed = observedPages.filter { it["success"] == JsonPrimitive(true) }
         val numbered = observedPages.filter(root).map(::page).toSet()
@@ -122,14 +121,18 @@ internal object GitHubComparisonCoverage {
             result["complete"] != JsonPrimitive(false) ||
             result["tree_complete"] != JsonPrimitive(true) ||
             result["pagination_inconsistent"] == JsonPrimitive(true)
-        ) return false
+        ) {
+            return false
+        }
         val progress = result["pagination_progress"] as? JsonObject ?: return false
         if (progress["schema"] != JsonPrimitive("github.pagination-progress.v1") ||
             progress["complete"] != JsonPrimitive(false) ||
             progress["contiguous_from_first_page"] != JsonPrimitive(false) ||
             progress["upstream_changed_during_traversal"] != JsonPrimitive(false) ||
             progress["coverage_limit_reached"] == JsonPrimitive(true)
-        ) return false
+        ) {
+            return false
+        }
         fun integer(value: kotlinx.serialization.json.JsonElement?): Int? =
             (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
         val total = integer(result["files_total"])?.takeIf { it >= 0 } ?: return false
@@ -149,7 +152,9 @@ internal object GitHubComparisonCoverage {
             integer(progress["terminal_page"]) != window.totalPages ||
             integer(progress["reported_total"]) != total ||
             result["upstream_has_more"] != JsonPrimitive(window.hasMore)
-        ) return false
+        ) {
+            return false
+        }
         val missing = integer(progress["first_unobserved_page"])?.takeIf { it in 1..window.totalPages } ?: return false
         val observed = (progress["remote_pages_observed"] as? JsonArray)?.map { integer(it) } ?: return false
         if (observed.any { it == null || it !in 1..window.totalPages } ||
@@ -157,11 +162,15 @@ internal object GitHubComparisonCoverage {
             number !in observed ||
             window.totalPages !in observed ||
             missing in observed
-        ) return false
+        ) {
+            return false
+        }
         val files = result["files"] as? JsonArray ?: return false
         if (files.size != window.until - window.from ||
             integer(progress["upstream_rows_returned"]) != files.size
-        ) return false
+        ) {
+            return false
+        }
         val names = files.map { (it as? JsonObject)?.text("filename").orEmpty() }
         return names.none(String::isBlank) && names.toSet().size == names.size
     }

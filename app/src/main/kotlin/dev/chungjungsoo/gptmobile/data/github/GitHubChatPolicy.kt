@@ -187,6 +187,21 @@ internal object GitHubChatPolicy {
     }
 
     fun tools(original: ChatMcpToolConfig?, features: AppFeatureSettings, uid: String, requestText: String = ""): ChatMcpToolConfig? {
+        // Narrow only this request. Do not change the saved workspace or grants.
+        // A mismatched workspace profile must still encounter its ordinary lock.
+        if (GitHubTaskContinuity.offlineEvidence(requestText) && original?.github?.let { it.mainProfileUid != uid } != true) {
+            return ChatMcpToolConfig(
+                allowAllByDefault = false,
+                allToolsDisabled = true,
+                maxTools = 0,
+                maxToolCalls = 0,
+                reasoning = original?.reasoning,
+                delegation = dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings(enabled = false),
+                research = MultiSearchResearchSelection(),
+                voiceResponsePolicy = original?.voiceResponsePolicy,
+                voicePortuguesePlayback = original?.voicePortuguesePlayback
+            )
+        }
         val config = settings(features, uid, original?.github) ?: return original
         val request = requireNotNull(original)
         val connection = requireNotNull(request.github).connectionUid

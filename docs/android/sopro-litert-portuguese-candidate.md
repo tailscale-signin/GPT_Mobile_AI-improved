@@ -118,3 +118,13 @@ rejects non-finite or constant reference waveforms. These are independent Kotlin
 implementations; publisher tensor parity and actual speech quality remain untested.
 No reference is shipped or automatically recorded. The tokenizer, real acoustic
 binding and vocoder/iSTFT stage are still required before a complete session.
+
+## Waveform reconstruction increment
+
+Added the bounded host iSTFT with 1024-point inverse FFT, 256-sample hop,
+periodic Hann, overlap-envelope normalization and center cropping. The host now
+extracts exactly 32 context mel frames plus generated frames, supports the
+short offline vocoder mask, and orchestrates fixed64 streaming start/step/flush
+including replay of the final 128 real mel frames. Neural execution remains a
+callback boundary; the host tests are synthetic and do not establish publisher
+parity or actual speech. The phrase adapter still buffers before playback.

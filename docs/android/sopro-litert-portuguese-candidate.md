@@ -179,3 +179,13 @@ validation. The memory admission constants are conservative provisional floors,
 not measured residency. The 127-token text limit rejects oversized phrases;
 a production segmenter must preserve the complete source before exposing this
 engine. Model installation and reference selection remain caller responsibilities.
+
+## Android candidate installer
+
+The experimental Sopro installer uses the shared resumable voice download
+store with an independently pinned 21-file inventory. Nested graph and host
+assets retain their original paths; downloads remain explicit, SHA-256 checked,
+and lease protected. The nested-path change rejects traversal and symbolic-link
+ancestors and preserves interrupted checkpoints. The audition factory requires
+an authorized reference and device-memory admission; it does not register a
+production backend or download on playback. No reference recording is bundled.

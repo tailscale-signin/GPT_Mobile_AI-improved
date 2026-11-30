@@ -79,6 +79,25 @@ class LocalVoiceModelStore internal constructor(
     private data class AssetStamp(val name: String, val bytes: Long, val modified: String, val created: String, val identity: String?, val changed: String?)
     private data class VerifiedGeneration(val revision: String, val manifest: List<Triple<String, Long, String>>, val stamps: List<AssetStamp>)
 
+    init {
+        for (asset in assets + expandedAssets) {
+            require(asset.name.split('/').all { it.isNotEmpty() && it != "." && it != ".." && '\\' !in it && ':' !in it && !it.any(Char::isISOControl) }) {
+                "Unsafe voice model asset path."
+            }
+        }
+    }
+
+    /** Known relative asset paths only; no symbolic-link ancestor inside the installation. */
+    private fun safeAssetFile(directory: File, name: String): File? {
+        if (Files.isSymbolicLink(root.toPath()) || Files.isSymbolicLink(directory.toPath())) return null
+        var file = directory
+        for (component in name.split('/')) {
+            file = File(file, component)
+            if (Files.isSymbolicLink(file.toPath())) return null
+        }
+        return file
+    }
+
     private val totalBytes = assets.sumOf { it.bytes }
     private val shared = stores.getOrPut(root.absolutePath) { Shared(MutableStateFlow(LocalVoiceModelState(totalBytes = totalBytes))) }
     val state: StateFlow<LocalVoiceModelState> = shared.state.asStateFlow()
@@ -139,7 +158,7 @@ class LocalVoiceModelStore internal constructor(
     /** Also called on the recognition worker before JNI sees any file. Never performs network IO. */
     internal fun verifyInstalledFiles(force: Boolean = true, requireChangeTime: Boolean = false): Boolean = synchronized(shared) {
         try {
-            val marker = File(installed, "verified")
+            val marker = safeAssetFile(installed, "verified") ?: return@synchronized false
             if (!marker.isFile || marker.length() > 256 || marker.readText() != revision) {
                 shared.verifiedGeneration = null
                 return@synchronized false
@@ -163,7 +182,7 @@ class LocalVoiceModelStore internal constructor(
 
     private fun installationStamp(directory: File = installed): VerifiedGeneration? {
         val stamps = (expandedAssets.map { it.name } + "verified").map { name ->
-            val path = File(directory, name).toPath()
+            val path = safeAssetFile(directory, name)?.toPath() ?: return null
             val attributes = try {
                 Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
             } catch (_: NoSuchFileException) {
@@ -177,7 +196,7 @@ class LocalVoiceModelStore internal constructor(
     }
 
     private fun verifyFiles(directory: File): Boolean = expandedAssets.all { asset ->
-        verifyAsset(File(directory, asset.name), asset)
+        safeAssetFile(directory, asset.name)?.let { verifyAsset(it, asset) } == true
     }
 
     private fun verifyAsset(file: File, asset: LocalVoiceAsset): Boolean =
@@ -206,6 +225,10 @@ class LocalVoiceModelStore internal constructor(
             shared.installJob = currentCoroutineContext().job
             shared.state.value = LocalVoiceModelState(LocalVoiceModelStatus.DOWNLOADING, totalBytes = totalBytes, transferStage = VoiceTransferStage.VERIFYING)
             if (!root.isDirectory && !root.mkdirs()) throw VoiceAssetException(VoiceAssetFailureKind.STORAGE, "Could not create local speech storage.")
+            val stagingNames = assets.flatMap { listOf(it.name, "${it.name}.part", "${it.name}.part.etag") } + expandedAssets.map { it.name } + "verified"
+            if (stagingNames.any { safeAssetFile(staging, it) == null } || safeAssetFile(installed, "verified") == null) {
+                throw VoiceAssetException(VoiceAssetFailureKind.STORAGE, "Unsafe local speech storage. Remove the invalid installation and retry.")
+            }
             val verifiedDownloads = assets.filter { asset -> verifyAsset(File(staging, asset.name), asset) }.toSet()
             assets.filterNot { it in verifiedDownloads }.forEach { asset ->
                 File(staging, asset.name).delete()
@@ -223,6 +246,8 @@ class LocalVoiceModelStore internal constructor(
             for (asset in assets) {
                 currentCoroutineContext().ensureActive()
                 val destination = File(staging, asset.name)
+                val parent = requireNotNull(destination.parentFile)
+                if (!parent.isDirectory && !parent.mkdirs()) throw VoiceAssetException(VoiceAssetFailureKind.STORAGE, "Could not prepare speech asset storage.")
                 if (asset in verifiedDownloads) {
                     complete += asset.bytes
                     shared.state.value = LocalVoiceModelState(LocalVoiceModelStatus.DOWNLOADING, complete, totalBytes, transferStage = VoiceTransferStage.VERIFYING)
@@ -295,7 +320,12 @@ class LocalVoiceModelStore internal constructor(
             closeSource(shared.source)
             shared.source = null
             shared.installJob = null
-            if (staging.listFiles().orEmpty().none { it.isFile && it.length() > 0 }) staging.deleteRecursively()
+            // A checkpoint can be inside a graph/host-assets subdirectory.
+            val checkpoints = assets.flatMap { listOf(it.name, "${it.name}.part", "${it.name}.part.etag") }
+            val safe = checkpoints.map { safeAssetFile(staging, it) }
+            if (safe.all { it != null } && safe.none { it?.isFile == true && it.length() > 0 } && staging.listFiles().orEmpty().none { it.isFile && it.length() > 0 }) {
+                staging.deleteRecursively()
+            }
             shared.mutex.unlock()
         }
     }

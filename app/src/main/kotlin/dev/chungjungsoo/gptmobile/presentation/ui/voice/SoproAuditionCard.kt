@@ -180,7 +180,7 @@ internal fun SoproAuditionCard(enabled: Boolean) {
                 }
                 TextButton(onClick = { clearReference() }, enabled = available) { Text("Forget reference") }
             }
-            VoiceChoice("Fixed audition phrase", phrase, SoproAudition.phrases, {
+            VoiceChoice("Fixed audition phrase", phrase, SoproAudition.phraseOptions, {
                 phrase = it
                 result = null
             }, available)

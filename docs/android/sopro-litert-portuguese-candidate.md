@@ -369,3 +369,5 @@ and vocoder lengths from generated token counts and requires the long case to
 execute the actual streaming vocoder path (at least 24 generated tokens). This
 closes the earlier gap where all fixed audition sentences could complete through
 the offline short-utterance path. The trace does not include source text or audio.
+
+The app audition picker exposes the new long test by a concise label rather than rendering its full sentence as a menu item. The test records the actual offline/streaming path per segment; the long case is rejected by CI unless at least one segment generated 24 or more tokens and used the streaming vocoder.

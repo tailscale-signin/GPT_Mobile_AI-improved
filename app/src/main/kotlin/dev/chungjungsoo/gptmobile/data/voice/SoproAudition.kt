@@ -14,6 +14,13 @@ internal object SoproAudition {
         "streaming" to "Quando o sol nasce sobre a ilha, gosto de caminhar junto ao mar e ouvir as ondas a chegar à costa. Depois passo pelas ruas pequenas, cumprimento os vizinhos e paro numa pastelaria para tomar um café. Ao fim da tarde encontro os amigos na praça, conversamos sobre a família, o trabalho e os planos para o fim de semana, enquanto a brisa do Atlântico refresca a cidade."
     )
 
+    val phraseOptions = listOf(
+        "short" to "Short phrase",
+        "regional" to "Regional vocabulary",
+        "conversation" to "Conversation",
+        "streaming" to "Long streaming test"
+    )
+
     private val busy = AtomicBoolean()
     private val retained = AtomicReference<Any?>(null)
 
@@ -51,7 +58,7 @@ internal object SoproAudition {
                     1729L,
                     { retained.set(it) },
                     checkActive,
-                    segmentTrace::add
+                    { trace -> segmentTrace.add(trace) }
                 ).use { engine ->
                     engine.stream(text, 0, 1f) { chunk ->
                         checkActive()

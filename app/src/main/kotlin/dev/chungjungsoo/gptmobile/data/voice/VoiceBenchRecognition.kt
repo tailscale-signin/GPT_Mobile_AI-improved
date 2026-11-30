@@ -326,8 +326,19 @@ internal fun voiceBenchPacedRecognitionFixtures(
             if (thermalAfter == null) unknownThermalSamples++
             thermalAfter?.let { hottest = maxOf(hottest ?: it, it) }
             if ((hottest ?: -1) >= PowerManager.THERMAL_STATUS_MODERATE) failure = "THERMAL_LIMIT"
-            val words = voiceBenchWords(reference)
-            val errors = voiceBenchWordErrors(words, voiceBenchWords(final))
+            // An endpoint or missing terminal transcript is not an observed accuracy result.
+            // Keep completed input/decoder timing, but do not convert absent text into deletions.
+            val accuracy = if (failure == null && final.isNotBlank()) {
+                val words = voiceBenchWords(reference)
+                val errors = voiceBenchWordErrors(words, voiceBenchWords(final))
+                mapOf(
+                    "referenceWords" to words.size.toDouble(),
+                    "wordErrors" to errors.toDouble(),
+                    "wordErrorRate" to errors.toDouble() / words.size
+                )
+            } else {
+                emptyMap()
+            }
             rows += VoiceBenchObservation(
                 fixture,
                 when {
@@ -338,11 +349,7 @@ internal fun voiceBenchPacedRecognitionFixtures(
                 reason = failure ?: "NO_FINAL_TRANSCRIPT".takeIf { final.isBlank() },
                 metrics = (
                     if (failure == null) {
-                        protocol.metrics() + mapOf(
-                            "referenceWords" to words.size.toDouble(),
-                            "wordErrors" to errors.toDouble(),
-                            "wordErrorRate" to errors.toDouble() / words.size
-                        )
+                        protocol.metrics() + accuracy
                     } else {
                         mapOf("recognitionProtocolVersion" to VoiceRecognitionBenchmarkProtocol.VERSION.toDouble())
                     }

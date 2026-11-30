@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fb4516485cbec23a91682fad70a8e20a753b6641a967997d55444c32ab0820d8",
+  "source_digest": "05c9091798b4c691ad27c8dffbbd081c86dfdd540bed3b20aa42bf9581cc8b3f",
   "file_count": 3437,
-  "indexed_line_count": 595707,
+  "indexed_line_count": 595714,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 243,
-      "indexed_line_count": 41824
+      "indexed_line_count": 41831
     },
     {
       "id": "portable_domain",
@@ -14585,8 +14585,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchRecognition.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "17ad523bc89d30f065ec972420602b55eca2ee9da07c3e53fdb1c2639dd1249d",
-      "indexed_lines": 389
+      "sha256": "bf6e45e6a8cd956d5749dc9a56743a06e3e53c341fe66b423d8687778cb55ab5",
+      "indexed_lines": 396
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchRecognitionLoopback.kt",
@@ -14949,7 +14949,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionBenchmarkProtocol.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "7a5842cbc8be530c82df9aa342f365109afa7d150f2f0ce908bbe8b9ac09b934",
+      "sha256": "b4b4a67d84694cd37c1383cc037c8134335e5c9edc01a5458b29476f741a2b60",
       "indexed_lines": 187
     },
     {

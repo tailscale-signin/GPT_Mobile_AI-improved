@@ -55,7 +55,36 @@ class VoiceRecognitionBenchmarkFixtureTest {
             assertEquals("NO_FINAL_TRANSCRIPT", row.reason)
             assertTrue("firstEndpointMs" in row.metrics)
             assertFalse("finalMs" in row.metrics)
+            assertFalse("referenceWords" in row.metrics)
+            assertFalse("wordErrors" in row.metrics)
+            assertFalse("wordErrorRate" in row.metrics)
+            assertTrue("decodeBusyMs" in row.metrics)
             assertEquals(0.0, row.metrics.getValue("finalCallbacks"), 0.0)
+        }
+    }
+
+    @Test
+    fun blankTerminalTextDoesNotScoreButAnObservedIncorrectFinalDoes() {
+        val blankClock = Clock()
+        val blank = Decoder(blankClock).apply {
+            onFinish = { emit(LocalSpeechEvent.Final("", transcript("", 1, true))) }
+        }
+        for (row in run(blank, blankClock)) {
+            assertEquals(VoiceBenchStatus.FAILED, row.status)
+            assertEquals("NO_FINAL_TRANSCRIPT", row.reason)
+            assertFalse("wordErrorRate" in row.metrics)
+            assertFalse("wordErrors" in row.metrics)
+        }
+
+        val incorrectClock = Clock()
+        val incorrect = Decoder(incorrectClock).apply {
+            onFinish = { emit(LocalSpeechEvent.Final("incorrect", transcript("incorrect", 1, true))) }
+        }
+        for (row in run(incorrect, incorrectClock)) {
+            assertEquals(VoiceBenchStatus.MEASURED, row.status)
+            assertTrue(row.metrics.getValue("wordErrorRate") > 0.0)
+            assertTrue(row.metrics.getValue("wordErrors") > 0.0)
+            assertEquals(1.0, row.metrics.getValue("finalCallbacks"), 0.0)
         }
     }
 

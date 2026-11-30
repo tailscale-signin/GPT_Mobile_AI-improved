@@ -181,7 +181,7 @@ internal class VoiceRecognitionBenchmarkProtocol(
     }
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         private const val MAX_PAUSE_NANOS = 10_000_000L
     }
 }

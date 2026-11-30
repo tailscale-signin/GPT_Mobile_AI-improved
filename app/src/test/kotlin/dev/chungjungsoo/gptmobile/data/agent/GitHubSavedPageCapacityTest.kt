@@ -760,8 +760,10 @@ class GitHubSavedPageCapacityTest {
     }
 
     @Test fun exhaustedRecoveryCannotReserveTheSchemaAheadOfAnotherPendingPage() {
-        val first = Fixture("first", "github_context__first")
-        val second = Fixture("second", "github_context__second")
+        // Fixture initialization requires a real saved-view capacity refusal.
+        // Use the same long route shape as the neighboring two-page test.
+        val first = Fixture("first", "github_context__" + "a".repeat(140))
+        val second = Fixture("second", "github_context__" + "b".repeat(140))
         val history = listOf(first, second).mapIndexed { index, fixture ->
             val call = requireNotNull(fixture.next(tokens = 3000)).copy(callId = "owed-$index")
             val original = fixture.read(call)
@@ -770,6 +772,7 @@ class GitHubSavedPageCapacityTest {
         }
         val state = GitHubReplayRecovery.State(history.flatMap { it.calls }, history.flatMap { it.results })
         val pending = state.pendingSavedPageDeliveries(history, emptyMap())
+        assertEquals(listOf("owed-0", "owed-1"), pending.keys.toList())
         val authorized = first.tools + second.tools
         val attempted = requireNotNull(state.restoreMissingPage(pending, history, authorized))
         assertEquals(first.route, attempted.name)

@@ -551,6 +551,8 @@ private fun VoiceChatSessionScreen(
     var portugueseProfile by transientState.portugueseProfile
     fun activeSpeechProfile() = backend.synthesisProfile(synthesis)
     fun ordinaryCanSpeak() = voiceReplyCanSpeak(replyLanguage, replyOutput, activeSpeechProfile())
+    fun replyAvailabilityNotice() = portuguesePackNotice(replyLanguage, replyOutput, backend.portugueseModel?.status)
+        ?: voiceReplyAvailabilityNotice(replyLanguage, replyOutput, activeSpeechProfile())
     var translationMode by transientState.translationMode
     var translationPair by transientState.translationPair
     var translationSetupNotice by transientState.translationSetupNotice
@@ -583,7 +585,7 @@ private fun VoiceChatSessionScreen(
         return if (target != null) {
             VoicePortuguesePlayback.capture(policy, target.voiceId, target.output, target.portugueseProfile, target.sourceLanguage)
         } else if (!translationMode) {
-            VoicePortuguesePlayback.capture(policy, backend.streamingVoiceId.orEmpty(), replyOutput, portugueseProfile)
+            VoicePortuguesePlayback.capture(policy, backendOwner.selectedPortugueseVoiceId(), replyOutput, portugueseProfile)
         } else {
             null
         }
@@ -1240,7 +1242,7 @@ private fun VoiceChatSessionScreen(
                         val target = selection.target
                         val acceptedOutput = translationOutput?.takeIf { it.target == target }
                         val ticket = translationReplayGeneration
-                        val factory = acceptedOutput?.factory?.takeIf { it.isReady() } ?: translationFactories[translationVoiceKey(target)]?.takeIf { it.isReady() } ?: if (target.canSpeak && backend.translationModelReady(target.targetLanguage)) {
+                        val factory = acceptedOutput?.factory?.takeIf { it.isReady() } ?: translationFactories[translationVoiceKey(target)]?.takeIf { it.isReady() } ?: if (shouldPrepareSpokenTranslation(target, backend.translationModelReady(target.targetLanguage))) {
                             try {
                                 backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
                             } catch (cancelled: CancellationException) {
@@ -1261,7 +1263,7 @@ private fun VoiceChatSessionScreen(
                         val accepted = acceptedPortuguesePlayback(candidate.identity)
                         if (accepted != null) {
                             val ticket = translationReplayGeneration
-                            val factory = portugueseOutput?.takeIf { it.accepted == accepted }?.factory?.takeIf { it.isReady() } ?: if (accepted.canSpeak && backend.translationModelReady("pt-PT")) {
+                            val factory = portugueseOutput?.takeIf { it.accepted == accepted }?.factory?.takeIf { it.isReady() } ?: if (accepted.canSpeak) {
                                 try {
                                     backendOwner.translationFactory("pt-PT", accepted.voiceId, accepted.profile)
                                 } catch (cancelled: CancellationException) {
@@ -1847,7 +1849,7 @@ private fun VoiceChatSessionScreen(
                         }
                     )
                     if (!translationMode) {
-                        voiceReplyAvailabilityNotice(replyLanguage, replyOutput, activeSpeechProfile())?.let {
+                        replyAvailabilityNotice()?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("voice_reply_availability"))
                         }
                     }
@@ -2036,7 +2038,7 @@ private fun VoiceChatSessionScreen(
                     replyLanguage = replyLanguage,
                     portugueseProfile = portugueseProfile,
                     textOnlyReply = !outputSelection().canSpeak,
-                    replyAvailabilityNotice = if (translationMode) null else voiceReplyAvailabilityNotice(replyLanguage, replyOutput, activeSpeechProfile()),
+                    replyAvailabilityNotice = if (translationMode) null else replyAvailabilityNotice(),
                     recognitionConfiguration = recognitionConfiguration,
                     replyLanguageProfiles = backend.replyLanguageProfiles(synthesis),
                     translationMode = translationMode,

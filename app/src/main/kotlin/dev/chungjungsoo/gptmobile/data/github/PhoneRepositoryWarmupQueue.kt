@@ -158,7 +158,7 @@ internal class PhoneRepositoryWarmupQueue(
                 // batches can pause a large repository at an arbitrary prefix.
                 if (foregroundBusy()) return Next.RETRY
                 val observed = try {
-                    status?.invoke(context)
+                    status?.let { reader -> withTimeoutOrNull(10_000) { reader(context) } }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

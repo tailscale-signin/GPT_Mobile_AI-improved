@@ -285,6 +285,8 @@ class VoiceSession(
         audio.configureInterruption(interruptionAllowed()) { if (interruptionAllowed() && state.phase == VoicePhase.SPEAKING) interrupt() }
     }
     var speakWhileGenerating = true
+    /** Some non-incremental models need stable sentences for natural prosody. */
+    internal var preferNaturalSpeechPhrases = false
     internal var performanceMode = VoicePerformanceMode.BALANCED
     internal var synthesisFeedback: () -> VoiceSynthesisFeedback? = { null }
     private fun replaceDraft() {
@@ -881,7 +883,7 @@ class VoiceSession(
 
     /** Stable words may meet the adaptive time budget while the provider pauses between chunks. */
     internal fun nextSpeechFlushDelayMs(): Long? {
-        if (!speakWhileGenerating || !waiting || streamComplete || !streamAudio || !playbackAllowed()) return null
+        if (preferNaturalSpeechPhrases || !speakWhileGenerating || !waiting || streamComplete || !streamAudio || !playbackAllowed()) return null
         return speechBuffer.nextFlushDelayMs(synthesisFeedback())
     }
 
@@ -914,7 +916,7 @@ class VoiceSession(
         // While generating, start after a stable phrase. A completed response or explicit
         // replay already has its full text and can retain natural sentence boundaries.
         val chunks = if (complete || speakWhileGenerating) {
-            speechBuffer.append(text, complete, earlyStart = !complete, followUpWords = performanceMode.followUpWords, feedback = synthesisFeedback(), adaptive = performanceMode.usesMeasuredPhraseLength)
+            speechBuffer.append(text, complete, earlyStart = !complete && !preferNaturalSpeechPhrases, followUpWords = performanceMode.followUpWords, feedback = synthesisFeedback(), adaptive = performanceMode.usesMeasuredPhraseLength && !preferNaturalSpeechPhrases)
         } else {
             emptyList()
         }

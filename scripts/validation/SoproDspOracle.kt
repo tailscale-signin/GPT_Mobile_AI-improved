@@ -23,6 +23,6 @@ fun main(args: Array<String>) {
 
 private fun write(file: File, values: FloatArray) {
     val buffer = ByteBuffer.allocate(values.size * 4).order(ByteOrder.LITTLE_ENDIAN)
-    values.forEach(buffer::putFloat)
+    values.forEach { buffer.putFloat(it) }
     file.writeBytes(buffer.array())
 }

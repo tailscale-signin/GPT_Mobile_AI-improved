@@ -3,6 +3,13 @@ package dev.chungjungsoo.gptmobile.data.voice
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+private fun soproFftRadix(size: Int): Int = when {
+    size == 1 -> 1
+    size % 2 == 0 -> 2
+    size % 5 == 0 -> 5
+    else -> error("SOPRO_FFT_SIZE")
+}
 import kotlin.math.sqrt
 
 /**
@@ -36,7 +43,7 @@ internal class SoproReferenceFft(private val size: Int) {
     }
 
     private class FloatStage(private val size: Int) {
-        private val radix = radix(size)
+        private val radix = soproFftRadix(size)
         private val childSize = size / radix
         private val child = if (size > 1) FloatStage(childSize) else null
         private val cosine = FloatArray(size) { cos(2 * PI * it / size).toFloat() }

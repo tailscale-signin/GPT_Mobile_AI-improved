@@ -1799,35 +1799,60 @@ class GitHubWorkspaceClient(
         val branch = args["branch"]?.jsonPrimitive?.content.orEmpty()
         val expected = args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty()
         require(branch.isNotBlank() && expected.matches(Regex("[a-fA-F0-9]{40}"))) { "Branch and its current expected_head_sha are required." }
-        val metadata = request(root).jsonObject
+        suspend fun live(path: String) = requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true)
+        val metadata = live(root).jsonObject
         val default = metadata["default_branch"]!!.jsonPrimitive.content
         require(branch != default && branch != repositorySession.context()?.ref) { "Cannot delete the default or selected task branch. Select another branch first." }
-        val details = request("$root/branches/${segment(branch)}").jsonObject
+        val details = live("$root/branches/${segment(branch)}").jsonObject
         require(details["protected"]?.jsonPrimitive?.booleanOrNull == false) { "Branch protection must be known and disabled." }
-        require(request("$root/rules/branches/${segment(branch)}").jsonArray.isEmpty()) { "Branch rules prevent automated deletion." }
+        require(live("$root/rules/branches/${segment(branch)}").jsonArray.isEmpty()) { "Branch rules prevent automated deletion." }
         val owner = root.removePrefix("/repos/").substringBefore('/')
         for (filter in listOf("head=${segment("$owner:$branch")}", "base=${segment(branch)}")) {
-            require(request("$root/pulls?state=open&$filter&per_page=1").jsonArray.isEmpty()) { "An open pull request depends on this branch." }
+            require(live("$root/pulls?state=open&$filter&per_page=1").jsonArray.isEmpty()) { "An open pull request depends on this branch." }
         }
         for (status in listOf("queued", "in_progress", "waiting", "pending", "requested")) {
-            val runs = request("$root/actions/runs?branch=${segment(branch)}&status=$status&per_page=1").jsonObject
+            val runs = live("$root/actions/runs?branch=${segment(branch)}&status=$status&per_page=1").jsonObject
             require(runs["total_count"]?.jsonPrimitive?.content == "0") { "Workflow runs still depend on this branch." }
         }
-        val defaultSha = request("$root/commits/${segment(default)}").jsonObject["sha"]!!.jsonPrimitive.content
-        val comparison = request("$root/compare/$defaultSha...$expected").jsonObject
+        val defaultSha = live("$root/commits/${segment(default)}").jsonObject["sha"]!!.jsonPrimitive.content
+        val comparison = live("$root/compare/$defaultSha...$expected").jsonObject
         require(comparison["status"]?.jsonPrimitive?.content in setOf("behind", "identical")) { "Branch contains commits not merged into the default branch." }
-        val ref = request("$root/git/ref/heads/${segment(branch)}").jsonObject
+        val ref = live("$root/git/ref/heads/${segment(branch)}").jsonObject
         require(ref["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == expected) { "Branch moved; refresh before deletion." }
         request("$root/git/refs/heads/${segment(branch)}", HttpMethod.Delete)
         responseCache.invalidateMutable(root)
         // A 204 acknowledges the request. Only a fresh matching-ref listing
         // verifies the fixture is absent; a concurrent recreation remains visible.
-        val remaining = request("$root/git/matching-refs/heads/${segment(branch)}").jsonArray
-        val absent = remaining.none { it.jsonObject["ref"]?.jsonPrimitive?.content == "refs/heads/$branch" }
+        val expectedRef = "refs/heads/$branch"
+        val seen = mutableSetOf<String>()
+        var verifiedPages = 0
+        var verification = "ABSENCE_NOT_VERIFIED"
+        for (page in 1..10) {
+            val remaining = live("$root/git/matching-refs/heads/${segment(branch)}?per_page=100&page=$page")
+            val rows = remaining as? JsonArray ?: break
+            val names = rows.mapNotNull { row ->
+                ((row as? JsonObject)?.get("ref") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }
+            if (expectedRef in names) {
+                verification = "REF_STILL_PRESENT"
+                break
+            }
+            if (names.size != rows.size || names.size > 100 || names.any { !it.startsWith(expectedRef) || !seen.add(it) }) break
+            val pagination = restPagination.fields(remaining, page, 100)
+            if (pagination?.get("pagination_inconsistent") == JsonPrimitive(true)) break
+            verifiedPages++
+            val more = pagination?.get("has_more") == JsonPrimitive(true)
+            if (!more && (pagination != null || names.size < 100)) {
+                verification = "VERIFIED_ABSENT"
+                break
+            }
+        }
+        val absent = verification == "VERIFIED_ABSENT"
         return buildJsonObject {
             put("deleted", true)
             put("absence_verified", absent)
-            put("verification_status", if (absent) "VERIFIED_ABSENT" else "REF_STILL_PRESENT")
+            put("verification_status", verification)
+            put("verified_ref_pages", verifiedPages)
             put("branch", branch)
             put("observed_head_sha", expected)
             put("default_head_sha", defaultSha)

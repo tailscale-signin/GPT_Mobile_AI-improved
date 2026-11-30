@@ -258,7 +258,8 @@
     "Register the Sopro LiteRT Portuguese candidate-only asset manifest, explicit integrity preparation, audition PCM controls, tests and documentation. No Android runtime enablement, real model inference or acoustic/device qualification is claimed.",
     "Do not score absent terminal recognition text as observed word errors; keep available paced timing, preserve genuine incorrect-final accuracy, and bind resumed recognition benchmarks and CPU calibration to protocol v3.",
     "Preserve search engine failure provenance when the tool-result allowance is exhausted, identify unsent versus withheld searches, and skip optional page reads after the aggregate consumes the turn budget.",
-    "Retain named Android CI failures from bounded head and tail log samples and publish exact-attempt partial JUnit failure evidence when the early regression gate blocks the full suite. Preserve full-suite and release qualification gates."
+    "Retain named Android CI failures from bounded head and tail log samples and publish exact-attempt partial JUnit failure evidence when the early regression gate blocks the full suite. Preserve full-suite and release qualification gates.",
+    "Use live branch deletion preconditions and bounded, validated matching-ref pagination for post-delete verification. Never report absence from a repeated, malformed, contradictory or incomplete ref inventory."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -1271,6 +1272,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskCoverageTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycleTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskTrustTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubToolCompletenessTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationReserveTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationSemanticsTest.kt",

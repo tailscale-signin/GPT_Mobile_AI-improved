@@ -1417,6 +1417,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproCandidateModelStoreTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproCandidatePhraseEngineTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproCandidateSessionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproExportedSignalTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproHostContractTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproReferenceDspTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproSignalMetricsTest.kt",

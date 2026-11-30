@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationTarget
+import kotlinx.coroutines.CancellationException
 
 private val textOnlyVoiceFactory = UnavailableVoicePhraseEngineFactory("The selected reply language has no compatible local voice.")
 
@@ -117,6 +118,31 @@ internal data class VoicePlaybackAdmission(
 ) {
     val observeAutoplay: Boolean get() = foreground && autoplayAllowed
     val canDeliver: Boolean get() = foreground && backendLoaded
+}
+
+/** Text translation must not depend on a successful local audio preparation.
+ * Preserve the accepted language and voice for an explicit later replay.
+ */
+internal suspend fun prepareTranslationVoiceOrText(
+    target: VoiceTranslationTarget,
+    spokenReplies: Boolean,
+    cached: VoicePhraseEngineFactory?,
+    prepare: suspend () -> VoicePhraseEngineFactory
+): VoicePhraseEngineFactory? {
+    if (!spokenReplies || !target.canSpeak) return null
+    return try {
+        cached?.takeIf { it.isReady() } ?: prepare().takeIf { it.isReady() }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+}
+
+internal fun translationVoiceRecoveryNotice(target: VoiceTranslationTarget, spokenReplies: Boolean, factory: VoicePhraseEngineFactory?): String? {
+    if (!spokenReplies || !target.canSpeak || factory != null) return null
+    val pack = if (target.targetLanguage == "pt-PT") "Portuguese voices" else "Pocket Multilingual voices"
+    return "Translation is available as text. Install or repair $pack in Language settings, then replay the translation."
 }
 
 /** Only an exactly captured spoken voice may be replayed after installation. */

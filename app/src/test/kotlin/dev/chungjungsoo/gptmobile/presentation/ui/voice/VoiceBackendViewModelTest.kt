@@ -87,7 +87,9 @@ class VoiceBackendViewModelTest {
             assertFalse(model.state.value.loaded)
             model.selectBackend(VoiceSpeechBackend.CPU)
             assertEquals(VoiceSpeechBackend.CPU, model.state.value.backend)
+            assertEquals("portuguese-f3", model.selectedPortugueseVoiceId())
             model.selectBackend(VoiceSpeechBackend.PORTUGUESE_CPU)
+            assertEquals("portuguese-f3", model.selectedPortugueseVoiceId())
             model.configureSpeech(KokoroVoice.HEART, 1.5f)
             runCurrent()
             assertTrue(model.state.value.loaded)
@@ -102,6 +104,7 @@ class VoiceBackendViewModelTest {
             model.selectStreamingVoice("portuguese-m1")
             runCurrent()
             assertEquals("portuguese-m1", saved.getString("portuguese_voice", null))
+            assertEquals("portuguese-m1", model.selectedPortugueseVoiceId())
             coVerify(exactly = 0) { portuguese.install() }
         } finally {
             owners.clear()

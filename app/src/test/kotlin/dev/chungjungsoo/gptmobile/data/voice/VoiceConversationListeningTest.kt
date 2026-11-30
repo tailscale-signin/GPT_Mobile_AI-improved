@@ -61,6 +61,22 @@ class VoiceConversationListeningTest {
         }
     }
 
+    @Test fun naturalPortuguesePacingWaitsForStableSentenceInsteadOfSpeakingPartialWords() {
+        val fixture = Fixture(streaming = true)
+        fixture.session.preferNaturalSpeechPhrases = true
+        fixture.capture()
+        assertTrue(fixture.session.beginMessage("portuguese"))
+        fixture.session.streamReply("portuguese", "Olá, vamos falar ")
+        fixture.now = 1_000L
+        fixture.session.flushSpeech()
+        assertTrue(fixture.audio.spoken.isEmpty())
+        assertEquals(null, fixture.session.nextSpeechFlushDelayMs())
+        fixture.session.reply("portuguese", "Olá, vamos falar português.")
+        assertEquals("Olá, vamos falar português.", fixture.audio.spoken.joinToString("").trim())
+        assertTrue(fixture.audio.sealed)
+        fixture.session.close()
+    }
+
     @Test fun completedSpeechStartsTheNextCaptureOnceAndEachReadyCaptureOwnsOneCue() {
         for (streaming in listOf(false, true)) {
             val f = Fixture(streaming)

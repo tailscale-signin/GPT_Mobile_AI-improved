@@ -245,7 +245,7 @@ def main():
                 "wav16": wav16,
                 "speaker": publisher_mel(wav16, "speaker", c),
                 "semantic": publisher_mel(wav16, "semantic", c),
-                "acoustic": (publisher_mel(pcm, "acoustic", c).reshape(100, 938) - c["mel_mean"][:, None]) / c["mel_std"][:, None],
+                "acoustic": ((publisher_mel(pcm, "acoustic", c).reshape(100, 938) - c["mel_mean"][:, None]) / c["mel_std"][:, None]).reshape(-1),
                 "postprocess": publisher_postprocess(raw_postprocess, -19.8),
             }
             for name, reference in expected.items():

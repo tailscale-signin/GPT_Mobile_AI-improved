@@ -296,6 +296,25 @@ class AgentRunner(
         exchanges.forEach { recordCompletedGitHubOperations(it, completedOperations, restoredJournal = true) }
         completedOperations.forEach { healthCatalog?.restoreCompletedPhase(it) }
         if (completeFromReceipts(session, exchanges, state)) return
+        // A fresh live repository objective must not enter a text-only model
+        // round when the admitted inventory contains no executable repository
+        // operation or discovery route. Preserve the accepted task and checkpoint.
+        if (limits.githubTask &&
+            limits.combined == null &&
+            !session.handlesToolsInternally &&
+            exchanges.isEmpty() &&
+            state.restoredCalls.isEmpty() &&
+            !retainedUnknownOutcome &&
+            !limits.githubTaskRequest.isNullOrBlank() &&
+            IntelligenceIntent.from(limits.githubTaskRequest, selectedRepository = limits.githubMode).repository &&
+            !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(limits.githubTaskRequest)
+        ) {
+            val authorized = (initialExecutableToolByName.values + dynamicTools()).map { it.definition }
+            dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.initialFailure(initialSelectedDefinitions, authorized)?.let { failure ->
+                session.retainedFailureResponse(failure).collect { emit(AgentRunEvent.Provider(it)) }
+                return
+            }
+        }
         // Authorization can retain hidden compatibility tools or contracts omitted
         // from this request. Only selected schemas or queued work need new receipts.
         if ((initialSelectedDefinitions.isNotEmpty() || state.restoredCalls.isNotEmpty()) && !session.handlesToolsInternally && effectiveReplayTokens <= 0) {

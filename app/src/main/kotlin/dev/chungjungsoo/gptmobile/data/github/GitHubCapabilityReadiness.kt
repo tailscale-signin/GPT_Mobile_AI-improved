@@ -89,7 +89,9 @@ internal object GitHubCapabilityReadiness {
             GitHubOperationTool.operationName(call.name) != "github_context" ||
             call.arguments["action"] != JsonPrimitive("status") ||
             call.arguments["verify_live"] != JsonPrimitive(true)
-        ) return null
+        ) {
+            return null
+        }
         val result = exchange.results.singleOrNull()?.takeIf { it.callId == call.callId } ?: return null
         val code = result.errorCode?.takeIf { it in accessBlockers && result.isError && !result.sharedResult } ?: return null
         val guidance = when (code) {

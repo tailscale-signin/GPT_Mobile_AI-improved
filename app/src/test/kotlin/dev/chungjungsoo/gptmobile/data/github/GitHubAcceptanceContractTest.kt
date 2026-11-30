@@ -16,9 +16,15 @@ class GitHubAcceptanceContractTest {
     @Test fun headingsWithOrWithoutMarkdownNeverBecomeObligationsIncludingAfterRestore() {
         for (heading in listOf("Acceptance criteria", "Acceptance criteria:", "## Acceptance Criteria", "**Acceptance criteria:**")) {
             val prompt = "Inspect the repository instructions\n$heading\n- Fix all issues"
-            val expected = listOf("Inspect the repository instructions", "Fix all issues")
+            // Bulk repair still requires a complete, independently observed issue inventory.
+            // Removing presentation headings must not discard that derived proof obligation.
+            val expected = listOf(
+                "Inspect the repository instructions",
+                "Fix all issues",
+                GitHubIssueRemediation.INVENTORY_REQUIREMENT
+            )
             assertEquals(expected, GitHubRequestCompletion.requirements(prompt))
-            val old = listOf(expected.first(), heading, expected.last())
+            val old = listOf(expected.first(), heading) + expected.drop(1)
             val contract = buildJsonObject {
                 put("requested_actions", prompt)
                 put("request_digest", GitHubEvidenceBook.digest(prompt))

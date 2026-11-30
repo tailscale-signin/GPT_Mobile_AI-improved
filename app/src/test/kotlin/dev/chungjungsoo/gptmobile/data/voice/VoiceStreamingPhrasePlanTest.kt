@@ -21,6 +21,32 @@ class VoiceStreamingPhrasePlanTest {
         assertEquals("The soft light fills the whole ", longer.next(6)?.text)
     }
 
+    @Test fun portugueseTransportContinuationPreservesDisplayedTextAndOriginalWordOffsets() {
+        val text = "Hoje vamos passear pelas Furnas e visitar os nossos amigos antes de voltar para casa."
+        val plan = VoiceStreamingPhrasePlan(text, VoicePronunciationDictionary.EMPTY, 1f, preferCompleteClauses = true)
+        val phrases = generateSequence { plan.next(6) }.toList()
+        assertTrue(phrases.size > 1)
+        assertTrue(phrases.first().text.trimEnd().endsWith(","))
+        assertTrue(phrases.last().text.endsWith("."))
+        assertTrue(phrases.all { it.text.length == it.sourceCharacters.size && it.text.length <= 240 })
+        val mapped = phrases.flatMap { it.sourceCharacters }.filterNot(IntRange::isEmpty)
+        assertEquals(text.indices.map { it..it }, mapped)
+        for (phrase in phrases) {
+            assertTrue(phrase.sourceCharacters.indices.all { index -> !phrase.sourceCharacters[index].isEmpty() || phrase.text[index] == ',' })
+        }
+    }
+
+    @Test fun portugueseTransportPrefersAnExistingClauseAndNeverAddsPunctuationToAQuestion() {
+        val first = "Hoje vamos passear pelas Furnas, "
+        val text = first + "depois vamos visitar os nossos amigos. Tudo bem?"
+        val plan = VoiceStreamingPhrasePlan(text, VoicePronunciationDictionary.EMPTY, 1f, preferCompleteClauses = true)
+        val phrases = generateSequence { plan.next(8) }.toList()
+        assertEquals(first, phrases.first().text)
+        assertEquals(first.indices.map { it..it }, phrases.first().sourceCharacters)
+        assertEquals("Tudo bem?", phrases.last().text)
+        assertTrue(phrases.last().sourceCharacters.none(IntRange::isEmpty))
+    }
+
     @Test fun aLongSavedReplyIsSplitBeforeInferenceWithoutLosingItsText() {
         val text = "A complete sentence with useful details. ".repeat(120).trimEnd()
         val plan = VoiceStreamingPhrasePlan(text, emptyMap(), .5f)

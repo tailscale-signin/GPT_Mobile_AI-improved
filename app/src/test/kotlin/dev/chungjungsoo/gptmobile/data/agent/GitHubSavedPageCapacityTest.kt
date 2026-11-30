@@ -114,6 +114,36 @@ class GitHubSavedPageCapacityTest {
         }
     }
 
+    @Test fun prioritizedSavedEvidencePrecedesNewerUnrelatedInventoryWithinMeasuredCapacity() {
+        val views = GitHubResultViews(pageBytes = 8192)
+        val route = "github_context"
+        val tools = listOf(GitHubOperationTool.definition(route))
+        fun retained(callId: String): AgentToolExchange {
+            val arguments = buildJsonObject { put("action", "commits") }
+            val call = ProviderEvent.ToolCall(callId, route, arguments)
+            val source = views.present(
+                "scope",
+                route,
+                route,
+                AgentToolResult(callId, ToolResultContent.Json(buildJsonObject { put("body", "$callId ".repeat(300)) }), false),
+                arguments
+            )
+            val compact = requireNotNull(GitHubReplayRecovery.compact(source.content, 1600))
+            return AgentToolExchange(listOf(call), listOf(source.copy(content = compact)))
+        }
+        val older = retained("required-source")
+        val newer = retained("newer-inventory")
+        val olderCall = requireNotNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 512))
+        val newerCall = requireNotNull(GitHubReplayRecovery.nextSavedRead(listOf(newer), tools, 512))
+        val history = listOf(older, newer)
+        assertEquals(newerCall.arguments, GitHubReplayRecovery.nextSavedRead(history, tools, 512)?.arguments)
+        assertEquals(olderCall.arguments, GitHubReplayRecovery.nextSavedRead(history, tools, 512, priorityCallIds = setOf("required-source"))?.arguments)
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 600))
+        val minimum = requireNotNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 2000))
+        assertEquals(1024, minimum.arguments.getValue("view_cursor").jsonPrimitive.content.substringAfterLast(':').toInt())
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 2000, maxOutputBytes = 1000))
+    }
+
     @Test fun nativeCapacityRefusalStopsIdenticalAutomaticReadsWithoutConsumingThePage() {
         val fixture = Fixture()
         assertNull(fixture.next())

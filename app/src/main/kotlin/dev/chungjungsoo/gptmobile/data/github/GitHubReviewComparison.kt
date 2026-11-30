@@ -47,7 +47,7 @@ internal object GitHubReviewComparison {
     // report, an issue number, or an incidental reference cannot select another head.
     private fun pullReview(task: String): PullReview? {
         val text = request(task).trim().trimEnd('.', '!', '?').trim()
-        val direct = Regex("(?i)^(?:please\\s+)?(?:review|compare|analyze|analyse)\\s+(?:the\\s+)?(?:pr|pull request)\\s+#?([1-9][0-9]*)(?:\\s+(?:against|with|to|versus|vs\\.?)\\s+([A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254}))?$")
+        val direct = Regex("(?i)^(?:please\\s+)?(?:inspect|review|compare|analyze|analyse)\\s+(?:the\\s+)?(?:pr|pull request)\\s+#?([1-9][0-9]*)(?:\\s+(?:against|with|to|versus|vs\\.?)\\s+([A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254}))?$")
         val reversed = Regex("(?i)^(?:please\\s+)?compare\\s+([A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254})\\s+(?:against|with|to|versus|vs\\.?)\\s+(?:the\\s+)?(?:pr|pull request)\\s+#?([1-9][0-9]*)$")
         direct.matchEntire(text)?.let {
             return PullReview(it.groupValues[1].toIntOrNull() ?: return null, it.groupValues[2].ifBlank { null })

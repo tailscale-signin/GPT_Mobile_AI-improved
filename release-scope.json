@@ -356,6 +356,7 @@
     "app/app-native-smoke-rules.pro",
     "app/build.gradle.kts",
     "app/geniex-release.lockfile",
+    "app/native-smoke-test-rules.pro",
     "app/proguard-rules.pro",
     "app/release.lockfile",
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/database/AgentPersistenceDaoInstrumentedTest.kt",
@@ -2493,6 +2494,7 @@
     "scripts/validation/probe_sopro_host_graphs.py",
     "scripts/validation/qualify_sopro_tokenizer.py",
     "scripts/validation/run_sopro_android_smoke.py",
+    "scripts/validation/run_sopro_emulator_smoke.py",
     "scripts/validation/sopro_litert_android_assets.json",
     "scripts/validation/validate_portuguese_app_adapter.py"
   ],

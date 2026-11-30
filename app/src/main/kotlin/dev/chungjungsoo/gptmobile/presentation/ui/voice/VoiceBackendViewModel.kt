@@ -301,6 +301,9 @@ internal class VoiceBackendViewModel internal constructor(
         reconcile(force = true)
     }
 
+    /** Portuguese voice ownership is independent of the ordinary backend's transient streaming voice. */
+    fun selectedPortugueseVoiceId(): String = saved?.value?.portugueseVoiceId ?: PortugueseSpeechCatalog.DEFAULT_VOICE
+
     fun configurePortuguese(profile: VoicePortugueseProfile) {
         val next = profile.normalized()
         if (portugueseProfile == next) return
@@ -398,7 +401,10 @@ internal class VoiceBackendViewModel internal constructor(
     }
 
     fun refreshPortugueseModel() {
-        viewModelScope.launch { portugueseModels() }
+        viewModelScope.launch {
+            val models = portugueseModels()
+            if (models.state.value.status != LocalVoiceModelStatus.DOWNLOADING) models.refresh(forceVerification = false)
+        }
     }
 
     fun installPortugueseModel() {

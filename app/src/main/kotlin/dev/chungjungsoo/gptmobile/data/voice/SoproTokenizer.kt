@@ -114,7 +114,7 @@ internal class SoproTokenizer private constructor(
         }
         ids += eos
         checkActive()
-        require(ids.size <= 127) { "SOPRO_TEXT_TOKEN_LIMIT" }
+        if (ids.size > 127) throw SoproTextTokenLimit()
         return ids.toIntArray()
     }
 

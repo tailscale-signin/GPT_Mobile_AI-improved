@@ -47,38 +47,44 @@ internal class SoproLiteRtCandidateSession private constructor(
             // Conservative admission floors, not measured peak device residency.
             admitMemory(REFERENCE_ADMISSION)
             val tok = tokenizer ?: SoproTokenizer.open(File(directory, "host_assets/tokenizer.model")).also { tokenizer = it }
-            // Validate the complete phrase before expensive graph initialization.
-            val ids = tok.encode(text, checkActive)
+            // Preflight all exact source spans before expensive graph initialization.
+            val segments = SoproTextSegments.plan(text, checkActive) { tok.encode(it, checkActive) }
             val embeddings = tables ?: SoproEmbeddingTables.open(File(directory, "host_assets/ar_tables_fp32.bin"), checkActive).also { tables = it }
             val frontend = dsp ?: SoproReferenceDsp.open(File(directory, "host_assets/dsp_constants_fp32.bin")).also { dsp = it }
             val reference = prepared ?: prepare(frontend, embeddings, checkActive).also { prepared = it }
-            checkActive()
-            admitMemory(AR_ADMISSION)
-            val prefix = SoproArHost.prefix(
-                reference.style,
-                embeddings.text(ids),
-                embeddings.semantic(reference.referenceTokens.copyOf(120)),
-                embeddings.semantic(intArrayOf(SoproArHost.BOS))
-            )
+            // Keep a single bounded source-level delivery. The playback adapter buffers
+            // all segments before releasing any PCM, so failure never speaks half a reply.
             val random = SplittableRandom(seed)
-            val generated = SoproLiteRtAr.open(context, directory, threads, checkActive).use {
-                it.generate(prefix, embeddings, SoproArHost.MAX_STEPS, checkActive, random::nextDouble)
+            var totalFrames = 0L
+            for (segment in segments) {
+                checkActive()
+                admitMemory(AR_ADMISSION)
+                val prefix = SoproArHost.prefix(
+                    reference.style,
+                    embeddings.text(segment.tokens),
+                    embeddings.semantic(reference.referenceTokens.copyOf(120)),
+                    embeddings.semantic(intArrayOf(SoproArHost.BOS))
+                )
+                val generated = SoproLiteRtAr.open(context, directory, threads, checkActive).use {
+                    it.generate(prefix, embeddings, SoproArHost.MAX_STEPS, checkActive, random::nextDouble)
+                }
+                require(generated.endedByEos && generated.tokens.isNotEmpty()) { "SOPRO_INCOMPLETE_GENERATION" }
+                val plan = SoproHostContract.plan(reference.referenceTokens, generated.tokens)
+                admitMemory(ACOUSTIC_ADMISSION + plan.oneHotBytes * 2)
+                val noise = noise(plan, random, checkActive)
+                val acoustic = SoproLiteRtAcousticVocoder(context, directory, threads)
+                val solved = acoustic.solve(plan, reference.acoustic, reference.condition, noise, checkActive)
+                val mel = frontend.vocoderMel(plan, solved)
+                checkActive()
+                admitMemory(VOCODER_ADMISSION)
+                val raw = acoustic.decode(mel, plan.vocoderFrames, checkActive)
+                val pcm = SoproPcmPostprocess.apply(raw, reference.levelDb, checkActive)
+                totalFrames += pcm.size
+                require(totalFrames <= VoiceStreamFrames.MAX_STREAM_FRAMES) { "SOPRO_REPLY_FRAME_LIMIT" }
+                checkActive()
+                emit(pcm)
+                checkActive()
             }
-            require(generated.endedByEos && generated.tokens.isNotEmpty()) { "SOPRO_INCOMPLETE_GENERATION" }
-            val plan = SoproHostContract.plan(reference.referenceTokens, generated.tokens)
-            admitMemory(ACOUSTIC_ADMISSION + plan.oneHotBytes * 2)
-            val noise = noise(plan, random, checkActive)
-            val acoustic = SoproLiteRtAcousticVocoder(context, directory, threads)
-            val solved = acoustic.solve(plan, reference.acoustic, reference.condition, noise, checkActive)
-            val mel = frontend.vocoderMel(plan, solved)
-            checkActive()
-            admitMemory(VOCODER_ADMISSION)
-            val raw = acoustic.decode(mel, plan.vocoderFrames, checkActive)
-            val pcm = SoproPcmPostprocess.apply(raw, reference.levelDb, checkActive)
-            // Never publish partial or failed phrases to the existing caption/PCM queue.
-            checkActive()
-            emit(pcm)
-            checkActive()
         } catch (error: Throwable) {
             if (hasRetirementFailure(error)) quarantine = error
             throw error

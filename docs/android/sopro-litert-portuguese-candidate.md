@@ -189,3 +189,15 @@ and lease protected. The nested-path change rejects traversal and symbolic-link
 ancestors and preserves interrupted checkpoints. The audition factory requires
 an authorized reference and device-memory admission; it does not register a
 production backend or download on playback. No reference recording is bundled.
+
+## Bounded long-text candidate synthesis
+
+The candidate now preflights exact source spans against the actual tokenizer
+limit, preferring sentence and clause boundaries, then whitespace. It preserves
+all original text, rejects oversized indivisible words and reserved language
+markup, and never treats unrelated tokenizer errors as length failures. A
+maximum of 64 segments and the existing 30-second phrase PCM limit bound this
+experimental path. The same reference is reused for all segments; the playback
+adapter still validates the complete bounded phrase before delivering audio.
+Caption timing remains phrase-level. This does not yet establish natural joins,
+long-reply latency or translation compatibility on the device.

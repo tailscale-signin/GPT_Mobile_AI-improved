@@ -49,6 +49,13 @@ class IntelligenceIntentTest {
         assertTrue(IntelligenceIntent.from("Inspect the repository. Log: Analyze GitHub evidence offline:", true).repository)
     }
 
+    @Test fun explicitNumberedPullRequestComparisonUsesRepositoryIntelligence() {
+        for (request in listOf("Compare PR #2651 against main", "Compare main with PR #2651", "Review pull request #2651")) {
+            assertTrue(request, IntelligenceIntent.from(request, selectedRepository = true).repository)
+            assertTrue(request, requiresNativeGitHubAcceptance(request, true))
+        }
+    }
+
     @Test fun mixedResearchAndEngineeringKeepsBothCapabilities() {
         val intent = IntelligenceIntent.from("Research incremental indexing and implement the improvement in our repository", true)
         assertTrue(intent.repository)

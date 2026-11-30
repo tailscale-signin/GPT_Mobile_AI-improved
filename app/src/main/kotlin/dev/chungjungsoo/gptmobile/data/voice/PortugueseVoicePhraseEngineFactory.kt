@@ -32,7 +32,7 @@ internal class PortugueseVoicePhraseEngineFactory(
     override val cpuCalibrationFactory: VoicePhraseEngineFactory get() = this
     override val preparationTimeoutMs = 30_000L
     override val nativeCleanupPending get() = cleanupFailed.get()
-    override val residentIdentity = "${PortugueseSpeechCatalog.IMPLEMENTATION_ID}:${TinyVocaPortuguese.RUNTIME_ID}:${PortugueseSpeechModelStore.MODEL_SHA256}:${PortugueseSpeechCatalog.FRONTEND_REVISION}:${profile.region}:${profile.island}:${profile.accentStrength.toBits()}:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}"
+    override val residentIdentity = "${PortugueseSpeechCatalog.IMPLEMENTATION_ID}:${TinyVocaPortuguese.RUNTIME_ID}:${PortugueseSpeechModelStore.MODEL_SHA256}:${PortugueseSpeechCatalog.FRONTEND_REVISION}:${profile.region}:${profile.island}:${profile.accentStrength.toBits()}:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:prosody=${PortugueseSpeechCatalog.PROSODY_REVISION}:pcm=${PortugueseSpeechPcm.REVISION}"
     override val identity = "$residentIdentity:voice=$voiceId"
     override fun isReady() = !nativeCleanupPending && modelStore.isReady()
     override fun prepareForPlayback(engine: VoicePhraseEngine) = engine.selectVoice(voiceId)

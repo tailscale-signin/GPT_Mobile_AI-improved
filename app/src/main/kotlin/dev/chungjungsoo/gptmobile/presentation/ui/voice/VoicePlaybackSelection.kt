@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
@@ -101,6 +102,10 @@ internal fun selectTranslationPreparationFactory(
     if (!preparation.canSpeak) return null
     return cache[voiceTranslationFactoryKey(preparation)]
 }
+
+/** The shared PCM player needs a legacy token; the dedicated Portuguese factory owns the actual speaker. */
+internal fun portuguesePlaybackToken(voice: KokoroVoice?, factory: VoicePhraseEngineFactory): KokoroVoice? =
+    voice ?: KokoroVoice.HEART.takeIf { factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU }
 
 /** Preparing an engine is not an intentional mute. Observe fresh replies while
  * the backend rebuilds, but do not consume their playback ownership until it is ready.

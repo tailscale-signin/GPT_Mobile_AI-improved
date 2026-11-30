@@ -837,6 +837,43 @@ class KokoroStreamingOutputTest {
         }
     }
 
+    @Test fun retirementObservationHonorsTheSuppliedBudgetWithoutEarlyRelease() {
+        val created = CountDownLatch(1)
+        val closing = CountDownLatch(1)
+        val allowClose = CountDownLatch(1)
+        val retired = AtomicBoolean()
+        val engine = object : VoicePhraseEngine {
+            override fun resetCancellation() = Unit
+            override fun cancel() = Unit
+            override fun close() {
+                closing.countDown()
+                check(allowClose.await(10, TimeUnit.SECONDS))
+                retired.set(true)
+            }
+        }
+        val releaseWorker = Executors.newSingleThreadScheduledExecutor()
+        try {
+            withStreamingOutput(false, VoicePauseDuration.NATURAL, engine, beforeCreate = { created.countDown() }) { output ->
+                try {
+                    output.prewarm(KokoroVoice.HEART)
+                    assertTrue(created.await(3, TimeUnit.SECONDS))
+                    output.close()
+                    assertTrue(closing.await(3, TimeUnit.SECONDS))
+                    assertFalse(output.awaitClosed(25))
+                    assertFalse(retired.get())
+                    releaseWorker.schedule(Runnable { allowClose.countDown() }, 1_250, TimeUnit.MILLISECONDS)
+                    assertTrue(output.awaitClosed(5_000))
+                    assertTrue(retired.get())
+                } finally {
+                    allowClose.countDown()
+                }
+            }
+        } finally {
+            allowClose.countDown()
+            releaseWorker.shutdownNow()
+        }
+    }
+
     @Test fun confirmedWarmReleaseSurvivesRepeatedStopWhileNativeCloseIsPending() {
         assertConfirmedReleaseAcrossCancellation { output ->
             output.stop("speech_benchmark_running")

@@ -301,6 +301,7 @@ class MediaPipeSpeechNativeSmokeTest {
             ObservedNativeTask(AndroidMediaPipeSpeechTask(config)).also(observed::set)
         }
         var activity: android.app.Activity? = null
+        var playbackFailure: Throwable? = null
         try {
             // The provisioned model is already the exact pack, including for patched vocoders.
             runBlocking { models.localStore(descriptor.engine).install() }
@@ -349,14 +350,23 @@ class MediaPipeSpeechNativeSmokeTest {
                 .put("source_caption_ranges_presented", firstCaption.get() && lastCaption.get())
                 .put("finish_input_calls", trace.finishCalls.get())
                 .put("stream_closed", trace.closed.get())
+        } catch (error: Throwable) {
+            playbackFailure = error
+            throw error
         } finally {
-            instrumentation.runOnMainSync {
-                output.close()
-                activity?.finish()
+            try {
+                instrumentation.runOnMainSync {
+                    output.close()
+                    activity?.finish()
+                }
+                scope.cancel()
+                check(output.awaitClosed(15_000)) { "The application playback owner did not retire." }
+                check(root.deleteRecursively())
+            } catch (cleanupFailure: Throwable) {
+                val primary = playbackFailure
+                if (primary == null) throw cleanupFailure
+                if (primary !== cleanupFailure) primary.addSuppressed(cleanupFailure)
             }
-            scope.cancel()
-            check(output.awaitClosed(15_000)) { "The application playback owner did not retire." }
-            check(root.deleteRecursively())
         }
     }
 

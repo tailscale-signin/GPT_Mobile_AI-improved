@@ -2208,9 +2208,14 @@ internal class KokoroVoiceOutput(
     /** A benchmark keeps its audio lease until both native synthesis and playback have actually retired. */
     override fun awaitClosed(timeoutMs: Long): Boolean {
         check(closed)
-        val synthesisStopped = synthesis.awaitTermination(timeoutMs.coerceIn(1, 1_000), TimeUnit.MILLISECONDS)
-        val playbackStopped = output.awaitTermination(timeoutMs.coerceIn(1, 1_000), TimeUnit.MILLISECONDS)
-        return synthesisStopped && playbackStopped && quarantinedModel == null && quarantinedPreparation == null
+        // Both workers share one monotonic observation budget. A short reaper
+        // poll remains short, and an explicit longer wait is not truncated.
+        val started = System.nanoTime()
+        val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0))
+        if (!synthesis.awaitTermination(budget, TimeUnit.NANOSECONDS)) return false
+        val remaining = (budget - (System.nanoTime() - started).coerceAtLeast(0)).coerceAtLeast(0)
+        val playbackStopped = output.awaitTermination(remaining, TimeUnit.NANOSECONDS)
+        return playbackStopped && quarantinedModel == null && quarantinedPreparation == null
     }
 
     private companion object {

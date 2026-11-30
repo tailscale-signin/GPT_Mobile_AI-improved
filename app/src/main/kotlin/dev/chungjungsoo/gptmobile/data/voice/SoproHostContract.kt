@@ -43,7 +43,7 @@ internal object SoproHostContract {
         val keyBias = FloatArray(frameCapacity) { if (it < validFrames) 0f else -10_000f }
 
         fun frameToken(frame: Int): Int {
-            require(frame in 0 until validFrames)
+            require(frame in 0 until frameCapacity)
             return (frame.toLong() * tokens.size / validFrames).toInt().coerceAtMost(tokens.lastIndex)
         }
 
@@ -61,11 +61,36 @@ internal object SoproHostContract {
         fun frameOneHot(checkActive: () -> Unit): FloatArray {
             checkActive()
             val result = FloatArray(frameCapacity * tokenCapacity)
-            for (frame in 0 until validFrames) {
+            for (frame in 0 until frameCapacity) {
                 checkActive()
                 result[frame * tokenCapacity + frameToken(frame)] = 1f
             }
             return result
+        }
+
+        /** Only the acoustic reference prompt is conditioned. Padding is never audible. */
+        val conditionMask = FloatArray(frameCapacity) { if (it < REFERENCE_FRAMES) 1f else 0f }
+
+        fun padReferenceMel(referenceMel: FloatArray): FloatArray {
+            require(referenceMel.size == MEL_BANDS * REFERENCE_FRAMES && referenceMel.all(Float::isFinite)) { "SOPRO_REFERENCE_MEL" }
+            return FloatArray(MEL_BANDS * frameCapacity).also { padded ->
+                for (band in 0 until MEL_BANDS) {
+                    referenceMel.copyInto(padded, band * frameCapacity, band * REFERENCE_FRAMES, (band + 1) * REFERENCE_FRAMES)
+                }
+            }
+        }
+
+        /** Padded frame gathers select the last token; erase their condition outputs. */
+        fun maskCondition(mu: FloatArray): FloatArray {
+            require(mu.size == MEL_BANDS * frameCapacity && mu.all(Float::isFinite)) { "SOPRO_CONDITION" }
+            return mu.copyOf().also { clearPadding(it) }
+        }
+
+        fun clearPadding(values: FloatArray) {
+            require(values.size == MEL_BANDS * frameCapacity)
+            for (band in 0 until MEL_BANDS) {
+                values.fill(0f, band * frameCapacity + validFrames, (band + 1) * frameCapacity)
+            }
         }
 
         val oneHotBytes: Long get() = 4L * (tokenCapacity.toLong() * EMBEDDING_ROWS + frameCapacity.toLong() * tokenCapacity)
@@ -92,7 +117,7 @@ internal object SoproHostContract {
         val frames = plan.frameCapacity
         require(noise.size == MEL_BANDS * frames && noise.all(Float::isFinite)) { "SOPRO_NOISE" }
         require(referenceMel.size == MEL_BANDS * REFERENCE_FRAMES && referenceMel.all(Float::isFinite)) { "SOPRO_REFERENCE_MEL" }
-        val x = noise.copyOf()
+        val x = noise.copyOf().also(plan::clearPadding)
         val grid = floatArrayOf(0f, .29289323f, 1f)
         for (step in 0 until 2) {
             checkActive()
@@ -115,6 +140,7 @@ internal object SoproHostContract {
                     require(x[index].isFinite()) { "SOPRO_SOLVER_NONFINITE" }
                 }
             }
+            plan.clearPadding(x)
         }
         return x
     }

@@ -366,6 +366,17 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertEqual(['earlier_fix.kt', 'current_fix.kt'], result['changed_files'])
         self.assertEqual(2, sum(path == '/graphql' for path, _, _ in self.requests))
 
+    def test_offline_changed_files_do_not_grant_merge_readiness(self):
+        with patch('v14.pull_file_inventory.collect', return_value=(['one', 'two'], {
+                'observed_unique': 2, 'expected': 2, 'complete': False,
+                'remote_revision_revalidated': False, 'local_inventory_complete': True,
+                'source': 'APPROVED_GIT_MIRROR_OFFLINE'})):
+            result = self.backend.inspect(self.job)
+        self.assertFalse(EngineeringSupervisor.readiness(result))
+        self.assertEqual('REVALIDATE_EXACT_PR_WHEN_GITHUB_RETURNS', result['recovery_action'])
+        self.assertIn('merge remains blocked', result['message'])
+        self.assertEqual(['one', 'two'], result['changed_files'])
+
     def test_missing_skipped_unknown_and_pending_checks_never_grant_readiness(self):
         for checks in ([], [dict(self.check, conclusion='SKIPPED')], [dict(self.check, isRequired=None)], [dict(self.check, conclusion=None, status='IN_PROGRESS')]):
             with self.subTest(checks=checks):
@@ -415,6 +426,22 @@ class EngineeringBackendTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.backend.step(self.job, 'COMMIT')
         self.assertFalse(any(method != 'GET' for _, method, _ in self.requests))
+
+    def test_model_context_includes_only_exact_pins_and_matching_ci_runs(self):
+        self.backend.model_executor = Mock(return_value={'choices': [{'finish_reason': 'stop',
+            'message': {'content': '{"approved":true,"issues":[]}'}}]})
+        self.job['data'].update(base_sha='b' * 40, ci={'head_sha': 'a' * 40,
+            'failure_logs': [{'run_id': 19}, {'run_id': 19}, {'run_id': 0}]})
+        self.backend.model(self.job, 'independent reviewer', {'diff': 'change'})
+        payload = self.backend.model_executor.call_args[0][2]
+        context = json.loads(payload['messages'][1]['content'])['repository_context']
+        self.assertEqual(('owner/repo', 'b' * 40, 'a' * 40, 7, 19),
+            tuple(context[key] for key in ('repository', 'base_sha', 'head_sha', 'pull_number', 'workflow_run_id')))
+        self.job['data']['ci']['head_sha'] = 'c' * 40
+        self.backend.model(self.job, 'independent reviewer', {'diff': 'change'})
+        context = json.loads(self.backend.model_executor.call_args[0][2]['messages'][1]['content'])['repository_context']
+        self.assertIsNone(context['workflow_run_id'])
+        self.assertEqual([], context['workflow_run_ids'])
 
     def test_inference_reuses_gateway_admission_and_has_no_tools_or_merge_authority(self):
         self.backend.model_executor = Mock(return_value={'choices': [{'finish_reason': 'stop', 'message': {'content': '{"approved":true,"issues":[]}'}}]})

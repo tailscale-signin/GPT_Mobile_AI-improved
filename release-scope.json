@@ -241,7 +241,8 @@
     "Recognize direct smoke-test integration commands without broadening chat-only requests, retain the final-call continuation boundary under obligation-driven reserves, and refresh the generated architecture index from exact source paths.",
     "Bootstrap authorized CI diagnosis at the selected repository and revision, resume exact checkpoints, and retain distinct HTTP-response and unanswered-request evidence with actionable failure summaries.",
     "Preserve exact absolute GitHub quota reset and cooldown deadlines, including fractional-second admission and saturated epoch conversion.",
-    "Preserve exact local PR comparison evidence during transient API outages after live target authorization; never treat offline comparison as current remote merge readiness."
+    "Preserve exact local PR comparison evidence during transient API outages after live target authorization; never treat offline comparison as current remote merge readiness.",
+    "Inject exact application-owned repository/base/head/PR context into Gateway model requests and identify only workflow runs bound to the current retained head. Surface offline comparison as incomplete remote revalidation."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -2388,7 +2389,8 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailureSummaryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRateLimitManagerTest.kt",
     "gateway/v14/pull_file_inventory.py",
-    "gateway/tests/test_gateway_pull_file_inventory.py"
+    "gateway/tests/test_gateway_pull_file_inventory.py",
+    "gateway/tests/test_gateway_v14_engineering_backend.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

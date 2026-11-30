@@ -70,14 +70,21 @@ internal class SoproCandidateModelStore internal constructor(
     }
 
     companion object {
-        const val REVISION = "b1d2073b8111950ebf35614f4fd70b01ddaac3fb"
+        const val REVISION = "a92f0dda86b17e3976756743af3a60fa81f7acc2"
+        const val BASE_CONTRACT_REVISION = "b1d2073b8111950ebf35614f4fd70b01ddaac3fb"
         const val TOTAL_BYTES = 474_013_319L
-        private const val MIRROR = "https://huggingface.co/litert-community/sopro-v2-turbo/resolve/$REVISION/"
+        private const val MIRROR = "https://huggingface.co/litert-community/sopro-v2-turbo/resolve/"
 
-        private fun asset(path: String, bytes: Long, sha: String, source: String) = LocalVoiceAsset(path, bytes, sha, listOf(MIRROR + source))
+        private fun asset(
+            path: String,
+            bytes: Long,
+            sha: String,
+            source: String,
+            revision: String = REVISION
+        ) = LocalVoiceAsset(path, bytes, sha, listOf(MIRROR + revision + "/" + source))
 
         internal val ASSETS = listOf(
-            asset("contract.json", 98_047L, "e4ea40c95fd2d3bbc937377e5f3734b89771b3c55fe4f778821a4d77a8442a6f", "contract.json"),
+            asset("contract.json", 98_047L, "e4ea40c95fd2d3bbc937377e5f3734b89771b3c55fe4f778821a4d77a8442a6f", "contract.json", BASE_CONTRACT_REVISION),
             asset("contract_r6.json", 93_961L, "6fbc6bb3e96ba84d8a0e0ebb11668e15062cf9c76d56dde13f5ac12665bd4820", "contract_r6.json"),
             asset("contract_r9.json", 2_383L, "ac8d892dac48d546ebe36220fee693e176bef78437bb32f91b33ed486321abbe", "contract_r9.json"),
             asset("host_assets/ar_tables_fp32.bin", 25_741_312L, "9c6c89d2af9efffbf3c0a486acbd1f708c610b5cd0d67ab338abce0841f3b88a", "host_assets/ar_tables_fp32.bin"),
@@ -104,7 +111,7 @@ internal class SoproCandidateModelStore internal constructor(
             LocalVoiceModelStore(
                 root = File(root, "sopro-litert-$REVISION"),
                 assets = ASSETS,
-                revision = "sopro-litert-android-candidate-v1:$REVISION",
+                revision = "sopro-litert-android-candidate-v1:$REVISION:$BASE_CONTRACT_REVISION",
                 sourceFactory = sourceFactory
             )
     }

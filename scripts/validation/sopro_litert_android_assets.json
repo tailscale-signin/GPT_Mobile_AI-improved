@@ -1,7 +1,7 @@
 {
   "schema": "sopro-litert-android-candidate-v1",
   "repository": "litert-community/sopro-v2-turbo",
-  "revision": "d680db9028c49511279c4063dbd525eed2a143c7",
+  "revision": "a92f0dda86b17e3976756743af3a60fa81f7acc2",
   "upstream_model_revision": "f747f9edfb7b0233a3b7105af3a75603a7213d26",
   "license": "Apache-2.0",
   "candidate_only": true,

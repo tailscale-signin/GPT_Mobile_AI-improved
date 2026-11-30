@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+from urllib.error import HTTPError
 import tempfile
 import unittest
 
@@ -25,8 +26,11 @@ class SoproLiteRtAssetsTest(unittest.TestCase):
 
     def test_pinned_inventory(self):
         rows = ASSETS.validate_manifest(json.loads(ASSETS.MANIFEST.read_text(encoding="utf-8")))
-        self.assertEqual("d680db9028c49511279c4063dbd525eed2a143c7", ASSETS.REVISION)
+        self.assertEqual("a92f0dda86b17e3976756743af3a60fa81f7acc2", ASSETS.REVISION)
         self.assertEqual("b1d2073b8111950ebf35614f4fd70b01ddaac3fb", rows[0]["revision"])
+        revisions = ASSETS.asset_revisions(rows)
+        self.assertEqual("b1d2073b8111950ebf35614f4fd70b01ddaac3fb", revisions["contract.json"])
+        self.assertEqual("a92f0dda86b17e3976756743af3a60fa81f7acc2", revisions["contract_r6.json"])
         self.assertEqual(21, len(rows))
         self.assertEqual(474013319, sum(row["bytes"] for row in rows))
 
@@ -53,6 +57,19 @@ class SoproLiteRtAssetsTest(unittest.TestCase):
 
         ASSETS.stage(self.root, entry, True, response)
         self.assertEqual(self.data, (self.root / entry["file"]).read_bytes())
+
+    def test_http_error_identifies_pinned_asset_and_revision(self):
+        def fail(url, timeout):
+            raise HTTPError(url, 404, "Not Found", None, io.BytesIO(b""))
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Asset download HTTP 404 for graphs/example.tflite at revision " + ASSETS.REVISION,
+        ) as failure:
+            ASSETS.stage(self.root, self.entry, True, fail)
+        self.assertNotIn("signature=", str(failure.exception))
+        self.assertFalse((self.root / self.entry["file"]).exists())
+        self.assertFalse(list(self.root.rglob(".sopro-*")))
 
     def test_bad_download_is_not_installed(self):
         for data in (b"x", self.data + b"x", b"x" * len(self.data)):

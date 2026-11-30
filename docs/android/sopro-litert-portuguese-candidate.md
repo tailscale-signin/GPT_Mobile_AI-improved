@@ -347,16 +347,15 @@ remain separate gates even if this synthetic emulator test passes.
 
 The first host graph-smoke run stopped before inference because the model download
 at the earlier revision returned a larger `contract.json` than the manifest pinned.
-The graph package and Android R6/R9 deltas are pinned to publisher snapshot
-`d680db9028c49511279c4063dbd525eed2a143c7`, which introduced the Android sample and both variant contracts. The base
-`contract.json` is pinned separately to `b1d2073b8111950ebf35614f4fd70b01ddaac3fb`, where its exact 98,047-byte
-content matches the published SHA-256. The later package revision enlarged that
-base contract while the publisher's file table still described the earlier digest;
-we do not accept the larger file under the old hash. The Android sample source link
-above remains a separate pinned source reference. The upstream Sopro checkpoint
-remains `f747f9edfb7b0233a3b7105af3a75603a7213d26`. The downloader reports bounded
-length and response metadata on integrity failures without logging signed redirect
-URLs. Every byte hash remains mandatory; no size relaxation is allowed.
+The 21-file Android graph package, raw fp32 embedding table and R6/R9 variants
+are pinned to publisher snapshot `a92f0dda86b17e3976756743af3a60fa81f7acc2`. The base `contract.json` alone is
+pinned to `b1d2073b8111950ebf35614f4fd70b01ddaac3fb`, where its exact 98,047-byte content matches the published
+SHA-256; the later snapshot enlarged that file while the published file table
+retained the earlier digest. The Android sample source link above is bound to the
+same later snapshot. The upstream Sopro checkpoint remains
+`f747f9edfb7b0233a3b7105af3a75603a7213d26`. Download receipts record each file's
+exact revision, and HTTP failures identify the pinned asset without logging signed
+redirect URLs. Every byte hash remains mandatory; no size relaxation is allowed.
 
 
 ## End-to-end streaming vocoder coverage

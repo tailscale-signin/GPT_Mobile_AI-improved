@@ -7,10 +7,11 @@ import os
 from pathlib import Path, PurePosixPath
 import tempfile
 from urllib.parse import quote, urlsplit
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 MANIFEST = Path(__file__).with_name("sopro_litert_android_assets.json")
-REVISION = "d680db9028c49511279c4063dbd525eed2a143c7"
+REVISION = "a92f0dda86b17e3976756743af3a60fa81f7acc2"
 REPOSITORY = "litert-community/sopro-v2-turbo"
 BLOCK_BYTES = 1024 * 1024
 
@@ -89,6 +90,11 @@ def stage(root, entry, download=False, opener=urlopen):
             os.link(temporary, path)
         except FileExistsError:
             verify(path, entry)
+    except HTTPError as error:
+        raise ValueError(
+            "Asset download HTTP " + str(error.code) + " for " + entry["file"]
+            + " at revision " + revision + " (" + str(error.reason) + ")"
+        ) from error
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -118,6 +124,10 @@ def validate_manifest(manifest):
     return files
 
 
+def asset_revisions(files):
+    return {entry["file"]: entry.get("revision", REVISION) for entry in files}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--asset-dir", required=True, type=Path)
@@ -133,6 +143,7 @@ def main():
         "schema": "sopro-litert-android-preflight-v1",
         "asset_integrity": "VERIFIED",
         "revision": REVISION,
+        "asset_revisions": asset_revisions(files),
         "files": len(files),
         "bytes": sum(entry["bytes"] for entry in files),
         "reference": "NOT_INCLUDED",

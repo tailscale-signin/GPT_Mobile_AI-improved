@@ -267,7 +267,8 @@
     "Register exact Sopro candidate audition, token-aware segmentation and the bounded Windows graph-index test runner/test files present in this revision. Preserve the existing device, speech-quality and hosted durability qualification requirements.",
     "Repair the managed Docker timestamp assertion, correct Sopro candidate argument wrapping, and retain a finite Windows-only graph-index durability CI deadline with regression coverage.",
     "Bound completed shared tool-call cache entries and use monotonic expiration while retaining active physical requests, existing authorization scope and per-subscriber call identities.",
-    "Expose bounded managed-validation failure summaries with command identity, output digest and sanitized Python syntax locations; retain full command receipts and verify redaction without claiming device or release acceptance."
+    "Expose bounded managed-validation failure summaries with command identity, output digest and sanitized Python syntax locations; retain full command receipts and verify redaction without claiming device or release acceptance.",
+    "Reconcile durable phone graph source frontiers after bounded index deadlines using a separately authorized revision-pinned status read, so productive partial batches continue instead of exhausting the transient-failure pause threshold."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",

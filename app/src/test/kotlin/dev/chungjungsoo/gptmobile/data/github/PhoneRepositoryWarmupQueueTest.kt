@@ -203,6 +203,46 @@ class PhoneRepositoryWarmupQueueTest {
         assertEquals(2, statusCalls)
     }
 
+    @Test fun timeoutReconciliationStillPausesStagnantOrMismatchedProgress() = runBlocking {
+        val store = GitHubRepositoryStateStore()
+        val works = mutableListOf<Work>()
+        val stagnant = PhoneRepositoryWarmupQueue(
+            store,
+            { _, _ -> "account" },
+            { false },
+            { error("READ_DEADLINE") },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {},
+            status = { context -> response(context, 0, true) }
+        )
+        stagnant.select(null, selected, 0, false)
+        val work = works.single()
+        assertEquals(PhoneRepositoryWarmupQueue.Next.CONTINUE, stagnant.runBatch(work.key, work.id))
+        repeat(2) { assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, stagnant.runBatch(work.key, work.id)) }
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, stagnant.runBatch(work.key, work.id))
+        val paused = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
+        assertEquals(JsonPrimitive(3), paused["failures"])
+        assertEquals(JsonPrimitive("PAUSED"), paused["status"])
+
+        val otherStore = GitHubRepositoryStateStore()
+        val otherWorks = mutableListOf<Work>()
+        val wrongRevision = PhoneRepositoryWarmupQueue(
+            otherStore,
+            { _, _ -> "account" },
+            { false },
+            { error("READ_DEADLINE") },
+            { key, id, replace, continuation -> otherWorks += Work(key, id, replace, continuation) },
+            {},
+            status = { context -> response(context.copy(commitSha = "b".repeat(40)), 8, true) }
+        )
+        wrongRevision.select(null, selected, 0, false)
+        val other = otherWorks.single()
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, wrongRevision.runBatch(other.key, other.id))
+        val rejected = requireNotNull(otherStore.read("phone-source-warmup-v1", "plan:${other.id}"))
+        assertEquals(JsonPrimitive("PAUSED"), rejected["status"])
+        assertEquals(JsonPrimitive(-1), rejected["frontier"])
+    }
+
     @Test fun unchangedSuccessfulRepliesPauseAfterThreeStalledBatches() = runBlocking {
         val works = mutableListOf<Work>()
         var calls = 0

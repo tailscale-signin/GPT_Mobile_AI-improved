@@ -47,7 +47,8 @@ internal data class IntelligenceIntent(val repository: Boolean, val research: Bo
             if (CurrentRequestContract.from(text).conversational || GitHubCapabilityRequest.from(text) != null) return IntelligenceIntent(false, false)
             val research = researchRequest.containsMatchIn(text)
             if (externalServiceOnly(text) || accountRepositoryDiscovery(text)) return IntelligenceIntent(false, research)
-            val repository = capabilityPrefix.matches(text.lineSequence().firstOrNull().orEmpty()) ||
+            val repository = dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.matches(text) ||
+                capabilityPrefix.matches(text.lineSequence().firstOrNull().orEmpty()) ||
                 GitHubLookupRoute.from(text) != null ||
                 GitHubCiObservationReport.matches(text) ||
                 requiresNativeGitHubAcceptance(text, true) ||

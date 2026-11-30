@@ -254,7 +254,8 @@
     "Recover explicitly declared first-page source-search modes mistakenly placed in action, retain original invocation identity, and classify unavailable review status tools as resumable local configuration prerequisites rather than remote verification failures.",
     "Bootstrap CI diagnosis with a permitted repository-status observation before model drafting; report missing GitHub capabilities without creating unsupported claims (#2975, #2987).",
     "Register the offline Sopro Portuguese candidate audition harness with pinned model, CLI and permitted synthetic-reference identities; the harness does not qualify Android playback or native-listener accent authenticity.",
-    "Keep the derived bulk-issue inventory obligation when a retained acceptance contract removes presentation-only headings; correct the heading regression fixture and synchronize the task-clock source inventory."
+    "Keep the derived bulk-issue inventory obligation when a retained acceptance contract removes presentation-only headings; correct the heading regression fixture and synchronize the task-clock source inventory.",
+    "Register the Sopro LiteRT Portuguese candidate-only asset manifest, explicit integrity preparation, audition PCM controls, tests and documentation. No Android runtime enablement, real model inference or acoustic/device qualification is claimed."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -1507,6 +1508,7 @@
     "docs/android/azorean-video-reference-workflow.md",
     "docs/android/pocket-portuguese-custom-voice.md",
     "docs/android/portuguese-android-speech.md",
+    "docs/android/sopro-litert-portuguese-candidate.md",
     "docs/architecture/azorean-portuguese.md",
     "docs/architecture/feature-map-history.json",
     "docs/architecture/feature-map-navigation-archive.json",
@@ -2411,10 +2413,14 @@
     "scripts/tests/test_pocket_portuguese_voice.py",
     "scripts/tests/test_portuguese_speech_native.py",
     "scripts/tests/test_prepare_emulator_ui.py",
+    "scripts/tests/test_sopro_litert_android_assets.py",
+    "scripts/tests/test_sopro_portuguese_audition.py",
     "scripts/tests/test_streaming_asr_inputs.py",
     "scripts/validation/PortugueseAppAdapterHostIntegration.kt",
     "scripts/validation/PortugueseFrontendParity.kt",
     "scripts/validation/benchmark_sopro_portuguese.py",
+    "scripts/validation/prepare_sopro_litert_android.py",
+    "scripts/validation/sopro_litert_android_assets.json",
     "scripts/validation/validate_portuguese_app_adapter.py"
   ],
   "publicationRequest": {

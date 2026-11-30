@@ -2699,7 +2699,8 @@ class ChatRepositoryImpl(
                             dispatchAuthority.validate()
                         }
                     ) preparedDispatch@{
-                        val appSearchRequested = !verificationOnlyRequested && !explicitResearch && !synthesisRun && !resumeWriterOnly && taskRecovery?.primaryOnly != true && AppAssistedSearch.requested(effectiveUserMessages)
+                        val offlineEvidence = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty())
+                        val appSearchRequested = !offlineEvidence && !verificationOnlyRequested && !explicitResearch && !synthesisRun && !resumeWriterOnly && taskRecovery?.primaryOnly != true && AppAssistedSearch.requested(effectiveUserMessages)
                         if (appSearchRequested) {
                             AppAssistedSearch.configurationBlock(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools)?.let {
                                 emit(it)
@@ -2711,7 +2712,7 @@ class ChatRepositoryImpl(
                         val boundedTools = dev.chungjungsoo.gptmobile.data.assist.LocalAssistToolBinder.bind(
                             tools = authorizedBoundedTools,
                             candidates = settingRepository.fetchPlatformV2s().filter { it.compatibleType == ClientType.LITERT_LM },
-                            enabled = !verificationOnlyRequested && chatToolConfig?.github == null && runFeatures.assistEnabled() && kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null,
+                            enabled = !offlineEvidence && !verificationOnlyRequested && chatToolConfig?.github == null && runFeatures.assistEnabled() && kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null,
                             supportsPrimaryRuntime = platform.compatibleType != ClientType.LITERT_LM,
                             allowPerTurnTool = chatToolConfig?.combined == null && supportsTools && !platform.disableAllTools && !platform.disableLocalTools && chatToolConfig?.allToolsDisabled != true && !synthesisRun && !resumeWriterOnly && taskRecovery?.primaryOnly != true && !localResearch && !reviewedPreparationUnavailable,
                             admitPerTurnTool = { planningTool -> toolBudget.bind(planningTool) },
@@ -3455,9 +3456,10 @@ class ChatRepositoryImpl(
         runId: String
     ): dev.chungjungsoo.gptmobile.data.readiness.PreparationPlan {
         val acceptedText = originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty()
-        val requiredIntent = Regex("(?iu)\\b(search|research|browse|look up|remember|forget|recall|previous conversation|my saved|my memory|github|repository|calendar|email|airbnb|pubmed|scholar)\\b").containsMatchIn(acceptedText) ||
+        val offlineEvidence = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(acceptedText)
+        val requiredIntent = !offlineEvidence && (Regex("(?iu)\\b(search|research|browse|look up|remember|forget|recall|previous conversation|my saved|my memory|github|repository|calendar|email|airbnb|pubmed|scholar)\\b").containsMatchIn(acceptedText) ||
             dev.chungjungsoo.gptmobile.data.research.ResearchImplementationArtifact.requested(acceptedText) ||
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(acceptedText, chatToolConfig?.github != null).repository
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(acceptedText, chatToolConfig?.github != null).repository)
         val preparationPlan = dev.chungjungsoo.gptmobile.data.readiness.SendPreparationPlanner.classify(
             acceptedText,
             hasAttachments = effectiveUserMessages.lastOrNull()?.attachments?.isNotEmpty() == true,
@@ -4679,6 +4681,7 @@ class ChatRepositoryImpl(
             !verificationOnlyRequested &&
             !resumeWriterOnly &&
             stage?.writerRequestPlan == null &&
+            !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty()) &&
             !(githubTask && dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(savedUserTurns.lastOrNull()?.content.orEmpty()))
     }
 
@@ -5041,6 +5044,12 @@ class ChatRepositoryImpl(
         onRecovery: (dev.chungjungsoo.gptmobile.data.agent.ResponseRecoveryContext?) -> Unit
     ): List<ResolvedAgentTool> {
         val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null
+        if (dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty())) {
+            // A supplied-evidence turn must not reopen the previous live task or
+            // acquire a cold discovery directory. The previous durable work remains.
+            onRecovery(null)
+            return emptyList()
+        }
         var recovery: dev.chungjungsoo.gptmobile.data.agent.ResponseRecoveryContext? = null
         suspend fun resolveAuthorizedTools(cachedOnly: Boolean = true): List<ResolvedAgentTool> {
             val catalog = if (preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT || platform.disableAllTools || (!supportsTools && !sourceAcquisitionRequested)) {
@@ -5204,6 +5213,9 @@ class ChatRepositoryImpl(
         }
         val prompt = buildString {
             append(core)
+            if (dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(task)) {
+                append("\n").append(dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.OFFLINE_EVIDENCE_INSTRUCTION)
+            }
             if (repositoryEvidence.isNotBlank()) append("\nRepository reference data (revalidate before use):\n").append(repositoryEvidence)
             if (workspace != null) {
                 append(dev.chungjungsoo.gptmobile.data.agent.toolStageInstructions(workspace.promptContext(task, if (compact) minOf(contextTokens, 8192) else contextTokens) + dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy.instruction(platform, workspace, compact = compact)))

@@ -240,3 +240,24 @@ The settings audition now displays observed generation and first PCM timing,
 internal quiet intervals, and near-clipped samples. Its preview is still local
 WAV export, not ordinary voice playback. The additional numeric probes cannot
 establish speech quality or regional authenticity.
+
+### Reproduce the device audition
+
+Prepare assets using the existing pinned preparation script. Install the debug
+APK and matching debug instrumentation APK from the exact commit. Connect the
+intended device and use its explicit ADB serial. Run from the repository root:
+
+    python scripts/validation/run_sopro_android_smoke.py --serial DEVICE_SERIAL --asset-dir /path/to/verified-sopro --reference /path/to/authorized-reference.wav --reference-authorized --commit EXACT_40_CHARACTER_APK_COMMIT --output /path/to/new-local-results
+
+No downloads occur in this runner. It uses app-private `run-as` staging, then
+runs the exact instrumentation test. The host requires all three fixed cases,
+verifies their WAV digests, frame counts, timings and measured PCM statistics,
+and rejects incomplete or differently attributed receipts. A timeout preserves
+private inputs until native ownership is resolved. On completion the runner
+removes only its own staged inputs; the private device evidence directory and
+host output remain for explicit local inspection. Remove them when no longer
+needed. The reference and outputs are not suitable for public CI uploads.
+
+The validation command requires a debuggable target APK, not a signed release
+installation. A successful result qualifies only actual CPU candidate synthesis
+and lease retirement for that specific source/model/reference combination.

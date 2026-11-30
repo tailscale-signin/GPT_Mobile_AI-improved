@@ -124,7 +124,9 @@ internal object PortugueseSpeechFrontend {
             rules = mutableSetOf()
         }
         val reserved = if (naturalProsody) 3 else 2
-        for (group in groups) {
+        val naturalBreaks = if (naturalProsody) naturalBreaks(groups, maxTokens) else emptySet()
+        for ((index, group) in groups.withIndex()) {
+            if (index in naturalBreaks) finish(final = false)
             require(group.tokens.size + reserved <= maxTokens) { "One Portuguese word or number needs more than ${maxTokens - reserved} speech tokens." }
             var needsSpace = tokens.last() >= 17 && group.tokens.first() >= 17
             if (tokens.size + (if (needsSpace) 1 else 0) + group.tokens.size + reserved - 1 > maxTokens) {
@@ -221,6 +223,43 @@ internal object PortugueseSpeechFrontend {
 
     private val pauseTokens = setOf(5L, 6L, 7L, 8L, 9L, 10L, 15L, 16L)
     private val closingTokens = setOf(11L, 12L, 14L)
+
+    /**
+     * Prefer genuine sentence endings and, on overflow, a nearby existing clause ending.
+     * Count precisely the same spaces and reserved BOS/EOS/pause tokens as the packer.
+     * This avoids many short independent utterances and preserves connected speech.
+     */
+    private fun naturalBreaks(groups: List<Group>, maxTokens: Int): Set<Int> {
+        val breaks = mutableSetOf<Int>()
+        var start = 0
+        while (start < groups.size) {
+            var end = start
+            var count = 1
+            var previous = 1L
+            var clause = -1
+            var clauseCount = 0
+            while (end < groups.size) {
+                val group = groups[end]
+                val space = if (previous >= 17 && group.tokens.first() >= 17) 1 else 0
+                if (count + space + group.tokens.size + 2 > maxTokens) break
+                count += space + group.tokens.size
+                previous = group.tokens.last()
+                end++
+                val ending = group.tokens.lastOrNull { it !in closingTokens }
+                if (ending in pauseTokens) {
+                    clause = end
+                    clauseCount = count
+                }
+                if (ending in setOf(6L, 7L, 8L, 16L)) break
+            }
+            // The normal packer reports an oversized unsplittable word with its exact error.
+            if (end == start) return emptySet()
+            val boundary = if (end < groups.size && clause > start && clauseCount >= maxTokens / 2) clause else end
+            if (boundary < groups.size) breaks += boundary
+            start = boundary
+        }
+        return breaks
+    }
 
     private fun groups(pieces: List<Piece>, naturalProsody: Boolean): List<Group> {
         val result = mutableListOf<Group>()

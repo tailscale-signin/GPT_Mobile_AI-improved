@@ -29,7 +29,14 @@ class GitHubCiInvestigationRecoveryTest {
         put("selected_ref", "main")
     }
 
-    private fun observe(plan: GitHubCiInvestigationRecovery, call: ProviderEvent.ToolCall, data: JsonObject, error: Boolean = false, observedScope: JsonObject = scope) {
+    private fun observe(
+        plan: GitHubCiInvestigationRecovery,
+        call: ProviderEvent.ToolCall,
+        data: JsonObject,
+        error: Boolean = false,
+        observedScope: JsonObject = scope,
+        liveRead: Boolean = true
+    ) {
         plan.observe(
             AgentToolExchange(
                 listOf(call),
@@ -44,7 +51,13 @@ class GitHubCiInvestigationRecoveryTest {
                         ),
                         error,
                         retainedContent = ToolResultContent.Json(data),
-                        executionReceipt = buildJsonObject { put("resource_context", observedScope) }
+                        executionReceipt = buildJsonObject {
+                            put("resource_context", observedScope)
+                            if (liveRead) {
+                                put("live_read_status", "PERFORMED")
+                                put("live_read_performed", true)
+                            }
+                        }
                     )
                 )
             )
@@ -166,6 +179,33 @@ class GitHubCiInvestigationRecoveryTest {
         observe(plan, cached, buildJsonObject { put("commit_sha", head) })
         assertTrue(plan.bootstrap(selectedTools))
         assertEquals(JsonPrimitive(true), requireNotNull(plan.nextCall(selectedTools)).arguments["verify_live"])
+    }
+
+    @Test fun newerFailedOrUnverifiedStatusCannotFallBackToAnOlderHead() {
+        for (failure in listOf("denied", "foreign", "no_response", "unverified")) {
+            val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+            assertTrue(plan.bootstrap(selectedTools))
+            val status = requireNotNull(plan.nextCall(selectedTools))
+            observe(plan, status, buildJsonObject { put("commit_sha", head) })
+            assertEquals(JsonPrimitive("runs"), plan.nextCall(selectedTools)?.arguments?.get("action"))
+            observe(
+                plan,
+                status.copy(callId = "newer-status-$failure"),
+                buildJsonObject { put("commit_sha", head) },
+                error = failure == "denied" || failure == "no_response",
+                observedScope = if (failure == "foreign") JsonObject(scope + ("repo" to JsonPrimitive("other"))) else scope,
+                liveRead = failure != "no_response" && failure != "unverified"
+            )
+            assertNull(failure, plan.nextCall(selectedTools))
+        }
+    }
+
+    @Test fun bootstrapDoesNotTreatMissingTransportProofAsLiveStatus() {
+        val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        assertTrue(plan.bootstrap(selectedTools))
+        val status = requireNotNull(plan.nextCall(selectedTools))
+        observe(plan, status, buildJsonObject { put("commit_sha", head) }, liveRead = false)
+        assertNull(plan.nextCall(selectedTools))
     }
 
     @Test fun emptyRunInventoryStillChecksThePinnedRevision() {

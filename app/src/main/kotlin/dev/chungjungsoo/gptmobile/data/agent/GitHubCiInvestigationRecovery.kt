@@ -88,7 +88,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 scope?.text("owner").orEmpty().isNotBlank() && scope?.text("repo").orEmpty().isNotBlank(),
                 result.dispatched &&
                     !result.sharedResult &&
-                    result.executionReceipt?.get("live_read_status") in setOf(null, JsonPrimitive("PERFORMED"))
+                    result.executionReceipt?.get("live_read_status") == JsonPrimitive("PERFORMED") &&
+                    result.executionReceipt?.get("live_read_performed") == JsonPrimitive(true)
             )
             while (observations.size > 128) observations.remove(observations.keys.first())
         }
@@ -219,15 +220,39 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         }
         // Workflow discovery ignores SHA filters; echoed request fields are not a
         // revision observation. Only a matching successful status supplies the head.
-        val head = scoped.lastOrNull {
-            val liveStatus = it.boundResource && it.liveRead && it.call.arguments["verify_live"] == JsonPrimitive(true)
-            it.successful &&
-                it.call.name == contextName &&
-                it.call.arguments.text("action") == "status" &&
-                (bootstrap == null || liveStatus) &&
-                (!SHA.matches(selectedRef) || it.data.text("commit_sha").equals(selectedRef, ignoreCase = true))
+        val status = if (bootstrap == null) {
+            scoped.lastOrNull {
+                it.successful &&
+                    it.call.name == contextName &&
+                    it.call.arguments.text("action") == "status" &&
+                    (!SHA.matches(selectedRef) || it.data.text("commit_sha").equals(selectedRef, ignoreCase = true))
+            }
+        } else {
+            val target = repository(seedScope)
+            // Select the latest matching request before checking its outcome.
+            // A newer denial or mismatched resource must not expose the older
+            // successful status as current, even if that older receipt is intact.
+            observations.values.lastOrNull { observation ->
+                val request = observation.call.arguments
+                val requested = observation.requestedRepository
+                val sameRepository = requested != null && target != null &&
+                    (requested.first ?: target.first) == target.first &&
+                    (requested.second ?: target.second) == target.second
+                val requestRef = request.reference().ifBlank { request.text("commit_sha") }
+                observation.call.name == contextName &&
+                    request.text("action") == "status" &&
+                    request["verify_live"] == JsonPrimitive(true) &&
+                    sameRepository &&
+                    (requestRef == selectedRef || requestRef.isBlank() && observation.scope.reference() == selectedRef)
+            }?.takeIf {
+                it in scoped &&
+                    it.successful &&
+                    it.boundResource &&
+                    it.liveRead &&
+                    (!SHA.matches(selectedRef) || it.data.text("commit_sha").equals(selectedRef, ignoreCase = true))
+            }
         }
-            ?.data?.text("commit_sha")?.takeIf(SHA::matches)
+        val head = status?.data?.text("commit_sha")?.takeIf(SHA::matches)
         if (head == null) {
             return call(
                 contextName,

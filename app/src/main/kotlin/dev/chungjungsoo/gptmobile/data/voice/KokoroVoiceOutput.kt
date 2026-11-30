@@ -1240,6 +1240,16 @@ internal class KokoroVoiceOutput(
             } else {
                 loaded?.takeIf { it.key.sameResident(playback.key) }?.engine?.let { publishExecution(playback, it) }
             }
+            if (playback.key.factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+                val problem = portuguesePlaybackProblem(
+                    nativeCode = (error as? dev.melo.kokoro.TinyVocaPortuguese.Failure)?.code,
+                    preparing = playback.preparing,
+                    packReady = playback.key.factory.isReady(),
+                    retirementPending = playback.key.factory.nativeCleanupPending
+                )
+                main.post { fail(playback, problem.reason, problem.message, canFallback = false, cause = error) }
+                return
+            }
             val pocketPreparation = error as? PocketCompiledPreparationFailure
             val message = if (pocketPreparation != null) {
                 val backend = if (pocketPreparation.backend == VoiceSpeechBackend.POCKET_GPU) "Pocket GPU" else "Pocket NPU"
@@ -1258,10 +1268,14 @@ internal class KokoroVoiceOutput(
             main.post { fail(playback, if (pocketPreparation == null) "synthesis_failed" else "engine_failed", message, canFallback = pocketPreparation == null, cause = error) }
         } catch (error: LinkageError) {
             releaseModel()
-            main.post { fail(playback, "engine_failed", "Voice playback is unavailable. Your answer remains in chat.", cause = error) }
+            val portuguese = playback.key.factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU
+            val message = if (portuguese) "The installed app cannot load the local Portuguese speech runtime. Update the app and replay the reply." else "Voice playback is unavailable. Your answer remains in chat."
+            main.post { fail(playback, "engine_failed", message, canFallback = !portuguese, cause = error) }
         } catch (error: OutOfMemoryError) {
             releaseModel()
-            main.post { fail(playback, "memory_pressure", "Voice playback could not allocate audio. Your answer remains in chat.", cause = error) }
+            val portuguese = playback.key.factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU
+            val message = if (portuguese) "Portuguese speech could not allocate audio. Close another large model and replay the reply." else "Voice playback could not allocate audio. Your answer remains in chat."
+            main.post { fail(playback, "memory_pressure", message, canFallback = !portuguese, cause = error) }
         } finally {
             playback.firstPcmOrTerminal.countDown()
             performanceHint?.close()

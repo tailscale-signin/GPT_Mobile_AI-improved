@@ -96,8 +96,13 @@ internal object GitHubReviewComparison {
         val checkpoint = plan.checkpoint
         val needsInput = checkpoint["user_input_required"] == JsonPrimitive(true)
         val original = checkpoint["baseline_resolution_failure"] as? JsonObject
-        val code = original?.text("error_code")?.takeIf { it in resolutionFailureCodes }
-            ?: if (needsInput) "REVIEW_INPUT_REQUIRED" else "GITHUB_REVIEW_COMPARISON_REQUIRED"
+        val configurationBlocked = original == null &&
+            checkpoint.text("github_prerequisite_observation") in setOf("STATUS_TOOL_NOT_EXPOSED", "STATUS_DISCOVERY_UNAVAILABLE", "STATUS_ACQUISITION_UNAVAILABLE")
+        val code = original?.text("error_code")?.takeIf { it in resolutionFailureCodes } ?: when {
+            needsInput -> "REVIEW_INPUT_REQUIRED"
+            configurationBlocked -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
+            else -> "GITHUB_REVIEW_COMPARISON_REQUIRED"
+        }
         return ProviderEvent.Failed(
             checkpoint.text("detail"),
             errorCode = code,
@@ -117,7 +122,18 @@ internal object GitHubReviewComparison {
                     put("retryable", false)
                     put("resume_allowed", false)
                     put("request_replay_allowed", false)
-                    put("next_action", original?.text("next_action")?.takeIf { it in resolutionRecoveryActions } ?: if (needsInput) "SELECT_REVIEW_BASELINE" else "RESTORE_REVIEW_COMPARISON_EVIDENCE")
+                    val recovery = original?.text("next_action")?.takeIf { it in resolutionRecoveryActions } ?: when {
+                        needsInput -> "SELECT_REVIEW_BASELINE"
+                        configurationBlocked -> "RESTORE_AUTHORIZED_CONFIGURATION"
+                        else -> "RESTORE_REVIEW_COMPARISON_EVIDENCE"
+                    }
+                    put("next_action", recovery)
+                    if (configurationBlocked) {
+                        put("recovery_action", recovery)
+                        put("resume_from_checkpoint", true)
+                        put("failure_origin", "APPLICATION")
+                        put("permission_bypass_allowed", false)
+                    }
                 }
             )
         )
@@ -395,7 +411,13 @@ internal object GitHubReviewComparison {
                 failed != null -> "STATUS_READ_FAILED"
                 else -> "STATUS_RECEIPT_UNUSABLE"
             }
-            return state("HEAD_REQUIRED", "The selected branch head could not be verified from repository status.", failure = failed?.let(::resolutionFailure), observation = observation)
+            val detail = when (observation) {
+                "STATUS_TOOL_NOT_EXPOSED" -> "The selected review needs an authorized repository-status read. Enable the GitHub context tool for the selected profile and conversation, confirm the connection, then resume. No status request was dispatched by this admission check; remote access remains untested."
+                "STATUS_DISCOVERY_UNAVAILABLE", "STATUS_ACQUISITION_UNAVAILABLE" -> "The authorized repository-status contract is not executable in this round. Restore the selected connection's tool catalog and resume the saved comparison; do not choose a different repository or guess its head."
+                "STATUS_CONNECTION_AMBIGUOUS" -> "More than one GitHub connection is available. Select the intended review connection and resume without changing the accepted repository."
+                else -> "The selected branch head could not be verified from repository status."
+            }
+            return state("HEAD_REQUIRED", detail, failure = failed?.let(::resolutionFailure), observation = observation)
         }
         val selected = data(context)
         targetRepository = context.text("repository")

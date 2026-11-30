@@ -356,6 +356,31 @@ class GitHubRecoveryCallsTest {
         }
     }
 
+    @Test fun explicitSearchModeInActionIsRecoveredWithoutChangingTheOriginalInvocation() {
+        val registered = tool("github_search__selected")
+        val original = Json.parseToJsonElement(
+            """{"action":"paths","query":"README","owner":"owner","repo":"repo","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
+        ).jsonObject
+        val call = ProviderEvent.ToolCall("mode-alias", registered.definition.name, original).captureProviderInvocation()
+        val repaired = GitHubRecoveryCalls.repairSourceRead(call, registered)
+        assertEquals(JsonPrimitive("search"), repaired.arguments["action"])
+        assertEquals(JsonPrimitive("paths"), repaired.arguments["mode"])
+        assertEquals(original - "action", repaired.arguments - setOf("action", "mode"))
+        assertEquals(call.providerInvocation(), repaired.providerInvocation())
+        assertEquals(call.callId, repaired.callId)
+        assertEquals(emptyList<String>(), ToolArgumentValidator.errors(repaired.arguments, registered.definition.inputSchema))
+        for (raw in listOf(
+            """{"action":"paths","mode":"definitions","query":"README"}""",
+            """{"action":"paths","query":"is:issue crash"}""",
+            """{"action":"paths","query":"README","view_cursor":"unissued"}""",
+            """{"action":"paths","query":"README","index_cursor":2}""",
+            """{"action":"paths","query":"README","unknown":"value"}"""
+        )) {
+            val invalid = call.copy(arguments = Json.parseToJsonElement(raw).jsonObject)
+            assertEquals(invalid, GitHubRecoveryCalls.repairSourceRead(invalid, registered))
+        }
+    }
+
     @Test fun searchRepairNeverChangesAdvancedCursorsOrMalformedBlobTypes() {
         val tool = tool("github_search")
         for (raw in listOf(

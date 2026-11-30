@@ -69,6 +69,19 @@ class GitHubReviewProgressTest {
         assertEquals(JsonPrimitive(true), call.arguments["verify_live"])
     }
 
+    @Test fun reviewWithoutAuthorizedStatusReportsConfigurationInsteadOfRemoteRejection() {
+        val plan = requireNotNull(GitHubReviewComparison.plan("Review this branch", emptyList(), emptyMap()))
+        assertNull(plan.nextCall)
+        assertEquals(JsonPrimitive("STATUS_TOOL_NOT_EXPOSED"), plan.checkpoint["github_prerequisite_observation"])
+        val failure = GitHubReviewComparison.blockedFailure(plan)
+        assertEquals("REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", failure.errorCode)
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("resume_from_checkpoint"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("permission_bypass_allowed"))
+        assertEquals(JsonPrimitive("RESTORE_AUTHORIZED_CONFIGURATION"), failure.failureDetails?.get("recovery_action"))
+        assertTrue(failure.message.contains("remote access remains untested"))
+    }
+
     @Test fun nativeReviewPrLookupFiltersBySelectedHeadBranch() {
         val native = GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "feature")
         val pull = GitHubOperationTool.definition("github_pr")

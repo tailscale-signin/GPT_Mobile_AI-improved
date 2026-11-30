@@ -404,6 +404,9 @@ internal object ToolArgumentValidator {
         jobsReadWithoutCursor(toolName, arguments)?.let { fresh ->
             return fresh.takeIf { errors(it, schema).isEmpty() }
         }
+        if (operation == "github_search") {
+            searchModeActionCorrection(arguments, schema)?.let { return it }
+        }
         if (operation == "github_search" &&
             arguments.keys.none { it in setOf("view_cursor", "search_id") } &&
             arguments["index_cursor"] in setOf(null, JsonPrimitive(0)) &&
@@ -457,6 +460,37 @@ internal object ToolArgumentValidator {
             }
         }
         return proposal.takeIf { errors(it, schema).isEmpty() }
+    }
+
+    /**
+     * A declared search mode accidentally placed in action is an exact local
+     * alias, not permission to change the query or the repository selection.
+     * Only normalize a fresh source search using the admitted action schema.
+     */
+    internal fun searchModeActionCorrection(arguments: JsonObject, schema: JsonObject): JsonObject? {
+        val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString } ?: return null
+        val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        if (query.isBlank() ||
+            query.length > 200 ||
+            dev.chungjungsoo.gptmobile.data.github.GitHubInspection.issueSearchQualifier.containsMatchIn(query) ||
+            arguments.keys.any { it in setOf("view_cursor", "search_id") } ||
+            arguments["index_cursor"] !in setOf(null, JsonPrimitive(0)) ||
+            arguments["page"] !in setOf(null, JsonPrimitive(1)) ||
+            arguments["mode"] !in setOf(null, action)
+        ) {
+            return null
+        }
+        val properties = schema["properties"] as? JsonObject ?: return null
+        val modes = (properties["mode"] as? JsonObject)?.get("enum") as? JsonArray ?: return null
+        val actions = (properties["action"] as? JsonObject)?.get("enum") as? JsonArray ?: return null
+        if (action !in modes || action in actions) return null
+        val canonical = listOf("search", "search_repository", "search_code").map(::JsonPrimitive).firstOrNull { it in actions }
+            ?: return null
+        val corrected = JsonObject(arguments + mapOf("action" to canonical, "mode" to action))
+        return corrected.takeIf {
+            errors(it, schema).isEmpty() &&
+                GitHubOperationArguments.errors("github_search", it).isEmpty()
+        }
     }
 
     /** A fresh jobs proposal keeps the supplied run ID. A cursor alone needs separate proof of issuance. */

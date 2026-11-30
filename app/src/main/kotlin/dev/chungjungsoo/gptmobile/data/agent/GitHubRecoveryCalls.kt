@@ -18,7 +18,12 @@ internal object GitHubRecoveryCalls {
         // A custom or aliased tool may accept a different read contract. Its declared
         // schema owns admission and its valid invocation must survive replay verbatim.
         if (ToolArgumentValidator.errors(call.arguments, schema).isEmpty()) return call
-        val corrected = when (operation) {
+        val modeAlias = if (operation == "github_search") {
+            ToolArgumentValidator.searchModeActionCorrection(call.arguments, schema)
+        } else {
+            null
+        }
+        val corrected = modeAlias ?: when (operation) {
             "github_read" -> ToolArgumentValidator.boundedReadCorrection(operation, call.arguments, proposeFiniteIntersection = false)
             "github_search" -> {
                 // Repair only schema-bounded options on the first page. An explicit

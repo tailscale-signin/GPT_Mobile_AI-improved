@@ -250,7 +250,8 @@
     "Make the latest matching live CI status request authoritative; a newer denial, mismatched resource or missing transport proof prevents stale head reuse.",
     "Preserve exact repository and branch context in Gateway model-request fixtures and correct Kotlin wrapping in CI recovery and Portuguese voice setup.",
     "Resume authorized same-task CI checkpoints after revalidating the live selected head and exact workflow attempt; retain completed immutable job pages and complete log windows without replaying them as fresh provider evidence.",
-    "Bind cross-turn CI source reuse to explicitly non-shared local checkpoint provenance, exact tool/event/call identity, and the recorded run, attempt and head selectors."
+    "Bind cross-turn CI source reuse to explicitly non-shared local checkpoint provenance, exact tool/event/call identity, and the recorded run, attempt and head selectors.",
+    "Recover explicitly declared first-page source-search modes mistakenly placed in action, retain original invocation identity, and classify unavailable review status tools as resumable local configuration prerequisites rather than remote verification failures."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -392,6 +393,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPartialReadProgress.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubProviderToolCheckpoint.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReadPrerequisiteProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecovery.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRequirementToolFocus.kt",
@@ -1012,6 +1014,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgressTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPartialReadProgressTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReadPrerequisiteProgressTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCallsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRequirementToolFocusTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRetainedSourceDeliveryTest.kt",

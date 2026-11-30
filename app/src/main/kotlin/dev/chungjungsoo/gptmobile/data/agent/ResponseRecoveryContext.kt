@@ -62,11 +62,23 @@ internal class ResponseRecoveryContext(
         val text = event.recoveryResult() ?: return@mapNotNull null
         val content = runCatching<ToolResultContent> { ToolResultContent.Json(Json.parseToJsonElement(text)) }.getOrElse { ToolResultContent.Text(text) }
         val receipt = ToolResultCheckpoint.execution(event)
+        val checkpointIdentityPresent = receipt?.keys.orEmpty().any { it.startsWith("checkpoint_") && it in setOf("checkpoint_call_id", "checkpoint_tool", "checkpoint_dispatched", "checkpoint_shared_result") }
+        val checkpointMatches = receipt?.get("event_id") == JsonPrimitive(event.eventId) &&
+            receipt["run_id"] == JsonPrimitive(event.runId) &&
+            receipt["checkpoint_call_id"] == JsonPrimitive(event.callId) &&
+            receipt["checkpoint_tool"] == JsonPrimitive(event.modelToolName)
+        // Earlier-turn projections must not lend live execution authority to a
+        // copied receipt or to legacy rows that never recorded replay provenance.
+        val trustedReceipt = if (checkpointIdentityPresent && !checkpointMatches) {
+            JsonObject(receipt.orEmpty() - setOf("checkpoint_call_id", "checkpoint_tool", "checkpoint_dispatched", "checkpoint_shared_result"))
+        } else {
+            receipt
+        }
         val result = AgentToolResult(
             event.callId,
             content,
             event.isError,
-            executionReceipt = receipt,
+            executionReceipt = trustedReceipt,
             errorCode = (receipt?.get("error_code") as? JsonPrimitive)?.content,
             sharedResult = receipt?.get("checkpoint_shared_result") == JsonPrimitive(true),
             dispatched = (receipt?.get("checkpoint_dispatched") ?: receipt?.get("dispatched")) != JsonPrimitive(false)

@@ -125,15 +125,21 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             execution["requires_reconciliation"] != JsonPrimitive(false) ||
             execution.positiveInt("read_requests") == null ||
             execution["mutation_requests"] != JsonPrimitive(0) ||
-            execution["checkpoint_shared_result"] == JsonPrimitive(true) ||
-            execution["checkpoint_dispatched"] == JsonPrimitive(false)
+            execution["checkpoint_shared_result"] != JsonPrimitive(false) ||
+            execution["checkpoint_dispatched"] != JsonPrimitive(true) ||
+            execution["checkpoint_call_id"] != JsonPrimitive(result.callId) ||
+            execution.text("checkpoint_tool").let { operationIdentity(it) } != operation
         ) {
             return false
         }
         val scope = execution["resource_context"] as? JsonObject ?: return false
-        return scope.text("owner").isNotBlank() &&
-            scope.text("repo").isNotBlank() &&
-            SHA.matches(arguments.text("expected_head_sha")) &&
+        val requested = repository(arguments) ?: return false
+        val observed = repository(scope) ?: return false
+        if (observed.first.isNullOrBlank() || observed.second.isNullOrBlank()) return false
+        if ((requested.first ?: observed.first) != observed.first || (requested.second ?: observed.second) != observed.second) return false
+        val selectors = listOf("run_id", "run_attempt", "expected_head_sha") + if (action == "logs") listOf("job_id") else emptyList()
+        if (selectors.any { scope[it] != arguments[it] }) return false
+        return SHA.matches(arguments.text("expected_head_sha")) &&
             arguments.positiveLong("run_id") != null &&
             arguments.positiveInt("run_attempt") != null &&
             (action != "logs" || arguments.positiveLong("job_id") != null)

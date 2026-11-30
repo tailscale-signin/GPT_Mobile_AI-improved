@@ -852,6 +852,30 @@ class ToolEventRecorderTest {
     private val runDao = FakeAgentRunDao()
     private val recorder = ToolEventRecorder(dao, runDao, eventIdFactory = { "event-${dao.rows.size + 1}" })
 
+    @Test fun nativeCheckpointPreservesDispatchAndSharedResultIdentity() = runBlocking {
+        val event = recorder.startTool(
+            "ci-run", 0, "saved-jobs", "github_ci", "github_ci__selected",
+            buildJsonObject { put("action", "jobs") }, startedAt = 1L
+        )
+        val result = AgentToolResult(
+            "saved-jobs",
+            ToolResultContent.Json(buildJsonObject { put("total_count", 0) }),
+            false,
+            sharedResult = true,
+            dispatched = false,
+            executionReceipt = buildJsonObject { put("schema", "github.dispatch.v1") }
+        )
+        recorder.finishTool(event.eventId, result, 2L)
+        val saved = dao.rows.single()
+        val receipt = requireNotNull(ToolResultCheckpoint.execution(saved))
+        assertEquals("saved-jobs", receipt["checkpoint_call_id"]?.jsonPrimitive?.content)
+        assertEquals("github_ci__selected", receipt["checkpoint_tool"]?.jsonPrimitive?.content)
+        assertEquals("ci-run", receipt["run_id"]?.jsonPrimitive?.content)
+        assertEquals(event.eventId, receipt["event_id"]?.jsonPrimitive?.content)
+        assertEquals("true", receipt["checkpoint_shared_result"]?.jsonPrimitive?.content)
+        assertEquals("false", receipt["checkpoint_dispatched"]?.jsonPrimitive?.content)
+    }
+
     @Test
     fun gatewayCheckpointKeepsFullResearchThroughSerializationAndPersistence() = runBlocking {
         val research = "Verified evidence 😀 https://example.org/source\n".repeat(4000)

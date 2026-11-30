@@ -238,6 +238,34 @@ class ResponseRecoveryContextTest {
         assertTrue(runCatching { denied.investigationExchanges() }.exceptionOrNull() is SavedEvidenceAccessDenied)
     }
 
+    @Test fun historicalCheckpointIdentityCannotBeBorrowedByAnotherToolEvent() = runTest {
+        val receipt = buildJsonObject {
+            put("schema", "github.dispatch.v1")
+            put("event_id", "ci-event")
+            put("run_id", run.runId)
+            put("checkpoint_call_id", "saved-jobs")
+            put("checkpoint_tool", "github_ci__selected")
+            put("checkpoint_shared_result", false)
+            put("checkpoint_dispatched", true)
+        }
+        val event = ToolEvent(
+            "ci-event", run.runId, 0, "saved-jobs", "connection", "GitHub", "github_ci", "github_ci__selected",
+            """{"action":"jobs","run_id":42}""",
+            ToolResultCheckpoint.encode("""{"jobs":[]}""", "JSON", "Saved jobs", executionReceipt = receipt),
+            "CHECKPOINT_V1", "COMPLETED"
+        )
+        suspend fun restored(row: ToolEvent): AgentToolResult =
+            ResponseRecoveryContext(listOf(run), emptyList(), listOf(row), rootWorkId = "root")
+                .investigationExchanges().single().results.single()
+        assertEquals(receipt, restored(event).executionReceipt)
+        for (changed in listOf(event.copy(callId = "other"), event.copy(eventId = "other"), event.copy(modelToolName = "github_ci__other"))) {
+            val observed = requireNotNull(restored(changed).executionReceipt)
+            assertFalse(observed.containsKey("checkpoint_dispatched"))
+            assertFalse(observed.containsKey("checkpoint_shared_result"))
+            assertFalse(observed.containsKey("checkpoint_call_id"))
+        }
+    }
+
     @Test fun blockedSavedMutationIsTypedAndNeverDispatched() = runTest {
         val arguments = buildJsonObject {
             put("action", "commit")

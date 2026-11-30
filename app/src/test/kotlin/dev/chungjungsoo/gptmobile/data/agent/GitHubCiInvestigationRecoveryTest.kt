@@ -218,7 +218,12 @@ class GitHubCiInvestigationRecoveryTest {
                     false,
                     executionReceipt = buildJsonObject {
                         put("schema", "github.dispatch.v1")
-                        put("resource_context", observedScope)
+                        put(
+                            "resource_context",
+                            JsonObject(observedScope + call.arguments.filterKeys { it in setOf("run_id", "run_attempt", "expected_head_sha", "job_id") })
+                        )
+                        put("checkpoint_call_id", call.callId)
+                        put("checkpoint_tool", call.name)
                         put("live_read_status", "PERFORMED")
                         put("live_read_performed", true)
                         put("read_source", "LIVE")
@@ -318,6 +323,20 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive("jobs"), resume(listOf(partial, log)).arguments["action"])
         val shared = jobs.copy(results = jobs.results.map { it.copy(sharedResult = true) })
         assertEquals(JsonPrimitive("jobs"), resume(listOf(shared, log)).arguments["action"])
+        val old = jobs.copy(results = jobs.results.map { result ->
+            result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() - "checkpoint_shared_result"))
+        })
+        assertEquals(JsonPrimitive("jobs"), resume(listOf(old, log)).arguments["action"])
+        val foreign = jobs.copy(results = jobs.results.map { result ->
+            result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("checkpoint_call_id" to JsonPrimitive("other-call"))))
+        })
+        assertEquals(JsonPrimitive("jobs"), resume(listOf(foreign, log)).arguments["action"])
+        val wrongAttempt = jobs.copy(results = jobs.results.map { result ->
+            val receipt = requireNotNull(result.executionReceipt)
+            val resource = receipt["resource_context"] as JsonObject
+            result.copy(executionReceipt = JsonObject(receipt + ("resource_context" to JsonObject(resource + ("run_attempt" to JsonPrimitive(3))))))
+        })
+        assertEquals(JsonPrimitive("jobs"), resume(listOf(wrongAttempt, log)).arguments["action"])
     }
 
     @Test fun emptyRunInventoryStillChecksThePinnedRevision() {

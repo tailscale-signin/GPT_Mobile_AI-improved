@@ -128,6 +128,8 @@ class ToolEventRecorder @Inject constructor(
                                     put("event_id", eventId)
                                     put("checkpoint_dispatched", receipt.dispatched)
                                     put("checkpoint_shared_result", receipt.sharedResult)
+                                    put("checkpoint_call_id", receipt.callId)
+                                    put("checkpoint_tool", startedEvent?.modelToolName.orEmpty())
                                     startedEvent?.startedAt?.let { put("started_at", it) }
                                     put("completed_at", completedAt)
                                 }

@@ -249,7 +249,8 @@
     "Keep per-resource GitHub cooldowns visible after unrelated healthy responses, preserve exact HTTP-date deadlines, and reject stale or incomplete quota observations that would clear active restrictions.",
     "Make the latest matching live CI status request authoritative; a newer denial, mismatched resource or missing transport proof prevents stale head reuse.",
     "Preserve exact repository and branch context in Gateway model-request fixtures and correct Kotlin wrapping in CI recovery and Portuguese voice setup.",
-    "Resume authorized same-task CI checkpoints after revalidating the live selected head and exact workflow attempt; retain completed immutable job pages and complete log windows without replaying them as fresh provider evidence."
+    "Resume authorized same-task CI checkpoints after revalidating the live selected head and exact workflow attempt; retain completed immutable job pages and complete log windows without replaying them as fresh provider evidence.",
+    "Bind cross-turn CI source reuse to explicitly non-shared local checkpoint provenance, exact tool/event/call identity, and the recorded run, attempt and head selectors."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",

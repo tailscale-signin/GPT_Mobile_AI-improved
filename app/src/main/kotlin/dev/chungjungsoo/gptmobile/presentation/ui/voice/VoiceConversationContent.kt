@@ -135,7 +135,8 @@ internal data class VoiceConversationUiState(
     val forcedAlignmentModel: LocalVoiceModelState? = null,
     val forcedAlignmentEnabled: Boolean = true,
     val portugueseModel: LocalVoiceModelState? = null,
-    val portugueseModelEnabled: Boolean = true
+    val portugueseModelEnabled: Boolean = true,
+    val portugueseReplayReady: Boolean = false
 )
 
 internal class VoiceConversationActions(
@@ -427,7 +428,9 @@ private fun VoiceConversationRecovery(state: VoiceConversationUiState, actions: 
         TextButton(onClick = actions.openVoiceConfiguration) { Text("Change voice configuration") }
         TextButton(onClick = actions.listen, enabled = state.remaining == 0) { Text("Try microphone after repair") }
     }
-    if (!state.textOnlyReply && state.session.reply.isNotBlank() && state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.ERROR)) TextButton(onClick = actions.replay) { Text("Replay reply") }
+    if ((!state.textOnlyReply || state.portugueseReplayReady) && state.session.reply.isNotBlank() && state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.ERROR)) {
+        TextButton(onClick = actions.replay, modifier = Modifier.testTag("voice_replay_reply")) { Text("Replay reply") }
+    }
     if (state.waitingApproval || state.session.phase == VoicePhase.ERROR || !state.enabled || !state.recognitionReady) TextButton(onClick = actions.openChat) { Text("Continue in chat") }
 }
 

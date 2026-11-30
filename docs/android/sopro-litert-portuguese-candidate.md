@@ -142,3 +142,16 @@ The complete pipeline, descriptor compatibility (especially the pinned base
 contract), device memory and actual LiteRT invocations remain unqualified.
 The tokenizer and session/factory wiring still must be implemented. No active
 voice setting or translation behavior is changed.
+
+## Portuguese tokenizer increment
+
+The candidate now verifies the original SentencePiece model and parses its
+UNIGRAM vocabulary, user-defined Portuguese language tag, byte fallback and
+compiled normalization trie. It retains accents, uses the publisher's text
+preparation conventions, adds model-defined BOS/EOS and rejects sequences that
+would exceed the 127-token AR prefix. It never silently truncates translation
+text or accepts arbitrary language-control markup. Synthetic text and corrupt
+model tests are included; exact publisher token-oracle comparison remains a
+required gate before use. No active voice routing changes.
+
+Tokenizer contract reference: https://huggingface.co/litert-community/sopro-v2-turbo/blob/a92f0dda86b17e3976756743af3a60fa81f7acc2/android/app/src/main/java/com/sopro/SpTokenizer.kt

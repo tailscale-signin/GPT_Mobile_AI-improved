@@ -262,6 +262,26 @@ class GitHubSearchTraversalTest {
         put("max_new_blobs", maxBlobs)
     }
 
+    @Test fun narrowPathMissProvidesPinnedOutsideScopeHintsWithoutBroadeningOrDownloadingSource() = runBlocking {
+        val fixture = fixture(10)
+        val narrow = JsonObject(args("paths") + mapOf(
+            "query" to JsonPrimitive("File001.kt"),
+            "path_prefix" to JsonPrimitive("app/src/main/java")
+        ))
+        val first = fixture.session.execute("search_repository", "owner", "repo", narrow).jsonObject
+        assertEquals(JsonPrimitive(0), first["returned"])
+        assertEquals(JsonPrimitive(true), first["complete"])
+        assertTrue(first.getValue("items").jsonArray.isEmpty())
+        assertEquals(listOf(JsonPrimitive("src/File001.kt")), first.getValue("outside_scope_path_hints").jsonArray.toList())
+        assertTrue(first.getValue("path_scope_note").jsonPrimitive.content.contains("does not establish absence"))
+        val cached = fixture.session.execute("search_repository", "owner", "repo", narrow).jsonObject
+        assertEquals(first["outside_scope_path_hints"], cached["outside_scope_path_hints"])
+        assertEquals(JsonPrimitive(true), cached["cache_hit"])
+        val filtered = fixture.session.execute("search_repository", "owner", "repo", JsonObject(narrow + ("file_extension" to JsonPrimitive("java")))).jsonObject
+        assertFalse("outside_scope_path_hints" in filtered)
+        assertEquals(0, fixture.blobs.get())
+    }
+
     @Test fun pathPagesTraverseOnceWithoutDownloadingBlobs() = runBlocking {
         val fixture = fixture(105)
         val first = fixture.session.execute("search_repository", "owner", "repo", args("paths")).jsonObject

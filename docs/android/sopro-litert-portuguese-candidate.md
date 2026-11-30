@@ -155,3 +155,27 @@ model tests are included; exact publisher token-oracle comparison remains a
 required gate before use. No active voice routing changes.
 
 Tokenizer contract reference: https://huggingface.co/litert-community/sopro-v2-turbo/blob/a92f0dda86b17e3976756743af3a60fa81f7acc2/android/app/src/main/java/com/sopro/SpTokenizer.kt
+
+## Candidate session assembly and final PCM conditioning
+
+The candidate now connects the real CPU reference encoders, Portuguese tokenizer,
+AR prefix and sampler, acoustic solver, both vocoder paths and host waveform
+conditioning through `SoproLiteRtCandidateSession.createEngine`. This explicit
+factory requires an authorized mono 24 kHz reference, a verified immutable model
+lease, a caller-owned memory admission check and a retirement quarantine callback.
+The reference features are cached only inside the one session. A canceled,
+nonfinite, length-truncated or failed phrase is never passed to playback. Native
+retirement failure, including a suppressed failure during synthesis, prevents
+lease release and reuse. The conditioning path matches reference level within a
+bounded gain range, trims leading/trailing silence, softly limits peaks and
+applies an end fade. It deliberately rejects extreme, silent or constant raw
+waveforms before postprocessing. It uses the existing phrase-level timing and
+pitch-preserving tempo pipeline; no word alignment is asserted.
+
+This is a source-level candidate chain, not an enabled production voice. Native
+model loading and output, publisher fixture parity, actual peak memory, runtime
+latency, regional intelligibility and translation compatibility still require
+validation. The memory admission constants are conservative provisional floors,
+not measured residency. The 127-token text limit rejects oversized phrases;
+a production segmenter must preserve the complete source before exposing this
+engine. Model installation and reference selection remain caller responsibilities.

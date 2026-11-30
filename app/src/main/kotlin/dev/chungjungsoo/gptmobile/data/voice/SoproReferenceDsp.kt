@@ -55,6 +55,9 @@ internal class SoproReferenceDsp private constructor(private val constants: Byte
         return Features(speaker, semantic, acoustic, reference.second)
     }
 
+    fun vocoderMel(plan: SoproHostContract.AcousticPlan, solved: FloatArray): FloatArray =
+        SoproVocoderHost.extractMel(plan, solved, mean, std)
+
     private enum class Kind { SPEAKER, SEMANTIC, ACOUSTIC }
 
     private fun mel(wav: FloatArray, kind: Kind, window: FloatArray, bank: FloatArray, checkActive: () -> Unit): FloatArray {

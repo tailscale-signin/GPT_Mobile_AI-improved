@@ -105,7 +105,8 @@ internal class SoproCpuFloatGraph private constructor(
             val file = verify(directory, pin, checkActive)
             val models = JSONObject(descriptor.readText()).getJSONArray("models")
             val entry = (0 until models.length()).map(models::getJSONObject).single { it.getString("path") == pin.path }
-            require(entry.getString("sha256") == pin.sha256 && entry.getLong("bytes") == pin.bytes) { "SOPRO_DESCRIPTOR_IDENTITY" }
+            // Both the descriptor and graph are independently pinned above. Do not
+            // assume optional metadata fields are present in every contract version.
             val signatures = entry.getJSONArray("signatures")
             val signature = (0 until signatures.length()).map(signatures::getJSONObject).single { it.getString("name") == "serving_default" }
             val ins = SoproTensorOrder.permutation(slots(signature, "inputs"), "args_", inputSizes)

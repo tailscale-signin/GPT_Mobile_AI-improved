@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
 import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
@@ -297,6 +298,28 @@ class VoicePlaybackSelectionTest {
         val cache = VoiceTranslationFactoryCache(factories = mapOf(voiceTranslationFactoryKey(target) to portuguese))
         assertSame(portuguese, selectTranslationPreparationFactory(true, pair, cache, null, VoicePhase.LISTENING, false))
         assertNull(selectTranslationPreparationFactory(true, pair.copy(portugueseProfile = regional.portugueseProfile), cache, null, VoicePhase.LISTENING, false))
+    }
+
+    @Test fun spokenAzoreanTranslationChecksStoreDespiteStaleReadiness() {
+        val profile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL, .5f)
+        val target = VoiceTranslationTarget("en-US", "pt-PT", PortugueseSpeechCatalog.DEFAULT_VOICE, VoiceLanguageOutput.SPOKEN, profile)
+        assertTrue(shouldPrepareSpokenTranslation(target, cachedModelReady = false))
+        assertTrue(shouldPrepareSpokenTranslation(target, cachedModelReady = true))
+        assertFalse(shouldPrepareSpokenTranslation(target.copy(output = VoiceLanguageOutput.TEXT_ONLY, voiceId = ""), cachedModelReady = true))
+        val french = VoiceTranslationTarget("en-US", "fr-FR", "estelle")
+        assertFalse(shouldPrepareSpokenTranslation(french, cachedModelReady = false))
+        assertTrue(shouldPrepareSpokenTranslation(french, cachedModelReady = true))
+    }
+
+    @Test fun missingPortuguesePackShowsActionableRecoveryWithoutOverridingTextOnly() {
+        for (language in listOf("pt-PT", "pt-PT-azores")) {
+            for (status in listOf(null, LocalVoiceModelStatus.NOT_INSTALLED, LocalVoiceModelStatus.FAILED, LocalVoiceModelStatus.CHECKING, LocalVoiceModelStatus.DOWNLOADING)) {
+                assertTrue(portuguesePackNotice(language, VoiceLanguageOutput.SPOKEN, status).orEmpty().isNotBlank())
+                assertNull(portuguesePackNotice(language, VoiceLanguageOutput.TEXT_ONLY, status))
+            }
+            assertNull(portuguesePackNotice(language, VoiceLanguageOutput.SPOKEN, LocalVoiceModelStatus.READY))
+        }
+        assertNull(portuguesePackNotice("pt-BR", VoiceLanguageOutput.SPOKEN, LocalVoiceModelStatus.NOT_INSTALLED))
     }
 
     private fun factory(name: String) = object : VoicePhraseEngineFactory {

@@ -285,6 +285,7 @@ class VoiceSession(
         audio.configureInterruption(interruptionAllowed()) { if (interruptionAllowed() && state.phase == VoicePhase.SPEAKING) interrupt() }
     }
     var speakWhileGenerating = true
+
     /** Some non-incremental models need stable sentences for natural prosody. */
     internal var preferNaturalSpeechPhrases = false
     internal var performanceMode = VoicePerformanceMode.BALANCED

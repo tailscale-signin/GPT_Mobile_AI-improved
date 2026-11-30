@@ -265,7 +265,8 @@
     "Register the exact Sopro Portuguese candidate tokenizer, verified model store, LiteRT CPU session, PCM processing, and associated test paths included in this revision; runtime and physical-device speech qualification remain pending.",
     "Reserve a larger bounded replay envelope when existing context permits; recover exact undispatched PR and workflow pagination restarts without crediting abandoned coverage, and reset stale PR page offsets when a self-test refreshes its revision.",
     "Register exact Sopro candidate audition, token-aware segmentation and the bounded Windows graph-index test runner/test files present in this revision. Preserve the existing device, speech-quality and hosted durability qualification requirements.",
-    "Repair the managed Docker timestamp assertion, correct Sopro candidate argument wrapping, and retain a finite Windows-only graph-index durability CI deadline with regression coverage."
+    "Repair the managed Docker timestamp assertion, correct Sopro candidate argument wrapping, and retain a finite Windows-only graph-index durability CI deadline with regression coverage.",
+    "Bound completed shared tool-call cache entries and use monotonic expiration while retaining active physical requests, existing authorization scope and per-subscriber call identities."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -324,7 +325,8 @@
     "Offline backup verification authenticates the archive and SQLite integrity, not remote outcomes or all inner encrypted records. It does not reclaim live storage capacity or authorize journal pruning.",
     "Archive registration is local stopped-host maintenance and admission accounting only. It preserves live records, does not reclaim physical disk space, and enforces an absolute 16,384 retained-job ceiling alongside the 4,096 uncredited-job ceiling.",
     "The registered Sopro candidate remains disabled. Tokenizer, reference/session wiring, actual LiteRT execution, waveform parity and physical/acoustic qualification remain outstanding; registration is not runtime acceptance.",
-    "The diagnostic replay and pagination regressions are source-bound; live build-153 incident reproduction, complete conformance and exact-head CI remain required."
+    "The diagnostic replay and pagination regressions are source-bound; live build-153 incident reproduction, complete conformance and exact-head CI remain required.",
+    "The shared tool-call cache change bounds idle entry count, not aggregate payload bytes; full Android coroutine and device memory qualification remain pending."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -465,6 +467,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationTool.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphTool.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedToolCallBroker.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAdmissionEvidence.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt",
@@ -1114,6 +1117,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphPrerequisiteTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphSummaryReceiptTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryMapToolTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedToolCallBrokerTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAuditBatchIntegrationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAuditModelQueueTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunnerTest.kt",

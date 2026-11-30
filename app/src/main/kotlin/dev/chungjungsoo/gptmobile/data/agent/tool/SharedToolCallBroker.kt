@@ -26,7 +26,7 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 class SharedToolCallBroker(
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
-    private val nowMillis: () -> Long = System::currentTimeMillis
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L }
 ) {
     private data class Key(
         val scopeId: String,
@@ -123,6 +123,10 @@ class SharedToolCallBroker(
                 entry.subscribers--
                 (entry.subscribers == 0 && !entry.result.isCompleted).also { cancel ->
                     if (cancel) entries.remove(key, entry)
+                    if (entry.subscribers == 0 && entry.result.isCompleted) {
+                        purgeExpired(nowMillis())
+                        trimCompleted()
+                    }
                 }
             }
             // Join native/network cleanup before the last subscriber releases its owner.
@@ -136,8 +140,21 @@ class SharedToolCallBroker(
         }
     }
 
+    // Bound idle retained results independently of active physical requests.
+    // Subscribers already holding a result keep their own reference.
+    private fun trimCompleted() {
+        val completed = entries.entries.filter { (_, entry) ->
+            entry.subscribers == 0 && entry.result.isCompleted
+        }
+        val excess = completed.size - MAX_COMPLETED_ENTRIES
+        if (excess <= 0) return
+        completed.sortedBy { it.value.completedAtMillis ?: Long.MIN_VALUE }.take(excess).forEach { (key, entry) ->
+            entries.remove(key, entry)
+        }
+    }
+
     private fun Entry.isExpired(now: Long): Boolean =
-        result.isCompleted && completedAtMillis?.let { now - it >= ttlMillis } == true
+        result.isCompleted && completedAtMillis?.let { now - it !in 0 until ttlMillis } == true
 
     private fun canonicalJson(element: JsonElement): String = when (element) {
         is JsonObject ->
@@ -157,5 +174,6 @@ class SharedToolCallBroker(
 
     private companion object {
         const val DEFAULT_TTL_MILLIS = 30_000L
+        const val MAX_COMPLETED_ENTRIES = 32
     }
 }

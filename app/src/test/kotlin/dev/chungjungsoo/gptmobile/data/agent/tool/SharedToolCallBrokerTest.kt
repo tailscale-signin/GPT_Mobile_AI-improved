@@ -244,6 +244,59 @@ class SharedToolCallBrokerTest {
     }
 
     @Test
+    fun `completed cache pressure evicts old results without duplicating an active read`() = runTest {
+        var now = 0L
+        val broker = SharedToolCallBroker(nowMillis = { now })
+        val release = CompletableDeferred<Unit>()
+        val pending = async {
+            broker.executeShared("scope", "tool", "owner", buildJsonObject { put("key", -1) }) {
+                release.await()
+                AgentToolResult("owner", ToolResultContent.Text("pending"), false)
+            }
+        }
+        runCurrent()
+        var calls = 0
+        suspend fun read(key: Int, id: String): AgentToolResult =
+            broker.executeShared("scope", "tool", id, buildJsonObject { put("key", key) }) {
+                calls++
+                AgentToolResult(id, ToolResultContent.Text("result-$key"), false)
+            }
+
+        repeat(40) { key ->
+            now++
+            read(key, "first-$key")
+        }
+        val follower = async {
+            broker.executeShared("scope", "tool", "follower", buildJsonObject { put("key", -1) }) {
+                error("Cache pressure must not duplicate the active request")
+            }
+        }
+        runCurrent()
+        assertTrue(pending.isActive)
+        release.complete(Unit)
+        assertEquals(pending.await().content, follower.await().content)
+        assertEquals("follower", follower.await().callId)
+        assertEquals("recent", read(39, "recent").callId)
+        assertEquals(40, calls)
+        read(0, "evicted")
+        assertEquals(41, calls)
+    }
+
+    @Test
+    fun `a backward clock does not extend cached result validity`() = runTest {
+        var now = 1000L
+        val broker = SharedToolCallBroker(nowMillis = { now })
+        broker.executeShared("scope", "tool", "first", buildJsonObject {}) {
+            AgentToolResult("first", ToolResultContent.Text("old"), false)
+        }
+        now = 999L
+        val fresh = broker.executeShared("scope", "tool", "second", buildJsonObject {}) {
+            AgentToolResult("second", ToolResultContent.Text("fresh"), false)
+        }
+        assertEquals(ToolResultContent.Text("fresh"), fresh.content)
+    }
+
+    @Test
     fun `failed results are retried instead of cached`() = runTest {
         val broker = SharedToolCallBroker()
         val first = broker.executeShared("scope", "tool", "first", buildJsonObject {}) {

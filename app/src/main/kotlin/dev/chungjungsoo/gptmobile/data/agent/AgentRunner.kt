@@ -345,7 +345,8 @@ class AgentRunner(
                     }
                 }
                 val authorizedPageTools = if (pendingSavedPages.isEmpty()) emptyList() else exposedDefinitions.filter { it.name in executableToolByName }
-                val owedSchema = automaticRecovery?.owedPageSchema(pendingSavedPages, authorizedPageTools, exchanges, replayRenderCache)
+                val recoveryPageBudget = minOf(admittedReplayLimit, limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144))
+                val owedSchema = automaticRecovery?.owedPageSchema(pendingSavedPages, authorizedPageTools, exchanges, replayRenderCache, recoveryPageBudget)
                 val offered = selectedForRound(exposedDefinitions, selectDefinitions)
                 val selected = pendingInvestigationSchema?.takeIf { it.name in executableToolByName }?.let { required ->
                     listOf(required) + offered.filterNot { it.name == required.name }
@@ -380,7 +381,7 @@ class AgentRunner(
                         continue
                     }
                     val pending = pendingSavedPages.filterKeys { it in preparedRound.unacknowledgedSavedPages }
-                    val reopenSchema = automaticRecovery?.owedPageSchema(pending, authorizedPageTools)
+                    val reopenSchema = automaticRecovery?.owedPageSchema(pending, authorizedPageTools, exchanges, replayRenderCache, recoveryPageBudget, reopenAvailable = true)
                     if (reopenSchema != null && reopenSchema != owedSchema) {
                         roundDefinitions = fitRoundDefinitions(state, selected, initialSchemaTokens, completedOperations, reopenSchema) ?: return
                     }

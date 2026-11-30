@@ -689,6 +689,7 @@ private fun VoiceChatSessionScreen(
             kokoroOutput?.configureCaptionAlignment(captions)
             session.performanceMode = performance
             session.speakWhileGenerating = speakWhileGenerating
+            session.preferNaturalSpeechPhrases = outputSelection().factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU
             if (session.states.value.speaker != (spokenReplies && outputSelection().canSpeak) && (spokenReplies && outputSelection().canSpeak || !session.states.value.awaitingReply)) session.speaker()
             // Configure before permitting the first listen, including after restoring the screen.
             systemAudio.synthesisLanguageTag = outputSpeechProfile().tag
@@ -749,12 +750,13 @@ private fun VoiceChatSessionScreen(
         systemAudio.languageTag = captureLanguage()
         systemAudio.allowOnlineSpeech = onlineAllowed
         systemAudio.speechRate = rate
-        audio.kokoroVoice = portuguesePlaybackToken(kokoroVoice, output.factory)
+        audio.kokoroVoice = if (translationOutput != null && output.canSpeak) kokoroVoice ?: KokoroVoice.HEART else portuguesePlaybackToken(kokoroVoice, output.factory)
         kokoroOutput?.configureThreads(kokoroThreads)
         kokoroOutput?.configurePacing(pause, performance)
         kokoroOutput?.configureCaptionAlignment(captions)
         session.performanceMode = performance
         session.speakWhileGenerating = speakWhileGenerating
+        session.preferNaturalSpeechPhrases = output.factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU
         session.editBeforeSend = editBeforeSend
         session.translationOnly = translationMode
     }
@@ -781,6 +783,7 @@ private fun VoiceChatSessionScreen(
         audio.kokoroVoice = kokoroVoice ?: KokoroVoice.HEART.takeIf { output.canSpeak }
         kokoroOutput?.configureEngine(output.factory)
         val canSpeak = output.canSpeak
+        session.preferNaturalSpeechPhrases = output.factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU
         if (!canSpeak) kokoroOutput?.cancelPrewarm()
         audio.synthesisSupported = canSpeak
         if (session.states.value.speaker != (spokenReplies && canSpeak) && (spokenReplies && canSpeak || !session.states.value.awaitingReply)) session.speaker()
@@ -2050,7 +2053,9 @@ private fun VoiceChatSessionScreen(
                     portugueseReplayReady = portugueseReplayAvailable(
                         acceptedPortuguesePlayback(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision)),
                         backend.portugueseModel?.status
-                    ),
+                    ) || translationOutput?.target?.let { target ->
+                        target.canSpeak && backend.translationModelReady(target.targetLanguage)
+                    } == true,
                     replyAvailabilityNotice = if (translationMode) translationSetupNotice else replyAvailabilityNotice(),
                     recognitionConfiguration = recognitionConfiguration,
                     replyLanguageProfiles = backend.replyLanguageProfiles(synthesis),

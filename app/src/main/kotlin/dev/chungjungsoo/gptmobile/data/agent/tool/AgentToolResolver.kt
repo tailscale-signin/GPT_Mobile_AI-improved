@@ -401,13 +401,23 @@ class AgentToolResolver @Inject constructor(
         } else {
             emptyList()
         }
+        // Resolve the selected GitHub MCP connection before a live repository
+        // task enters the model loop. Unrelated connections retain lazy discovery.
+        // This changes discovery timing only; binding and privacy policy still apply.
+        val repositoryPreflight = userMessage?.content?.let {
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(it, selectedRepository = chatToolConfig?.github != null).repository &&
+                !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(it)
+        } == true
         if (mcpGroups.isNotEmpty()) {
             val mcpResults = coroutineScope {
                 mcpGroups.map { mcpBindings ->
                     async {
                         val connection = requireNotNull(mcpBindings.first().connection)
                         try {
-                            resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cachedCataloguesOnly, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true) to null
+                            val livePreflight = repositoryPreflight &&
+                                connection.isGitHubMcpEndpoint() &&
+                                (chatToolConfig?.github?.connectionUid?.let { it == connection.connectionUid } != false)
+                            resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cachedCataloguesOnly && !livePreflight, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true) to null
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: DispatchPolicyChangedException) {

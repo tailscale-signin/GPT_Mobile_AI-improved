@@ -257,7 +257,8 @@
     "Keep the derived bulk-issue inventory obligation when a retained acceptance contract removes presentation-only headings; correct the heading regression fixture and synchronize the task-clock source inventory.",
     "Register the Sopro LiteRT Portuguese candidate-only asset manifest, explicit integrity preparation, audition PCM controls, tests and documentation. No Android runtime enablement, real model inference or acoustic/device qualification is claimed.",
     "Do not score absent terminal recognition text as observed word errors; keep available paced timing, preserve genuine incorrect-final accuracy, and bind resumed recognition benchmarks and CPU calibration to protocol v3.",
-    "Preserve search engine failure provenance when the tool-result allowance is exhausted, identify unsent versus withheld searches, and skip optional page reads after the aggregate consumes the turn budget."
+    "Preserve search engine failure provenance when the tool-result allowance is exhausted, identify unsent versus withheld searches, and skip optional page reads after the aggregate consumes the turn budget.",
+    "Retain named Android CI failures from bounded head and tail log samples and publish exact-attempt partial JUnit failure evidence when the early regression gate blocks the full suite. Preserve full-suite and release qualification gates."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -2375,6 +2376,8 @@
     "scripts/check_local_runtime_apk.py",
     "scripts/check_mediapipe_android_smoke.py",
     "scripts/check_speech_native_contracts.sh",
+    "scripts/collect_app_audit_qualification.py",
+    "scripts/collect_ci_diagnostics.py",
     "scripts/generate_repository_reference.py",
     "scripts/github_capability_acceptance.py",
     "scripts/github_conformance_core.py",
@@ -2394,6 +2397,7 @@
     "scripts/test_gitleaks_model_pin.py",
     "scripts/test_secret_history_integrity.py",
     "scripts/testdata/pocket-forced-alignment-inputs.json",
+    "scripts/tests/test_app_audit_qualification_evidence.py",
     "scripts/tests/test_azorean_asr_evaluation.py",
     "scripts/tests/test_azorean_bridge_evaluation.py",
     "scripts/tests/test_azorean_dialect_bridge.py",

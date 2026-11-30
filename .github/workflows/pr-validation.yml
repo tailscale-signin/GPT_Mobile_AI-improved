@@ -167,6 +167,7 @@ jobs:
             fi
           }
           trap preserve_early_results EXIT
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$results_dir/started-at.txt"
           # Use the normal Android/Room/coroutine test runtime and assertions.
           # The full suite below still reruns every test and generates coverage.
           python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:testDebugUnitTest --rerun --no-daemon --console=plain --max-workers=1 \
@@ -232,6 +233,24 @@ jobs:
         with:
           name: early-android-regressions-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           path: build/reports/early-android-regressions/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Collect compact early CI failure evidence
+        if: failure() && steps.early_regressions.outcome == 'failure'
+        run: >-
+          python3 scripts/collect_app_audit_qualification.py
+          --junit-dir build/reports/early-android-regressions/junit
+          --started-at-file build/reports/early-android-regressions/started-at.txt
+          --ci-failure-output build/reports/early-android-regressions/ci-junit.json
+          --ci-failure-subset
+
+      - name: Publish attempt-specific early CI diagnosis evidence
+        if: failure() && steps.early_regressions.outcome == 'failure'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ci-junit-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          path: build/reports/early-android-regressions/ci-junit.json
           if-no-files-found: warn
           retention-days: 14
 

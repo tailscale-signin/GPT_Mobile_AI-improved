@@ -380,7 +380,10 @@ def main():
     parser.add_argument('--coverage', type=Path)
     parser.add_argument('--output', type=Path, default=Path('app-audit-source-qualification.json'))
     parser.add_argument('--ci-failure-output', type=Path, help='Compact current JUnit failures for the GitHub CI diagnosis tool.')
+    parser.add_argument('--ci-failure-subset', action='store_true', help='Publish only partial failure evidence for an explicitly selected early suite, never qualification.')
     args = parser.parse_args()
+    if args.ci_failure_subset and not (args.ci_failure_output and args.junit_dir and args.started_at_file):
+        parser.error('--ci-failure-subset requires explicit JUnit directories, start time and CI failure output')
     try:
         since = timestamp(args.started_at_file.read_text().strip()) if args.started_at_file and args.started_at_file.is_file() else None
         directories = args.junit_dir or [ROOT / 'app/build/test-results/testDebugUnitTest']
@@ -389,6 +392,14 @@ def main():
             raise ValueError('JUnit report count exceeds the collection bound')
         now = datetime.now(timezone.utc)
         junit = junit_observations(reports, since, now)
+        if args.ci_failure_subset:
+            # The early gate is not the full suite. Preserve exact observed failures
+            # without emitting an application qualification or measured coverage.
+            report = ci_junit_report(*junit, checkout_identity(ROOT, os.environ), os.environ, ROOT)
+            report['partial'] = True
+            args.ci_failure_output.parent.mkdir(parents=True, exist_ok=True)
+            args.ci_failure_output.write_text(json.dumps(report) + '\n')
+            return bool(junit[1])
         result = collect(ROOT, reports, since, now, args.coverage, junit=junit)
         try:
             runtime = subprocess.run(['java', '-version'], capture_output=True, text=True, timeout=10, check=True)

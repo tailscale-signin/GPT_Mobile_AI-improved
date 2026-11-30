@@ -12,8 +12,11 @@ ERROR = re.compile(
     r'(?:^e: |error:|fatal:|FAILURE:|Caused by:|Execution failed for task|OutOfMemoryError|'
     r'licenses? not accepted|Could not resolve|'
     r'#\s*(?:SIG(?:SEGV|BUS|ABRT|ILL|FPE)\b|EXCEPTION_ACCESS_VIOLATION\b|C\s+\[[^]]+\])|'
-    r"Process '[^']+' finished with non-zero exit value \d+)", re.I)
+    r"Process '[^']+' finished with non-zero exit value \d+|"
+    r'(?:^|\s)[A-Za-z_$][\w.$]*\s+>\s+.{1,400}\s+FAILED\s*$|'
+    r'\b\d+ tests? completed, [1-9]\d* failed\b)', re.I)
 TOKEN = re.compile(r'(?:gh[pousr]_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+|(?:token|password|secret|authorization)\s*[:=]\s*\S+)', re.I)
+MAX_LOG_BYTES = 8 * 1024 * 1024
 
 
 def summarize(text):
@@ -28,6 +31,34 @@ def summarize(text):
             'groups': [{'message': message, 'count': count} for message, count in list(grouped.items())[:30]]}
 
 
+def capture_log(path, max_bytes=MAX_LOG_BYTES):
+    """Read complete small logs or bounded, non-overlapping whole-line head/tail samples."""
+    if max_bytes < 2:
+        raise ValueError('Log capture requires at least two bytes')
+    with path.open('rb') as stream:
+        size = os.fstat(stream.fileno()).st_size
+        if size <= max_bytes:
+            chunks = [stream.read(size)]
+        else:
+            head_bytes = max_bytes // 2
+            tail_bytes = max_bytes - head_bytes
+            head = stream.read(head_bytes)
+            # A cut line could manufacture a failure or split a credential.
+            head = head[:head.rfind(b'\n') + 1]
+            stream.seek(size - tail_bytes - 1)
+            boundary = stream.read(1)
+            tail = stream.read(tail_bytes)
+            if boundary != b'\n':
+                first_newline = tail.find(b'\n')
+                tail = tail[first_newline + 1:] if first_newline >= 0 else b''
+            chunks = [head, tail]
+    captured = sum(map(len, chunks))
+    return {'file': path.name, 'truncated': captured < size,
+            'capture_scope': 'FULL' if captured == size else 'HEAD_AND_TAIL',
+            'captured_bytes': captured, 'omitted_bytes': max(0, size - captured),
+            **summarize('\n'.join(chunk.decode('utf-8', errors='replace') for chunk in chunks))}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('logs', nargs='*')
@@ -38,9 +69,7 @@ def main():
         path = Path(name)
         if not path.is_file():
             continue
-        with path.open('rb') as stream:
-            data = stream.read(1024 * 1024)
-        reports.append({'file': path.name, 'truncated': path.stat().st_size > len(data), **summarize(data.decode('utf-8', errors='replace'))})
+        reports.append(capture_log(path))
     result = {'schema_version': 1, 'head_sha': os.getenv('GITHUB_SHA'), 'run_id': os.getenv('GITHUB_RUN_ID'), 'reports': reports}
     Path(args.output).write_text(json.dumps(result, indent=2) + '\n')
     if os.getenv('GITHUB_STEP_SUMMARY'):
@@ -48,7 +77,7 @@ def main():
             stream.write('\n### First actionable failures\n\n')
             for report in reports:
                 # Escape markdown so remote output cannot inject summary links or HTML.
-                message = (report['first_actionable_failure'] or 'No recognized failure in captured prefix').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('`', "'")
+                message = (report['first_actionable_failure'] or 'No recognized failure in captured log data').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('`', "'")
                 stream.write(f"- {report['file']}: `{message}`\n")
 
 

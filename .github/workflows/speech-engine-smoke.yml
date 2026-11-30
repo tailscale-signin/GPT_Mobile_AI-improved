@@ -3,7 +3,7 @@ name: Speech engine model smoke
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feature/windows-native-benchmark-kit]
   merge_group:
   workflow_dispatch:
 

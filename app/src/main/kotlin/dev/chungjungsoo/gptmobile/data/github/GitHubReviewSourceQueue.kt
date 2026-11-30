@@ -13,24 +13,37 @@ internal object GitHubReviewSourceQueue {
     const val MAX_WINDOWS = 8
     private const val MAX_LOCAL_PAGES = 4
     private const val WINDOW_LINES = 160
+    private const val PREVIEW_LINES = 48
+    private const val PREVIEW_WINDOWS = 2
     private val source = Regex("(?i)\\.(?:kt|kts|java|py|js|jsx|ts|tsx|go|rs|c|cc|cpp|h|swift|m|mm|rb|php|sh|sql)$")
     private val test = Regex("(?i)(?:^|/)(?:tests?|androidTest|testFixtures)(?:/|$)|(?:Test|Tests|Spec)\\.[a-z]+$|(?:^|/)test_[^/]+\\.[a-z]+$")
     private val hunk = Regex("(?m)^@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@")
     data class Work(val recipes: List<JsonObject>, val checkpoint: JsonObject)
     private data class Window(val revision: String, val path: String, val start: Int)
 
-    fun plan(task: String, comparison: Map<String, JsonObject>, receipts: Map<String, JsonObject>, base: String, head: String, repository: String, binding: String?): Work {
+    fun plan(task: String, comparison: Map<String, JsonObject>, receipts: Map<String, JsonObject>, base: String, head: String, repository: String, binding: String?, preview: Boolean = false): Work {
+        val windowLines = if (preview) PREVIEW_LINES else WINDOW_LINES
+        val maxWindows = if (preview) PREVIEW_WINDOWS else MAX_WINDOWS
+        val integrationReview = Regex("(?i)github[ /-]+(?:integration|tools?|gateway)|gateway[ /-]+(?:integration|tools?)").containsMatchIn(task)
         val files = comparison.values.flatMap { (data(it)["files"] as? JsonArray).orEmpty() }.filterIsInstance<JsonObject>()
             .filter { validPath(it.text("filename")) }.distinctBy { it.text("filename") }
         val ranked = files.sortedWith(
             compareByDescending<JsonObject> { row ->
                 val path = row.text("filename")
-                (if (task.contains(path) || task.contains(path.substringAfterLast('/'))) 16 else 0) +
+                (if (task.contains(path) || task.contains(path.substringAfterLast('/'))) 32 else 0) +
+                    (if (integrationReview && (path.contains("github", true) || path.contains("gateway", true))) 8 else 0) +
                     (if (source.containsMatchIn(path)) 4 else 0) + (if (test.containsMatchIn(path)) 0 else 2)
             }.thenBy { it.text("filename") }
         )
         // Keep one relevant test in the seed without discarding task-named source.
-        val ordered = (ranked.take(2) + listOfNotNull(ranked.firstOrNull { test.containsMatchIn(it.text("filename")) }) + ranked).distinctBy { it.text("filename") }
+        val ordered = if (preview) {
+            // A small paired sample is preferable to exhausting a large inventory
+            // without ever reading code. Do not sample non-source inventory rows.
+            val candidates = ranked.filter { source.containsMatchIn(it.text("filename")) }
+            listOfNotNull(candidates.firstOrNull { it.text("status") == "modified" } ?: candidates.firstOrNull())
+        } else {
+            (ranked.take(2) + listOfNotNull(ranked.firstOrNull { test.containsMatchIn(it.text("filename")) }) + ranked).distinctBy { it.text("filename") }
+        }
         val windows = ordered.flatMap { row ->
             val match = hunk.find(row.text("patch"))
             fun start(group: Int) = ((match?.groupValues?.get(group)?.toIntOrNull() ?: 1) - 20).coerceAtLeast(1)
@@ -49,21 +62,34 @@ internal object GitHubReviewSourceQueue {
                 (binding == null || row.text("binding") == binding) &&
                 row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
                 args.text("commit_sha") in setOf(base, head) &&
-                (args["ranges"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { range -> windows.any { it.revision == args.text("commit_sha") && requestedWindow(range, it) } }
+                (args["ranges"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { range -> windows.any { it.revision == args.text("commit_sha") && requestedWindow(range, it, windowLines) } }
         }
         fun attempted(window: Window) = roots.values.any { row ->
             val args = row["arguments"] as? JsonObject ?: return@any false
             args.text("commit_sha") == window.revision &&
-                (args["ranges"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { requestedWindow(it, window) }
+                (args["ranges"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { requestedWindow(it, window, windowLines) }
         }
         val unattempted = windows.filterNot(::attempted)
         // Advance past the initial seed while retaining the same task, revision pair
         // and caller-owned budget. A failed window stays a separate unresolved item.
-        val pending = unattempted.take(MAX_WINDOWS)
-        val selected = (windows.take(MAX_WINDOWS).filter(::attempted) + pending).takeLast(MAX_WINDOWS)
+        // The preview is bounded across successive comparison pages, even when a
+        // newly observed path would rank higher than the original sample.
+        val previewAttempts = if (preview) receipts.values.count { row ->
+            val args = row["arguments"] as? JsonObject
+            row["trusted"] == JsonPrimitive(true) &&
+                row["verification_eligible"] != JsonPrimitive(false) &&
+                row.text("tool").githubOperationFamily() == "github_read" &&
+                row.text("repository") == repository &&
+                (binding == null || row.text("binding") == binding) &&
+                row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                args?.text("commit_sha") in setOf(base, head) &&
+                (args?.get("ranges") as? JsonArray).orEmpty().any { range -> (range as? JsonObject)?.get("max_lines") == JsonPrimitive(PREVIEW_LINES) }
+        } else 0
+        val pending = unattempted.take((maxWindows - previewAttempts).coerceAtLeast(0))
+        val selected = (windows.take(maxWindows).filter(::attempted) + pending).takeLast(maxWindows)
         val localPages = roots.values.count { (it["arguments"] as? JsonObject)?.containsKey("view_cursor") == true }
         val continuations = if (localPages < MAX_LOCAL_PAGES) {
-            GitHubTestChecklist.pendingPages(roots).filter { recipe -> (recipe["arguments"] as? JsonObject)?.keys == setOf("view_cursor") }
+            GitHubTestChecklist.pendingPages(roots).filter { recipe -> (recipe["arguments"] as? JsonObject)?.keys == setOf("view_cursor") }.take(if (preview) 1 else MAX_LOCAL_PAGES)
         } else {
             emptyList()
         }
@@ -77,11 +103,11 @@ internal object GitHubReviewSourceQueue {
                         put(
                             "ranges",
                             JsonArray(
-                                ranges.take(4).map { window ->
+                                ranges.take(if (preview) 1 else 4).map { window ->
                                     buildJsonObject {
                                         put("path", window.path)
                                         put("start_line", window.start)
-                                        put("max_lines", WINDOW_LINES)
+                                        put("max_lines", windowLines)
                                     }
                                 }
                             )
@@ -93,8 +119,9 @@ internal object GitHubReviewSourceQueue {
         return Work(
             recipes,
             buildJsonObject {
-                put("policy", "BOUNDED_CHANGED_SOURCE_WAVES")
-                put("maximum_windows", MAX_WINDOWS)
+                put("policy", if (preview) "BOUNDED_EARLY_SOURCE_SAMPLE" else "BOUNDED_CHANGED_SOURCE_WAVES")
+                put("maximum_windows", maxWindows)
+                put("window_lines", windowLines)
                 put("selected_windows", selected.size)
                 put("total_windows", windows.size)
                 put("remaining_windows", unattempted.size)
@@ -110,7 +137,7 @@ internal object GitHubReviewSourceQueue {
     }
 
     /** A prior header or partial-offset read does not attempt the selected hunk window. */
-    private fun requestedWindow(range: JsonObject, window: Window): Boolean {
+    private fun requestedWindow(range: JsonObject, window: Window, windowLines: Int): Boolean {
         if (range.text("path") != window.path) return false
         fun number(key: String, default: Int): Int? = if (key in range) (range[key] as? JsonPrimitive)?.intOrNull else default
         val start = number("start_line", 1)?.takeIf { it in 1..window.start } ?: return false
@@ -125,7 +152,7 @@ internal object GitHubReviewSourceQueue {
             val count = number("max_lines", 300)?.takeIf { it in 1..2000 } ?: return false
             start.toLong() + count - 1
         }
-        return end >= window.start.toLong() + WINDOW_LINES - 1
+        return end >= window.start.toLong() + windowLines - 1
     }
 
     private fun validPath(path: String) = path.isNotBlank() && path.length <= 1024 && !path.startsWith('/') && path.split('/').none { it in setOf(".", "..") } && path.none(Char::isISOControl)

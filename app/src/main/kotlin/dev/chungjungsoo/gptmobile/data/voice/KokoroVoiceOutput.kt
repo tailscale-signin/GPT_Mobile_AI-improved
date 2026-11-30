@@ -1107,9 +1107,11 @@ internal class KokoroVoiceOutput(
                 playback.synthesizing = true
                 if (model.engine.supportsStreaming && !playback.key.factory.requiresKokoroAssets) {
                     segmentIndex++
-                    val plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = model.engine.synthesisLanguageTag != "pt-PT")
+                    val portuguese = model.engine.synthesisLanguageTag == "pt-PT"
+                    val plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = !portuguese, preferCompleteClauses = portuguese)
                     while (active === playback) {
-                        val phrase = plan.next(playback.adaptive.phraseWords(bufferedAudioMs(playback))) ?: break
+                        val words = if (portuguese) 24 else playback.adaptive.phraseWords(bufferedAudioMs(playback))
+                        val phrase = plan.next(words) ?: break
                         if (!streamPhrase(playback, model.engine, segmentIndex, segment, phrase.text, null, speed, silence, phrase.sourceCharacters)) return
                     }
                     if (active !== playback) return

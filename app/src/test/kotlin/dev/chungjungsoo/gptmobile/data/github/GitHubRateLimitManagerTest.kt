@@ -9,6 +9,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRateLimitManagerTest {
+    @Test fun subsecondAdmissionKeepsExactServerDeadlineAndRemainingDelay() {
+        var now = 100_125L
+        val limits = GitHubRateLimitManager { now }
+        limits.record(
+            headersOf(
+                "X-RateLimit-Resource" to listOf("core"),
+                "X-RateLimit-Remaining" to listOf("0"),
+                "X-RateLimit-Reset" to listOf("130")
+            )
+        )
+        val error = assertThrows(GitHubCooldownActive::class.java) { limits.requireAvailable("core") }
+        assertEquals(29_875L, error.delayMillis)
+        assertEquals(130_000L, error.retryNotBeforeMillis)
+        now = 129_999
+        val last = assertThrows(GitHubCooldownActive::class.java) { limits.requireAvailable("core") }
+        assertEquals(1L, last.delayMillis)
+        assertEquals(130_000L, last.retryNotBeforeMillis)
+        now = 130_000
+        limits.requireAvailable("core")
+    }
+
     @Test fun roundedDelayTieKeepsTheLaterAbsoluteResetDeadline() {
         val limits = GitHubRateLimitManager()
         limits.record(

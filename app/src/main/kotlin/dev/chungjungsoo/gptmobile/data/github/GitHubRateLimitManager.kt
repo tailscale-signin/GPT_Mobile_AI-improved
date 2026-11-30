@@ -57,31 +57,31 @@ class GitHubRateLimitManager(private val clockMillis: () -> Long = System::curre
 
     private fun requireAvailableAtMillis(resource: String, nowMillis: Long) {
         val secondaryDeadline = secondaryUntil.get()
-        val secondary = ceilingSeconds(ProviderRetryPolicy.remainingMillis(secondaryDeadline, nowMillis))
+        val secondaryDelay = ProviderRetryPolicy.remainingMillis(secondaryDeadline, nowMillis)
         val state = resources[resource]
-        val retryAfterDelay = state?.retryAfterSeconds?.let { seconds ->
-            ceilingSeconds(ProviderRetryPolicy.remainingMillis(ProviderRetryPolicy.deadlineMillis(state.observedAtMillis, secondsToMillis(seconds)), nowMillis))
-        } ?: 0
-        val resetDelay = if (state?.remaining == 0L) {
-            state.resetEpochSeconds?.let { ceilingSeconds(ProviderRetryPolicy.remainingMillis(secondsToMillis(it), nowMillis)) } ?: 0
+        val retryAfterDeadline = state?.retryAfterSeconds?.let { seconds ->
+            ProviderRetryPolicy.deadlineMillis(state.observedAtMillis, secondsToMillis(seconds))
+        } ?: 0L
+        val resetDeadline = if (state?.remaining == 0L) {
+            state.resetEpochSeconds?.let(::secondsToMillis) ?: 0L
         } else {
-            0
+            0L
         }
-        val delay = maxOf(retryAfterDelay, resetDelay)
-        val resourceDeadline = ProviderRetryPolicy.deadlineMillis(nowMillis, secondsToMillis(delay))
-        // The current request must satisfy both gates. A shorter shared
-        // cooldown must not advertise a retry before this bucket resets.
-        // Rounded second delays can tie while their absolute deadlines differ.
-        if (secondary > 0L && secondaryDeadline >= resourceDeadline) {
+        val retryAfterDelay = ProviderRetryPolicy.remainingMillis(retryAfterDeadline, nowMillis)
+        val resetDelay = ProviderRetryPolicy.remainingMillis(resetDeadline, nowMillis)
+        val resourceDeadline = maxOf(retryAfterDeadline, resetDeadline)
+        val delayMillis = ProviderRetryPolicy.remainingMillis(resourceDeadline, nowMillis)
+        // Compare the original absolute deadlines, not rounded waits. Receipts
+        // must retain the server's reset even when checked between whole seconds.
+        if (secondaryDelay > 0L && secondaryDeadline >= resourceDeadline) {
             throw GitHubCooldownActive(
                 GitHubCooldownActive.resource(resource),
                 GitHubCooldownActive.Basis.SECONDARY_DEADLINE,
-                secondsToMillis(secondary),
+                secondaryDelay,
                 secondaryDeadline
             )
         }
-        if (delay != 0L) {
-            val delayMillis = secondsToMillis(delay)
+        if (delayMillis > 0L) {
             throw GitHubCooldownActive(
                 GitHubCooldownActive.resource(resource),
                 when {
@@ -124,7 +124,11 @@ class GitHubRateLimitManager(private val clockMillis: () -> Long = System::curre
         return ceilingSeconds(ProviderRetryPolicy.remainingMillis(deadline, secondsToMillis(nowEpochSeconds)))
     }
 
-    private fun secondsToMillis(seconds: Long): Long = seconds.coerceIn(0, Long.MAX_VALUE / 1000) * 1000
+    private fun secondsToMillis(seconds: Long): Long = when {
+        seconds <= 0 -> 0
+        seconds > Long.MAX_VALUE / 1000 -> Long.MAX_VALUE
+        else -> seconds * 1000
+    }
     private fun ceilingSeconds(millis: Long): Long = millis / 1000 + if (millis % 1000 == 0L) 0 else 1
 
     fun toJson(): JsonObject = buildJsonObject {

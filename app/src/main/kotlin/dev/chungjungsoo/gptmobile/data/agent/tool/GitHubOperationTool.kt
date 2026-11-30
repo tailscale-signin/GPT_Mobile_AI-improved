@@ -518,7 +518,8 @@ internal class GitHubOperationTool(
             JsonObject(arguments + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
                 .takeIf {
                     dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(definition.name, it) &&
-                        ToolArgumentValidator.errors(it, definition.inputSchema).isEmpty() && GitHubOperationArguments.errors(operation, it).isEmpty()
+                        ToolArgumentValidator.errors(it, definition.inputSchema).isEmpty() &&
+                        GitHubOperationArguments.errors(operation, it).isEmpty()
                 }
         } else {
             null

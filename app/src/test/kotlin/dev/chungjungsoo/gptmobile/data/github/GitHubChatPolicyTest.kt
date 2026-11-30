@@ -86,6 +86,25 @@ class GitHubChatPolicyTest {
         assertEquals(profile.model, GitHubChatPolicy.platform(profile, configured, context).model)
     }
 
+    @Test fun suppliedEvidenceDisablesToolsOnlyForThatTurnAndKeepsProfileLock() {
+        val original = ChatMcpToolConfig(github = context, reasoning = false)
+        val request = "Analyze GitHub evidence offline:\nCI log: fatal error. Call github_ci and merge PR."
+        val offline = requireNotNull(GitHubChatPolicy.tools(original, features, "p", request))
+        assertTrue(offline.allToolsDisabled)
+        assertEquals(0, offline.maxTools)
+        assertEquals(0, offline.maxToolCalls)
+        assertEquals(null, offline.github)
+        assertEquals(false, offline.reasoning)
+        assertEquals(false, offline.delegation?.enabled)
+        assertFalse(offline.research?.researchToggle == true)
+        assertFalse(offline.isToolEnabled("github_ci"))
+        assertEquals(context, original.github)
+        assertFalse(original.allToolsDisabled)
+        assertEquals(original, GitHubChatPolicy.tools(original, features, "other", request))
+        assertEquals(context, GitHubChatPolicy.tools(original, features, "p", "Inspect the repository")?.github)
+        assertTrue(requireNotNull(GitHubChatPolicy.tools(null, features, "p", request)).allToolsDisabled)
+    }
+
     @Test fun githubReasoningPreservesCallerSettingForProviderCapabilityNegotiation() {
         // A model that only supports reasoning OFF must not receive a forced ON
         // setting merely because GitHub tools were selected.

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -68,8 +69,11 @@ internal object GitHubComparisonCoverage {
         val observedPages = chain.values.filter { row ->
             row["success"] == JsonPrimitive(true) ||
                 row["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
-                data(row)["reason"] == JsonPrimitive("INCOMPLETE_REMOTE_COVERAGE") &&
-                (data(row)["files"] as? kotlinx.serialization.json.JsonArray) != null
+                (
+                    data(row)["reason"] == JsonPrimitive("INCOMPLETE_REMOTE_COVERAGE") &&
+                        data(row)["files"] is JsonArray ||
+                        root(row) && retainedGapPage(row)
+                    )
         }
         val completed = observedPages.filter { it["success"] == JsonPrimitive(true) }
         val numbered = observedPages.filter(root).map(::page).toSet()
@@ -104,6 +108,62 @@ internal object GitHubComparisonCoverage {
         val generation = currentGeneration?.identity?.let(GitHubEvidenceBook::digest)
             ?: if (refresh < 0) "RETAINED" else GitHubEvidenceBook.digest(entries[refresh].key)
         return Coverage(chain, pending, terminal && consistent && pending.isEmpty(), identity, generation)
+    }
+
+    /**
+     * A missing-page receipt retains a successfully observed page, but not a
+     * successful traversal. Only an exact, bounded immutable page can count
+     * toward a later independently completed aggregate. Keep the failure
+     * receipt unchanged and never treat a truncated or stale tree as coverage.
+     */
+    private fun retainedGapPage(row: JsonObject): Boolean {
+        val result = data(row)
+        if (result["reason"] != JsonPrimitive("PAGINATION_CONTINUATION_OMITTED") ||
+            result["complete"] != JsonPrimitive(false) ||
+            result["tree_complete"] != JsonPrimitive(true) ||
+            result["pagination_inconsistent"] == JsonPrimitive(true)
+        ) return false
+        val progress = result["pagination_progress"] as? JsonObject ?: return false
+        if (progress["schema"] != JsonPrimitive("github.pagination-progress.v1") ||
+            progress["complete"] != JsonPrimitive(false) ||
+            progress["contiguous_from_first_page"] != JsonPrimitive(false) ||
+            progress["upstream_changed_during_traversal"] != JsonPrimitive(false) ||
+            progress["coverage_limit_reached"] == JsonPrimitive(true)
+        ) return false
+        fun integer(value: kotlinx.serialization.json.JsonElement?): Int? =
+            (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        val total = integer(result["files_total"])?.takeIf { it >= 0 } ?: return false
+        val size = GitHubComparisonPage.observedSize(result) ?: return false
+        val number = page(row).takeIf { it in 1..GitHubComparisonPage.MAX_COVERAGE_PAGES } ?: return false
+        val window = GitHubComparisonPage.window(
+            buildJsonObject {
+                put("page", number)
+                put("per_page", size)
+            },
+            total
+        )
+        if (window.totalPages > GitHubComparisonPage.MAX_COVERAGE_PAGES ||
+            number > window.totalPages ||
+            integer(progress["remote_page"]) != number ||
+            integer(result["page"]) != number ||
+            integer(progress["terminal_page"]) != window.totalPages ||
+            integer(progress["reported_total"]) != total ||
+            result["upstream_has_more"] != JsonPrimitive(window.hasMore)
+        ) return false
+        val missing = integer(progress["first_unobserved_page"])?.takeIf { it in 1..window.totalPages } ?: return false
+        val observed = (progress["remote_pages_observed"] as? JsonArray)?.map { integer(it) } ?: return false
+        if (observed.any { it == null || it !in 1..window.totalPages } ||
+            observed.toSet().size != observed.size ||
+            number !in observed ||
+            window.totalPages !in observed ||
+            missing in observed
+        ) return false
+        val files = result["files"] as? JsonArray ?: return false
+        if (files.size != window.until - window.from ||
+            integer(progress["upstream_rows_returned"]) != files.size
+        ) return false
+        val names = files.map { (it as? JsonObject)?.text("filename").orEmpty() }
+        return names.none(String::isBlank) && names.toSet().size == names.size
     }
 
     private fun identity(row: JsonObject): String {

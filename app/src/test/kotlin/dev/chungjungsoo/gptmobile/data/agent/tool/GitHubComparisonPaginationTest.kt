@@ -401,6 +401,41 @@ class GitHubComparisonPaginationTest {
         }
     }
 
+    @Test fun malformedRetainedGapPageCannotQualifyAnOtherwiseCompleteComparison() {
+        val boundary = GitHubPaginationBoundary()
+        val receipts = linkedMapOf<String, JsonObject>()
+        for (page in listOf(4, 1, 2, 3)) {
+            val args = arguments(page)
+            val assessed = boundary.assessPage("github_context", args, result(page))
+            receipts["p$page"] = buildJsonObject {
+                put("binding", "task")
+                put("repository", "owner/repository")
+                put("tool", "github_context")
+                put("trusted", true)
+                put("success", assessed.errorCode == null)
+                assessed.errorCode?.let { put("error_code", it) }
+                put("arguments", JsonObject(args + ("action" to JsonPrimitive("changes"))))
+                put("result", assessed.data)
+            }
+        }
+        fun complete(rows: Map<String, JsonObject>) = GitHubComparisonCoverage.observe(rows) {
+            (it["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("changes")
+        }?.complete == true
+        assertTrue(complete(receipts))
+        val terminal = receipts.getValue("p4")
+        val body = terminal.getValue("result").jsonObject
+        assertEquals(JsonPrimitive("PAGINATION_CONTINUATION_OMITTED"), body["reason"])
+        val progress = body.getValue("pagination_progress").jsonObject
+        for (invalid in listOf(
+            JsonObject(body + ("tree_complete" to JsonPrimitive(false))),
+            JsonObject(body + ("upstream_has_more" to JsonPrimitive(true))),
+            JsonObject(body + ("files" to JsonArray(emptyList()))),
+            JsonObject(body + ("pagination_progress" to JsonObject(progress + ("first_unobserved_page" to JsonPrimitive(4)))))
+        )) {
+            assertFalse(complete(receipts + ("p4" to JsonObject(terminal + ("result" to invalid)))))
+        }
+    }
+
     @Test fun aTruncatedEarlierTreeAndRowsBeyondAnObservedEndRemainUnqualified() {
         val boundary = GitHubPaginationBoundary()
         boundary.assessPage("github_context", arguments(1), JsonObject(result(1) + ("tree_complete" to JsonPrimitive(false))))

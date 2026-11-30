@@ -122,6 +122,12 @@
       "sha256": "8657d179710ffba7d0a5dec3227226c93c8b7868bc51cd34ae19d8eb9ecf634a"
     },
     {
+      "file": "wfp16/sopro_vocoder_wfp16.tflite",
+      "source": "wfp16/sopro_vocoder_wfp16.tflite",
+      "bytes": 27158496,
+      "sha256": "ef807881576945d7f2415990ffbf0f6a22626a8b2ecf3cd826e4707d0bbf2ee4"
+    },
+    {
       "file": "LICENSE",
       "source": "LICENSE",
       "bytes": 11357,

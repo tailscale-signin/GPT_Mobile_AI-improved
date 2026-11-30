@@ -84,7 +84,7 @@ def validate_manifest(manifest):
             or manifest.get("reference_included") is not False):
         raise ValueError("Unexpected Sopro candidate manifest")
     files = manifest["files"]
-    if len(files) != 20 or len({entry["file"] for entry in files}) != 20:
+    if len(files) != 21 or len({entry["file"] for entry in files}) != 21:
         raise ValueError("Incomplete or duplicate asset inventory")
     if any(type(entry["bytes"]) is not int or entry["bytes"] <= 0
            or len(entry["sha256"]) != 64

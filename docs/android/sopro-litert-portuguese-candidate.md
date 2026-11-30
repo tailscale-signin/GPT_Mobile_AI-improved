@@ -71,3 +71,21 @@ the actual session, verified installation and reference selection exist.
 The existing Tiny Voca conditioning now rejects constant raw tensors before
 filters and edge ramps can turn them into apparently non-silent PCM. The
 new regression tests use synthetic fixtures; they are not speech quality tests.
+
+## Reference encoder and acoustic host increment
+
+- Native CPU semantic and style-prefix graph wrappers use the pinned R6/R9
+  artifacts and validate their finite input/output shapes. FSQ digit logits are
+  decoded with radices 7,5,5,5,5; BOS and EOS are excluded from acoustic tokens.
+- The host now constructs actual-length acoustic masks and frame indices,
+  selects short/long static buckets and implements the two-step sway-grid
+  integration with exact final reference remasking. The velocity callback is a
+  boundary, not a real bound velocity graph yet.
+- The streaming vocoder tail-replay contract requires 128 real mel frames.
+  Replies with fewer than 24 generated tokens require the offline vocoder;
+  the manifest now includes the pinned offline graph (21 files / 474013319 bytes).
+  Merely adding its weights does not implement decoding.
+- Remaining: real waveform-to-mel preprocessing, verified embedding table and
+  tokenizer loading, AR prefill/step sampling, native acoustic graph binding,
+  both vocoder paths and waveform reconstruction, then end-to-end device tests.
+  The existing user-visible Portuguese route is unchanged.

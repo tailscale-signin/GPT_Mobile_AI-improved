@@ -967,24 +967,8 @@ class GitHubEngineeringBackend:
             receipts = self.journal.open(job['principal'], job['id'], batch_id, nodes, binding)
             results = self.batch.execute(nodes, read, receipts, lambda value: self.journal.save(job['principal'], job['id'], batch_id, value),
                                          cancel_event=cancellation, defer_transient_reads=True)
-            # The durable supervisor owns backoff; the journal retains all
-            # successful siblings and the exact deferred node identities.
             waiting = [item['error'] for item in results.values() if deferred_read(item)]
-            if waiting:
-                until = max(item['retry_at'] for item in waiting)
-                seconds = max(1, math.ceil(until - time.time()))
-                rate_limits = [item for item in waiting if item['code'] == 'BATCH_READ_DEFERRED']
-                if rate_limits:
-                    observed = max(rate_limits, key=lambda item: item['retry_at'])
-                    status = observed.get('original_status', observed.get('http_status'))
-                    if status not in {403, 429}:
-                        raise ValueError('Invalid retained GitHub rate-limit receipt')
-                    failure = requests.HTTPError('GitHub read batch is awaiting provider capacity')
-                    failure.response = SimpleNamespace(status_code=status, headers={'Retry-After': str(seconds)})
-                    raise failure
-                observed = max(waiting, key=lambda item: item['retry_at'])
-                raise BatchTransportWait(observed, seconds)
-            files, failed_reads = {}, []
+            files, failed_reads, deferred_reads = {}, [], []
             for node in nodes:
                 path, blob = node['arguments']['path'], node['arguments']['sha']
                 value = results.get(node['id'])
@@ -993,8 +977,12 @@ class GitHubEngineeringBackend:
                     continue
                 error = (value or {}).get('error') if isinstance(value, dict) else None
                 error = error if isinstance(error, dict) else {}
+                is_deferred = deferred_read(value)
+                allowed_codes = {'BATCH_READ_FAILED', 'DEPENDENCY_FAILED', 'BATCH_READ_DEFERRED', 'BATCH_READ_TRANSPORT_DEFERRED'}
                 failure = {'path': path, 'blob_sha': blob, 'endpoint': root + '/git/blobs/' + blob,
-                           'code': error.get('code') if error.get('code') in {'BATCH_READ_FAILED', 'DEPENDENCY_FAILED'} else 'BATCH_RESULT_NOT_RECORDED'}
+                           'code': error.get('code') if error.get('code') in allowed_codes else 'BATCH_RESULT_NOT_RECORDED'}
+                if isinstance(value, dict) and type(value.get('dispatched')) is bool:
+                    failure['dispatched'] = value['dispatched']
                 kind = error.get('type')
                 if isinstance(kind, str) and re.fullmatch('[A-Za-z_][A-Za-z0-9_]{0,79}', kind):
                     failure['error_type'] = kind
@@ -1002,12 +990,25 @@ class GitHubEngineeringBackend:
                     number = error.get(key)
                     if type(number) is int and (100 <= number <= 599 if key == 'http_status' else 1 <= number <= 3):
                         failure[key] = number
-                failed_reads.append(failure)
+                if is_deferred:
+                    retry_at = error.get('retry_at')
+                    if type(retry_at) not in {int, float} or not math.isfinite(retry_at) or retry_at < 0:
+                        raise ValueError('Invalid retained source retry deadline')
+                    failure['retry_at'] = retry_at
+                    original_status = error.get('original_status')
+                    if original_status in {403, 429} and error.get('code') == 'BATCH_READ_DEFERRED':
+                        failure['http_status'] = original_status
+                    deferred_reads.append(failure)
+                else:
+                    failed_reads.append(failure)
+            denied = any(item.get('http_status') in {401, 403} or item.get('error_type') == 'PermissionError'
+                         for item in failed_reads)
+            remaining = len(failed_reads) + len(deferred_reads)
             source_progress = {'schema': 'gateway.source-read-progress.v1', 'head_sha': data['head_sha'],
                                'batch_id': batch_id, 'requested_count': len(nodes), 'completed_count': len(files),
-                               'state': 'COMPLETE' if not failed_reads else 'PARTIAL' if files else 'FAILED',
-                               'completed_paths': sorted(files), 'failed_reads': failed_reads,
-                               'remaining_count': len(failed_reads), 'writes_authorized_by_progress': False}
+                               'state': 'WAITING' if waiting and not denied else 'COMPLETE' if not remaining else 'PARTIAL' if files else 'FAILED',
+                               'completed_paths': sorted(files), 'failed_reads': failed_reads, 'deferred_reads': deferred_reads,
+                               'remaining_count': remaining, 'writes_authorized_by_progress': False}
             # Persist after verification below; a successful response is not yet
             # proof that the bytes matched the pinned source.
             sizes = [value.get('source_bytes', len(value['content'].encode()) if isinstance(value['content'], str) else None)
@@ -1047,6 +1048,23 @@ class GitHubEngineeringBackend:
                     result['initial_source_ranges'] = sorted(ranges.union(initial or []))
                 result['initial_source_acquisitions'] = data.get('initial_source_acquisitions', 0) + len(paths)
             data.update(files=files, tree=tree, active_instructions=instructions, source_read_progress=source_progress)
+            # Persist verified siblings and exact unresolved paths before the
+            # supervisor saves its cooldown or terminal budget-exhaustion state.
+            # A definitive authorization failure outranks transient deferrals.
+            if waiting and not denied:
+                until = max(item['retry_at'] for item in waiting)
+                seconds = max(1, math.ceil(until - time.time()))
+                rate_limits = [item for item in waiting if item['code'] == 'BATCH_READ_DEFERRED']
+                if rate_limits:
+                    observed = max(rate_limits, key=lambda item: item['retry_at'])
+                    status = observed.get('original_status', observed.get('http_status'))
+                    if status not in {403, 429}:
+                        raise ValueError('Invalid retained GitHub rate-limit receipt')
+                    failure = requests.HTTPError('GitHub read batch is awaiting provider capacity')
+                    failure.response = SimpleNamespace(status_code=status, headers={'Retry-After': str(seconds)})
+                    raise failure
+                observed = max(waiting, key=lambda item: item['retry_at'])
+                raise BatchTransportWait(observed, seconds)
             task_scope = accepted_scope(job['request'])
             if failed_reads:
                 self.record_evidence(job, {'source': 'source_read_progress', 'success': False, 'trusted': False,
@@ -1054,8 +1072,6 @@ class GitHubEngineeringBackend:
                 # A denied credential must not cause earlier private source to
                 # be sent to a model. Implementation likewise cannot advance
                 # to patching with an incomplete required source set.
-                denied = any(item.get('http_status') in {401, 403} or item.get('error_type') == 'PermissionError'
-                             for item in failed_reads)
                 if denied or not files or task_scope == 'implement':
                     message = f"Source inspection is incomplete: {len(files)} of {len(nodes)} planned files were verified."
                     result['source_read_blocked'] = True

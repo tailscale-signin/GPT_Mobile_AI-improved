@@ -528,6 +528,14 @@ class EngineeringBackendTests(unittest.TestCase):
             first.step(job, 'READ')
         self.assertEqual(429, failure.exception.response.status_code)
         first.model.assert_called_once()
+        progress = job['data']['source_read_progress']
+        self.assertEqual('WAITING', progress['state'])
+        self.assertEqual(1, progress['completed_count'])
+        self.assertEqual(1, progress['remaining_count'])
+        self.assertEqual(['first.py'], progress['completed_paths'])
+        self.assertEqual('second.py', progress['deferred_reads'][0]['path'])
+        self.assertEqual(429, progress['deferred_reads'][0]['http_status'])
+        self.assertEqual({'first.py'}, set(job['data']['files']))
         batch_id, saved = next(iter(receipts.items()))
         saved['1']['error']['retry_at'] = 0
 
@@ -579,6 +587,11 @@ class EngineeringBackendTests(unittest.TestCase):
             client(True).step(job, 'READ')
         self.assertEqual(503, caught.exception.response.status_code)
         self.assertGreaterEqual(caught.exception.retry_after_seconds, 590)
+        progress = job['data']['source_read_progress']
+        self.assertEqual('WAITING', progress['state'])
+        self.assertEqual(['good.py'], progress['completed_paths'])
+        self.assertEqual(503, progress['deferred_reads'][0]['http_status'])
+        self.assertEqual(1, progress['remaining_count'])
         batch_id, rows = next(iter(saved.items()))
         self.assertEqual('BATCH_READ_TRANSPORT_DEFERRED', rows['1']['error']['code'])
         rows['1']['error']['retry_at'] = 0
@@ -590,6 +603,42 @@ class EngineeringBackendTests(unittest.TestCase):
         self.assertEqual(1, calls.count(tree['good.py']['sha']))
         self.assertEqual(2, calls.count(tree['slow.py']['sha']))
         self.assertEqual('COMPLETE', result['source_read_progress']['state'])
+
+    def test_authorization_denial_blocks_synthesis_and_transport_retry_with_partial_receipts(self):
+        contents = {'good.py': 'observed', 'denied.py': 'denied', 'slow.py': 'retry later'}
+        tree = {path: {'sha': blob_sha(value), 'mode': '100644'} for path, value in contents.items()}
+        by_sha = {tree[path]['sha']: value for path, value in contents.items()}
+        backend = GitHubEngineeringBackend(self.runtime)
+        backend.identity = Mock(return_value={'id': 1})
+        backend.tree = Mock(return_value=tree)
+        backend.journal = SimpleNamespace(open=Mock(return_value={}), save=Mock())
+        backend.model = Mock()
+        job = copy.deepcopy(self.job)
+        job['state'] = 'READ'
+        job['request']['task_scope'] = 'read'
+        job['data']['plan'] = {'paths': list(contents)}
+        def read(path, **kwargs):
+            sha = path.rsplit('/', 1)[1]
+            if sha == tree['good.py']['sha']:
+                raw = by_sha[sha].encode()
+                return {'encoding': 'base64', 'size': len(raw), 'content': base64.b64encode(raw).decode()}
+            response = requests.Response()
+            response.status_code = 403 if sha == tree['denied.py']['sha'] else 503
+            if response.status_code == 503:
+                response.headers['Retry-After'] = '600'
+            raise requests.HTTPError(response=response)
+        backend.api = read
+        backend.local_source_fallback = lambda job, error, *args, **kwargs: (_ for _ in ()).throw(error)
+        result = backend.step(job, 'READ')
+        self.assertTrue(result['source_read_blocked'])
+        progress = result['source_read_progress']
+        self.assertEqual('PARTIAL', progress['state'])
+        self.assertEqual(1, progress['completed_count'])
+        self.assertEqual(2, progress['remaining_count'])
+        self.assertEqual(403, progress['failed_reads'][0]['http_status'])
+        self.assertEqual(503, progress['deferred_reads'][0]['http_status'])
+        self.assertFalse(result['scope_verification']['delivered'])
+        backend.model.assert_not_called()
 
     def test_log_excerpt_keeps_actual_failure_tail_with_a_download_bound(self):
         response = Mock()

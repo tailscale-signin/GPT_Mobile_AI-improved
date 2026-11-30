@@ -48,3 +48,26 @@ Existing corrupt files must be removed or repaired explicitly.
 - Do not make Sopro the default until real device playback, caption/translation
   regressions, permissions, and native accent listening pass. Tiny Voca remains
   available with explicit engine identity.
+
+## App-side candidate boundary
+
+The experimental `SoproCandidatePhraseEngine` now accepts a separately implemented
+reference-conditioned host session and feeds the existing 24 kHz playback and
+pitch-preserving tempo pipeline. It buffers one bounded phrase before emission,
+rejects nonfinite, saturated, silent or constant waveforms, checks cancellation
+and serializes native retirement with the model lease. Only exact source phrase
+timing is emitted (`SYNTHESIS_SEGMENT`); no word timing, regional naturalness,
+device speed, or successful graph execution is inferred.
+
+`SoproLiteRtSpeakerEncoder` is the first concrete LiteRT CPU graph boundary:
+pinned SHA-256/length, real CompiledModel invocation, the publisher's 80 × 1001
+mel input and four output shape checks. It does not yet implement mel extraction,
+semantic encoding, autoregressive decoding, the acoustic solver or streaming
+vocoder. The app uses LiteRT 2.4.1, while the published phone measurements used
+2.2.0; compatibility and real audio must be independently qualified. The
+candidate is deliberately not registered as a user-selectable backend until
+the actual session, verified installation and reference selection exist.
+
+The existing Tiny Voca conditioning now rejects constant raw tensors before
+filters and edge ramps can turn them into apparently non-silent PCM. The
+new regression tests use synthetic fixtures; they are not speech quality tests.

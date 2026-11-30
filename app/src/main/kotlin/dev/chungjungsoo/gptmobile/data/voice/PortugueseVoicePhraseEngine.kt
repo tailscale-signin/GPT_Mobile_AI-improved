@@ -13,12 +13,15 @@ import kotlin.math.sqrt
  * Do not reset this filter at the 200 ms PCM transport boundaries.
  */
 internal object PortugueseSpeechPcm {
-    const val REVISION = "pt-phrase-condition-v1"
+    const val REVISION = "pt-phrase-condition-v2"
     const val PEAK_LIMIT = .82f
     private const val EDGE_FRAMES = 144
 
     fun condition(input: FloatArray): FloatArray {
         require(input.isNotEmpty() && input.all { it.isFinite() && abs(it) <= 1f }) { "PORTUGUESE_PCM_INVALID" }
+        // Test the native waveform before edge ramps or filtering introduce variation.
+        // A non-zero constant tensor is not speech, even when its RMS is high.
+        require(input.maxOrNull()!! - input.minOrNull()!! >= 2e-5f) { "PORTUGUESE_PCM_CONSTANT" }
         val output = FloatArray(input.size)
         var x1 = 0f
         var x2 = 0f

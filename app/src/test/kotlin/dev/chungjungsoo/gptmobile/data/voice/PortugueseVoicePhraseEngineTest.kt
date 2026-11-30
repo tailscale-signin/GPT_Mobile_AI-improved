@@ -152,6 +152,7 @@ class PortugueseVoicePhraseEngineTest {
             { it.copy(samples = it.samples.copyOf().also { samples -> samples[0] = Float.NaN }) },
             { it.copy(durations = it.durations.copyOf().also { values -> values[0] = Long.MAX_VALUE }) },
             { it.copy(samples = FloatArray(it.samples.size)) },
+            { it.copy(samples = FloatArray(it.samples.size) { .25f }) },
             { it.copy(durations = it.durations.dropLast(1).toLongArray()) }
         )) {
             val native = object : Session() {

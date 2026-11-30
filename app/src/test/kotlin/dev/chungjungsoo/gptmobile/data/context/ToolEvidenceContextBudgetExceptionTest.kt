@@ -164,6 +164,18 @@ class ToolEvidenceContextBudgetExceptionTest {
         assertSame(admitted, ToolEvidenceContextBudgetException.requireAllocation(admitted, Int.MAX_VALUE, 2048, minimumReplayTokens = 128, minimumOutputTokens = 128))
     }
 
+    @Test fun recorded533TokenEnvelopeCanUseAvailableHeadroomWithoutWideningTheContext() {
+        val allocation = ReplayAllowance.forToolTurn(4096, 2500, 2048, 4096)
+        assertEquals(4096, allocation.ceiling)
+        assertTrue(allocation.replay >= 533)
+        assertTrue(allocation.output >= ReplayAllowance.MINIMUM_TOOL_REPLY)
+        assertTrue(allocation.input.toLong() + allocation.replay + allocation.safety + allocation.output <= allocation.ceiling)
+
+        val constrained = ReplayAllowance.forToolTurn(4096, 3013, 2048, 4096)
+        assertTrue(constrained.replay < 533)
+        assertTrue(constrained.input.toLong() + constrained.replay + constrained.safety + constrained.output <= constrained.ceiling)
+    }
+
     @Test fun recordedThirtyEightTokenReplayCannotDispatchAnEightySixTokenIdentity() {
         val old = ReplayAllowance.allocate(4096, 3088, 2048, 4096)
         assertEquals(38, old.replay)

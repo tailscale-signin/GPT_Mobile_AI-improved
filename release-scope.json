@@ -262,7 +262,8 @@
     "Use live branch deletion preconditions and bounded, validated matching-ref pagination for post-delete verification. Never report absence from a repeated, malformed, contradictory or incomplete ref inventory.",
     "Resolve explicit numbered PR comparisons at their observed base and head, prioritize bounded changed-source sampling and retained acceptance pages within existing allowances, and expose scoped path-miss hints and task-focused phone indexing without claiming complete coverage.",
     "Register the existing experimental Sopro host, DSP, LiteRT graph and regression sources by exact path. This does not enable the candidate or change required validation.",
-    "Register the exact Sopro Portuguese candidate tokenizer, verified model store, LiteRT CPU session, PCM processing, and associated test paths included in this revision; runtime and physical-device speech qualification remain pending."
+    "Register the exact Sopro Portuguese candidate tokenizer, verified model store, LiteRT CPU session, PCM processing, and associated test paths included in this revision; runtime and physical-device speech qualification remain pending.",
+    "Reserve a larger bounded replay envelope when existing context permits; recover exact undispatched PR and workflow pagination restarts without crediting abandoned coverage, and reset stale PR page offsets when a self-test refreshes its revision."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -320,7 +321,8 @@
     "Offline benchmark fixture recovery and the intelligent execution policy require current-head Android and provider qualification; no new live provider score, resolved model revision, physical device performance or release qualification is established by source changes.",
     "Offline backup verification authenticates the archive and SQLite integrity, not remote outcomes or all inner encrypted records. It does not reclaim live storage capacity or authorize journal pruning.",
     "Archive registration is local stopped-host maintenance and admission accounting only. It preserves live records, does not reclaim physical disk space, and enforces an absolute 16,384 retained-job ceiling alongside the 4,096 uncredited-job ceiling.",
-    "The registered Sopro candidate remains disabled. Tokenizer, reference/session wiring, actual LiteRT execution, waveform parity and physical/acoustic qualification remain outstanding; registration is not runtime acceptance."
+    "The registered Sopro candidate remains disabled. Tokenizer, reference/session wiring, actual LiteRT execution, waveform parity and physical/acoustic qualification remain outstanding; registration is not runtime acceptance.",
+    "The diagnostic replay and pagination regressions are source-bound; live build-153 incident reproduction, complete conformance and exact-head CI remain required."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -502,6 +504,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalOutputAllocation.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReplayAllowance.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt",
@@ -659,6 +662,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchFrontier.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestFixtures.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestGraph.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPullReads.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestReads.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestWorkflowJobs.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt",
@@ -1132,6 +1136,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnAdmissionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCacheTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolEvidenceContextBudgetExceptionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/UsefulOutputBudgetTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/InterruptedRunDiscardTest.kt",

@@ -56,6 +56,28 @@ class GitHubChecklistPaginationTest {
         assertTrue(GitHubTestChecklist.pendingPages(mapOf("failed" to wrong)).isEmpty())
     }
 
+    @Test fun undispatchedPullAndWorkflowPaginationRestartsOnlyTheExactQueryOnce() {
+        val task = "Test all tools and complete remaining pagination"
+        for ((name, request) in listOf(
+            "github_pr" to json("""{"action":"list","owner":"owner","repo":"project","state":"closed","page":7,"per_page":10,"sort":"created","direction":"desc"}"""),
+            "github_ci" to json("""{"action":"workflows","owner":"owner","repo":"project","ref":"main","page":7,"per_page":10}""")
+        )) {
+            val tool = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(name)
+            val args = JsonObject(request + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+            val repair = json("""{"tool":"$name","arguments":$args}""")
+            val body = json("""{"pagination_complete":false,"last_remote_page":6,"complete":false,"traversal_state":"INCOMPLETE","correction_call":$repair}""")
+            val row = json("""{"trusted":true,"success":false,"dispatched":false,"error_code":"GITHUB_PAGINATION_INCOMPLETE","tool":"$name","binding":"task","repository":"owner/project","arguments":$request,"result":$body}""")
+            val records = linkedMapOf("failed" to row)
+            assertEquals(args, nextAfterLiveStatus(task, listOf(tool), records, repository = "owner/project")?.arguments)
+            assertTrue(GitHubTestChecklist.pendingPages(records).isEmpty())
+            records["restart"] = JsonObject(row + mapOf("arguments" to args, "result" to json("{}")))
+            assertFalse(nextAfterLiveStatus(task, listOf(tool), records, repository = "owner/project")?.arguments == args)
+            val altered = JsonObject(repair + ("arguments" to JsonObject(args + ("per_page" to JsonPrimitive(100)))))
+            val wrong = JsonObject(row + ("result" to JsonObject(body + ("correction_call" to altered))))
+            assertFalse(nextAfterLiveStatus(task, listOf(tool), mapOf("failed" to wrong), repository = "owner/project")?.arguments == args)
+        }
+    }
+
     @Test fun incompletePullFilePageRequiresTheSameObservedBaseAndHead() {
         val head = "a".repeat(40)
         val base = "b".repeat(40)

@@ -45,6 +45,19 @@ class GitHubSelfTestPullReadsTest {
         assertFalse(available(listOf(listed, headers, failed, attempted(retry, true))).any { it.arguments["action"] == JsonPrimitive("context") })
     }
 
+    @Test fun changedPinnedHeadRestartsTheOldFileAndCheckOffsets() {
+        val headers = receipt("headers", """{"number":2367,"head":{"sha":"$freshHead"}}""")
+        val stale = JsonObject(
+            failed() + ("arguments" to json("""{"action":"context","pull_number":2367,"expected_head_sha":"$oldHead","verify_live":true,"page":4,"check_page":3,"per_page":10}"""))
+        )
+        val retry = available(listOf(listed, headers, stale)).single { it.callId.startsWith("pr-head-retry-") }
+        assertEquals(JsonPrimitive(freshHead), retry.arguments["expected_head_sha"])
+        assertEquals(JsonPrimitive(1), retry.arguments["page"])
+        assertEquals(JsonPrimitive(1), retry.arguments["check_page"])
+        assertEquals(JsonPrimitive(10), retry.arguments["per_page"])
+        assertFalse(available(listOf(listed, headers, stale, attempted(retry, false))).any { it.callId.startsWith("pr-head-retry-") })
+    }
+
     @Test fun oldSuccessfulReadDoesNotQualifyTheNewHeadAndCurrentHeadIsNotReadTwice() {
         val oldSuccess = JsonObject(failed() + ("success" to JsonPrimitive(true)))
         val headers = receipt("headers", """{"number":2367,"head":{"sha":"$freshHead"}}""")

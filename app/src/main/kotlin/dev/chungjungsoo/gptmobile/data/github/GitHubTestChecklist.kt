@@ -325,7 +325,7 @@ internal object GitHubTestChecklist {
             receipt["success"] != JsonPrimitive(false) ||
             receipt["verification_eligible"] == JsonPrimitive(false) ||
             receipt["repository_role"] == JsonPrimitive("READ_SOURCE") ||
-            family !in setOf("github_pr", "github_context") ||
+            family !in setOf("github_pr", "github_context", "github_ci") ||
             receipt.text("error_code") != "GITHUB_PAGINATION_INCOMPLETE"
         ) {
             return null
@@ -345,7 +345,7 @@ internal object GitHubTestChecklist {
             return null
         }
         val expected = when (family to original.text("action")) {
-            "github_pr" to "list" -> JsonObject(original + ("page" to gap))
+            "github_pr" to "list", "github_ci" to "workflows" -> JsonObject(original + ("page" to gap))
             "github_pr" to "context" -> GitHubPullFileInventory.recoveryArguments(original, body, gap)
             "github_context" to "commits" -> {
                 // The facade resolves a mutable branch before issuing its gap
@@ -359,6 +359,47 @@ internal object GitHubTestChecklist {
             else -> null
         } ?: return null
         return repair.takeIf { it["arguments"] == expected }
+    }
+
+    /**
+     * A native, undispatched pagination rejection can offer a fresh page-one
+     * observation. This restarts the query without crediting the old traversal.
+     */
+    private fun remotePageRestart(receipt: JsonObject): JsonObject? {
+        if (receipt["trusted"] != JsonPrimitive(true) ||
+            receipt["success"] != JsonPrimitive(false) ||
+            receipt["dispatched"] != JsonPrimitive(false) ||
+            receipt["verification_eligible"] == JsonPrimitive(false) ||
+            receipt["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+            receipt.text("error_code") != "GITHUB_PAGINATION_INCOMPLETE"
+        ) {
+            return null
+        }
+        val name = receipt.text("tool")
+        val original = receipt["arguments"] as? JsonObject ?: return null
+        val number = (original["page"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull ?: return null
+        if (number <= 1 ||
+            setOf("view_cursor", "index_cursor", "after", "cursor", "next_cursor").any { it in original } ||
+            !GitHubPaginationConformance.collection(name, original)
+        ) {
+            return null
+        }
+        val body = data(receipt) ?: return null
+        if (body["complete"] != JsonPrimitive(false) || body.text("traversal_state") != "INCOMPLETE") return null
+        val checkpoint = body.text("schema") == "github.pagination-recovery.v1" &&
+            body.text("reason").startsWith("PAGINATION_CHECKPOINT_") &&
+            body["has_more"] == JsonPrimitive(false)
+        val lastPage = (body["last_remote_page"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull
+        val terminal = body["pagination_complete"] == JsonPrimitive(false) && lastPage != null && lastPage in 1 until number
+        if (!checkpoint && !terminal) return null
+        val repair = body["correction_call"] as? JsonObject ?: return null
+        val expected = JsonObject(original + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        return repair.takeIf {
+            it.text("tool") == name &&
+                it["arguments"] == expected &&
+                dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(name, expected) &&
+                !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(name, expected)
+        }
     }
 
     private fun remoteSamples(observations: List<JsonObject>): Int {
@@ -423,7 +464,7 @@ internal object GitHubTestChecklist {
         val considered = mutableSetOf<Pair<String, JsonObject>>()
         for ((index, failed) in observations.withIndex()) {
             if (workflowDependencyOnly) continue
-            val recovery = savedReadRecovery(failed) ?: continue
+            val recovery = savedReadRecovery(failed) ?: remotePageRestart(failed) ?: continue
             val remoteGap = failed.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE"
             if (remoteGap && !exhaustive && !bounded && sampled >= 2) continue
             val source = recoverySource(recovery) ?: continue

@@ -31,7 +31,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install the publisher-pinned NumPy oracle
-        run: python -m pip install --require-hashes --only-binary=:all: --no-deps -r scripts/requirements-sopro-dsp-ci.txt
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r scripts/requirements-sopro-dsp-ci.txt
       - name: Run offline DSP oracle controls
         run: |
           mkdir -p artifacts/sopro-dsp

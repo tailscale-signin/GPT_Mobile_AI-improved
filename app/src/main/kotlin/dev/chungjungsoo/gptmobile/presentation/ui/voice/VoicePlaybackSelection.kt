@@ -102,6 +102,22 @@ internal fun selectTranslationPreparationFactory(
     return cache[voiceTranslationFactoryKey(preparation)]
 }
 
+/** Preparing an engine is not an intentional mute. Observe fresh replies while
+ * the backend rebuilds, but do not consume their playback ownership until it is ready.
+ */
+internal data class VoicePlaybackAdmission(
+    val foreground: Boolean,
+    val backendLoaded: Boolean,
+    val autoplayAllowed: Boolean
+) {
+    val observeAutoplay: Boolean get() = foreground && autoplayAllowed
+    val canDeliver: Boolean get() = foreground && backendLoaded
+}
+
+/** Only an exactly captured spoken voice may be replayed after installation. */
+internal fun portugueseReplayAvailable(accepted: VoicePortuguesePlayback?, status: LocalVoiceModelStatus?): Boolean =
+    accepted?.canSpeak == true && status == LocalVoiceModelStatus.READY
+
 /** Portuguese has a small separately verified pack. A delayed UI status must not veto the
  * owning reply's actual store check; the factory verifies files off the main thread.
  */

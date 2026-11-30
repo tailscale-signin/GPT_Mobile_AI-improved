@@ -41,6 +41,22 @@ internal object GitHubReviewComparison {
     const val INSTRUCTION = CORE_INSTRUCTION + " " + DETAIL_INSTRUCTION
     data class Plan(val checkpoint: JsonObject, val nextCall: ProviderEvent.ToolCall?)
     private data class BaselineSelection(val ref: String? = null, val invalid: Boolean = false)
+    private data class PullReview(val number: Int, val baseline: String?)
+
+    // Only an explicit review/comparison request selects a numbered PR. A quoted
+    // report, an issue number, or an incidental reference cannot select another head.
+    private fun pullReview(task: String): PullReview? {
+        val text = request(task).trim().trimEnd('.','!','?').trim()
+        val direct = Regex("(?i)^(?:please\\s+)?(?:review|compare|analyze|analyse)\\s+(?:the\\s+)?(?:pr|pull request)\\s+#?([1-9][0-9]*)(?:\\s+(?:against|with|to|versus|vs\\.?)\\s+([A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254}))?$")
+        val reversed = Regex("(?i)^(?:please\\s+)?compare\\s+([A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254})\\s+(?:against|with|to|versus|vs\\.?)\\s+(?:the\\s+)?(?:pr|pull request)\\s+#?([1-9][0-9]*)$")
+        direct.matchEntire(text)?.let {
+            return PullReview(it.groupValues[1].toIntOrNull() ?: return null, it.groupValues[2].ifBlank { null })
+        }
+        reversed.matchEntire(text)?.let {
+            return PullReview(it.groupValues[2].toIntOrNull() ?: return null, it.groupValues[1])
+        }
+        return null
+    }
 
     private fun request(task: String): String {
         val request = GitHubTaskContinuity.request(task)
@@ -77,7 +93,7 @@ internal object GitHubReviewComparison {
     fun matches(task: String): Boolean {
         val request = request(task)
         val branch = "(?:(?:the|this|that|my|our|a|selected|current|feature|target|source|entire|latest|pr|pull request)\\s+){0,4}branch\\b"
-        return "[github-workflow-preset:review_branch]" in request ||
+        return pullReview(task) != null || "[github-workflow-preset:review_branch]" in request ||
             Regex("(?i)\\breview(?:\\s+and\\s+(?:fix|audit|inspect))?\\s+(?:(?:(?:all|the)\\s+){0,2}(?:changes|diff|code(?:/source)?|source(?:\\s+code)?)\\s+(?:on|in|of|for)\\s+)?$branch").containsMatchIn(request)
     }
 
@@ -207,6 +223,7 @@ internal object GitHubReviewComparison {
 
     fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true): Plan? {
         if (!matches(task)) return null
+        val explicitPull = pullReview(task)
         val eligible = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) && it["success"] == JsonPrimitive(true) }
         fun operation(row: JsonObject) = row.text("tool").githubOperationFamily()
         fun args(row: JsonObject) = row["arguments"] as? JsonObject ?: JsonObject(emptyMap())
@@ -276,6 +293,7 @@ internal object GitHubReviewComparison {
                 put("state", code)
                 put("detail", detail)
                 put("comparison_policy", policy)
+                explicitPull?.let { put("pull_number", it.number) }
                 observation?.let { put("github_prerequisite_observation", it) }
                 if (targetRepository.isNotBlank()) put("repository", targetRepository)
                 targetBinding?.let { put("binding", it) }
@@ -358,8 +376,126 @@ internal object GitHubReviewComparison {
                 failure = failure
             )
         }
+        fun comparePinned(): Plan {
+            comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { targetReceipt(it) && operation(it) == "github_context" && args(it).text("action") == "changes" && data(it).text("base_sha") == base && data(it).text("head_sha") == head }
+            comparisonCoverage?.let { coverage ->
+                val large = explicitPull != null || coverage.receipts.values.any {
+                    ((data(it)["files_total"] as? JsonPrimitive)?.intOrNull ?: 0) >= 800
+                }
+                // Acquisition is optional under the verification reserve. One
+                // small pinned source sample may precede more inventory pages,
+                // but comparison completeness never follows from that sample.
+                if (!coverage.complete && large && acquireSource) {
+                    val work = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding, preview = true)
+                    sourceWork = work
+                    val previewCall = work.recipes.firstNotNullOfOrNull { recipe ->
+                        val arguments = recipe["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
+                        call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
+                    }
+                    if (previewCall != null) return state("COMPARISON_PAGES_PENDING", "Read a bounded changed-source sample at the pinned revisions before continuing the incomplete file inventory.", previewCall)
+                }
+                val pending = coverage.pending.firstOrNull()
+                if (pending != null) return state("COMPARISON_PAGES_PENDING", "The comparison has unread changed-file pages; retain the exact pair while following its continuation.", (pending["arguments"] as? JsonObject)?.let { call(pending.text("tool").githubOperationFamily(), it, issuedToolName = pending.text("tool")) })
+                if (!coverage.complete) return state("COMPARISON_PAGES_PENDING", "The comparison has unread or unverified changed-file pages; restore its exact continuation before asserting coverage.")
+                sourceWork = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding)
+                val sourceCall = sourceWork.recipes.takeIf { acquireSource }?.firstNotNullOfOrNull { recipe ->
+                    val arguments = recipe["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
+                    call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
+                }
+                return state("READ_CHANGED_SOURCE", "The exact comparison is retained. Inspect its changed files and relevant source at the pinned base/head before reporting correctness findings.", sourceCall)
+            }
+            return state(
+                "COMPARE_REQUIRED",
+                "Compare the pinned revisions before reading changed source.",
+                call(
+                    "github_context",
+                    buildJsonObject {
+                        put("action", "changes")
+                        put("base_sha", base)
+                        put("commit_sha", head)
+                        put("include_patches", true)
+                    }
+                )
+            )
+        }
         if (nativeTargets.size > 1) {
             return state("HEAD_REQUIRED", "More than one authorized repository/ref is selected. Select the exact review target before resolving its revisions.", observation = "STATUS_CONNECTION_AMBIGUOUS")
+        }
+        if (explicitPull != null) {
+            // Inspect the requested PR directly rather than treating the selected
+            // default branch as the comparison head or enumerating every open PR.
+            val observed = eligible.filter {
+                targetReceipt(it) && operation(it) == "github_pr" &&
+                    args(it).text("action") == "context" &&
+                    (args(it)["pull_number"] as? JsonPrimitive)?.intOrNull == explicitPull.number &&
+                    (targetConnection == null || it.text("tool").substringAfter("__", "") == targetConnection)
+            }
+            val scopes = observed.map { it.text("repository") to it.text("binding") }.distinct()
+            if (scopes.size > 1) return state("HEAD_REQUIRED", "More than one repository binding supplied this PR number. Select the intended repository before comparing.")
+            val prior = observed.lastOrNull()
+            if (prior == null) {
+                val arguments = buildJsonObject {
+                    put("action", "context")
+                    put("pull_number", explicitPull.number)
+                    put("include_files", true)
+                    put("include_checks", false)
+                    put("include_patches", false)
+                    put("per_page", 10)
+                    put("verify_live", true)
+                    nativeTarget?.let {
+                        put("owner", it.first.substringBefore('/'))
+                        put("repo", it.first.substringAfter('/'))
+                    }
+                }
+                return state("HEAD_REQUIRED", "Inspect the explicitly requested pull request to resolve its exact base and head before dependent reads.", call("github_pr", arguments))
+            }
+            val result = data(prior)
+            val pull = result["pull_request"] as? JsonObject
+                ?: return state("HEAD_REQUIRED", "The pull-request observation does not contain its revision metadata. Restore the exact retained PR response.")
+            val headRef = pull["head"] as? JsonObject
+                ?: return state("HEAD_REQUIRED", "The pull-request head is unavailable.")
+            val baseRef = pull["base"] as? JsonObject
+                ?: return state("HEAD_REQUIRED", "The pull-request base is unavailable.")
+            val observedRepo = prior.text("repository")
+            fun repositoryOf(ref: JsonObject): String = (ref["repo"] as? JsonObject)?.text("full_name").orEmpty()
+            if ((pull["number"] as? JsonPrimitive)?.intOrNull != explicitPull.number ||
+                !observedRepo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) ||
+                prior.text("binding").isBlank() ||
+                !repositoryOf(headRef).equals(observedRepo, true) ||
+                !repositoryOf(baseRef).equals(observedRepo, true) ||
+                !sha.matches(headRef.text("sha")) || !sha.matches(baseRef.text("sha")) ||
+                result.text("head_sha").let { it.isNotBlank() && !it.equals(headRef.text("sha"), true) } ||
+                result.text("base_sha").let { it.isNotBlank() && !it.equals(baseRef.text("sha"), true) }
+            ) {
+                return state("HEAD_REQUIRED", "The observed PR number, repository or revision pair is incomplete or inconsistent. Cross-repository heads require a separate authorized source binding; do not guess or switch repositories.")
+            }
+            targetRepository = observedRepo
+            targetBinding = prior.text("binding")
+            targetConnection = prior.text("tool").substringAfter("__", "")
+            headReceiptId = receipts.entries.lastOrNull { it.value == prior }?.key
+            head = headRef.text("sha").lowercase(java.util.Locale.ROOT)
+            val requestedBase = explicitPull.baseline
+            if (requestedBase == null || requestedBase == baseRef.text("ref") || requestedBase.equals(baseRef.text("sha"), true)) {
+                base = baseRef.text("sha").lowercase(java.util.Locale.ROOT)
+                policy = "EXPLICIT_PR_BASE"
+            } else if (sha.matches(requestedBase)) {
+                base = requestedBase.lowercase(java.util.Locale.ROOT)
+                policy = "EXPLICIT_BASE_SHA"
+            } else {
+                policy = "EXPLICIT_BASE_REF"
+                val observedBaseline = eligible.lastOrNull { targetReceipt(it) && lookupMatches(it, requestedBase) && sha.matches(data(it).text("commit_sha")) }
+                if (observedBaseline == null) {
+                    val arguments = buildJsonObject {
+                        put("action", "commit")
+                        put("ref", requestedBase)
+                    }
+                    blockedResolution(arguments)?.let { return it }
+                    return state("BASE_REF_REQUIRED", "Resolve the requested PR comparison baseline to its exact SHA.", call("github_context", arguments))
+                }
+                base = data(observedBaseline).text("commit_sha")
+            }
+            if (base.equals(head, true)) return state("BASELINE_REQUIRED", "The requested PR comparison resolved to the same base and head. Select a distinct baseline before reviewing.")
+            return comparePinned()
         }
         val context = eligible.lastOrNull {
             val selectedMatch = nativeTarget?.let { selected ->
@@ -590,31 +726,7 @@ internal object GitHubReviewComparison {
                 base = data(baseline).text("commit_sha")
             }
         }
-        comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { targetReceipt(it) && operation(it) == "github_context" && args(it).text("action") == "changes" && data(it).text("base_sha") == base && data(it).text("head_sha") == head }
-        comparisonCoverage?.let { coverage ->
-            val pending = coverage.pending.firstOrNull()
-            if (pending != null) return state("COMPARISON_PAGES_PENDING", "The comparison has unread changed-file pages; retain the exact pair while following its continuation.", (pending["arguments"] as? JsonObject)?.let { call(pending.text("tool").githubOperationFamily(), it, issuedToolName = pending.text("tool")) })
-            if (!coverage.complete) return state("COMPARISON_PAGES_PENDING", "The comparison has unread or unverified changed-file pages; restore its exact continuation before asserting coverage.")
-            sourceWork = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding)
-            val sourceCall = sourceWork.recipes.takeIf { acquireSource }?.firstNotNullOfOrNull { recipe ->
-                val arguments = recipe["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
-                call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
-            }
-            return state("READ_CHANGED_SOURCE", "The exact comparison is retained. Inspect its changed files and relevant source at the pinned base/head before reporting correctness findings.", sourceCall)
-        }
-        return state(
-            "COMPARE_REQUIRED",
-            "Compare the pinned revisions before reading changed source.",
-            call(
-                "github_context",
-                buildJsonObject {
-                    put("action", "changes")
-                    put("base_sha", base)
-                    put("commit_sha", head)
-                    put("include_patches", true)
-                }
-            )
-        )
+        return comparePinned()
     }
 
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()

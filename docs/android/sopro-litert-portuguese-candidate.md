@@ -128,3 +128,17 @@ short offline vocoder mask, and orchestrates fixed64 streaming start/step/flush
 including replay of the final 128 real mel frames. Neural execution remains a
 callback boundary; the host tests are synthetic and do not establish publisher
 parity or actual speech. The phrase adapter still buffers before playback.
+
+## Acoustic and vocoder graph binding increment
+
+Added CPU CompiledModel binding for both acoustic buckets and the offline and
+streaming vocoder variants. Each graph checks its pinned file and descriptor,
+resolves explicit signature buffer indices and validates tensor sizes. The
+conditioning graph retires before the velocity graph opens. Streaming opens
+start, step and flush together; actual session admission must account for all
+three models and tensor buffers. Raw reconstructed PCM is not final speech:
+reference-level matching, trimming, soft limiting and fade-out remain required.
+The complete pipeline, descriptor compatibility (especially the pinned base
+contract), device memory and actual LiteRT invocations remain unqualified.
+The tokenizer and session/factory wiring still must be implemented. No active
+voice setting or translation behavior is changed.

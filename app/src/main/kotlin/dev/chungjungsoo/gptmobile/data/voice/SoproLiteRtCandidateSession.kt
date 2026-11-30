@@ -1,16 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
-internal data class SoproSegmentTrace(
-    val segmentIndex: Int,
-    val textTokenCount: Int,
-    val generatedTokenCount: Int,
-    val acousticFrameCapacity: Int,
-    val acousticValidFrames: Int,
-    val vocoderPath: String,
-    val vocoderMelFrames: Int,
-    val outputFrames: Int
-)
-
 
 import android.content.Context
 import java.io.File
@@ -21,6 +10,17 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.sqrt
+
+internal data class SoproSegmentTrace(
+    val segmentIndex: Int,
+    val textTokenCount: Int,
+    val generatedTokenCount: Int,
+    val acousticFrameCapacity: Int,
+    val acousticValidFrames: Int,
+    val vocoderPath: String,
+    val vocoderMelFrames: Int,
+    val outputFrames: Int
+)
 
 /**
  * Candidate CPU chain, intended for controlled auditions only. The caller supplies an

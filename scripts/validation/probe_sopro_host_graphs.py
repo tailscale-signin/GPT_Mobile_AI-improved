@@ -29,6 +29,7 @@ R6 = "contract_r6.json"
 R9 = "contract_r9.json"
 DEFAULT = "serving_default"
 FEATURES = 1026
+SEMANTIC_TOKEN_WIDTH = 4375
 STATES = (600, 24576, 12288)
 AR_GRAPH = "r6/int8/sopro_ar_merged_i8native.tflite"
 SPEAKER = "wfp16/sopro_speaker_encoder_wfp16.tflite"
@@ -102,6 +103,10 @@ def load_inventory(directory):
     if not {path for path, _ in expected_cases()} <= set(by_path):
         raise ValueError("Missing required graph inventory")
     return by_path
+
+
+def acoustic_condition_input_sizes(token_capacity, frame_capacity):
+    return (token_capacity * SEMANTIC_TOKEN_WIDTH, token_capacity, frame_capacity * token_capacity)
 
 
 class Probe:
@@ -242,13 +247,13 @@ class Probe:
             n, t, generated = (1024, 4096, 278) if long else (512, 2048, 24)
             suffix = "_t4096" if long else ""
             tokens, valid = 235 + generated, 938 + 4 * generated
-            token_one_hot = self.zeros(n * 4377).reshape(n, 4377)
+            token_one_hot = self.zeros(n * SEMANTIC_TOKEN_WIDTH).reshape(n, SEMANTIC_TOKEN_WIDTH)
             token_one_hot[np.arange(tokens), np.arange(tokens) % 4375] = 1
             frame_one_hot = self.zeros(t * n).reshape(t, n)
             frame_one_hot[np.arange(t), np.minimum(np.arange(t) * tokens // valid, tokens - 1)] = 1
             mu, = self.invoke(f"r6/wfp16/sopro_acoustic_condition{suffix}_wfp16.tflite", R6, DEFAULT,
                               [token_one_hot, np.arange(n) < tokens, frame_one_hot],
-                              (n * 4377, n, t * n), (100 * t,))
+                              acoustic_condition_input_sizes(n, t), (100 * t,))
             mu = mu.reshape(100, t)
             mu[:, valid:] = 0
             noise = self.zeros(100 * t).reshape(100, t)

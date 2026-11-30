@@ -45,6 +45,7 @@ class SoproReferenceDspTest {
         assertTrue(result.contentEquals(floatArrayOf(1f, 2f, 4f, 5f)))
         assertTrue(runCatching { SoproReferenceDsp.resample(input, kernel, 0) { throw CancellationException() } }.exceptionOrNull() is CancellationException)
     }
+
     @Test
     fun doubleAndFloatMixedRadixPathsAgreeOnExactToneWithinFloatRounding() {
         for (size in listOf(400, 1_024)) {
@@ -57,5 +58,4 @@ class SoproReferenceDspTest {
             assertTrue(floatMagnitude.all(Float::isFinite))
         }
     }
-
 }

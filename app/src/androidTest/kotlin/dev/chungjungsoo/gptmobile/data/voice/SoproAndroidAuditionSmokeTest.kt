@@ -182,21 +182,24 @@ class SoproAndroidAuditionSmokeTest {
                         .put("max_sample_jump", metrics.maxSampleJump)
                         .put("internal_quiet_frames", metrics.internalQuietFrames)
                         .put("longest_internal_quiet_frames", metrics.longestInternalQuietFrames)
-                        .put("segment_trace", JSONArray().apply {
-                            audio.segmentTrace.forEach { trace ->
-                                put(
-                                    JSONObject()
-                                        .put("segment_index", trace.segmentIndex)
-                                        .put("text_token_count", trace.textTokenCount)
-                                        .put("generated_token_count", trace.generatedTokenCount)
-                                        .put("acoustic_frame_capacity", trace.acousticFrameCapacity)
-                                        .put("acoustic_valid_frames", trace.acousticValidFrames)
-                                        .put("vocoder_path", trace.vocoderPath)
-                                        .put("vocoder_mel_frames", trace.vocoderMelFrames)
-                                        .put("output_frames", trace.outputFrames)
-                                )
+                        .put(
+                            "segment_trace",
+                            JSONArray().apply {
+                                audio.segmentTrace.forEach { trace ->
+                                    put(
+                                        JSONObject()
+                                            .put("segment_index", trace.segmentIndex)
+                                            .put("text_token_count", trace.textTokenCount)
+                                            .put("generated_token_count", trace.generatedTokenCount)
+                                            .put("acoustic_frame_capacity", trace.acousticFrameCapacity)
+                                            .put("acoustic_valid_frames", trace.acousticValidFrames)
+                                            .put("vocoder_path", trace.vocoderPath)
+                                            .put("vocoder_mel_frames", trace.vocoderMelFrames)
+                                            .put("output_frames", trace.outputFrames)
+                                    )
+                                }
                             }
-                        })
+                        )
                 )
                 publish()
             }

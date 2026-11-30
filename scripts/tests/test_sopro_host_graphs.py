@@ -28,6 +28,10 @@ class SoproHostGraphControls(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 probe.descriptor_slots([dict(rows[0], **{field: bad}), rows[1]], "args_", (4, 2))
 
+    def test_acoustic_condition_uses_the_pinned_semantic_embedding_width(self):
+        self.assertEqual((512 * 4375, 512, 2048 * 512), probe.acoustic_condition_input_sizes(512, 2048))
+        self.assertEqual((1024 * 4375, 1024, 4096 * 1024), probe.acoustic_condition_input_sizes(1024, 4096))
+
     def test_missing_output_cannot_count_as_a_signature_pass(self):
         with self.assertRaises(ValueError):
             probe.descriptor_slots([], "output_", (1,))

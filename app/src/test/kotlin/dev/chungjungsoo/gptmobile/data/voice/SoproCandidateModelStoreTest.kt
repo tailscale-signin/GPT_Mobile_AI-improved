@@ -32,9 +32,12 @@ class SoproCandidateModelStoreTest {
         assertEquals(assets.size, assets.map { it.name }.distinct().size)
         val baseContract = assets.single { it.name == "contract.json" }
         assertTrue(baseContract.urls.single().contains("/resolve/${SoproCandidateModelStore.BASE_CONTRACT_REVISION}/"))
-        assertTrue(assets.filterNot { it.name == "contract.json" }.all {
-            it.urls.single().contains("/resolve/${SoproCandidateModelStore.REVISION}/") && it.sha256.length == 64
-        })
+        assertTrue(
+            assets.filterNot { it.name == "contract.json" }.all {
+                it.urls.single().contains("/resolve/${SoproCandidateModelStore.REVISION}/") &&
+                    it.sha256.length == 64
+            }
+        )
         assertTrue(assets.none { it.name.endsWith(".wav") })
     }
 

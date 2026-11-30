@@ -71,6 +71,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install pinned offline test and tokenizer dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r scripts/requirements-sopro-tokenizer-ci.txt
       - name: Execute offline Sopro controls
         shell: bash
         run: |
@@ -78,9 +81,6 @@ jobs:
           mkdir -p artifacts
           python -m unittest discover -s scripts/tests -p 'test_sopro*.py' -v 2>&1 | tee artifacts/sopro-controls.log
           python -m unittest discover -s scripts/tests -p test_qualify_sopro_tokenizer.py -v 2>&1 | tee artifacts/sopro-tokenizer-controls.log
-      - name: Install verified independent SentencePiece oracle
-        run: |
-          python -m pip install --require-hashes --only-binary=:all: --no-deps -r scripts/requirements-sopro-tokenizer-ci.txt
       - name: Stage only the immutable publisher tokenizer
         timeout-minutes: 3
         shell: bash

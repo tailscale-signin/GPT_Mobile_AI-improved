@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.voice
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 private fun soproFftRadix(size: Int): Int = when {
     size == 1 -> 1
@@ -10,7 +11,6 @@ private fun soproFftRadix(size: Int): Int = when {
     size % 5 == 0 -> 5
     else -> error("SOPRO_FFT_SIZE")
 }
-import kotlin.math.sqrt
 
 /**
  * Mixed-radix DIT FFT matching the publisher's two host precision paths:

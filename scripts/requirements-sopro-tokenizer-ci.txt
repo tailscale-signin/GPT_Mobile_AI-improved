@@ -1,0 +1,2 @@
+# Official CPython 3.12 x86-64 manylinux wheel; verify against https://pypi.org/project/sentencepiece/0.2.1/#files
+sentencepiece==0.2.1 --hash=sha256:0cdfecef430d985f1c2bcbfff3defd1d95dae876fbd0173376012d2d7d24044b

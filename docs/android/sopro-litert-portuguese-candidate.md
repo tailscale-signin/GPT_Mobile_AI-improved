@@ -292,3 +292,15 @@ intervals. The independent host validator recomputes every one of these
 measurements from the WAV and rejects inconsistent counts or legacy float-domain
 receipts. This prevents incorrect distortion or pause statistics from qualifying
 an audition, but does not establish intelligibility or naturalness.
+
+## Automatic real-tokenizer qualification
+
+The speech-engine-smoke workflow now includes a dedicated Sopro tokenizer parity
+job. It first runs the offline Sopro controls, installs the hash-pinned official
+SentencePiece 0.2.1 Linux CPython 3.12 wheel, downloads only the pinned 370821-byte
+publisher tokenizer, and executes the independent Kotlin comparison. The job
+retains the exact checked-out commit, compiler/runtime versions, control logs and
+parity receipt (including failed comparisons). No recordings or generated voice
+audio are involved. A missing download, mismatched token sequence or failed
+compiler invocation fails the job, rather than counting as qualification.
+This job does not qualify the neural graphs or device playback.

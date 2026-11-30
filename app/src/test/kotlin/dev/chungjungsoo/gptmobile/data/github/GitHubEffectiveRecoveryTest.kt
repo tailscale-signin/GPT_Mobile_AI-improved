@@ -190,6 +190,34 @@ class GitHubEffectiveRecoveryTest {
         assertEquals(JsonPrimitive("RECONCILE_REMOTE_OUTCOME"), GitHubTaskLifecycle.acceptanceFailureDetails(report)["recovery_action"])
     }
 
+    @Test fun blockedGitHubAdmissionRequiresAuthorityReviewWithoutReplay() {
+        for (code in listOf("REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", "GITHUB_AUTHORIZATION_UNVERIFIED", "GITHUB_REF_UNAVAILABLE")) {
+            val report = buildJsonObject {
+                put("task_outcome", "BLOCKED")
+                put("original_failure", buildJsonObject {
+                    put("code", code)
+                    put("failed_stage", "tool_readiness")
+                    put("recovery_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
+                })
+            }
+            val decision = GitHubEffectiveRecovery.resolve(report)
+            assertEquals(GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY, decision.kind)
+            assertEquals("RESTORE_AUTHORIZED_CONFIGURATION", decision.action)
+            assertFalse(decision.continueWork)
+            assertFalse(decision.verificationOnly)
+            assertEquals(JsonPrimitive(false), decision.json()["request_replay_allowed"])
+            assertEquals(JsonPrimitive("USER_ACTION"), (GitHubEffectiveRecovery.attach(report)["task_recovery_checkpoint"] as JsonObject)["wake_owner"])
+            assertEquals(JsonPrimitive("RESTORE_AUTHORIZED_CONFIGURATION"), GitHubTaskLifecycle.acceptanceFailureDetails(report)["recovery_action"])
+            assertEquals(GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME, GitHubEffectiveRecovery.resolve(JsonObject(report + ("requires_reconciliation" to JsonPrimitive(true)))).kind)
+        }
+    }
+
+    @Test fun unrelatedProviderConfigurationFailureDoesNotBecomeGitHubAuthorityReview() {
+        val report = json("""{"task_outcome":"BLOCKED","original_failure":{"code":"PROVIDER_INPUT_LIMIT","failed_stage":"provider_admission","recovery_action":"RETRY_AFTER_CONFIGURATION_CHANGE"}}""")
+        assertEquals(GitHubEffectiveRecovery.Kind.INSPECT_FAILURE, GitHubEffectiveRecovery.resolve(report).kind)
+        assertFalse(GitHubEffectiveRecovery.resolve(report).continueWork)
+    }
+
     @Test fun authorityAndProviderDeadlineCannotBecomeVerifierRetries() {
         val authority = GitHubEffectiveRecovery.resolve(JsonObject(fault() + ("task_outcome" to JsonPrimitive("CONFIGURATION_INVALIDATED"))))
         assertEquals(GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY, authority.kind)

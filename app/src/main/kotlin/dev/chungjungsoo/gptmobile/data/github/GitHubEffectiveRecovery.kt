@@ -91,13 +91,20 @@ internal object GitHubEffectiveRecovery {
                 output["state"] == JsonPrimitive("BLOCKED_CONTEXT_CAPACITY") &&
                     output["task_binding"] == report["binding"]
             } == true
+        // Configuration-gated GitHub admission needs an authority review, not a
+        // verifier retry or a generic provider failure. Keep this scoped to the
+        // recorded GitHub stage; unrelated provider configuration errors differ.
+        val blockedGitHubAdmission = report.text("task_outcome") == "BLOCKED" &&
+            action == "RETRY_AFTER_CONFIGURATION_CHANGE" &&
+            (original.text("failed_stage").ifBlank { report.text("failed_stage") }) in setOf("tool_readiness", "tool_admission")
         return when {
             (ledger?.get("unresolved_remote_outcomes") as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true ||
                 anyTrue("requires_reconciliation") ||
                 action == "RECONCILE_REMOTE_OUTCOME" ||
                 code in setOf("PROVIDER_WAIT_OUTCOME_UNKNOWN", "DISPATCH_OUTCOME_UNKNOWN", "GATEWAY_OUTCOME_UNKNOWN", "RECONCILIATION_REQUIRED") ->
                 Decision(Kind.RECONCILE_REMOTE_OUTCOME, "RECONCILE_REMOTE_OUTCOME", "Review uncertain write")
-            report["task_outcome"] == JsonPrimitive("CONFIGURATION_INVALIDATED") ||
+            blockedGitHubAdmission ||
+                report["task_outcome"] == JsonPrimitive("CONFIGURATION_INVALIDATED") ||
                 code in setOf("DISPATCH_POLICY_CHANGED", "PERMISSION_REVOKED", "PERMISSION_DENIED", "AUTH_REQUIRED", "AUTH_FAILED", "AUTH_FAILURE") ||
                 action in setOf("RESTORE_AUTHORIZED_CONFIGURATION", "REFRESH_CHANGED_AUTHORITY") ->
                 Decision(Kind.REFRESH_AUTHORITY, "RESTORE_AUTHORIZED_CONFIGURATION", "Review changed authority")

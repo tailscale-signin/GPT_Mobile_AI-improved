@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 import asyncio
 
 from v14.actions import canonical_json
-from v14.batch import digest, is_rate_limit_response, provider_rate_limit_delay, retry_delay
+from v14.batch import BatchTransportWait, digest, is_rate_limit_response, provider_rate_limit_delay, retry_delay
 from v14.evidence import CRITERION_KINDS, CRITERION_TYPES, EvidenceLedger, completion_gate, criterion_type, verification_only, verifies_existing_revision
 from v14.engineering_memory import EngineeringMemory
 from v14.execution_binding import ExecutionBindings, ExecutionBindingError, fingerprint
@@ -1720,6 +1720,10 @@ class EngineeringService:
             host_interrupted = isinstance(error, InterruptedError) and (self.stop.is_set() or getattr(self.store.runtime, 'gateway_draining', False))
             recovery_delay = (None if rate_limited or readiness_wait else
                               retry_delay(error, 0, max_retry_after=None, now=self.store.now))
+            if isinstance(error, BatchTransportWait) and recovery_delay is not None:
+                # A network timeout has no HTTP response. Its journaled
+                # cooldown remains authoritative without inventing a status.
+                recovery_delay = max(recovery_delay, error.retry_after_seconds)
             transient = recovery_delay is not None
             # Before-dispatch recovery can retry safely. A dispatched mutation
             # must still reconcile, even when its error looks transient.

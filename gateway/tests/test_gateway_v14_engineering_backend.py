@@ -544,6 +544,53 @@ class EngineeringBackendTests(unittest.TestCase):
         from v14.batch import digest
         self.assertEqual({digest([job['request']['source_sha'], path]) for path in contents}, set(result['initial_source_paths']))
 
+    def test_source_transport_cooldown_resumes_exact_batch_without_forging_rate_limit(self):
+        from v14.batch import BatchTransportWait
+        contents = {'good.py': 'already verified', 'slow.py': 'transient source'}
+        tree = {path: {'sha': blob_sha(value), 'mode': '100644'} for path, value in contents.items()}
+        by_sha = {tree[path]['sha']: value for path, value in contents.items()}
+        job = copy.deepcopy(self.job)
+        job['state'] = 'READ'
+        job['data']['plan'] = {'paths': list(contents)}
+        saved, calls = {}, []
+        def client(failing):
+            backend = GitHubEngineeringBackend(self.runtime)
+            backend.identity = Mock(return_value={'id': 1})
+            backend.tree = Mock(return_value=tree)
+            backend.journal = SimpleNamespace(
+                open=lambda principal, job_id, batch_id, plan, binding: copy.deepcopy(saved.get(batch_id, {})),
+                save=lambda principal, job_id, batch_id, value: saved.update({batch_id: copy.deepcopy(value)}))
+            def read(path, **kwargs):
+                sha = path.rsplit('/', 1)[1]
+                calls.append(sha)
+                if failing and sha == tree['slow.py']['sha']:
+                    response = requests.Response()
+                    response.status_code = 503
+                    response.headers['Retry-After'] = '600'
+                    raise requests.HTTPError(response=response)
+                raw = by_sha[sha].encode()
+                return {'encoding': 'base64', 'size': len(raw), 'content': base64.b64encode(raw).decode()}
+            backend.api = read
+            # Keep the test focused on batch recovery, without requiring a
+            # live local mirror or permission endpoint after the source failure.
+            backend.local_source_fallback = lambda job, error, *args, **kwargs: (_ for _ in ()).throw(error)
+            return backend
+        with self.assertRaises(BatchTransportWait) as caught:
+            client(True).step(job, 'READ')
+        self.assertEqual(503, caught.exception.response.status_code)
+        self.assertGreaterEqual(caught.exception.retry_after_seconds, 590)
+        batch_id, rows = next(iter(saved.items()))
+        self.assertEqual('BATCH_READ_TRANSPORT_DEFERRED', rows['1']['error']['code'])
+        rows['1']['error']['retry_at'] = 0
+        resumed = json.loads(json.dumps(job))
+        resumed['revision'] += 1
+        result = client(False).step(resumed, 'READ')
+        self.assertEqual([batch_id], list(saved))
+        self.assertEqual(contents, {path: row['content'] for path, row in result['files'].items()})
+        self.assertEqual(1, calls.count(tree['good.py']['sha']))
+        self.assertEqual(2, calls.count(tree['slow.py']['sha']))
+        self.assertEqual('COMPLETE', result['source_read_progress']['state'])
+
     def test_log_excerpt_keeps_actual_failure_tail_with_a_download_bound(self):
         response = Mock()
         response.iter_content.return_value = iter([b'old lines\n' * 40000, b'ACTUAL BUILD FAILURE'])

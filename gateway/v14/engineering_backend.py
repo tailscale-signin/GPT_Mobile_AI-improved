@@ -21,7 +21,7 @@ from urllib.parse import quote, urlsplit
 
 import requests
 
-from v14.batch import BatchExecutor, BatchJournal, deferred_read, digest
+from v14.batch import BatchExecutor, BatchJournal, BatchTransportWait, deferred_read, digest
 from v14.github_api_governor import GLOBAL_GITHUB_GOVERNOR
 from v14.github import ImmutableGitHubReads
 from v14.engineering_validation import validate as validate_checkout, patch_identity
@@ -965,17 +965,25 @@ class GitHubEngineeringBackend:
             data['plan'] = plan
             data['read_batch'] = {'id': batch_id, 'input': digest([binding, data.get('ci'), plan])}
             receipts = self.journal.open(job['principal'], job['id'], batch_id, nodes, binding)
-            results = self.batch.execute(nodes, read, receipts, lambda value: self.journal.save(job['principal'], job['id'], batch_id, value), cancel_event=cancellation)
-            # Outer engineering supervision owns the durable provider wait.
-            # Bubble up the original cooldown instead of treating a rate-limited
-            # nested read as a permanent missing source file.
+            results = self.batch.execute(nodes, read, receipts, lambda value: self.journal.save(job['principal'], job['id'], batch_id, value),
+                                         cancel_event=cancellation, defer_transient_reads=True)
+            # The durable supervisor owns backoff; the journal retains all
+            # successful siblings and the exact deferred node identities.
             waiting = [item['error'] for item in results.values() if deferred_read(item)]
             if waiting:
                 until = max(item['retry_at'] for item in waiting)
-                failure = requests.HTTPError('GitHub read batch is awaiting provider capacity')
-                failure.response = SimpleNamespace(status_code=429, headers={
-                    'Retry-After': str(max(1, math.ceil(until - time.time())))})
-                raise failure
+                seconds = max(1, math.ceil(until - time.time()))
+                rate_limits = [item for item in waiting if item['code'] == 'BATCH_READ_DEFERRED']
+                if rate_limits:
+                    observed = max(rate_limits, key=lambda item: item['retry_at'])
+                    status = observed.get('original_status', observed.get('http_status'))
+                    if status not in {403, 429}:
+                        raise ValueError('Invalid retained GitHub rate-limit receipt')
+                    failure = requests.HTTPError('GitHub read batch is awaiting provider capacity')
+                    failure.response = SimpleNamespace(status_code=status, headers={'Retry-After': str(seconds)})
+                    raise failure
+                observed = max(waiting, key=lambda item: item['retry_at'])
+                raise BatchTransportWait(observed, seconds)
             files, failed_reads = {}, []
             for node in nodes:
                 path, blob = node['arguments']['path'], node['arguments']['sha']

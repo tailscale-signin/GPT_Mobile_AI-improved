@@ -185,9 +185,9 @@ internal class PhoneRepositoryWarmupQueue(
                     val failures = if (advanced) 0 else plan.number("failures") + 1
                     val stagnant = if (advanced) 0 else plan.number("no_progress") + 1
                     val eligible = observed.number("eligible_paths", -1)
-                    val more = observed["has_more"] == JsonPrimitive(true) ||
-                        observed["preparation_finished"] != JsonPrimitive(true) &&
-                        frontier >= 0 && eligible >= 0 && frontier < eligible
+                    val frontierPending = frontier in 0 until eligible
+                    val preparationPending = observed["preparation_finished"] != JsonPrimitive(true)
+                    val more = observed["has_more"] == JsonPrimitive(true) || preparationPending && frontierPending
                     val nextStatus = when {
                         more && failures >= 3 -> "PAUSED"
                         more -> "PENDING"

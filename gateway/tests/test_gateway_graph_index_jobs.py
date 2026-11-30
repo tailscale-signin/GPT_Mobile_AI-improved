@@ -19,6 +19,17 @@ from v14.engineering_crypto import EngineeringCipher
 from v14.github_api_governor import GitHubApiRateWait
 
 
+class GraphIndexRunnerBudgetTests(unittest.TestCase):
+    def test_windows_graph_index_suite_keeps_a_finite_platform_specific_deadline(self):
+        from check_gateway import suite_timeout
+        name = 'test_gateway_graph_index_jobs.py'
+        self.assertEqual(300, suite_timeout(name, platform='win32'))
+        self.assertEqual(120, suite_timeout(name, platform='linux'))
+        self.assertEqual(120, suite_timeout('test_gateway_graph_context.py', platform='win32'))
+        self.assertEqual(480, suite_timeout('test_gateway_v14_engineering.py', platform='win32'))
+        self.assertEqual(600, suite_timeout('test_gateway_diagnostic_stress.py', platform='win32'))
+
+
 class IndexJobTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

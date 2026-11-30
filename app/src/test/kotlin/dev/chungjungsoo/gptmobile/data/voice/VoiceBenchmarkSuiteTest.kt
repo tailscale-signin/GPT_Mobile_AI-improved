@@ -584,7 +584,10 @@ class VoiceBenchmarkSuiteTest {
     @Test fun reopeningAfterProcessDeathKeepsPartialStageAndIgnoresIncompleteWrite() {
         val folder = temp.newFolder()
         val store = VoiceBenchmarkSuiteStore(folder)
-        val initial = manifest(listOf(VoiceBenchResult("partial", VoiceBenchStatus.RUNNING)))
+        // A valid run identity may contain the same text as the rejected write.
+        val initial = manifest(listOf(VoiceBenchResult("partial", VoiceBenchStatus.RUNNING))).let {
+            it.copy(runId = "${it.startedAtMillis}-bad00000-0000-4000-8000-000000000000")
+        }
         store.begin(initial, VoicePerformanceSnapshot(), null)
         store.evidence(initial.runId, 0) { it.write("""{"samples":2}""".toByteArray()) }
         assertTrue(
@@ -601,8 +604,11 @@ class VoiceBenchmarkSuiteTest {
         assertEquals(VoiceBenchStatus.INTERRUPTED, restored.results.single().status)
         val output = ByteArrayOutputStream()
         store.export(restored, output)
-        assertTrue(output.toString("UTF-8").contains("\"samples\":2"))
-        assertFalse(output.toString("UTF-8").contains("bad"))
+        val document = Json.parseToJsonElement(output.toString("UTF-8")).jsonObject
+        assertEquals(initial.runId, document.getValue("suite").jsonObject.getValue("runId").jsonPrimitive.content)
+        val report = document.getValue("stageEvidence").jsonArray.single().jsonObject.getValue("report")
+        assertEquals(Json.parseToJsonElement("""{"samples":2}"""), report)
+        assertFalse(File(folder, "${initial.runId}/stage-0.json.tmp").exists())
         assertEquals("RUNNING", store.latest(active = true)?.state)
     }
 

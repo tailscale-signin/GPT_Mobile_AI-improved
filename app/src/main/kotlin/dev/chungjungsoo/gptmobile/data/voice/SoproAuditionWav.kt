@@ -65,6 +65,18 @@ internal object SoproAuditionWav {
         }
     }
 
+    /** Measure the exact exported signal, not the pre-quantization float buffer. */
+    fun encodeMeasured(samples: FloatArray, checkActive: () -> Unit): Pair<ByteArray, SoproSignalMetrics> {
+        checkActive()
+        val wav = encode(samples)
+        val data = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
+        val exported = FloatArray(samples.size) { i ->
+            if (i % 4_096 == 0) checkActive()
+            data.getShort(44 + 2 * i).toFloat() / 32_768f
+        }
+        return wav to SoproSignalMetrics.measure(exported, checkActive)
+    }
+
     fun encode(samples: FloatArray): ByteArray {
         require(samples.isNotEmpty() && samples.size.toLong() <= VoiceStreamFrames.MAX_STREAM_FRAMES && samples.all { it.isFinite() && it in -1f..1f })
         val size = samples.size * 2

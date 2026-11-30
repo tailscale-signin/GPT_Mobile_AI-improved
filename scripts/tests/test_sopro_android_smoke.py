@@ -38,7 +38,8 @@ class SoproAndroidSmokeReceiptTest(unittest.TestCase):
                 "internal_quiet_frames": 0, "longest_internal_quiet_frames": 0,
             })
         self.receipt = {
-            "schema": "sopro-android-audition-smoke-v1", "scope": "actual_android_candidate_cpu_inference",
+            "schema": "sopro-android-audition-smoke-v2", "signal_domain": "exported_pcm16",
+            "scope": "actual_android_candidate_cpu_inference",
             "status": "PASSED", "run_id": self.run_id, "app_commit": self.commit,
             "model_revision": smoke.assets.REVISION, "expected_asset_bytes": 474013319,
             "reference_sha256": self.reference, "asset_integrity": "VERIFIED",
@@ -71,6 +72,7 @@ class SoproAndroidSmokeReceiptTest(unittest.TestCase):
         for key, value in (("first_pcm_ms", 401), ("real_time_factor", 99),
                            ("rms", .5), ("peak", float("nan")), ("ac_rms", .1),
                            ("max_sample_jump", .2), ("near_clipped_frames", 1),
+                           ("internal_quiet_frames", 480), ("longest_internal_quiet_frames", 480),
                            ("internal_quiet_frames", 4801), ("file", "../short.wav")):
             with self.subTest(key=key):
                 damaged = copy.deepcopy(self.receipt)
@@ -90,6 +92,24 @@ class SoproAndroidSmokeReceiptTest(unittest.TestCase):
         ):
             with self.subTest(log=log, exit_code=exit_code), self.assertRaises(RuntimeError):
                 smoke.require_successful_instrumentation(log, exit_code)
+
+    def test_internal_quiet_measurement_ignores_edges_and_counts_separate_runs(self):
+        voice = [8192, -8192] * 240
+        quiet = [0] * 480
+        pcm = quiet + voice + quiet * 2 + voice + quiet + voice + quiet * 3
+        result = smoke.measure_exported_pcm(pcm)
+        self.assertEqual(1440, result["internal_quiet_frames"])
+        self.assertEqual(960, result["longest_internal_quiet_frames"])
+        self.assertEqual(.5, result["max_sample_jump"])
+
+    def test_exported_full_scale_or_constant_is_not_qualified(self):
+        for pcm in ([-32768, 16384], [32767] * 480, [0] * 480):
+            with self.subTest(pcm=pcm[:2]), self.assertRaises(ValueError):
+                smoke.measure_exported_pcm(pcm)
+
+    def test_rejects_legacy_float_signal_receipt(self):
+        with self.assertRaises(ValueError):
+            self.validate(dict(self.receipt, schema="sopro-android-audition-smoke-v1"))
 
     def test_rejects_changed_export(self):
         path = self.output / "short.wav"

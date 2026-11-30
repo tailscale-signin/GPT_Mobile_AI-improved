@@ -282,3 +282,13 @@ and fails if any case differs or if the source/model changes during the run.
 Offline control tests do not substitute for a run with the pinned model.
 No inference, accent quality or Android playback is qualified by tokenizer
 parity alone. No reference recording or conversation is used.
+
+## Export-domain audition evidence
+
+Receipt schema v2 explicitly records the exported PCM16 measurement domain.
+The audition measures the same quantized WAV that the user can listen to,
+including AC RMS, DC, peak, sample jumps, near-clipping and internal quiet
+intervals. The independent host validator recomputes every one of these
+measurements from the WAV and rejects inconsistent counts or legacy float-domain
+receipts. This prevents incorrect distortion or pause statistics from qualifying
+an audition, but does not establish intelligibility or naturalness.

@@ -46,10 +46,47 @@ def read_pcm(path, minimum, maximum):
     return samples
 
 
+def measure_exported_pcm(pcm):
+    """Independent observations on exactly the exported signed PCM16 samples."""
+    frames = len(pcm)
+    if not 1 <= frames <= 720000:
+        raise ValueError("Invalid exported frame count")
+    scale = 32768
+    peak = max(abs(sample) for sample in pcm) / scale
+    mean = sum(pcm) / frames / scale
+    power = sum(sample * sample for sample in pcm) / frames / (scale * scale)
+    ac = math.sqrt(max(0., power - mean * mean))
+    if peak >= 1 or ac < 1e-5:
+        raise ValueError("Invalid exported signal")
+    jump = max((abs(pcm[i] - pcm[i - 1]) for i in range(1, frames)), default=0) / scale
+    voiced = False
+    pending = total = longest = 0
+    for start in range(0, frames, 480):
+        block = pcm[start:start + 480]
+        quiet = math.sqrt(sum(sample * sample for sample in block) / len(block)) / scale < .00316227766
+        if quiet:
+            if voiced:
+                pending += len(block)
+        else:
+            if voiced:
+                total += pending
+                longest = max(longest, pending)
+            voiced = True
+            pending = 0
+    return {
+        "rms": math.sqrt(power), "ac_rms": ac, "dc": mean, "peak": peak,
+        "max_sample_jump": jump,
+        "near_clipped_frames": sum(abs(sample) / scale >= .999 for sample in pcm),
+        "internal_quiet_frames": total,
+        "longest_internal_quiet_frames": longest,
+    }
+
+
 def validate_receipt(output, run_id, commit, reference_hash):
     receipt = json.loads((output / "receipt.json").read_text(encoding="utf-8"))
     expected = {
-        "schema": "sopro-android-audition-smoke-v1",
+        "schema": "sopro-android-audition-smoke-v2",
+        "signal_domain": "exported_pcm16",
         "scope": "actual_android_candidate_cpu_inference",
         "status": "PASSED",
         "run_id": run_id,
@@ -98,33 +135,14 @@ def validate_receipt(output, run_id, commit, reference_hash):
             raise ValueError("Inconsistent real-time factor")
         if case.get("duration_ms") != frames * 1000 // 24000:
             raise ValueError("Inconsistent duration")
-        peak = max(abs(sample) for sample in pcm) / 32768
-        rms = math.sqrt(sum(sample * sample for sample in pcm) / frames) / 32768
-        dc = sum(pcm) / frames / 32768
-        # The receipt describes the float signal before PCM16 quantization.
-        # One LSB covers rounding and positive saturation; a difference
-        # between two samples can differ by at most two LSBs.
-        lsb = 1 / 32768
-        ac_rms = math.sqrt(max(0., rms * rms - dc * dc))
-        max_jump = max((abs(pcm[i] - pcm[i - 1]) for i in range(1, frames)), default=0) / 32768
-        for key, value, tolerance in (
-            ("peak", peak, lsb), ("rms", rms, lsb), ("dc", dc, lsb),
-            ("ac_rms", ac_rms, lsb), ("max_sample_jump", max_jump, 2 * lsb),
-        ):
-            if abs(case[key] - value) > tolerance:
+        observed = measure_exported_pcm(pcm)
+        for key, value in observed.items():
+            claimed = case.get(key)
+            if type(value) is int:
+                if type(claimed) is not int or claimed != value:
+                    raise ValueError("Signal frame counts do not match exported PCM: " + key)
+            elif not math.isclose(claimed, value, rel_tol=1e-8, abs_tol=1e-8):
                 raise ValueError("Signal measurements do not match exported PCM: " + key)
-        for key in ("near_clipped_frames", "internal_quiet_frames", "longest_internal_quiet_frames"):
-            value = case.get(key)
-            if type(value) is not int or not 0 <= value <= frames:
-                raise ValueError("Invalid frame count: " + key)
-        # At the near-clipping threshold, a quantized sample may have
-        # come from either side. Reject counts outside that uncertainty.
-        certainly_clipped = sum(abs(sample) / 32768 >= .999 + lsb for sample in pcm)
-        possibly_clipped = sum(abs(sample) / 32768 >= .999 - lsb for sample in pcm)
-        if not certainly_clipped <= case["near_clipped_frames"] <= possibly_clipped:
-            raise ValueError("Near-clipping count does not match exported PCM")
-        if case["longest_internal_quiet_frames"] > case["internal_quiet_frames"]:
-            raise ValueError("Inconsistent internal quiet interval")
     return receipt
 
 

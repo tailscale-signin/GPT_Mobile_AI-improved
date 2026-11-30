@@ -54,8 +54,7 @@ internal object SoproAudition {
                 checkActive()
                 val elapsed = (System.nanoTime() - started) / 1_000_000
                 val samples = pcm.copyOf(count)
-                val metrics = SoproSignalMetrics.measure(samples, checkActive)
-                val wav = SoproAuditionWav.encode(samples)
+                val (wav, metrics) = SoproAuditionWav.encodeMeasured(samples, checkActive)
                 Result(wav, elapsed, requireNotNull(firstPcmMs), metrics)
             }
         } finally {

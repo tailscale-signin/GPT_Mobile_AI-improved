@@ -497,6 +497,57 @@ internal class GitHubVerifiedSession(
                 it["head_observation"] == JsonPrimitive(true) && (target == null || it["source_head_sha"] == JsonPrimitive(target))
             }?.get("source_head_sha")?.let(GitHubInventoryQuery::commitSha)?.content
             val observed = renderCiObservation(receipts, epoch)
+            if (head == null &&
+                observed == null &&
+                receipts.isEmpty() &&
+                !delegate.handlesToolsInternally &&
+                !resumeClaimExtraction &&
+                !verificationOnlyRequested &&
+                remainingToolCalls()?.let { it > 0 } != false &&
+                evidence.remainingTaskMillis() != 0L &&
+                evidence.taskAdmissionFailure() == null
+            ) {
+                firstRepositoryObservation(tools, exchanges)?.let { next ->
+                    validatePublication()
+                    progress("Reading the selected repository head before diagnosing CI")
+                    lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+                    emit(next)
+                    emit(ProviderEvent.Completed)
+                    return
+                }
+                val authorized = authorizedTools.ifEmpty { tools }
+                val capabilities = GitHubCapabilityReadiness.observe(tools, authorized, null)
+                val noRepositoryTools = capabilities["github_authorized_tool_count"] == JsonPrimitive(0) &&
+                    capabilities["github_advertised_tool_count"] == JsonPrimitive(0)
+                val discoveryAvailable = tools.any { it.modelVisible && it.name == GitHubAuthorizedCatalog.TOOL }
+                if (noRepositoryTools && !discoveryAvailable) {
+                    val code = "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
+                    emitAll(
+                        publish(
+                            null,
+                            GitHubAcceptancePublicationEvidence.Entry.RETAINED_FAILURE,
+                            failureCode = code,
+                            originalFailure = ProviderEvent.Failed(
+                                GitHubCapabilityReadiness.guidance("CATALOG_NO_GITHUB_CAPABILITIES"),
+                                errorCode = code,
+                                taskOutcome = "BLOCKED",
+                                failureDetails = buildJsonObject {
+                                    capabilities.forEach { (key, value) -> put(key, value) }
+                                    put("failed_stage", "tool_admission")
+                                    put("stop_reason", code)
+                                    put("failure_origin", "APPLICATION")
+                                    put("recovery_action", "RESTORE_AUTHORIZED_CONFIGURATION")
+                                    put("resume_from_checkpoint", true)
+                                    put("permission_bypass_allowed", false)
+                                    put("dispatched", false)
+                                    put("retryable", false)
+                                }
+                            )
+                        )
+                    )
+                    return
+                }
+            }
             val unresolvedRun = head?.let {
                 val inventory = GitHubCiRunInventory.snapshot(selected, it, at)
                 GitHubObservedWorkflowRuns.current(GitHubCiRunInventory.currentObservations(selected, inventory).values, JsonPrimitive(it))

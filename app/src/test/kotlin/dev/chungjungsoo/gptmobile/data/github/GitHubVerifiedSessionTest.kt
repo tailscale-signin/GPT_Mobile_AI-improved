@@ -1333,6 +1333,45 @@ class GitHubVerifiedSessionTest {
         assertFalse(budget.containsKey("used_calls"))
     }
 
+    @Test fun ciDiagnosisReadsSelectedHeadBeforeGeneratingAnUnverifiedDraft() = runTest {
+        val task = "Diagnose CI failures"
+        val tool = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_context", "github_context__selected")
+        val book = GitHubEvidenceBook("ci-bootstrap", "owner/repo", "main", setOf(tool.name), now = { 1000L })
+        book.retainTaskContract(task, 1, listOf(tool), 48)
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("Observe the selected head before generating.")
+        }
+        val session = GitHubVerifiedSession(
+            provider, book, task, { 8192 }, { error("No extraction before observation") }, {}, {},
+            now = { 1000L }, authorizedTools = listOf(tool), remainingToolCalls = { 48 }
+        )
+        val events = session.streamRound(listOf(tool), emptyList()).toList()
+        val call = events.filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertEquals(tool.name, call.name)
+        assertEquals(JsonPrimitive("status"), call.arguments["action"])
+        assertTrue(events.none { it is ProviderEvent.Failed })
+    }
+
+    @Test fun ciDiagnosisWithoutRepositoryToolsBlocksBeforeGenerationOrExtraction() = runTest {
+        val task = "Diagnose CI failures"
+        val book = GitHubEvidenceBook("ci-no-tools", "owner/repo", "main", emptySet())
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("No GitHub operation is available.")
+        }
+        val session = GitHubVerifiedSession(
+            provider, book, task, { 8192 }, { error("No claims to extract") }, {}, {}, remainingToolCalls = { 48 }
+        )
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", failure.errorCode)
+        assertEquals(JsonPrimitive("CATALOG_NO_GITHUB_CAPABILITIES"), failure.failureDetails?.get("github_prerequisite_observation"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("resume_from_checkpoint"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("permission_bypass_allowed"))
+        assertTrue(events.none { it is ProviderEvent.ToolCall })
+        assertTrue(failure.message.contains("repository authorization remains untested"))
+    }
+
     @Test fun unrelatedExposedToolCannotStandInForTheIntegrationCatalog() = runTest {
         val book = GitHubEvidenceBook("b", "o/r", "main", emptySet())
         val gate = GitHubVerifiedSession(answer("unused"), book, "Test GitHub tools and report.", { 8192 }, { error("No verifier without operation evidence") }, {}, {})

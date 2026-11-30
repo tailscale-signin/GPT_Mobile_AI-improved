@@ -251,7 +251,8 @@
     "Preserve exact repository and branch context in Gateway model-request fixtures and correct Kotlin wrapping in CI recovery and Portuguese voice setup.",
     "Resume authorized same-task CI checkpoints after revalidating the live selected head and exact workflow attempt; retain completed immutable job pages and complete log windows without replaying them as fresh provider evidence.",
     "Bind cross-turn CI source reuse to explicitly non-shared local checkpoint provenance, exact tool/event/call identity, and the recorded run, attempt and head selectors.",
-    "Recover explicitly declared first-page source-search modes mistakenly placed in action, retain original invocation identity, and classify unavailable review status tools as resumable local configuration prerequisites rather than remote verification failures."
+    "Recover explicitly declared first-page source-search modes mistakenly placed in action, retain original invocation identity, and classify unavailable review status tools as resumable local configuration prerequisites rather than remote verification failures.",
+    "Bootstrap CI diagnosis with a permitted repository-status observation before model drafting; report missing GitHub capabilities without creating unsupported claims (#2975, #2987)."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",

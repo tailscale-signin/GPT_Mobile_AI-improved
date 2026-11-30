@@ -186,7 +186,7 @@ internal fun VoiceChatSpeechPreparationEffects(
     // STARTING may cancel an earlier output as the microphone takes ownership. Re-arm the
     // asset stage there, then queue native preparation once capture owns the exclusive gate.
     LaunchedEffect(kokoroOutput, preparation, state.phase, kokoroVoice, rate, kokoroThreads, performance, selectedOutputFactory, enabled, loaded, roomReady, synthesis) {
-        val voice = kokoroVoice ?: KokoroVoice.HEART.takeIf { preparingTranslation }
+        val voice = portuguesePlaybackToken(kokoroVoice, selectedOutputFactory) ?: KokoroVoice.HEART.takeIf { preparingTranslation }
         if (preparation != VoicePreparation.NONE && voice != null && benchmarkOwnership.value == null) {
             kokoroOutput?.prewarm(voice, assetsOnly = preparation == VoicePreparation.ASSETS)
         } else {

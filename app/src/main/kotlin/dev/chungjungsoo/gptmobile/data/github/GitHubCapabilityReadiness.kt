@@ -26,6 +26,8 @@ internal object GitHubCapabilityReadiness {
         tool.name != ProgressiveToolCatalog.NAME &&
         (ProgressiveToolCatalog.isGitHubTool(tool) || tool.name.isGatewayRepositoryTool())
 
+    fun hasExecutableOperations(tools: List<AgentToolDefinition>): Boolean = tools.any(::executable)
+
     private const val PROBE_PREFIX = "github-session-preflight-"
     private val accessBlockers = setOf(
         "AUTH_REQUIRED", "GITHUB_AUTHORIZATION_UNVERIFIED", "GITHUB_AUTHENTICATION_REQUIRED",
@@ -81,7 +83,7 @@ internal object GitHubCapabilityReadiness {
     }
 
     fun initialFailure(advertised: List<AgentToolDefinition>, authorized: List<AgentToolDefinition>): ProviderEvent.Failed? {
-        if (advertised.any(::executable) || authorized.any(::executable)) return null
+        if (hasExecutableOperations(advertised) || hasExecutableOperations(authorized)) return null
         // A real authorized discovery route may still recover a cold catalog.
         if (advertised.any { it.modelVisible && it.name == ProgressiveToolCatalog.NAME }) return null
         val evidence = observe(advertised, authorized, null)

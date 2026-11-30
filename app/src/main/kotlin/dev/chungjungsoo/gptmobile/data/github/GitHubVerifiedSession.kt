@@ -637,6 +637,8 @@ internal class GitHubVerifiedSession(
             val catalogNext = GitHubAuthorizedCatalog.next(tools, receipts, authorizedTools)
             val catalogComplete = GitHubAuthorizedCatalog.snapshot(receipts, authorizedTools)["complete"] == kotlinx.serialization.json.JsonPrimitive(true)
             val next = schedule.next
+            val advertisedOperations = GitHubCapabilityReadiness.hasExecutableOperations(tools)
+            val authorizedOperations = GitHubCapabilityReadiness.hasExecutableOperations(authorizedTools)
             if (checkpoint != lastChecklist) {
                 val firstCheckpoint = lastChecklist == null
                 if (receipts.isNotEmpty()) withContext(computationDispatcher) { evidence.retainChecklist(checkpoint) }
@@ -645,7 +647,11 @@ internal class GitHubVerifiedSession(
                 if (receipts.isEmpty()) {
                     val limit = planningBudget["effective_call_limit"] ?: planningRemaining
                     val reserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
-                    progress("Starting GitHub integration checks" + (limit?.let { " with $it tool calls available and $reserve reserved for verification" } ?: "") + ".$prerequisites")
+                    if (!advertisedOperations && !authorizedOperations && next == null && catalogNext == null) {
+                        progress("GitHub integration checks are blocked by the missing repository tool inventory.")
+                    } else {
+                        progress("Starting GitHub integration checks" + (limit?.let { " with $it tool calls available and $reserve reserved for verification" } ?: "") + ".$prerequisites")
+                    }
                 } else {
                     progress(GitHubTestChecklist.progressSummary(checkpoint, next) + prerequisites)
                 }
@@ -737,8 +743,8 @@ internal class GitHubVerifiedSession(
                 acceptanceComplete -> null
                 remainingToolCalls() == 0 -> "TOOL_BUDGET_EXHAUSTED"
                 catalogObservation != null -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
-                tools.none { it.modelVisible && (it.name.startsWith("github_") || it.name.isGatewayRepositoryTool()) } &&
-                    (discovery == null || catalogComplete && authorizedTools.none { it.modelVisible && (it.name.startsWith("github_") || it.name.isGatewayRepositoryTool()) }) -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
+                !advertisedOperations &&
+                    (discovery == null || catalogComplete && !authorizedOperations) -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
                 else -> null
             }
             val capabilityReadiness = GitHubCapabilityReadiness.observe(tools, authorizedTools, catalogObservation)

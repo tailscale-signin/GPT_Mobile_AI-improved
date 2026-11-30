@@ -1386,8 +1386,10 @@ class GitHubVerifiedSessionTest {
 
     @Test fun unrelatedExposedToolCannotStandInForTheIntegrationCatalog() = runTest {
         val book = GitHubEvidenceBook("b", "o/r", "main", emptySet())
-        val gate = GitHubVerifiedSession(answer("unused"), book, "Test GitHub tools and report.", { 8192 }, { error("No verifier without operation evidence") }, {}, {})
+        val notices = mutableListOf<String>()
+        val gate = GitHubVerifiedSession(answer("unused"), book, "Test GitHub tools and report.", { 8192 }, { error("No verifier without operation evidence") }, {}, { notices.add(it) }, remainingToolCalls = { 64 })
         val events = gate.streamRound(listOf(AgentToolDefinition("weather", "", JsonObject(emptyMap()))), emptyList()).toList()
+        assertTrue(notices.none { it.contains("tool calls available") })
         val terminal = events.filterIsInstance<ProviderEvent.Failed>().single()
         assertEquals("REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", terminal.errorCode)
         assertEquals(JsonPrimitive("CATALOG_NO_GITHUB_CAPABILITIES"), terminal.failureDetails?.get("github_prerequisite_observation"))

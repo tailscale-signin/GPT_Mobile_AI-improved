@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0766f26fa0e145575e0d0e39af692ff24f313e5126a2f9e631a55fdddebb59fa",
+  "source_digest": "8572ce77ffd7a8aec05db3341c1cf681aaa46882d578d8ff129b489913e67fc1",
   "file_count": 3457,
-  "indexed_line_count": 599155,
+  "indexed_line_count": 599218,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 369,
-      "indexed_line_count": 70755
+      "indexed_line_count": 70818
     },
     {
       "id": "research",
@@ -9510,15 +9510,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueue.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "af553ca3c731367026e0a40ba41e3388f758b5088c0bbaa92ccbff0749b8a9fe",
-      "indexed_lines": 276
+      "sha256": "ce7e8f7be0b0792225aec5125cd582d71841f176ee40af2c1974e311f2454c5d",
+      "indexed_lines": 338
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupService.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "1363daba810e4eb376f79b0954f4269bfb63d0e3819d940c92b81fdbdee3831a",
-      "indexed_lines": 47
+      "sha256": "b818ec8e0bef811803bc36f294ff9b4fd98ae097928c77185d5ab5c9f9580e6c",
+      "indexed_lines": 48
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupWorker.kt",

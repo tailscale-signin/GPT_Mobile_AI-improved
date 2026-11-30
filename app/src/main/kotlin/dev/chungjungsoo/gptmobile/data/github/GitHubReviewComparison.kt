@@ -240,7 +240,9 @@ internal object GitHubReviewComparison {
         var policy = "UNRESOLVED"
         // Native selection metadata is supplied by the resolved executor, not
         // by model text. Bind the first read to that target before any receipt.
-        val nativeTargets = authorizedTools.filter { it.modelVisible && it.name.githubOperationFamily() == "github_context" }
+        val nativeTargets = authorizedTools.filter {
+            it.modelVisible && (it.name.githubOperationFamily() == "github_context" || explicitPull != null && it.name.githubOperationFamily() == "github_pr")
+        }
             .mapNotNull { tool ->
                 val repository = tool.githubSelectedRepository?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) } ?: return@mapNotNull null
                 val ref = tool.githubSelectedRef?.takeIf(String::isNotBlank) ?: return@mapNotNull null
@@ -425,8 +427,9 @@ internal object GitHubReviewComparison {
         if (explicitPull != null) {
             // Inspect the requested PR directly rather than treating the selected
             // default branch as the comparison head or enumerating every open PR.
-            val observed = eligible.filter {
-                targetReceipt(it) && operation(it) == "github_pr" &&
+            val observed = receipts.values.filter {
+                it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) &&
+                    targetReceipt(it) && operation(it) == "github_pr" &&
                     args(it).text("action") == "context" &&
                     (args(it)["pull_number"] as? JsonPrimitive)?.intOrNull == explicitPull.number &&
                     (targetConnection == null || it.text("tool").substringAfter("__", "") == targetConnection)
@@ -449,6 +452,10 @@ internal object GitHubReviewComparison {
                     }
                 }
                 return state("HEAD_REQUIRED", "Inspect the explicitly requested pull request to resolve its exact base and head before dependent reads.", call("github_pr", arguments))
+            }
+            if (prior["success"] != JsonPrimitive(true)) {
+                val failure = resolutionFailure(prior)
+                return state("HEAD_REQUIRED", "The latest exact pull-request read failed (${failure.text("error_code")}). ${failure.text("recovery_hint")} Earlier observations remain retained.", failure = failure)
             }
             val result = data(prior)
             val pull = result["pull_request"] as? JsonObject

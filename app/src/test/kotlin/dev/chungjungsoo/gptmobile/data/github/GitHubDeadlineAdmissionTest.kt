@@ -26,6 +26,36 @@ class GitHubDeadlineAdmissionTest {
         assertEquals(JsonPrimitive(true), failure.failureDetails?.get("remaining_tool_calls_preserved"))
     }
 
+    @Test fun missingOrMalformedAcceptedTimestampCannotBecomeAnUnlimitedContract() {
+        val invalid = listOf(
+            buildJsonObject {},
+            buildJsonObject { put("accepted_at_ms", "1000") },
+            buildJsonObject { put("accepted_at_ms", -1) },
+            buildJsonObject { put("accepted_at_ms", 2001) }
+        )
+        for (contract in invalid) {
+            val blocked = GitHubExecutionLimits.admission(contract, 2000)
+            assertEquals(0L, blocked.remainingMillis)
+            assertEquals("TIMING_UNAVAILABLE", blocked.observation)
+            assertEquals("GITHUB_TASK_IDENTITY_CHANGED", blocked.failure()?.errorCode)
+        }
+        val optional = GitHubExecutionLimits.admission(invalid.first(), 2000, contractRequired = false)
+        assertNull(optional.remainingMillis)
+        assertNull(optional.failure())
+    }
+
+    @Test fun explicitContinuationDurationAcceptsEquivalentUnitsWithoutChangingAuthorityLimits() {
+        for (request in listOf("Continue for 2 minutes", "Resume for 120 seconds", "Please continue for another 2 minutes.")) {
+            assertEquals(120_000L, GitHubExecutionLimits.renewedDuration(request))
+        }
+        assertEquals(60_000L, GitHubExecutionLimits.renewedDuration("Continue for 60 seconds"))
+        assertEquals(86_400_000L, GitHubExecutionLimits.renewedDuration("Resume for 86400 seconds"))
+        assertEquals(86_400_000L, GitHubExecutionLimits.renewedDuration("Continue for 24 hours"))
+        for (request in listOf("Continue", "Continue for 59 seconds", "Continue for 86401 seconds", "Continue for 25 hours", "Continue for 2 minutes and merge", "Can you continue for 2 minutes?")) {
+            assertNull(GitHubExecutionLimits.renewedDuration(request))
+        }
+    }
+
     @Test fun unavailableOrInvalidAcceptedClockNeverBecomesAnUnboundedWindow() {
         val malformed = buildJsonObject {
             put("accepted_at_ms", 1000)

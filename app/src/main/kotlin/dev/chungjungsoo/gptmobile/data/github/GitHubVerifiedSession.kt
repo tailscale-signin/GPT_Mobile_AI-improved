@@ -825,17 +825,26 @@ internal class GitHubVerifiedSession(
             return
         }
         if (GitHubReviewComparison.matches(task)) {
-            val comparisonTools = if (remainingToolCalls()?.let { it > 0 } != false) tools else emptyList()
-            val comparison = withContext(computationDispatcher) {
+            val sourceAllowed = withContext(computationDispatcher) {
                 val receipts = evidence.snapshot().first
-                val sourceAllowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic())))
-                GitHubReviewComparison.plan(task, comparisonTools, receipts, authorizedTools, acquireSource = sourceAllowed)
+                GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic())))
+            }
+            // The comparison planner can emit status, PR, baseline and pagination
+            // reads as well as source reads. They must all respect the reserve.
+            // Use the ordinary reserve handler, which can collect exact test
+            // proof or publish a retained partial report without another read.
+            if (!sourceAllowed) {
+                runEvidenceRound(tools, exchanges)
+                return
+            }
+            val comparison = withContext(computationDispatcher) {
+                GitHubReviewComparison.plan(task, tools, evidence.snapshot().first, authorizedTools)
             }
             comparison?.nextCall?.let { next ->
                 progress(
                     when {
                         next.name == "github_decide" -> "Waiting for your review baseline"
-                        comparison.checkpoint["comparison_verified"] == JsonPrimitive(true) -> "Reading changed source at the saved review revisions"
+                        next.name.githubOperationFamily() == "github_read" || comparison.checkpoint["comparison_verified"] == JsonPrimitive(true) -> "Reading changed source at the saved review revisions"
                         else -> "Resolving exact review comparison revisions"
                     }
                 )

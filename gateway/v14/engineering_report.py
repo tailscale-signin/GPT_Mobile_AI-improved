@@ -34,7 +34,8 @@ def build_report(job, state, verification, *, committed_revision=None):
     recovery_evidence = {'continuous_progress': continuous_progress(job),
                          'last_retry': latest_retry, 'retry_history': data.get('retry_history', []),
                          'availability': 'AVAILABLE' if latest_retry or data.get('local_source_fallbacks') else 'NOT_RECORDED',
-                         'local_source_fallbacks': data.get('local_source_fallbacks', [])[-32:]}
+                         'local_source_fallbacks': data.get('local_source_fallbacks', [])[-32:],
+                         'source_read_progress': data.get('source_read_progress')}
     if task_scope in {'read', 'plan'}:
         return {'schema_version': 1, 'job_id': job['id'], 'request_id': job['request']['request_id'],
                 'terminal_receipt': receipt, 'recovery_evidence': recovery_evidence,

@@ -277,7 +277,11 @@ class BatchExecutor:
                     delay = retry_delay(error, attempt)
                     if delay is None or attempt == 2:
                         # No source, arguments, credentials or exception text in telemetry.
-                        return {'isError': True, 'error': {'code': 'BATCH_READ_FAILED', 'type': type(error).__name__}}, (time.monotonic() - before) * 1000, attempt
+                        detail = {'code': 'BATCH_READ_FAILED', 'type': type(error).__name__, 'attempts': attempt + 1}
+                        status = getattr(getattr(error, 'response', None), 'status_code', None)
+                        if type(status) is int and 100 <= status <= 599:
+                            detail['http_status'] = status
+                        return {'isError': True, 'error': detail}, (time.monotonic() - before) * 1000, attempt
                     if wait_backoff(delay):
                         raise InterruptedError('Batch canceled during retry backoff')
         try:

@@ -695,6 +695,43 @@ class PinnedMirrorFallbackTests(unittest.TestCase):
         self.assertFalse(view['live_github_verification'])
         self.assertNotIn('private fixture source', json.dumps(view))
 
+    def test_partial_source_batch_delivers_only_verified_files_and_retains_exact_failure(self):
+        import requests
+        for status, scope, expected_model_calls in ((404, 'read', 1), (403, 'read', 0), (404, 'implement', 0)):
+            with self.subTest(status=status, scope=scope):
+                backend = GitHubEngineeringBackend(SimpleNamespace())
+                backend.identity = Mock(return_value={'id': 7})
+                backend.journal = SimpleNamespace(open=Mock(return_value={}), save=Mock())
+                content = 'observed source'
+                good, bad = blob_sha(content), 'b' * 40
+                backend.tree = Mock(return_value={'good.py': {'sha': good, 'mode': '100644'},
+                                                  'bad.py': {'sha': bad, 'mode': '100644'}})
+                def api(path, **kwargs):
+                    if path.endswith(bad):
+                        response = requests.Response()
+                        response.status_code = status
+                        raise requests.HTTPError(response=response)
+                    return {'encoding': 'base64', 'size': len(content.encode()),
+                            'content': base64.b64encode(content.encode()).decode()}
+                backend.api = Mock(side_effect=api)
+                backend.model = Mock(return_value={'answer': 'Observed good.py', 'paths': ['good.py'], 'limitations': []})
+                job = {'id': 'partial-source', 'principal': 'owner', 'revision': 1, 'state': 'READ', 'deadline': time.time() + 60,
+                       'request': {'repository': 'owner/repo', 'branch': 'feature', 'base': 'main', 'task_scope': scope},
+                       'data': {'actor_id': 7, 'head_sha': 'a' * 40, 'plan': {'paths': ['good.py', 'bad.py']}}}
+                output = backend.step(job, 'READ')
+                self.assertTrue(output['source_read_blocked'])
+                self.assertEqual({'good.py'}, set(output['files']))
+                progress = output['source_read_progress']
+                self.assertEqual(('PARTIAL', 2, 1, 1), tuple(progress[key] for key in ('state', 'requested_count', 'completed_count', 'remaining_count')))
+                self.assertEqual(status, progress['failed_reads'][0]['http_status'])
+                self.assertEqual('/repos/owner/repo/git/blobs/' + bad, progress['failed_reads'][0]['endpoint'])
+                self.assertIn('read_batch', job['data'])
+                self.assertEqual(expected_model_calls, backend.model.call_count)
+                if expected_model_calls:
+                    self.assertFalse(output['scope_verification']['source_coverage_complete'])
+                    self.assertEqual(['good.py'], output['read_report']['paths'])
+                    self.assertEqual({'good.py'}, set(backend.model.call_args.args[2]['files']))
+
     def test_actual_bare_mirror_reads_exact_bytes_and_comparison(self):
         import shutil
         import subprocess

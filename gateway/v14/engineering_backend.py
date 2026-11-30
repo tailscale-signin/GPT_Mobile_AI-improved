@@ -620,7 +620,11 @@ class GitHubEngineeringBackend:
             graph = {'status': 'UNAVAILABLE', 'reason': 'RETRIEVAL_FAILED'}
         job['data']['graph_retrieval'] = graph_receipt(graph, job, role)
         task_context = None
-        if not scoped_worker and job['data'].get('head_sha') and isinstance(job['data'].get('tree'), dict):
+        # A partial terminal read synthesis uses only retained excerpts. Do
+        # not let optional retrieval redispatch a failed source during reporting.
+        partial_read_answer = (role in {'repository answerer', 'repository planner'}
+                               and (job['data'].get('source_read_progress') or {}).get('state') in {'PARTIAL', 'FAILED'})
+        if not scoped_worker and not partial_read_answer and job['data'].get('head_sha') and isinstance(job['data'].get('tree'), dict):
             from v14.task_context import prepare as prepare_task_context
             task_context = prepare_task_context(self, job, role, evidence, graph)
             if task_context['variant'] != 'CURRENT':
@@ -643,7 +647,13 @@ class GitHubEngineeringBackend:
         source_context = pinned_model_context(job)
         if source_context['local_source']['used']:
             credential = self.token()
-            self.require_local_source_access(job, [source_context['head_sha']], job['data'].get('actor_id'),
+            revisions = [source_context['head_sha']]
+            comparison = job['data'].get('source_comparison')
+            if (isinstance(comparison, dict) and comparison.get('source_transport') == 'LOCAL_GIT_MIRROR'
+                    and comparison.get('head_sha') == source_context['head_sha']
+                    and comparison.get('base_sha') == source_context['base_sha']):
+                revisions.append(source_context['base_sha'])
+            self.require_local_source_access(job, revisions, job['data'].get('actor_id'),
                                              hashlib.sha256(credential.encode()).hexdigest())
             if self.token() != credential:
                 raise PermissionError('GitHub credential changed before model source delivery')
@@ -966,9 +976,32 @@ class GitHubEngineeringBackend:
                 failure.response = SimpleNamespace(status_code=429, headers={
                     'Retry-After': str(max(1, math.ceil(until - time.time())))})
                 raise failure
-            files = {node['arguments']['path']: results[node['id']] for node in nodes}
-            if any('content' not in value for value in files.values()):
-                raise ValueError('Some source files could not be inspected')
+            files, failed_reads = {}, []
+            for node in nodes:
+                path, blob = node['arguments']['path'], node['arguments']['sha']
+                value = results.get(node['id'])
+                if isinstance(value, dict) and 'content' in value and not value.get('isError'):
+                    files[path] = value
+                    continue
+                error = (value or {}).get('error') if isinstance(value, dict) else None
+                error = error if isinstance(error, dict) else {}
+                failure = {'path': path, 'blob_sha': blob, 'endpoint': root + '/git/blobs/' + blob,
+                           'code': error.get('code') if error.get('code') in {'BATCH_READ_FAILED', 'DEPENDENCY_FAILED'} else 'BATCH_RESULT_NOT_RECORDED'}
+                kind = error.get('type')
+                if isinstance(kind, str) and re.fullmatch('[A-Za-z_][A-Za-z0-9_]{0,79}', kind):
+                    failure['error_type'] = kind
+                for key in ('http_status', 'attempts'):
+                    number = error.get(key)
+                    if type(number) is int and (100 <= number <= 599 if key == 'http_status' else 1 <= number <= 3):
+                        failure[key] = number
+                failed_reads.append(failure)
+            source_progress = {'schema': 'gateway.source-read-progress.v1', 'head_sha': data['head_sha'],
+                               'batch_id': batch_id, 'requested_count': len(nodes), 'completed_count': len(files),
+                               'state': 'COMPLETE' if not failed_reads else 'PARTIAL' if files else 'FAILED',
+                               'completed_paths': sorted(files), 'failed_reads': failed_reads,
+                               'remaining_count': len(failed_reads), 'writes_authorized_by_progress': False}
+            # Persist after verification below; a successful response is not yet
+            # proof that the bytes matched the pinned source.
             sizes = [value.get('source_bytes', len(value['content'].encode()) if isinstance(value['content'], str) else None)
                      for value in files.values()]
             if any(type(size) is not int or not 0 <= size <= 4 * 1024 * 1024 for size in sizes) or sum(sizes) > 16 * 1024 * 1024:
@@ -991,7 +1024,9 @@ class GitHubEngineeringBackend:
             files = restored
             excerpt_limit = min(16000, 140000 // max(1, len(files)))
             files = {path: dict(value, preview_characters=excerpt_limit) for path, value in files.items()}
-            result = {'files': files, 'tree': tree, 'plan': plan, 'active_instructions': instructions}
+            instructions = [path for path in instructions if path in files]
+            result = {'files': files, 'tree': tree, 'plan': plan, 'active_instructions': instructions,
+                      'source_read_progress': source_progress}
             if data['head_sha'] == job['request'].get('source_sha'):
                 # Include the initially selected, byte-verified sources in path coverage, even when
                 # the coder needs no extra range reads. Store identities only, not source bytes.
@@ -1003,8 +1038,27 @@ class GitHubEngineeringBackend:
                               for path, value in files.items()}
                     result['initial_source_ranges'] = sorted(ranges.union(initial or []))
                 result['initial_source_acquisitions'] = data.get('initial_source_acquisitions', 0) + len(paths)
-            data.update(files=files, tree=tree, active_instructions=instructions)
+            data.update(files=files, tree=tree, active_instructions=instructions, source_read_progress=source_progress)
             task_scope = accepted_scope(job['request'])
+            if failed_reads:
+                self.record_evidence(job, {'source': 'source_read_progress', 'success': False, 'trusted': False,
+                                           'head_sha': data['head_sha'], 'progress': source_progress})
+                # A denied credential must not cause earlier private source to
+                # be sent to a model. Implementation likewise cannot advance
+                # to patching with an incomplete required source set.
+                denied = any(item.get('http_status') in {401, 403} or item.get('error_type') == 'PermissionError'
+                             for item in failed_reads)
+                if denied or not files or task_scope == 'implement':
+                    message = f"Source inspection is incomplete: {len(files)} of {len(nodes)} planned files were verified."
+                    result['source_read_blocked'] = True
+                    result['source_read_message'] = message + ' Review the retained failed-read receipts before continuing.'
+                    if task_scope in {'read', 'plan'}:
+                        result.update(answer=result['source_read_message'],
+                                      read_report={'answer': result['source_read_message'], 'paths': [],
+                                                   'limitations': ['No source synthesis was attempted; authorization or required source is unresolved.']},
+                                      scope_verification={'scope': task_scope, 'repository_mutations': 0, 'head_sha': data['head_sha'],
+                                                          'read_paths': sorted(files), 'source_coverage_complete': False, 'delivered': False})
+                    return result
             if task_scope in {'read', 'plan'}:
                 excerpts = {path: {'sha': value['sha'], 'content': value['content'][:value['preview_characters']], 'partial': len(value['content']) > value['preview_characters']} for path, value in files.items()}
                 comparison = data.get('source_comparison')
@@ -1019,7 +1073,7 @@ class GitHubEngineeringBackend:
                     comparison['patch'] = patch_text
                 answer = self.model(job, 'repository answerer' if task_scope == 'read' else 'repository planner',
                                     {'plan': plan, 'files': excerpts, 'head_sha': data['head_sha'],
-                                     'source_comparison': comparison})
+                                     'source_comparison': comparison, 'source_read_progress': source_progress})
                 if (set(answer) - {'answer', 'paths', 'limitations'} or not isinstance(answer.get('answer'), str) or not 1 <= len(answer['answer'].strip()) <= 262144
                         or not isinstance(answer.get('paths'), list) or not answer['paths'] or any(path not in files for path in answer['paths'])
                         or not isinstance(answer.get('limitations'), list) or len(answer['limitations']) > 64 or any(not isinstance(value, str) or len(value) > 2048 for value in answer['limitations'])):
@@ -1029,10 +1083,17 @@ class GitHubEngineeringBackend:
                         or isinstance(comparison, dict) and comparison.get('source_transport') == 'LOCAL_GIT_MIRROR'):
                     limitation = 'Pinned local Git source was used after a transient GitHub read failure; it does not verify current remote refs or CI.'
                     answer['limitations'] = [limitation] + [item for item in answer['limitations'] if item != limitation][:63]
+                if failed_reads:
+                    limitation = f"Partial source coverage: {len(files)} of {len(nodes)} planned files verified; unresolved reads are retained separately."
+                    answer['limitations'] = [limitation] + [item for item in answer['limitations'] if item != limitation][:63]
+                    result['source_read_blocked'] = True
+                    result['source_read_message'] = limitation
                 result.update(answer=answer['answer'], read_report=answer,
                               scope_verification={'scope': task_scope, 'repository_mutations': 0, 'head_sha': data['head_sha'],
-                                  'read_paths': sorted(files), 'execution_integrity': data.get('execution_integrity'), 'delivered': True})
-            data.pop('read_batch', None)
+                                  'read_paths': sorted(files), 'source_coverage_complete': not failed_reads,
+                                  'execution_integrity': data.get('execution_integrity'), 'delivered': True})
+            if not failed_reads:
+                data.pop('read_batch', None)
             return result
         if phase == 'IMPLEMENT':
             from v14.engineering_workspace import act, view

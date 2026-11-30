@@ -14,7 +14,8 @@ def terminal_receipt(job, state, verification):
     verified = sum(row.get('status') in VERIFIED_CRITERIA for row in requirements if isinstance(row, dict))
     scope = (job.get('data') or {}).get('scope_verification') or {}
     read_scope = accepted_scope(job.get('request') or {}) in {'read', 'plan'}
-    accepted = scope.get('delivered') is True and scope.get('repository_mutations') == 0 if read_scope else required > 0 and verified == required and verification.get('passed') is True
+    accepted = (scope.get('delivered') is True and scope.get('repository_mutations') == 0
+                and scope.get('source_coverage_complete') is not False) if read_scope else required > 0 and verified == required and verification.get('passed') is True
     status = ('COMPLETED' if state == 'COMPLETED' and accepted else 'EVIDENCE_MISSING' if state == 'COMPLETED' else
               'CANCELLED' if state == 'CANCELLED' else 'FAILED' if state == 'FAILED' else
               'BLOCKED' if state in {'NEEDS_INPUT', 'MERGE_READY'} else 'PARTIAL')

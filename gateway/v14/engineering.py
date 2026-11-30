@@ -1612,7 +1612,12 @@ class EngineeringService:
                 else:
                     output = self.backend.step(job, phase)
                 job['data'].update(output)
-                if phase == 'READ' and accepted_scope(job['request']) in {'read', 'plan'}:
+                if phase == 'READ' and output.get('source_read_blocked') is True:
+                    phase = 'NEEDS_INPUT'
+                    job['message'] = output['source_read_message']
+                    job['data']['blocked_reason'] = {'code': 'ENGINEERING_SOURCE_READ_INCOMPLETE', 'retryable': False,
+                                                     'failed_stage': 'READ', 'recovery_action': 'REVIEW_RETAINED_SOURCE_READS'}
+                elif phase == 'READ' and accepted_scope(job['request']) in {'read', 'plan'}:
                     phase = 'COMPLETED'
                 elif phase == 'READ' and verifies_existing_revision(job['request']):
                     if not job['request'].get('adopt_pr') or job['data'].get('pr') != job['request']['adopt_pr']['number']:

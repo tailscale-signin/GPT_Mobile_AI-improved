@@ -72,6 +72,40 @@ class ManagedValidationTests(unittest.TestCase):
             return setup.setup(self.root, options or self.options,
                                revision or setup.read_settings(self.root)[1], prepare=kwargs.pop('prepare', True), **kwargs)
 
+    def test_managed_ci_failure_summary_preserves_safe_command_and_syntax_location(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('managed_smoke', Path(__file__).with_name('repository_validation_smoke.py'))
+        smoke = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(smoke)
+        receipt = {'status': 'FAILED', 'commands': [
+            {'command_index': 0, 'exit_code': 0, 'output_tail': 'private success'},
+            {'command_index': 2, 'exit_code': 1, 'elapsed_ms': 7135,
+             'output_sha256': 'c' * 64, 'output_bytes': 531,
+             'command': ['private credential'],
+             'output_tail': 'Traceback (most recent call last):\n'
+                            '  File "scripts/tests/test_ci_modernization.py", line 244\n'
+                            '    private source snippet\n'
+                            'SyntaxError: private source error\n'},
+            {'command_index': 3, 'exit_code': 1, 'output_sha256': 'private invalid digest',
+             'output_tail': '  File "/private/home/token.py", line 4\nSyntaxError: private\n'},
+            {'command_index': 4, 'exit_code': 2,
+             'output_tail': '  File "scripts/../secret.py", line 1\nSyntaxError: private\n'},
+        ]}
+        summary = smoke.validation_failure_summary(receipt)
+        self.assertEqual('FAILED', summary['status'])
+        self.assertEqual([2, 3, 4], [row['command_index'] for row in summary['failed_commands']])
+        first = summary['failed_commands'][0]
+        self.assertEqual({'path': 'scripts/tests/test_ci_modernization.py', 'line': 244,
+                          'error_type': 'SyntaxError'}, first['source_diagnostic'])
+        self.assertEqual('c' * 64, first['output_sha256'])
+        self.assertEqual(531, first['output_bytes'])
+        self.assertNotIn('source_diagnostic', summary['failed_commands'][1])
+        self.assertNotIn('source_diagnostic', summary['failed_commands'][2])
+        self.assertNotIn('private', json.dumps(summary))
+        bounded = smoke.validation_failure_summary({'status': 'FAILED', 'commands': [{'exit_code': 1}] * 30})
+        self.assertEqual(12, len(bounded['failed_commands']))
+        self.assertTrue(bounded['summary_limit_reached'])
+
     def test_defaults_have_real_image_source_no_fake_digest_or_task_acceptance(self):
         value = setup.validate_options(self.options)
         self.assertEqual('docker.io/library/python:3.12-slim-bookworm', value['image_source'])

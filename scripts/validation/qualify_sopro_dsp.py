@@ -258,7 +258,7 @@ def main():
             receipt["status"] = "PASSED"
     finally:
         (args.output / "receipt.json").write_text(json.dumps(receipt, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    print("Kotlin resampling and all three Sopro mel frontends match the publisher's NumPy host DSP.")
+    print("Kotlin Sopro frontend and post-processing match the publisher's NumPy DSP.")
 
 
 if __name__ == "__main__":

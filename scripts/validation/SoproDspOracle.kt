@@ -8,9 +8,9 @@ import java.nio.ByteOrder
 fun main(args: Array<String>) {
     require(args.size == 4)
     val dsp = SoproReferenceDsp.open(File(args[0]))
-    val raw = File(args[1]).readBytes()
-    require(raw.size == 240_000 * 4)
-    val buffer = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+    val pcmBytes = File(args[1]).readBytes()
+    require(pcmBytes.size == 240_000 * 4)
+    val buffer = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
     val pcm = FloatArray(240_000) { buffer.float }
     require(pcm.all(Float::isFinite))
     val wav16 = dsp.resampleForParity(pcm) {}

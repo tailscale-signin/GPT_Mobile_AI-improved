@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
@@ -362,6 +363,17 @@ class VoicePlaybackSelectionTest {
         assertTrue(portugueseReplayAvailable(accepted, LocalVoiceModelStatus.READY))
         assertFalse(portugueseReplayAvailable(null, LocalVoiceModelStatus.READY))
         assertFalse(portugueseReplayAvailable(accepted.copy(output = "TEXT_ONLY", voiceId = ""), LocalVoiceModelStatus.READY))
+    }
+
+    @Test fun portuguesePlaybackDoesNotRequireSavedKokoroVoice() {
+        val portuguese = object : VoicePhraseEngineFactory {
+            override val identity = "portuguese-voice"
+            override val selectedBackend = VoiceSpeechBackend.PORTUGUESE_CPU
+            override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine = error("Selection must not open a speech engine")
+        }
+        assertSame(KokoroVoice.HEART, portuguesePlaybackToken(null, portuguese))
+        assertSame(KokoroVoice.HEART, portuguesePlaybackToken(KokoroVoice.HEART, portuguese))
+        assertNull(portuguesePlaybackToken(null, factory("other")))
     }
 
     private fun factory(name: String) = object : VoicePhraseEngineFactory {

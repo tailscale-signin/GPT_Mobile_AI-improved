@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import tempfile
 from urllib.parse import quote
@@ -66,10 +67,10 @@ def stage(root, entry, download=False, opener=urlopen):
                     output.write(block)
         verify(temporary, entry)
         # A concurrent installation may have won; do not overwrite it.
-        if path.exists():
+        try:
+            os.link(temporary, path)
+        except FileExistsError:
             verify(path, entry)
-        else:
-            temporary.replace(path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

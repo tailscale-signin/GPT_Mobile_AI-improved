@@ -22,6 +22,9 @@ MODEL_BYTES = 317653216
 MODEL_URL = ("https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/"
              + MODEL_REVISION + "/sopro-v2-turbo-f16.gguf")
 PROMPTS = {
+    "short": "Sim. Claro que sim!",
+    "numbers": "Encontramo-nos às oito e meia, no dia vinte e três de junho.",
+    "regional": "Vamos à Ribeira Grande, depois passamos pela Lagoa e pelas Furnas.",
     "statement": "Olá! Hoje vamos passear pelas Furnas e comer pão com queijo.",
     "question": "Queres vir comigo amanhã? A que horas nos encontramos?",
     "conversation": "Pois, está bem. Se tiveres tempo, podemos conversar um bocadinho.",
@@ -47,12 +50,30 @@ def pcm_metrics(path):
         data.byteswap()
     if len(data) != frames:
         raise ValueError("Truncated PCM")
+    mean = sum(data) / frames / 32768.0
     rms = math.sqrt(sum((sample / 32768.0) ** 2 for sample in data) / frames)
-    if rms < 1e-5:
-        raise ValueError("Silent PCM")
+    ac_rms = math.sqrt(max(0.0, rms * rms - mean * mean))
+    if ac_rms < 1e-5:
+        raise ValueError("Silent or constant PCM")
+    # Quiet runs are diagnostic only: natural punctuation and expressive pauses
+    # must not fail a quality gate. Measure 20 ms windows without resetting PCM.
+    windows = []
+    for start in range(0, frames, 480):
+        block = data[start:start + 480]
+        energy = sum((sample / 32768.0) ** 2 for sample in block) / len(block)
+        windows.append((energy < 10 ** -5, len(block)))
+    active = [i for i, (quiet, _) in enumerate(windows) if not quiet]
+    longest_internal = current = 0
+    if active:
+        for quiet, count in windows[active[0]:active[-1] + 1]:
+            current = current + count if quiet else 0
+            longest_internal = max(longest_internal, current)
     return {
         "frames": frames, "duration_seconds": frames / 24000,
-        "rms": rms, "peak": max(abs(sample) for sample in data) / 32768,
+        "rms": rms, "ac_rms": ac_rms, "dc_offset": mean,
+        "quiet_fraction": sum(count for quiet, count in windows if quiet) / frames,
+        "longest_internal_quiet_seconds": longest_internal / 24000,
+        "peak": max(abs(sample) for sample in data) / 32768,
         "max_sample_jump": max((abs(a - b) for a, b in zip(data, data[1:])), default=0) / 32768,
         "clipped_fraction": sum(abs(sample) >= 32767 for sample in data) / frames,
         "sha256": digest(path),
@@ -70,7 +91,7 @@ def main():
                         help="Confirm a fictional synthetic voice reference with permission to reuse")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--threads", type=int, default=4, choices=range(1, 9))
-    parser.add_argument("--mode", choices=("offline", "streaming"), default="offline")
+    parser.add_argument("--mode", choices=("offline", "streaming", "both"), default="offline")
     args = parser.parse_args()
     if not args.synthetic_reference:
         parser.error("A permitted synthetic voice reference is required")
@@ -82,43 +103,48 @@ def main():
     if not 5 <= reference["duration_seconds"] <= 20:
         raise ValueError("Reference must be 5-20 seconds")
     args.output.mkdir(parents=True, exist_ok=False)
+    modes = ("offline", "streaming") if args.mode == "both" else (args.mode,)
     receipt = {
-        "schema": "portuguese-sopro-audition-v1", "candidate_only": True,
+        "schema": "portuguese-sopro-audition-v2", "candidate_only": True,
         "model_revision": MODEL_REVISION, "model_sha256": MODEL_SHA256,
         "cli_sha256": args.cli_sha256, "reference_sha256": args.reference_sha256,
         "backend_requested": "cpu", "threads": args.threads, "mode": args.mode,
+        "seed": 1729, "expected_cases": len(PROMPTS) * 2 * len(modes),
+        "quality_metrics_are_proxies": True,
         "native_listener_validation": "NOT_PERFORMED", "android_playback": "NOT_TESTED",
         "cases": [],
     }
     try:
-        for name, prompt in PROMPTS.items():
-            for steps in (2, 8):
-                case = f"{name}-steps{steps}"
-                wav = args.output / (case + ".wav")
-                command = [
-                    str(args.cli.resolve()), "--task", "tts", "--family", "sopro_tts",
-                    "--model", str(args.model.resolve()), "--backend", "cpu",
-                    "--threads", str(args.threads), "--mode", args.mode, "--text", prompt,
-                    "--voice-ref", str(args.reference.resolve()),
-                    "--request-option", "language=pt", "--request-option", f"num_inference_steps={steps}",
-                    "--request-option", "seed=1729", "--request-option", "max_duration_sec=30",
-                    "--out", str(wav.resolve()), "--metrics",
-                ]
-                started = time.monotonic()
-                try:
-                    with (args.output / (case + ".log")).open("w", encoding="utf-8") as log:
-                        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=180)
-                    elapsed = time.monotonic() - started
-                    result = pcm_metrics(wav)
-                    result.update({"id": case, "steps": steps, "wav": wav.name,
-                                   "elapsed_seconds_including_model_load": elapsed,
-                                   "rtf_including_model_load": elapsed / result["duration_seconds"]})
-                    receipt["cases"].append(result)
-                except Exception:
-                    receipt["failed_case"] = case
-                    raise
+        for mode, (name, prompt), steps in (
+                (mode, item, steps) for mode in modes
+                for item in PROMPTS.items() for steps in (2, 8)):
+            case = f"{name}-steps{steps}" if len(modes) == 1 else f"{mode}-{name}-steps{steps}"
+            wav = args.output / (case + ".wav")
+            command = [
+                str(args.cli.resolve()), "--task", "tts", "--family", "sopro_tts",
+                "--model", str(args.model.resolve()), "--backend", "cpu",
+                "--threads", str(args.threads), "--mode", mode, "--text", prompt,
+                "--voice-ref", str(args.reference.resolve()),
+                "--request-option", "language=pt", "--request-option", f"num_inference_steps={steps}",
+                "--request-option", "seed=1729", "--request-option", "max_duration_sec=30",
+                "--out", str(wav.resolve()), "--metrics",
+            ]
+            started = time.monotonic()
+            try:
+                with (args.output / (case + ".log")).open("w", encoding="utf-8") as log:
+                    subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=180)
+                elapsed = time.monotonic() - started
+                result = pcm_metrics(wav)
+                result.update({"id": case, "steps": steps, "wav": wav.name,
+                               "mode": mode, "prompt": prompt,
+                               "elapsed_seconds_including_model_load": elapsed,
+                               "rtf_including_model_load": elapsed / result["duration_seconds"]})
+                receipt["cases"].append(result)
+            except Exception:
+                receipt["failed_case"] = case
+                raise
     finally:
-        receipt["completed"] = len(receipt["cases"]) == len(PROMPTS) * 2
+        receipt["completed"] = len(receipt["cases"]) == receipt["expected_cases"]
         (args.output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print("Audio generated; blind listening and Android qualification are still required.")
 

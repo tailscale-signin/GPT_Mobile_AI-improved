@@ -235,7 +235,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             observations.values.lastOrNull { observation ->
                 val request = observation.call.arguments
                 val requested = observation.requestedRepository
-                val sameRepository = requested != null && target != null &&
+                val sameRepository = requested != null &&
+                    target != null &&
                     (requested.first ?: target.first) == target.first &&
                     (requested.second ?: target.second) == target.second
                 val requestRef = request.reference().ifBlank { request.text("commit_sha") }

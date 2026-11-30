@@ -58,7 +58,7 @@ internal class SoproCandidateModelStore internal constructor(
     }
 
     companion object {
-        const val REVISION = "a92f0dda86b17e3976756743af3a60fa81f7acc2"
+        const val REVISION = "b1d2073b8111950ebf35614f4fd70b01ddaac3fb"
         const val TOTAL_BYTES = 474_013_319L
         private const val MIRROR = "https://huggingface.co/litert-community/sopro-v2-turbo/resolve/$REVISION/"
 

@@ -25,6 +25,7 @@ class SoproLiteRtAssetsTest(unittest.TestCase):
 
     def test_pinned_inventory(self):
         rows = ASSETS.validate_manifest(json.loads(ASSETS.MANIFEST.read_text(encoding="utf-8")))
+        self.assertEqual("b1d2073b8111950ebf35614f4fd70b01ddaac3fb", ASSETS.REVISION)
         self.assertEqual(21, len(rows))
         self.assertEqual(474013319, sum(row["bytes"] for row in rows))
 

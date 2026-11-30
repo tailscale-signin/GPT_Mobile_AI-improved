@@ -6,7 +6,7 @@ LiteRT CompiledModel Android conversion. The latter includes a complete referenc
 Android sample and a measured mixed CPU/GPU pipeline. It is not a drop-in ONNX
 replacement for the app's token/duration-based Tiny Voca session.
 
-Source: https://huggingface.co/litert-community/sopro-v2-turbo/tree/a92f0dda86b17e3976756743af3a60fa81f7acc2/android
+Source: https://huggingface.co/litert-community/sopro-v2-turbo/tree/b1d2073b8111950ebf35614f4fd70b01ddaac3fb/android
 Model card: https://huggingface.co/litert-community/sopro-v2-turbo
 Upstream source: https://github.com/samuel-vitorino/sopro
 
@@ -106,7 +106,7 @@ is 50,331,648 bytes; an eventual session must admit both host and native buffers
 before opening this graph. Reference/text tokenization and actual graph execution
 are not qualified; neither the existing voice setting nor translation route changes.
 
-Design source (Apache-2.0): https://huggingface.co/litert-community/sopro-v2-turbo/tree/a92f0dda86b17e3976756743af3a60fa81f7acc2/android .
+Design source (Apache-2.0): https://huggingface.co/litert-community/sopro-v2-turbo/tree/b1d2073b8111950ebf35614f4fd70b01ddaac3fb/android .
 
 ## Reference DSP increment
 
@@ -154,7 +154,7 @@ text or accepts arbitrary language-control markup. Synthetic text and corrupt
 model tests are included; exact publisher token-oracle comparison remains a
 required gate before use. No active voice routing changes.
 
-Tokenizer contract reference: https://huggingface.co/litert-community/sopro-v2-turbo/blob/a92f0dda86b17e3976756743af3a60fa81f7acc2/android/app/src/main/java/com/sopro/SpTokenizer.kt
+Tokenizer contract reference: https://huggingface.co/litert-community/sopro-v2-turbo/blob/b1d2073b8111950ebf35614f4fd70b01ddaac3fb/android/app/src/main/java/com/sopro/SpTokenizer.kt
 
 ## Candidate session assembly and final PCM conditioning
 
@@ -341,3 +341,16 @@ The existing authorized-reference debug-device runner is unchanged. Test-only
 R8 keep rules preserve the separate instrumentation APK's call boundary. Actual
 handset performance, audible playback, translation, alignment and accent quality
 remain separate gates even if this synthetic emulator test passes.
+
+
+## Corrected immutable asset snapshot
+
+The first host graph-smoke run stopped before inference because the model download
+at the earlier revision returned a larger `contract.json` than the manifest pinned.
+The full 21-file inventory (including contract, R6/R9 deltas and all Android graph
+weights) is now pinned to publisher snapshot `b1d2073b8111950ebf35614f4fd70b01ddaac3fb`, whose published file table
+matches every manifest size and SHA-256. The upstream Sopro checkpoint remains
+`f747f9edfb7b0233a3b7105af3a75603a7213d26`. The downloader now includes bounded
+received/expected length and response metadata in integrity failures without
+logging signed redirect URLs. The model is still rejected unless every byte hash
+matches; no automatic size relaxation is allowed.

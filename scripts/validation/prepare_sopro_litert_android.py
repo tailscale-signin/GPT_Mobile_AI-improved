@@ -10,7 +10,7 @@ from urllib.parse import quote
 from urllib.request import urlopen
 
 MANIFEST = Path(__file__).with_name("sopro_litert_android_assets.json")
-REVISION = "a92f0dda86b17e3976756743af3a60fa81f7acc2"
+REVISION = "b1d2073b8111950ebf35614f4fd70b01ddaac3fb"
 REPOSITORY = "litert-community/sopro-v2-turbo"
 BLOCK_BYTES = 1024 * 1024
 
@@ -63,7 +63,15 @@ def stage(root, entry, download=False, opener=urlopen):
                         break
                     received += len(block)
                     if received > entry["bytes"]:
-                        raise ValueError("Asset exceeds pinned length: " + entry["file"])
+                        raise ValueError(
+                            "Asset exceeds pinned length: " + entry["file"]
+                            + " (received=" + str(received)
+                            + ", expected=" + str(entry["bytes"])
+                            + ", content_length=" + str(response.headers.get("Content-Length"))
+                            + ", content_type=" + str(response.headers.get("Content-Type"))
+                            + ", host=" + str(__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(response.geturl()).hostname)
+                            + ")"
+                        )
                     output.write(block)
         verify(temporary, entry)
         # A concurrent installation may have won; do not overwrite it.

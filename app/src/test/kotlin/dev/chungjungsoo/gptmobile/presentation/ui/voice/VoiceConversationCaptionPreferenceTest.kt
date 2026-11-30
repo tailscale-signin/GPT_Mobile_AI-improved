@@ -142,6 +142,36 @@ class VoiceConversationCaptionPreferenceTest {
         }
     }
 
+    @Test fun missingPortuguesePackOffersDirectRepairWithoutForcingTextOnlyUsersToDownload() {
+        var required by mutableStateOf(true)
+        var pack by mutableStateOf(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))
+        var downloads = 0
+        compose.setContent {
+            MaterialTheme {
+                VoiceConversationScreen(
+                    state(VoiceState(phase = VoicePhase.PAUSED), false).copy(
+                        replyLanguage = "pt-PT",
+                        textOnlyReply = true,
+                        portugueseModel = pack,
+                        portugueseSetupRequired = required
+                    ),
+                    actions(installPortuguese = { downloads++ })
+                )
+            }
+        }
+        compose.onNodeWithTag("voice_portuguese_download_recovery").performClick()
+        compose.runOnIdle {
+            assertEquals(1, downloads)
+            pack = LocalVoiceModelState(LocalVoiceModelStatus.READY)
+        }
+        compose.onNodeWithTag("voice_portuguese_download_recovery").assertDoesNotExist()
+        compose.runOnIdle {
+            pack = LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED)
+            required = false
+        }
+        compose.onNodeWithTag("voice_portuguese_download_recovery").assertDoesNotExist()
+    }
+
     private fun state(session: VoiceState, captions: Boolean) = VoiceConversationUiState(
         profileName = "Voice assistant", profiles = emptyList(), selectedProfileId = null, captions = captions,
         session = session, status = if (session.phase == VoicePhase.LISTENING) "Listening" else "Voice chat", remaining = 0,
@@ -150,10 +180,10 @@ class VoiceConversationCaptionPreferenceTest {
         draft = "", recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE
     )
 
-    private fun actions(captions: (Boolean) -> Unit = {}, microphone: () -> Unit = {}) = VoiceConversationActions(
+    private fun actions(captions: (Boolean) -> Unit = {}, microphone: () -> Unit = {}, installPortuguese: () -> Unit = {}) = VoiceConversationActions(
         selectProfile = {}, openSettings = {}, showSettings = {}, installLocalModel = {}, cancelLocalModelInstall = {},
         changeDraft = {}, sendDraft = {}, listen = microphone, recordAgain = {}, repair = {}, openVoiceConfiguration = {},
         replay = {}, openChat = {}, toggleMicrophone = microphone, changeReplyLanguage = {}, changeTranslationMode = {},
-        end = {}, changeCaptions = captions
+        end = {}, changeCaptions = captions, installPortugueseModel = installPortuguese
     )
 }

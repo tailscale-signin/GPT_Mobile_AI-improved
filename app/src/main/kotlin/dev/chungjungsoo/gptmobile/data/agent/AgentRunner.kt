@@ -359,8 +359,8 @@ class AgentRunner(
                         } == true
                     if (ciInvestigation.isActive) {
                         ciInvestigation.nextCall(definitions)?.let { admit(it) }
-                    } else {
-                        ciInvestigation.bootstrap(definitions, ::admit)
+                    } else if (!ciInvestigation.bootstrap(definitions, ::admit) && sessionPreflightRequired(exchanges)) {
+                        dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.statusProbe(definitions)?.let { admit(it) }
                     }
                 }
                 val authorizedPageTools = if (pendingSavedPages.isEmpty()) emptyList() else exposedDefinitions.filter { it.name in executableToolByName }
@@ -484,6 +484,14 @@ class AgentRunner(
                     continue
                 }
                 if (!executeToolRound(session, calls, toolByName, roundDefinitions, restoringBatch, exchanges, state, dynamicTools, selectDefinitions, initialSchemaTokens, executionToolCallLimit, automaticRecovery, ciInvestigation, admittedReplayLimit, completedOperations)) return
+                if (!restoringBatch && automaticRead != null) {
+                    val blocker = exchanges.lastOrNull()?.let(dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness::probeFailure)
+                    if (blocker != null) {
+                        // A diagnostic reply must not finish the original work checkpoint.
+                        session.retainedFailureResponse(blocker).collect { emit(AgentRunEvent.Provider(it)) }
+                        return
+                    }
+                }
             }
         }
     }
@@ -958,6 +966,18 @@ class AgentRunner(
 
     private data class AutomaticRead(val call: ProviderEvent.ToolCall, val notice: String)
 
+    private fun sessionPreflightRequired(exchanges: List<AgentToolExchange>): Boolean {
+        val request = limits.githubTaskRequest ?: return false
+        return limits.githubTask &&
+            limits.githubMode &&
+            limits.combined == null &&
+            exchanges.isEmpty() &&
+            IntelligenceIntent.from(request, selectedRepository = true).repository &&
+            !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(request) &&
+            !dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(request) &&
+            dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryLifecycle.intent(request) == null
+    }
+
     /** Deliver each admitted saved page before another automatic planner can displace it. */
     private fun nextAutomaticRead(
         session: AgentProviderSession,
@@ -1004,6 +1024,11 @@ class AgentRunner(
             if (remoteAllowed && ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0) {
                 ciInvestigation.nextCall(definitions.filter { it.name in executableToolByName })?.let {
                     return AutomaticRead(it, "Continuing CI diagnosis with the next revision-bound run, job or log observation.")
+                }
+                if (sessionPreflightRequired(exchanges)) {
+                    dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.statusProbe(definitions.filter { it.name in executableToolByName })?.let {
+                        return AutomaticRead(it, "Checking live access and the selected repository revision before dependent work.")
+                    }
                 }
             }
             if (remoteAllowed && definitions.any { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) in setOf("github_ci", "github_pr", "github_context") || exhaustiveSearch && dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) == "github_search" }) {

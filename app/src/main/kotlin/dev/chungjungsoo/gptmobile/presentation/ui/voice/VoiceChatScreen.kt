@@ -1192,11 +1192,15 @@ private fun VoiceChatSessionScreen(
         val messageSnapshot = model.groupedMessages.value
         val runSnapshot = model.agentRunsById.value
         val replies = replyProjection.update(messageSnapshot.assistantMessages, runSnapshot) { runSnapshot[it]?.status }
-        val foregroundOutput = enabled && preferencesApplied && backend.loaded && lifecycleState == Lifecycle.State.RESUMED && !settingsOpen && !routeOpen
+        val outputAdmission = VoicePlaybackAdmission(
+            foreground = enabled && preferencesApplied && lifecycleState == Lifecycle.State.RESUMED && !settingsOpen && !routeOpen,
+            backendLoaded = backend.loaded,
+            autoplayAllowed = spokenReplies && !refreshMutedBaseline && session.automaticAudioAvailable()
+        )
         playback.stopRuns(model.stoppedVoiceRuns.value)
-        playback.observe(replies.filterNot { it.identity.runId in model.stoppedVoiceRuns.value }, autoplay = spokenReplies && foregroundOutput && !refreshMutedBaseline && session.automaticAudioAvailable())
+        playback.observe(replies.filterNot { it.identity.runId in model.stoppedVoiceRuns.value }, autoplay = outputAdmission.observeAutoplay)
         playbackPrimed = playback.initialized
-        if (!foregroundOutput) return@LaunchedEffect
+        if (!outputAdmission.canDeliver) return@LaunchedEffect
         refreshMutedBaseline = false
         playback.retireSuperseded()?.let { identity ->
             session.supersedeMessage(identity.key)
@@ -2038,6 +2042,10 @@ private fun VoiceChatSessionScreen(
                     replyLanguage = replyLanguage,
                     portugueseProfile = portugueseProfile,
                     textOnlyReply = !outputSelection().canSpeak,
+                    portugueseReplayReady = portugueseReplayAvailable(
+                        acceptedPortuguesePlayback(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision)),
+                        backend.portugueseModel?.status
+                    ),
                     replyAvailabilityNotice = if (translationMode) null else replyAvailabilityNotice(),
                     recognitionConfiguration = recognitionConfiguration,
                     replyLanguageProfiles = backend.replyLanguageProfiles(synthesis),

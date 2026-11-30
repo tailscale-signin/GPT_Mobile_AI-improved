@@ -11,14 +11,21 @@ import kotlinx.serialization.json.put
 
 /** Stable preparation order; inventory membership and immutable blob reuse are unchanged. */
 internal object RepositorySourcePriority {
-    const val VERSION = 4
+    const val VERSION = 5
     const val MAX_FOCUSED_PATHS = 256
     const val BOUNDED_SAMPLE = "BOUNDED_SOURCE_SAMPLE"
     const val SAMPLE_FILES = 4
 
     fun ordered(entries: List<JsonObject>, focusedPaths: Collection<String> = emptyList()): List<JsonObject> {
         val focused = focusedPaths.toSet()
-        return entries.sortedWith(compareBy<JsonObject> { tier(it.path(), focused) }.thenBy { it.path().lowercase(Locale.ROOT) }.thenBy { it.path() })
+        // Exact task/PR paths precede general architecture entries. The
+        // priority version protects persisted frontiers when this order changes.
+        return entries.sortedWith(
+            compareByDescending<JsonObject> { it.path() in focused }
+                .thenBy { tier(it.path(), focused) }
+                .thenBy { it.path().lowercase(Locale.ROOT) }
+                .thenBy { it.path() }
+        )
     }
 
     fun focused(paths: Collection<String>): List<String> = paths.asSequence().filter { path ->

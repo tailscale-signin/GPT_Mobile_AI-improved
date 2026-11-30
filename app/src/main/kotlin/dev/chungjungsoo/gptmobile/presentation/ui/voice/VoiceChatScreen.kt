@@ -1867,6 +1867,10 @@ private fun VoiceChatSessionScreen(
                                     backendOwner.removePortugueseModel()
                                 }
                             )
+                            SoproAuditionCard(
+                                enabled = backend.loaded && !benchmarkRunning && !state.awaitingReply &&
+                                    state.phase !in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.PREPARING, VoicePhase.SPEAKING)
+                            )
                         }
                     )
                     if (!translationMode) {

@@ -201,3 +201,16 @@ experimental path. The same reference is reused for all segments; the playback
 adapter still validates the complete bounded phrase before delivering audio.
 Caption timing remains phrase-level. This does not yet establish natural joins,
 long-reply latency or translation compatibility on the device.
+
+## Controlled settings audition
+
+Languages → Portuguese settings now exposes the separate Sopro candidate pack,
+an explicit local PCM16/24 kHz/mono 10–20 second reference import, permission
+confirmation, reference-region labels, fixed matched Portuguese phrases and a
+local WAV export. Reference audio is held in memory only; nothing is recorded,
+uploaded or added to conversation history. Generation uses the shared native
+engine gate, verified model leases, CPU execution, a fixed seed, PCM validation
+and retirement quarantine. The preview deliberately exports rather than taking
+over active voice playback. Listen to the file independently; regional labels
+do not establish accent authenticity. No automatic downloads or default route
+changes. Actual model output and device UI remain unqualified until tested.

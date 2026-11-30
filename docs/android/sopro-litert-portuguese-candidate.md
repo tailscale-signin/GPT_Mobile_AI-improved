@@ -371,3 +371,14 @@ closes the earlier gap where all fixed audition sentences could complete through
 the offline short-utterance path. The trace does not include source text or audio.
 
 The app audition picker exposes the new long test by a concise label rather than rendering its full sentence as a menu item. The test records the actual offline/streaming path per segment; the long case is rejected by CI unless at least one segment generated 24 or more tokens and used the streaming vocoder.
+
+## Exact host post-processing alignment
+
+Replaced the approximate trim/gain path with a Kotlin mirror of the publisher's
+`conversion/host_postprocess.py` contract: 10 ms complete-window RMS (discarding
+partial tails), strict threshold comparisons, linear 10th-percentile interpolation,
+-45 dB floor plus 15 dB over-floor, six-frame/five-hit onset, 80 ms lead trim,
+300 ms trailing trim, the exact reference-level output gain, 0.9 soft-limit knee,
+and 80 ms fade-out without fade-in. This removes the previous extra gain clamp
+and threshold cap, both of which could change quiet-reference output. Source:
+https://huggingface.co/litert-community/sopro-v2-turbo/blob/31783de786026dce1bca10c14873edbce4ac4819/conversion/host_postprocess.py

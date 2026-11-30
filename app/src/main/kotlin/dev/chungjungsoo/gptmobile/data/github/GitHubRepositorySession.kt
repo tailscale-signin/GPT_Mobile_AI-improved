@@ -1498,7 +1498,8 @@ internal class GitHubRepositorySession(
         val cursor: Int,
         val treeComplete: Boolean,
         val priorCoverage: JsonObject?,
-        val recovery: JsonObject? = null
+        val recovery: JsonObject? = null,
+        val outsideScopePathHints: List<String> = emptyList()
     ) {
         val cacheKey get() = "search-page-v7:$searchId:$cursor:$batchSize:$maxNewBlobs:${GitHubRepositoryStateStore.digest(priorCoverage.toString())}"
         val fromStart get() = priorCoverage?.get("from_start")?.jsonPrimitive?.booleanOrNull == true
@@ -1528,7 +1529,7 @@ internal class GitHubRepositorySession(
     private suspend fun search(context: GitHubTaskSnapshot, args: JsonObject, budget: GitHubReadWorkBudget = GitHubReadWorkBudget(readOperationTimeoutMs)): JsonObject {
         val request = budget.run { prepareSearch(context, args, tree(context)) } ?: throw readBudgetExpired(context, "search_prepare")
         cachedSource(scope, request.cacheKey)?.let { cached ->
-            return withSearchRecovery(JsonObject(cached + mapOf("cache_hit" to JsonPrimitive(true), "new_blobs" to JsonPrimitive(0))), request.recovery)
+            return withSearchRecovery(withSearchScopeHints(JsonObject(cached + mapOf("cache_hit" to JsonPrimitive(true), "new_blobs" to JsonPrimitive(0))), request), request.recovery)
         }
         val knownFailures = if (request.mode == "paths") emptySet() else GitHubSearchFileFailures.entries(store.read(scope, GitHubSearchFileFailures.STORE_KEY)).keys
         val progress = SearchProgress(request, knownFailures, budget)
@@ -1552,7 +1553,22 @@ internal class GitHubRepositorySession(
         advanceRepeatedSearchDeadline(context, request, progress)
         val result = searchResult(context, request, progress)
         retainSearchPage(request, progress, result)
-        return withSearchRecovery(result, request.recovery)
+        return withSearchRecovery(withSearchScopeHints(result, request), request.recovery)
+    }
+
+    /** A zero inside a prefix is not repository-wide absence. These hints are
+     * names from the same pinned tree, not matches in the accepted query scope. */
+    private fun withSearchScopeHints(result: JsonObject, request: SearchRequest): JsonObject {
+        if (request.mode != "paths" || request.pathPrefix.isBlank() ||
+            request.cursor != 0 || result["complete"] != JsonPrimitive(true) ||
+            result["returned"] != JsonPrimitive(0)
+        ) return result
+        return JsonObject(result + buildJsonObject {
+            put("path_scope_note", "No matching path within the requested prefix and filters. This does not establish absence elsewhere in the repository. Outside-scope hints are observed tree paths only; inspect an exact path or explicitly start a new search to change scope.")
+            if (request.outsideScopePathHints.isNotEmpty()) {
+                put("outside_scope_path_hints", JsonArray(request.outsideScopePathHints.map(::JsonPrimitive)))
+            }
+        })
     }
 
     private fun withSearchRecovery(result: JsonObject, recovery: JsonObject?): JsonObject =
@@ -1656,7 +1672,28 @@ internal class GitHubRepositorySession(
             store.remove(scope, "search-definition:$it")
             store.remove(scope, "search-no-progress:$it")
         }
-        return SearchRequest(query, mode, options, extension, pathPrefix, batchSize, maxNewBlobs, searchId, all, cursor, data["truncated"]?.jsonPrimitive?.booleanOrNull != true, priorCoverage, recovery)
+        // No additional GitHub request or source download is necessary to offer
+        // bounded alternate path hints. Never merge them into scoped hits or
+        // silently relax the explicit extension/suffix filters.
+        val outsideScopePathHints = if (mode == "paths" && pathPrefix.isNotBlank() && query != "*" &&
+            cursor == 0 && all.size <= batchSize && all.none { options.score(it.s("path"), query) > 0 }
+        ) {
+            withContext(Dispatchers.Default) {
+                data["tree"]!!.jsonArray.asSequence().map { it.jsonObject }
+                    .filter { it.s("type") == "blob" }
+                    .map { it.s("path") }
+                    .filter { path ->
+                        path.isNotBlank() && !path.startsWith(pathPrefix) &&
+                            (options.suffix.isEmpty() || path.endsWith(options.suffix)) &&
+                            (extension.isEmpty() || path.substringAfterLast('.', "").equals(extension, true)) &&
+                            options.score(path, query) > 0
+                    }
+                    .distinct().take(8).toList()
+            }
+        } else {
+            emptyList()
+        }
+        return SearchRequest(query, mode, options, extension, pathPrefix, batchSize, maxNewBlobs, searchId, all, cursor, data["truncated"]?.jsonPrimitive?.booleanOrNull != true, priorCoverage, recovery, outsideScopePathHints)
     }
 
     private fun searchValidation(code: String, context: GitHubTaskSnapshot, definition: JsonObject, message: String, correction: JsonObject? = null, cursorDiagnostics: JsonObject = JsonObject(emptyMap())) = GitHubReadValidation(

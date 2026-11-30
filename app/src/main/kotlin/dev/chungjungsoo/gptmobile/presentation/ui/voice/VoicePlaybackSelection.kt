@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.UnavailableVoicePhraseEngineFactory
@@ -99,6 +100,23 @@ internal fun selectTranslationPreparationFactory(
     val preparation = selected.resolve(selected.sourceLanguage ?: selected.baseLanguage) ?: return null
     if (!preparation.canSpeak) return null
     return cache[voiceTranslationFactoryKey(preparation)]
+}
+
+/** Portuguese has a small separately verified pack. A delayed UI status must not veto the
+ * owning reply's actual store check; the factory verifies files off the main thread.
+ */
+internal fun shouldPrepareSpokenTranslation(target: VoiceTranslationTarget, cachedModelReady: Boolean): Boolean =
+    target.canSpeak && (target.targetLanguage == "pt-PT" || cachedModelReady)
+
+internal fun portuguesePackNotice(language: String, output: VoiceLanguageOutput, status: LocalVoiceModelStatus?): String? {
+    if (VoiceReplyLanguages.canonicalLanguage(language) != "pt-PT" || output != VoiceLanguageOutput.SPOKEN) return null
+    return when (status) {
+        LocalVoiceModelStatus.READY -> null
+        LocalVoiceModelStatus.CHECKING -> "Checking the Portuguese voice pack. Replies may remain text until verification finishes."
+        LocalVoiceModelStatus.DOWNLOADING -> "Portuguese voices are downloading. Install the complete pack before playing speech."
+        LocalVoiceModelStatus.FAILED -> "Portuguese speech is unavailable. Open Language settings and retry Portuguese voices."
+        else -> "Download Portuguese voices in Language settings to hear European or Azorean Portuguese replies."
+    }
 }
 
 /** An accepted output survives presentation restoration until its owner is explicitly cleared. */

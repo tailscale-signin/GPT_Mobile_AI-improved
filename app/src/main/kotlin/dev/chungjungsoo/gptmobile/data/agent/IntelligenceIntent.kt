@@ -43,6 +43,7 @@ internal data class IntelligenceIntent(val repository: Boolean, val research: Bo
 
         fun from(request: String, selectedRepository: Boolean): IntelligenceIntent {
             val text = GitHubTaskContinuity.request(request).trim()
+            if (GitHubTaskContinuity.offlineEvidence(text)) return IntelligenceIntent(false, false)
             if (CurrentRequestContract.from(text).conversational || GitHubCapabilityRequest.from(text) != null) return IntelligenceIntent(false, false)
             val research = researchRequest.containsMatchIn(text)
             if (externalServiceOnly(text) || accountRepositoryDiscovery(text)) return IntelligenceIntent(false, research)

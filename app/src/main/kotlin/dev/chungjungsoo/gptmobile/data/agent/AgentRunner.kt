@@ -485,7 +485,9 @@ class AgentRunner(
                 }
                 if (!executeToolRound(session, calls, toolByName, roundDefinitions, restoringBatch, exchanges, state, dynamicTools, selectDefinitions, initialSchemaTokens, executionToolCallLimit, automaticRecovery, ciInvestigation, admittedReplayLimit, completedOperations)) return
                 if (!restoringBatch && automaticRead != null) {
-                    val blocker = exchanges.lastOrNull()?.let(dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness::probeFailure)
+                    val blocker = exchanges.lastOrNull()?.let {
+                        dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.probeFailure(it, automaticRead.call)
+                    }
                     if (blocker != null) {
                         // A diagnostic reply must not finish the original work checkpoint.
                         session.retainedFailureResponse(blocker).collect { emit(AgentRunEvent.Provider(it)) }

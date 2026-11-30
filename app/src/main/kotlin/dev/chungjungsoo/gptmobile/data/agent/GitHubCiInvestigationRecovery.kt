@@ -586,6 +586,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
 
     companion object {
         private const val PREFIX = "ci-investigation-read-"
+        fun isAutomaticRead(call: ProviderEvent.ToolCall): Boolean = call.callId.startsWith(PREFIX)
+
         private const val MAX_AUTOMATIC_READS = 12
         private val SHA = Regex("[a-fA-F0-9]{40}")
         private val FAILED_CONCLUSIONS = setOf("failure", "timed_out", "action_required", "startup_failure")

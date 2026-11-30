@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema
+import dev.chungjungsoo.gptmobile.data.agent.GitHubCiInvestigationRecovery
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
@@ -79,20 +80,31 @@ internal object GitHubCapabilityReadiness {
     }
 
     /** Only the current probe's typed result can stop dependent acquisition. */
-    fun probeFailure(exchange: AgentToolExchange): ProviderEvent.Failed? {
-        val call = exchange.calls.singleOrNull()?.takeIf { it.callId.startsWith(PROBE_PREFIX) && GitHubOperationTool.operationName(it.name) == "github_context" && it.arguments["action"] == JsonPrimitive("status") && it.arguments["verify_live"] == JsonPrimitive(true) } ?: return null
-        val result = exchange.results.singleOrNull { it.callId == call.callId } ?: return null
+    fun probeFailure(exchange: AgentToolExchange, automaticCall: ProviderEvent.ToolCall? = null): ProviderEvent.Failed? {
+        val call = exchange.calls.singleOrNull() ?: return null
+        if (automaticCall != null && (automaticCall.callId != call.callId || automaticCall.name != call.name || automaticCall.arguments != call.arguments)) return null
+        val nativeProbe = call.callId.startsWith(PROBE_PREFIX)
+        val ciProbe = automaticCall != null && GitHubCiInvestigationRecovery.isAutomaticRead(call)
+        if ((!nativeProbe && !ciProbe) ||
+            GitHubOperationTool.operationName(call.name) != "github_context" ||
+            call.arguments["action"] != JsonPrimitive("status") ||
+            call.arguments["verify_live"] != JsonPrimitive(true)
+        ) return null
+        val result = exchange.results.singleOrNull()?.takeIf { it.callId == call.callId } ?: return null
         val code = result.errorCode?.takeIf { it in accessBlockers && result.isError && !result.sharedResult } ?: return null
         val guidance = when (code) {
             "GITHUB_AUTHORIZATION_UNVERIFIED", "GITHUB_AUTHENTICATION_REQUIRED" -> "Verify the selected connection and its credential readiness. This failure alone does not establish remote credential rejection."
             else -> GitHubFailurePolicy.recoveryHint(code)
         }
         return ProviderEvent.Failed(
-            "GitHub repository access preflight did not pass ($code). $guidance The probe receipt and unfinished task remain saved; no dependent operation was started.",
+            "GitHub repository access preflight did not pass ($code). $guidance The probe receipt and unfinished task remain saved; dependent repository acquisition is paused.",
             errorCode = code,
             taskOutcome = "BLOCKED",
             failureDetails = buildJsonObject {
                 put("failed_stage", "tool_readiness")
+                put("dispatched", result.dispatched)
+                put("resume_from_checkpoint", true)
+                put("permission_bypass_allowed", false)
                 put("retryable", false)
                 put("recovery_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
             }

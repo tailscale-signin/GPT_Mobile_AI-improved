@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubTool
+import dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -114,6 +115,25 @@ class GitHubCiInvestigationRecoveryTest {
             assertEquals(JsonPrimitive(true), status.arguments["verify_live"])
         }
         assertFalse(GitHubCiInvestigationRecovery("Explain CI").bootstrap(selectedTools))
+    }
+
+    @Test fun ciBootstrapAccessDenialUsesTheSamePreflightBlockerWithoutInventingDispatch() {
+        val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        assertTrue(plan.bootstrap(selectedTools))
+        val call = requireNotNull(plan.nextCall(selectedTools))
+        val failure = AgentToolResult(call.callId, ToolResultContent.Text("Denied"), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        val exchange = AgentToolExchange(listOf(call), listOf(failure))
+        val blocked = requireNotNull(GitHubCapabilityReadiness.probeFailure(exchange, call))
+        assertEquals("BLOCKED", blocked.taskOutcome)
+        assertEquals("PERMISSION_DENIED", blocked.errorCode)
+        assertEquals(JsonPrimitive(false), blocked.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive(true), blocked.failureDetails?.get("resume_from_checkpoint"))
+        assertEquals(JsonPrimitive(false), blocked.failureDetails?.get("permission_bypass_allowed"))
+        assertNull(GitHubCapabilityReadiness.probeFailure(exchange))
+        assertNull(GitHubCapabilityReadiness.probeFailure(exchange, call.copy(callId = "different")))
+        assertNull(GitHubCapabilityReadiness.probeFailure(exchange, call.copy(arguments = JsonObject(emptyMap()))))
+        assertNull(GitHubCapabilityReadiness.probeFailure(exchange.copy(results = listOf(failure.copy(errorCode = "GITHUB_PRIMARY_RATE_LIMITED"))), call))
+        assertNull(GitHubCapabilityReadiness.probeFailure(exchange.copy(results = listOf(failure.copy(sharedResult = true))), call))
     }
 
     @Test fun bootstrapRequiresExactSelectionAdmissionAndDiagnosisIntent() {

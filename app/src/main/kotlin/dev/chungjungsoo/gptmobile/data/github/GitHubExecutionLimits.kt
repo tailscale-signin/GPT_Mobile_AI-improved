@@ -61,8 +61,9 @@ internal object GitHubExecutionLimits {
         val end = (contract?.get("deadline_at_ms") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
         val state = when {
             contract == null -> "CONTRACT_UNAVAILABLE"
+            start == null || start < 0 || observedAt < start -> "TIMING_UNAVAILABLE"
             "deadline_at_ms" !in contract -> "NO_ACCEPTED_DEADLINE"
-            start == null || end == null || start < 0 || end < start || observedAt < start -> "TIMING_UNAVAILABLE"
+            end == null || end < start -> "TIMING_UNAVAILABLE"
             observedAt < end -> "WINDOW_OPEN"
             else -> "WINDOW_EXPIRED"
         }
@@ -87,12 +88,16 @@ internal object GitHubExecutionLimits {
         }
     }
 
-    private val renewal = Regex("""(?i)(?:please )?(?:resume|continue) for ([1-9][0-9]{0,3}) (minutes?|hours?)[.!]?""")
+    private val renewal = Regex("""(?i)(?:please )?(?:resume|continue) for (?:another )?([1-9][0-9]{0,4}) (seconds?|minutes?|hours?)[.!]?""")
     const val RENEWAL_EXAMPLE = "Continue for 10 minutes"
     fun renewedDuration(text: String): Long? {
         val match = renewal.matchEntire(GitHubTaskContinuity.request(text)) ?: return null
-        val minutes = match.groupValues[1].toLong() * if (match.groupValues[2].startsWith("h", true)) 60 else 1
-        return minutes.takeIf { it in 1..1440 }?.times(60_000L)
+        val multiplier = when (match.groupValues[2].lowercase(java.util.Locale.ROOT).first()) {
+            'h' -> 3_600_000L
+            'm' -> 60_000L
+            else -> 1_000L
+        }
+        return (match.groupValues[1].toLong() * multiplier).takeIf { it in 60_000L..86_400_000L }
     }
 
     fun isExpiredFailure(details: String?): Boolean = details != null &&

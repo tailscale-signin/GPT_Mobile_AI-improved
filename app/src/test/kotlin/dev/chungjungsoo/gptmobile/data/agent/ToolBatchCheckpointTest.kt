@@ -28,6 +28,40 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
 class ToolBatchCheckpointTest {
+    @Test fun missingGitHubInventoryPausesWithoutModelDispatchAndReopensOriginalObjective() = runBlocking {
+        val file = File.createTempFile("github-readiness-pause", ".json").apply { delete() }
+        try {
+            val objective = "Inspect the repository"
+            val job = ToolBatchJobContext(objective, "GITHUB_ENGINEERING", "owner/repo", "main", "a".repeat(40))
+            val checkpoint = ToolBatchCheckpoint(file, "same-task", job)
+            val limits = AgentRunLimits(githubTask = true, githubMode = true, githubTaskRequest = objective, maxToolCalls = 8)
+            var modelRounds = 0
+            val session = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    modelRounds++
+                    emit(ProviderEvent.TextDelta("Retained task is ready for authorized inspection."))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val blocked = AgentRunner(limits, checkpoint = checkpoint).run(session, emptyList()).toList()
+            assertEquals(0, modelRounds)
+            assertTrue(blocked.filterIsInstance<AgentRunEvent.Provider>().any {
+                (it.event as? ProviderEvent.Failed)?.errorCode == "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
+            })
+            val reopened = ToolBatchCheckpoint(file, "same-task", job)
+            assertEquals(0, reopened.recoverySnapshot().dispatchedCount)
+            val read = object : AgentTool {
+                override val definition = AgentToolDefinition("github_read", "Authorized source read", JsonObject(emptyMap()))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
+                    error("The fixture model does not request a tool")
+            }
+            AgentRunner(limits, checkpoint = reopened).run(session, listOf(read)).toList()
+            assertTrue(modelRounds > 0)
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun verifiedWaitingGatewayRetainsOriginalJournalAfterCapacityCheckpointReplacesHandoff() = runBlocking {
         val directory = kotlin.io.path.createTempDirectory("gateway-capacity-checkpoint").toFile()
         try {

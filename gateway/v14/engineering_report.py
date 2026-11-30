@@ -33,7 +33,7 @@ def build_report(job, state, verification, *, committed_revision=None):
     latest_retry = data.get('latest_retry')
     recovery_evidence = {'continuous_progress': continuous_progress(job),
                          'last_retry': latest_retry, 'retry_history': data.get('retry_history', []),
-                         'availability': 'AVAILABLE' if latest_retry else 'NOT_RECORDED',
+                         'availability': 'AVAILABLE' if latest_retry or data.get('local_source_fallbacks') else 'NOT_RECORDED',
                          'local_source_fallbacks': data.get('local_source_fallbacks', [])[-32:]}
     if task_scope in {'read', 'plan'}:
         return {'schema_version': 1, 'job_id': job['id'], 'request_id': job['request']['request_id'],

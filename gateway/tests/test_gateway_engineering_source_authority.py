@@ -622,7 +622,9 @@ class PinnedMirrorFallbackTests(unittest.TestCase):
         import requests
         backend = GitHubEngineeringBackend(SimpleNamespace())
         backend.token = Mock(return_value='fixture-credential')
-        backend.api = Mock(return_value={'full_name': 'owner/repo', 'permissions': {'pull': True}})
+        metadata = {'full_name': 'owner/repo', 'permissions': {'pull': True}}
+        observed = {'sha': 'a' * 40, 'commit': {'tree': {'sha': 'c' * 40}}}
+        backend.api = Mock(side_effect=[metadata, observed])
         backend.record_evidence = Mock()
         job = {'id': 'mirror-test', 'principal': 'owner', 'state': 'READ', 'deadline': time.time() + 60,
                'request': {'repository': 'owner/repo'}, 'data': {'actor_id': 7, 'head_sha': 'a' * 40}}
@@ -637,8 +639,12 @@ class PinnedMirrorFallbackTests(unittest.TestCase):
             self.assertEqual('/repos/owner/repo/git/trees/abc', proof['attempted_endpoint'])
             self.assertFalse(proof['live_github_verification'])
             self.assertEqual(7, backend.api.call_args.kwargs['expected_actor'])
+            self.assertTrue(backend.api.call_args.args[0].endswith('/commits/' + 'a' * 40 + '?per_page=1&page=1'))
+            self.assertEqual('c' * 40, local.call_args.kwargs['expected_tree'])
+            self.assertTrue(proof['contents_access_verified'])
             self.assertFalse(backend.record_evidence.call_args.args[1]['trusted'])
             self.assertEqual([proof], job['data']['local_source_fallbacks'])
+            backend.api.side_effect = None
             backend.api.return_value = {'full_name': 'owner/other', 'permissions': {'pull': True}}
             with self.assertRaises(PermissionError):
                 backend.local_source_fallback(job, failure, '/repos/owner/repo/git/trees/abc', 'a' * 40, 'tree')
@@ -647,6 +653,47 @@ class PinnedMirrorFallbackTests(unittest.TestCase):
             with self.assertRaises(requests.HTTPError):
                 backend.local_source_fallback(job, failure, '/repos/owner/repo/git/commits/unknown', 'b' * 40, 'tree')
             self.assertEqual(1, local.call_count)
+
+    def test_metadata_success_cannot_bypass_contents_denial(self):
+        import requests
+        backend = GitHubEngineeringBackend(SimpleNamespace())
+        backend.token = Mock(return_value='fixture-credential')
+        job = {'id': 'mirror-test', 'principal': 'owner', 'state': 'READ', 'deadline': time.time() + 60,
+               'request': {'repository': 'owner/repo'}, 'data': {'actor_id': 7, 'head_sha': 'a' * 40}}
+        unavailable, denied = requests.Response(), requests.Response()
+        unavailable.status_code, denied.status_code = 503, 403
+        failure = requests.HTTPError(response=unavailable)
+        denial = requests.HTTPError(response=denied)
+        metadata = {'full_name': 'owner/repo', 'permissions': {'pull': True}}
+        backend.api = Mock(side_effect=[metadata, denial])
+        with patch('v14.engineering_source.read_pinned_mirror') as local:
+            with self.assertRaises(requests.HTTPError) as caught:
+                backend.local_source_fallback(job, failure, '/repos/owner/repo/git/blobs/x', 'a' * 40, 'tree')
+            self.assertIs(denial, caught.exception)
+            local.assert_not_called()
+            self.assertNotIn('local_source_fallbacks', job['data'])
+        backend.api = Mock(side_effect=[metadata, {'sha': 'b' * 40, 'commit': {'tree': {'sha': 'c' * 40}}}])
+        with patch('v14.engineering_source.read_pinned_mirror') as local:
+            with self.assertRaises(PermissionError):
+                backend.local_source_fallback(job, failure, '/repos/owner/repo/git/blobs/x', 'a' * 40, 'tree')
+            local.assert_not_called()
+
+    def test_pinned_model_context_keeps_local_source_distinct_from_remote_proof(self):
+        from v14.engineering_backend import pinned_model_context
+        head = 'a' * 40
+        job = {'request': {'repository': 'owner/repo', 'branch': 'feature', 'base': 'main'},
+               'data': {'head_sha': head, 'base_sha': 'b' * 40, 'files': {
+                   'source.py': {'source_transport': 'LOCAL_GIT_MIRROR', 'content': 'private fixture source'}},
+                   'local_source_fallbacks': [{'action': 'blob', 'head_sha': head, 'path': 'source.py',
+                                              'trigger_http_status': 503, 'contents_access_verified': True},
+                                             {'action': 'tree', 'head_sha': 'f' * 40}]}}
+        view = pinned_model_context(job)['local_source']
+        self.assertTrue(view['used'])
+        self.assertEqual(1, view['retained_file_count'])
+        self.assertEqual(1, len(view['recent_receipts']))
+        self.assertEqual(503, view['recent_receipts'][0]['trigger_http_status'])
+        self.assertFalse(view['live_github_verification'])
+        self.assertNotIn('private fixture source', json.dumps(view))
 
     def test_actual_bare_mirror_reads_exact_bytes_and_comparison(self):
         import shutil

@@ -65,7 +65,8 @@ def transient_source_failure(error):
     return isinstance(error, (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError))
 
 
-def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=None, base=None, expected_tree=None):
+def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=None, base=None,
+                       expected_tree=None, expected_base_tree=None):
     """Read only approved immutable Git objects; never resolve live remote refs."""
     from v14.engineering_backend import blob_sha, safe_path
     sha = re.compile(r'[a-f0-9]{40}')
@@ -77,7 +78,8 @@ def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=
         raise ValueError('Local comparison requires an exact base commit')
     if action == 'blob' and (not isinstance(blob, str) or not sha.fullmatch(blob)):
         raise ValueError('Local source requires an exact blob')
-    if expected_tree is not None and (not isinstance(expected_tree, str) or not sha.fullmatch(expected_tree)):
+    if any(value is not None and (not isinstance(value, str) or not sha.fullmatch(value))
+           for value in (expected_tree, expected_base_tree)):
         raise ValueError('Invalid expected Git tree')
     repository = repository_name(job['request']['repository'])
     policy, mirror, _, _, _ = load_policy(repository)
@@ -143,6 +145,10 @@ def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=
             payload = {'encoding': 'base64', 'size': len(raw), 'content': base64.b64encode(raw).decode('ascii')}
         else:
             verify_commit(base)
+            if git_read(['rev-parse', '--is-shallow-repository']) != 'false':
+                raise ValueError('A shallow mirror cannot establish complete comparison ancestry')
+            if expected_base_tree is not None and git_read(['rev-parse', '--verify', base + '^{tree}']) != expected_base_tree:
+                raise ValueError('Local base tree differs from the observed revision')
             merge_base = git_read(['merge-base', '--all', base, revision])
             if not sha.fullmatch(merge_base):
                 raise ValueError('Local comparison baseline unavailable')

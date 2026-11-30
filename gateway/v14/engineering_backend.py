@@ -71,10 +71,19 @@ def pinned_model_context(job):
             if type(run_id) is int and run_id > 0 and run_id not in run_ids:
                 run_ids.append(run_id)
     pull = data.get('pr')
+    local = data.get('local_source_fallbacks', [])
+    local_files = [path for path, value in data.get('files', {}).items()
+                   if isinstance(value, dict) and value.get('source_transport') == 'LOCAL_GIT_MIRROR']
+    receipts = [{key: row[key] for key in ('action', 'head_sha', 'base_sha', 'tree_sha', 'path', 'blob_sha',
+                                          'trigger_http_status', 'trigger_type', 'contents_access_verified') if key in row}
+                for row in local if isinstance(row, dict) and row.get('head_sha') in {head, base}]
     return {'repository': request['repository'], 'owner': request['repository'].split('/')[0],
             'repo': request['repository'].split('/')[1], 'branch': request['branch'], 'base_branch': request['base'],
             'head_sha': head, 'base_sha': base, 'pull_number': pull if type(pull) is int and pull > 0 else None,
             'workflow_run_id': run_ids[0] if len(run_ids) == 1 else None, 'workflow_run_ids': run_ids,
+            'local_source': {'used': bool(receipts or local_files), 'retained_file_count': len(local_files),
+                             'retained_paths': local_files[:12], 'recent_receipts': receipts[-4:],
+                             'live_github_verification': False},
             'scope': 'PINNED_JOB_CONTEXT_NOT_FRESH_REMOTE_PROOF'}
 
 
@@ -330,7 +339,7 @@ class GitHubEngineeringBackend:
         return '/repos/' + quote(owner, safe='') + '/' + quote(repo, safe='')
 
     def api(self, path, method='GET', body=None, job=None, text=False, *, read_only=False, capacity_reserve=0, operation_context=None,
-            expected_actor=None, before_dispatch=None):
+            expected_actor=None, before_dispatch=None, expected_credential_digest=None):
         if read_only and (method not in {'GET', 'HEAD'} or body is not None):
             raise PermissionError('Read-only GitHub access cannot dispatch a mutation')
         started = time.monotonic()
@@ -365,6 +374,8 @@ class GitHubEngineeringBackend:
                 self.cancelled(job['id']) or
                 job['state'] not in {'MERGE', 'VERIFY'} and time.time() >= job['deadline'])
         token = self.token(read_only=True) if read_only else self.token()
+        if expected_credential_digest is not None and (mutating or hashlib.sha256(token.encode()).hexdigest() != expected_credential_digest):
+            raise PermissionError('GitHub source credential changed before dispatch')
         headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
                    'X-GitHub-Api-Version': '2022-11-28'}
         if mutating and job and accepted_scope(job['request']) != 'implement':
@@ -626,10 +637,20 @@ class GitHubEngineeringBackend:
         from v14.workspace_discovery import tools as task_tools
         discovery = task_tools(job)
         delegated = self.agent_runs.list(job) if not scoped_worker and getattr(self, 'agent_runs', None) is not None else []
+        # Context preparation can acquire more mirror files. Check current
+        # Contents access again before any retained private mirror bytes are
+        # delivered, including on a resumed task or after credential rotation.
+        source_context = pinned_model_context(job)
+        if source_context['local_source']['used']:
+            credential = self.token()
+            self.require_local_source_access(job, [source_context['head_sha']], job['data'].get('actor_id'),
+                                             hashlib.sha256(credential.encode()).hexdigest())
+            if self.token() != credential:
+                raise PermissionError('GitHub credential changed before model source delivery')
         payload = {'model': job['request']['model'], 'stream': False, 'cache_prompt': False,
                    'response_format': {'type': 'json_object'},
                    'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': json.dumps({
-                       'repository_context': pinned_model_context(job),
+                       'repository_context': source_context,
                        'head_sha': job['data'].get('head_sha'), 'objective': job['request']['objective'], 'acceptance_requirements': job['request'].get('acceptance', [])[:4],
                        'acceptance_window': {'total': len(job['request'].get('acceptance', [])), 'next_offset': 4 if len(job['request'].get('acceptance', [])) > 4 else None},
                        'remaining_requirements': job['data'].get('completion_verification', {}).get('remaining_requirements', []),
@@ -665,6 +686,29 @@ class GitHubEngineeringBackend:
                 'structured-action-complete')
         return result
 
+    def require_local_source_access(self, job, revisions, actor, credential_digest):
+        """Metadata access alone does not prove Contents read permission."""
+        root = self.root(job)
+        if type(actor) is not int or actor <= 0:
+            raise PermissionError('Local source requires the verified job actor')
+        metadata = self.api(root, job=job, expected_actor=actor, expected_credential_digest=credential_digest)
+        if (str(metadata.get('full_name', '')).lower() != job['request']['repository'].lower()
+                or metadata.get('permissions', {}).get('pull') is not True):
+            raise PermissionError('Local source requires current access to the exact repository')
+        trees = {}
+        for revision in dict.fromkeys(revisions):
+            if not isinstance(revision, str) or not re.fullmatch('[a-f0-9]{40}', revision):
+                raise PermissionError('Local source requires an observed commit')
+            # Use a separate Contents-read endpoint, not the failed tree/blob
+            # endpoint. Its response must identify the exact immutable commit.
+            observed = self.api(root + '/commits/' + revision + '?per_page=1&page=1',
+                                job=job, expected_actor=actor, expected_credential_digest=credential_digest)
+            tree = (observed.get('commit', {}).get('tree') or {}).get('sha')
+            if observed.get('sha') != revision or not isinstance(tree, str) or not re.fullmatch('[a-f0-9]{40}', tree):
+                raise PermissionError('The current GitHub credential did not establish exact Contents access')
+            trees[revision] = tree
+        return trees
+
     def local_source_fallback(self, job, error, endpoint, revision, action, **selectors):
         from v14.engineering_source import read_pinned_mirror, transient_source_failure
         if not transient_source_failure(error):
@@ -679,13 +723,18 @@ class GitHubEngineeringBackend:
         if cancel.is_set():
             raise InterruptedError('Local source read stopped')
         token = self.token()
-        # A private mirror is never an authorization cache. The actor and
-        # repository access must be verified under the current credential.
-        metadata = self.api(self.root(job), job=job, expected_actor=actor)
-        if (str(metadata.get('full_name', '')).lower() != job['request']['repository'].lower()
-                or metadata.get('permissions', {}).get('pull') is not True
-                or self.token() != token):
-            raise PermissionError('Local source fallback requires current access to the exact repository')
+        credential_digest = hashlib.sha256(token.encode()).hexdigest()
+        # A private mirror is never an authorization cache. Both the actor and
+        # exact Contents access must be verified under the captured credential.
+        revisions = [revision] + ([selectors.get('base')] if action == 'compare' else [])
+        observed_trees = self.require_local_source_access(job, revisions, actor, credential_digest)
+        if self.token() != token:
+            raise PermissionError('GitHub credential changed before local source recovery')
+        if selectors.get('expected_tree') not in {None, observed_trees[revision]}:
+            raise PermissionError('The observed GitHub tree differs from the retained tree')
+        selectors['expected_tree'] = observed_trees[revision]
+        if action == 'compare':
+            selectors['expected_base_tree'] = observed_trees[selectors['base']]
         try:
             payload, receipt = read_pinned_mirror(job, token, revision, action, cancel, **selectors)
         except InterruptedError:
@@ -699,7 +748,8 @@ class GitHubEngineeringBackend:
         if self.token() != token:
             raise PermissionError('GitHub credential changed during local source recovery')
         receipt.update(trigger_http_status=error.response.status_code if isinstance(error, requests.HTTPError) else None,
-                       trigger_type=type(error).__name__, attempted_endpoint=endpoint.split('?', 1)[0])
+                       trigger_type=type(error).__name__, attempted_endpoint=endpoint.split('?', 1)[0],
+                       contents_access_verified=True, observed_tree_sha=observed_trees[revision])
         with self.source_fallback_lock:
             prior = job['data'].get('local_source_fallbacks', [])
             job['data']['local_source_fallbacks'] = (prior + [receipt])[-32:]
@@ -888,7 +938,9 @@ class GitHubEngineeringBackend:
                         raise ValueError('Blob evidence is not verified UTF-8 text')
                     return {'sha': args['sha'], 'content': raw.decode('utf-8'),
                             **{key: blob[key] for key in ('source_transport', 'source_receipt') if key in blob}}
-                value = self.reads.execute(digest([job['principal'], data['actor_id'], root, args['sha']]), load, cancellation)
+                # Mirror acquisition receipts are task/path-bound. Do not allow
+                # another job's cache flight to supply local-source provenance.
+                value = self.reads.execute(digest([job['principal'], job['id'], data['actor_id'], root, args['path'], args['sha']]), load, cancellation)
                 # BatchJournal has an 8 MiB JSON ceiling. Persist each large
                 # verified source before saving its small, job-bound receipt.
                 content = value['content']

@@ -24,7 +24,8 @@ internal interface SoproCandidateSession : AutoCloseable {
 internal class SoproCandidatePhraseEngine(
     private val session: SoproCandidateSession,
     private val modelLease: AutoCloseable,
-    private val onCleanupFailure: (Any) -> Unit
+    private val onCleanupFailure: (Any) -> Unit,
+    private val externalCheckActive: () -> Unit = {}
 ) : VoicePhraseEngine {
     private val operationLock = Any()
     private val cancelled = AtomicBoolean()
@@ -99,6 +100,7 @@ internal class SoproCandidatePhraseEngine(
 
     private fun checkActive() {
         if (cancelled.get() || closing.get() || Thread.currentThread().isInterrupted) throw CancellationException("Sopro speech cancelled")
+        externalCheckActive()
     }
 
     override fun cancel() {

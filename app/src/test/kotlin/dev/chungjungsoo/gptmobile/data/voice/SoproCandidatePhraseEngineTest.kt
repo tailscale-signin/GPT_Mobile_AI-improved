@@ -42,6 +42,35 @@ class SoproCandidatePhraseEngineTest {
     )
 
     @Test
+    fun externalCancellationStopsNativeWorkBeforeFirstAudioAndReleasesLease() {
+        val releases = AtomicInteger()
+        var canceled = false
+        var delivered = false
+        val session = object : SoproCandidateSession {
+            override fun synthesize(text: String, language: String, checkActive: () -> Unit, emit: (FloatArray) -> Unit) {
+                canceled = true
+                checkActive()
+                emit(tone)
+            }
+
+            override fun close() = Unit
+        }
+        SoproCandidatePhraseEngine(session, AutoCloseable { releases.incrementAndGet() }, {}, {
+            if (canceled) throw CancellationException("audition stopped")
+        }).use { candidate ->
+            val failure = runCatching {
+                candidate.stream(text, 0, 1f) {
+                    delivered = true
+                    true
+                }
+            }.exceptionOrNull()
+            assertTrue(failure is CancellationException)
+        }
+        assertFalse(delivered)
+        assertEquals(1, releases.get())
+    }
+
+    @Test
     fun originalTextAndActualPcmAreDeliveredWithOnlyPhraseTiming() {
         fun render(speed: Float): Pair<Long, List<VoiceWordCue>> {
             val validator = VoiceStreamFrames(text)

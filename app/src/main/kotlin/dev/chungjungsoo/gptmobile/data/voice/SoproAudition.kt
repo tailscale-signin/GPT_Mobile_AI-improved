@@ -34,7 +34,7 @@ internal object SoproAudition {
                 var squares = 0.0
                 var peak = 0f
                 val started = System.nanoTime()
-                store.createEngine(context, 4, reference, 1729L, { retained.set(it) }).use { engine ->
+                store.createEngine(context, 4, reference, 1729L, { retained.set(it) }, checkActive).use { engine ->
                     engine.stream(text, 0, 1f) { chunk ->
                         checkActive()
                         validator.accept(chunk)

@@ -154,14 +154,15 @@ internal class SoproLiteRtCandidateSession private constructor(
             modelLease: AutoCloseable,
             admitMemory: (Long) -> Unit,
             onCleanupFailure: (Any) -> Unit,
-            seed: Long
+            seed: Long,
+            externalCheckActive: () -> Unit = {}
         ): SoproCandidatePhraseEngine {
             require(threads in 1..8)
             require(directory.isDirectory && !Files.isSymbolicLink(directory.toPath())) { "SOPRO_INSTALLATION" }
             require(authorizedReferencePcm24.size in 240_000..480_000 && authorizedReferencePcm24.all { it.isFinite() && it in -1f..1f }) { "SOPRO_REFERENCE_PCM" }
             admitMemory(REFERENCE_ADMISSION)
             val session = SoproLiteRtCandidateSession(context.applicationContext, directory, threads, authorizedReferencePcm24.copyOf(), admitMemory, seed)
-            return SoproCandidatePhraseEngine(session, modelLease, onCleanupFailure)
+            return SoproCandidatePhraseEngine(session, modelLease, onCleanupFailure, externalCheckActive)
         }
 
         internal fun noise(plan: SoproHostContract.AcousticPlan, random: SplittableRandom, checkActive: () -> Unit): FloatArray {

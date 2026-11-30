@@ -29,11 +29,20 @@ internal class SoproCandidateModelStore internal constructor(
     suspend fun remove() = store.remove()
 
     /** Explicit audition only; production voice selection does not call this factory. */
-    fun createEngine(context: Context, threads: Int, authorizedReference: FloatArray, seed: Long, onCleanupFailure: (Any) -> Unit): SoproCandidatePhraseEngine {
+    fun createEngine(
+        context: Context,
+        threads: Int,
+        authorizedReference: FloatArray,
+        seed: Long,
+        onCleanupFailure: (Any) -> Unit,
+        externalCheckActive: () -> Unit = {}
+    ): SoproCandidatePhraseEngine {
+        externalCheckActive()
         check(store.acquireUse()) { "SOPRO_MODEL_NOT_VERIFIED" }
         val lease = ModelLease(store::releaseUse)
         try {
-            return SoproLiteRtCandidateSession.createEngine(context, store.modelDirectory(), threads, authorizedReference, lease, memoryCheck, onCleanupFailure, seed)
+            externalCheckActive()
+            return SoproLiteRtCandidateSession.createEngine(context, store.modelDirectory(), threads, authorizedReference, lease, memoryCheck, onCleanupFailure, seed, externalCheckActive)
         } catch (error: Throwable) {
             // createEngine does not open native graphs; ownership has not transferred on failure.
             lease.close()

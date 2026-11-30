@@ -2,11 +2,14 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 import android.app.ActivityManager
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.BuildConfig
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.concurrent.CancellationException
@@ -37,8 +40,32 @@ class SoproAndroidAuditionSmokeTest {
         val expectedReference = requireNotNull(args.getString("soproSmokeReferenceSha256"))
         require(expectedReference.matches(Regex("[0-9a-f]{64}")))
         val context = instrumentation.targetContext
+        // The non-debuggable, minified CI APK cannot use run-as. Shell staging
+        // is a separate synthetic-only, opt-in route on the disposable x86-64 emulator.
+        val shellSynthetic = args.getString("soproSmokeShellSynthetic") == "true"
+        val remote = "/data/local/tmp/sopro-smoke/$id"
+        if (shellSynthetic) {
+            require(context.packageName == "dev.melo.gptmobile.improved.nativesmoke")
+            require("x86_64" in Build.SUPPORTED_ABIS)
+        }
         val staging = File(context.cacheDir, "sopro-smoke-input/$id")
-        require(staging.isDirectory && !Files.isSymbolicLink(staging.toPath()))
+        if (!shellSynthetic) require(staging.isDirectory && !Files.isSymbolicLink(staging.toPath()))
+        fun openShellInput(name: String): InputStream {
+            require(shellSynthetic && name.matches(Regex("[A-Za-z0-9_./-]+")) && ".." !in name.split('/'))
+            return ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("cat $remote/input/$name"))
+        }
+        fun exportShell(name: String, bytes: ByteArray) {
+            if (!shellSynthetic) return
+            require(name in SoproAudition.phrases.map { "${it.first}.wav" } + "receipt.json")
+            val target = "$remote/output/$name"
+            val descriptors = instrumentation.uiAutomation.executeShellCommandRw(
+                "sh -c 'cat > $target.part && mv $target.part $target && printf SOPRO_EXPORT_OK'"
+            )
+            ParcelFileDescriptor.AutoCloseInputStream(descriptors[0]).use { response ->
+                ParcelFileDescriptor.AutoCloseOutputStream(descriptors[1]).use { it.write(bytes) }
+                check(response.bufferedReader(Charsets.UTF_8).readText() == "SOPRO_EXPORT_OK") { "SOPRO_SMOKE_EXPORT" }
+            }
+        }
         val resultDir = File(context.filesDir, "sopro-smoke/$id")
         check(!resultDir.exists() && resultDir.mkdirs()) { "A run ID cannot overwrite previous evidence." }
         val receiptFile = File(resultDir, "receipt.json")
@@ -61,11 +88,14 @@ class SoproAndroidAuditionSmokeTest {
             .put("native_listener", "NOT_TESTED")
             .put("sample_rate_hz", 24_000)
             .put("android_sdk", Build.VERSION.SDK_INT)
+            .put("abi", Build.SUPPORTED_ABIS.first())
+            .put("reference_kind", if (shellSynthetic) "SYNTHETIC_CI" else "AUTHORIZED_LOCAL")
             .put("cases", cases)
         fun publish() {
             val temporary = File(resultDir, "receipt.json.part")
             temporary.writeText(receipt.toString(2))
             check(temporary.renameTo(receiptFile))
+            exportShell("receipt.json", receiptFile.readBytes())
         }
         publish()
         val deadline = SystemClock.elapsedRealtime() + 1_700_000
@@ -74,9 +104,24 @@ class SoproAndroidAuditionSmokeTest {
         }
         var reference: FloatArray? = null
         try {
-            val referenceFile = File(staging, "reference.wav")
-            require(referenceFile.isFile && !Files.isSymbolicLink(referenceFile.toPath()) && referenceFile.length() in 44L..1_048_576L)
-            val referenceBytes = referenceFile.readBytes()
+            val referenceBytes = if (shellSynthetic) {
+                openShellInput("reference.wav").use { input ->
+                    val output = ByteArrayOutputStream()
+                    val block = ByteArray(16_384)
+                    while (true) {
+                        checkActive()
+                        val read = input.read(block)
+                        if (read < 0) break
+                        require(read > 0 && read <= 1_048_576 - output.size()) { "SOPRO_REFERENCE_WAV_SIZE" }
+                        output.write(block, 0, read)
+                    }
+                    output.toByteArray()
+                }
+            } else {
+                val referenceFile = File(staging, "reference.wav")
+                require(referenceFile.isFile && !Files.isSymbolicLink(referenceFile.toPath()) && referenceFile.length() in 44L..1_048_576L)
+                referenceFile.readBytes()
+            }
             assertEquals(expectedReference, sha256(referenceBytes))
             val pcm = SoproAuditionWav.readReference(referenceBytes.inputStream(), ::checkActive)
             reference = pcm
@@ -87,6 +132,7 @@ class SoproAndroidAuditionSmokeTest {
                     override fun open(url: String): LocalVoiceAssetStream {
                         checkActive()
                         val asset = assets.getValue(url)
+                        if (shellSynthetic) return LocalVoiceAssetStream(openShellInput(asset.name), asset.bytes)
                         val file = File(staging, asset.name)
                         require(file.isFile && !Files.isSymbolicLink(file.toPath()) && file.length() == asset.bytes)
                         require(file.canonicalPath.startsWith(staging.canonicalPath + File.separator))
@@ -116,6 +162,7 @@ class SoproAndroidAuditionSmokeTest {
                 assertTrue(audio.firstPcmMs in 0..audio.elapsedMs)
                 val output = File(resultDir, "$phraseId.wav")
                 output.writeBytes(audio.wav)
+                exportShell(output.name, audio.wav)
                 cases.put(
                     JSONObject()
                         .put("id", phraseId)
@@ -148,7 +195,11 @@ class SoproAndroidAuditionSmokeTest {
             // possibly live native model. Never serialize the supplied reference or text.
             receipt.put("status", "FAILED").put("failure_type", error.javaClass.simpleName)
             error.message?.takeIf { it.matches(Regex("SOPRO_[A-Z0-9_]+")) }?.let { receipt.put("failure_code", it) }
-            publish()
+            try {
+                publish()
+            } catch (exportError: Throwable) {
+                error.addSuppressed(exportError)
+            }
             throw error
         } finally {
             reference?.fill(0f)

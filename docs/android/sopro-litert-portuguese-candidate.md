@@ -322,3 +322,22 @@ This is graph-level Linux host execution; Android CompiledModel buffer ordering,
 complete speech generation, playback, latency and regional quality remain
 separate unqualified gates. The CPU Interpreter is intentionally distinct from
 the app's Android CompiledModel API.
+
+## Minified Android emulator synthesis qualification
+
+The existing native-memory-smoke CI reuses its exact x86-64 app/test APK pair
+for a dedicated Sopro test on a disposable Android 16 emulator. The host runner
+verifies the APK manifest and pinned model inventory, generates a local synthetic
+European Portuguese reference using eSpeak NG, converts it to 24 kHz PCM16, and
+stages it with model assets through ADB. No actual human recording is used.
+The instrumentation opt-in shell-staging mode requires the nativeSmoke package
+and x86-64; the host independently rejects non-emulator devices. The model
+installer, reference preparation, all CPU inference stages, PCM export and
+lease retirement are the same candidate code as the interactive audition.
+The host reads back each generated WAV into a temporary directory and independently
+validates its hash and every signal metric. Only the request, receipt, model
+provisioning metadata and test log are retained in CI; no WAVs are uploaded.
+The existing authorized-reference debug-device runner is unchanged. Test-only
+R8 keep rules preserve the separate instrumentation APK's call boundary. Actual
+handset performance, audible playback, translation, alignment and accent quality
+remain separate gates even if this synthetic emulator test passes.

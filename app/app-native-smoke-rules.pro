@@ -77,3 +77,10 @@
 -keep class dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBenchmarkEngine { *; }
 -keep class dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices { *; }
 -keep class dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage { *; }
+
+# The separately compiled Sopro instrumentation calls these app-side boundaries.
+# Test-variant roots only; production release shrinking is unchanged.
+-keep class dev.chungjungsoo.gptmobile.data.voice.Sopro** { *; }
+-keep class dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStore { *; }
+-keep class dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus { *; }
+-keep class dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState { *; }

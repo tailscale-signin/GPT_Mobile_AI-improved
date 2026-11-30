@@ -31,6 +31,8 @@ on:
       - 'scripts/tests/test_native_memory_smoke.py'
       - 'scripts/run_native_memory_smoke.sh'
       - 'scripts/run_mediapipe_android_smoke.sh'
+      - 'scripts/validation/*sopro*'
+      - 'scripts/tests/test_sopro*'
       - 'scripts/check_mediapipe_android_smoke.py'
       - 'scripts/tests/test_mediapipe_android_smoke.py'
       - 'scripts/smoke_mediapipe_speech.py'
@@ -254,3 +256,56 @@ jobs:
           path: ${{ env.MEDIAPIPE_SMOKE_EVIDENCE_DIR }}/
           retention-days: 14
           if-no-files-found: error
+
+  sopro_audition:
+    name: Actual Sopro CPU audition on minified Android emulator
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set Sopro staging paths
+        run: |
+          mkdir -p app/build/sopro-emulator
+          printf 'SOPRO_APK_DIR=%s/sopro-apks\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'SOPRO_ASSET_DIR=%s/sopro-assets\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Retrieve the exact minified APK pair from this workflow
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: minified-native-smoke-apks
+          path: ${{ env.SOPRO_APK_DIR }}
+          digest-mismatch: error
+      - name: Prepare pinned candidate assets and synthetic reference tools
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y espeak-ng ffmpeg
+          python3 scripts/validation/prepare_sopro_litert_android.py --asset-dir "$SOPRO_ASSET_DIR" --download > app/build/sopro-emulator/provisioning.json
+          sudo chmod 666 /dev/kvm
+      - name: Run exact production candidate synthesis on disposable Android
+        timeout-minutes: 40
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-boot-timeout: 300
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
+          script: python3 scripts/validation/run_sopro_emulator_smoke.py --serial "${ANDROID_SERIAL:-emulator-5554}" --apk-dir "$SOPRO_APK_DIR" --asset-dir "$SOPRO_ASSET_DIR" --commit "$(git rev-parse HEAD)" --output app/build/sopro-emulator
+      - name: Retain only numerical evidence and logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: android-sopro-synthetic-audition
+          path: |
+            app/build/sopro-emulator/*.json
+            app/build/sopro-emulator/*.log
+          if-no-files-found: error
+          retention-days: 14

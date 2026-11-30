@@ -268,7 +268,8 @@
     "Repair the managed Docker timestamp assertion, correct Sopro candidate argument wrapping, and retain a finite Windows-only graph-index durability CI deadline with regression coverage.",
     "Bound completed shared tool-call cache entries and use monotonic expiration while retaining active physical requests, existing authorization scope and per-subscriber call identities.",
     "Expose bounded managed-validation failure summaries with command identity, output digest and sanitized Python syntax locations; retain full command receipts and verify redaction without claiming device or release acceptance.",
-    "Reconcile durable phone graph source frontiers after bounded index deadlines using a separately authorized revision-pinned status read, so productive partial batches continue instead of exhausting the transient-failure pause threshold."
+    "Reconcile durable phone graph source frontiers after bounded index deadlines using a separately authorized revision-pinned status read, so productive partial batches continue instead of exhausting the transient-failure pause threshold.",
+    "Add an x86-64 emulator-only Sopro smoke with exact APK and commit digests, synthetic reference audio, bounded receipts, and explicit refusal of physical-device ADB targets; it does not replace handset qualification."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -328,7 +329,8 @@
     "Archive registration is local stopped-host maintenance and admission accounting only. It preserves live records, does not reclaim physical disk space, and enforces an absolute 16,384 retained-job ceiling alongside the 4,096 uncredited-job ceiling.",
     "The registered Sopro candidate remains disabled. Tokenizer, reference/session wiring, actual LiteRT execution, waveform parity and physical/acoustic qualification remain outstanding; registration is not runtime acceptance.",
     "The diagnostic replay and pagination regressions are source-bound; live build-153 incident reproduction, complete conformance and exact-head CI remain required.",
-    "The shared tool-call cache change bounds idle entry count, not aggregate payload bytes; full Android coroutine and device memory qualification remain pending."
+    "The shared tool-call cache change bounds idle entry count, not aggregate payload bytes; full Android coroutine and device memory qualification remain pending.",
+    "The Sopro emulator smoke uses a disposable x86-64 emulator and synthetic eSpeak audio only; it does not qualify physical handset playback, human pronunciation quality, native Azorean accent authenticity, or GPU/NPU execution."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -2483,6 +2485,7 @@
     "scripts/tests/test_prepare_emulator_ui.py",
     "scripts/tests/test_qualify_sopro_tokenizer.py",
     "scripts/tests/test_sopro_android_smoke.py",
+    "scripts/tests/test_sopro_emulator_smoke.py",
     "scripts/tests/test_sopro_host_graphs.py",
     "scripts/tests/test_sopro_litert_android_assets.py",
     "scripts/tests/test_sopro_portuguese_audition.py",

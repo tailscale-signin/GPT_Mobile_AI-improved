@@ -450,3 +450,5 @@ Offline benchmark fixture recovery and the intelligent execution policy require 
 - The shared tool-call cache change bounds idle entry count, not aggregate payload bytes; full Android coroutine and device memory qualification remain pending.
 
 The Sopro publisher-tokenizer parity host check is distinct from Android runtime tokenizer and reference/session integration; a passing host check does not enable the candidate or qualify LiteRT playback.
+
+The Sopro emulator smoke uses a disposable x86-64 emulator and synthetic eSpeak audio only; it does not qualify physical handset playback, human pronunciation quality, native Azorean accent authenticity, or GPU/NPU execution.

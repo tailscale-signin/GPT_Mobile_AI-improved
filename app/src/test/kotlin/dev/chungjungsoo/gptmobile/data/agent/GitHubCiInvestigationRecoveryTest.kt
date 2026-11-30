@@ -248,11 +248,13 @@ class GitHubCiInvestigationRecoveryTest {
             ProviderEvent.ToolCall(
                 "saved-jobs",
                 ci,
-                JsonObject(identity + buildJsonObject {
-                    put("action", "jobs")
-                    put("page", 1)
-                    put("per_page", 100)
-                })
+                JsonObject(
+                    identity + buildJsonObject {
+                        put("action", "jobs")
+                        put("page", 1)
+                        put("per_page", 100)
+                    }
+                )
             ),
             buildJsonObject {
                 put("run_id", 4_000_000_001L)
@@ -262,23 +264,26 @@ class GitHubCiInvestigationRecoveryTest {
                 put("total_count", 1)
                 put("has_more", false)
                 put("complete", true)
-                put("jobs", JsonArray(listOf(buildJsonObject {
+                val job = buildJsonObject {
                     put("id", jobId)
                     put("status", "completed")
                     put("conclusion", "failure")
-                })))
+                }
+                put("jobs", JsonArray(listOf(job)))
             }
         )
         val log = historical(
             ProviderEvent.ToolCall(
                 "saved-log",
                 ci,
-                JsonObject(identity + buildJsonObject {
-                    put("action", "logs")
-                    put("job_id", jobId)
-                    put("start_line", 1)
-                    put("end_line", 200)
-                })
+                JsonObject(
+                    identity + buildJsonObject {
+                        put("action", "logs")
+                        put("job_id", jobId)
+                        put("start_line", 1)
+                        put("end_line", 200)
+                    }
+                )
             ),
             buildJsonObject {
                 put("run_id", 4_000_000_001L)
@@ -289,11 +294,14 @@ class GitHubCiInvestigationRecoveryTest {
                 put("log_complete", true)
                 put("truncated", false)
                 put("has_more", false)
-                put("excerpts", JsonArray((1..200).map { line -> buildJsonObject {
-                    put("line", line)
-                    put("start_offset", 0)
-                    put("text", "retained line")
-                } }))
+                val excerpts = (1..200).map { line ->
+                    buildJsonObject {
+                        put("line", line)
+                        put("start_offset", 0)
+                        put("text", "retained line")
+                    }
+                }
+                put("excerpts", JsonArray(excerpts))
             }
         )
         fun resume(history: List<AgentToolExchange>, sha: String = head, attempt: Int = 2): ProviderEvent.ToolCall {
@@ -317,25 +325,35 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive(600), tail.arguments["end_line"])
         assertEquals(JsonPrimitive("jobs"), resume(listOf(jobs, log), attempt = 3).arguments["action"])
         assertEquals(JsonPrimitive("jobs"), resume(listOf(jobs, log), sha = "b".repeat(40)).arguments["action"])
-        val partial = jobs.copy(results = jobs.results.map { result ->
-            result.copy(content = ToolResultContent.Json(JsonObject((result.content as ToolResultContent.Json).value as JsonObject + ("has_more" to JsonPrimitive(true)))))
-        })
+        val partial = jobs.copy(
+            results = jobs.results.map { result ->
+                val body = (result.content as ToolResultContent.Json).value as JsonObject
+                result.copy(content = ToolResultContent.Json(JsonObject(body + ("has_more" to JsonPrimitive(true)))))
+            }
+        )
         assertEquals(JsonPrimitive("jobs"), resume(listOf(partial, log)).arguments["action"])
         val shared = jobs.copy(results = jobs.results.map { it.copy(sharedResult = true) })
         assertEquals(JsonPrimitive("jobs"), resume(listOf(shared, log)).arguments["action"])
-        val old = jobs.copy(results = jobs.results.map { result ->
-            result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() - "checkpoint_shared_result"))
-        })
+        val old = jobs.copy(
+            results = jobs.results.map { result ->
+                result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() - "checkpoint_shared_result"))
+            }
+        )
         assertEquals(JsonPrimitive("jobs"), resume(listOf(old, log)).arguments["action"])
-        val foreign = jobs.copy(results = jobs.results.map { result ->
-            result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("checkpoint_call_id" to JsonPrimitive("other-call"))))
-        })
+        val foreign = jobs.copy(
+            results = jobs.results.map { result ->
+                result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("checkpoint_call_id" to JsonPrimitive("other-call"))))
+            }
+        )
         assertEquals(JsonPrimitive("jobs"), resume(listOf(foreign, log)).arguments["action"])
-        val wrongAttempt = jobs.copy(results = jobs.results.map { result ->
-            val receipt = requireNotNull(result.executionReceipt)
-            val resource = receipt["resource_context"] as JsonObject
-            result.copy(executionReceipt = JsonObject(receipt + ("resource_context" to JsonObject(resource + ("run_attempt" to JsonPrimitive(3))))))
-        })
+        val wrongAttempt = jobs.copy(
+            results = jobs.results.map { result ->
+                val receipt = requireNotNull(result.executionReceipt)
+                val resource = receipt["resource_context"] as JsonObject
+                val changed = JsonObject(resource + ("run_attempt" to JsonPrimitive(3)))
+                result.copy(executionReceipt = JsonObject(receipt + ("resource_context" to changed)))
+            }
+        )
         assertEquals(JsonPrimitive("jobs"), resume(listOf(wrongAttempt, log)).arguments["action"])
     }
 

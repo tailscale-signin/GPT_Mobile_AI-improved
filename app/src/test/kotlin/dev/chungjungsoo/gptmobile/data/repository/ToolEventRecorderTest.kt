@@ -854,8 +854,13 @@ class ToolEventRecorderTest {
 
     @Test fun nativeCheckpointPreservesDispatchAndSharedResultIdentity() = runBlocking {
         val event = recorder.startTool(
-            "ci-run", 0, "saved-jobs", "github_ci", "github_ci__selected",
-            buildJsonObject { put("action", "jobs") }, startedAt = 1L
+            "ci-run",
+            0,
+            "saved-jobs",
+            "github_ci",
+            "github_ci__selected",
+            buildJsonObject { put("action", "jobs") },
+            startedAt = 1L
         )
         val result = AgentToolResult(
             "saved-jobs",

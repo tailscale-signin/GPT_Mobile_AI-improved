@@ -126,6 +126,8 @@ class ToolEventRecorder @Inject constructor(
                                 receipt.executionReceipt + buildJsonObject {
                                     put("run_id", startedEvent?.runId.orEmpty())
                                     put("event_id", eventId)
+                                    put("checkpoint_dispatched", receipt.dispatched)
+                                    put("checkpoint_shared_result", receipt.sharedResult)
                                     startedEvent?.startedAt?.let { put("started_at", it) }
                                     put("completed_at", completedAt)
                                 }

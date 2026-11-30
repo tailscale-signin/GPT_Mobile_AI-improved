@@ -208,6 +208,118 @@ class GitHubCiInvestigationRecoveryTest {
         assertNull(plan.nextCall(selectedTools))
     }
 
+    @Test fun earlierTurnRecoveryRevalidatesHeadAndAttemptBeforeResumingMissingLogWindow() {
+        fun historical(call: ProviderEvent.ToolCall, body: JsonObject, observedScope: JsonObject = scope) = AgentToolExchange(
+            listOf(call),
+            listOf(
+                AgentToolResult(
+                    call.callId,
+                    ToolResultContent.Json(body),
+                    false,
+                    executionReceipt = buildJsonObject {
+                        put("schema", "github.dispatch.v1")
+                        put("resource_context", observedScope)
+                        put("live_read_status", "PERFORMED")
+                        put("live_read_performed", true)
+                        put("read_source", "LIVE")
+                        put("read_requests", 2)
+                        put("mutation_requests", 0)
+                        put("requires_reconciliation", false)
+                        put("checkpoint_dispatched", true)
+                        put("checkpoint_shared_result", false)
+                    }
+                )
+            )
+        )
+        val identity = buildJsonObject {
+            put("owner", "owner")
+            put("repo", "repo")
+            put("run_id", 4_000_000_001L)
+            put("run_attempt", 2)
+            put("expected_head_sha", head)
+        }
+        val jobId = 4_000_000_002L
+        val jobs = historical(
+            ProviderEvent.ToolCall(
+                "saved-jobs",
+                ci,
+                JsonObject(identity + buildJsonObject {
+                    put("action", "jobs")
+                    put("page", 1)
+                    put("per_page", 100)
+                })
+            ),
+            buildJsonObject {
+                put("run_id", 4_000_000_001L)
+                put("run_attempt", 2)
+                put("head_sha", head)
+                put("page", 1)
+                put("total_count", 1)
+                put("has_more", false)
+                put("complete", true)
+                put("jobs", JsonArray(listOf(buildJsonObject {
+                    put("id", jobId)
+                    put("status", "completed")
+                    put("conclusion", "failure")
+                })))
+            }
+        )
+        val log = historical(
+            ProviderEvent.ToolCall(
+                "saved-log",
+                ci,
+                JsonObject(identity + buildJsonObject {
+                    put("action", "logs")
+                    put("job_id", jobId)
+                    put("start_line", 1)
+                    put("end_line", 200)
+                })
+            ),
+            buildJsonObject {
+                put("run_id", 4_000_000_001L)
+                put("run_attempt", 2)
+                put("head_sha", head)
+                put("job_id", jobId)
+                put("total_lines", 600)
+                put("log_complete", true)
+                put("truncated", false)
+                put("has_more", false)
+                put("excerpts", JsonArray((1..200).map { line -> buildJsonObject {
+                    put("line", line)
+                    put("start_offset", 0)
+                    put("text", "retained line")
+                } }))
+            }
+        )
+        fun resume(history: List<AgentToolExchange>, sha: String = head, attempt: Int = 2): ProviderEvent.ToolCall {
+            val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+            plan.restoreAuthorizedHistory(history)
+            assertTrue(plan.bootstrap(selectedTools))
+            val status = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive("status"), status.arguments["action"])
+            assertEquals(JsonPrimitive(true), status.arguments["verify_live"])
+            observe(plan, status, buildJsonObject { put("commit_sha", sha) })
+            val runs = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive("runs"), runs.arguments["action"])
+            assertEquals(JsonPrimitive(true), runs.arguments["verify_live"])
+            observe(plan, runs, buildJsonObject { put("workflow_runs", JsonArray(listOf(run(attempt = attempt, sha = sha)))) })
+            return requireNotNull(plan.nextCall(selectedTools))
+        }
+        val tail = resume(listOf(jobs, log))
+        assertEquals(JsonPrimitive("logs"), tail.arguments["action"])
+        assertEquals(JsonPrimitive(jobId), tail.arguments["job_id"])
+        assertEquals(JsonPrimitive(401), tail.arguments["start_line"])
+        assertEquals(JsonPrimitive(600), tail.arguments["end_line"])
+        assertEquals(JsonPrimitive("jobs"), resume(listOf(jobs, log), attempt = 3).arguments["action"])
+        assertEquals(JsonPrimitive("jobs"), resume(listOf(jobs, log), sha = "b".repeat(40)).arguments["action"])
+        val partial = jobs.copy(results = jobs.results.map { result ->
+            result.copy(content = ToolResultContent.Json(JsonObject((result.content as ToolResultContent.Json).value as JsonObject + ("has_more" to JsonPrimitive(true)))))
+        })
+        assertEquals(JsonPrimitive("jobs"), resume(listOf(partial, log)).arguments["action"])
+        val shared = jobs.copy(results = jobs.results.map { it.copy(sharedResult = true) })
+        assertEquals(JsonPrimitive("jobs"), resume(listOf(shared, log)).arguments["action"])
+    }
+
     @Test fun emptyRunInventoryStillChecksThePinnedRevision() {
         val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
         assertTrue(plan.bootstrap(selectedTools))

@@ -68,7 +68,8 @@ internal class ResponseRecoveryContext(
             event.isError,
             executionReceipt = receipt,
             errorCode = (receipt?.get("error_code") as? JsonPrimitive)?.content,
-            dispatched = receipt?.get("dispatched") != JsonPrimitive(false)
+            sharedResult = receipt?.get("checkpoint_shared_result") == JsonPrimitive(true),
+            dispatched = (receipt?.get("checkpoint_dispatched") ?: receipt?.get("dispatched")) != JsonPrimitive(false)
         )
         AgentToolExchange(listOf(ProviderEvent.ToolCall(event.callId, event.modelToolName.ifBlank { event.toolName }, arguments)), listOf(result))
     }

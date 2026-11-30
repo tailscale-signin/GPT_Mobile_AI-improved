@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.voice
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -59,6 +61,36 @@ class PortugueseSpeechModelStoreTest {
     }
 
     @Test
+    fun explicitInstallWaitsForCurrentPackOwnerAndReusesItsVerifiedFiles() = runBlocking {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val reads = AtomicInteger()
+        val root = files.newFolder()
+        val first = fixture(root, reads, beforeRead = {
+            entered.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+        })
+        val second = fixture(root, reads)
+        val installing = async(Dispatchers.IO) { first.install() }
+        try {
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            val queued = async(Dispatchers.IO) { second.install() }
+            try {
+                delay(100)
+                assertFalse("A second explicit download must not silently finish before verification", queued.isCompleted)
+            } finally {
+                release.countDown()
+                withTimeout(4_000) { queued.await() }
+            }
+            withTimeout(4_000) { installing.await() }
+            assertTrue(second.isReady())
+            assertEquals(3, reads.get())
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
     fun aCorruptModelOrConfigurationCannotBecomeReady() = runBlocking {
         for (damaged in listOf("model.onnx", "config.json")) {
             val store = fixture(files.newFolder(), corrupt = damaged)
@@ -97,13 +129,14 @@ class PortugueseSpeechModelStoreTest {
         assertEquals(1, PortugueseSpeechCatalog.modelVoice("portuguese-m1"))
     }
 
-    private fun fixture(root: File, reads: AtomicInteger = AtomicInteger(), corrupt: String? = null): PortugueseSpeechModelStore {
+    private fun fixture(root: File, reads: AtomicInteger = AtomicInteger(), corrupt: String? = null, beforeRead: () -> Unit = {}): PortugueseSpeechModelStore {
         val bodies = mapOf("model.onnx" to "theweights".toByteArray(), "config.json" to "configuration".toByteArray(), "MODEL_CARD.md" to "attribution".toByteArray())
         val assets = bodies.map { (name, bytes) -> LocalVoiceAsset(name, bytes.size.toLong(), hash(bytes), listOf("https://models.example/$name")) }
         return PortugueseSpeechModelStore(
             LocalVoiceModelStore(root, assets, revision = "test-portuguese", sourceFactory = {
                 object : LocalVoiceAssetSource {
                     override fun open(url: String): LocalVoiceAssetStream {
+                        beforeRead()
                         reads.incrementAndGet()
                         val name = url.substringAfterLast('/')
                         val bytes = if (name == corrupt) "corruption".toByteArray() else bodies.getValue(name)

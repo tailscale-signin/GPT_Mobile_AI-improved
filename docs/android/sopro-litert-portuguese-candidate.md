@@ -107,3 +107,14 @@ before opening this graph. Reference/text tokenization and actual graph executio
 are not qualified; neither the existing voice setting nor translation route changes.
 
 Design source (Apache-2.0): https://huggingface.co/litert-community/sopro-v2-turbo/tree/a92f0dda86b17e3976756743af3a60fa81f7acc2/android .
+
+## Reference DSP increment
+
+Added a candidate mixed-radix FP32 FFT, verified publisher DSP constant loading,
+reference normalization, 24-to-16 kHz two-phase resampling, and the three distinct
+speaker/semantic/acoustic mel front ends. The first candidate deliberately accepts
+10–20 second authorized 24 kHz mono references, crops after level estimation, and
+rejects non-finite or constant reference waveforms. These are independent Kotlin
+implementations; publisher tensor parity and actual speech quality remain untested.
+No reference is shipped or automatically recorded. The tokenizer, real acoustic
+binding and vocoder/iSTFT stage are still required before a complete session.

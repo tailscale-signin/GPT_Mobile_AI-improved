@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "93d687500aa7272095c4b5b0837149af5abf35be6a3ebbbc283b2506755291b7",
+  "source_digest": "0766f26fa0e145575e0d0e39af692ff24f313e5126a2f9e631a55fdddebb59fa",
   "file_count": 3457,
   "indexed_line_count": 599155,
   "line_coverage_available": false,
@@ -8873,7 +8873,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "967e7247dfe5c7867acb3821c9dff4f44c5a7aee4b6cb79c8d1440920dea9c87",
+      "sha256": "d4f1f5f8a5c7aa0de6ea8a35eedacdf962c6af7e43a9ac21f5d01f4b08b669aa",
       "indexed_lines": 746
     },
     {

@@ -371,6 +371,46 @@ class GitHubVerifiedSessionTest {
         assertEquals(JsonPrimitive(true), verdict?.get("resume_required"))
     }
 
+    @Test fun branchReviewDoesNotSpendTheVerificationReserveResolvingOrPagingTheComparison() = runTest {
+        val task = "Review this branch and implement a source change and run its tests"
+        val context = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_context").copy(
+            githubSelectedRepository = "owner/repo",
+            githubSelectedRef = "main"
+        )
+        val tools = listOf(context)
+        val book = GitHubEvidenceBook("review-reserve", "owner/repo", "main", setOf(context.name, "github_write"), now = { 1000L })
+        book.retainTaskContract(task, 1, tools, 20)
+        book.observe(
+            ProviderEvent.ToolCall("staged-work", "github_write", buildJsonObject {}),
+            AgentToolResult(
+                "staged-work",
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("status", "STAGED")
+                        put("stage_id", "review-proof-obligation")
+                        put("committed", false)
+                    }
+                ),
+                false,
+                dispatched = false
+            )
+        )
+        assertTrue(GitHubReviewComparison.matches(task))
+        assertTrue(GitHubProofObligations.observed(book.snapshot().first))
+        assertTrue(GitHubChecklistBudget.actionableProofCriteria(book.snapshot().first, book.acceptedPromptContract(), null) > 0)
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): kotlinx.coroutines.flow.Flow<ProviderEvent> =
+                error("Review acquisition must not enter the model at the reserve")
+        }
+        val gate = GitHubVerifiedSession(
+            provider, book, task, { 8192 }, { error("No claim extraction at the reserve") }, {}, {},
+            authorizedTools = tools, remainingToolCalls = { 2 }, executionCallLimit = 20
+        )
+        val events = gate.streamRound(tools, emptyList()).toList()
+        assertTrue(events.none { it is ProviderEvent.ToolCall })
+        assertEquals("VERIFICATION_RESERVE_REACHED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+    }
+
     @Test fun aLargeUnstartedTaskCanAcquireSourceBeforeItsFirstVerificationReportExists() = runTest {
         val task = "Implement the requested changes.\n" + (1..33).joinToString("\n") { "Requirement $it must remain covered" }
         val stored = mutableMapOf<String, JsonObject>()

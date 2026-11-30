@@ -2056,7 +2056,9 @@ private fun VoiceChatSessionScreen(
                     translationModel = translationModel,
                     portugueseModel = backend.portugueseModel,
                     portugueseModelEnabled = backend.loaded && !backend.removingPortugueseModel && !benchmarkRunning,
-                    portugueseSetupRequired = spokenReplies && if (translationMode) {
+                    portugueseSetupRequired = if (!spokenReplies) {
+                        false
+                    } else if (translationMode) {
                         val baseSpoken = translationPair.baseLanguage == "pt-PT" && translationPair.baseOutput == VoiceLanguageOutput.SPOKEN
                         val translationSpoken = translationPair.translationLanguage == "pt-PT" &&
                             translationPair.translationOutput == VoiceLanguageOutput.SPOKEN

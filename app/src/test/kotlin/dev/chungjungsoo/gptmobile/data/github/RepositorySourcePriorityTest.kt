@@ -60,6 +60,15 @@ class RepositorySourcePriorityTest {
         assertTrue(ordered.indexOf("vendor/model.js") < ordered.indexOf("core-domain/src/main/kotlin/Model.kt"))
     }
 
+    @Test fun exactTaskPathsPrecedeGeneralArchitectureAndKeepInventoryMembership() {
+        val paths = listOf("README.md", "app/build.gradle.kts", "app/src/main/kotlin/example/ZGitHubTool.kt", "src/A.kt")
+        val focused = paths[2]
+        val ordered = RepositorySourcePriority.ordered(paths.map(::entry), listOf(focused)).map { it.getValue("path").jsonPrimitive.content }
+        assertEquals(focused, ordered.first())
+        assertEquals(paths.toSet(), ordered.toSet())
+        assertEquals(ordered, RepositorySourcePriority.ordered(paths.reversed().map(::entry), listOf(focused)).map { it.getValue("path").jsonPrimitive.content })
+    }
+
     @Test fun focusedPathsAreBoundedAndPrHintsRequireTheSelectedHeadAndRepository() {
         assertEquals(listOf("src/Task.kt"), RepositorySourcePriority.focused(listOf("src/Task.kt", "../secret", "/absolute", "src\\other.kt", "src/.git/config", "src/Task.kt")))
         assertEquals(RepositorySourcePriority.MAX_FOCUSED_PATHS, RepositorySourcePriority.focused((1..500).map { "src/File$it.kt" }).size)

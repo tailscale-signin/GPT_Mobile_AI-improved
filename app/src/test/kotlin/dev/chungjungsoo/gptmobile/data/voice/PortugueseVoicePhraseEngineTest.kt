@@ -7,6 +7,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -203,6 +205,55 @@ class PortugueseVoicePhraseEngineTest {
         assertTrue(engine.warmFirstInference(0, 1f))
         assertEquals(original, engine.executionEvidence)
         engine.close()
+    }
+
+    @Test
+    fun conditioningSuppressesWhistlesAndSharpEdgesWithoutChangingFrameCount() {
+        fun tone(frequency: Int, amplitude: Double) = FloatArray(24_000) { index ->
+            (amplitude * sin(2 * PI * frequency * index / 24_000)).toFloat()
+        }
+        fun rms(samples: FloatArray) = sqrt(samples.sumOf { (it * it).toDouble() } / samples.size)
+        val low = tone(220, .3)
+        val high = tone(10_000, .3)
+        val smooth = PortugueseSpeechPcm.condition(low)
+        val suppressed = PortugueseSpeechPcm.condition(high)
+        assertEquals(low.size, smooth.size)
+        assertEquals(high.size, suppressed.size)
+        assertTrue(rms(smooth) > rms(low) * .95)
+        assertTrue(rms(suppressed) < rms(high) * .35)
+        assertEquals(0f, smooth.first(), 0f)
+        assertEquals(0f, smooth.last(), 0f)
+        val sharp = FloatArray(4_800) { if (it < 2_400) -1f else 1f }
+        val repaired = PortugueseSpeechPcm.condition(sharp)
+        assertTrue(repaired.all { it.isFinite() && abs(it) <= PortugueseSpeechPcm.PEAK_LIMIT + .00001f })
+        assertTrue(abs(repaired[2_400] - repaired[2_399]) < 1f)
+        assertEquals(0f, repaired.first(), 0f)
+        assertEquals(0f, repaired.last(), 0f)
+    }
+
+    @Test
+    fun conditionedSpeechPreservesNativeDurationsAndPublishesTheActualPeak() {
+        val text = "Bom dia."
+        val native = object : Session() {
+            override fun generate(tokens: LongArray, stress: LongArray, voice: Int): PortugueseSpeechAudio =
+                super.generate(tokens, stress, voice).let { audio ->
+                    audio.copy(samples = FloatArray(audio.samples.size) { index -> if (index % 2 == 0) -.95f else .95f })
+                }
+        }
+        engine(native).use { engine ->
+            val pcm = mutableListOf<Float>()
+            val validator = VoiceStreamFrames(text)
+            engine.stream(text, 0, 1f) { chunk ->
+                validator.accept(chunk)
+                pcm.addAll(chunk.samples.toList())
+                true
+            }
+            validator.finish()
+            val measured = requireNotNull(engine.executionEvidence)
+            assertEquals(pcm.size.toLong(), measured.outputFrames)
+            assertTrue(pcm.all { abs(it) <= PortugueseSpeechPcm.PEAK_LIMIT + .00001f })
+            assertEquals(pcm.maxOf { abs(it).toDouble() }, measured.audioPeak, .00001)
+        }
     }
 
     private fun engine(session: Session, releases: AtomicInteger = AtomicInteger()) =

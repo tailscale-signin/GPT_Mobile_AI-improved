@@ -2447,6 +2447,7 @@
     "scripts/render_voice_opening_bank.py",
     "scripts/requirements-azorean-dialect-bridge.txt",
     "scripts/requirements-pocket-portuguese-voice.txt",
+    "scripts/requirements-sopro-tokenizer-ci.txt",
     "scripts/run_mediapipe_android_smoke.sh",
     "scripts/run_pocket_alignment_native.py",
     "scripts/run_portuguese_speech_native.py",

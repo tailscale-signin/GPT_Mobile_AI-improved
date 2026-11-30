@@ -19,6 +19,7 @@ internal class VoiceStreamingPhrasePlan(
     private val text: String
     private val sources: List<IntRange>
     private var consumed = 0
+
     // Reserve one character for an unowned continuation punctuation mark, if needed.
     private val characterLimit = if (preferCompleteClauses) 239 else (128 * VoiceCpuCalibrationProtocol.rate(speed)).toInt().coerceIn(64, 192)
     private val characters = BreakIterator.getCharacterInstance(Locale.ROOT)

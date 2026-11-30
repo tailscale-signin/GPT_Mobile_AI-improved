@@ -1359,7 +1359,14 @@ class GitHubVerifiedSessionTest {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("No GitHub operation is available.")
         }
         val session = GitHubVerifiedSession(
-            provider, book, task, { 8192 }, { error("No claims to extract") }, {}, {}, remainingToolCalls = { 48 }
+            provider,
+            book,
+            task,
+            { 8192 },
+            { error("No claims to extract") },
+            {},
+            {},
+            remainingToolCalls = { 48 }
         )
         val events = session.streamRound(emptyList(), emptyList()).toList()
         val failure = events.filterIsInstance<ProviderEvent.Failed>().single()

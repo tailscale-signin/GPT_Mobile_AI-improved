@@ -147,8 +147,10 @@ class GitHubClaimRepairTest {
         for (interruptBeforeProvider in listOf(true, false)) {
             val harness = Harness(request())
             val cancelled = CancellationException("process interrupted")
-            if (interruptBeforeProvider) harness.onSaved = {
-                if (it["attempt_state"] == JsonPrimitive("IN_FLIGHT") && it["schema_repairs_reserved"] == JsonPrimitive(1)) throw cancelled
+            if (interruptBeforeProvider) {
+                harness.onSaved = {
+                    if (it["attempt_state"] == JsonPrimitive("IN_FLIGHT") && it["schema_repairs_reserved"] == JsonPrimitive(1)) throw cancelled
+                }
             }
             try {
                 harness.collect { if (it == 1) completed(invalid) else flow { throw cancelled } }
@@ -383,8 +385,10 @@ class GitHubClaimRepairTest {
             val harness = Harness(request())
             val cancelled = CancellationException("output reduction interrupted")
             val outputLimit = ProviderEvent.Failed("Output ceiling", errorCode = "OUTPUT_LIMIT", transportComplete = true)
-            if (interruptBeforeProvider) harness.onSaved = {
-                if (it["attempt_state"] == JsonPrimitive("IN_FLIGHT") && it["output_reduced"] == JsonPrimitive(true)) throw cancelled
+            if (interruptBeforeProvider) {
+                harness.onSaved = {
+                    if (it["attempt_state"] == JsonPrimitive("IN_FLIGHT") && it["output_reduced"] == JsonPrimitive(true)) throw cancelled
+                }
             }
             try {
                 harness.collect {

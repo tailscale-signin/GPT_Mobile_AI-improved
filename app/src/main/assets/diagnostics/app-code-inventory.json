@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1f25ab1679196ea5b9a2b8f0c2ce0d0aa802f622df5823dc85633fa6d08971a5",
+  "source_digest": "47c0864f0f19b2a99312a8075d8172e5b3cd2054ce37826cebf4d9e8d653da3b",
   "file_count": 3437,
-  "indexed_line_count": 595771,
+  "indexed_line_count": 595790,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -125,7 +125,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 111,
-      "indexed_line_count": 15340
+      "indexed_line_count": 15359
     },
     {
       "id": "diagnostics_and_export",
@@ -12926,8 +12926,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "3bab344ace84562f029b60e11f80f31a60d627e594033baf3c05f3c275f2b6eb",
-      "indexed_lines": 238
+      "sha256": "9f8a0d3e77c7604db9f622c1a1e0636c5083b53e4a13b883cfbd4c5802433ad0",
+      "indexed_lines": 257
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",

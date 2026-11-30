@@ -14,6 +14,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +22,84 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchBudgetTest {
+    @Test fun exhaustedSearchBudgetSeparatesUnsentCallsWithheldResultsAndEngineFailures() = runBlocking {
+        data class Case(val dispatched: Boolean, val isError: Boolean, val code: String?, val expected: String, val message: String)
+        val cases = listOf(
+            Case(false, true, "BUDGET_EXHAUSTED", "TOOL_BUDGET_EXHAUSTED", "No search was sent"),
+            Case(true, false, null, "TOOL_BUDGET_EXHAUSTED", "prevented delivery"),
+            Case(true, true, "SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "recorded engine error")
+        )
+        for (case in cases) {
+            val search = object : AgentTool {
+                override val definition = AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
+                override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(
+                    callId,
+                    ToolResultContent.Text("No visible sources"),
+                    isError = case.isError,
+                    errorCode = case.code,
+                    dispatched = case.dispatched,
+                    outputBudgetExhausted = true,
+                    toolResultBudgetUsedBytes = 24576,
+                    toolResultBudgetLimitBytes = 24576
+                )
+            }
+            val trace = mockk<ToolTraceSession>()
+            val started = mockk<ToolEvent>(relaxed = true)
+            every { started.callId } returns "budget-run:app-search"
+            every { started.modelToolName } returns "web_search"
+            coEvery { trace.start(any()) } returns started
+            coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
+            val events = mutableListOf<ApiState>()
+            val evidence = AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search online for updates", platformType = null)),
+                listOf(ResolvedAgentTool(search, null, "Search", "web_search", "web_search")),
+                trace,
+                "budget-run",
+                2200,
+                events::add
+            )
+            assertEquals(null, evidence)
+            val failure = events.filterIsInstance<ApiState.Error>().single()
+            assertEquals(case.expected, failure.errorCode)
+            assertEquals(JsonPrimitive(case.dispatched), failure.failureDetails?.get("dispatched"))
+            assertEquals(JsonPrimitive("RESULT_BYTES"), failure.failureDetails?.get("tool_budget_kind"))
+            assertEquals(JsonPrimitive(if (case.dispatched) "AFTER_DISPATCH" else "BEFORE_DISPATCH"), failure.failureDetails?.get("tool_budget_phase"))
+            assertEquals(JsonPrimitive(24576), failure.failureDetails?.get("tool_result_bytes_used"))
+            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable"))
+            assertTrue(failure.toString().contains(case.message))
+        }
+    }
+
+    @Test fun exhaustedAggregateKeepsSnippetsWithoutStartingOptionalPageReads() = runBlocking {
+        val search = object : AgentTool {
+            override val definition = AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(
+                callId,
+                ToolResultContent.Json(Json.parseToJsonElement("""{"results":[{"title":"First","url":"https://example.org/first","snippet":"Retained search snippet."}]}""")),
+                false,
+                outputBudgetExhausted = true
+            )
+        }
+        val reader = mockk<AgentTool>()
+        val trace = mockk<ToolTraceSession>()
+        val started = mockk<ToolEvent>()
+        every { started.sequence } returns 0
+        coEvery { trace.start(any()) } returns started
+        coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
+        val events = mutableListOf<ApiState>()
+        val evidence = AppAssistedSearch.prepare(
+            listOf(MessageV2(content = "Search online for updates", platformType = null)),
+            listOf(ResolvedAgentTool(search, null, "Search", "web_search", "web_search"), ResolvedAgentTool(reader, null, "Reader", "read_url", "read_url")),
+            trace,
+            "budget-run",
+            2200,
+            events::add
+        )
+        assertTrue(requireNotNull(evidence).contains("Retained search snippet."))
+        io.mockk.coVerify(exactly = 0) { reader.execute(any(), any()) }
+        assertFalse(events.any { it is ApiState.Error })
+    }
+
     @Test fun sharedBudgetExhaustionStopsFurtherOptionalReadsAndKeepsBothSnippets() = runBlocking {
         for (exhausted in listOf(true, false)) {
             var pageReads = 0

@@ -148,10 +148,19 @@ internal object AppAssistedSearch {
         if (usable.isEmpty()) {
             val code = if (result.isError) IssueReportCodes.known(ToolReportDiagnostics.reportCode(started, result)) else null
             val dns = code == "DNS_RESOLUTION_FAILED"
+            val resultBudget = result.outputBudgetExhausted
+            val budgetOnly = resultBudget && (!result.isError || code == "TOOL_BUDGET_EXHAUSTED" || !result.dispatched && code == null)
+            val message = when {
+                dns -> "The search service hostname could not be resolved. Retry when the connection is available."
+                budgetOnly && !result.dispatched -> "This turn's tool-result budget is exhausted. No search was sent. Start a new turn or adjust the tool-result allowance."
+                budgetOnly -> "The search was sent, but this turn's tool-result budget prevented delivery of usable sources. Review the retained tool result before starting another turn."
+                resultBudget -> "Web search returned no usable sources and this turn's tool-result budget is exhausted. Review the recorded engine error before starting another turn."
+                else -> "Web search returned no usable sources. Check the search result for engine errors before retrying."
+            }
             emit(
                 ApiState.Error(
-                    if (dns) "The search service hostname could not be resolved. Retry when the connection is available." else "Web search returned no usable sources. Check the search result for engine errors before retrying.",
-                    errorCode = code ?: "SOURCE_UNAVAILABLE",
+                    message,
+                    errorCode = if (budgetOnly) "TOOL_BUDGET_EXHAUSTED" else code ?: "SOURCE_UNAVAILABLE",
                     failureDetails = buildJsonObject {
                         val stage = when {
                             dns && result.errorCode == "DNS_RECOVERY" -> "connection_preflight"
@@ -161,14 +170,24 @@ internal object AppAssistedSearch {
                         }
                         put("failed_stage", stage)
                         put("operation", "web_search")
-                        if (!result.dispatched) put("dispatched", false)
-                        if (dns) put("retryable", true)
+                        if (!result.dispatched || resultBudget) put("dispatched", result.dispatched)
+                        if (resultBudget) {
+                            put("tool_budget_kind", "RESULT_BYTES")
+                            put("tool_budget_phase", if (result.dispatched) "AFTER_DISPATCH" else "BEFORE_DISPATCH")
+                            result.toolResultBudgetUsedBytes?.let { put("tool_result_bytes_used", it) }
+                            result.toolResultBudgetLimitBytes?.let { put("tool_result_bytes_limit", it) }
+                        }
+                        if (dns) put("retryable", true) else if (resultBudget) put("retryable", false)
                     }
                 )
             )
             return null
         }
         emit(ApiState.Notice("App-assisted search returned ${usable.size} sources. Search snippets are evidence previews, not proof that full pages were read.", true))
+        if (result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted) {
+            emit(ApiState.Notice("This turn's tool budget is exhausted. Search snippets are retained; optional page enrichment was not started.", true))
+            return compactEvidence(task, usable, maxCharacters)
+        }
         // Title-only results caused the local writer to ask the user to read the pages.
         // Only the authorized, budget-bound native reader is invoked; never bypass its policy.
         val reader = tools.firstOrNull { it.realToolName == "read_url" && it.connectionUid == null }

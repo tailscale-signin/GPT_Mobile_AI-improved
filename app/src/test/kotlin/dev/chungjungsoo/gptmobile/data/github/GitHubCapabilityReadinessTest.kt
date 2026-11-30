@@ -59,6 +59,10 @@ class GitHubCapabilityReadinessTest {
         assertEquals(JsonPrimitive("NO"), failure.failureDetails?.get("remote_acceptance"))
         assertEquals(JsonPrimitive(0), failure.failureDetails?.get("github_authorized_tool_count"))
         assertTrue(failure.message.contains("Analyze GitHub evidence offline:"))
+        assertTrue(failure.message.contains("gh auth status"))
+        assertTrue(failure.message.contains("gh run view RUN_ID --log-failed"))
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("resume_from_checkpoint"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("permission_bypass_allowed"))
     }
 
     @Test fun authorizedReadOrAdvertisedDiscoveryCanStillProceed() {
@@ -67,6 +71,17 @@ class GitHubCapabilityReadinessTest {
         assertEquals(null, GitHubCapabilityReadiness.initialFailure(emptyList(), listOf(read)))
         assertEquals(null, GitHubCapabilityReadiness.initialFailure(listOf(discovery), emptyList()))
         assertTrue(GitHubCapabilityReadiness.initialFailure(emptyList(), listOf(read.copy(modelVisible = false))) != null)
+    }
+
+    @Test fun repeatedAdmissionUsesCurrentInventoryAndRecoversAfterConfigurationChanges() {
+        repeat(3) {
+            val blocked = requireNotNull(GitHubCapabilityReadiness.initialFailure(emptyList(), emptyList()))
+            assertEquals(JsonPrimitive(false), blocked.failureDetails?.get("dispatched"))
+            assertEquals(JsonPrimitive(false), blocked.failureDetails?.get("retryable"))
+        }
+        val read = AgentToolDefinition("github_read", "Read source", JsonObject(emptyMap()))
+        assertEquals(null, GitHubCapabilityReadiness.initialFailure(listOf(read), listOf(read)))
+        assertTrue(GitHubCapabilityReadiness.initialFailure(emptyList(), emptyList()) != null)
     }
 
     @Test fun preflightUsesOnlyOneNativeSelectedRepositoryAndLiveStatusAction() {

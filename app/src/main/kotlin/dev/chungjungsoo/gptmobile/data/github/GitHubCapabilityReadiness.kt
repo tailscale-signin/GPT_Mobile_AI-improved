@@ -94,6 +94,8 @@ internal object GitHubCapabilityReadiness {
                 put("failed_stage", "tool_readiness")
                 put("dispatched", false)
                 put("remote_acceptance", "NO")
+                put("resume_from_checkpoint", true)
+                put("permission_bypass_allowed", false)
                 put("retryable", false)
                 put("recovery_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
             }
@@ -123,7 +125,7 @@ internal object GitHubCapabilityReadiness {
     fun guidance(observation: String?): String = when (observation) {
         "CATALOG_TOOL_NOT_EXPOSED" -> "The authorized tool catalog is not exposed in this round. Review the selected GitHub connection and enabled tools, then resume the saved task."
         "CATALOG_INITIAL_REQUEST_UNAVAILABLE" -> "The GitHub catalog could not prepare its initial discovery request. Review connection readiness, then resume the saved task."
-        "CATALOG_NO_GITHUB_CAPABILITIES" -> "No GitHub operations are available in the selected profile/chat tool inventory. Review the profile's tool switches, the chat's GitHub tool selection, and the selected GitHub connection, then resume the saved task. This admission check did not dispatch a GitHub operation, so repository authorization remains untested by this check. In Settings, open Integrations or GitHub workspace connection setup; enable the intended connection and profile/chat tools, verify access, then resume the saved task. Alternatively, start a separate request with Analyze GitHub evidence offline: followed by a sanitized git status, diff, or CI log (include commit SHA and run/attempt/job IDs if known). Supplied material supports analysis without repository calls, not live verification or remote changes. The selected AI provider still receives your prompt; remove secrets before sending."
+        "CATALOG_NO_GITHUB_CAPABILITIES" -> "No GitHub operations are available in the selected profile/chat tool inventory. Review the profile's tool switches, the chat's GitHub tool selection, and the selected GitHub connection, then resume the saved task. This admission check did not dispatch a GitHub operation, so repository authorization remains untested by this check. In Settings, open Integrations or GitHub workspace connection setup; enable the intended connection and profile/chat tools, verify access, then resume the saved task. Alternatively, start a separate request with Analyze GitHub evidence offline: followed by a sanitized git status, diff, or CI log (include commit SHA and run/attempt/job IDs if known). Supplied material supports analysis without repository calls, not live verification or remote changes. The selected AI provider still receives your prompt; remove secrets before sending. To check access yourself, run `gh auth status` locally and confirm the repository and branch. For offline evidence, use `git branch --show-current`, `git log --oneline -10`, `gh pr list --state open`, `gh pr diff PR_NUMBER`, or `gh run view RUN_ID --log-failed`. Replace the placeholders with the actual identifiers and share only sanitized output."
         else -> "Authorized GitHub operations are missing from this round's tool inventory. Reload the selected connection's tools, then resume the saved task."
     }
 

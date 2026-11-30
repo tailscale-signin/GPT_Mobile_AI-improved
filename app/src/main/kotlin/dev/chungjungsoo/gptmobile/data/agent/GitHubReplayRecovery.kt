@@ -144,26 +144,37 @@ internal object GitHubReplayRecovery {
                 .mapValues { (_, read) -> read.deliveryDigest }
         }
 
-        /** Reserve a tool only for a missing page. Retained exact bytes need only provider delivery. */
-        fun owedPageSchema(pending: Map<String, String?>, authorized: List<AgentToolDefinition>, retained: List<AgentToolExchange> = emptyList(), cache: ToolExchangeCompactor.RenderCache? = null): AgentToolDefinition? {
+        /** Fit the same authorized recovery candidate that the dispatcher can actually execute. */
+        fun owedPageSchema(
+            pending: Map<String, String?>,
+            authorized: List<AgentToolDefinition>,
+            retained: List<AgentToolExchange> = emptyList(),
+            cache: ToolExchangeCompactor.RenderCache? = null,
+            pageBudget: Int = Int.MAX_VALUE,
+            reopenAvailable: Boolean = false
+        ): AgentToolDefinition? {
             if (pending.isEmpty() || authorized.isEmpty()) return null
             val bodies = retained.flatMap { it.results }.associateBy { it.callId }
-            for ((id, digest) in pending) {
-                val body = bodies[id]
-                if (body != null && digest != null && ToolResultDeliveryProof.digest(body.content, cache) == digest) continue
-                val read = verifiedReads[id] ?: continue
-                if (immutablePageIdentity(read) == null) continue
-                val tool = authorized.singleOrNull { it.modelVisible && it.name == read.call.name } ?: continue
-                val action = (read.call.arguments["action"] as? JsonPrimitive)?.content ?: when (GitHubOperationTool.operationName(tool.name)) {
-                    "github_read" -> "ranges"
-                    "github_context", "github_ci", "github_release" -> "status"
-                    "github_issue", "github_pr" -> "context"
-                    else -> null
+            val missing = if (reopenAvailable) {
+                pending
+            } else {
+                pending.filter { (id, digest) ->
+                    val body = bodies[id]
+                    body == null || digest == null || ToolResultDeliveryProof.digest(body.content, cache) != digest
                 }
-                val projected = action?.let { GitHubActionSchema.project(tool, it) }
-                return projected?.takeIf { ToolArgumentValidator.errors(read.call.arguments, it.inputSchema).isEmpty() } ?: tool
             }
-            return null
+            // An exhausted attempt, oversized page or missing recovery proof must
+            // not reserve the only schema slot ahead of another recoverable page.
+            val recovery = restoreMissingPage(missing, retained, authorized, pageBudget, reopenAvailable) ?: return null
+            val tool = authorized.singleOrNull { it.modelVisible && it.name == recovery.name } ?: return null
+            val action = (recovery.arguments["action"] as? JsonPrimitive)?.content ?: when (GitHubOperationTool.operationName(tool.name)) {
+                "github_read" -> "ranges"
+                "github_context", "github_ci", "github_release" -> "status"
+                "github_issue", "github_pr" -> "context"
+                else -> null
+            }
+            val projected = action?.let { GitHubActionSchema.project(tool, it) }
+            return projected?.takeIf { ToolArgumentValidator.errors(recovery.arguments, it.inputSchema).isEmpty() } ?: tool
         }
 
         fun restoreMissingPage(pending: Map<String, String?>, exchanges: List<AgentToolExchange>, tools: List<AgentToolDefinition>, pageBudget: Int = Int.MAX_VALUE, reopenAvailable: Boolean = false): ProviderEvent.ToolCall? {

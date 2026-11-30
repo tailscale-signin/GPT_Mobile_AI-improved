@@ -339,30 +339,7 @@ class AgentRunner(
                 val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceIn(1, 1024) else limits.maxObservedToolCalls.coerceAtLeast(0)
                 val automaticRecovery = if (limits.githubTask && !session.handlesToolResultRecovery) savedResultRecovery else null
                 val pendingSavedPages = automaticRecovery?.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).orEmpty()
-                if (limits.githubTask &&
-                    restoredCalls.isEmpty() &&
-                    ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0 &&
-                    observedToolCalls < observedLimit &&
-                    pendingSavedPages.isEmpty() &&
-                    pendingInvestigationSchema == null &&
-                    !session.handlesToolsInternally &&
-                    !retainedUnknownOutcome &&
-                    unknownOutcomes.isEmpty() &&
-                    limits.combined?.requested?.singlePass != true &&
-                    !finalResponseRequested
-                ) {
-                    val authorized = investigationTools(state, dynamicTools())
-                    val definitions = authorized.map { it.definition }
-                    fun admit(call: ProviderEvent.ToolCall): Boolean =
-                        authorized.firstOrNull { it.definition.name == call.name }?.let { tool ->
-                            admitInvestigationAction(state, tool, (call.arguments["action"] as? JsonPrimitive)?.content.orEmpty())
-                        } == true
-                    if (ciInvestigation.isActive) {
-                        ciInvestigation.nextCall(definitions)?.let { admit(it) }
-                    } else if (!ciInvestigation.bootstrap(definitions, ::admit) && sessionPreflightRequired(exchanges)) {
-                        dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.statusProbe(definitions)?.let { admit(it) }
-                    }
-                }
+                prepareAutomaticInvestigation(session, state, exchanges, ciInvestigation, executionToolCallLimit, observedLimit, pendingSavedPages, dynamicTools)
                 val authorizedPageTools = if (pendingSavedPages.isEmpty()) emptyList() else exposedDefinitions.filter { it.name in executableToolByName }
                 val recoveryPageBudget = minOf(admittedReplayLimit, limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144))
                 val owedSchema = automaticRecovery?.owedPageSchema(pendingSavedPages, authorizedPageTools, exchanges, replayRenderCache, recoveryPageBudget)
@@ -496,6 +473,44 @@ class AgentRunner(
                 }
             }
         }
+    }
+
+    /** Preserve native investigation admission before fitting model-visible schemas. */
+    private fun prepareAutomaticInvestigation(
+        session: AgentProviderSession,
+        state: LoopState,
+        exchanges: List<AgentToolExchange>,
+        ciInvestigation: GitHubCiInvestigationRecovery,
+        executionToolCallLimit: Int,
+        observedLimit: Int,
+        pendingSavedPages: Map<String, String?>,
+        dynamicTools: () -> List<AgentTool>
+    ): Unit = with(state) {
+        if (limits.githubTask &&
+            restoredCalls.isEmpty() &&
+            ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0 &&
+            observedToolCalls < observedLimit &&
+            pendingSavedPages.isEmpty() &&
+            pendingInvestigationSchema == null &&
+            !session.handlesToolsInternally &&
+            !retainedUnknownOutcome &&
+            unknownOutcomes.isEmpty() &&
+            limits.combined?.requested?.singlePass != true &&
+            !finalResponseRequested
+        ) {
+            val authorized = investigationTools(state, dynamicTools())
+            val definitions = authorized.map { it.definition }
+            fun admit(call: ProviderEvent.ToolCall): Boolean =
+                authorized.firstOrNull { it.definition.name == call.name }?.let { tool ->
+                    admitInvestigationAction(state, tool, (call.arguments["action"] as? JsonPrimitive)?.content.orEmpty())
+                } == true
+            if (ciInvestigation.isActive) {
+                ciInvestigation.nextCall(definitions)?.let { admit(it) }
+            } else if (!ciInvestigation.bootstrap(definitions, ::admit) && sessionPreflightRequired(exchanges)) {
+                dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.statusProbe(definitions)?.let { admit(it) }
+            }
+        }
+        Unit
     }
 
     /** Each recovery stage retains the loop's ordered mutations without inlining them into its DEX method. */

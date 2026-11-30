@@ -366,23 +366,7 @@ class AgentToolResolver @Inject constructor(
                     discoveryAllowed(binding)
             }
             .sortedWith(compareBy<AgentToolBindingWithConnection> { it.binding.toolName }.thenBy { it.binding.connectionUid ?: "" }.thenBy { it.binding.bindingUid })
-        bindings
-            .filterNot { it.connection?.type == ToolConnectionType.MCP }
-            .filter { binding -> pluginEnabledForBinding(featureSettings, profileUid, binding) }
-            .distinctBy { if (it.binding.toolName == WEB_SEARCH_TOOL) "${it.binding.toolName}:${it.binding.connectionUid}" else it.binding.toolName }
-            .forEach { binding ->
-                val isRemoteBinding = binding.binding.toolName in setOf(WEB_SEARCH_TOOL, BuiltInAgentTool.READ_URL, BuiltInAgentTool.GITHUB)
-                val isLocalBinding = !isRemoteBinding
-                if ((isRemoteBinding && !disableRemote) || (isLocalBinding && !disableLocal)) {
-                    if (binding.binding.toolName == BuiltInAgentTool.DEVICE_LOCATION && !allowDeviceLocation) {
-                        return@forEach
-                    }
-                    resolveBinding(binding, featureSettings, profileUid, userMessage)?.let { customResolvedTool ->
-                        resolved.removeAll { it.modelToolName == customResolvedTool.modelToolName }
-                        resolved += customResolvedTool
-                    }
-                }
-            }
+        resolveExplicitBindings(bindings, resolved, featureSettings, profileUid, userMessage, disableRemote, disableLocal, allowDeviceLocation)
 
         val repositoryRead = if (allowRemoteMcp && chatToolConfig?.github == null && chatToolConfig?.allToolsDisabled != true && platform?.enabled == true) {
             GitHubMcpRepositoryRead.from(userMessage?.content.orEmpty())
@@ -670,6 +654,36 @@ class AgentToolResolver @Inject constructor(
             aggregateWebSearch(finalized + discovered.values).map { it.tool.definition }
         }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence)
         return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { finalized + discovered.values }, progressiveCatalog = directory)
+    }
+
+    /** Apply explicitly configured built-ins without expanding the resolver coroutine. */
+    private suspend fun resolveExplicitBindings(
+        bindings: List<AgentToolBindingWithConnection>,
+        resolved: MutableList<ResolvedAgentTool>,
+        featureSettings: AppFeatureSettings,
+        profileUid: String,
+        userMessage: MessageV2?,
+        disableRemote: Boolean,
+        disableLocal: Boolean,
+        allowDeviceLocation: Boolean
+    ) {
+        bindings
+            .filterNot { it.connection?.type == ToolConnectionType.MCP }
+            .filter { binding -> pluginEnabledForBinding(featureSettings, profileUid, binding) }
+            .distinctBy { if (it.binding.toolName == WEB_SEARCH_TOOL) "${it.binding.toolName}:${it.binding.connectionUid}" else it.binding.toolName }
+            .forEach { binding ->
+                val isRemoteBinding = binding.binding.toolName in setOf(WEB_SEARCH_TOOL, BuiltInAgentTool.READ_URL, BuiltInAgentTool.GITHUB)
+                val isLocalBinding = !isRemoteBinding
+                if ((isRemoteBinding && !disableRemote) || (isLocalBinding && !disableLocal)) {
+                    if (binding.binding.toolName == BuiltInAgentTool.DEVICE_LOCATION && !allowDeviceLocation) {
+                        return@forEach
+                    }
+                    resolveBinding(binding, featureSettings, profileUid, userMessage)?.let { customResolvedTool ->
+                        resolved.removeAll { it.modelToolName == customResolvedTool.modelToolName }
+                        resolved += customResolvedTool
+                    }
+                }
+            }
     }
 
     private suspend fun recordToolRegistry(profileUid: String, platform: PlatformV2?, config: ChatMcpToolConfig?, message: MessageV2?, tools: List<ResolvedAgentTool>) {

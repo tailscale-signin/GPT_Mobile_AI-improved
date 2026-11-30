@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "05c9091798b4c691ad27c8dffbbd081c86dfdd540bed3b20aa42bf9581cc8b3f",
+  "source_digest": "a5ffab6999b6cbdd7f2de23849bb09a55de97a4e2de2d9103eaeeaa5ef9fe445",
   "file_count": 3437,
   "indexed_line_count": 595714,
   "line_coverage_available": false,
@@ -2307,7 +2307,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "da9803aafc7808f11dd07c5c7c31ff5e3ee6f734955b58d02a7dcf10643c6e48",
+      "sha256": "eabe976ed660ac062f0e003c9d67b59a606a94942bbfe1b688b2e18d4602e4d0",
       "indexed_lines": 792
     },
     {

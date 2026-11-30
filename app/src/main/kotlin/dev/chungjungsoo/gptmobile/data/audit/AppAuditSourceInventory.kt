@@ -9,7 +9,7 @@ data class AppAuditSourceArea(val id: String, val label: String, val fileCount: 
 object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "05c9091798b4c691ad27c8dffbbd081c86dfdd540bed3b20aa42bf9581cc8b3f"
+    val sourceDigest: String = "a5ffab6999b6cbdd7f2de23849bb09a55de97a4e2de2d9103eaeeaa5ef9fe445"
     val fileCount: Int = 3437
     val lineCount: Int = 595714
     val lineCoverageAvailable: Boolean = false

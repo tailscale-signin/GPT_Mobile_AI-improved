@@ -230,6 +230,50 @@ class ProgressiveToolCatalogTest {
         assertEquals(0, acquisitions)
     }
 
+    @Test fun scalarNameOnlyRejectionOffersLocalDiscoveryWithoutAcquiringConnections() = runTest {
+        var acquisitions = 0
+        val catalog = ProgressiveToolCatalog(emptyList(), "continue", acquireCold = { _, _ ->
+            acquisitions++
+            emptyList()
+        })
+        val literal = JsonPrimitive("github_context")
+        val arguments = buildJsonObject { put("names", literal) }
+        val rejected = catalog.execute("scalar-name", arguments)
+        assertEquals("INVALID_ARGUMENTS", rejected.errorCode)
+        assertFalse(rejected.dispatched)
+        val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+        val correction = body.getValue("correction_call").jsonObject
+        assertEquals(JsonPrimitive(ProgressiveToolCatalog.NAME), correction["tool"])
+        val corrected = correction.getValue("arguments").jsonObject
+        assertEquals(
+            buildJsonObject {
+                put("names", JsonArray(listOf(literal)))
+                put("catalog_only", true)
+            },
+            corrected
+        )
+        assertTrue(ToolArgumentValidator.errors(corrected, catalog.definition.inputSchema).isEmpty())
+        val lookup = catalog.execute("local-correction", corrected)
+        assertFalse(lookup.isError)
+        assertFalse(lookup.dispatched)
+        assertEquals(JsonArray(listOf(literal)), (lookup.content as ToolResultContent.Json).value.jsonObject["unknown_names"])
+        assertEquals(0, acquisitions)
+
+        for (unsafe in listOf(
+            JsonObject(arguments + ("action" to JsonPrimitive("status"))),
+            JsonObject(arguments + ("catalog_only" to JsonPrimitive(false))),
+            JsonObject(arguments + ("repository_hint" to JsonObject(emptyMap()))),
+            JsonObject(arguments + ("query" to JsonPrimitive(12))),
+            buildJsonObject { put("names", " ") }
+        )) {
+            val result = catalog.execute("unsafe-scalar", unsafe)
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            assertFalse("correction_call" in (result.content as ToolResultContent.Json).value.jsonObject)
+        }
+        assertEquals(0, acquisitions)
+    }
+
     @Test fun oversizedFullContextStillAllowsItsFittingInspectContract() {
         val full = GitHubOperationTool.definition("github_context", "github_context__native").copy(description = "long schema ".repeat(2000))
         val inspect = GitHubOperationTool.definition("github_context_inspect", "github_context_inspect__native")

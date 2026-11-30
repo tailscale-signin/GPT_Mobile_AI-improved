@@ -6,14 +6,20 @@ import java.util.Locale
 internal data class VoiceStreamingPhrase(val text: String, val sourceCharacters: List<IntRange>)
 
 /** Natural SDK input stays bounded while byte cues can still point to the original displayed segment. */
-internal class VoiceStreamingPhrasePlan(input: String, dictionary: VoicePronunciationDictionary, speed: Float, englishFallback: Boolean = false) {
+internal class VoiceStreamingPhrasePlan(
+    input: String,
+    dictionary: VoicePronunciationDictionary,
+    speed: Float,
+    englishFallback: Boolean = false,
+    preferCompleteClauses: Boolean = false
+) {
     constructor(input: String, overrides: Map<String, String>, speed: Float) : this(input, VoicePronunciationDictionary(overrides), speed)
 
     private val groups = VoicePhraseBoundaries(input)
     private val text: String
     private val sources: List<IntRange>
     private var consumed = 0
-    private val characterLimit = (128 * VoiceCpuCalibrationProtocol.rate(speed)).toInt().coerceIn(64, 192)
+    private val characterLimit = if (preferCompleteClauses) 240 else (128 * VoiceCpuCalibrationProtocol.rate(speed)).toInt().coerceIn(64, 192)
     private val characters = BreakIterator.getCharacterInstance(Locale.ROOT)
 
     init {

@@ -56,10 +56,16 @@ def publisher_resample(x, c):
     x = np.asarray(x, dtype=np.float32).reshape(1, -1)
     width = int(c["resample_width"])
     kernel = c["resample_kernel"]
-    padded = np.pad(x, ((0, 0), (width, width + 3)))
+    if x.shape[-1] == 0:
+        raise ValueError("Empty resample input")
+    target = (2 * x.shape[-1] + 2) // 3
+    phase_windows = (target + 1) // 2
+    last_window_end = (phase_windows - 1) * 3 + kernel.shape[-1]
+    required_right = max(0, last_window_end - x.shape[-1] - width)
+    padded = np.pad(x, ((0, 0), (width, max(width + 3, required_right))))
     windows = np.lib.stride_tricks.sliding_window_view(padded, kernel.shape[-1], axis=-1)[:, ::3, :]
     y = np.einsum("btk,pk->btp", windows, kernel, optimize=True).reshape(x.shape[0], -1)
-    return np.ascontiguousarray(y[:, :(2 * x.shape[-1] + 2) // 3], dtype=np.float32).reshape(-1)
+    return np.ascontiguousarray(y[:, :target], dtype=np.float32).reshape(-1)
 
 
 def publisher_mel(wav, kind, c):

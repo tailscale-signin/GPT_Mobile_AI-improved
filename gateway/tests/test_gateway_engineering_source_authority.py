@@ -604,10 +604,6 @@ class DurableSourceChangeTests(unittest.TestCase):
         self.assertEqual(1, backend.api.call_count)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class PinnedMirrorFallbackTests(unittest.TestCase):
     def test_only_transient_source_failures_enable_local_git(self):
         import requests
@@ -646,6 +642,10 @@ class PinnedMirrorFallbackTests(unittest.TestCase):
             backend.api.return_value = {'full_name': 'owner/other', 'permissions': {'pull': True}}
             with self.assertRaises(PermissionError):
                 backend.local_source_fallback(job, failure, '/repos/owner/repo/git/trees/abc', 'a' * 40, 'tree')
+            self.assertEqual(1, local.call_count)
+            backend.api.return_value = {'full_name': 'owner/repo', 'permissions': {'pull': True}}
+            with self.assertRaises(requests.HTTPError):
+                backend.local_source_fallback(job, failure, '/repos/owner/repo/git/commits/unknown', 'b' * 40, 'tree')
             self.assertEqual(1, local.call_count)
 
     def test_actual_bare_mirror_reads_exact_bytes_and_comparison(self):
@@ -698,3 +698,7 @@ class PinnedMirrorFallbackTests(unittest.TestCase):
                 cancel.set()
                 with self.assertRaises((InterruptedError, ValueError)):
                     read_pinned_mirror(job, 'fixture-credential', head, 'tree', cancel)
+
+
+if __name__ == '__main__':
+    unittest.main()

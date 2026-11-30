@@ -45,7 +45,7 @@ def build_report(job, state, verification, *, committed_revision=None):
                 'inspected_paths': (data.get('read_report') or {}).get('paths', []),
                 'limitations': (data.get('read_report') or {}).get('limitations', []),
                 'scope_verification': data.get('scope_verification'), 'repository_mutations': 0,
-                'source_comparison': {key: value for key, value in (data.get('source_comparison') or {}).items() if key != 'patch'},
+                'source_comparison': {key: value for key, value in (data.get('source_comparison') or {}).items() if key not in {'patch', 'patch_ref'}},
                 'graph_retrieval': public_graph_receipt(data.get('graph_retrieval')),
                 'tests_executed': False, 'merge_performed': False,
                 'benchmark_status': 'NOT_MEASURED', 'device_performance': 'NOT_MEASURED'}

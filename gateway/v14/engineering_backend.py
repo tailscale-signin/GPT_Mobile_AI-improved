@@ -670,7 +670,10 @@ class GitHubEngineeringBackend:
         if not transient_source_failure(error):
             raise error
         actor = job['data'].get('actor_id')
-        if type(actor) is not int or actor <= 0:
+        data = job['data']
+        if (type(actor) is not int or actor <= 0
+                or revision not in {data.get('head_sha'), data.get('base_sha')}
+                or action == 'compare' and (revision != data.get('head_sha') or selectors.get('base') != data.get('base_sha'))):
             raise error
         cancel = self.cancellation(job)
         if cancel.is_set():
@@ -792,14 +795,14 @@ class GitHubEngineeringBackend:
             retained_pr = None
             if writable:
                 retained_pr = self.find_pr(dict(job, data=dict(data, head_sha=head, actor_id=actor['id'])))
-            data['actor_id'] = actor['id']
-            tree = self.tree(job, head)
-            # These are freshly observed selection facts, not a completed PLAN.
-            # Recall and model admission need them before selecting source paths.
-            # The supervisor alone records successful stage completion.
+            # Only freshly observed selections can authorize a pinned mirror read.
+            # This remains an in-progress PLAN, not a completed stage.
             if data.get('head_sha') != head:
                 data.pop('active_instructions', None)
-            data.update(actor_id=actor['id'], head_sha=head, base_sha=base, tree=tree)
+                data.pop('source_comparison', None)
+            data.update(actor_id=actor['id'], head_sha=head, base_sha=base)
+            tree = self.tree(job, head)
+            data['tree'] = tree
             if retained_pr:
                 data['pr'] = retained_pr['pr']
             if metadata.get('permissions'):
@@ -829,6 +832,17 @@ class GitHubEngineeringBackend:
             merge_method = next((method for method in ('squash', 'merge', 'rebase') if metadata.get('allow_' + method + '_merge')), None)
             if writable and merge_method is None:
                 raise ValueError('No supported merge method is enabled')
+            # Retain source bodies only through the existing private artifact store.
+            # The bounded structural comparison remains available without it.
+            if comparison is not None:
+                comparison = dict(comparison)
+                patch_text = comparison.pop('patch', None)
+                if patch_text is not None:
+                    if self.private_artifacts is not None:
+                        comparison['patch_ref'] = self.private_artifacts.put_json(job, patch_text, 'local-comparison-patch')
+                        comparison['patch_retention'] = 'PRIVATE_ARTIFACT'
+                    else:
+                        comparison['patch_retention'] = 'NOT_RETAINED'
             return dict(retained_pr or {}, merge_method=merge_method, actor_id=actor['id'],
                         initial_permission_revision=data.get('initial_permission_revision'), head_sha=head, initial_head=head,
                         initial_base_sha=base, base_sha=base, tree=tree, plan=plan,
@@ -942,8 +956,15 @@ class GitHubEngineeringBackend:
             if task_scope in {'read', 'plan'}:
                 excerpts = {path: {'sha': value['sha'], 'content': value['content'][:value['preview_characters']], 'partial': len(value['content']) > value['preview_characters']} for path, value in files.items()}
                 comparison = data.get('source_comparison')
-                if isinstance(comparison, dict) and comparison.get('head_sha') != data['head_sha']:
+                if isinstance(comparison, dict) and (comparison.get('head_sha') != data['head_sha']
+                        or comparison.get('base_sha') != data.get('base_sha')):
                     comparison = None
+                if isinstance(comparison, dict) and comparison.get('patch_ref') and self.private_artifacts is not None:
+                    comparison = dict(comparison)
+                    patch_text = self.private_artifacts.json_value(job, comparison.pop('patch_ref'))
+                    if not isinstance(patch_text, str) or len(patch_text.encode('utf-8')) > 64 * 1024:
+                        raise ValueError('Retained local comparison patch is invalid')
+                    comparison['patch'] = patch_text
                 answer = self.model(job, 'repository answerer' if task_scope == 'read' else 'repository planner',
                                     {'plan': plan, 'files': excerpts, 'head_sha': data['head_sha'],
                                      'source_comparison': comparison})
@@ -951,8 +972,9 @@ class GitHubEngineeringBackend:
                         or not isinstance(answer.get('paths'), list) or not answer['paths'] or any(path not in files for path in answer['paths'])
                         or not isinstance(answer.get('limitations'), list) or len(answer['limitations']) > 64 or any(not isinstance(value, str) or len(value) > 2048 for value in answer['limitations'])):
                     raise ValueError('A repository answer must cite inspected paths and explicit validation limits')
-                if any(value.get('source_transport') == 'LOCAL_GIT_MIRROR' for value in files.values()) or (
-                        isinstance(comparison, dict) and comparison.get('source_transport') == 'LOCAL_GIT_MIRROR'):
+                if (any(value.get('source_transport') == 'LOCAL_GIT_MIRROR' for value in files.values())
+                        or any(receipt.get('head_sha') == data['head_sha'] for receipt in data.get('local_source_fallbacks', []))
+                        or isinstance(comparison, dict) and comparison.get('source_transport') == 'LOCAL_GIT_MIRROR'):
                     limitation = 'Pinned local Git source was used after a transient GitHub read failure; it does not verify current remote refs or CI.'
                     answer['limitations'] = [limitation] + [item for item in answer['limitations'] if item != limitation][:63]
                 result.update(answer=answer['answer'], read_report=answer,

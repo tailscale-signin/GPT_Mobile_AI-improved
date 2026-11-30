@@ -143,7 +143,7 @@ def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=
             payload = {'encoding': 'base64', 'size': len(raw), 'content': base64.b64encode(raw).decode('ascii')}
         else:
             verify_commit(base)
-            merge_base = git_read(['merge-base', base, revision])
+            merge_base = git_read(['merge-base', '--all', base, revision])
             if not sha.fullmatch(merge_base):
                 raise ValueError('Local comparison baseline unavailable')
             diff = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames']
@@ -164,7 +164,7 @@ def read_pinned_mirror(job, token, revision, action, cancel, *, path=None, blob=
                        'patch_state': 'UNAVAILABLE'}
             try:
                 patch = git_read(diff + ['--no-color'] + selectors, raw=True, maximum=64 * 1024)
-                payload.update(patch=patch.decode('utf-8'), patch_state='COMPLETE')
+                payload.update(patch=patch.decode('utf-8'), patch_state='COMPLETE', patch_format='UNIFIED_TEXT_NO_BINARY_PAYLOAD')
             except (ValueError, UnicodeError):
                 if cancel.is_set():
                     raise InterruptedError('Local comparison stopped')

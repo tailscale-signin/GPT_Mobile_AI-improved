@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "87d0e8fd29f2c65291b3316bbf2db0fa0b853c2a5f5f9a528ad795d9eeb0ee7f",
+  "source_digest": "b28ad1eb85eea7c42a54ea0a1ae5c3442c947688ae9f31fe1d6bb3c69522aea6",
   "file_count": 3451,
-  "indexed_line_count": 598403,
+  "indexed_line_count": 598416,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 257,
-      "indexed_line_count": 43951
+      "indexed_line_count": 43964
     },
     {
       "id": "portable_domain",
@@ -14557,8 +14557,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproLiteRtCandidateSession.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "a44a5796c8e45483a6ad20e302b0159d9941f8eb47d7f813af8904f9f359b58f",
-      "indexed_lines": 182
+      "sha256": "a779b6a5fe9b3bd856e547f1792ac491d8840ffa22b53fa86d4dc1c02ef09fb2",
+      "indexed_lines": 195
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproLiteRtReferenceGraph.kt",

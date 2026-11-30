@@ -177,6 +177,51 @@ class GitHubRateLimitManagerTest {
         assertTrue(limits.shouldBackOff(1))
     }
 
+    @Test fun healthyResourceAndIncompleteHeadersCannotHideAnotherResourceReset() {
+        var now = 100_125L
+        val limits = GitHubRateLimitManager { now }
+        limits.record(
+            headersOf(
+                "X-RateLimit-Resource" to listOf("core"),
+                "X-RateLimit-Remaining" to listOf("0"),
+                "X-RateLimit-Reset" to listOf("130")
+            )
+        )
+        now = 101_250
+        limits.record(headersOf("X-RateLimit-Resource" to listOf("search"), "X-RateLimit-Remaining" to listOf("20")))
+        limits.requireAvailable("search")
+        assertEquals("search", limits.snapshot().resource)
+        assertTrue(limits.shouldBackOff())
+        assertEquals(28_750L, limits.retryDelayMillis())
+        limits.record(headersOf("X-RateLimit-Resource" to listOf("core"), "X-RateLimit-Remaining" to listOf("0")))
+        assertEquals(130_000L, assertThrows(GitHubCooldownActive::class.java) { limits.requireAvailable("core") }.retryNotBeforeMillis)
+        limits.record(
+            headersOf("X-RateLimit-Resource" to listOf("core"), "X-RateLimit-Remaining" to listOf("50")),
+            nowMillis = 99_000
+        )
+        assertEquals(28_750L, limits.retryDelayMillis())
+        now = 130_000
+        assertFalse(limits.shouldBackOff())
+        limits.requireAvailable("core")
+    }
+
+    @Test fun httpDateRetryAfterRetainsTheExactSubsecondDeadline() {
+        var now = 1_125L
+        val limits = GitHubRateLimitManager { now }
+        limits.record(headersOf("Retry-After", "Thu, 1 Jan 1970 00:00:10 GMT"), status = 429)
+        assertEquals(8_875L, limits.retryDelayMillis())
+        val initial = assertThrows(GitHubCooldownActive::class.java) { limits.requireAvailable() }
+        assertEquals(10_000L, initial.retryNotBeforeMillis)
+        assertEquals(8_875L, initial.delayMillis)
+        now = 9_999L
+        assertEquals(1L, limits.retryDelayMillis())
+        assertTrue(limits.shouldBackOff())
+        now = 10_000L
+        assertEquals(0L, limits.retryDelayMillis())
+        assertFalse(limits.shouldBackOff())
+        limits.requireAvailable()
+    }
+
     @Test fun invalidRetryAfterUsesTheBounded429Default() {
         val limits = GitHubRateLimitManager()
         limits.record(headersOf("Retry-After", "-5"), 429, 1000)

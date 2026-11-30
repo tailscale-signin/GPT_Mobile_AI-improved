@@ -245,7 +245,8 @@
     "Inject exact application-owned repository/base/head/PR context into Gateway model requests and identify only workflow runs bound to the current retained head. Surface offline comparison as incomplete remote revalidation.",
     "Issue sweep 2952-2973: guarded numbered-read recovery, typed provider refusal classification, regression coverage and issue action checkpoint.",
     "Retain exact verified source reads and transport deferrals across Gateway restarts; report partial coverage and precise unresolved HTTP failures, revalidate Contents access for mirror recovery, and never promote partial or local-only evidence to live CI or release verification.",
-    "Restore exact cursor-only schema instructions and qualify late immutable comparison gaps only after complete, consistent retained page coverage."
+    "Restore exact cursor-only schema instructions and qualify late immutable comparison gaps only after complete, consistent retained page coverage.",
+    "Keep per-resource GitHub cooldowns visible after unrelated healthy responses, preserve exact HTTP-date deadlines, and reject stale or incomplete quota observations that would clear active restrictions."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",

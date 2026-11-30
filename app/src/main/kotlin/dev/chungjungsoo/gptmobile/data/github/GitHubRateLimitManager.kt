@@ -19,11 +19,13 @@ class GitHubRateLimitManager(private val clockMillis: () -> Long = System::curre
         val used: Long? = null,
         val resetEpochSeconds: Long? = null,
         val retryAfterSeconds: Long? = null,
-        val observedAtMillis: Long = System.currentTimeMillis()
+        val observedAtMillis: Long = System.currentTimeMillis(),
+        val retryAfterDeadlineMillis: Long? = null
     )
 
     @Volatile
     private var latest: Snapshot = Snapshot()
+    private var latestRecorded = false
     private val resources = java.util.concurrent.ConcurrentHashMap<String, Snapshot>()
 
     private val secondaryUntil = java.util.concurrent.atomic.AtomicLong()
@@ -31,23 +33,42 @@ class GitHubRateLimitManager(private val clockMillis: () -> Long = System::curre
         secondaryUntil.updateAndGet { maxOf(it, ProviderRetryPolicy.deadlineMillis(nowMillis, secondsToMillis(seconds))) }
     }
 
+    @Synchronized
     fun record(headers: Headers, status: Int = 200, nowMillis: Long = clockMillis()) {
+        val retryAfterMillis = ProviderRetryPolicy.retryAfterMillis(headers["Retry-After"].orEmpty(), nowMillis)
         val state = Snapshot(
             resource = headers["X-RateLimit-Resource"],
             limit = headers["X-RateLimit-Limit"]?.toLongOrNull(),
             remaining = headers["X-RateLimit-Remaining"]?.toLongOrNull(),
             used = headers["X-RateLimit-Used"]?.toLongOrNull(),
             resetEpochSeconds = headers["X-RateLimit-Reset"]?.toLongOrNull(),
-            retryAfterSeconds = ProviderRetryPolicy.retryAfterMillis(headers["Retry-After"].orEmpty(), nowMillis)?.let(::ceilingSeconds),
-            observedAtMillis = nowMillis
+            retryAfterSeconds = retryAfterMillis?.let(::ceilingSeconds),
+            observedAtMillis = nowMillis,
+            retryAfterDeadlineMillis = retryAfterMillis?.let { ProviderRetryPolicy.deadlineMillis(nowMillis, it) }
         )
-        if (state.retryAfterSeconds != null) {
-            cooldown(state.retryAfterSeconds, nowMillis)
+        val retryDeadline = state.retryAfterDeadlineMillis
+        if (retryDeadline != null) {
+            secondaryUntil.updateAndGet { maxOf(it, retryDeadline) }
         } else if (status == 429) {
             cooldown(60, nowMillis)
         }
-        latest = state
-        if (state.remaining != null || state.retryAfterSeconds != null) resources[state.resource ?: "core"] = state
+        if (!latestRecorded || nowMillis >= latest.observedAtMillis) {
+            latest = state
+            latestRecorded = true
+        }
+        val resource = state.resource ?: "core"
+        val previous = resources[resource]
+        // An older observation or incomplete quota header cannot erase a
+        // still-active resource reset. Retry-After is independently retained
+        // by the shared deadline, even when the response has no quota fields.
+        if (previous == null || nowMillis >= previous.observedAtMillis) {
+            val incompleteQuota = previous != null &&
+                (state.remaining == null && previous.remaining != null ||
+                    state.remaining == 0L && previous.remaining == 0L && state.resetEpochSeconds == null)
+            if (!incompleteQuota && (state.remaining != null || retryDeadline != null)) {
+                resources[resource] = state
+            }
+        }
     }
 
     fun requireAvailable(resource: String = "core") = requireAvailableAtMillis(resource, clockMillis())
@@ -59,14 +80,8 @@ class GitHubRateLimitManager(private val clockMillis: () -> Long = System::curre
         val secondaryDeadline = secondaryUntil.get()
         val secondaryDelay = ProviderRetryPolicy.remainingMillis(secondaryDeadline, nowMillis)
         val state = resources[resource]
-        val retryAfterDeadline = state?.retryAfterSeconds?.let { seconds ->
-            ProviderRetryPolicy.deadlineMillis(state.observedAtMillis, secondsToMillis(seconds))
-        } ?: 0L
-        val resetDeadline = if (state?.remaining == 0L) {
-            state.resetEpochSeconds?.let(::secondsToMillis) ?: 0L
-        } else {
-            0L
-        }
+        val retryAfterDeadline = retryAfterDeadline(state)
+        val resetDeadline = resetDeadline(state)
         val retryAfterDelay = ProviderRetryPolicy.remainingMillis(retryAfterDeadline, nowMillis)
         val resetDelay = ProviderRetryPolicy.remainingMillis(resetDeadline, nowMillis)
         val resourceDeadline = maxOf(retryAfterDeadline, resetDeadline)
@@ -99,29 +114,28 @@ class GitHubRateLimitManager(private val clockMillis: () -> Long = System::curre
 
     fun snapshot(): Snapshot = latest
 
-    fun shouldBackOff(nowEpochSeconds: Long = System.currentTimeMillis() / 1000): Boolean {
-        val state = latest
-        if (secondaryUntil.get() > secondsToMillis(nowEpochSeconds)) return true
-        if (retryAfterRemaining(state, nowEpochSeconds) > 0L) return true
-        return state.remaining == 0L && (state.resetEpochSeconds ?: 0L) > nowEpochSeconds
+    /** Aggregate diagnostic view; per-resource admission remains independent. */
+    fun shouldBackOff(): Boolean = retryDelayMillis() > 0L
+
+    fun shouldBackOff(nowEpochSeconds: Long): Boolean = retryDelayMillis(nowEpochSeconds) > 0L
+
+    fun retryDelayMillis(): Long = aggregateDelay(clockMillis())
+
+    fun retryDelayMillis(nowEpochSeconds: Long): Long = aggregateDelay(secondsToMillis(nowEpochSeconds))
+
+    private fun aggregateDelay(nowMillis: Long): Long {
+        val resourceDeadline = resources.values.maxOfOrNull { maxOf(resetDeadline(it), retryAfterDeadline(it)) } ?: 0L
+        return ProviderRetryPolicy.remainingMillis(maxOf(secondaryUntil.get(), resourceDeadline), nowMillis)
     }
 
-    fun retryDelayMillis(nowEpochSeconds: Long = System.currentTimeMillis() / 1000): Long {
-        val state = latest
-        val secondary = ProviderRetryPolicy.remainingMillis(secondaryUntil.get(), secondsToMillis(nowEpochSeconds))
-        val retryAfter = secondsToMillis(retryAfterRemaining(state, nowEpochSeconds))
-        val reset = if (state.remaining == 0L) {
-            ProviderRetryPolicy.remainingMillis(secondsToMillis(state.resetEpochSeconds ?: nowEpochSeconds), secondsToMillis(nowEpochSeconds))
-        } else {
-            0L
-        }
-        return maxOf(secondary, retryAfter, reset)
-    }
+    private fun retryAfterDeadline(state: Snapshot?): Long = state?.retryAfterDeadlineMillis
+        ?: state?.retryAfterSeconds?.let { ProviderRetryPolicy.deadlineMillis(state.observedAtMillis, secondsToMillis(it)) }
+        ?: 0L
 
-    private fun retryAfterRemaining(state: Snapshot, nowEpochSeconds: Long): Long {
-        val retryAfter = state.retryAfterSeconds ?: return 0
-        val deadline = ProviderRetryPolicy.deadlineMillis(state.observedAtMillis, secondsToMillis(retryAfter))
-        return ceilingSeconds(ProviderRetryPolicy.remainingMillis(deadline, secondsToMillis(nowEpochSeconds)))
+    private fun resetDeadline(state: Snapshot?): Long = if (state?.remaining == 0L) {
+        state.resetEpochSeconds?.let(::secondsToMillis) ?: 0L
+    } else {
+        0L
     }
 
     private fun secondsToMillis(seconds: Long): Long = when {

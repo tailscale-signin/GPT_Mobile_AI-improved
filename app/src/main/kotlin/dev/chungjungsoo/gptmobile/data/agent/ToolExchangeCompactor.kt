@@ -165,8 +165,10 @@ internal object ToolExchangeCompactor {
             emptySet()
         } else {
             flattenedResults.indices.filterTo(mutableSetOf()) { index ->
-                val id = flattenedResults[index].callId
-                id in resultTokenAllowances && requiredSavedPageDigests[id] == measurements[index].digest
+                val result = flattenedResults[index]
+                // Native page estimates are advisory. A matching retained body
+                // may fit after exact call framing even without a 512-token reserve.
+                !result.isError && requiredSavedPageDigests[result.callId] == measurements[index].digest
             }
         }
         val metadataCost = exchanges.sumOf { exchange ->
@@ -227,6 +229,7 @@ internal object ToolExchangeCompactor {
         val consumedPayloads = BooleanArray(flattenedResults.size) { index ->
             val result = flattenedResults[index]
             result.callId in consumedCallIds &&
+                index !in requiredBodies &&
                 result.callId !in priorityCallIds &&
                 measurements[index].tokens > MIN_RESULT_TOKENS &&
                 GitHubReplayRecovery.envelope(result.content)?.get("local_page_complete") != JsonPrimitive(true)
@@ -236,8 +239,12 @@ internal object ToolExchangeCompactor {
 
         // Old call arguments must not consume every token before the newest
         // result is admitted. hardBound removes older complete pairs when needed.
-        val largestAdmittedResult = flattenedResults.filter { it.callId !in consumedCallIds }
-            .maxOfOrNull { resultTokenAllowances[it.callId]?.coerceIn(0, hardBudget) ?: 0 } ?: 0
+        val largestAdmittedResult = flattenedResults.indices
+            .filter { it in requiredBodies || flattenedResults[it].callId !in consumedCallIds }
+            .maxOfOrNull { index ->
+                val advisory = resultTokenAllowances[flattenedResults[index].callId]?.coerceIn(0, hardBudget) ?: 0
+                if (index in requiredBodies) maxOf(advisory, measurements[index].tokens.coerceAtMost(hardBudget)) else advisory
+            } ?: 0
         val metadataReserve = if (largestAdmittedResult == 0) hardBudget / 2L else minOf(hardBudget / 2L, (hardBudget.toLong() - largestAdmittedResult - 24).coerceAtLeast(0))
         remaining = (remaining - minOf(metadataCost, metadataReserve).toInt()).coerceAtLeast(0)
 
@@ -260,9 +267,13 @@ internal object ToolExchangeCompactor {
             if (duplicate || consumedPayloads[index] || remaining < MIN_RESULT_TOKENS) continue
             val actualCost = measurements[index].tokens.coerceAtLeast(1)
             val admittedResult = resultTokenAllowances[flattenedResults[index].callId]?.coerceIn(0, hardBudget) ?: perResultBudget
+            // Never spend the only exact-page allowance on a partial required
+            // body. A smaller complete page may still fit in the same round.
+            if (index in requiredBodies && actualCost > remaining - 24) continue
             // Charge this result's framing before filling its body. Otherwise a
             // nearly full result crosses the hard bound and loses its entire body.
-            val allowance = minOf(maxOf(perResultBudget, admittedResult), (remaining - 24).coerceAtLeast(0), actualCost)
+            val desired = if (index in requiredBodies) actualCost else maxOf(perResultBudget, admittedResult)
+            val allowance = minOf(desired, (remaining - 24).coerceAtLeast(0), actualCost)
             resultBudgets[index] = allowance
             // Small successful results no longer reserve an entire 512/800-token slice.
             remaining = (remaining - allowance - 24).coerceAtLeast(0)

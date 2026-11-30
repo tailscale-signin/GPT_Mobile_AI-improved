@@ -1014,7 +1014,7 @@ class AgentRunner(
             // Consume an already retained unread page before remote pagination or
             // further discovery can displace its source and spend another request.
             if (limits.githubTask) {
-                GitHubReplayRecovery.nextSavedRead(exchanges, definitions, minOf(limits.maxReplayResultTokens, replayLimit / 2), savedResultRecovery, replayLimit, limits.maxToolOutputBytes)?.let {
+                GitHubReplayRecovery.nextSavedRead(exchanges, definitions, minOf(limits.maxReplayResultTokens, replayLimit / 2), savedResultRecovery, replayLimit, limits.maxToolOutputBytes, replayPriorityCallIds())?.let {
                     return AutomaticRead(it, "Reading the saved GitHub result; the remote operation is not being repeated.")
                 }
             }
@@ -1874,7 +1874,8 @@ class AgentRunner(
                 minOf(limits.maxReplayResultTokens, replayLimit / 2),
                 savedResultRecovery,
                 replayLimit,
-                limits.maxToolOutputBytes
+                limits.maxToolOutputBytes,
+                if (limits.githubTask) replayPriorityCallIds() else emptySet()
             ) != null
         val canReadOtherSources = savedReadAvailable ||
             (plan.unavailableIds.isNotEmpty() && executableToolByName.isNotEmpty() && deferredResults.any { it.callId in plan.unavailableIds && it.executionReceipt?.get("same_catalog_rejection") != JsonPrimitive(true) }) ||

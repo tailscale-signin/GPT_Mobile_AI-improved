@@ -971,7 +971,7 @@ class AgentRunner(
         return limits.githubTask &&
             limits.githubMode &&
             limits.combined == null &&
-            exchanges.isEmpty() &&
+            dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.onlyLocalCatalogHistory(exchanges) &&
             IntelligenceIntent.from(request, selectedRepository = true).repository &&
             !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(request) &&
             !dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(request) &&

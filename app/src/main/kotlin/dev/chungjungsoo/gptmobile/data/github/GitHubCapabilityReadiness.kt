@@ -28,6 +28,23 @@ internal object GitHubCapabilityReadiness {
 
     fun hasExecutableOperations(tools: List<AgentToolDefinition>): Boolean = tools.any(::executable)
 
+    /**
+     * Explicit local catalog selection is not a repository observation. A remote
+     * read, mutation, unknown call or previous probe retains its own recovery policy.
+     */
+    fun onlyLocalCatalogHistory(exchanges: List<AgentToolExchange>): Boolean = exchanges.all { exchange ->
+        exchange.calls.isNotEmpty() &&
+            exchange.calls.size == exchange.results.size &&
+            exchange.calls.map { it.callId }.distinct().size == exchange.calls.size &&
+            exchange.calls.all { call ->
+                call.name == ProgressiveToolCatalog.NAME &&
+                    call.arguments["catalog_only"] == JsonPrimitive(true) &&
+                    "repository_hint" !in call.arguments &&
+                    call.arguments.keys.all { it in setOf("query", "names", "catalog_only", "action", "inventory_cursor", "inventory_version") } &&
+                    exchange.results.count { it.callId == call.callId && !it.isError && !it.sharedResult } == 1
+            }
+    }
+
     private const val PROBE_PREFIX = "github-session-preflight-"
     private val accessBlockers = setOf(
         "AUTH_REQUIRED", "GITHUB_AUTHORIZATION_UNVERIFIED", "GITHUB_AUTHENTICATION_REQUIRED",

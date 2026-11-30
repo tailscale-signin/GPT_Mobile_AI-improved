@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReport
@@ -82,6 +83,27 @@ class GitHubCapabilityReadinessTest {
         val read = AgentToolDefinition("github_read", "Read source", JsonObject(emptyMap()))
         assertEquals(null, GitHubCapabilityReadiness.initialFailure(listOf(read), listOf(read)))
         assertTrue(GitHubCapabilityReadiness.initialFailure(emptyList(), emptyList()) != null)
+    }
+
+    @Test fun localCatalogSelectionDoesNotSuppressTheLiveRepositoryPreflight() {
+        val call = ProviderEvent.ToolCall("catalog", "discover_available_tools", JsonObject(mapOf("catalog_only" to JsonPrimitive(true))))
+        val result = AgentToolResult(call.callId, ToolResultContent.Text("Local inventory"), false)
+        val exchange = AgentToolExchange(listOf(call), listOf(result))
+        assertTrue(GitHubCapabilityReadiness.onlyLocalCatalogHistory(emptyList()))
+        assertTrue(GitHubCapabilityReadiness.onlyLocalCatalogHistory(listOf(exchange)))
+        assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(listOf(exchange.copy(calls = listOf(call.copy(name = "github_context"))))))
+        assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(listOf(exchange.copy(calls = listOf(call.copy(arguments = JsonObject(emptyMap())))))))
+        val hint = JsonObject(call.arguments + ("repository_hint" to JsonObject(emptyMap())))
+        assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(listOf(exchange.copy(calls = listOf(call.copy(arguments = hint))))))
+        assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(listOf(exchange.copy(results = emptyList()))))
+        assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(listOf(exchange.copy(results = listOf(result.copy(isError = true))))))
+        assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(listOf(exchange.copy(results = listOf(result.copy(sharedResult = true))))))
+        val probe = requireNotNull(
+            GitHubCapabilityReadiness.statusProbe(
+                listOf(GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main"))
+            )
+        )
+        assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(listOf(exchange, AgentToolExchange(listOf(probe), listOf(result.copy(callId = probe.callId))))))
     }
 
     @Test fun preflightUsesOnlyOneNativeSelectedRepositoryAndLiveStatusAction() {

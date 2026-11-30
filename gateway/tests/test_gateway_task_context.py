@@ -221,7 +221,7 @@ class TaskContextTests(unittest.TestCase):
     def test_real_model_envelope_contains_task_source_without_new_destination(self):
         backend = GitHubEngineeringBackend(SimpleNamespace())
         job = {'id': 'one', 'deadline': time.time() + 60, 'request': {'repository': 'owner/repo', 'model': 'selected',
-               'objective': 'privacy masking'}, 'data': {'head_sha': 'a' * 40, 'tree': self.tree, 'files': {
+               'branch': 'feature/test', 'base': 'main', 'objective': 'privacy masking'}, 'data': {'head_sha': 'a' * 40, 'tree': self.tree, 'files': {
                path: {'sha': self.tree[path]['sha'], 'content': text} for path, text in self.sources.items()}}}
         backend.api = Mock(return_value={'permissions': {'pull': True}})
         payloads = []
@@ -232,6 +232,8 @@ class TaskContextTests(unittest.TestCase):
         backend._model_once(job, 'planner', {'paths': ['src/privacy.py']})
         envelope = json.loads(payloads[0]['messages'][-1]['content'])
         self.assertEqual('selected', payloads[0]['model'])
+        self.assertEqual('feature/test', envelope['repository_context']['branch'])
+        self.assertEqual('main', envelope['repository_context']['base_branch'])
         self.assertIn('protect_conversation', json.dumps(envelope['task_context']))
         job['request']['context_variant'] = 'CURRENT'
         backend._model_once(job, 'planner', {})

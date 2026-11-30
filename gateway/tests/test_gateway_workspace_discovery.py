@@ -56,7 +56,8 @@ class WorkspaceDiscoveryTests(unittest.TestCase):
         backend.model_executor = execute
         job = self.job('review')
         job.update(id='scope-test', deadline=time.time() + 60, conversation_context={'private': 'outside worker scope'},
-                   request={'repository': 'owner/repo', 'objective': 'Review scoped source', 'model': 'local'})
+                   request={'repository': 'owner/repo', 'branch': 'feature/test', 'base': 'main',
+                            'objective': 'Review scoped source', 'model': 'local'})
         job['data'].update(tree={}, files={}, active_instructions=[])
         backend._model_once(job, 'workspace specialist', {'worker_objective': 'Review scoped source', 'permitted_tools': ['read']})
         backend.recall_memory.assert_not_called()

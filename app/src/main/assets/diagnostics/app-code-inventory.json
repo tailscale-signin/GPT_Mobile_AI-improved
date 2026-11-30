@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f1d8e1e93f91b98c6651d3f5fed015147e9a52853bed6f14f887d2979c1856ce",
+  "source_digest": "79c92764838f210686e0774a37ced5db3495530921f26158ba1d4193486e0fa6",
   "file_count": 3437,
-  "indexed_line_count": 595187,
+  "indexed_line_count": 595190,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -41,7 +41,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 652,
-      "indexed_line_count": 115378
+      "indexed_line_count": 115380
     },
     {
       "id": "accessibility_and_localization",
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 51823
+      "indexed_line_count": 51824
     },
     {
       "id": "agent_tools",
@@ -1649,8 +1649,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiInvestigationRecovery.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "8ccb41353bb2305e0dbe2c037a597f48644258a84f10c3076fb86cc2cd3cab68",
-      "indexed_lines": 444
+      "sha256": "907a09be5e015f1adbf4119bd437491e165102cfe98b4994363f5ede4c3e8898",
+      "indexed_lines": 445
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiReadProgress.kt",
@@ -19464,8 +19464,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5828576949a6574852c8cc61059693278427b29daa9016d463783bb6b8caea3d",
-      "indexed_lines": 2267
+      "sha256": "84657c7aba36df1861a5c9bf2d72efcd5028f327e4a877f6fde8657aab36629d",
+      "indexed_lines": 2269
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatSessionObservations.kt",

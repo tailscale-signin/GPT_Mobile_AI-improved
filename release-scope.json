@@ -247,7 +247,8 @@
     "Retain exact verified source reads and transport deferrals across Gateway restarts; report partial coverage and precise unresolved HTTP failures, revalidate Contents access for mirror recovery, and never promote partial or local-only evidence to live CI or release verification.",
     "Restore exact cursor-only schema instructions and qualify late immutable comparison gaps only after complete, consistent retained page coverage.",
     "Keep per-resource GitHub cooldowns visible after unrelated healthy responses, preserve exact HTTP-date deadlines, and reject stale or incomplete quota observations that would clear active restrictions.",
-    "Make the latest matching live CI status request authoritative; a newer denial, mismatched resource or missing transport proof prevents stale head reuse."
+    "Make the latest matching live CI status request authoritative; a newer denial, mismatched resource or missing transport proof prevents stale head reuse.",
+    "Preserve exact repository and branch context in Gateway model-request fixtures and correct Kotlin wrapping in CI recovery and Portuguese voice setup."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -2224,6 +2225,7 @@
     "gateway/gateway_v13_transport.py",
     "gateway/gateway_v14.py",
     "gateway/manifest-v14.json",
+    "gateway/tests/test_gateway_adaptive_sampling.py",
     "gateway/tests/test_gateway_agent_adapters.py",
     "gateway/tests/test_gateway_benchmark_campaigns.py",
     "gateway/tests/test_gateway_campaign_gateway.py",
@@ -2257,6 +2259,7 @@
     "gateway/tests/test_gateway_v14_engineering_http.py",
     "gateway/tests/test_gateway_v14_engineering_memory.py",
     "gateway/tests/test_gateway_v14_jobs.py",
+    "gateway/tests/test_gateway_workspace_discovery.py",
     "gateway/tests/test_gateway_workspace_intelligence.py",
     "gateway/v14/__init__.py",
     "gateway/v14/activity.py",

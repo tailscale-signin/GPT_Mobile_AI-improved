@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubLookupRoute
 import dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryRead
 import dev.chungjungsoo.gptmobile.data.github.GitHubPlanningContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
+import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity
 import kotlinx.serialization.json.JsonObject
 
 /** One request's target for planning, schema selection and evidence. Execution checks live grants separately. */
@@ -30,6 +31,7 @@ internal data class GitHubTaskScope(
 
     companion object {
         fun fromTools(request: String, workspace: GitHubConversationContext?, tools: List<ResolvedAgentTool>): GitHubTaskScope {
+            if (GitHubTaskContinuity.offlineEvidence(request)) return GitHubTaskScope(false, null, null, null, 0)
             val native = tools.filter { it.nativeGitHub }
             val scope = select(request, workspace, native.mapNotNull { it.gitHubPlanningContext }, native.isNotEmpty())
             if (scope.targetCount != 0) return scope
@@ -41,6 +43,7 @@ internal data class GitHubTaskScope(
         }
 
         fun select(request: String, workspace: GitHubConversationContext?, contexts: List<GitHubPlanningContext>, hasNativeTools: Boolean): GitHubTaskScope {
+            if (GitHubTaskContinuity.offlineEvidence(request)) return GitHubTaskScope(false, null, null, null, 0)
             val targets = contexts.filter { it.repository != null && it.connectionUid.isNotBlank() }.distinctBy { it.connectionUid to it.repository }
             val count = if (workspace != null) 1 else targets.size
             val boundedRead = hasNativeTools && count > 0 && (GitHubLookupRoute.from(request) != null || GitHubCiObservationReport.matches(request))
@@ -68,6 +71,7 @@ internal fun GitHubMcpRepositoryRead.matchesTool(tool: ResolvedAgentTool): Boole
 
 /** Availability alone cannot turn unrelated work or account discovery into a repository task. */
 internal fun requiresNativeGitHubAcceptance(request: String, hasNativeTools: Boolean): Boolean {
+    if (GitHubTaskContinuity.offlineEvidence(request)) return false
     if (CurrentRequestContract.from(request).conversational || dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityRequest.from(request) != null) return false
     if (IntelligenceIntent.externalServiceOnly(request) || IntelligenceIntent.accountRepositoryDiscovery(request)) return false
     val explicitGitHub = Regex("(?i)(?<![A-Za-z0-9])github(?:_[A-Za-z0-9_]+)?(?![A-Za-z0-9])").containsMatchIn(request)

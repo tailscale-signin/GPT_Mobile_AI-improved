@@ -22,7 +22,6 @@ class SoproAndroidSmokeReceiptTest(unittest.TestCase):
         self.commit = "a" * 40
         self.reference = "b" * 64
         cases = []
-        cases = []
         for name in smoke.CASE_IDS:
             path = self.output / (name + ".wav")
             frames = 48000 if name == "streaming" else 4800

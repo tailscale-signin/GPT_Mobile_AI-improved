@@ -1,3 +1,5 @@
+package dev.chungjungsoo.gptmobile.data.voice
+
 internal data class SoproSegmentTrace(
     val segmentIndex: Int,
     val textTokenCount: Int,
@@ -9,7 +11,6 @@ internal data class SoproSegmentTrace(
     val outputFrames: Int
 )
 
-package dev.chungjungsoo.gptmobile.data.voice
 
 import android.content.Context
 import java.io.File

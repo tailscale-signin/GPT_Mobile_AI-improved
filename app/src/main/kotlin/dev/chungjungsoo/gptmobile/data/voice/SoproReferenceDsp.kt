@@ -38,11 +38,18 @@ internal class SoproReferenceDsp private constructor(private val constants: Byte
     @Synchronized
     fun prepare(pcm24: FloatArray, checkActive: () -> Unit): Features {
         val reference = normalize(pcm24, checkActive)
-        val wav16 = resample(reference.first, resampleKernel, width, checkActive)
+        return prepareNormalized(reference.first, checkActive).copy(levelDb = reference.second)
+    }
+
+    /** Exact ten-second host frontend entry point, exposed for independent parity tests. */
+    @Synchronized
+    fun prepareNormalized(reference24: FloatArray, checkActive: () -> Unit): Features {
+        require(reference24.size == 240_000 && reference24.all(Float::isFinite)) { "SOPRO_REFERENCE_NORMALIZED_PCM" }
+        val wav16 = resample(reference24, resampleKernel, width, checkActive)
         require(wav16.size == 160_000)
         val speaker = mel(wav16, Kind.SPEAKER, speakerWindow, speakerBank, checkActive)
         val semantic = mel(wav16, Kind.SEMANTIC, semanticWindow, semanticBank, checkActive)
-        val acoustic = mel(reference.first, Kind.ACOUSTIC, acousticWindow, acousticBank, checkActive)
+        val acoustic = mel(reference24, Kind.ACOUSTIC, acousticWindow, acousticBank, checkActive)
         require(speaker.size == 80 * 1_001 && semantic.size == 80 * 1_002 && acoustic.size == 100 * 938)
         for (band in 0 until 100) {
             checkActive()
@@ -52,8 +59,11 @@ internal class SoproReferenceDsp private constructor(private val constants: Byte
             }
         }
         require(listOf(speaker, semantic, acoustic).all { it.all(Float::isFinite) })
-        return Features(speaker, semantic, acoustic, reference.second)
+        return Features(speaker, semantic, acoustic, 0.0)
     }
+
+    internal fun resampleForParity(reference24: FloatArray, checkActive: () -> Unit): FloatArray =
+        resample(reference24, resampleKernel, width, checkActive)
 
     fun vocoderMel(plan: SoproHostContract.AcousticPlan, solved: FloatArray): FloatArray =
         SoproVocoderHost.extractMel(plan, solved, mean, std)

@@ -45,4 +45,17 @@ class SoproReferenceDspTest {
         assertTrue(result.contentEquals(floatArrayOf(1f, 2f, 4f, 5f)))
         assertTrue(runCatching { SoproReferenceDsp.resample(input, kernel, 0) { throw CancellationException() } }.exceptionOrNull() is CancellationException)
     }
+    @Test
+    fun doubleAndFloatMixedRadixPathsAgreeOnExactToneWithinFloatRounding() {
+        for (size in listOf(400, 1_024)) {
+            val input = FloatArray(size) { (.125 * sin(2 * PI * 13 * it / size)).toFloat() }
+            val doubleMagnitudeSquared = SoproReferenceFft(size).power(input, false)
+            val floatMagnitude = SoproReferenceFft(size).power(input, true)
+            assertEquals((size * .0625).let { it * it }, doubleMagnitudeSquared[13].toDouble(), .03)
+            assertEquals(size * .125, floatMagnitude[13], .02f)
+            assertTrue(doubleMagnitudeSquared.all(Float::isFinite))
+            assertTrue(floatMagnitude.all(Float::isFinite))
+        }
+    }
+
 }

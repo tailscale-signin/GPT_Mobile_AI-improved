@@ -606,3 +606,95 @@ class DurableSourceChangeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PinnedMirrorFallbackTests(unittest.TestCase):
+    def test_only_transient_source_failures_enable_local_git(self):
+        import requests
+        from v14.engineering_source import transient_source_failure
+        for code in (401, 403, 404, 409, 422, 429, 500, 502, 503, 504):
+            response = requests.Response()
+            response.status_code = code
+            self.assertEqual(code in {500, 502, 503, 504}, transient_source_failure(requests.HTTPError(response=response)))
+        self.assertTrue(transient_source_failure(requests.ConnectionError()))
+        self.assertTrue(transient_source_failure(requests.Timeout()))
+        self.assertFalse(transient_source_failure(requests.exceptions.SSLError()))
+        self.assertFalse(transient_source_failure(requests.exceptions.ProxyError()))
+        self.assertFalse(transient_source_failure(ValueError('permission denied')))
+
+    def test_local_source_requires_fresh_actor_repository_and_preserves_trigger(self):
+        import requests
+        backend = GitHubEngineeringBackend(SimpleNamespace())
+        backend.token = Mock(return_value='fixture-credential')
+        backend.api = Mock(return_value={'full_name': 'owner/repo', 'permissions': {'pull': True}})
+        backend.record_evidence = Mock()
+        job = {'id': 'mirror-test', 'principal': 'owner', 'state': 'READ', 'deadline': time.time() + 60,
+               'request': {'repository': 'owner/repo'}, 'data': {'actor_id': 7, 'head_sha': 'a' * 40}}
+        response = requests.Response()
+        response.status_code = 503
+        failure = requests.HTTPError(response=response)
+        receipt = {'source_transport': 'LOCAL_GIT_MIRROR', 'live_github_verification': False, 'remote_mutation': False}
+        with patch('v14.engineering_source.read_pinned_mirror', return_value=({'tree': {}}, dict(receipt))) as local:
+            result, proof = backend.local_source_fallback(job, failure, '/repos/owner/repo/git/trees/abc?recursive=1', 'a' * 40, 'tree')
+            self.assertEqual({'tree': {}}, result)
+            self.assertEqual(503, proof['trigger_http_status'])
+            self.assertEqual('/repos/owner/repo/git/trees/abc', proof['attempted_endpoint'])
+            self.assertFalse(proof['live_github_verification'])
+            self.assertEqual(7, backend.api.call_args.kwargs['expected_actor'])
+            self.assertFalse(backend.record_evidence.call_args.args[1]['trusted'])
+            self.assertEqual([proof], job['data']['local_source_fallbacks'])
+            backend.api.return_value = {'full_name': 'owner/other', 'permissions': {'pull': True}}
+            with self.assertRaises(PermissionError):
+                backend.local_source_fallback(job, failure, '/repos/owner/repo/git/trees/abc', 'a' * 40, 'tree')
+            self.assertEqual(1, local.call_count)
+
+    def test_actual_bare_mirror_reads_exact_bytes_and_comparison(self):
+        import shutil
+        import subprocess
+        import tempfile
+        import threading
+        from v14.engineering_source import read_pinned_mirror
+        if shutil.which('git') is None:
+            self.skipTest('Git is unavailable')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout, mirror = root / 'work', root / 'mirror.git'
+            checkout.mkdir()
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(checkout), *args], stderr=subprocess.DEVNULL).decode().strip()
+            git('init')
+            git('config', 'user.name', 'Fixture')
+            git('config', 'user.email', 'fixture@example.invalid')
+            path = checkout / 'source.py'
+            path.write_bytes(b'first\n')
+            git('add', 'source.py')
+            git('commit', '-m', 'base')
+            base = git('rev-parse', 'HEAD')
+            raw = b'  second\n\n'
+            path.write_bytes(raw)
+            git('add', 'source.py')
+            git('commit', '-m', 'head')
+            head, tree, blob = git('rev-parse', 'HEAD'), git('rev-parse', 'HEAD^{tree}'), git('rev-parse', 'HEAD:source.py')
+            subprocess.run(['git', 'clone', '--bare', str(checkout), str(mirror)], check=True, capture_output=True)
+            subprocess.run(['git', '--git-dir=' + str(mirror), 'remote', 'set-url', 'origin', 'https://github.com/owner/repo.git'], check=True, capture_output=True)
+            cancel = threading.Event()
+            job = {'request': {'repository': 'owner/repo'}, 'data': {'head_sha': head}, 'deadline': time.time() + 60}
+            with patch('v14.engineering_source.load_policy', return_value=({}, mirror, None, [], [])):
+                body, receipt = read_pinned_mirror(job, 'fixture-credential', head, 'blob', cancel, path='source.py', blob=blob)
+                self.assertEqual(raw, base64.b64decode(body['content']))
+                self.assertEqual(tree, receipt['tree_sha'])
+                self.assertFalse(receipt['live_github_verification'])
+                manifest, _ = read_pinned_mirror(job, 'fixture-credential', head, 'tree', cancel, expected_tree=tree)
+                self.assertEqual({'sha': blob, 'mode': '100644'}, manifest['tree']['source.py'])
+                comparison, _ = read_pinned_mirror(job, 'fixture-credential', head, 'compare', cancel, base=base)
+                self.assertEqual(base, comparison['merge_base_sha'])
+                self.assertEqual([{'filename': 'source.py', 'status': 'M'}], comparison['files'])
+                self.assertEqual('COMPLETE', comparison['patch_state'])
+                self.assertIn('+  second', comparison['patch'])
+                with self.assertRaises(ValueError):
+                    read_pinned_mirror(job, 'fixture-credential', head, 'blob', cancel, path='source.py', blob='f' * 40)
+                with self.assertRaises(ValueError):
+                    read_pinned_mirror(job, 'fixture-credential', head, 'tree', cancel, expected_tree='f' * 40)
+                cancel.set()
+                with self.assertRaises((InterruptedError, ValueError)):
+                    read_pinned_mirror(job, 'fixture-credential', head, 'tree', cancel)

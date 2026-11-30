@@ -266,8 +266,10 @@ def entry_from_options(options, existing=None):
     return entry
 
 
-def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command'):
+def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command', raw_output=False, maximum=1024 * 1024):
     """Bounded subprocess output; no shell, secret arguments or raw failures in the UI."""
+    if type(maximum) is not int or not 1 <= maximum <= 4 * 1024 * 1024:
+        raise ValueError('Invalid bounded output allowance')
     import queue
     from desktop import windows_job
     cancelled(cancel)
@@ -303,7 +305,8 @@ def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command'):
                 pass
 
     try:
-        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL if raw_output else subprocess.STDOUT,
                                    env=env, shell=False, start_new_session=os.name != 'nt',
                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         windows_job.attach(job, process)
@@ -331,12 +334,14 @@ def run(argv, *, timeout=60, env=None, cancel=None, label='Setup command'):
             if not block:
                 eof = True
                 continue
-            if len(raw) + len(block) > 1024 * 1024:
+            if len(raw) + len(block) > maximum:
                 raise ValueError(label + ' exceeded its output budget. Settings were not changed.')
             raw.extend(block)
         cancelled(cancel)
         if process.returncode:
             raise ValueError(f'{label} failed (exit {process.returncode}). Check GitHub access, Git and Docker Desktop. Settings were not changed.')
+        if raw_output:
+            return bytes(raw)
         try:
             return raw.decode('utf-8', errors='strict').strip()
         except UnicodeDecodeError:

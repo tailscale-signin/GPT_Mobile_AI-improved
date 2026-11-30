@@ -20,7 +20,8 @@ def load_file(backend, job, path):
         raise ValueError('Workspace action requires an observed regular source path')
     files = data.setdefault('files', {})
     if path not in files:
-        blob = backend.api(backend.root(job) + '/git/blobs/' + entry['sha'], job=job)
+        from v14.engineering_source import source_blob
+        blob = source_blob(backend, job, path, entry['sha'])
         if blob.get('encoding') != 'base64' or not 0 <= blob.get('size', MAX_FILE_BYTES + 1) <= MAX_FILE_BYTES:
             raise SourceInspectionUnavailable('Source exceeds the bounded workspace file allowance')
         raw = base64.b64decode(blob['content'])
@@ -34,7 +35,8 @@ def load_file(backend, job, path):
             text = raw.decode('utf-8')
         except UnicodeError as error:
             raise SourceInspectionUnavailable('Workspace source is not UTF-8 text') from error
-        files[path] = {'sha': entry['sha'], 'content': text, 'preview_characters': 0}
+        files[path] = {'sha': entry['sha'], 'content': text, 'preview_characters': 0,
+                       **{key: blob[key] for key in ('source_transport', 'source_receipt') if key in blob}}
     if files[path]['sha'] != entry['sha'] or blob_sha(files[path]['content']) != entry['sha']:
         raise ValueError('Workspace source no longer matches its pinned tree')
     return files[path]

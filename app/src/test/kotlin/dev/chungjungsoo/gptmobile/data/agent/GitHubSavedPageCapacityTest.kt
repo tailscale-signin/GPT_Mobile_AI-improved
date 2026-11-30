@@ -554,6 +554,34 @@ class GitHubSavedPageCapacityTest {
         assertFalse(required.all { (id, digest) -> bounded[id] == digest })
     }
 
+    @Test fun exactSavedPageUsesMeasuredBudgetWhenAdvisoryHeadroomWouldRejectIt() {
+        val fixture = Fixture()
+        val call = requireNotNull(fixture.next(tokens = 3000))
+        val original = fixture.read(call)
+        assertFalse(original.isError)
+        val history = listOf(AgentToolExchange(listOf(call), listOf(original)))
+        val required = ToolResultDeliveryProof.capture(listOf(original))
+        val allowance = ToolExchangeCompactor.estimateTokens(history) + 16
+        val advisory = GitHubReplayRecovery.savedPageResultAllowances(history, emptySet(), allowance, 64)
+        assertFalse(call.callId in advisory)
+
+        val replay = ToolExchangeCompactor.compact(
+            history,
+            allowance,
+            64,
+            resultTokenAllowances = advisory,
+            requiredSavedPageDigests = required
+        )
+        assertEquals(required, ToolResultDeliveryProof.capture(replay.flatMap { it.results }))
+        assertEquals(history.single().calls, replay.single().calls)
+        assertTrue(ToolExchangeCompactor.estimateTokens(replay) <= allowance)
+
+        val insufficient = ToolExchangeCompactor.compact(history, 128, 64, requiredSavedPageDigests = required)
+        assertFalse(ToolResultDeliveryProof.matches(original, ToolResultDeliveryProof.capture(insufficient.flatMap { it.results })))
+        val mismatched = ToolExchangeCompactor.compact(history, allowance, 64, requiredSavedPageDigests = required.mapValues { "0".repeat(64) })
+        assertFalse(ToolResultDeliveryProof.matches(original, ToolResultDeliveryProof.capture(mismatched.flatMap { it.results })))
+    }
+
     @Test fun multipleAdmittedPagesWaitForExactSuccessfulDeliveryBeforeFurtherAutomaticWork() {
         val fixtures = List(6) { Fixture("source-$it") }
         val history = fixtures.mapIndexed { index, fixture ->

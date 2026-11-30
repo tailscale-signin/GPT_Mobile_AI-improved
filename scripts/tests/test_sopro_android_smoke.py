@@ -69,13 +69,27 @@ class SoproAndroidSmokeReceiptTest(unittest.TestCase):
 
     def test_rejects_invalid_timings_signal_and_path(self):
         for key, value in (("first_pcm_ms", 401), ("real_time_factor", 99),
-                           ("rms", .5), ("peak", float("nan")),
+                           ("rms", .5), ("peak", float("nan")), ("ac_rms", .1),
+                           ("max_sample_jump", .2), ("near_clipped_frames", 1),
                            ("internal_quiet_frames", 4801), ("file", "../short.wav")):
             with self.subTest(key=key):
                 damaged = copy.deepcopy(self.receipt)
                 damaged["cases"][0][key] = value
                 with self.assertRaises(ValueError):
                     self.validate(damaged)
+
+    def test_instrumentation_requires_successful_exit_and_exact_pass_line(self):
+        smoke.require_successful_instrumentation(b"Time: 1.0\n\nOK (1 test)\n", 0)
+        smoke.require_successful_instrumentation(b"OK (1 test)\r\n", 0)
+        for log, exit_code in (
+            (b"OK (1 test)\n", 1),
+            (b"OK (1 test)\n", -1),
+            (b"Not OK (1 test)\n", 0),
+            (b"OK (2 tests)\n", 0),
+            (b"FAILURES!!!\n", 0),
+        ):
+            with self.subTest(log=log, exit_code=exit_code), self.assertRaises(RuntimeError):
+                smoke.require_successful_instrumentation(log, exit_code)
 
     def test_rejects_changed_export(self):
         path = self.output / "short.wav"

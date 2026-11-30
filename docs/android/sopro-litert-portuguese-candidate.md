@@ -251,9 +251,12 @@ intended device and use its explicit ADB serial. Run from the repository root:
 
 No downloads occur in this runner. It uses app-private `run-as` staging, then
 runs the exact instrumentation test. The host requires all three fixed cases,
-verifies their WAV digests, frame counts, timings and measured PCM statistics,
-and rejects incomplete or differently attributed receipts. A timeout preserves
-private inputs until native ownership is resolved. On completion the runner
+verifies their WAV digests, frame counts, timings and measured PCM statistics
+within the PCM16 quantization bound, including AC RMS, sample jumps and
+near-clipping counts. It rejects incomplete or differently attributed receipts
+and a nonzero instrumentation command exit, even if a success line is present.
+A timeout or failed instrumentation command preserves private inputs until
+native ownership is resolved. On a successful command completion the runner
 removes only its own staged inputs; the private device evidence directory and
 host output remain for explicit local inspection. Remove them when no longer
 needed. The reference and outputs are not suitable for public CI uploads.

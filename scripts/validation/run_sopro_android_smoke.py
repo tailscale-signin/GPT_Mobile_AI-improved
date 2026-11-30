@@ -101,15 +101,36 @@ def validate_receipt(output, run_id, commit, reference_hash):
         peak = max(abs(sample) for sample in pcm) / 32768
         rms = math.sqrt(sum(sample * sample for sample in pcm) / frames) / 32768
         dc = sum(pcm) / frames / 32768
-        if any(abs(case[key] - value) > 1 / 32768 for key, value in (("peak", peak), ("rms", rms), ("dc", dc))):
-            raise ValueError("Signal measurements do not match exported PCM")
+        # The receipt describes the float signal before PCM16 quantization.
+        # One LSB covers rounding and positive saturation; a difference
+        # between two samples can differ by at most two LSBs.
+        lsb = 1 / 32768
+        ac_rms = math.sqrt(max(0., rms * rms - dc * dc))
+        max_jump = max((abs(pcm[i] - pcm[i - 1]) for i in range(1, frames)), default=0) / 32768
+        for key, value, tolerance in (
+            ("peak", peak, lsb), ("rms", rms, lsb), ("dc", dc, lsb),
+            ("ac_rms", ac_rms, lsb), ("max_sample_jump", max_jump, 2 * lsb),
+        ):
+            if abs(case[key] - value) > tolerance:
+                raise ValueError("Signal measurements do not match exported PCM: " + key)
         for key in ("near_clipped_frames", "internal_quiet_frames", "longest_internal_quiet_frames"):
             value = case.get(key)
             if type(value) is not int or not 0 <= value <= frames:
                 raise ValueError("Invalid frame count: " + key)
+        # At the near-clipping threshold, a quantized sample may have
+        # come from either side. Reject counts outside that uncertainty.
+        certainly_clipped = sum(abs(sample) / 32768 >= .999 + lsb for sample in pcm)
+        possibly_clipped = sum(abs(sample) / 32768 >= .999 - lsb for sample in pcm)
+        if not certainly_clipped <= case["near_clipped_frames"] <= possibly_clipped:
+            raise ValueError("Near-clipping count does not match exported PCM")
         if case["longest_internal_quiet_frames"] > case["internal_quiet_frames"]:
             raise ValueError("Inconsistent internal quiet interval")
     return receipt
+
+
+def require_successful_instrumentation(log, exit_code):
+    if exit_code != 0 or not re.search(rb"(?m)^OK \(1 test\)\r?$", log):
+        raise RuntimeError("Instrumentation did not report one passing test with a successful exit")
 
 
 class Device:
@@ -189,12 +210,15 @@ def main():
                    "-e", "soproSmokeReferenceAuthorized", "true",
                    "-e", "soproSmokeReferenceSha256", reference_hash, runner]
         safe_cleanup = False
+        exit_code = 0
         try:
             log = device.shell(shlex.join(command), timeout=1900)
             safe_cleanup = True
         except subprocess.CalledProcessError as error:
             log = error.stdout or b""
-            safe_cleanup = True
+            exit_code = error.returncode
+            # A failed transport/command does not prove the native owner
+            # has retired. Retain private inputs just as on a timeout.
         except subprocess.TimeoutExpired as error:
             (args.output / "instrumentation.log").write_bytes(error.stdout or b"")
             raise RuntimeError("Device test timed out; private inputs retained until the native owner retires") from error
@@ -207,8 +231,7 @@ def main():
             if case in observed:
                 device.pull_private(result_dir + "/" + case + ".wav", args.output / (case + ".wav"))
         validate_receipt(args.output, run_id, args.commit, reference_hash)
-        if not re.search(rb"OK \(1 test\)", log):
-            raise RuntimeError("Instrumentation did not report one passing test")
+        require_successful_instrumentation(log, exit_code)
         print("Three actual Android CPU audition WAVs verified. Accent, listening, playback and translation remain untested.")
     finally:
         if safe_cleanup:

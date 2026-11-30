@@ -683,7 +683,7 @@ private fun VoiceChatSessionScreen(
             localRecognition.automaticLanguages = captureLanguages()
             systemAudio.translationLanguages = captureLanguages()
             tuningConfiguration.apply(tuning, outputSpeechProfile().dictionaryLanguage, java.util.Locale.forLanguageTag(captureLanguage()).language)
-            audio.kokoroVoice = kokoroVoice
+            audio.kokoroVoice = portuguesePlaybackToken(kokoroVoice, outputSelection().factory)
             kokoroOutput?.configureThreads(kokoroThreads)
             kokoroOutput?.configurePacing(pause, performance)
             kokoroOutput?.configureCaptionAlignment(captions)
@@ -749,7 +749,7 @@ private fun VoiceChatSessionScreen(
         systemAudio.languageTag = captureLanguage()
         systemAudio.allowOnlineSpeech = onlineAllowed
         systemAudio.speechRate = rate
-        audio.kokoroVoice = kokoroVoice
+        audio.kokoroVoice = portuguesePlaybackToken(kokoroVoice, output.factory)
         kokoroOutput?.configureThreads(kokoroThreads)
         kokoroOutput?.configurePacing(pause, performance)
         kokoroOutput?.configureCaptionAlignment(captions)
@@ -776,8 +776,10 @@ private fun VoiceChatSessionScreen(
         portugueseOutput = null
         translationOutput = VoiceTranslationPlayback(target, factory)
         // Configure the destination before any translated phrase can open an audio stream.
-        kokoroOutput?.configureEngine(outputSelection().factory)
-        val canSpeak = outputSelection().canSpeak
+        val output = outputSelection()
+        audio.kokoroVoice = portuguesePlaybackToken(kokoroVoice, output.factory)
+        kokoroOutput?.configureEngine(output.factory)
+        val canSpeak = output.canSpeak
         if (!canSpeak) kokoroOutput?.cancelPrewarm()
         audio.synthesisSupported = canSpeak
         if (session.states.value.speaker != (spokenReplies && canSpeak) && (spokenReplies && canSpeak || !session.states.value.awaitingReply)) session.speaker()

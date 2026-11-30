@@ -775,9 +775,10 @@ private fun VoiceChatSessionScreen(
     fun applyTranslationOutput(target: VoiceTranslationTarget, factory: VoicePhraseEngineFactory?) {
         portugueseOutput = null
         translationOutput = VoiceTranslationPlayback(target, factory)
+        translationSetupNotice = translationVoiceRecoveryNotice(target, spokenReplies, factory)
         // Configure the destination before any translated phrase can open an audio stream.
         val output = outputSelection()
-        audio.kokoroVoice = portuguesePlaybackToken(kokoroVoice, output.factory)
+        audio.kokoroVoice = kokoroVoice ?: KokoroVoice.HEART.takeIf { output.canSpeak }
         kokoroOutput?.configureEngine(output.factory)
         val canSpeak = output.canSpeak
         if (!canSpeak) kokoroOutput?.cancelPrewarm()
@@ -823,8 +824,13 @@ private fun VoiceChatSessionScreen(
         val request = translationFactories.preparation(translationFactorySettings(), pair)
         try {
             val targets = listOfNotNull(pair.targetFor(pair.baseLanguage), pair.targetFor(pair.translationLanguage)).filter { it.canSpeak && backend.translationModelReady(it.targetLanguage) }
-            val prepared = targets.associate { target ->
-                translationVoiceKey(target) to backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
+            val prepared = buildMap {
+                for (target in targets) {
+                    val factory = prepareTranslationVoiceOrText(target, spokenReplies, null) {
+                        backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
+                    }
+                    if (factory != null) put(translationVoiceKey(target), factory)
+                }
             }
             currentCoroutineContext().ensureActive()
             translationFactories = translationFactories.publish(request, translationFactorySettings(), translationPair.validated(), prepared)
@@ -859,10 +865,8 @@ private fun VoiceChatSessionScreen(
                             if (target == null) {
                                 complete(VoiceDraftPreparation(rejection = "The spoken language is unclear. Choose the spoken language in Translation languages, then send your saved words."))
                             } else {
-                                val factory = if (target.canSpeak) {
-                                    translationFactories[translationVoiceKey(target)] ?: backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
-                                } else {
-                                    null
+                                val factory = prepareTranslationVoiceOrText(target, spokenReplies, translationFactories[translationVoiceKey(target)]) {
+                                    backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
                                 }
                                 currentCoroutineContext().ensureActive()
                                 complete(
@@ -876,7 +880,7 @@ private fun VoiceChatSessionScreen(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
-                            complete(VoiceDraftPreparation(rejection = "Install the voice pack for the selected translation language in Language settings, then retry the saved text."))
+                            complete(VoiceDraftPreparation(rejection = "Could not resolve the translation direction. Choose the spoken language in Translation languages, then send your saved words."))
                         }
                     }
                 }
@@ -1248,21 +1252,14 @@ private fun VoiceChatSessionScreen(
                         val target = selection.target
                         val acceptedOutput = translationOutput?.takeIf { it.target == target }
                         val ticket = translationReplayGeneration
-                        val factory = acceptedOutput?.factory?.takeIf { it.isReady() } ?: translationFactories[translationVoiceKey(target)]?.takeIf { it.isReady() } ?: if (shouldPrepareSpokenTranslation(target, backend.translationModelReady(target.targetLanguage))) {
-                            try {
-                                backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                null
-                            }
-                        } else {
-                            null
+                        val cached = acceptedOutput?.factory?.takeIf { it.isReady() }
+                            ?: translationFactories[translationVoiceKey(target)]
+                        val factory = prepareTranslationVoiceOrText(target, spokenReplies, cached) {
+                            backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
                         }
                         currentCoroutineContext().ensureActive()
                         // A suspended preparation cannot consume a newer reply or replace stopped playback.
                         if (ticket != translationReplayGeneration || !ownsAutomaticPreparation() || playback.peek(opening?.identity)?.identity != candidate.identity) return@LaunchedEffect
-                        if (target.canSpeak && factory == null && target.targetLanguage != "pt-PT") return@LaunchedEffect
                         applyTranslationOutput(target, factory)
                     }
                     VoiceTranslationPlaybackSelection.Ordinary -> {
@@ -1293,9 +1290,15 @@ private fun VoiceChatSessionScreen(
                         }
                     }
                 }
-            } else if (acceptedVoicePolicy(candidate.identity)?.targetLanguageTag == "pt-PT") {
-                // A muted/text-only delivery needs no model preparation and remains visible with captions off.
-                applyPortugueseOutput(null, null)
+            } else {
+                // Muted replies still own their actual translated destination and readable text.
+                val policy = acceptedVoicePolicy(candidate.identity) ?: return@LaunchedEffect
+                val selected = selectTranslationPlayback(policy, translationPair, translationOutput?.target, acceptedPortuguesePlayback(candidate.identity))
+                if (selected is VoiceTranslationPlaybackSelection.Translated) {
+                    applyTranslationOutput(selected.target, null)
+                } else if (policy.targetLanguageTag == "pt-PT") {
+                    applyPortugueseOutput(null, null)
+                }
             }
             if (!ownsAutomaticPreparation()) return@LaunchedEffect
             val next = playback.next(opening?.identity) ?: return@LaunchedEffect
@@ -2043,12 +2046,12 @@ private fun VoiceChatSessionScreen(
                     recognitionBackend = captureBackend(),
                     replyLanguage = replyLanguage,
                     portugueseProfile = portugueseProfile,
-                    textOnlyReply = !outputSelection().canSpeak,
+                    textOnlyReply = !outputSelection().canSpeak || translationMode && !spokenReplies,
                     portugueseReplayReady = portugueseReplayAvailable(
                         acceptedPortuguesePlayback(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision)),
                         backend.portugueseModel?.status
                     ),
-                    replyAvailabilityNotice = if (translationMode) null else replyAvailabilityNotice(),
+                    replyAvailabilityNotice = if (translationMode) translationSetupNotice else replyAvailabilityNotice(),
                     recognitionConfiguration = recognitionConfiguration,
                     replyLanguageProfiles = backend.replyLanguageProfiles(synthesis),
                     translationMode = translationMode,

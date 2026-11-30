@@ -2054,6 +2054,12 @@ private fun VoiceChatSessionScreen(
                     translationModel = translationModel,
                     portugueseModel = backend.portugueseModel,
                     portugueseModelEnabled = backend.loaded && !backend.removingPortugueseModel && !benchmarkRunning,
+                    portugueseSetupRequired = spokenReplies && if (translationMode) {
+                        translationPair.baseLanguage == "pt-PT" && translationPair.baseOutput == VoiceLanguageOutput.SPOKEN ||
+                            translationPair.translationLanguage == "pt-PT" && translationPair.translationOutput == VoiceLanguageOutput.SPOKEN
+                    } else {
+                        replyLanguage == "pt-PT" && replyOutput == VoiceLanguageOutput.SPOKEN
+                    },
                     translationRecognitionModel = translationRecognitionModel,
                     translationRecognitionConfiguration = translationRecognitionConfiguration,
                     forcedAlignmentModel = backend.pocketForcedAlignmentModel,

@@ -10,7 +10,7 @@ from urllib.parse import quote
 from urllib.request import urlopen
 
 MANIFEST = Path(__file__).with_name("sopro_litert_android_assets.json")
-REVISION = "b1d2073b8111950ebf35614f4fd70b01ddaac3fb"
+REVISION = "d680db9028c49511279c4063dbd525eed2a143c7"
 REPOSITORY = "litert-community/sopro-v2-turbo"
 BLOCK_BYTES = 1024 * 1024
 
@@ -50,7 +50,8 @@ def stage(root, entry, download=False, opener=urlopen):
     # Only the immutable publisher revision is used; never download a voice reference.
     source = entry["source"]
     destination(root, source)
-    url = "https://huggingface.co/" + REPOSITORY + "/resolve/" + REVISION + "/" + quote(source, safe="/")
+    revision = entry.get("revision", REVISION)
+    url = "https://huggingface.co/" + REPOSITORY + "/resolve/" + revision + "/" + quote(source, safe="/")
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".sopro-", delete=False) as output:
@@ -94,6 +95,11 @@ def validate_manifest(manifest):
     files = manifest["files"]
     if len(files) != 21 or len({entry["file"] for entry in files}) != 21:
         raise ValueError("Incomplete or duplicate asset inventory")
+    for entry in files:
+        revision = entry.get("revision", REVISION)
+        if (not isinstance(revision, str) or len(revision) != 40
+                or any(c not in "0123456789abcdef" for c in revision)):
+            raise ValueError("Invalid candidate asset revision")
     if any(type(entry["bytes"]) is not int or entry["bytes"] <= 0
            or len(entry["sha256"]) != 64
            or any(c not in "0123456789abcdef" for c in entry["sha256"])

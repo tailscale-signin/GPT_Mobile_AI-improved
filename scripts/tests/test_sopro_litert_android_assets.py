@@ -25,7 +25,8 @@ class SoproLiteRtAssetsTest(unittest.TestCase):
 
     def test_pinned_inventory(self):
         rows = ASSETS.validate_manifest(json.loads(ASSETS.MANIFEST.read_text(encoding="utf-8")))
-        self.assertEqual("b1d2073b8111950ebf35614f4fd70b01ddaac3fb", ASSETS.REVISION)
+        self.assertEqual("d680db9028c49511279c4063dbd525eed2a143c7", ASSETS.REVISION)
+        self.assertEqual("b1d2073b8111950ebf35614f4fd70b01ddaac3fb", rows[0]["revision"])
         self.assertEqual(21, len(rows))
         self.assertEqual(474013319, sum(row["bytes"] for row in rows))
 
@@ -40,6 +41,18 @@ class SoproLiteRtAssetsTest(unittest.TestCase):
         ASSETS.stage(self.root, self.entry, True, response)
         ASSETS.stage(self.root, self.entry, True, lambda *a, **k: self.fail("network"))
         self.assertEqual(self.data, (self.root / self.entry["file"]).read_bytes())
+
+    def test_per_asset_revision_override_is_used(self):
+        revision = "b1d2073b8111950ebf35614f4fd70b01ddaac3fb"
+        entry = {**self.entry, "revision": revision}
+
+        def response(url, timeout):
+            self.assertIn("/resolve/" + revision + "/", url)
+            self.assertNotIn("/resolve/" + ASSETS.REVISION + "/", url)
+            return io.BytesIO(self.data)
+
+        ASSETS.stage(self.root, entry, True, response)
+        self.assertEqual(self.data, (self.root / entry["file"]).read_bytes())
 
     def test_bad_download_is_not_installed(self):
         for data in (b"x", self.data + b"x", b"x" * len(self.data)):

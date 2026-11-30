@@ -16,7 +16,7 @@ internal object SoproTextSegments {
     fun plan(source: String, checkActive: () -> Unit, encode: (String) -> IntArray): List<Segment> {
         require(source.isNotBlank() && source.toByteArray(Charsets.UTF_8).size <= 16_384) { "SOPRO_INPUT_LIMIT" }
         require(!source.contains("<|") && !source.contains("|>")) { "SOPRO_TEXT_RESERVED_TAG" }
-        VoiceStreamFrames.utf8Boundaries(source)
+        requireWellFormedUnicode(source)
         val result = ArrayList<Segment>()
         fun split(start: Int, end: Int) {
             checkActive()
@@ -69,6 +69,16 @@ internal object SoproTextSegments {
         checkActive()
         check(result.joinToString("") { it.text } == source)
         return result
+    }
+
+    /** Same UTF-16 validity check as the playback byte-boundary map, without audio dependencies. */
+    fun requireWellFormedUnicode(text: String) {
+        var position = 0
+        while (position < text.length) {
+            val codePoint = text.codePointAt(position)
+            require(codePoint !in 0xD800..0xDFFF) { "STREAM_TEXT_INVALID" }
+            position += Character.charCount(codePoint)
+        }
     }
 
     private fun space(c: Char) = Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\u0085'

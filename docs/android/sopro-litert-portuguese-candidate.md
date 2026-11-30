@@ -261,3 +261,21 @@ needed. The reference and outputs are not suitable for public CI uploads.
 The validation command requires a debuggable target APK, not a signed release
 installation. A successful result qualifies only actual CPU candidate synthesis
 and lease retirement for that specific source/model/reference combination.
+
+## Independent tokenizer qualification
+
+Use the original publisher tokenizer and official SentencePiece 0.2.1 in an
+environment that has Kotlin/JVM and Java installed:
+
+    python scripts/validation/qualify_sopro_tokenizer.py --model /path/to/sopro/host_assets/tokenizer.model --output /path/to/new-parity-results
+
+This compiles the actual production Kotlin tokenizer and segmenter with a
+host-only entry point, with no Android stubs or substitute tokenization. Fixed
+fixtures cover the three audition phrases, regional vocabulary, diacritics,
+punctuation, clitics, numbers, Unicode normalization, byte fallback and the
+token limit. Text preparation is compared separately from the official
+SentencePiece token IDs. The receipt binds the exact model and source digests
+and fails if any case differs or if the source/model changes during the run.
+Offline control tests do not substitute for a run with the pinned model.
+No inference, accent quality or Android playback is qualified by tokenizer
+parity alone. No reference recording or conversation is used.

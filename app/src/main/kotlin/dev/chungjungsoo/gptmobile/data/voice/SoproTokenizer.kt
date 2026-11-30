@@ -60,7 +60,7 @@ internal class SoproTokenizer private constructor(
     fun encode(text: String, checkActive: () -> Unit = {}): IntArray {
         require(text.isNotBlank() && text.toByteArray(Charsets.UTF_8).size <= 16_384)
         require(!text.contains("<|") && !text.contains("|>")) { "SOPRO_TEXT_RESERVED_TAG" }
-        VoiceStreamFrames.utf8Boundaries(text)
+        SoproTextSegments.requireWellFormedUnicode(text)
         checkActive()
         val data = normalize("<|lang_pt|> " + prepareText(text), checkActive)
         val scores = FloatArray(data.size + 1) { Float.NEGATIVE_INFINITY }

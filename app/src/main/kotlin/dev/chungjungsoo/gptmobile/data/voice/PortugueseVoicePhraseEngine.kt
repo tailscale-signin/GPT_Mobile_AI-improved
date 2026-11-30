@@ -6,6 +6,47 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+/**
+ * Frame-preserving conditioning of complete native phrases. A gentle 6 kHz low-pass blend
+ * attenuates vocoder whistles, edge ramps remove splice clicks, and a single peak gain
+ * leaves headroom without amplifying quiet voices or hard-clipping individual samples.
+ * Do not reset this filter at the 200 ms PCM transport boundaries.
+ */
+internal object PortugueseSpeechPcm {
+    const val REVISION = "pt-phrase-condition-v1"
+    const val PEAK_LIMIT = .82f
+    private const val EDGE_FRAMES = 144
+
+    fun condition(input: FloatArray): FloatArray {
+        require(input.isNotEmpty() && input.all { it.isFinite() && abs(it) <= 1f }) { "PORTUGUESE_PCM_INVALID" }
+        val output = FloatArray(input.size)
+        var x1 = 0f
+        var x2 = 0f
+        var y1 = 0f
+        var y2 = 0f
+        val edge = minOf(EDGE_FRAMES, input.size / 2)
+        var peak = 0f
+        for (i in input.indices) {
+            val x = input[i]
+            // Butterworth biquad at 6 kHz / 24 kHz, Q = 1/sqrt(2).
+            val y = .29289322f * x + .58578644f * x1 + .29289322f * x2 - .17157288f * y2
+            x2 = x1
+            x1 = x
+            y2 = y1
+            y1 = y
+            val ramp = if (edge == 0) 1f else minOf(i, input.lastIndex - i, edge).toFloat() / edge
+            val sample = (.15f * x + .85f * y) * ramp
+            output[i] = sample
+            peak = maxOf(peak, abs(sample))
+        }
+        val gain = if (peak > PEAK_LIMIT) PEAK_LIMIT / peak else 1f
+        if (gain < 1f) {
+            for (i in output.indices) output[i] *= gain
+        }
+        return output
+    }
+}
+
 /** Bounded phrase inference feeds the existing PCM queue without waiting for caption analysis. */
 internal class PortugueseVoicePhraseEngine(
     private val session: PortugueseSpeechSession,
@@ -114,9 +155,9 @@ internal class PortugueseVoicePhraseEngine(
                 require(audio.samples.isNotEmpty() && audio.samples.size <= TinyVocaPortuguese.MAX_FRAMES * TinyVocaPortuguese.HOP) { "PORTUGUESE_AUDIO_LIMIT" }
                 require(totalFrames + audio.samples.size <= frameLimit && audio.inferenceMicros >= 0) { "PORTUGUESE_STREAM_LIMIT" }
                 require(audio.appliedGain.isFinite() && audio.appliedGain > 0f && audio.appliedGain <= 1f) { "PORTUGUESE_GAIN_INVALID" }
+                val conditioned = PortugueseSpeechPcm.condition(audio.samples)
                 var phraseNonSilent = false
-                audio.samples.forEach { sample ->
-                    require(sample.isFinite() && abs(sample) <= 1f) { "PORTUGUESE_PCM_INVALID" }
+                conditioned.forEach { sample ->
                     val magnitude = abs(sample).toDouble()
                     peak = maxOf(peak, magnitude)
                     squares += sample.toDouble() * sample
@@ -131,7 +172,7 @@ internal class PortugueseVoicePhraseEngine(
                 while (offset < audio.samples.size) {
                     checkActive()
                     val end = minOf(offset + CHUNK_FRAMES, audio.samples.size)
-                    tempo.accept(VoicePcmChunk(audio.samples.copyOfRange(offset, end), wordCues = if (offset == 0) cues else emptyList()), ::forward)
+                    tempo.accept(VoicePcmChunk(conditioned.copyOfRange(offset, end), wordCues = if (offset == 0) cues else emptyList()), ::forward)
                     offset = end
                 }
                 totalFrames += audio.samples.size

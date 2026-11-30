@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "34f6b16490be8ff3f0fd0af17965d98d8975f45e7f818681136a925aea00070b",
+  "source_digest": "9d1cfa39f15e8bb5e9d053300a1a52d8495eb784bb652f4efdbd590fa60cb781",
   "file_count": 3456,
-  "indexed_line_count": 599033,
+  "indexed_line_count": 599037,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 52135
+      "indexed_line_count": 52139
     },
     {
       "id": "agent_tools",
@@ -830,8 +830,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "4d28872f8459c4c5c57cf63ffc04ed2364110d10bd31fb91f9034d92e61c0c39",
-      "indexed_lines": 3484
+      "sha256": "8cc88ae68b2e8351982d7a84c71bef6072e067a5853232e88f8d2a49a9d4eae9",
+      "indexed_lines": 3486
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerSegmentChain.kt",
@@ -1649,8 +1649,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiInvestigationRecovery.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "063c98dc5b973ca1d6356cf3dc008ebb6780e1815f8a7dc0743825940a49e5a7",
-      "indexed_lines": 593
+      "sha256": "3917cf90b844a9ac48d5de23fc69a0976e189b4642c93330d0fee44fc82a82a7",
+      "indexed_lines": 595
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiReadProgress.kt",

@@ -1,8 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,6 +25,60 @@ internal object GitHubCapabilityReadiness {
         tool.name.substringBefore("__") != "github_decide" &&
         tool.name != ProgressiveToolCatalog.NAME &&
         (ProgressiveToolCatalog.isGitHubTool(tool) || tool.name.isGatewayRepositoryTool())
+
+    private const val PROBE_PREFIX = "github-session-preflight-"
+    private val accessBlockers = setOf(
+        "AUTH_REQUIRED", "GITHUB_AUTHORIZATION_UNVERIFIED", "GITHUB_AUTHENTICATION_REQUIRED",
+        "PERMISSION_DENIED", "PERMISSION_REVOKED", "GITHUB_ENDPOINT_PERMISSION_REQUIRED",
+        "GITHUB_SSO_REQUIRED", "GITHUB_FORBIDDEN_UNKNOWN", "GITHUB_NOT_FOUND_OR_INACCESSIBLE",
+        "GITHUB_REPOSITORY_UNAVAILABLE", "GITHUB_REF_UNAVAILABLE"
+    )
+
+    /** Plan a single read from trusted native selection metadata, never from model prose. */
+    fun statusProbe(tools: List<AgentToolDefinition>): ProviderEvent.ToolCall? {
+        val contexts = tools.filter {
+            it.modelVisible &&
+                GitHubOperationTool.operationName(it.name) == "github_context" &&
+                it.githubSelectedRepository?.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) == true &&
+                !it.githubSelectedRef.isNullOrBlank()
+        }.groupBy { Triple(it.name.substringAfter("__", ""), it.githubSelectedRepository, it.githubSelectedRef) }
+        val selected = contexts.values.singleOrNull() ?: return null
+        for (tool in selected.sortedBy { !it.name.substringBefore("__").endsWith("_inspect") }) {
+            val repository = requireNotNull(tool.githubSelectedRepository)
+            val args = buildJsonObject {
+                put("action", "status")
+                put("owner", repository.substringBefore('/'))
+                put("repo", repository.substringAfter('/'))
+                put("ref", requireNotNull(tool.githubSelectedRef))
+                put("verify_live", true)
+            }
+            val projected = GitHubActionSchema.project(tool, "status") ?: continue
+            if (ToolArgumentValidator.errors(args, projected.inputSchema).isNotEmpty()) continue
+            return ProviderEvent.ToolCall(PROBE_PREFIX + GitHubEvidenceBook.digest(tool.name + args.toString()).take(24), tool.name, args)
+        }
+        return null
+    }
+
+    /** Only the current probe's typed result can stop dependent acquisition. */
+    fun probeFailure(exchange: AgentToolExchange): ProviderEvent.Failed? {
+        val call = exchange.calls.singleOrNull()?.takeIf { it.callId.startsWith(PROBE_PREFIX) && GitHubOperationTool.operationName(it.name) == "github_context" && it.arguments["action"] == JsonPrimitive("status") && it.arguments["verify_live"] == JsonPrimitive(true) } ?: return null
+        val result = exchange.results.singleOrNull { it.callId == call.callId } ?: return null
+        val code = result.errorCode?.takeIf { it in accessBlockers && result.isError && !result.sharedResult } ?: return null
+        val guidance = when (code) {
+            "GITHUB_AUTHORIZATION_UNVERIFIED", "GITHUB_AUTHENTICATION_REQUIRED" -> "Verify the selected connection and its credential readiness. This failure alone does not establish remote credential rejection."
+            else -> GitHubFailurePolicy.recoveryHint(code)
+        }
+        return ProviderEvent.Failed(
+            "GitHub repository access preflight did not pass ($code). $guidance The probe receipt and unfinished task remain saved; no dependent operation was started.",
+            errorCode = code,
+            taskOutcome = "BLOCKED",
+            failureDetails = buildJsonObject {
+                put("failed_stage", "tool_readiness")
+                put("retryable", false)
+                put("recovery_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
+            }
+        )
+    }
 
     fun initialFailure(advertised: List<AgentToolDefinition>, authorized: List<AgentToolDefinition>): ProviderEvent.Failed? {
         if (advertised.any(::executable) || authorized.any(::executable)) return null

@@ -759,6 +759,31 @@ class GitHubSavedPageCapacityTest {
         assertNull(state.owedPageSchema(pending, first.tools, history.take(1)))
     }
 
+    @Test fun exhaustedRecoveryCannotReserveTheSchemaAheadOfAnotherPendingPage() {
+        val first = Fixture("first", "github_context__first")
+        val second = Fixture("second", "github_context__second")
+        val history = listOf(first, second).mapIndexed { index, fixture ->
+            val call = requireNotNull(fixture.next(tokens = 3000)).copy(callId = "owed-$index")
+            val original = fixture.read(call)
+            val projected = original.copy(content = requireNotNull(GitHubReplayRecovery.compact(original.content, 512)))
+            AgentToolExchange(listOf(call), listOf(projected))
+        }
+        val state = GitHubReplayRecovery.State(history.flatMap { it.calls }, history.flatMap { it.results })
+        val pending = state.pendingSavedPageDeliveries(history, emptyMap())
+        val authorized = first.tools + second.tools
+        val attempted = requireNotNull(state.restoreMissingPage(pending, history, authorized))
+        assertEquals(first.route, attempted.name)
+        state.record(listOf(attempted))
+
+        // With only one schema slot, the unavailable first page must not starve the second.
+        val selected = requireNotNull(state.owedPageSchema(pending, authorized, history))
+        assertEquals(second.route, selected.name)
+        assertEquals(second.route, state.restoreMissingPage(pending, history, listOf(selected))?.name)
+        assertEquals(second.route, state.owedPageSchema(pending, authorized, history, reopenAvailable = true)?.name)
+        assertNull(state.owedPageSchema(pending, first.tools, history))
+        assertNull(state.owedPageSchema(pending, authorized, history, pageBudget = 512))
+    }
+
     internal class Fixture(sourceLabel: String = "", val route: String = "github_context__" + "a".repeat(140)) {
         private val views = GitHubResultViews(pageBytes = 8192)
         val tools = listOf(GitHubOperationTool.definition("github_context", route))

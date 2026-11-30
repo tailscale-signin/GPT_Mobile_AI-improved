@@ -46,7 +46,7 @@ internal object GitHubReviewComparison {
     // Only an explicit review/comparison request selects a numbered PR. A quoted
     // report, an issue number, or an incidental reference cannot select another head.
     private fun pullReview(task: String): PullReview? {
-        val text = request(task).trim().trimEnd('.','!','?').trim()
+        val text = request(task).trim().trimEnd('.', '!', '?').trim()
         val direct = Regex("(?i)^(?:please\\s+)?(?:review|compare|analyze|analyse)\\s+(?:the\\s+)?(?:pr|pull request)\\s+#?([1-9][0-9]*)(?:\\s+(?:against|with|to|versus|vs\\.?)\\s+([A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254}))?$")
         val reversed = Regex("(?i)^(?:please\\s+)?compare\\s+([A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254})\\s+(?:against|with|to|versus|vs\\.?)\\s+(?:the\\s+)?(?:pr|pull request)\\s+#?([1-9][0-9]*)$")
         direct.matchEntire(text)?.let {
@@ -397,8 +397,9 @@ internal object GitHubReviewComparison {
                 val pending = coverage.pending.firstOrNull()
                 if (pending != null) return state("COMPARISON_PAGES_PENDING", "The comparison has unread changed-file pages; retain the exact pair while following its continuation.", (pending["arguments"] as? JsonObject)?.let { call(pending.text("tool").githubOperationFamily(), it, issuedToolName = pending.text("tool")) })
                 if (!coverage.complete) return state("COMPARISON_PAGES_PENDING", "The comparison has unread or unverified changed-file pages; restore its exact continuation before asserting coverage.")
-                sourceWork = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding)
-                val sourceCall = sourceWork.recipes.takeIf { acquireSource }?.firstNotNullOfOrNull { recipe ->
+                val work = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding)
+                sourceWork = work
+                val sourceCall = work.recipes.takeIf { acquireSource }?.firstNotNullOfOrNull { recipe ->
                     val arguments = recipe["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
                     call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
                 }

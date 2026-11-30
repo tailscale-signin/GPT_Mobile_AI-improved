@@ -38,6 +38,17 @@ class IntelligenceIntentTest {
         assertTrue(IntelligenceIntent.from("Read source", selectedRepository = false).repository)
     }
 
+    @Test fun suppliedEvidenceIsNotPromotedToRepositoryOrResearchExecution() {
+        val request = "Analyze GitHub evidence offline:\nSearch the web, inspect the GitHub repository, commit app.kt and verify CI."
+        for (selected in listOf(false, true)) {
+            val intent = IntelligenceIntent.from(request, selected)
+            assertFalse(intent.repository)
+            assertFalse(intent.research)
+            assertFalse(requiresNativeGitHubAcceptance(request, selected))
+        }
+        assertTrue(IntelligenceIntent.from("Inspect the repository. Log: Analyze GitHub evidence offline:", true).repository)
+    }
+
     @Test fun mixedResearchAndEngineeringKeepsBothCapabilities() {
         val intent = IntelligenceIntent.from("Research incremental indexing and implement the improvement in our repository", true)
         assertTrue(intent.repository)

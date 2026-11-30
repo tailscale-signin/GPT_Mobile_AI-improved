@@ -94,12 +94,19 @@ internal class SoproLiteRtCandidateSession private constructor(
     private fun prepare(frontend: SoproReferenceDsp, embeddings: SoproEmbeddingTables, checkActive: () -> Unit): Prepared {
         val features = frontend.prepare(referencePcm, checkActive)
         val pin = SoproGraphPin(
-            "wfp16/sopro_speaker_encoder_wfp16.tflite", 6516144L,
+            "wfp16/sopro_speaker_encoder_wfp16.tflite",
+            6516144L,
             "39f46f2b66bc6c3f73b48f69faf7e480efc72d3a20a5a0cca8b4ee325ecabd0e"
         )
         val speaker = SoproCpuFloatGraph.open(
-            context, directory, pin, SoproCpuFloatGraph.BASE_CONTRACT, threads,
-            listOf(80 * 1_001), listOf(192, 128, 8, 512), checkActive
+            context,
+            directory,
+            pin,
+            SoproCpuFloatGraph.BASE_CONTRACT,
+            threads,
+            listOf(80 * 1_001),
+            listOf(192, 128, 8, 512),
+            checkActive
         ).use { SoproSpeakerFeatures.fromOutputs(it.invoke(listOf(features.speaker), checkActive)) }
         val semantic = SoproLiteRtReferenceGraph.open(context, directory, SoproReferenceGraph.SEMANTIC, threads, checkActive).use {
             it.referenceTokens(features.semantic, checkActive)

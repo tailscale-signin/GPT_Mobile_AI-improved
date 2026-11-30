@@ -52,7 +52,7 @@ class SoproReferenceDspTest {
             val doubleMagnitudeSquared = SoproReferenceFft(size).power(input, false)
             val floatMagnitude = SoproReferenceFft(size).power(input, true)
             assertEquals((size * .0625).let { it * it }, doubleMagnitudeSquared[13].toDouble(), .03)
-            assertEquals(size * .125, floatMagnitude[13], .02f)
+            assertEquals(size * .0625, floatMagnitude[13].toDouble(), .02)
             assertTrue(doubleMagnitudeSquared.all(Float::isFinite))
             assertTrue(floatMagnitude.all(Float::isFinite))
         }

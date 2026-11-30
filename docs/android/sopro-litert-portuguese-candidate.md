@@ -214,3 +214,29 @@ and retirement quarantine. The preview deliberately exports rather than taking
 over active voice playback. Listen to the file independently; regional labels
 do not establish accent authenticity. No automatic downloads or default route
 changes. Actual model output and device UI remain unqualified until tested.
+
+## Real Android CPU qualification entry point
+
+`SoproAndroidAuditionSmokeTest#verifiedCpuModelProducesFixedPortugueseAuditions`
+executes the complete production candidate path on an Android device. It is
+opt-in only. A specified run ID makes absent assets, a wrong reference hash,
+wrong APK commit, failed generation or incomplete lease retirement a failure.
+The three fixed phrases run through the shared native gate and real pinned
+model loader. Each actual WAV is retained locally with SHA-256, duration,
+first delivered PCM, complete generation time, real-time factor, RMS, DC,
+near-clipping and internal quiet intervals. The receipt is progressively written
+and never claims physical audio presentation, native listening, word timing,
+GPU/NPU placement or translation qualification. Model removal is checked after
+success; uncertain native ownership retains the isolated model for inspection.
+
+To run, use a debug target APK and matching instrumentation APK from the exact
+commit, with an authorized 10–20 second 24 kHz mono PCM16 WAV. The staging
+script described below transfers only into the target app's private cache.
+Do not publish the reference or generated WAVs in public CI artifacts. Use
+a synthetic permitted reference for automated qualification and independently
+listen to permitted regional references on the handset.
+
+The settings audition now displays observed generation and first PCM timing,
+internal quiet intervals, and near-clipped samples. Its preview is still local
+WAV export, not ordinary voice playback. The additional numeric probes cannot
+establish speech quality or regional authenticity.

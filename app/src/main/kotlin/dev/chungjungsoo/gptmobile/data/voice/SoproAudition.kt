@@ -4,7 +4,6 @@ import android.content.Context
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
-import kotlin.math.sqrt
 
 /** Explicit local experiment, not a reply backend or a native-listener qualification. */
 internal object SoproAudition {
@@ -17,7 +16,11 @@ internal object SoproAudition {
     private val busy = AtomicBoolean()
     private val retained = AtomicReference<Any?>(null)
 
-    data class Result(val wav: ByteArray, val frames: Int, val elapsedMs: Long, val rms: Double, val peak: Float)
+    data class Result(val wav: ByteArray, val elapsedMs: Long, val firstPcmMs: Long, val metrics: SoproSignalMetrics) {
+        val frames get() = metrics.frames
+        val rms get() = metrics.rms
+        val peak get() = metrics.peak
+    }
 
     fun run(context: Context, store: SoproCandidateModelStore, reference: FloatArray, phraseId: String, checkActive: () -> Unit): Result {
         require(phrases.any { it.first == phraseId }) { "SOPRO_AUDITION_PHRASE" }
@@ -31,18 +34,16 @@ internal object SoproAudition {
                 val validator = VoiceStreamFrames(text)
                 val pcm = FloatArray(VoiceStreamFrames.MAX_STREAM_FRAMES.toInt())
                 var count = 0
-                var squares = 0.0
-                var peak = 0f
+                var firstPcmMs: Long? = null
                 val started = System.nanoTime()
                 store.createEngine(context, 4, reference, 1729L, { retained.set(it) }, checkActive).use { engine ->
                     engine.stream(text, 0, 1f) { chunk ->
                         checkActive()
                         validator.accept(chunk)
+                        if (chunk.samples.isNotEmpty() && firstPcmMs == null) firstPcmMs = (System.nanoTime() - started) / 1_000_000
                         require(chunk.samples.size <= pcm.size - count) { "SOPRO_REPLY_FRAME_LIMIT" }
                         for (sample in chunk.samples) {
                             require(sample.isFinite() && abs(sample) < 1f) { "SOPRO_PCM_INVALID" }
-                            squares += sample.toDouble() * sample
-                            peak = maxOf(peak, abs(sample))
                         }
                         chunk.samples.copyInto(pcm, count)
                         count += chunk.samples.size
@@ -51,9 +52,11 @@ internal object SoproAudition {
                     validator.finish()
                 }
                 checkActive()
-                require(count > 0 && peak > 0f) { "SOPRO_PCM_EMPTY" }
-                val wav = SoproAuditionWav.encode(pcm.copyOf(count))
-                Result(wav, count, (System.nanoTime() - started) / 1_000_000, sqrt(squares / count), peak)
+                val elapsed = (System.nanoTime() - started) / 1_000_000
+                val samples = pcm.copyOf(count)
+                val metrics = SoproSignalMetrics.measure(samples, checkActive)
+                val wav = SoproAuditionWav.encode(samples)
+                Result(wav, elapsed, requireNotNull(firstPcmMs), metrics)
             }
         } finally {
             busy.set(false)

@@ -381,3 +381,15 @@ partial tails), strict threshold comparisons, linear 10th-percentile interpolati
 and 80 ms fade-out without fade-in. This removes the previous extra gain clamp
 and threshold cap, both of which could change quiet-reference output. Source:
 https://huggingface.co/litert-community/sopro-v2-turbo/blob/31783de786026dce1bca10c14873edbce4ac4819/conversion/host_postprocess.py
+
+## Publisher DSP parity gate
+
+The speech-engine CI now compares the actual production Kotlin resampler and
+speaker/semantic/acoustic mel frontends against the publisher's NumPy 2.5.5
+`conversion/host_dsp.py` formulas using the exact pinned FP32 constants and a
+deterministic synthetic ten-second signal. Speaker/semantic FFTs use the
+publisher's double-precision NumPy path before FP32 magnitude conversion; the
+acoustic FFT uses the explicit FP32 path. The job retains only per-feature
+shape, maximum absolute error, RMSE and source/model hashes. It downloads only
+the 446 KB DSP constants, not model graphs or reference audio. Numerical gates
+are independent of speech quality and Android device qualification.

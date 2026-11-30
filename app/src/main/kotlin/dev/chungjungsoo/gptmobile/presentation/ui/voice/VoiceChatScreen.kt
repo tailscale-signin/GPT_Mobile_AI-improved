@@ -2062,9 +2062,10 @@ private fun VoiceChatSessionScreen(
                     portugueseReplayReady = portugueseReplayAvailable(
                         acceptedPortuguesePlayback(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision)),
                         backend.portugueseModel?.status
-                    ) || translationOutput?.target?.let { target ->
-                        target.canSpeak && backend.translationModelReady(target.targetLanguage)
-                    } == true,
+                    ) ||
+                        translationOutput?.target?.let { target ->
+                            target.canSpeak && backend.translationModelReady(target.targetLanguage)
+                        } == true,
                     replyAvailabilityNotice = if (translationMode) translationSetupNotice else replyAvailabilityNotice(),
                     recognitionConfiguration = recognitionConfiguration,
                     replyLanguageProfiles = backend.replyLanguageProfiles(synthesis),

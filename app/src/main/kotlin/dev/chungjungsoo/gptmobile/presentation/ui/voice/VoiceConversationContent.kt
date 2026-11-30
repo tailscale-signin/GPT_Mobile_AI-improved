@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
+import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInterruptionStatus
@@ -136,7 +137,8 @@ internal data class VoiceConversationUiState(
     val forcedAlignmentEnabled: Boolean = true,
     val portugueseModel: LocalVoiceModelState? = null,
     val portugueseModelEnabled: Boolean = true,
-    val portugueseReplayReady: Boolean = false
+    val portugueseReplayReady: Boolean = false,
+    val portugueseSetupRequired: Boolean = false
 )
 
 internal class VoiceConversationActions(
@@ -422,6 +424,26 @@ private fun VoiceConversationRecovery(state: VoiceConversationUiState, actions: 
     }
     state.session.notice?.let {
         Text(it, Modifier.padding(top = 16.dp).widthIn(max = 360.dp), style = MaterialTheme.typography.bodyMedium, color = if (state.remaining > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+    }
+    if (state.portugueseSetupRequired) {
+        when (state.portugueseModel?.status) {
+            LocalVoiceModelStatus.READY -> Unit
+            LocalVoiceModelStatus.CHECKING -> Text("Checking Portuguese voices…", style = MaterialTheme.typography.bodySmall)
+            LocalVoiceModelStatus.DOWNLOADING -> {
+                Text("Downloading Portuguese voices…", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = actions.cancelPortugueseModel) { Text("Cancel Portuguese download") }
+            }
+            else -> {
+                TextButton(
+                    onClick = actions.installPortugueseModel,
+                    enabled = state.portugueseModelEnabled && !state.session.awaitingReply,
+                    modifier = Modifier.testTag("voice_portuguese_download_recovery")
+                ) {
+                    Text(if (state.portugueseModel?.status == LocalVoiceModelStatus.FAILED) "Retry Portuguese voices" else "Download Portuguese voices")
+                }
+                state.portugueseModel?.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
     }
     state.session.recoveryAction?.let { action ->
         TextButton(onClick = { actions.repair(action) }) { Text(voiceRepairLabel(action)) }

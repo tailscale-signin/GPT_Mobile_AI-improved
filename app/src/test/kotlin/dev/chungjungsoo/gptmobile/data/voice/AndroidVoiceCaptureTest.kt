@@ -370,6 +370,33 @@ class AndroidVoiceCaptureTest {
         verify(fixture.record).release()
     }
 
+    @Test fun failedRecorderReleaseRemainsUnconfirmedAndIsNeverRetried() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        fixture.capture.start()
+        val original = IllegalStateException("native recorder release failed")
+        doThrow(original).`when`(fixture.record).release()
+        assertSame(original, assertThrows(IllegalStateException::class.java) { fixture.capture.close() })
+        assertSame(original, assertThrows(IllegalStateException::class.java) { fixture.capture.close() })
+        assertTrue(fixture.capture.read().isEmpty())
+        verify(fixture.record).release()
+        verify(fixture.manager).abandonAudioFocusRequest(any(AudioFocusRequest::class.java))
+    }
+
+    @Test fun failedFocusCleanupDoesNotReplaceTheRecorderReleaseFailure() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        fixture.capture.start()
+        val original = IllegalStateException("native recorder release failed")
+        val focusFailure = IllegalStateException("focus cleanup failed")
+        doThrow(original).`when`(fixture.record).release()
+        doThrow(focusFailure).`when`(fixture.manager).abandonAudioFocusRequest(any(AudioFocusRequest::class.java))
+        val failure = assertThrows(IllegalStateException::class.java) { fixture.capture.close() }
+        assertSame(original, failure)
+        assertEquals(listOf(focusFailure), failure.suppressed.toList())
+        assertSame(original, assertThrows(IllegalStateException::class.java) { fixture.capture.close() })
+        verify(fixture.record).release()
+        verify(fixture.manager).abandonAudioFocusRequest(any(AudioFocusRequest::class.java))
+    }
+
     private class Fixture(focusResult: Int = AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
         val context = RuntimeEnvironment.getApplication()
         val manager = mock(AudioManager::class.java)

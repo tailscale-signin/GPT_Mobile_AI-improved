@@ -1084,6 +1084,7 @@ internal class AndroidVoiceCapture(
     private var filled = 0
     private var capturedSamples = 0L
     private var waitedForInputRoute = false
+    private var releaseFailure: Throwable? = null
 
     @Volatile private var stopped = false
 
@@ -1274,15 +1275,28 @@ internal class AndroidVoiceCapture(
     }
 
     override fun close() = synchronized(lock) {
+        // A failed native release is not proof of retirement. Keep the recorder
+        // and surface the original failure to the owner; never retry destruction.
+        releaseFailure?.let { throw it }
         stop()
         runCatching { echoCanceler?.release() }
         runCatching { noiseSuppressor?.release() }
         echoCanceler = null
         noiseSuppressor = null
-        runCatching { recorder?.release() }
-        recorder = null
-        focus?.let { manager?.abandonAudioFocusRequest(it) }
-        focus = null
+        val recorderFailure = runCatching { recorder?.release() }.exceptionOrNull()
+        if (recorderFailure == null) recorder = null
+        // Give up output focus even when native microphone release failed.
+        val focusFailure = runCatching { focus?.let { manager?.abandonAudioFocusRequest(it) } }.exceptionOrNull()
+        if (focusFailure == null) focus = null
+        val failure = recorderFailure ?: focusFailure
+        if (failure != null) {
+            if (recorderFailure != null && focusFailure != null && recorderFailure !== focusFailure) {
+                recorderFailure.addSuppressed(focusFailure)
+            }
+            releaseFailure = failure
+            throw failure
+        }
+        Unit
     }
 }
 

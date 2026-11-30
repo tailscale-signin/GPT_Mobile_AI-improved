@@ -147,7 +147,9 @@ class GitHubClaimRepairTest {
         for (interruptBeforeProvider in listOf(true, false)) {
             val harness = Harness(request())
             val cancelled = CancellationException("process interrupted")
-            if (interruptBeforeProvider) harness.onSaved = { if (it["attempt_state"] == JsonPrimitive("IN_FLIGHT")) throw cancelled }
+            if (interruptBeforeProvider) harness.onSaved = {
+                if (it["attempt_state"] == JsonPrimitive("IN_FLIGHT") && it["schema_repairs_reserved"] == JsonPrimitive(1)) throw cancelled
+            }
             try {
                 harness.collect { if (it == 1) completed(invalid) else flow { throw cancelled } }
                 throw AssertionError("Expected interruption")
@@ -161,6 +163,31 @@ class GitHubClaimRepairTest {
             assertEquals(JsonPrimitive("SAVED_REPAIR_ATTEMPT_REQUIRES_INSPECTION"), failed.observations?.get("claim_extraction_repair_blocker"))
             assertTrue(resumed.prompts.isEmpty())
         }
+    }
+
+    @Test fun acceptedInitialClaimExtractionInterruptionRetainsDispatchOwnership() = runBlocking {
+        val harness = Harness(request())
+        val interrupted = ProviderEvent.Failed(
+            "Accepted response interrupted",
+            errorCode = "CONNECTION_ABORTED",
+            invocationId = "initial-invocation",
+            transportComplete = false,
+            failureDetails = buildJsonObject {
+                put("remote_acceptance", "YES")
+                put("request_replay_allowed", false)
+            }
+        )
+        val failed = failure {
+            harness.collect { flowOf(ProviderEvent.ThinkingDelta("partial reasoning"), interrupted) }
+        }
+        assertSame(interrupted, failed.providerFailure)
+        assertEquals("CONNECTION_ABORTED", failed.code)
+        assertEquals(listOf(8), harness.limits())
+        assertEquals(JsonPrimitive("IN_FLIGHT"), harness.checkpoints.first()["attempt_state"])
+        assertEquals(JsonPrimitive("IN_FLIGHT"), harness.retained?.get("attempt_state"))
+        val resumed = Harness(harness.request).also { it.retained = harness.retained }
+        assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { resumed.collect { error("Accepted attempt must not be replayed") } }.code)
+        assertTrue(resumed.prompts.isEmpty())
     }
 
     @Test fun completedOutputReductionStillPermitsOneSchemaCorrectionAtTheMinimumSize() = runBlocking {
@@ -209,7 +236,11 @@ class GitHubClaimRepairTest {
             val failed = failure { harness.collect { stream } }
             assertEquals(listOf(8), harness.limits())
             assertFalse(failed.repairAllowed)
-            assertTrue(harness.checkpoints.isEmpty())
+            assertEquals(JsonPrimitive("IN_FLIGHT"), harness.checkpoints.first()["attempt_state"])
+            assertTrue(harness.retained?.get("attempt_state") in setOf(JsonPrimitive("IN_FLIGHT"), JsonPrimitive("BLOCKED")))
+            val resumed = Harness(harness.request).also { it.retained = harness.retained }
+            assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { resumed.collect { error("Unsettled or blocked attempt must not be replayed") } }.code)
+            assertTrue(resumed.prompts.isEmpty())
         }
     }
 
@@ -352,7 +383,9 @@ class GitHubClaimRepairTest {
             val harness = Harness(request())
             val cancelled = CancellationException("output reduction interrupted")
             val outputLimit = ProviderEvent.Failed("Output ceiling", errorCode = "OUTPUT_LIMIT", transportComplete = true)
-            if (interruptBeforeProvider) harness.onSaved = { if (it["attempt_state"] == JsonPrimitive("IN_FLIGHT")) throw cancelled }
+            if (interruptBeforeProvider) harness.onSaved = {
+                if (it["attempt_state"] == JsonPrimitive("IN_FLIGHT") && it["output_reduced"] == JsonPrimitive(true)) throw cancelled
+            }
             try {
                 harness.collect {
                     if (it == 1) flowOf(ProviderEvent.TextDelta("{"), outputLimit, ProviderEvent.Completed) else flow { throw cancelled }
@@ -464,7 +497,7 @@ class GitHubClaimRepairTest {
         val changed = Harness(request("Changed selected candidate")).also { it.retained = saved }
         changed.collect { completed(valid) }
         assertEquals(listOf(8), changed.limits())
-        assertTrue(changed.checkpoints.isEmpty())
+        assertEquals(JsonPrimitive("IN_FLIGHT"), changed.checkpoints.single()["attempt_state"])
 
         for (damaged in listOf(JsonObject(saved + ("schema_repairs_reserved" to JsonPrimitive("3"))), JsonObject(saved - "attempt_state"))) {
             val resumed = Harness(original).also { it.retained = damaged }

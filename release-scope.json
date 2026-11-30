@@ -266,7 +266,8 @@
     "Reserve a larger bounded replay envelope when existing context permits; recover exact undispatched PR and workflow pagination restarts without crediting abandoned coverage, and reset stale PR page offsets when a self-test refreshes its revision.",
     "Register exact Sopro candidate audition, token-aware segmentation and the bounded Windows graph-index test runner/test files present in this revision. Preserve the existing device, speech-quality and hosted durability qualification requirements.",
     "Repair the managed Docker timestamp assertion, correct Sopro candidate argument wrapping, and retain a finite Windows-only graph-index durability CI deadline with regression coverage.",
-    "Bound completed shared tool-call cache entries and use monotonic expiration while retaining active physical requests, existing authorization scope and per-subscriber call identities."
+    "Bound completed shared tool-call cache entries and use monotonic expiration while retaining active physical requests, existing authorization scope and per-subscriber call identities.",
+    "Expose bounded managed-validation failure summaries with command identity, output digest and sanitized Python syntax locations; retain full command receipts and verify redaction without claiming device or release acceptance."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -2288,6 +2289,7 @@
     "gateway/gateway_v13_transport.py",
     "gateway/gateway_v14.py",
     "gateway/manifest-v14.json",
+    "gateway/tests/repository_validation_smoke.py",
     "gateway/tests/test_gateway_adaptive_sampling.py",
     "gateway/tests/test_gateway_agent_adapters.py",
     "gateway/tests/test_gateway_benchmark_campaigns.py",
@@ -2313,6 +2315,7 @@
     "gateway/tests/test_gateway_pull_file_inventory.py",
     "gateway/tests/test_gateway_queue_controls.py",
     "gateway/tests/test_gateway_repository_index_sync.py",
+    "gateway/tests/test_gateway_repository_validation_setup.py",
     "gateway/tests/test_gateway_scheduler_recovery.py",
     "gateway/tests/test_gateway_task_context.py",
     "gateway/tests/test_gateway_typed_acceptance.py",

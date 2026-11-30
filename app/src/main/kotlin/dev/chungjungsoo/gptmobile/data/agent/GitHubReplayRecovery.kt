@@ -539,17 +539,22 @@ internal object GitHubReplayRecovery {
         maxReplayResultTokens: Int = 512,
         state: State? = null,
         admittedReplayTokens: Int = 0,
-        maxOutputBytes: Int = 8192
+        maxOutputBytes: Int = 8192,
+        priorityCallIds: Set<String> = emptySet()
     ): ProviderEvent.ToolCall? {
         exchanges.forEach { state?.record(it.calls, it.results) }
         val calls = exchanges.flatMap { it.calls }
         val roundBytes = if (admittedReplayTokens > 0) (admittedReplayTokens.toLong() - 512).coerceAtLeast(0) * 3 else Long.MAX_VALUE
-        val maximumBytes = (maxReplayResultTokens.toLong().coerceAtLeast(0) * 3).coerceAtMost(roundBytes).coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
+        val advisoryBytes = (maxReplayResultTokens.toLong().coerceAtLeast(0) * 3).coerceAtMost(roundBytes).coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
         // A proven native capacity refusal may use more of the existing round's
         // allowance. Reserve room for its call, controls and other evidence; do
         // not enlarge the accepted context or tool-output budget.
         val capacityBytes = ((admittedReplayTokens.toLong() - 512).coerceAtLeast(0) * 3)
             .coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
+        // A positive per-result estimate can be smaller than the smallest issued
+        // local page. Admit only that minimum when it fits the existing round,
+        // then let measured page delivery enforce the actual capacity.
+        val maximumBytes = if (maxReplayResultTokens > 0 && advisoryBytes < 1024 && capacityBytes >= 1024) 1024 else advisoryBytes
         if (state?.exhausted() == true || calls.count { it.callId.startsWith("saved-result-consume-") } >= 32) return null
         val readPages = exchanges.flatMap { exchange ->
             val results = exchange.results.groupBy { it.callId }
@@ -598,7 +603,10 @@ internal object GitHubReplayRecovery {
                 Triple(call, recoverySource, capacityRefused)
             }
         } + state?.capacityRecoveries().orEmpty().map { (call, source) -> Triple(call, source, true) }
-        for ((issuer, source, capacityRefused) in recoverySources.asReversed()) {
+        // Preserve recent-first order within a priority class. Outstanding
+        // acceptance evidence must not starve behind unrelated discovery results.
+        val orderedSources = recoverySources.asReversed().sortedByDescending { it.first.callId in priorityCallIds }
+        for ((issuer, source, capacityRefused) in orderedSources) {
             // A consumed page's recovery handle points back to that same page.
             // Advance its issued continuation directly; never consume every page twice.
             val fields = if (capacityRefused) {

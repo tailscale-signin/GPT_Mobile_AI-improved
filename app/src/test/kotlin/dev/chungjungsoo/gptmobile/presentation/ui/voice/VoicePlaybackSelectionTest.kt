@@ -7,6 +7,9 @@ import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.UnavailableVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAzoresIsland
 import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
+import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
+import dev.chungjungsoo.gptmobile.data.voice.VoiceMessagePlayback
+import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageReply
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngine
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhraseEngineFactory
@@ -320,6 +323,45 @@ class VoicePlaybackSelectionTest {
             assertNull(portuguesePackNotice(language, VoiceLanguageOutput.SPOKEN, LocalVoiceModelStatus.READY))
         }
         assertNull(portuguesePackNotice("pt-BR", VoiceLanguageOutput.SPOKEN, LocalVoiceModelStatus.NOT_INSTALLED))
+    }
+
+    @Test fun enginePreparationDoesNotPermanentlyMuteFreshReplies() {
+        val playback = VoiceMessagePlayback()
+        playback.observe(emptyList(), true)
+        val reply = VoiceMessageReply(VoiceMessageIdentity(1, "azores"), "Olá, tudo bem?", complete = true)
+        val preparing = VoicePlaybackAdmission(foreground = true, backendLoaded = false, autoplayAllowed = true)
+        assertTrue(preparing.observeAutoplay)
+        assertFalse(preparing.canDeliver)
+        playback.observe(listOf(reply), preparing.observeAutoplay)
+        assertTrue(requireNotNull(playback.peek()).readAloud)
+        val ready = preparing.copy(backendLoaded = true)
+        assertTrue(ready.canDeliver)
+        playback.observe(listOf(reply), ready.observeAutoplay)
+        assertEquals(reply, playback.next())
+    }
+
+    @Test fun preparationNeverReenablesExplicitlyMutedOrBackgroundReplies() {
+        for (admission in listOf(
+            VoicePlaybackAdmission(foreground = false, backendLoaded = false, autoplayAllowed = true),
+            VoicePlaybackAdmission(foreground = true, backendLoaded = false, autoplayAllowed = false)
+        )) {
+            val playback = VoiceMessagePlayback()
+            playback.observe(emptyList(), true)
+            val reply = VoiceMessageReply(VoiceMessageIdentity(1, "azores"), "Olá", complete = true)
+            playback.observe(listOf(reply), admission.observeAutoplay)
+            playback.observe(listOf(reply), true)
+            assertFalse(requireNotNull(playback.next()).readAloud)
+        }
+    }
+
+    @Test fun acceptedPortugueseReplyCanBeReplayedAfterInstallingThePack() {
+        val profile = VoicePortugueseProfile(VoicePortugueseRegion.AZORES, VoiceAzoresIsland.SAO_MIGUEL, .5f)
+        val accepted = requireNotNull(VoicePortuguesePlayback.capture(VoiceResponsePolicy.REPLY_AZOREAN_PORTUGUESE, PortugueseSpeechCatalog.DEFAULT_VOICE, VoiceLanguageOutput.SPOKEN, profile))
+        assertFalse(portugueseReplayAvailable(accepted, LocalVoiceModelStatus.NOT_INSTALLED))
+        assertFalse(portugueseReplayAvailable(accepted, LocalVoiceModelStatus.CHECKING))
+        assertTrue(portugueseReplayAvailable(accepted, LocalVoiceModelStatus.READY))
+        assertFalse(portugueseReplayAvailable(null, LocalVoiceModelStatus.READY))
+        assertFalse(portugueseReplayAvailable(accepted.copy(output = "TEXT_ONLY", voiceId = ""), LocalVoiceModelStatus.READY))
     }
 
     private fun factory(name: String) = object : VoicePhraseEngineFactory {

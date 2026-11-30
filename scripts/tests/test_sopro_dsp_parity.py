@@ -58,6 +58,10 @@ class SoproDspParityControls(unittest.TestCase):
         self.assertGreater(result.size, 0)
         self.assertLess(float(np.max(np.abs(result))), 1.0)
         self.assertEqual(0.0, float(result[-1]))
+        frequencies = np.fft.rfftfreq(result.size, d=1 / 24_000)
+        power = np.abs(np.fft.rfft(result)) ** 2
+        high_band_ratio = float(power[frequencies >= 6_000].sum() / power.sum())
+        self.assertGreater(high_band_ratio, .005)
         self.assertTrue(np.isfinite(result).all())
 
     def test_feature_comparison_reports_bounded_errors(self):

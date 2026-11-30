@@ -127,6 +127,7 @@ def postprocess_fixture():
     raw[active] = (
         np.float32(1.45) * np.sin(np.float32(2 * np.pi * 220) * time[active])
         + np.float32(.30) * np.sin(np.float32(2 * np.pi * 440) * time[active])
+        + np.float32(.18) * np.sin(np.float32(2 * np.pi * 7_000) * time[active])
     ).astype(np.float32)
     return raw
 

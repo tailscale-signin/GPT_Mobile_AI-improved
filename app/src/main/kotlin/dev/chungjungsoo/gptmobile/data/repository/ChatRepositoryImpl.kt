@@ -3457,9 +3457,12 @@ class ChatRepositoryImpl(
     ): dev.chungjungsoo.gptmobile.data.readiness.PreparationPlan {
         val acceptedText = originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty()
         val offlineEvidence = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(acceptedText)
-        val requiredIntent = !offlineEvidence && (Regex("(?iu)\\b(search|research|browse|look up|remember|forget|recall|previous conversation|my saved|my memory|github|repository|calendar|email|airbnb|pubmed|scholar)\\b").containsMatchIn(acceptedText) ||
-            dev.chungjungsoo.gptmobile.data.research.ResearchImplementationArtifact.requested(acceptedText) ||
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(acceptedText, chatToolConfig?.github != null).repository)
+        val requiredIntent = !offlineEvidence &&
+            (
+                Regex("(?iu)\\b(search|research|browse|look up|remember|forget|recall|previous conversation|my saved|my memory|github|repository|calendar|email|airbnb|pubmed|scholar)\\b").containsMatchIn(acceptedText) ||
+                    dev.chungjungsoo.gptmobile.data.research.ResearchImplementationArtifact.requested(acceptedText) ||
+                    dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(acceptedText, chatToolConfig?.github != null).repository
+                )
         val preparationPlan = dev.chungjungsoo.gptmobile.data.readiness.SendPreparationPlanner.classify(
             acceptedText,
             hasAttachments = effectiveUserMessages.lastOrNull()?.attachments?.isNotEmpty() == true,

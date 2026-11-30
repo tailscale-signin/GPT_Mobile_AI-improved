@@ -74,17 +74,21 @@ internal object GitHubReviewSourceQueue {
         // and caller-owned budget. A failed window stays a separate unresolved item.
         // The preview is bounded across successive comparison pages, even when a
         // newly observed path would rank higher than the original sample.
-        val previewAttempts = if (preview) receipts.values.count { row ->
-            val args = row["arguments"] as? JsonObject
-            row["trusted"] == JsonPrimitive(true) &&
-                row["verification_eligible"] != JsonPrimitive(false) &&
-                row.text("tool").githubOperationFamily() == "github_read" &&
-                row.text("repository") == repository &&
-                (binding == null || row.text("binding") == binding) &&
-                row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
-                args?.text("commit_sha") in setOf(base, head) &&
-                (args?.get("ranges") as? JsonArray).orEmpty().any { range -> (range as? JsonObject)?.get("max_lines") == JsonPrimitive(PREVIEW_LINES) }
-        } else 0
+        val previewAttempts = if (preview) {
+            receipts.values.count { row ->
+                val args = row["arguments"] as? JsonObject
+                row["trusted"] == JsonPrimitive(true) &&
+                    row["verification_eligible"] != JsonPrimitive(false) &&
+                    row.text("tool").githubOperationFamily() == "github_read" &&
+                    row.text("repository") == repository &&
+                    (binding == null || row.text("binding") == binding) &&
+                    row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                    args?.text("commit_sha") in setOf(base, head) &&
+                    (args?.get("ranges") as? JsonArray).orEmpty().any { range -> (range as? JsonObject)?.get("max_lines") == JsonPrimitive(PREVIEW_LINES) }
+            }
+        } else {
+            0
+        }
         val pending = unattempted.take((maxWindows - previewAttempts).coerceAtLeast(0))
         val selected = (windows.take(maxWindows).filter(::attempted) + pending).takeLast(maxWindows)
         val localPages = roots.values.count { (it["arguments"] as? JsonObject)?.containsKey("view_cursor") == true }

@@ -36,7 +36,10 @@ class SoproReferenceDspTest {
 
     @Test
     fun twoPhaseResamplerRetainsKernelOrientationAndChecksCancellation() {
-        val kernel = FloatArray(46).apply { this[0] = 1f; this[24] = 1f }
+        val kernel = FloatArray(46).apply {
+            this[0] = 1f
+            this[24] = 1f
+        }
         val input = floatArrayOf(1f, 2f, 3f, 4f, 5f, 6f)
         val result = SoproReferenceDsp.resample(input, kernel, 0) {}
         assertTrue(result.contentEquals(floatArrayOf(1f, 2f, 4f, 5f)))

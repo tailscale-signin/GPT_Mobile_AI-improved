@@ -45,9 +45,11 @@ class ToolBatchCheckpointTest {
             }
             val blocked = AgentRunner(limits, checkpoint = checkpoint).run(session, emptyList()).toList()
             assertEquals(0, modelRounds)
-            assertTrue(blocked.filterIsInstance<AgentRunEvent.Provider>().any {
-                (it.event as? ProviderEvent.Failed)?.errorCode == "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
-            })
+            assertTrue(
+                blocked.filterIsInstance<AgentRunEvent.Provider>().any {
+                    (it.event as? ProviderEvent.Failed)?.errorCode == "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
+                }
+            )
             val reopened = ToolBatchCheckpoint(file, "same-task", job)
             assertEquals(0, reopened.recoverySnapshot().dispatchedCount)
             val read = object : AgentTool {

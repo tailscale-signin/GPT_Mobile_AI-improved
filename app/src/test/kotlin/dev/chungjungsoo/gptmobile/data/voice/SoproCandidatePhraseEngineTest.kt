@@ -78,14 +78,29 @@ class SoproCandidatePhraseEngineTest {
         cases.forEach { corrupt ->
             engine(action = { it(corrupt(tone)) }).use { candidate ->
                 var callbacks = 0
-                val error = runCatching { candidate.stream(text, 0, 1f) { callbacks++; true } }.exceptionOrNull()
+                val error = runCatching {
+                    candidate.stream(text, 0, 1f) {
+                        callbacks++
+                        true
+                    }
+                }.exceptionOrNull()
                 assertTrue(error is IllegalArgumentException)
                 assertEquals(0, callbacks)
             }
         }
-        engine(action = { emit -> emit(tone); error("native failure") }).use { candidate ->
+        engine(
+            action = { emit ->
+                emit(tone)
+                error("native failure")
+            }
+        ).use { candidate ->
             var callbacks = 0
-            val error = runCatching { candidate.stream(text, 0, 1f) { callbacks++; true } }.exceptionOrNull()
+            val error = runCatching {
+                candidate.stream(text, 0, 1f) {
+                    callbacks++
+                    true
+                }
+            }.exceptionOrNull()
             assertTrue(error is IllegalStateException)
             assertEquals(0, callbacks)
         }
@@ -96,7 +111,14 @@ class SoproCandidatePhraseEngineTest {
         val calls = AtomicInteger()
         engine(calls = calls).use { candidate ->
             var callbacks = 0
-            assertTrue(runCatching { candidate.stream(text, 0, 1f) { callbacks++; false } }.exceptionOrNull() is CancellationException)
+            assertTrue(
+                runCatching {
+                    candidate.stream(text, 0, 1f) {
+                        callbacks++
+                        false
+                    }
+                }.exceptionOrNull() is CancellationException
+            )
             assertEquals(1, callbacks)
             assertTrue(runCatching { candidate.stream(text, 0, 1f) { true } }.exceptionOrNull() is CancellationException)
             assertEquals(1, calls.get())

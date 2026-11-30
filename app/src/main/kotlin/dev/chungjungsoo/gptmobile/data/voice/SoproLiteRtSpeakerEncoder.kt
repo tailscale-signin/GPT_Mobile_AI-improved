@@ -112,5 +112,4 @@ internal class SoproLiteRtSpeakerEncoder private constructor(
     }
 }
 
-internal class SoproGraphRetirementFailure(val retainedResources: Any, cause: Throwable) :
-    IllegalStateException("Sopro native graph retirement is unconfirmed.", cause)
+internal class SoproGraphRetirementFailure(val retainedResources: Any, cause: Throwable) : IllegalStateException("Sopro native graph retirement is unconfirmed.", cause)

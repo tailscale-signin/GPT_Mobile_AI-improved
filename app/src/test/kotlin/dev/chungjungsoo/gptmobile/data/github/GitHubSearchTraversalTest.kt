@@ -264,10 +264,12 @@ class GitHubSearchTraversalTest {
 
     @Test fun narrowPathMissProvidesPinnedOutsideScopeHintsWithoutBroadeningOrDownloadingSource() = runBlocking {
         val fixture = fixture(10)
-        val narrow = JsonObject(args("paths") + mapOf(
-            "query" to JsonPrimitive("File001.kt"),
-            "path_prefix" to JsonPrimitive("app/src/main/java")
-        ))
+        val narrow = JsonObject(
+            args("paths") + mapOf(
+                "query" to JsonPrimitive("File001.kt"),
+                "path_prefix" to JsonPrimitive("app/src/main/java")
+            )
+        )
         val first = fixture.session.execute("search_repository", "owner", "repo", narrow).jsonObject
         assertEquals(JsonPrimitive(0), first["returned"])
         assertEquals(JsonPrimitive(true), first["complete"])

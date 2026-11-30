@@ -177,7 +177,11 @@ internal object AppAssistedSearch {
                             result.toolResultBudgetUsedBytes?.let { put("tool_result_bytes_used", it) }
                             result.toolResultBudgetLimitBytes?.let { put("tool_result_bytes_limit", it) }
                         }
-                        if (dns) put("retryable", true) else if (resultBudget) put("retryable", false)
+                        if (dns) {
+                            put("retryable", true)
+                        } else if (resultBudget) {
+                            put("retryable", false)
+                        }
                     }
                 )
             )

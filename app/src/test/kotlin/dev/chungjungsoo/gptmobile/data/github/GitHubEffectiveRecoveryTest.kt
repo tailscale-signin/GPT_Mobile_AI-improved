@@ -194,11 +194,14 @@ class GitHubEffectiveRecoveryTest {
         for (code in listOf("REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", "GITHUB_AUTHORIZATION_UNVERIFIED", "GITHUB_REF_UNAVAILABLE")) {
             val report = buildJsonObject {
                 put("task_outcome", "BLOCKED")
-                put("original_failure", buildJsonObject {
-                    put("code", code)
-                    put("failed_stage", "tool_readiness")
-                    put("recovery_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
-                })
+                put(
+                    "original_failure",
+                    buildJsonObject {
+                        put("code", code)
+                        put("failed_stage", "tool_readiness")
+                        put("recovery_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
+                    }
+                )
             }
             val decision = GitHubEffectiveRecovery.resolve(report)
             assertEquals(GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY, decision.kind)

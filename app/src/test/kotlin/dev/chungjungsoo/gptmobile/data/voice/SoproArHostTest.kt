@@ -51,7 +51,10 @@ class SoproArHostTest {
         assertEquals(42, SoproArHost.sample(logits, false, .5, 0f))
         assertEquals(SoproArHost.EOS, SoproArHost.sample(logits, true, .5, 0f))
         var calls = 0
-        val result = SoproArHost.generate(logits, 20, {}, { .5 }) { calls++; logits }
+        val result = SoproArHost.generate(logits, 20, {}, { .5 }) {
+            calls++
+            logits
+        }
         assertTrue(result.endedByEos)
         assertEquals(9, result.tokens.size)
         assertTrue(result.tokens.all { it == 42 })

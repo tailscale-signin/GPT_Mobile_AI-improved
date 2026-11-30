@@ -1861,8 +1861,12 @@ internal class GitHubVerifiedSession(
                     failure.failureDetails?.get("dispatched") == JsonPrimitive(false) &&
                     failure.failureDetails?.get("github_prerequisite_observation") == JsonPrimitive("CATALOG_NO_GITHUB_CAPABILITIES")
             } == true
-            val concisePreflight = localInventoryBlock && publicationReceipts.isEmpty() && checklist == null &&
-                !reconciliationRequired && (executionLedger?.get("pending_approvals") as? JsonArray).isNullOrEmpty() && retentionComplete
+            val concisePreflight = localInventoryBlock &&
+                publicationReceipts.isEmpty() &&
+                checklist == null &&
+                !reconciliationRequired &&
+                (executionLedger?.get("pending_approvals") as? JsonArray).isNullOrEmpty() &&
+                retentionComplete
             val cause = originalFailure?.let {
                 val heading = if (it.failureDetails?.get("stop_reason") == kotlinx.serialization.json.JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) "Time limit reached" else "Task paused"
                 "**$heading.** ${it.message}\n\n"

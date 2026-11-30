@@ -93,7 +93,8 @@ internal object GitHubReviewComparison {
     fun matches(task: String): Boolean {
         val request = request(task)
         val branch = "(?:(?:the|this|that|my|our|a|selected|current|feature|target|source|entire|latest|pr|pull request)\\s+){0,4}branch\\b"
-        return pullReview(task) != null || "[github-workflow-preset:review_branch]" in request ||
+        return pullReview(task) != null ||
+            "[github-workflow-preset:review_branch]" in request ||
             Regex("(?i)\\breview(?:\\s+and\\s+(?:fix|audit|inspect))?\\s+(?:(?:(?:all|the)\\s+){0,2}(?:changes|diff|code(?:/source)?|source(?:\\s+code)?)\\s+(?:on|in|of|for)\\s+)?$branch").containsMatchIn(request)
     }
 
@@ -381,9 +382,10 @@ internal object GitHubReviewComparison {
         fun comparePinned(): Plan {
             comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { targetReceipt(it) && operation(it) == "github_context" && args(it).text("action") == "changes" && data(it).text("base_sha") == base && data(it).text("head_sha") == head }
             comparisonCoverage?.let { coverage ->
-                val large = explicitPull != null || coverage.receipts.values.any {
-                    ((data(it)["files_total"] as? JsonPrimitive)?.intOrNull ?: 0) >= 800
-                }
+                val large = explicitPull != null ||
+                    coverage.receipts.values.any {
+                        ((data(it)["files_total"] as? JsonPrimitive)?.intOrNull ?: 0) >= 800
+                    }
                 // Acquisition is optional under the verification reserve. One
                 // small pinned source sample may precede more inventory pages,
                 // but comparison completeness never follows from that sample.
@@ -428,8 +430,10 @@ internal object GitHubReviewComparison {
             // Inspect the requested PR directly rather than treating the selected
             // default branch as the comparison head or enumerating every open PR.
             val observed = receipts.values.filter {
-                it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) &&
-                    targetReceipt(it) && operation(it) == "github_pr" &&
+                it["trusted"] == JsonPrimitive(true) &&
+                    it["verification_eligible"] != JsonPrimitive(false) &&
+                    targetReceipt(it) &&
+                    operation(it) == "github_pr" &&
                     args(it).text("action") == "context" &&
                     (args(it)["pull_number"] as? JsonPrimitive)?.intOrNull == explicitPull.number &&
                     (targetConnection == null || it.text("tool").substringAfter("__", "") == targetConnection)
@@ -471,7 +475,8 @@ internal object GitHubReviewComparison {
                 prior.text("binding").isBlank() ||
                 !repositoryOf(headRef).equals(observedRepo, true) ||
                 !repositoryOf(baseRef).equals(observedRepo, true) ||
-                !sha.matches(headRef.text("sha")) || !sha.matches(baseRef.text("sha")) ||
+                !sha.matches(headRef.text("sha")) ||
+                !sha.matches(baseRef.text("sha")) ||
                 result.text("head_sha").let { it.isNotBlank() && !it.equals(headRef.text("sha"), true) } ||
                 result.text("base_sha").let { it.isNotBlank() && !it.equals(baseRef.text("sha"), true) }
             ) {

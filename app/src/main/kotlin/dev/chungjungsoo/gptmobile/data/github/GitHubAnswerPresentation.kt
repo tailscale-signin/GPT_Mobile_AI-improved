@@ -36,6 +36,9 @@ internal object GitHubAnswerPresentation {
         for (field in listOf("remaining_calls", "effective_call_limit", "used_calls", "remaining_source", "verification_reserve")) {
             budget[field]?.let { put(field, it) }
         }
+        // A directory or decision card alone does not make the configured allowance usable.
+        GitHubCapabilityReadiness.observe(advertised, authorized, null).filterKeys { it in GitHubCapabilityReadiness.countFields }
+            .forEach { (key, value) -> put(key, value) }
         fun families(definitions: List<AgentToolDefinition>) = definitions.asSequence().filter { it.modelVisible }
             .map { it.name.substringBefore("__") }.filter { it.startsWith("github_") || it in setOf("github", "repository_workspace", "repository_graph", GitHubAuthorizedCatalog.TOOL) }
             .distinct().sorted().take(64).map(::JsonPrimitive).toList()
@@ -50,6 +53,14 @@ internal object GitHubAnswerPresentation {
         val limit = (resources["effective_call_limit"] as? JsonPrimitive)?.intOrNull
         val request = GitHubRequestCompletion.intentText(task)
         val showCatalog = capabilityRequest.containsMatchIn(request)
+        val noExecutableOperations = resources["github_authorized_tool_count"] == JsonPrimitive(0) &&
+            resources["github_advertised_tool_count"] == JsonPrimitive(0)
+        if (noExecutableOperations) {
+            if (showCatalog || runtimeClaim(request)) {
+                append("\n\nNo executable GitHub operations are available. The configured tool allowance is not usable until access is restored.")
+            }
+            return@buildString
+        }
         // The full catalog stays in the execution ledger for the details view.
         if (!showCatalog && !runtimeClaim(request) && remaining != 0) return@buildString
         if (remaining != null) {

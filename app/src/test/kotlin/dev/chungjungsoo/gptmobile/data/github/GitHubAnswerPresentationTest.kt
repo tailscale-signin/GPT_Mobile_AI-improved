@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +13,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAnswerPresentationTest {
+    @Test fun unavailableRepositoryOperationsDoNotAdvertiseAnUnusedBudget() {
+        val decision = AgentToolDefinition("github_decide", "Saved choice", JsonObject(emptyMap()))
+        val directory = AgentToolDefinition("discover_available_tools", "Tool directory", JsonObject(emptyMap()))
+        val budget = buildJsonObject {
+            put("remaining_calls", 64)
+            put("effective_call_limit", 64)
+        }
+        val resources = GitHubAnswerPresentation.resources(budget, listOf(decision, directory), listOf(directory))
+        assertEquals(JsonPrimitive(64), resources["remaining_calls"])
+        assertEquals(JsonPrimitive(0), resources["github_authorized_tool_count"])
+        assertEquals(JsonPrimitive(0), resources["github_advertised_tool_count"])
+        assertEquals("", GitHubAnswerPresentation.resourceNotice("Inspect the repository", resources))
+        val notice = GitHubAnswerPresentation.resourceNotice("Which GitHub tools are available?", resources)
+        assertTrue(notice.contains("No executable GitHub operations"))
+        assertFalse(notice.contains("Tool calls remaining"))
+    }
+
+    @Test fun discoverableOperationsRetainTheirActualAllowance() {
+        val read = AgentToolDefinition("github_read", "Read source", JsonObject(emptyMap()))
+        val budget = buildJsonObject {
+            put("remaining_calls", 48)
+            put("effective_call_limit", 64)
+        }
+        val resources = GitHubAnswerPresentation.resources(budget, listOf(read), emptyList())
+        assertEquals(JsonPrimitive(1), resources["github_authorized_tool_count"])
+        val notice = GitHubAnswerPresentation.resourceNotice("Which GitHub tools are available?", resources)
+        assertTrue(notice.contains("Tool calls remaining: 48 of 64"))
+        assertTrue(notice.contains("github_read"))
+    }
+
     @Test fun largeBlockedAcceptanceUsesABoundedPreviewAndPreservesItsFullLedger() {
         val rows = (1..169).map { index ->
             buildJsonObject {

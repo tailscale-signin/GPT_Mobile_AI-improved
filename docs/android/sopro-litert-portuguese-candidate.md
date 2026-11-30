@@ -357,3 +357,15 @@ above remains a separate pinned source reference. The upstream Sopro checkpoint
 remains `f747f9edfb7b0233a3b7105af3a75603a7213d26`. The downloader reports bounded
 length and response metadata on integrity failures without logging signed redirect
 URLs. Every byte hash remains mandatory; no size relaxation is allowed.
+
+
+## End-to-end streaming vocoder coverage
+
+The fixed Android audition suite now includes a long European Portuguese phrase
+and emits per-segment numeric traces: source token count, generated token count,
+acoustic bucket/frame lengths, offline-vs-streaming vocoder selection, and final
+PCM frame count. The host receipt validator recomputes the expected acoustic
+and vocoder lengths from generated token counts and requires the long case to
+execute the actual streaming vocoder path (at least 24 generated tokens). This
+closes the earlier gap where all fixed audition sentences could complete through
+the offline short-utterance path. The trace does not include source text or audio.

@@ -19,7 +19,7 @@ import wave
 
 import prepare_sopro_litert_android as assets
 
-CASE_IDS = ("short", "regional", "conversation")
+CASE_IDS = ("short", "regional", "conversation", "streaming")
 TEST = ("dev.chungjungsoo.gptmobile.data.voice.SoproAndroidAuditionSmokeTest"
         "#verifiedCpuModelProducesFixedPortugueseAuditions")
 
@@ -135,6 +135,34 @@ def validate_receipt(output, run_id, commit, reference_hash):
             raise ValueError("Inconsistent real-time factor")
         if case.get("duration_ms") != frames * 1000 // 24000:
             raise ValueError("Inconsistent duration")
+        traces = case.get("segment_trace")
+        if not isinstance(traces, list) or not traces or len(traces) > 64:
+            raise ValueError("Missing or oversized synthesis segment trace")
+        for index, trace in enumerate(traces):
+            integer_fields = (
+                "segment_index", "text_token_count", "generated_token_count",
+                "acoustic_frame_capacity", "acoustic_valid_frames",
+                "vocoder_mel_frames", "output_frames",
+            )
+            if any(type(trace.get(field)) is not int for field in integer_fields):
+                raise ValueError("Invalid synthesis trace integer")
+            generated = trace["generated_token_count"]
+            valid = 938 + 4 * generated
+            mel_frames = 32 + 4 * generated
+            expected_bucket = 2048 if generated <= 277 else 4096
+            expected_vocoder = "OFFLINE" if mel_frames < 128 else "STREAMING"
+            if (trace["segment_index"] != index or not 1 <= trace["text_token_count"] <= 127
+                    or not 1 <= generated <= 704
+                    or trace["acoustic_valid_frames"] != valid
+                    or trace["acoustic_frame_capacity"] != expected_bucket
+                    or trace["vocoder_mel_frames"] != mel_frames
+                    or trace["vocoder_path"] != expected_vocoder
+                    or not 1 <= trace["output_frames"] <= generated * 1024):
+                raise ValueError("Synthesis trace violates the pinned Sopro frame contract")
+        if case["id"] == "streaming" and not any(
+                trace["vocoder_path"] == "STREAMING" and trace["generated_token_count"] >= 24
+                for trace in traces):
+            raise ValueError("Long audition did not execute the streaming vocoder path")
         observed = measure_exported_pcm(pcm)
         for key, value in observed.items():
             claimed = case.get(key)

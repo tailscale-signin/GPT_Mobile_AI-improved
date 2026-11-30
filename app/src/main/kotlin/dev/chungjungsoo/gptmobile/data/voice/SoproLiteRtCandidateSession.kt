@@ -1,3 +1,14 @@
+internal data class SoproSegmentTrace(
+    val segmentIndex: Int,
+    val textTokenCount: Int,
+    val generatedTokenCount: Int,
+    val acousticFrameCapacity: Int,
+    val acousticValidFrames: Int,
+    val vocoderPath: String,
+    val vocoderMelFrames: Int,
+    val outputFrames: Int
+)
+
 package dev.chungjungsoo.gptmobile.data.voice
 
 import android.content.Context
@@ -21,7 +32,8 @@ internal class SoproLiteRtCandidateSession private constructor(
     private val threads: Int,
     private val referencePcm: FloatArray,
     private val admitMemory: (Long) -> Unit,
-    private val seed: Long
+    private val seed: Long,
+    private val onSegmentTrace: (SoproSegmentTrace) -> Unit
 ) : SoproCandidateSession {
     private var closed = false
     private var quarantine: Throwable? = null
@@ -56,7 +68,7 @@ internal class SoproLiteRtCandidateSession private constructor(
             // all segments before releasing any PCM, so failure never speaks half a reply.
             val random = SplittableRandom(seed)
             var totalFrames = 0L
-            for (segment in segments) {
+            for ((segmentIndex, segment) in segments.withIndex()) {
                 checkActive()
                 admitMemory(AR_ADMISSION)
                 val prefix = SoproArHost.prefix(
@@ -81,6 +93,19 @@ internal class SoproLiteRtCandidateSession private constructor(
                 val pcm = SoproPcmPostprocess.apply(raw, reference.levelDb, checkActive)
                 totalFrames += pcm.size
                 require(totalFrames <= VoiceStreamFrames.MAX_STREAM_FRAMES) { "SOPRO_REPLY_FRAME_LIMIT" }
+                checkActive()
+                onSegmentTrace(
+                    SoproSegmentTrace(
+                        segmentIndex = segmentIndex,
+                        textTokenCount = segment.tokens.size,
+                        generatedTokenCount = generated.tokens.size,
+                        acousticFrameCapacity = plan.frameCapacity,
+                        acousticValidFrames = plan.validFrames,
+                        vocoderPath = plan.vocoderPath.name,
+                        vocoderMelFrames = plan.vocoderFrames,
+                        outputFrames = pcm.size
+                    )
+                )
                 checkActive()
                 emit(pcm)
                 checkActive()
@@ -155,13 +180,22 @@ internal class SoproLiteRtCandidateSession private constructor(
             admitMemory: (Long) -> Unit,
             onCleanupFailure: (Any) -> Unit,
             seed: Long,
-            externalCheckActive: () -> Unit = {}
+            externalCheckActive: () -> Unit = {},
+            onSegmentTrace: (SoproSegmentTrace) -> Unit = {}
         ): SoproCandidatePhraseEngine {
             require(threads in 1..8)
             require(directory.isDirectory && !Files.isSymbolicLink(directory.toPath())) { "SOPRO_INSTALLATION" }
             require(authorizedReferencePcm24.size in 240_000..480_000 && authorizedReferencePcm24.all { it.isFinite() && it in -1f..1f }) { "SOPRO_REFERENCE_PCM" }
             admitMemory(REFERENCE_ADMISSION)
-            val session = SoproLiteRtCandidateSession(context.applicationContext, directory, threads, authorizedReferencePcm24.copyOf(), admitMemory, seed)
+            val session = SoproLiteRtCandidateSession(
+                context.applicationContext,
+                directory,
+                threads,
+                authorizedReferencePcm24.copyOf(),
+                admitMemory,
+                seed,
+                onSegmentTrace
+            )
             return SoproCandidatePhraseEngine(session, modelLease, onCleanupFailure, externalCheckActive)
         }
 

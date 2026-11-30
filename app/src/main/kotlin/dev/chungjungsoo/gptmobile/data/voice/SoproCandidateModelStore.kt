@@ -35,14 +35,26 @@ internal class SoproCandidateModelStore internal constructor(
         authorizedReference: FloatArray,
         seed: Long,
         onCleanupFailure: (Any) -> Unit,
-        externalCheckActive: () -> Unit = {}
+        externalCheckActive: () -> Unit = {},
+        onSegmentTrace: (SoproSegmentTrace) -> Unit = {}
     ): SoproCandidatePhraseEngine {
         externalCheckActive()
         check(store.acquireUse()) { "SOPRO_MODEL_NOT_VERIFIED" }
         val lease = ModelLease(store::releaseUse)
         try {
             externalCheckActive()
-            return SoproLiteRtCandidateSession.createEngine(context, store.modelDirectory(), threads, authorizedReference, lease, memoryCheck, onCleanupFailure, seed, externalCheckActive)
+            return SoproLiteRtCandidateSession.createEngine(
+                context,
+                store.modelDirectory(),
+                threads,
+                authorizedReference,
+                lease,
+                memoryCheck,
+                onCleanupFailure,
+                seed,
+                externalCheckActive,
+                onSegmentTrace
+            )
         } catch (error: Throwable) {
             // createEngine does not open native graphs; ownership has not transferred on failure.
             lease.close()

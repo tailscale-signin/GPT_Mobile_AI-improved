@@ -217,6 +217,12 @@ internal fun SoproAuditionCard(enabled: Boolean) {
             result?.let { audio ->
                 Text("Audio: ${audio.metrics.durationMs} ms · Generation: ${audio.elapsedMs} ms · First PCM: ${audio.firstPcmMs} ms", style = MaterialTheme.typography.bodySmall)
                 Text("Longest internal quiet interval: ${audio.metrics.longestInternalQuietFrames * 1_000L / 24_000} ms · Near-clipped samples: ${audio.metrics.nearClippedFrames}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    audio.segmentTrace.joinToString(" · ") { trace ->
+                        "${trace.generatedTokenCount} tokens · ${trace.vocoderPath.lowercase()} vocoder"
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text("These are signal measurements, not a pronunciation or naturalness score. First PCM is not speaker presentation.", style = MaterialTheme.typography.bodySmall)
                 TextButton(
                     onClick = {

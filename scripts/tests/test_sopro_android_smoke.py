@@ -22,20 +22,34 @@ class SoproAndroidSmokeReceiptTest(unittest.TestCase):
         self.commit = "a" * 40
         self.reference = "b" * 64
         cases = []
+        cases = []
         for name in smoke.CASE_IDS:
             path = self.output / (name + ".wav")
+            frames = 48000 if name == "streaming" else 4800
+            generated = 48 if name == "streaming" else 5
+            trace = {
+                "segment_index": 0,
+                "text_token_count": 8,
+                "generated_token_count": generated,
+                "acoustic_frame_capacity": 2048,
+                "acoustic_valid_frames": 938 + 4 * generated,
+                "vocoder_path": "STREAMING" if name == "streaming" else "OFFLINE",
+                "vocoder_mel_frames": 32 + 4 * generated,
+                "output_frames": frames,
+            }
             with wave.open(str(path), "wb") as wav:
                 wav.setnchannels(1)
                 wav.setsampwidth(2)
                 wav.setframerate(24000)
-                wav.writeframes(bytes((0, 32, 0, 224)) * 2400)
+                wav.writeframes(bytes((0, 32, 0, 224)) * (frames // 2))
             cases.append({
                 "id": name, "file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                "bytes": path.stat().st_size, "frames": 4800, "duration_ms": 200,
-                "elapsed_ms": 400, "first_pcm_ms": 350, "real_time_factor": 2.0,
+                "bytes": path.stat().st_size, "frames": frames, "duration_ms": frames * 1000 // 24000,
+                "elapsed_ms": 400, "first_pcm_ms": 350, "real_time_factor": 400 * 24 / frames,
                 "rms": .25, "ac_rms": .25, "dc": 0., "peak": .25,
                 "max_sample_jump": .5, "near_clipped_frames": 0,
                 "internal_quiet_frames": 0, "longest_internal_quiet_frames": 0,
+                "segment_trace": [trace],
             })
         self.receipt = {
             "schema": "sopro-android-audition-smoke-v2", "signal_domain": "exported_pcm16",
@@ -67,6 +81,20 @@ class SoproAndroidSmokeReceiptTest(unittest.TestCase):
         for cases in (self.receipt["cases"][:2], self.receipt["cases"] * 2):
             with self.assertRaises(ValueError):
                 self.validate(dict(self.receipt, cases=cases))
+
+    def test_streaming_case_requires_real_streaming_vocoder_trace(self):
+        self.validate(self.receipt)
+        for damaged_trace in (
+            dict(self.receipt["cases"][-1]["segment_trace"][0], vocoder_path="OFFLINE"),
+            dict(self.receipt["cases"][-1]["segment_trace"][0], generated_token_count=23,
+                 vocoder_mel_frames=124, vocoder_path="OFFLINE", acoustic_valid_frames=1030,
+                 output_frames=23520),
+            dict(self.receipt["cases"][-1]["segment_trace"][0], acoustic_frame_capacity=4096),
+        ):
+            damaged = copy.deepcopy(self.receipt)
+            damaged["cases"][-1]["segment_trace"] = [damaged_trace]
+            with self.assertRaises(ValueError):
+                self.validate(damaged)
 
     def test_rejects_invalid_timings_signal_and_path(self):
         for key, value in (("first_pcm_ms", 401), ("real_time_factor", 99),

@@ -54,7 +54,7 @@ internal class PortugueseVoicePhraseEngine(
     private var voiceId: String = PortugueseSpeechCatalog.DEFAULT_VOICE,
     profile: VoicePortugueseProfile = VoicePortugueseProfile(),
     private val onCleanupFailure: (Any) -> Unit = {},
-    private val planner: (String, VoicePortugueseProfile, Int) -> List<PortugueseSpeechFrontend.Encoded> = PortugueseSpeechFrontend::plan
+    private val planner: (String, VoicePortugueseProfile, Int) -> List<PortugueseSpeechFrontend.Encoded> = PortugueseSpeechFrontend::planForPlayback
 ) : VoicePhraseEngine {
     private val portugueseProfile = profile.normalized()
     private val operationLock = Any()

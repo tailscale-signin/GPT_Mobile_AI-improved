@@ -80,7 +80,13 @@ internal object PortugueseSpeechFrontend {
         text: String,
         profile: VoicePortugueseProfile = VoicePortugueseProfile(),
         maxTokens: Int = MAX_REQUEST_TOKENS
-    ): List<Encoded> {
+    ): List<Encoded> = planInternal(text, profile, maxTokens, naturalProsody = false)
+
+    /** Complete native phrases without changing the displayed text or the pinned phonemizer vectors. */
+    fun planForPlayback(text: String, profile: VoicePortugueseProfile, maxTokens: Int): List<Encoded> =
+        planInternal(text, profile, maxTokens, naturalProsody = true)
+
+    private fun planInternal(text: String, profile: VoicePortugueseProfile, maxTokens: Int, naturalProsody: Boolean): List<Encoded> {
         require(maxTokens in 3..MAX_MODEL_TOKENS) { "Portuguese speech token budget must be between 3 and $MAX_MODEL_TOKENS." }
         val mapped = PortugueseSpeechText.normalize(text)
         val byteOffsets = utf8Offsets(text)
@@ -88,7 +94,7 @@ internal object PortugueseSpeechFrontend {
         resolveContext(pieces.filterIsInstance<SpokenWord>())
         val normalizedProfile = profile.normalized()
         pieces.filterIsInstance<SpokenWord>().forEach { adapt(it, normalizedProfile) }
-        val groups = groups(pieces)
+        val groups = groups(pieces, naturalProsody)
         if (groups.isEmpty()) return emptyList()
 
         val result = mutableListOf<Encoded>()
@@ -97,8 +103,16 @@ internal object PortugueseSpeechFrontend {
         var tokenWords = mutableListOf(-1)
         var words = mutableListOf<Word>()
         var rules = mutableSetOf<String>()
-        fun finish() {
+        fun finish(final: Boolean) {
             if (words.isEmpty()) return
+            // The publisher's player inserts terminal punctuation for an otherwise unfinished
+            // utterance so the last syllable resolves rather than cutting off. A synthetic
+            // continuation comma at a forced split keeps the thought open. Neither owns a word.
+            if (naturalProsody && tokens.lastOrNull { it !in closingTokens } !in pauseTokens) {
+                tokens += if (final) 6L else 5L
+                stress += 0L
+                tokenWords += -1
+            }
             tokens += 2L
             stress += 0L
             tokenWords += -1
@@ -109,11 +123,12 @@ internal object PortugueseSpeechFrontend {
             words = mutableListOf()
             rules = mutableSetOf()
         }
+        val reserved = if (naturalProsody) 3 else 2
         for (group in groups) {
-            require(group.tokens.size + 2 <= maxTokens) { "One Portuguese word or number needs more than ${maxTokens - 2} speech tokens." }
+            require(group.tokens.size + reserved <= maxTokens) { "One Portuguese word or number needs more than ${maxTokens - reserved} speech tokens." }
             var needsSpace = tokens.last() >= 17 && group.tokens.first() >= 17
-            if (tokens.size + (if (needsSpace) 1 else 0) + group.tokens.size + 1 > maxTokens) {
-                finish()
+            if (tokens.size + (if (needsSpace) 1 else 0) + group.tokens.size + reserved - 1 > maxTokens) {
+                finish(final = false)
                 needsSpace = false
             }
             if (needsSpace) {
@@ -128,7 +143,7 @@ internal object PortugueseSpeechFrontend {
             tokenWords.addAll(group.owners.map { if (it) wordIndex else -1 })
             rules.addAll(group.rules)
         }
-        finish()
+        finish(final = true)
         return result
     }
 
@@ -204,14 +219,22 @@ internal object PortugueseSpeechFrontend {
         word.rules += if (profile.accentStrength < .75f) "azores.final-r.examples.v1" else "azores.final-r.oxytone.v1"
     }
 
-    private fun groups(pieces: List<Piece>): List<Group> {
+    private val pauseTokens = setOf(5L, 6L, 7L, 8L, 9L, 10L, 15L, 16L)
+    private val closingTokens = setOf(11L, 12L, 14L)
+
+    private fun groups(pieces: List<Piece>, naturalProsody: Boolean): List<Group> {
         val result = mutableListOf<Group>()
         val pending = mutableListOf<Long>()
         for (piece in pieces) {
             when (piece) {
                 is Punctuation -> {
                     val token = ids.getValue(piece.symbol)
-                    if (pending.lastOrNull() != token) pending += token
+                    val preceding = result.lastOrNull()
+                    if (naturalProsody && token in pauseTokens && preceding != null && pending.isEmpty()) {
+                        if (preceding.tokens.lastOrNull() != token) preceding.add(token)
+                    } else if (pending.lastOrNull() != token) {
+                        pending += token
+                    }
                 }
                 is SpokenWord -> {
                     if (piece.phones.isEmpty()) continue

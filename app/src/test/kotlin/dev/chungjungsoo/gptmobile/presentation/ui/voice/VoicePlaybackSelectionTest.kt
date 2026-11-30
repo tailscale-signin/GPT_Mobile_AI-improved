@@ -22,6 +22,8 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationTarget
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -374,6 +376,38 @@ class VoicePlaybackSelectionTest {
         assertSame(KokoroVoice.HEART, portuguesePlaybackToken(null, portuguese))
         assertSame(KokoroVoice.HEART, portuguesePlaybackToken(KokoroVoice.HEART, portuguese))
         assertNull(portuguesePlaybackToken(null, factory("other")))
+    }
+
+    @Test fun failedSpeechPreparationPreservesTranslationAndAllowsLaterRecovery() = runTest {
+        for (target in listOf(
+            VoiceTranslationTarget("en-US", "fr-FR", "estelle"),
+            VoiceTranslationTarget("en-US", "pt-PT", PortugueseSpeechCatalog.DEFAULT_VOICE)
+        )) {
+            val failed = prepareTranslationVoiceOrText(target, true, null) { error("Unavailable model") }
+            assertNull(failed)
+            assertTrue(requireNotNull(translationVoiceRecoveryNotice(target, true, failed)).contains("Translation is available as text"))
+            val selection = selectVoicePlayback(factory("ordinary"), requireNotNull(MediaPipeSpeechVoices.forVoice("alba")), VoiceTranslationPlayback(target, failed))
+            assertFalse(selection.canSpeak)
+            assertTrue(selection.requireLocalOutput)
+            assertEquals(target.targetLanguage, selection.profile.tag)
+            assertEquals(target.targetLanguage, target.responsePolicy.targetLanguageTag)
+            val available = factory("repaired")
+            assertSame(available, prepareTranslationVoiceOrText(target, true, available) { error("Ready cache must be reused") })
+            assertNull(translationVoiceRecoveryNotice(target, true, available))
+        }
+    }
+
+    @Test fun explicitMuteAndTextOnlyTranslationNeverPrepareAnAudioEngine() = runTest {
+        val target = VoiceTranslationTarget("en-US", "fr-FR", "estelle")
+        val text = target.copy(voiceId = "", output = VoiceLanguageOutput.TEXT_ONLY)
+        for ((requested, spoken) in listOf(target to false, text to true)) {
+            assertNull(prepareTranslationVoiceOrText(requested, spoken, null) { error("Audio preparation forbidden") })
+            assertNull(translationVoiceRecoveryNotice(requested, spoken, null))
+        }
+        val failure = runCatching {
+            prepareTranslationVoiceOrText(target, true, null) { throw CancellationException("Obsolete owner") }
+        }.exceptionOrNull()
+        assertTrue(failure is CancellationException)
     }
 
     private fun factory(name: String) = object : VoicePhraseEngineFactory {

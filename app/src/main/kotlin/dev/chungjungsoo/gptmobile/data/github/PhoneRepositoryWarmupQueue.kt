@@ -22,7 +22,8 @@ internal class PhoneRepositoryWarmupQueue(
     private val schedule: (String, String, Boolean, Boolean) -> Unit,
     private val cancel: (String) -> Unit,
     private val cachedIndex: (suspend (GitHubConversationContext) -> JsonObject?)? = null,
-    private val scheduleCached: ((String, String, Boolean, Boolean) -> Unit)? = null
+    private val scheduleCached: ((String, String, Boolean, Boolean) -> Unit)? = null,
+    private val status: (suspend (GitHubConversationContext) -> JsonObject)? = null
 ) {
     enum class Next { STOP, CONTINUE, NETWORK, RETRY }
 
@@ -151,6 +152,67 @@ internal class PhoneRepositoryWarmupQueue(
             if (!admitted(key, id, plan, context)) return Next.STOP
             if (response == null) {
                 if (cachedOnly) return Next.NETWORK
+                // The indexer checkpoints each completed source before its bounded
+                // deadline. Reconcile that durable frontier before counting a
+                // timeout as a failed batch; otherwise three productive but slow
+                // batches can pause a large repository at an arbitrary prefix.
+                if (foregroundBusy()) return Next.RETRY
+                val observed = try {
+                    status?.invoke(context)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (!admitted(key, id, plan, context)) return Next.STOP
+                if (observed != null) {
+                    val observedGraph = observed["graph"] as? JsonObject
+                    if (observedGraph == null ||
+                        observedGraph.text("source") != "phone" ||
+                        !observedGraph.text("repository").equals(context.repository.fullName, true) ||
+                        observedGraph.text("branch") != context.ref ||
+                        !observedGraph.text("commit_sha").equals(context.commitSha, true)
+                    ) {
+                        update(key, id, plan, buildJsonObject { put("status", "PAUSED") })
+                        return Next.STOP
+                    }
+                    val frontier = observed.number("prepared_through", plan.number("frontier", -1))
+                    val indexed = observedGraph.number("processed_files", plan.number("indexed", -1))
+                    val inventory = observed.number("total_paths", plan.number("inventory", -1))
+                    val advanced = frontier > plan.number("frontier", -1) ||
+                        indexed > plan.number("indexed", -1) ||
+                        inventory > plan.number("inventory", -1)
+                    val failures = if (advanced) 0 else plan.number("failures") + 1
+                    val stagnant = if (advanced) 0 else plan.number("no_progress") + 1
+                    val eligible = observed.number("eligible_paths", -1)
+                    val more = observed["has_more"] == JsonPrimitive(true) ||
+                        observed["preparation_finished"] != JsonPrimitive(true) &&
+                        frontier >= 0 && eligible >= 0 && frontier < eligible
+                    val nextStatus = when {
+                        more && failures >= 3 -> "PAUSED"
+                        more -> "PENDING"
+                        observedGraph["coverage_complete"] == JsonPrimitive(true) -> "COMPLETE"
+                        else -> "PARTIAL"
+                    }
+                    update(
+                        key,
+                        id,
+                        plan,
+                        buildJsonObject {
+                            put("status", nextStatus)
+                            put("frontier", frontier)
+                            put("indexed", indexed)
+                            put("inventory", inventory)
+                            put("no_progress", stagnant)
+                            put("failures", failures)
+                        }
+                    )
+                    return when {
+                        more && advanced -> Next.CONTINUE
+                        more && nextStatus == "PENDING" -> Next.RETRY
+                        else -> Next.STOP
+                    }
+                }
                 val failures = plan.number("failures") + 1
                 update(
                     key,

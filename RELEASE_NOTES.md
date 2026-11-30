@@ -442,3 +442,11 @@ Offline benchmark fixture recovery and the intelligent execution policy require 
 - For hosted remote Standard benchmarks, scope positively retired JSON/tool readiness failures to their exact dependent fixtures, preserve all probe evidence, continue independent cases, and keep full readiness unverified. Native, live engineering, audit-bound, uncertain and provider-wide failures retain their existing hard gates.
 
 - Validate frozen case identities and dependency ordering before benchmark dispatch; retain per-round adapter settings, cache observations, and positive provider confirmations without inferring an immutable serving revision. Unobserved confirmations and provider revisions remain unknown.
+
+### Additional scoped qualification limits
+
+- The registered Sopro candidate remains disabled. Tokenizer, reference/session wiring, actual LiteRT execution, waveform parity and physical/acoustic qualification remain outstanding; registration is not runtime acceptance.
+- The diagnostic replay and pagination regressions are source-bound; live build-153 incident reproduction, complete conformance and exact-head CI remain required.
+- The shared tool-call cache change bounds idle entry count, not aggregate payload bytes; full Android coroutine and device memory qualification remain pending.
+
+The Sopro publisher-tokenizer parity host check is distinct from Android runtime tokenizer and reference/session integration; a passing host check does not enable the candidate or qualify LiteRT playback.

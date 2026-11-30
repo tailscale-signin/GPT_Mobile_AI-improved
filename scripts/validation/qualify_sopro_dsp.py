@@ -201,7 +201,7 @@ def main():
     parser.add_argument("--kotlinc", default="kotlinc")
     parser.add_argument("--java", default="java")
     args = parser.parse_args()
-    args.output.mkdir(parents=True, exist_ok=False)
+    args.output.mkdir(parents=True, exist_ok=True)
     entries = assets.validate_manifest(json.loads(assets.MANIFEST.read_text(encoding="utf-8")))
     entry, = [item for item in entries if item["file"] == CONSTANTS]
     if (entry["bytes"], entry["sha256"]) != (CONSTANTS_BYTES, CONSTANTS_SHA256):

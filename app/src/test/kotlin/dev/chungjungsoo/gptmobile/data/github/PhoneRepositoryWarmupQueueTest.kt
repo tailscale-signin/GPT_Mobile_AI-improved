@@ -160,6 +160,48 @@ class PhoneRepositoryWarmupQueueTest {
         assertEquals(1, works.size)
     }
 
+    @Test fun timedOutBatchesReconcileDurableFrontierBeforeCountingFailures() = runBlocking {
+        val store = GitHubRepositoryStateStore()
+        val works = mutableListOf<Work>()
+        var indexCalls = 0
+        var statusCalls = 0
+        var frontier = 8
+        var more = true
+        val queue = PhoneRepositoryWarmupQueue(
+            store,
+            { _, _ -> "account" },
+            { false },
+            {
+                indexCalls++
+                error("READ_DEADLINE after durable source checkpoints")
+            },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {},
+            status = { context ->
+                statusCalls++
+                response(context, frontier, more)
+            }
+        )
+        queue.select(null, selected, 0, false)
+        val work = works.single()
+        assertEquals(PhoneRepositoryWarmupQueue.Next.CONTINUE, queue.runBatch(work.key, work.id))
+        val first = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
+        assertEquals(JsonPrimitive(8), first["frontier"])
+        assertEquals(JsonPrimitive(8), first["indexed"])
+        assertEquals(JsonPrimitive(0), first["failures"])
+        assertEquals(JsonPrimitive("PENDING"), first["status"])
+        frontier = 16
+        more = false
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, queue.runBatch(work.key, work.id))
+        val completed = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
+        assertEquals(JsonPrimitive(16), completed["frontier"])
+        assertEquals(JsonPrimitive(16), completed["indexed"])
+        assertEquals(JsonPrimitive(0), completed["failures"])
+        assertEquals(JsonPrimitive("COMPLETE"), completed["status"])
+        assertEquals(2, indexCalls)
+        assertEquals(2, statusCalls)
+    }
+
     @Test fun unchangedSuccessfulRepliesPauseAfterThreeStalledBatches() = runBlocking {
         val works = mutableListOf<Work>()
         var calls = 0

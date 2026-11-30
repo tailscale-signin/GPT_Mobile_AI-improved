@@ -34,7 +34,8 @@ class PhoneRepositoryWarmupService @Inject constructor(
         schedule = { key, id, replace, continuation -> PhoneRepositoryWarmupWorker.schedule(application, key, id, replace, continuation) },
         cancel = { key -> PhoneRepositoryWarmupWorker.cancel(application, key) },
         cachedIndex = maps::prepareCached,
-        scheduleCached = { key, id, replace, continuation -> PhoneRepositoryWarmupWorker.schedule(application, key, id, replace, continuation, cachedOnly = true) }
+        scheduleCached = { key, id, replace, continuation -> PhoneRepositoryWarmupWorker.schedule(application, key, id, replace, continuation, cachedOnly = true) },
+        status = { context -> maps.executeForMap(context, buildJsonObject { put("action", "status") }).result }
     )
 
     suspend fun selected(previous: GitHubConversationContext?, context: GitHubConversationContext?, chatId: Int, privacyLocked: Boolean?, isCurrent: () -> Boolean = { true }) =

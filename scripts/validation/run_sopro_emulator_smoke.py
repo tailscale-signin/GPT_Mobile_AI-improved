@@ -6,7 +6,6 @@ eSpeak NG reference is generated. WAVs are checked in a temporary directory;
 only bounded receipts and logs belong in the CI evidence directory.
 """
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re

@@ -259,7 +259,8 @@
     "Do not score absent terminal recognition text as observed word errors; keep available paced timing, preserve genuine incorrect-final accuracy, and bind resumed recognition benchmarks and CPU calibration to protocol v3.",
     "Preserve search engine failure provenance when the tool-result allowance is exhausted, identify unsent versus withheld searches, and skip optional page reads after the aggregate consumes the turn budget.",
     "Retain named Android CI failures from bounded head and tail log samples and publish exact-attempt partial JUnit failure evidence when the early regression gate blocks the full suite. Preserve full-suite and release qualification gates.",
-    "Use live branch deletion preconditions and bounded, validated matching-ref pagination for post-delete verification. Never report absence from a repeated, malformed, contradictory or incomplete ref inventory."
+    "Use live branch deletion preconditions and bounded, validated matching-ref pagination for post-delete verification. Never report absence from a repeated, malformed, contradictory or incomplete ref inventory.",
+    "Resolve explicit numbered PR comparisons at their observed base and head, prioritize bounded changed-source sampling and retained acceptance pages within existing allowances, and expose scoped path-miss hints and task-focused phone indexing without claiming complete coverage."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -649,6 +650,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRestPagination.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceQueue.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewedSession.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchArguments.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchFrontier.kt",

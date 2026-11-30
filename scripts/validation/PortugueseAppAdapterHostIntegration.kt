@@ -143,6 +143,11 @@ internal object PortugueseAppAdapterHostIntegration {
                 val male = render("expanded-male", text, engine, session, expanded, "portuguese-m1", 1f)
                 engine.selectVoice("portuguese-f3")
                 render("expanded-female", text, engine, session, expanded, "portuguese-f3", 1f)
+                render("expanded-unpunctuated-female", "Olá, como estás hoje", engine, session, expanded, "portuguese-f3", 1f)
+                render("expanded-question-female", "Queres vir comigo amanhã?", engine, session, expanded, "portuguese-f3", 1f)
+                engine.selectVoice("portuguese-m1")
+                render("expanded-unpunctuated-male", "Olá, como estás hoje", engine, session, expanded, "portuguese-m1", 1f)
+                render("expanded-question-male", "Queres vir comigo amanhã?", engine, session, expanded, "portuguese-m1", 1f)
                 male
             }
             verify(mainland.modelTokens - lightResult.modelTokens == 2, "Light coverage removes only two attested final rhotics")

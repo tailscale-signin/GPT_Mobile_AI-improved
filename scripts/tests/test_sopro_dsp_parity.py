@@ -52,6 +52,14 @@ class SoproDspParityControls(unittest.TestCase):
         self.assertEqual(80 * 1002, DSP.publisher_mel(wav16, "semantic", c).size)
         self.assertEqual(100 * 938, DSP.publisher_mel(wav24, "acoustic", c).size)
 
+    def test_publisher_postprocess_fixture_trims_and_fades(self):
+        import numpy as np
+        result = DSP.publisher_postprocess(DSP.postprocess_fixture(), -19.8)
+        self.assertGreater(result.size, 0)
+        self.assertLess(float(np.max(np.abs(result))), 1.0)
+        self.assertEqual(0.0, float(result[-1]))
+        self.assertTrue(np.isfinite(result).all())
+
     def test_feature_comparison_reports_bounded_errors(self):
         import numpy as np
         expected = np.array([1, 2, 3], dtype=np.float32)

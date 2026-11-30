@@ -15,6 +15,7 @@ VOICE = ROOT / "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice"
 SOURCES = (
     VOICE / "SoproReferenceFft.kt",
     VOICE / "SoproReferenceDsp.kt",
+    VOICE / "SoproPcmPostprocess.kt",
     VOICE / "SoproHostContract.kt",
     VOICE / "SoproVocoderHost.kt",
     ROOT / "scripts/validation/SoproDspOracle.kt",
@@ -27,6 +28,7 @@ TOLERANCES = {
     "speaker": (2e-3, 2e-4),
     "semantic": (2e-3, 2e-4),
     "acoustic": (5e-3, 5e-4),
+    "postprocess": (2e-5, 2e-6),
 }
 
 
@@ -117,6 +119,67 @@ def fixture():
     ).astype(np.float32)
 
 
+def postprocess_fixture():
+    indices = np.arange(48_000, dtype=np.int64)
+    time = indices.astype(np.float32) / np.float32(24_000)
+    active = ((indices >= 12_000) & (indices < 21_600)) | ((indices >= 22_080) & (indices < 28_800))
+    raw = np.zeros(48_000, dtype=np.float32)
+    raw[active] = (
+        np.float32(1.45) * np.sin(np.float32(2 * np.pi * 220) * time[active])
+        + np.float32(.30) * np.sin(np.float32(2 * np.pi * 440) * time[active])
+    ).astype(np.float32)
+    return raw
+
+
+def publisher_postprocess(raw, reference_level_db):
+    x = np.asarray(raw, dtype=np.float32).reshape(-1)
+    gain = 10.0 ** ((-23.0 - float(reference_level_db)) / 20.0)
+    gained = x * np.float32(gain)
+
+    def short_rms(wav):
+        window = 240
+        frames = wav.size // window
+        rows = wav[:frames * window].reshape(frames, window)
+        return np.sqrt(np.mean(rows * rows, axis=-1, dtype=np.float32)), window
+
+    def threshold(rms):
+        value = 10.0 ** (-45.0 / 20.0)
+        if rms.size >= 30:
+            value = max(value, float(np.quantile(rms, .1, method="linear")) * 10.0 ** (15.0 / 20.0))
+        return value
+
+    rms, window = short_rms(gained)
+    onset = None
+    if gained.size >= window * 6:
+        above = (rms > threshold(rms)).astype(np.int32)
+        hits = np.flatnonzero(np.lib.stride_tricks.sliding_window_view(above, 6).sum(axis=-1) >= 5)
+        if hits.size:
+            onset = int(hits[0]) * window
+    cut = 0
+    if onset is not None:
+        cut = max(onset - 1_920, 0)
+        cut = min(cut, max(0, onset - 480))
+    leading = gained[cut:]
+    rms, window = short_rms(leading)
+    end = leading.size
+    if leading.size >= window:
+        above = np.flatnonzero(rms > threshold(rms))
+        if above.size:
+            end = min(leading.size, (int(above[-1]) + 1) * window + 7_200)
+    trimmed = leading[:end]
+    knee = np.float32(.9)
+    magnitude = np.abs(trimmed)
+    over = knee + np.float32(1 - knee) * np.tanh((magnitude - knee) / np.float32(1 - knee))
+    limited = np.where(magnitude > knee, np.sign(trimmed) * over, trimmed).astype(np.float32)
+    fade = 1_920
+    if limited.size <= 2 * fade:
+        return limited
+    result = limited.copy()
+    ramp = np.linspace(0, 1, fade, dtype=np.float32)
+    result[-fade:] *= ramp[::-1]
+    return result
+
+
 def compare(name, expected, actual):
     if expected.shape != actual.shape:
         raise ValueError(f"{name} shape mismatch: {expected.shape} != {actual.shape}")
@@ -160,21 +223,30 @@ def main():
     }
     try:
         pcm = fixture()
+        raw_postprocess = postprocess_fixture()
         with tempfile.TemporaryDirectory(prefix="sopro-dsp-") as directory:
             work = Path(directory)
             pcm_path = work / "normalized_reference.f32"
             pcm.astype("<f4", copy=False).tofile(pcm_path)
+            raw_path = work / "postprocess_input.f32"
+            raw_postprocess.astype("<f4", copy=False).tofile(raw_path)
             jar = work / "oracle.jar"
             subprocess.run([args.kotlinc, *map(str, SOURCES), "-include-runtime", "-d", str(jar)],
                            check=True, timeout=180, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            subprocess.run([args.java, "-jar", str(jar), str(constants_path.resolve()), str(pcm_path), str(work)],
-                           check=True, timeout=120, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            subprocess.run(
+                [args.java, "-jar", str(jar), str(constants_path.resolve()), str(pcm_path), str(work), str(raw_path)],
+                check=True,
+                timeout=120,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            )
             wav16 = publisher_resample(pcm, c)
             expected = {
                 "wav16": wav16,
                 "speaker": publisher_mel(wav16, "speaker", c),
                 "semantic": publisher_mel(wav16, "semantic", c),
                 "acoustic": (publisher_mel(pcm, "acoustic", c).reshape(100, 938) - c["mel_mean"][:, None]) / c["mel_std"][:, None],
+                "postprocess": publisher_postprocess(raw_postprocess, -19.8),
             }
             for name, reference in expected.items():
                 actual = np.fromfile(work / (name + ".f32"), dtype="<f4")

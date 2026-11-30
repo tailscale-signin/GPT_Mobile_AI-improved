@@ -405,3 +405,8 @@ now uses a separately named 4,375-row width, shared with the semantic token
 range; the AR logits and embedding tables retain their distinct 4,377-row
 contract. The CPU graph probe and production Kotlin allocator now use the same
 published descriptor size for both the 512/2048 and 1024/4096 buckets.
+
+
+## Numerical post-processing parity
+
+The publisher DSP qualification also runs the production Kotlin postprocessor against the exact NumPy 2.5.3 publisher implementation using the same deterministic PCM fixture. It compares the complete output sample sequence after reference-level gain, strict six-window/five-hit onset detection, 80 ms lead trim, 300 ms trailing trim, 0.9 soft limiting and 80 ms fade-out. This catches sample-domain differences that a waveform RMS summary alone would miss; no reference recording or user audio is used.

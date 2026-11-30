@@ -11,7 +11,7 @@ internal class VoiceStreamingPhrasePlan(
     dictionary: VoicePronunciationDictionary,
     speed: Float,
     englishFallback: Boolean = false,
-    preferCompleteClauses: Boolean = false
+    private val preferCompleteClauses: Boolean = false
 ) {
     constructor(input: String, overrides: Map<String, String>, speed: Float) : this(input, VoicePronunciationDictionary(overrides), speed)
 
@@ -19,7 +19,8 @@ internal class VoiceStreamingPhrasePlan(
     private val text: String
     private val sources: List<IntRange>
     private var consumed = 0
-    private val characterLimit = if (preferCompleteClauses) 240 else (128 * VoiceCpuCalibrationProtocol.rate(speed)).toInt().coerceIn(64, 192)
+    // Reserve one character for an unowned continuation punctuation mark, if needed.
+    private val characterLimit = if (preferCompleteClauses) 239 else (128 * VoiceCpuCalibrationProtocol.rate(speed)).toInt().coerceIn(64, 192)
     private val characters = BreakIterator.getCharacterInstance(Locale.ROOT)
 
     init {
@@ -44,6 +45,8 @@ internal class VoiceStreamingPhrasePlan(
         val limit = wordLimit.coerceIn(4, 24)
         val sentenceLimit = (limit + 2).coerceAtMost(24)
         var end = consumed
+        var clauseEnd = consumed
+        var completeSentence = false
         var words = 0
         for (word in chunkWords.findAll(text, consumed)) {
             val candidate = word.range.last + 1
@@ -57,9 +60,16 @@ internal class VoiceStreamingPhrasePlan(
                 // A nearby ending is already available. Keep it with this thought instead
                 // of sending one or two words to the synthesizer as a separate utterance.
                 if (end == consumed || words <= limit || sentenceEnd && words <= sentenceLimit) end = candidate
-                if (sentenceEnd) break
+                if (preferCompleteClauses && words >= limit / 2 && words <= limit && text[last] in ",;:—") clauseEnd = candidate
+                if (sentenceEnd) {
+                    completeSentence = end == candidate
+                    break
+                }
             }
             if (words >= sentenceLimit && end > consumed) break
+        }
+        if (preferCompleteClauses && !completeSentence && end < text.length && clauseEnd > consumed) {
+            end = clauseEnd
         }
         if (end == consumed) {
             // A separator may cross the ceiling even when the preceding group fits.
@@ -86,7 +96,23 @@ internal class VoiceStreamingPhrasePlan(
                 !groups.isContextual(left.first)
             require(groups.groupAt(left.first) != groups.groupAt(right.first) || literalContinuation) { "STREAM_INPUT_LIMIT" }
         }
-        val phrase = VoiceStreamingPhrase(text.substring(consumed, end), sources.subList(consumed, end))
+        val phrase = if (
+            preferCompleteClauses &&
+            nextContent < text.length &&
+            nextContent > lastContent + 1 &&
+            text[lastContent].isLetterOrDigit() &&
+            !VoicePhraseBoundaries.endsSentence(text, lastContent)
+        ) {
+            // A transport chunk is not necessarily a completed thought. Insert an unowned
+            // comma after the last complete word, before its original separator.
+            val split = lastContent + 1
+            VoiceStreamingPhrase(
+                text.substring(consumed, split) + "," + text.substring(split, end),
+                sources.subList(consumed, split) + listOf(IntRange.EMPTY) + sources.subList(split, end)
+            )
+        } else {
+            VoiceStreamingPhrase(text.substring(consumed, end), sources.subList(consumed, end))
+        }
         consumed = end
         return phrase
     }

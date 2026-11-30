@@ -260,7 +260,8 @@
     "Preserve search engine failure provenance when the tool-result allowance is exhausted, identify unsent versus withheld searches, and skip optional page reads after the aggregate consumes the turn budget.",
     "Retain named Android CI failures from bounded head and tail log samples and publish exact-attempt partial JUnit failure evidence when the early regression gate blocks the full suite. Preserve full-suite and release qualification gates.",
     "Use live branch deletion preconditions and bounded, validated matching-ref pagination for post-delete verification. Never report absence from a repeated, malformed, contradictory or incomplete ref inventory.",
-    "Resolve explicit numbered PR comparisons at their observed base and head, prioritize bounded changed-source sampling and retained acceptance pages within existing allowances, and expose scoped path-miss hints and task-focused phone indexing without claiming complete coverage."
+    "Resolve explicit numbered PR comparisons at their observed base and head, prioritize bounded changed-source sampling and retained acceptance pages within existing allowances, and expose scoped path-miss hints and task-focused phone indexing without claiming complete coverage.",
+    "Register the existing experimental Sopro host, DSP, LiteRT graph and regression sources by exact path. This does not enable the candidate or change required validation."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -317,7 +318,8 @@
     "The source-sharing check respects explicit consent and Privacy Mode. A blocked or incomplete graph does not establish a source-level defect; the updated report does not certify live mutation, CI execution, cleanup or physical-device behavior without corresponding observed evidence.",
     "Offline benchmark fixture recovery and the intelligent execution policy require current-head Android and provider qualification; no new live provider score, resolved model revision, physical device performance or release qualification is established by source changes.",
     "Offline backup verification authenticates the archive and SQLite integrity, not remote outcomes or all inner encrypted records. It does not reclaim live storage capacity or authorize journal pruning.",
-    "Archive registration is local stopped-host maintenance and admission accounting only. It preserves live records, does not reclaim physical disk space, and enforces an absolute 16,384 retained-job ceiling alongside the 4,096 uncredited-job ceiling."
+    "Archive registration is local stopped-host maintenance and admission accounting only. It preserves live records, does not reclaim physical disk space, and enforces an absolute 16,384 retained-job ceiling alongside the 4,096 uncredited-job ceiling.",
+    "The registered Sopro candidate remains disabled. Tokenizer, reference/session wiring, actual LiteRT execution, waveform parity and physical/acoustic qualification remain outstanding; registration is not runtime acceptance."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -791,6 +793,17 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/RecognitionModelStore.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/RecognitionStartGate.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SherpaNativeSpeechDecoder.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproArHost.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproCandidatePhraseEngine.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproCpuFloatGraph.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproHostContract.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproLiteRtAcousticVocoder.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproLiteRtAr.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproLiteRtReferenceGraph.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproLiteRtSpeakerEncoder.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproReferenceDsp.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproReferenceFft.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproVocoderHost.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechVoiceEvidence.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceAdmissionFailureDiagnostics.kt",
@@ -1376,6 +1389,12 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/RecognitionModelStoreTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/RecognitionStartGateTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SherpaNativeSpeechDecoderTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproArHostTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproCandidatePhraseEngineTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproHostContractTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproReferenceDspTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproTensorOrderTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproVocoderHostTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguagesTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechVoiceEvidenceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/TranslationRecognitionQualificationTest.kt",

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "eb28e56ea0b29fa0ab4722fd8e3b52465bcc53d9d66e3d7ee336cb5ff1789098",
+  "source_digest": "41c0aad01027f97dbf563bdb84407033e192ed0caa5bf370c16bc863547615b3",
   "file_count": 3457,
   "indexed_line_count": 599218,
   "line_coverage_available": false,
@@ -14536,7 +14536,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SoproCandidateModelStore.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "60035587a67e3b3d3045b46dddf05b788e955ef3adbe1ae7a2e00ff8fb545f82",
+      "sha256": "4ba3f1dd7e76358ac6796995d93fab5ec1655cebc44876d65e82a49fc127fb2d",
       "indexed_lines": 99
     },
     {

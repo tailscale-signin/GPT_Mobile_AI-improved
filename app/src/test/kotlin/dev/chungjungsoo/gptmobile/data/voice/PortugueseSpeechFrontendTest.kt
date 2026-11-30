@@ -31,6 +31,37 @@ class PortugueseSpeechFrontendTest {
         }
     }
 
+    @Test fun naturalPlaybackCompletesUnpunctuatedPhrasesWithoutInventingCaptionText() {
+        val text = "🙂 Olá, São Miguel"
+        val raw = PortugueseSpeechFrontend.plan(text).single()
+        val completed = PortugueseSpeechFrontend.planForPlayback(text, mainland, 128).single()
+        assertArrayEquals(raw.tokens.dropLast(1).toLongArray() + longArrayOf(6, 2), completed.tokens)
+        assertArrayEquals(raw.stress.dropLast(1).toLongArray() + longArrayOf(0, 0), completed.stress)
+        assertArrayEquals(raw.tokenWords.dropLast(1).toIntArray() + intArrayOf(-1, -1), completed.tokenWords)
+        assertEquals(raw.words, completed.words)
+        assertEquals(listOf("Olá", "São", "Miguel"), displayedWords(text, listOf(completed)))
+        val question = PortugueseSpeechFrontend.planForPlayback("Tudo bem?", mainland, 128).single()
+        assertEquals(7L, question.tokens[question.tokens.lastIndex - 1])
+        assertEquals(1, question.tokens.count { it == 7L })
+        assertFalse(6L in question.tokens)
+    }
+
+    @Test fun naturalPlaybackUsesBoundedContinuationPausesAndKeepsEveryOriginalWord() {
+        val text = "Hoje vamos passear pelas Furnas e comer pão com queijo, depois podemos voltar ao mar"
+        val plans = PortugueseSpeechFrontend.planForPlayback(text, saoMiguel(), 32)
+        assertTrue(plans.size > 1)
+        assertEquals(displayedWords(text, PortugueseSpeechFrontend.plan(text, saoMiguel(), 32)), displayedWords(text, plans))
+        for (plan in plans) {
+            assertTrue(plan.tokens.size <= 32)
+            assertEquals(2L, plan.tokens.last())
+            val end = plan.tokens.lastIndex - 1
+            assertTrue(plan.tokens[end] in setOf(5L, 6L, 7L, 8L, 9L, 10L, 15L, 16L))
+            assertEquals(-1, plan.tokenWords[end])
+            assertEquals(0L, plan.stress[end])
+        }
+        assertEquals(6L, plans.last().tokens[plans.last().tokens.lastIndex - 1])
+    }
+
     @Test fun normalizationRetainsOriginalUtf8SpansForEmojiNfdCurrencyAndTime() {
         val original = "🙂 Cafe\u0301: 1.250,50 € às 10h30."
         val plans = PortugueseSpeechFrontend.plan(original)

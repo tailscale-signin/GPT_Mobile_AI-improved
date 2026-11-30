@@ -1377,6 +1377,11 @@ class GitHubVerifiedSessionTest {
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("permission_bypass_allowed"))
         assertTrue(events.none { it is ProviderEvent.ToolCall })
         assertTrue(failure.message.contains("repository authorization remains untested"))
+        val body = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertTrue(body.contains("GitHub access blocked"))
+        assertTrue(body.contains("No repository observations were collected"))
+        assertFalse(body.contains("Not available / Not measured"))
+        assertFalse(body.contains("Tool calls remaining"))
     }
 
     @Test fun unrelatedExposedToolCannotStandInForTheIntegrationCatalog() = runTest {

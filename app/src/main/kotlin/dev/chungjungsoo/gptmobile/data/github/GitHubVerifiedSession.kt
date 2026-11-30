@@ -1848,6 +1848,15 @@ internal class GitHubVerifiedSession(
                 )
                 return@flow
             }
+            // A local admission rejection with no receipts is not a repository report.
+            // Keep the full durable verdict, but avoid rendering placeholder observations.
+            val localInventoryBlock = originalFailure?.let { failure ->
+                failure.errorCode == "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE" &&
+                    failure.failureDetails?.get("dispatched") == JsonPrimitive(false) &&
+                    failure.failureDetails?.get("github_prerequisite_observation") == JsonPrimitive("CATALOG_NO_GITHUB_CAPABILITIES")
+            } == true
+            val concisePreflight = localInventoryBlock && publicationReceipts.isEmpty() && checklist == null &&
+                !reconciliationRequired && (executionLedger?.get("pending_approvals") as? JsonArray).isNullOrEmpty() && retentionComplete
             val cause = originalFailure?.let {
                 val heading = if (it.failureDetails?.get("stop_reason") == kotlinx.serialization.json.JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) "Time limit reached" else "Task paused"
                 "**$heading.** ${it.message}\n\n"
@@ -1882,7 +1891,11 @@ internal class GitHubVerifiedSession(
                 ""
             }
             Publication(
-                cause + reconciliationNotice + approvalNotice + GitHubEffectiveRecovery.publicationText(text, effectiveReport, publicationReceipts) + packagingEvidence + resources?.let { GitHubAnswerPresentation.resourceNotice(task, it) }.orEmpty() + failures + retentionNotice,
+                if (concisePreflight) {
+                    "**GitHub access blocked.** ${requireNotNull(originalFailure).message}\n\nNo repository observations were collected. The requested work remains unfinished."
+                } else {
+                    cause + reconciliationNotice + approvalNotice + GitHubEffectiveRecovery.publicationText(text, effectiveReport, publicationReceipts) + packagingEvidence + resources?.let { GitHubAnswerPresentation.resourceNotice(task, it) }.orEmpty() + failures + retentionNotice
+                },
                 effectivePartial,
                 effectiveReport,
                 publicationEpoch,

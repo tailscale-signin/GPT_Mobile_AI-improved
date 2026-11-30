@@ -62,6 +62,20 @@ class SoproLiteRtAssetsTest(unittest.TestCase):
                 self.assertFalse((self.root / self.entry["file"]).exists())
                 self.assertFalse(list(self.root.rglob(".sopro-*")))
 
+    def test_oversize_http_diagnostic_preserves_rejection_and_cleanup(self):
+        response = io.BytesIO(self.data + b"x")
+        response.headers = {"Content-Length": str(len(self.data) + 1), "Content-Type": "text/plain"}
+        response.geturl = lambda: "https://example.invalid/asset?signature=not-for-logs"
+        with self.assertRaisesRegex(ValueError, "Asset exceeds pinned length") as failure:
+            ASSETS.stage(self.root, self.entry, True, lambda *a, **k: response)
+        message = str(failure.exception)
+        self.assertIn("content_length=" + str(len(self.data) + 1), message)
+        self.assertIn("content_type=text/plain", message)
+        self.assertIn("host=example.invalid", message)
+        self.assertNotIn("not-for-logs", message)
+        self.assertFalse((self.root / self.entry["file"]).exists())
+        self.assertFalse(list(self.root.rglob(".sopro-*")))
+
     def test_corrupt_existing_asset_is_not_overwritten(self):
         path = self.root / self.entry["file"]
         path.parent.mkdir()

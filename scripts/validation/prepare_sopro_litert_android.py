@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import tempfile
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
 MANIFEST = Path(__file__).with_name("sopro_litert_android_assets.json")
@@ -64,13 +64,22 @@ def stage(root, entry, download=False, opener=urlopen):
                         break
                     received += len(block)
                     if received > entry["bytes"]:
+                        # Diagnostics are optional; a bare binary stream still fails closed.
+                        headers = getattr(response, "headers", None) or {}
+                        geturl = getattr(response, "geturl", None)
+                        host = None
+                        if callable(geturl):
+                            try:
+                                host = urlsplit(geturl()).hostname
+                            except (TypeError, ValueError):
+                                pass
                         raise ValueError(
                             "Asset exceeds pinned length: " + entry["file"]
                             + " (received=" + str(received)
                             + ", expected=" + str(entry["bytes"])
-                            + ", content_length=" + str(response.headers.get("Content-Length"))
-                            + ", content_type=" + str(response.headers.get("Content-Type"))
-                            + ", host=" + str(__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(response.geturl()).hostname)
+                            + ", content_length=" + str(headers.get("Content-Length"))
+                            + ", content_type=" + str(headers.get("Content-Type"))
+                            + ", host=" + str(host)
                             + ")"
                         )
                     output.write(block)

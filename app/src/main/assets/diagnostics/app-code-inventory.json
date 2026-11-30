@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a5ffab6999b6cbdd7f2de23849bb09a55de97a4e2de2d9103eaeeaa5ef9fe445",
+  "source_digest": "1f25ab1679196ea5b9a2b8f0c2ce0d0aa802f622df5823dc85633fa6d08971a5",
   "file_count": 3437,
-  "indexed_line_count": 595714,
+  "indexed_line_count": 595771,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,13 +53,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 52060
+      "indexed_line_count": 52079
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 104,
-      "indexed_line_count": 25413
+      "indexed_line_count": 25423
     },
     {
       "id": "mcp_plugins",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 369,
-      "indexed_line_count": 70281
+      "indexed_line_count": 70309
     },
     {
       "id": "research",
@@ -830,8 +830,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "d0ca2eb6e704d4eab3542fdbca5ad9f038d891ab4526f979dff3057b44ae8f43",
-      "indexed_lines": 3439
+      "sha256": "137d10cb8f5b458994b7f6c35c0093bfe7e0f0cd4cb1fdd82cd2ca3e4c70738b",
+      "indexed_lines": 3458
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerSegmentChain.kt",
@@ -2755,8 +2755,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "27a718e3e045fd8ee2d8b581cce9a7a53109732168b13986fc582b73c703fdf3",
-      "indexed_lines": 2504
+      "sha256": "28da85112f38257fd6c71862a6b368970c6fd9ea5513fbd3027f53ebb1f5229a",
+      "indexed_lines": 2514
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AirbnbMcpResultTool.kt",
@@ -7669,8 +7669,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "0f151d3cc3836d8c4d578efac6fea560aa3d19b89837adfc507ab60eee228729",
-      "indexed_lines": 47
+      "sha256": "b8698afe8343ae0a4902b5d26cd457b75427eae3a66b89b25931cf253866b451",
+      "indexed_lines": 75
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityRequest.kt",

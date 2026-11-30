@@ -46,6 +46,25 @@ class GitHubCapabilityReadinessTest {
         assertEquals(JsonPrimitive(0), hidden["github_authorized_tool_count"])
     }
 
+    @Test fun decisionOnlyInventoryBlocksBeforeDispatchAndOffersOfflineAnalysis() {
+        val decision = AgentToolDefinition("github_decide", "Saved choice", JsonObject(emptyMap()))
+        val failure = requireNotNull(GitHubCapabilityReadiness.initialFailure(listOf(decision), listOf(decision)))
+        assertEquals("REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", failure.errorCode)
+        assertEquals("BLOCKED", failure.taskOutcome)
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive("NO"), failure.failureDetails?.get("remote_acceptance"))
+        assertEquals(JsonPrimitive(0), failure.failureDetails?.get("github_authorized_tool_count"))
+        assertTrue(failure.message.contains("offline analysis"))
+    }
+
+    @Test fun authorizedReadOrAdvertisedDiscoveryCanStillProceed() {
+        val read = AgentToolDefinition("github_read", "Read source", JsonObject(emptyMap()))
+        val discovery = AgentToolDefinition("discover_available_tools", "Discover authorized tools", JsonObject(emptyMap()))
+        assertEquals(null, GitHubCapabilityReadiness.initialFailure(emptyList(), listOf(read)))
+        assertEquals(null, GitHubCapabilityReadiness.initialFailure(listOf(discovery), emptyList()))
+        assertTrue(GitHubCapabilityReadiness.initialFailure(emptyList(), listOf(read.copy(modelVisible = false))) != null)
+    }
+
     @Test fun bothCapabilityCausesAndCountsSurviveReportSanitization() {
         for (reason in GitHubCapabilityReadiness.observations) {
             for (area in listOf("INCIDENT", "ACCEPTANCE")) {

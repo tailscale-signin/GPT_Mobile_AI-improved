@@ -264,7 +264,8 @@
     "Register the existing experimental Sopro host, DSP, LiteRT graph and regression sources by exact path. This does not enable the candidate or change required validation.",
     "Register the exact Sopro Portuguese candidate tokenizer, verified model store, LiteRT CPU session, PCM processing, and associated test paths included in this revision; runtime and physical-device speech qualification remain pending.",
     "Reserve a larger bounded replay envelope when existing context permits; recover exact undispatched PR and workflow pagination restarts without crediting abandoned coverage, and reset stale PR page offsets when a self-test refreshes its revision.",
-    "Register exact Sopro candidate audition, token-aware segmentation and the bounded Windows graph-index test runner/test files present in this revision. Preserve the existing device, speech-quality and hosted durability qualification requirements."
+    "Register exact Sopro candidate audition, token-aware segmentation and the bounded Windows graph-index test runner/test files present in this revision. Preserve the existing device, speech-quality and hosted durability qualification requirements.",
+    "Repair the managed Docker timestamp assertion, correct Sopro candidate argument wrapping, and retain a finite Windows-only graph-index durability CI deadline with regression coverage."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",

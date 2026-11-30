@@ -53,6 +53,61 @@ class GitHubReviewProgressTest {
         }
     )
 
+    @Test fun explicitPullReviewPinsItsOwnHeadInsteadOfTheSelectedMainBranch() {
+        val request = "Compare PR #2651 against main"
+        val context = GitHubOperationTool.definition("github_context").copy(
+            githubSelectedRepository = "owner/repo",
+            githubSelectedRef = "main"
+        )
+        val pull = GitHubOperationTool.definition("github_pr").copy(
+            githubSelectedRepository = "owner/repo",
+            githubSelectedRef = "main"
+        )
+        val authorized = listOf(context, pull, readTool)
+        val first = requireNotNull(GitHubReviewComparison.plan(request, authorized, emptyMap())?.nextCall)
+        assertEquals(pull.name, first.name)
+        assertEquals(JsonPrimitive(2651), first.arguments["pull_number"])
+        assertEquals(JsonPrimitive(true), first.arguments["verify_live"])
+        val observed = receipt(
+            pull.name,
+            first.arguments,
+            json("""{"pull_request":{"number":2651,"head":{"sha":"$head","ref":"feature","repo":{"full_name":"owner/repo"}},"base":{"sha":"$base","ref":"main","repo":{"full_name":"owner/repo"}}},"head_sha":"$head","base_sha":"$base"}""")
+        )
+        val plan = requireNotNull(GitHubReviewComparison.plan(request, authorized, mapOf("pr" to observed)))
+        assertEquals(JsonPrimitive("EXPLICIT_PR_BASE"), plan.checkpoint["comparison_policy"])
+        assertEquals(JsonPrimitive(head), plan.nextCall?.arguments?.get("commit_sha"))
+        assertEquals(JsonPrimitive(base), plan.nextCall?.arguments?.get("base_sha"))
+        assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
+        assertTrue(GitHubReviewComparison.matches("Compare main with PR #2651"))
+        assertFalse(GitHubReviewComparison.matches("Inspect PR #2651"))
+        assertFalse(GitHubReviewComparison.matches("Compare PR #2651 with PR #2652"))
+        val failure = receipt(pull.name, first.arguments, json("{}"), success = false)
+        val blocked = requireNotNull(GitHubReviewComparison.plan(request, authorized, linkedMapOf("pr" to observed, "new-failure" to failure)))
+        assertNull(blocked.nextCall)
+        assertEquals(JsonPrimitive("HEAD_REQUIRED"), blocked.checkpoint["state"])
+    }
+
+    @Test fun largeComparisonSamplesPinnedSourceBeforeContinuingAndNeverClaimsFullCoverage() {
+        val files = listOf(json("""{"filename":"src/GitHubTool.kt","status":"modified","patch":"@@ -100,4 +200,5 @@"}"""))
+        val rows = linkedMapOf("status" to status(), "compare" to comparison(files, total = 1000, more = true))
+        val planned = requireNotNull(GitHubReviewComparison.plan(task, tools, rows))
+        val first = requireNotNull(planned.nextCall)
+        assertEquals("github_read", first.name)
+        assertEquals(JsonPrimitive(head), first.arguments["commit_sha"])
+        assertEquals(JsonPrimitive(48), first.arguments.getValue("ranges").let { it as JsonArray }.single().jsonObject["max_lines"])
+        assertEquals(JsonPrimitive(false), planned.checkpoint["comparison_verified"])
+        assertEquals(JsonPrimitive(false), planned.checkpoint["source_review_verified"])
+        assertFalse(GitHubReviewComparison.plan(task, tools, rows, acquireSource = false)?.nextCall?.name == "github_read")
+        rows["sample-head"] = receipt(first.name, first.arguments, json("{}"))
+        val second = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
+        assertEquals("github_read", second.name)
+        assertEquals(JsonPrimitive(base), second.arguments["commit_sha"])
+        rows["sample-base"] = receipt(second.name, second.arguments, json("{}"), success = false)
+        val resumed = requireNotNull(GitHubReviewComparison.plan(task, tools, rows))
+        assertFalse(resumed.nextCall?.name == "github_read")
+        assertEquals(JsonPrimitive(false), resumed.checkpoint["comparison_verified"])
+    }
+
     @Test fun selectedReviewStatusUsesExactNativeRepositoryAndRef() {
         val native = GitHubOperationTool.definition("github_context", "github_context__selected").copy(
             githubSelectedRepository = "owner/repo",

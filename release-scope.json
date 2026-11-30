@@ -2390,7 +2390,9 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRateLimitManagerTest.kt",
     "gateway/v14/pull_file_inventory.py",
     "gateway/tests/test_gateway_pull_file_inventory.py",
-    "gateway/tests/test_gateway_v14_engineering_backend.py"
+    "gateway/tests/test_gateway_v14_engineering_backend.py",
+    "gateway/v14/engineering_source.py",
+    "gateway/v14/engineering_workspace.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

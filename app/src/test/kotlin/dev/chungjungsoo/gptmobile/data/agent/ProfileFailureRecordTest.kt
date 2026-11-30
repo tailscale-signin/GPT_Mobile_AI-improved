@@ -588,4 +588,36 @@ class ProfileFailureRecordTest {
         assertFalse(ProfileFailureRecord.fromProvider("Request timed out", "DISPATCH_OUTCOME_UNKNOWN").retryAllowed)
         assertFalse(ProfileFailureRecord.fromProvider("Secure connection rejected", "TLS_FAILURE").retryAllowed)
     }
+
+    @Test fun genericProviderHttpFailuresRetainConfigurationRecovery() {
+        for ((status, category) in listOf(403 to "ACCESS_FORBIDDEN", 410 to "ENDPOINT_RETIRED")) {
+            val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"model_invocation","http_status":$status,"dispatched":true,"remote_acceptance":"UNKNOWN","retryable":true,"request_replay_allowed":true}""") as kotlinx.serialization.json.JsonObject
+            val code = if (status == 403) "SOURCE_ACCESS_BLOCKED" else "SOURCE_UNAVAILABLE"
+            val failure = ProfileFailureRecord.fromProvider("Provider request rejected", code, details)
+            assertEquals(category, failure.category)
+            assertEquals("model_invocation", failure.phase)
+            assertEquals(true, failure.dispatched)
+            assertFalse(failure.retryAllowed)
+            assertEquals(false, failure.requestReplayAllowed)
+            assertEquals(null, failure.retryAfterMillis)
+            assertEquals(listOf("RETRY_AFTER_CONFIGURATION_CHANGE"), failure.recoveryActions)
+        }
+    }
+
+    @Test fun localAccessRefusalStaysUndispatchedAndRequiresConfigurationChange() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"provider_admission","dispatched":false,"remote_acceptance":"NO","request_replay_allowed":true}""") as kotlinx.serialization.json.JsonObject
+        val failure = ProfileFailureRecord.fromProvider("Access rejected", "ACCESS_FORBIDDEN", details)
+        assertEquals("ACCESS_FORBIDDEN", failure.category)
+        assertEquals("provider_admission", failure.phase)
+        assertEquals(false, failure.dispatched)
+        assertFalse(failure.retryAllowed)
+        assertEquals(false, failure.requestReplayAllowed)
+        assertEquals(listOf("RETRY_AFTER_CONFIGURATION_CHANGE"), failure.recoveryActions)
+    }
+
+    @Test fun unrelatedToolStatusCannotBecomeAProviderEndpointFailure() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"tool_precheck","http_status":410,"dispatched":false}""") as kotlinx.serialization.json.JsonObject
+        val failure = ProfileFailureRecord.fromProvider("Tool prerequisite missing", "GITHUB_PAGINATION_INCOMPLETE", details)
+        assertFalse(failure.category == "ENDPOINT_RETIRED")
+    }
 }

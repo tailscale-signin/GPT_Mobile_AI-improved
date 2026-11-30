@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fc61348b918eb8d94d6eca4e81ac8c4bb2c74e225ed4d497a7d6249802d1f764",
+  "source_digest": "60a9c54e3b030eb4b1d38134d25829e1d6d5566b5a605eb63c8da690b0660fac",
   "file_count": 3437,
-  "indexed_line_count": 594341,
+  "indexed_line_count": 594363,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,13 +53,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 51778
+      "indexed_line_count": 51798
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 104,
-      "indexed_line_count": 25410
+      "indexed_line_count": 25412
     },
     {
       "id": "mcp_plugins",
@@ -1985,8 +1985,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "b7a9dda3acaef130a2568236cf75dd9304cb712262a0145ad2707a0a5af745e3",
-      "indexed_lines": 470
+      "sha256": "e52315e0527cdcb24ed295ea2a2d032be1dd72dd661a35f46948c516b7005dec",
+      "indexed_lines": 490
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt",
@@ -3105,8 +3105,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "1a443a8d8a56312640e227e59bfa9c0f64e6d0e51b8a3d0e548dbab2e886ddf5",
-      "indexed_lines": 1847
+      "sha256": "8b5b75f23f7f2919cdb8e4afd23a0d3e4db4ef380bd119b0dfdbb2628bf2ce15",
+      "indexed_lines": 1849
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",

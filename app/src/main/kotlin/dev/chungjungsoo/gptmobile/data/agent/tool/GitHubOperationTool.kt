@@ -509,15 +509,17 @@ internal class GitHubOperationTool(
         }
         val native = nativeArguments(operation, JsonObject(arguments - "response_detail"))
             ?: return AgentToolResult(callId, ToolResultContent.Text("Unsupported GitHub operation."), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
-        // A rejected commit-history continuation must offer a concrete, scoped restart
-        // rather than inviting the model to repeat the same blocked page indefinitely.
-        val commitRestart = if (operation == "github_context" &&
-            arguments["action"] == JsonPrimitive("commits") &&
+        // A rejected numbered read must offer a scoped restart, not an unchanged blocked page.
+        // Cursor-bound reads require their original cursor; never replace it with page one.
+        val pageRestart = if (pagination.expectsNumberedRemotePage(operation, native) &&
             ((arguments["page"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 1) > 1 &&
-            "view_cursor" !in arguments
+            listOf("view_cursor", "index_cursor", "after", "cursor", "next_cursor").none { it in arguments }
         ) {
             JsonObject(arguments + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
-                .takeIf { ToolArgumentValidator.errors(it, definition.inputSchema).isEmpty() && GitHubOperationArguments.errors(operation, it).isEmpty() }
+                .takeIf {
+                    dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(definition.name, it) &&
+                        ToolArgumentValidator.errors(it, definition.inputSchema).isEmpty() && GitHubOperationArguments.errors(operation, it).isEmpty()
+                }
         } else {
             null
         }
@@ -540,7 +542,7 @@ internal class GitHubOperationTool(
                             put("complete", false)
                             put("has_more", false)
                             put("traversal_state", "INCOMPLETE")
-                            commitRestart?.let { candidate ->
+                            pageRestart?.let { candidate ->
                                 put(
                                     "correction_call",
                                     buildJsonObject {
@@ -582,7 +584,7 @@ internal class GitHubOperationTool(
                         )
                         put("maximum_pages", dev.chungjungsoo.gptmobile.data.github.GitHubComparisonPage.MAX_COVERAGE_PAGES)
                         if (error == "GITHUB_PAGINATION_INCOMPLETE") {
-                            commitRestart?.let { candidate ->
+                            pageRestart?.let { candidate ->
                                 put(
                                     "correction_call",
                                     buildJsonObject {

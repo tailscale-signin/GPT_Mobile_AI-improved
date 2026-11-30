@@ -206,6 +206,39 @@ class GitHubPaginationRuntimeResumeTest {
         assertEquals(0, calls)
         val data = (failure.content as ToolResultContent.Json).value.jsonObject
         assertEquals(JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED"), data["reason"])
+        val expected = JsonObject(first + mapOf("action" to JsonPrimitive("list"), "page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        assertEquals(expected, data.getValue("correction_call").jsonObject["arguments"])
+        assertEquals(JsonPrimitive(false), data["complete"])
+    }
+
+    @Test fun rejectedNumberedReadOffersScopedRestartWithoutDispatch() = runTest {
+        for ((operation, action) in listOf("github_ci" to "runs", "github_context" to "branches")) {
+            var calls = 0
+            val backend = object : AgentTool {
+                override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    calls++
+                    error("Invalid continuation reached the remote backend")
+                }
+            }
+            val args = buildJsonObject {
+                put("owner", "o")
+                put("repo", "r")
+                put("action", action)
+                put("page", 2)
+                put("per_page", 10)
+            }
+            val facade = GitHubOperationTool(operation, backend, "scope", loadPaginationCheckpoint = { JsonObject(emptyMap()) })
+            val failure = facade.execute("rejected-page", args)
+            assertTrue(failure.isError)
+            assertFalse(failure.dispatched)
+            assertEquals(0, calls)
+            val data = (failure.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive(false), data["complete"])
+            val correction = data.getValue("correction_call").jsonObject
+            assertEquals(JsonPrimitive(facade.definition.name), correction["tool"])
+            assertEquals(JsonObject(args + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true))), correction["arguments"])
+        }
     }
 
     @Test fun rejectedCommitContinuationOffersScopedRestartWithoutClaimingCoverage() = runTest {

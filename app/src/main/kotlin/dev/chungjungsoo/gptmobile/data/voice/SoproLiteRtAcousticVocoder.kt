@@ -41,7 +41,7 @@ internal class SoproLiteRtAcousticVocoder(
         val padded = plan.padReferenceMel(reference)
         val conditionPin = if (t == 2_048) conditionShort else conditionLong
         val velocityPin = if (t == 2_048) velocityShort else velocityLong
-        val mu = graph(conditionPin, SoproCpuFloatGraph.R6_CONTRACT, listOf(n * 4_377, n, t * n), listOf(100 * t), checkActive).use {
+        val mu = graph(conditionPin, SoproCpuFloatGraph.R6_CONTRACT, listOf(n * SoproHostContract.ACOUSTIC_TOKEN_ROWS, n, t * n), listOf(100 * t), checkActive).use {
             plan.maskCondition(it.invoke(listOf(plan.tokenOneHot(checkActive), plan.tokenMask, plan.frameOneHot(checkActive)), checkActive).single())
         }
         checkActive()

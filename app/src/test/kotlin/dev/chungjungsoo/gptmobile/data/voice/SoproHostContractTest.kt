@@ -44,8 +44,9 @@ class SoproHostContractTest {
         val plan = SoproHostContract.plan(reference, intArrayOf(4_374))
         val tokens = plan.tokenOneHot {}
         val frames = plan.frameOneHot {}
-        assertEquals(1f, tokens[235 * 4_377 + 4_374], 0f)
-        assertEquals(0f, tokens[236 * 4_377], 0f)
+        assertEquals(512 * SoproHostContract.ACOUSTIC_TOKEN_ROWS, tokens.size)
+        assertEquals(1f, tokens[235 * SoproHostContract.ACOUSTIC_TOKEN_ROWS + 4_374], 0f)
+        assertEquals(0f, tokens[236 * SoproHostContract.ACOUSTIC_TOKEN_ROWS], 0f)
         assertEquals(1f, frames[(plan.validFrames - 1) * 512 + 235], 0f)
         assertEquals(0f, frames[plan.validFrames * 512], 0f)
         assertEquals(1f, frames[plan.validFrames * 512 + 235], 0f)

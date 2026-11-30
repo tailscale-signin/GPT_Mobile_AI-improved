@@ -45,9 +45,10 @@ internal object SoproPcmPostprocess {
         // measured reference level; do not clamp it to an invented gain range.
         val gain = 10.0.pow((-23.0 - referenceDb) / 20.0)
         require(gain.isFinite() && gain > 0.0) { "SOPRO_OUTPUT_GAIN_INVALID" }
+        val gainFloat = gain.toFloat()
         val gained = FloatArray(raw.size) { i ->
             if (i % 4_096 == 0) checkActive()
-            (raw[i] * gain).toFloat().also { require(it.isFinite()) { "SOPRO_GAINED_PCM_INVALID" } }
+            (raw[i] * gainFloat).also { require(it.isFinite()) { "SOPRO_GAINED_PCM_INVALID" } }
         }
 
         val onset = speechOnset(gained, checkActive)
@@ -79,15 +80,16 @@ internal object SoproPcmPostprocess {
         }
     }
 
-    private fun onsetThreshold(rms: FloatArray): Float {
-        val floor = 10.0.pow(ONSET_THRESHOLD_DB / 20.0).toFloat()
+    private fun onsetThreshold(rms: FloatArray): Double {
+        val floor = 10.0.pow(ONSET_THRESHOLD_DB / 20.0)
         if (rms.size < 30) return floor
         val sorted = rms.sortedArray()
         val position = (sorted.size - 1) * .1
         val lower = position.toInt()
-        val fraction = (position - lower).toFloat()
-        val quantile = sorted[lower] + (sorted[minOf(lower + 1, sorted.lastIndex)] - sorted[lower]) * fraction
-        val overFloor = 10.0.pow(ONSET_OVER_FLOOR_DB / 20.0).toFloat()
+        val fraction = position - lower
+        val quantile = sorted[lower].toDouble() +
+            (sorted[minOf(lower + 1, sorted.lastIndex)].toDouble() - sorted[lower].toDouble()) * fraction
+        val overFloor = 10.0.pow(ONSET_OVER_FLOOR_DB / 20.0)
         return maxOf(floor, quantile * overFloor)
     }
 
@@ -100,7 +102,7 @@ internal object SoproPcmPostprocess {
             checkActive()
             var hits = 0
             for (index in start until start + MIN_ONSET_WINDOW_COUNT) {
-                if (rms[index] > threshold) hits++
+                if (rms[index].toDouble() > threshold) hits++
             }
             if (hits >= MIN_ONSET_HITS) return start * WINDOW
         }
@@ -113,7 +115,7 @@ internal object SoproPcmPostprocess {
         var lastAbove = -1
         for (index in rms.indices) {
             checkActive()
-            if (rms[index] > threshold) lastAbove = index
+            if (rms[index].toDouble() > threshold) lastAbove = index
         }
         if (lastAbove < 0) return samples
         val end = minOf(samples.size, (lastAbove + 1) * WINDOW + TRAIL)

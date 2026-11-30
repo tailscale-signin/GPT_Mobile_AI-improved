@@ -1,2 +1,2 @@
-# NumPy 2.5.5 is pinned to match the publisher's documented FP32 FFT behavior.
-numpy==2.5.5 --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507
+# NumPy version used by the publisher's conversion/requirements.txt.
+numpy==2.5.3 --hash=sha256:b7e18c623bb5c95acb3b3328861272816ba199fb531921c5d6d0b675f1fde9e3

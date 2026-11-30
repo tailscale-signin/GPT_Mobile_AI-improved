@@ -393,3 +393,15 @@ acoustic FFT uses the explicit FP32 path. The job retains only per-feature
 shape, maximum absolute error, RMSE and source/model hashes. It downloads only
 the 446 KB DSP constants, not model graphs or reference audio. Numerical gates
 are independent of speech quality and Android device qualification.
+
+
+## Acoustic one-hot descriptor correction
+
+The hosted LiteRT descriptor check found that the R6 acoustic-condition graph
+accepts 4,375 semantic token rows, not the 4,377-row autoregressive embedding
+table. The previous host one-hot allocation used the AR table width and failed
+the graph's exact input-buffer-size check before inference. The acoustic path
+now uses a separately named 4,375-row width, shared with the semantic token
+range; the AR logits and embedding tables retain their distinct 4,377-row
+contract. The CPU graph probe and production Kotlin allocator now use the same
+published descriptor size for both the 512/2048 and 1024/4096 buckets.

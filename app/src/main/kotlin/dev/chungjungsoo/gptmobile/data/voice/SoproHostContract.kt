@@ -5,7 +5,7 @@ internal object SoproHostContract {
     const val REFERENCE_TOKENS = 235
     const val REFERENCE_FRAMES = 938
     const val SEMANTIC_VOCABULARY = 4_375
-    const val EMBEDDING_ROWS = 4_377
+    const val ACOUSTIC_TOKEN_ROWS = SEMANTIC_VOCABULARY
     const val MAX_GENERATED_TOKENS = 704
     const val MEL_BANDS = 100
     const val VOCODER_CONTEXT = 32
@@ -50,10 +50,10 @@ internal object SoproHostContract {
         /** Allocate large R6 one-hot inputs only after the caller has admitted their memory. */
         fun tokenOneHot(checkActive: () -> Unit): FloatArray {
             checkActive()
-            val result = FloatArray(tokenCapacity * EMBEDDING_ROWS)
+            val result = FloatArray(tokenCapacity * ACOUSTIC_TOKEN_ROWS)
             for (index in tokens.indices) {
                 checkActive()
-                result[index * EMBEDDING_ROWS + tokens[index]] = 1f
+                result[index * ACOUSTIC_TOKEN_ROWS + tokens[index]] = 1f
             }
             return result
         }
@@ -93,7 +93,7 @@ internal object SoproHostContract {
             }
         }
 
-        val oneHotBytes: Long get() = 4L * (tokenCapacity.toLong() * EMBEDDING_ROWS + frameCapacity.toLong() * tokenCapacity)
+        val oneHotBytes: Long get() = 4L * (tokenCapacity.toLong() * ACOUSTIC_TOKEN_ROWS + frameCapacity.toLong() * tokenCapacity)
     }
 
     fun plan(reference: IntArray, generated: IntArray): AcousticPlan {

@@ -16,7 +16,7 @@ class SoproDspParityControls(unittest.TestCase):
         import numpy as np
         import struct
         raw = bytearray(DSP.CONSTANTS_BYTES)
-        struct.pack_into("<i", raw, 445312, 7)
+        struct.pack_into("<i", raw, 445312, 9)
         arrays = DSP.constants(raw)
         self.assertEqual((400,), arrays["speaker_window"].shape)
         self.assertEqual((513, 80), arrays["speaker_melbank"].shape)
@@ -25,13 +25,13 @@ class SoproDspParityControls(unittest.TestCase):
         self.assertEqual((1024,), arrays["acoustic_window"].shape)
         self.assertEqual((513, 100), arrays["acoustic_melbank"].shape)
         self.assertEqual((2, 23), arrays["resample_kernel"].shape)
-        self.assertEqual(7, arrays["resample_width"])
+        self.assertEqual(9, arrays["resample_width"])
         self.assertEqual((100,), arrays["mel_mean"].shape)
         self.assertEqual((100,), arrays["mel_std"].shape)
 
     def test_resample_is_fixed_length_and_finite(self):
         import numpy as np
-        c = {"resample_width": 7, "resample_kernel": np.ones((2, 23), dtype=np.float32) / 23}
+        c = {"resample_width": 9, "resample_kernel": np.ones((2, 23), dtype=np.float32) / 23}
         for sample_count in (240_000, 240_001, 240_002):
             with self.subTest(sample_count=sample_count):
                 source = DSP.fixture() if sample_count == 240_000 else np.ones(sample_count, dtype=np.float32)

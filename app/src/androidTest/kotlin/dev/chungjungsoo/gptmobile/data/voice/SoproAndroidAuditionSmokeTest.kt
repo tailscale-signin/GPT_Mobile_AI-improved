@@ -182,9 +182,7 @@ class SoproAndroidAuditionSmokeTest {
                         .put("max_sample_jump", metrics.maxSampleJump)
                         .put("internal_quiet_frames", metrics.internalQuietFrames)
                         .put("longest_internal_quiet_frames", metrics.longestInternalQuietFrames)
-                        .put(
-                            "segment_trace",
-                            JSONArray().apply {
+                        .put("segment_trace", JSONArray().apply {
                                 audio.segmentTrace.forEach { trace ->
                                     put(
                                         JSONObject()
@@ -199,7 +197,7 @@ class SoproAndroidAuditionSmokeTest {
                                     )
                                 }
                             }
-                        )
+                        })
                 )
                 publish()
             }

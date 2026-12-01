@@ -128,6 +128,8 @@ internal class IssueReportSubmission(
         private const val PROVIDER_TERMINAL_CAUSES_FEATURE = "PROVIDER_TERMINAL_CAUSES_V1"
         private const val TERMINAL_DELIVERY_CODES_FEATURE = "TERMINAL_DELIVERY_CODES_V1"
         private val EXTENDED_READINESS_FEATURES = setOf(
+            "ACCEPTANCE_SCOPE_EVIDENCE_V2",
+            IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE,
             IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE,
             IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE,
             RepositoryOperationReportContract.FEATURE,

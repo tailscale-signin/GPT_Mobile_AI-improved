@@ -26,6 +26,65 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IssueReportSubmissionTest {
+    @Test fun extendedAcceptanceAndValidatorEvidenceRequiresReceiverSupportBeforePosting() {
+        val cases = listOf(
+            Triple("ACCEPTANCE", "acceptance_pagination_mode" to "BOUNDED_CONFORMANCE", "ACCEPTANCE_SCOPE_EVIDENCE_V2"),
+            Triple("TOOL", "validator_names_type" to "STRING", IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE)
+        )
+        for ((area, evidence, feature) in cases) {
+            val context = IssueReportContext.fromFields(
+                "CHAT_FAILURE",
+                mapOf("diagnostic_area" to area, evidence),
+                1_000L
+            )
+            val diagnostics = requireNotNull(context.diagnostics)
+            assertEquals(JsonPrimitive(evidence.second), diagnostics.values[evidence.first])
+            val needed = diagnostics.requiredServiceFeatures()
+            assertTrue(feature in needed)
+            val approved = report.copy(source = "debug", feature = "chat", errorCode = "GITHUB_TASK_INCOMPLETE", title = null, description = null, context = context)
+            val payload = approved.approvedPayload()
+            var supported = false
+            var dispatched = 0
+            val methods = mutableListOf<String>()
+            val posted = mutableListOf<String>()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                methods += request.method
+                if (request.method == "GET") {
+                    assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
+                    val features = (legacyReadyFeatures + needed.filter { supported || it != feature }).distinct()
+                    response(
+                        request,
+                        200,
+                        buildJsonObject {
+                            put("service", "gpt-mobile-issue-reporter")
+                            put("version", 2)
+                            put("reportContextVersions", JsonArray((1..7).map(::JsonPrimitive)))
+                            put("reportDiagnosticFeatures", JsonArray(features.map(::JsonPrimitive)))
+                        }.toString()
+                    )
+                } else {
+                    assertEquals("POST", request.method)
+                    posted += body(request)
+                    response(request, 200, """{"reportId":"${approved.reportId}","number":941}""")
+                }
+            }.build()
+            val sender = IssueReportSubmission(origin, client)
+            val blocked = sender.send(approved.reportId, payload) { dispatched++ } as IssueReportSubmission.Failure
+            assertEquals("REPORT_SERVICE_UPDATE_REQUIRED", blocked.code)
+            assertFalse(blocked.automaticRetry)
+            assertEquals(listOf("GET"), methods)
+            assertEquals(0, dispatched)
+            assertTrue(posted.isEmpty())
+            supported = true
+            assertEquals(IssueReportSubmission.Confirmed(941), sender.send(approved.reportId, payload) { dispatched++ })
+            assertEquals(listOf("GET", "GET", "POST"), methods)
+            assertEquals(1, dispatched)
+            assertEquals(listOf(payload), posted)
+            assertEquals(payload, approved.approvedPayload())
+        }
+    }
+
     @Test fun claimRepairValuesRequireNegotiatedSupportBeforeAnyApprovedReportIsPosted() {
         val feature = IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE
         val cases = mutableListOf<Pair<IssueReportContext, Boolean>>()

@@ -67,6 +67,15 @@ internal object GitHubFailureSummary {
             append("\n\n## Recorded operation failures\n\nThese are observed failures during this task; they do not establish the cause of an earlier interruption. Recovery actions below are recommendations.\n\n| Failure | Observations | Transport evidence | Recommended action |\n| --- | ---: | --- | --- |\n")
             failures.toSortedMap().forEach { (code, observations) ->
                 val action = when (code) {
+                    "GRAPH_SOURCE_SHARING_REQUIRED" -> {
+                        val preflight = observations.count { (_, receipt) -> receipt["dispatched"] == JsonPrimitive(false) }
+                        val stage = if (preflight > 0) {
+                            "Repository inspection precheck: $preflight rejected graph operation(s) were not dispatched; no graph source was read by those operations. "
+                        } else {
+                            "Repository graph sharing authorization is required. "
+                        }
+                        stage + "This is a configuration blocker, not evidence of a repository or CI defect. Preserve the selected destination and its privacy restrictions. Continue separately authorized GitHub metadata, source, PR and CI reads where permitted; graph-only analysis remains unverified. Enable sharing only through the explicit configuration recovery action."
+                    }
                     in dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.authorityInvalidationCodes -> GitHubVerificationRecovery.advice(observations.map { it.value })
                     "SAVED_VIEW_UNAVAILABLE" -> "Reopen the immutable source using its retained source-recovery call."
                     "SAVED_VIEW_WRONG_OPERATION", "SAVED_VIEW_CURSOR_ALTERED" -> "Use the exact issued correction call and originating tool."

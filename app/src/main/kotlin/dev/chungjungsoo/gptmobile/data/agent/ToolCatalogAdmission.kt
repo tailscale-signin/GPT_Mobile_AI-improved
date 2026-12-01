@@ -26,6 +26,17 @@ internal class GitHubToolContextBudgetException(
 ) {
     val admissionCapacityTokens: Int? get() = budget?.capacity
 
+    /** Reclaim only optional replay; never spend the protected answer or wire-safety reserve. */
+    fun replayReplanTarget(replayTokens: Long, admittedReplayLimit: Int): Int? {
+        val measured = budget ?: return null
+        if (requiredSchemaTokens <= availableSchemaTokens || measured.available != availableSchemaTokens) return null
+        val availableReplay = minOf(replayTokens, admittedReplayLimit.toLong())
+        val shortfall = requiredSchemaTokens - availableSchemaTokens + measured.baseOverrun
+        // Leave a small bounded margin for remeasured serialization.
+        val target = availableReplay - shortfall - 32
+        return target.takeIf { it >= dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLAY && it < replayTokens }?.toInt()
+    }
+
     fun admissionMessage(generationDispatched: Boolean) = githubSchemaBudgetMessage(requiredSchemaTokens, availableSchemaTokens, budget, admissionEvidence, generationDispatched)
 
     fun withAdmissionEvidence(evidence: JsonObject): GitHubToolContextBudgetException =

@@ -84,6 +84,18 @@ class ToolCatalogAdmissionTest {
         assertEquals(listOf(definition), plan.tools)
     }
 
+    @Test fun aFiveTokenSchemaShortfallCanReplanOnlyOptionalReplay() {
+        val budget = GitHubSchemaBudget(capacity = 4096, input = 1587, output = 603, safety = 698)
+        assertEquals(1208L, budget.available)
+        val failure = GitHubToolContextBudgetException(1213, 1208, budget)
+        assertEquals(475, failure.replayReplanTarget(512, 512))
+        assertEquals(163, failure.replayReplanTarget(512, 200))
+        assertEquals(null, failure.replayReplanTarget(128, 128))
+        assertEquals(null, GitHubToolContextBudgetException(1213, 1208).replayReplanTarget(512, 512))
+        val fixedWindow = GitHubToolContextBudgetException(1213, 1000, budget)
+        assertEquals(null, fixedWindow.replayReplanTarget(512, 512))
+    }
+
     @Test fun initialAdmissionBreakdownExcludesOldHistoryAndRetainsNoPromptText() {
         val recovery = object : AgentTool {
             override val definition = AgentToolDefinition("read_recovery_context", "Recovery contract ".repeat(1000), buildJsonObject { put("type", "object") })

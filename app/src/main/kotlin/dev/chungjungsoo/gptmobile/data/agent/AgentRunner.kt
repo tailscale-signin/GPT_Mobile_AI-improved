@@ -472,7 +472,7 @@ class AgentRunner(
         val selected = pendingInvestigationSchema?.takeIf { it.name in executableToolByName }?.let { required ->
             listOf(required) + offered.filterNot { it.name == required.name }
         } ?: offered
-        var roundDefinitions = fitRoundDefinitions(state, selected, initialSchemaTokens, completedOperations, owedSchema) ?: return@with LoopRoundPreparation.Stop
+        var roundDefinitions = fitRoundDefinitions(state, selected, initialSchemaTokens, completedOperations, owedSchema, exchanges, pendingSavedPages) ?: return@with LoopRoundPreparation.Stop
         reconcileDiscoveryExchange(exchanges, roundDefinitions)
         val restoringBatch = restoredCalls.isNotEmpty()
         val automaticRead = nextAutomaticRead(session, exchanges, roundDefinitions, state, ciInvestigation, admittedReplayLimit, executionToolCallLimit, observedLimit, pendingSavedPages)
@@ -504,7 +504,7 @@ class AgentRunner(
             val pending = pendingSavedPages.filterKeys { it in preparedRound.unacknowledgedSavedPages }
             val reopenSchema = automaticRecovery?.owedPageSchema(pending, authorizedPageTools, exchanges, replayRenderCache, recoveryPageBudget, reopenAvailable = true)
             if (reopenSchema != null && reopenSchema != owedSchema) {
-                roundDefinitions = fitRoundDefinitions(state, selected, initialSchemaTokens, completedOperations, reopenSchema) ?: return@with LoopRoundPreparation.Stop
+                roundDefinitions = fitRoundDefinitions(state, selected, initialSchemaTokens, completedOperations, reopenSchema, exchanges, pending) ?: return@with LoopRoundPreparation.Stop
             }
             val restore = nextAutomaticRead(session, exchanges, roundDefinitions, state, ciInvestigation, admittedReplayLimit, executionToolCallLimit, observedLimit, pending, reopenAvailable = true)
             if (restore == null) {
@@ -793,24 +793,50 @@ class AgentRunner(
         selected: List<AgentToolDefinition>,
         initialSchemaTokens: Long,
         completedOperations: Set<String>,
-        owedSchema: AgentToolDefinition?
+        owedSchema: AgentToolDefinition?,
+        exchanges: List<AgentToolExchange>,
+        pendingSavedPages: Map<String, String?>
     ): List<AgentToolDefinition>? = with(state) {
         val candidates = if (owedSchema == null) selected else listOf(owedSchema) + selected.filterNot { ProgressiveToolCatalog.isGitHubTool(it) }
+        val savedPageReserve = SavedPageReading.reservation(savedPageReading, false)
+
+        fun fit(tokens: Long) = fitProviderToolSchemas(
+            candidates,
+            limits,
+            initialSchemaTokens,
+            tokens + savedPageReserve,
+            discoveryPaused = unproductiveDiscoveryRounds >= 2 && retrySchemaNames == null,
+            completedOperations = completedOperations.toList(),
+            focusedOperation = pendingInvestigationSchema?.name?.takeIf { name -> candidates.any { it.name == name } } ?: healthCatalog?.focusedOperation(candidates),
+            owedOperation = owedSchema?.name
+        )
 
         val available = try {
-            fitProviderToolSchemas(
-                candidates,
-                limits,
-                initialSchemaTokens,
-                replayTokens + SavedPageReading.reservation(savedPageReading, false),
-                discoveryPaused = unproductiveDiscoveryRounds >= 2 && retrySchemaNames == null,
-                completedOperations = completedOperations.toList(),
-                focusedOperation = pendingInvestigationSchema?.name?.takeIf { name -> candidates.any { it.name == name } } ?: healthCatalog?.focusedOperation(candidates),
-                owedOperation = owedSchema?.name
-            )
+            fit(replayTokens)
         } catch (capacity: GitHubToolContextBudgetException) {
-            emit(AgentRunEvent.Provider(capacity.providerFailure()))
-            return@with null
+            // Exact saved-page delivery is indivisible. Ordinary replay may be
+            // reprojected once, with the same protected call/result identities.
+            val target = capacity.replayReplanTarget(replayTokens, admittedReplayLimit)
+                ?.takeIf { limits.githubTask && owedSchema == null && pendingSavedPages.isEmpty() && savedPageReserve == 0L && restoredCalls.isEmpty() }
+            if (target == null) {
+                emit(AgentRunEvent.Provider(capacity.providerFailure()))
+                return@with null
+            }
+            val compacted = prepareReplay(exchanges, target, limits.maxReplayResultTokens, consumedCallIds, deliveredResultDigests)
+            if (compacted.compactedTokens > target || compacted.compactedTokens.toLong() >= replayTokens) {
+                emit(AgentRunEvent.Provider(capacity.providerFailure()))
+                return@with null
+            }
+            val replanned = try {
+                fit(compacted.compactedTokens.toLong())
+            } catch (stillTooLarge: GitHubToolContextBudgetException) {
+                emit(AgentRunEvent.Provider(stillTooLarge.providerFailure()))
+                return@with null
+            }
+            replayTokens = compacted.compactedTokens.toLong()
+            admittedReplayLimit = target
+            emit(AgentRunEvent.Notice("Compacted optional replay to admit the required GitHub action; protected evidence and the response reserve remain intact.", persistent = false))
+            replanned
         }
         val fitted = retrySchemaNames?.let { names -> available.filter { it.name in names || it.name == owedSchema?.name } } ?: available
         afterRepeatedGitHubDiscovery(fitted, unproductiveDiscoveryRounds >= 2)

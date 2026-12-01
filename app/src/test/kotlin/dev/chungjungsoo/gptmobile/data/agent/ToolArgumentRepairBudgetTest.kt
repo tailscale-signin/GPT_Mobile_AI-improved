@@ -44,6 +44,36 @@ class ToolArgumentRepairBudgetTest {
         assertTrue((signatures.single() as JsonPrimitive).content.matches(Regex("[a-f0-9]{64}")))
     }
 
+    @Test fun exhaustedRepairRetainsOnlyIndependentValidatedReadGuidance() {
+        val ci = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci", "github_ci__account")
+        val jobs = buildJsonObject {
+            put("action", "jobs")
+            put("run_id", 4500000000L)
+            put("view_cursor", "unverified:0:1536")
+        }
+        val budget = ToolArgumentRepairBudget()
+        val errors = ToolArgumentValidator.errors(jobs, ci.inputSchema)
+        assertTrue(errors.isNotEmpty())
+        budget.rejection("first", ci, jobs, errors)
+        val exhausted = budget.rejection("second", ci, jobs, errors)
+        val payload = (exhausted.content as ToolResultContent.Json).value as JsonObject
+        assertEquals(JsonPrimitive(true), payload["independent_read_available"])
+        assertEquals(JsonPrimitive(0), payload["corrected_proposal_limit"])
+        assertEquals(JsonPrimitive(false), exhausted.executionReceipt?.get("argument_repair_pending"))
+        assertFalse(DiscoveryArgumentProgress.pending(exhausted))
+        assertFalse(exhausted.dispatched)
+        assertEquals(JsonObject(jobs - "view_cursor"), (payload["correction_call"] as JsonObject)["arguments"])
+
+        val ambiguous = JsonObject(jobs + ("repo" to JsonPrimitive("other")))
+        val ambiguousErrors = ToolArgumentValidator.errors(ambiguous, ci.inputSchema)
+        budget.rejection("third", ci, ambiguous, ambiguousErrors)
+        val rejected = budget.rejection("fourth", ci, ambiguous, ambiguousErrors)
+        val rejectedPayload = (rejected.content as ToolResultContent.Json).value as JsonObject
+        assertFalse("correction_call" in rejectedPayload)
+        assertFalse("independent_read_available" in rejectedPayload)
+        assertFalse(DiscoveryArgumentProgress.pending(rejected))
+    }
+
     @Test fun correctedArgumentsDifferentConstraintsActionsAndSchemasRemainEligible() {
         val budget = ToolArgumentRepairBudget()
         fun reject(definition: AgentToolDefinition = this.definition, field: String = "number", action: String = "context"): AgentToolResult {

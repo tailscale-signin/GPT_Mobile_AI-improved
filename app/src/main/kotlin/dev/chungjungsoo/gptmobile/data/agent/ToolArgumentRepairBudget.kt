@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments
+import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
+import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant
 import java.security.MessageDigest
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -68,18 +71,27 @@ internal class ToolArgumentRepairBudget {
         } else {
             null
         }
+        // A fresh, explicitly selected read is not another repair allowance.
+        // Retain only self-validated, bounded read recipes that preserve the
+        // supplied run or source window. They cannot reopen automatic repair.
+        val independentRead = if (exhausted) independentReadRecipe(definition, arguments, payload) else null
         val content = if (exhausted) {
             ToolResultContent.Json(
                 JsonObject(
                     (payload - "correction_calls" - "correction_call") + buildJsonObject {
                         put("corrected_proposal_limit", 0)
+                        independentRead?.let {
+                            put("correction_call", it)
+                            put("independent_read_available", true)
+                        }
                         put("reason", if (capacityReached) "ARGUMENT_REPAIR_LEDGER_FULL" else "ARGUMENT_REPAIR_EXHAUSTED")
                         put(
                             "message",
                             if (capacityReached) {
                                 "The bounded argument repair ledger is full. No action was dispatched and no new correction allowance was issued. Valid proposals and other authorized operations remain available."
                             } else {
-                                "Repeated proposals still violate the same declared constraints. No action was dispatched. Finish from retained evidence if this is the only remaining work; valid corrected arguments and other authorized operations remain available."
+                                "Repeated proposals still violate the same declared constraints. No action was dispatched. Finish from retained evidence if this is the only remaining work; valid corrected arguments and other authorized operations remain available." +
+                                    if (independentRead != null) " The displayed read is an independent fresh proposal, subject to ordinary authorization and call limits; automatic repair remains exhausted." else ""
                             }
                         )
                     }
@@ -102,6 +114,24 @@ internal class ToolArgumentRepairBudget {
                 }
             )
         )
+    }
+
+    private fun independentReadRecipe(definition: AgentToolDefinition, original: JsonObject, payload: JsonObject): JsonObject? {
+        val operation = definition.name.githubOperationFamily()
+        val expected = when (operation) {
+            "github_ci" -> ToolArgumentValidator.jobsReadWithoutCursor(definition.name, original)
+            "github_read" -> ToolArgumentValidator.boundedReadCorrection(operation, original)
+            else -> null
+        } ?: return null
+        val recipe = payload["correction_call"] as? JsonObject ?: return null
+        if (recipe["tool"] != JsonPrimitive(definition.name) || recipe["arguments"] != expected) return null
+        if (ToolArgumentValidator.errors(expected, definition.inputSchema).isNotEmpty() ||
+            GitHubOperationArguments.errors(operation, expected).isNotEmpty() ||
+            !GitHubAuthorizationBoundary.isReplayableRead(definition.name, expected)
+        ) {
+            return null
+        }
+        return recipe
     }
 }
 

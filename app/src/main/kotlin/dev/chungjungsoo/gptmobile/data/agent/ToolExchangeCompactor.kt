@@ -300,8 +300,10 @@ internal object ToolExchangeCompactor {
                         result.copy(content = requireNotNull(semantic))
                     // Preserve structured host validation controls when they fit
                     // instead of truncating their JSON into unusable prose.
-                    result.errorCode == "INVALID_ARGUMENTS" && !result.dispatched &&
-                        semantic != null && render(requireNotNull(semantic)).length <= maxChars &&
+                    result.errorCode == "INVALID_ARGUMENTS" &&
+                        !result.dispatched &&
+                        semantic != null &&
+                        render(requireNotNull(semantic)).length <= maxChars &&
                         (raw.length > maxChars || exchangeIndex < exchanges.lastIndex) ->
                         result.copy(content = requireNotNull(semantic))
                     GitHubReplayRecovery.envelope(result.content) != null ->

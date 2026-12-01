@@ -304,9 +304,12 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                                 (requested.second ?: selectedRepository.second) == selectedRepository.second
                         } == true &&
                         observation.call.arguments.text("action") == action &&
-                        (action != "runs" || listOf("status", "workflow_id", "event", "ref", "branch").all { key ->
-                            selectedValues[key] == observation.call.arguments[key]
-                        }) &&
+                        (
+                            action != "runs" ||
+                                listOf("status", "workflow_id", "event", "ref", "branch").all { key ->
+                                    selectedValues[key] == observation.call.arguments[key]
+                                }
+                            ) &&
                         (selectedValues["page"] ?: JsonPrimitive(1)) == (observation.call.arguments["page"] ?: JsonPrimitive(1)) &&
                         (selectedValues["page"] == null || selectedValues["page"] == JsonPrimitive(1) || selectedValues["per_page"] == observation.call.arguments["per_page"]) &&
                         selectedValues.filterKeys { it !in setOf("per_page", "page") }.all { (key, value) ->

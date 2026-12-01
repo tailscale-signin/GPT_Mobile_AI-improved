@@ -104,7 +104,8 @@ internal object GitHubReviewComparison {
     fun matches(task: String): Boolean {
         val request = request(task)
         val branch = "(?:(?:the|this|that|my|our|a|selected|current|feature|target|source|entire|latest|pr|pull request)\\s+){0,4}branch\\b"
-        return pullReview(task) != null || latestPullRequested(task) ||
+        return pullReview(task) != null ||
+            latestPullRequested(task) ||
             "[github-workflow-preset:review_branch]" in request ||
             Regex("(?i)\\breview(?:\\s+and\\s+(?:fix|audit|inspect))?\\s+(?:(?:(?:all|the)\\s+){0,2}(?:changes|diff|code(?:/source)?|source(?:\\s+code)?)\\s+(?:on|in|of|for)\\s+)?$branch").containsMatchIn(request)
     }

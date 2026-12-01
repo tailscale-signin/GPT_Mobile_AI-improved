@@ -189,6 +189,7 @@ class ProgressiveToolCatalog(
     private val observedCalls = linkedSetOf<String>()
     private var listedInventoryVersion: String? = null
     private val listedInventory = mutableSetOf<String>()
+
     // Offsets are issued by this catalog, never reconstructed from the page size.
     private val issuedInventoryOffsets = mutableSetOf<Int>()
     private var lastSelection: String? = null

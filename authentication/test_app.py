@@ -611,6 +611,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.insert(additions.index("CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1") + 1, "CAPABILITY_READINESS_EVIDENCE_V1")
         additions.insert(additions.index("CAPABILITY_READINESS_EVIDENCE_V1") + 1, "RESEARCH_RECOVERY_EVIDENCE_V1")
         additions.insert(0, "FRAMEWORK_EXCEPTION_FRAMES_V1")
+        additions.insert(additions.index("CONVERSATION_RECOVERY_DIAGNOSTICS_V1") + 1, "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V1")
         additions.insert(additions.index("PRIVACY_ELIGIBILITY_EVIDENCE_V1") + 1, "PRIVACY_FINAL_REQUEST_EVIDENCE_V1")
         self.assertEqual(legacy.json()["reportDiagnosticFeatures"] + additions,
                          extended.json()["reportDiagnosticFeatures"])

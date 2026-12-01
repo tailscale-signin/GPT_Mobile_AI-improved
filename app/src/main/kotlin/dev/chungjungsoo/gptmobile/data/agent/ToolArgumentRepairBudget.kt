@@ -136,7 +136,9 @@ internal object DiscoveryArgumentProgress {
         val version = (receipt["inventory_version"] as? JsonPrimitive)?.contentOrNull ?: return false
         val offset = (receipt["inventory_offset"] as? JsonPrimitive)?.intOrNull ?: return false
         return receipt["inventory_page_advanced"] == JsonPrimitive(true) &&
-            count in 1..256 && version.matches(Regex("[a-f0-9]{64}")) && offset >= 0
+            count in 1..256 &&
+            version.matches(Regex("[a-f0-9]{64}")) &&
+            offset >= 0
     }
 
     private fun inventoryRestartPending(result: AgentToolResult): Boolean {

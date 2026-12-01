@@ -9,9 +9,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CatalogMissRecoveryTest {
@@ -83,10 +83,14 @@ class CatalogMissRecoveryTest {
     }
 
     @Test fun localCorrectionCanBeReconstructedFromItsBoundReceiptAfterReplayCompaction() {
-        val original = ProviderEvent.ToolCall("compacted-rejection", catalog.name, buildJsonObject {
-            put("action", "list")
-            put("query", "github pull requests list branches commits diff analysis")
-        })
+        val original = ProviderEvent.ToolCall(
+            "compacted-rejection",
+            catalog.name,
+            buildJsonObject {
+                put("action", "list")
+                put("query", "github pull requests list branches commits diff analysis")
+            }
+        )
         val rejected = ToolArgumentRepairBudget().rejection(original.callId, catalog, original.arguments, ToolArgumentValidator.errors(original.arguments, catalog.inputSchema))
         val exchange = AgentToolExchange(listOf(original), listOf(rejected))
         val expected = requireNotNull(CatalogMissRecovery.next(listOf(exchange), listOf(catalog), emptySet()))

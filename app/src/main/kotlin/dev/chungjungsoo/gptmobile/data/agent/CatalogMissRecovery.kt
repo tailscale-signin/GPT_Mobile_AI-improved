@@ -176,9 +176,12 @@ internal object CatalogMissRecovery {
             // its original call, and fail closed if its arguments were evicted.
             val legacyAttempt = legacyReadId in attempted || legacyReadId in issued
             val legacyCall = issued[legacyReadId]
-            val blockedByLegacy = nativeRead && legacyAttempt &&
+            val blockedByLegacy = nativeRead &&
+                legacyAttempt &&
                 (legacyCall == null || legacyCall.name != target || legacyCall.arguments == miss.arguments)
-            val alreadyAttempted = readId in attempted || readId in issued || blockedByLegacy ||
+            val alreadyAttempted = readId in attempted ||
+                readId in issued ||
+                blockedByLegacy ||
                 calls.any { it.name == target && it.arguments == miss.arguments && results[it.callId]?.dispatched == true }
             if (catalog == null || receipt["discovery_available"] == JsonPrimitive(false)) {
                 // With no directory, only the exact newly admitted native

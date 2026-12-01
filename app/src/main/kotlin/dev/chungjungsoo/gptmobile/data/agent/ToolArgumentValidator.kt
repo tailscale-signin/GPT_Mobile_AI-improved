@@ -236,7 +236,13 @@ internal object ToolArgumentValidator {
                                         JsonNull -> "null"
                                         is JsonArray -> "array"
                                         is JsonObject -> "object"
-                                        is JsonPrimitive -> if (value.isString) "string" else if (value.booleanOrNull != null) "boolean" else "number"
+                                        is JsonPrimitive -> if (value.isString) {
+                                            "string"
+                                        } else if (value.booleanOrNull != null) {
+                                            "boolean"
+                                        } else {
+                                            "number"
+                                        }
                                     }
                                 )
                             }
@@ -427,8 +433,10 @@ internal object ToolArgumentValidator {
         }
         if (toolName == "read_url") return readUrlCorrection(arguments, schema)
         val operation = toolName.githubOperationFamily()
-        if (operation == "github_pr" && arguments["action"] == JsonPrimitive("list") ||
-            operation == "github_ci" && arguments["action"] == JsonPrimitive("runs")
+        if (operation == "github_pr" &&
+            arguments["action"] == JsonPrimitive("list") ||
+            operation == "github_ci" &&
+            arguments["action"] == JsonPrimitive("runs")
         ) {
             val properties = schema["properties"] as? JsonObject
             val pageSchema = properties?.get("per_page") as? JsonObject

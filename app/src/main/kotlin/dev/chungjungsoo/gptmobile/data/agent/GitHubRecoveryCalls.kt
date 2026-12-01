@@ -28,7 +28,9 @@ internal object GitHubRecoveryCalls {
             "github_ci" -> {
                 if (call.arguments["action"] != JsonPrimitive("runs") ||
                     call.arguments.keys.any { it in setOf("view_cursor", "index_cursor", "inventory_cursor", "search_id", "evidence_id") }
-                ) return call
+                ) {
+                    return call
+                }
                 val field = ((schema["properties"] as? JsonObject)?.get("per_page") as? JsonObject)
                 val supplied = (call.arguments["per_page"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                 val size = supplied?.takeIf { it.length in 1..3 && it.all { ch -> ch in '0'..'9' } }?.toIntOrNull()

@@ -25,8 +25,10 @@ internal object GitHubCiDiagnosticEvidence {
     )
 
     private fun signatures(text: String): List<String> =
-        (http.findAll(text).take(4).map { "HTTP_" + it.groupValues[1] }.toList() +
-            markers.filter { (_, pattern) -> pattern.containsMatchIn(text) }.map { it.first }).distinct()
+        (
+            http.findAll(text).take(4).map { "HTTP_" + it.groupValues[1] }.toList() +
+                markers.filter { (_, pattern) -> pattern.containsMatchIn(text) }.map { it.first }
+            ).distinct()
 
     fun observe(receipt: JsonObject): JsonObject? {
         if (receipt["trusted"] != JsonPrimitive(true) ||
@@ -66,7 +68,8 @@ internal object GitHubCiDiagnosticEvidence {
             total = data.text("total_lines").toIntOrNull()
         } else {
             // Compacted results may only reuse an exact, digest-bound semantic receipt.
-            if (data != null || summary == null ||
+            if (data != null ||
+                summary == null ||
                 summary.text("schema") != "github.semantic-summary.v1" ||
                 summary.text("operation") != "github_ci" ||
                 summary.text("action") != "logs"

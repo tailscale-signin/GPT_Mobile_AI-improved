@@ -112,7 +112,9 @@ internal inline fun resolveTaskRecovery(messages: List<MessageV2>, sharesLookupW
     // exact, separately authorized native resume descriptor is handled above.
     if (GitHubTaskContinuity.conflictingWorkspaceHeaders(source.content, current) ||
         intervening.any { GitHubTaskContinuity.conflictingWorkspaceHeaders(source.content, it.content) || GitHubTaskContinuity.conflictingWorkspaceHeaders(it.content, current) }
-    ) return null
+    ) {
+        return null
+    }
     val primaryOnly = action == TaskRecoveryAction.CONTINUE_PRIMARY_ONLY || intervening.any { TaskRecoveryAction.fromText(it.content) == TaskRecoveryAction.CONTINUE_PRIMARY_ONLY }
     return ResolvedTaskRecovery(action, source.id, source.content, primaryOnly, retryUndispatchedBudgetFailures = action == TaskRecoveryAction.RETRY_FAILED_STAGE)
 }

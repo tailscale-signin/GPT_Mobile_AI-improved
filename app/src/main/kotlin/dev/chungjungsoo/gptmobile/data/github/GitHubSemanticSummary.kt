@@ -188,10 +188,14 @@ internal object GitHubSemanticSummary {
                             val attemptId = (attempt as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it > 0 }
                             runId?.let { put("run_id", it) }
                             attemptId?.let { put("run_attempt", it) }
-                            put("attempt_identity_verified", runId != null && attemptId != null &&
-                                request.text("run_id").toLongOrNull() == runId &&
-                                request.text("run_attempt").toIntOrNull() == attemptId &&
-                                request.text("expected_head_sha").equals(revision, true))
+                            put(
+                                "attempt_identity_verified",
+                                runId != null &&
+                                    attemptId != null &&
+                                    request.text("run_id").toLongOrNull() == runId &&
+                                    request.text("run_attempt").toIntOrNull() == attemptId &&
+                                    request.text("expected_head_sha").equals(revision, true)
+                            )
                             job.text("name").takeIf { it.isNotBlank() && it.length <= 160 }?.let { put("job_name", it) }
                             (failedStep["number"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }?.let { put("step_number", it) }
                             job.text("completed_at").takeIf { it.length in 1..48 && runCatching { java.time.Instant.parse(it) }.isSuccess }?.let { put("completed_at", it) }

@@ -28,6 +28,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEvidencePolicyTest {
+    @Test fun incompleteHealthCheckpointRetainsAllKnownMissingObservationsWithoutInventingPolicy() {
+        val missing = listOf("Recent commits", "Checks and statuses for the current commit", "Required-check policy")
+        val coverage = JsonArray(
+            (missing + listOf("unrecognized private field", "Latest workflow")).map { label ->
+                buildJsonObject {
+                    put("item", label)
+                    put("observed", label == "Latest workflow")
+                }
+            }
+        )
+        val report = buildJsonObject {
+            put("completion_verified", false)
+            put("status_coverage", coverage)
+        }
+        val checkpoint = GitHubStatusRequest.checkpoint(
+            emptyList(), emptyMap(), 1000, 0, "repository health", null, report,
+            buildJsonObject { put("remaining_calls", 28) }
+        )
+        assertEquals(JsonArray(missing.map(::JsonPrimitive)), checkpoint["missing_observations"])
+        assertEquals(JsonPrimitive(false), checkpoint["plan_complete"])
+        val stop = checkpoint.getValue("stop_reason").jsonObject
+        assertEquals(JsonPrimitive("STATUS_OBSERVATION_UNAVAILABLE"), stop["code"])
+        val detail = stop.getValue("detail").jsonPrimitive.content
+        missing.forEach { assertTrue(detail, detail.contains(it)) }
+        assertFalse(detail.contains("unrecognized private field"))
+        assertFalse(detail.contains("Latest workflow"))
+        assertNull(checkpoint["next_read"])
+    }
+
     @Test fun exhaustedOrInvalidClaimRepairNeverAdvertisesAnUnchangedAutomaticRetry() {
         val cases = mapOf(
             "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" to "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",

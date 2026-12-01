@@ -58,13 +58,28 @@ class SoproAndroidAuditionSmokeTest {
             if (!shellSynthetic) return
             require(name in SoproAudition.phrases.map { "${it.first}.wav" } + "receipt.json")
             val target = "$remote/output/$name"
-            val descriptors = instrumentation.uiAutomation.executeShellCommandRw(
-                "sh -c 'cat > $target.part && mv $target.part $target && printf SOPRO_EXPORT_OK'"
-            )
+            val partial = "$target.part"
+            val expected = sha256(bytes)
+            // UiAutomation uses Runtime.exec(String), not shell quoting or redirection.
+            // Stream to a direct command, verify the bytes, then rename atomically.
+            val descriptors = instrumentation.uiAutomation.executeShellCommandRw("dd of=$partial")
             ParcelFileDescriptor.AutoCloseInputStream(descriptors[0]).use { response ->
                 ParcelFileDescriptor.AutoCloseOutputStream(descriptors[1]).use { it.write(bytes) }
-                check(response.bufferedReader(Charsets.UTF_8).readText() == "SOPRO_EXPORT_OK") { "SOPRO_SMOKE_EXPORT" }
+                check(response.read() == -1) { "SOPRO_SMOKE_EXPORT" }
             }
+            fun verifyShellDigest(file: String) {
+                val descriptor = instrumentation.uiAutomation.executeShellCommand("sha256sum $file")
+                val digest = ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { response ->
+                    response.bufferedReader(Charsets.UTF_8).readText().trim().substringBefore(' ')
+                }
+                check(digest == expected) { "SOPRO_SMOKE_EXPORT_DIGEST" }
+            }
+            verifyShellDigest(partial)
+            val rename = instrumentation.uiAutomation.executeShellCommand("mv $partial $target")
+            ParcelFileDescriptor.AutoCloseInputStream(rename).use { response ->
+                check(response.read() == -1) { "SOPRO_SMOKE_EXPORT" }
+            }
+            verifyShellDigest(target)
         }
         val resultDir = File(context.filesDir, "sopro-smoke/$id")
         check(!resultDir.exists() && resultDir.mkdirs()) { "A run ID cannot overwrite previous evidence." }

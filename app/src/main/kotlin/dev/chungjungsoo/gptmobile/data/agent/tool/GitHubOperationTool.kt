@@ -1370,7 +1370,7 @@ internal class GitHubOperationTool(
                     put("type", "string")
                     put(
                         "description",
-                        "Copy the exact issued view_cursor as the ONLY field of the continuation call."
+                        "Exact issued view_cursor only."
                     )
                 }
             )
@@ -1424,7 +1424,7 @@ internal class GitHubOperationTool(
                     properties["index_cursor"] = field("integer")
                     properties["search_id"] = buildJsonObject {
                         put("type", "string")
-                        put("description", "Copy issued search_id/index_cursor; retain revision, query and filters. Per-call allowances may change.")
+                        put("description", "Keep issued search_id/index_cursor, revision, query, filters. Per-call allowances may change.")
                     }
                     properties["file_extension"] = field("string")
                     properties["path_suffix"] = field("string")
@@ -1825,7 +1825,7 @@ internal class GitHubOperationTool(
                     " Saved-view continuation: copy the returned continuation_call with only view_cursor; do not carry over action, owner, repo, branch, ref, page, per_page, search_id or other fields. For a new remote read, owner and repo must be supplied together or both omitted."
                 else -> " Follow the exact continuation_call. For new calls, supply owner and repo together."
             } + if (operation in setOf("github_read", "github_search", "github_context", "github_ci", "github_pr", "github_issue")) {
-                " Advance with continuation_call. Use recovery_call/recovery_options only for undelivered pages or explicit rereads."
+                " Next: continuation_call. recovery_call/recovery_options: undelivered pages or explicit rereads only."
             } else {
                 ""
             }

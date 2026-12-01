@@ -219,7 +219,8 @@ class GitHubSavedCursorReceiptTest {
         assertNull(GitHubReplayRecovery.nextSavedRead(history, fixture.tools, state = state))
     }
 
-    @Test fun verifiedLegacyReadSurvivesActualReplayProjectionsAndPlaceholders() {
+    // Retain the established regression selector used by hosted qualification.
+    @Test fun verifiedLegacyReadSurvivesActualReplayPlaceholders() {
         val fixture = Fixture()
         val call = fixture.call()
         val legacy = legacyResult(fixture, call)

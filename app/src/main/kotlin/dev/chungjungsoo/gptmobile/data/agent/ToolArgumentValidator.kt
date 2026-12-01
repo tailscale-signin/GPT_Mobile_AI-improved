@@ -25,8 +25,9 @@ internal object ToolArgumentValidator {
     fun repairMessage(toolName: String, errors: List<String>, schema: JsonObject, arguments: JsonObject? = null): String {
         val guidance = when (toolName.githubOperationFamily()) {
             ProgressiveToolCatalog.NAME ->
-                "Search for tools using query. To inspect an action, supply names with exactly one tool name and a string action. " +
-                    "For the first inventory page use {}. For later pages copy the returned continuation_call. "
+                "Search with {\"query\":\"GitHub pull requests\",\"catalog_only\":true} or use {} for the first inventory page. " +
+                    "Only inspect an action with names:[one exact returned tool name] and a string action. A names string or action by itself is invalid. " +
+                    "For later pages copy continuation_call exactly, including its inventory version. "
             "github_write" ->
                 "Each files item must contain its own non-empty repository-relative path. " +
                     "For a replacement supply path and complete content; for a deletion supply path, delete=true and the observed expected_blob_sha. " +
@@ -143,7 +144,7 @@ internal object ToolArgumentValidator {
                         when {
                             selectors.isNotEmpty() -> "$message Use each correction_calls entry once with a fresh call ID to inspect its local action schema."
                             watchRecovery != null -> "$message Use recovery_call to discover the watch target in the selected repository."
-                            correction != null -> "$message Use correction_call for the bounded read."
+                            correction != null -> "$message Copy correction_call.tool and correction_call.arguments exactly with a fresh call ID; do not invent fields."
                             else -> message
                         }
                     )

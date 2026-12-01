@@ -24,6 +24,29 @@ class ToolArgumentRepairRunnerTest {
         }
     )
 
+    @Test fun exhaustedCatalogCorrectionCannotAdvertiseAStaleSingularRecipeAfterRestore() {
+        val catalog = ProgressiveToolCatalog(emptyList(), "Review GitHub pull requests")
+        val arguments = buildJsonObject {
+            put("names", "github")
+            put("query", "github pull requests")
+        }
+        val errors = ToolArgumentValidator.errors(arguments, catalog.definition.inputSchema)
+        val first = ToolArgumentRepairBudget().rejection("first", catalog.definition, arguments, errors, catalog = catalog)
+        assertTrue(DiscoveryArgumentProgress.pending(first))
+        assertFalse(DiscoveryArgumentProgress.stalled(first))
+        val restored = ToolArgumentRepairBudget()
+        restored.restore(listOf(requireNotNull(first.executionReceipt)))
+        val second = restored.rejection("second", catalog.definition, arguments, errors, catalog = catalog)
+        val payload = (second.content as ToolResultContent.Json).value as JsonObject
+        assertEquals(JsonPrimitive(0), payload["corrected_proposal_limit"])
+        assertFalse("correction_call" in payload)
+        assertFalse("correction_calls" in payload)
+        assertFalse(DiscoveryArgumentProgress.pending(second))
+        assertTrue(DiscoveryArgumentProgress.stalled(second))
+        assertFalse(second.dispatched)
+        assertEquals(JsonPrimitive(true), second.executionReceipt?.get("argument_repair_exhausted"))
+    }
+
     @Test fun explicitContinueRestoresTheSameConstraintBudgetInsideBoundNativeTools() = runBlocking {
         val arguments = buildJsonObject { put("number", 1) }
         val rejected = ToolArgumentRepairBudget().rejection("original", definition, arguments, ToolArgumentValidator.errors(arguments, definition.inputSchema))

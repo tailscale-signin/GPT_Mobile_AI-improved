@@ -2415,17 +2415,20 @@ class AgentRunner(
         // or catalog page identities. Only bounded progress state and a stop
         // reason survive; full result bodies leave the in-memory exchange below.
         val investigationStall = if (limits.githubTask) investigation.observe(AgentToolExchange(calls, allResults), advancedPartialReadIds) else null
-        // Discovery that leaves the advertised set unchanged is not research progress.
-        // After two such rounds, stop discovery. GitHub execution can continue with
-        // its attached operations; unrelated conversations can finish from evidence.
-        val noNewTools = calls.isNotEmpty() &&
-            calls.all { it.name == ProgressiveToolCatalog.NAME } &&
-            allResults.all { result ->
-                result.isError || (((result.content as? ToolResultContent.Json)?.value as? kotlinx.serialization.json.JsonObject)?.get("catalog_unchanged")?.toString() == "true")
-            }
-        val unproductiveDiscoveryRounds = if (noNewTools) previousDiscoveryRounds + 1 else 0
+        // A schema precheck never looked up the catalog. A fresh, bounded
+        // correction must remain callable rather than counting as empty inventory.
+        val discoveryOnly = calls.isNotEmpty() && calls.all { it.name == ProgressiveToolCatalog.NAME }
+        val noNewTools = discoveryOnly && allResults.all(DiscoveryArgumentProgress::stalled)
+        val exhaustedDiscoveryRepair = discoveryOnly && allResults.isNotEmpty() &&
+            allResults.all { it.isError && !it.dispatched && it.executionReceipt?.get("argument_repair_exhausted") == JsonPrimitive(true) }
+        val alternateGitHubRead = (limits.githubMode || limits.githubTask) && hasActionableGitHubTools
+        val unproductiveDiscoveryRounds = when {
+            exhaustedDiscoveryRepair && alternateGitHubRead -> 2
+            noNewTools -> previousDiscoveryRounds + 1
+            else -> 0
+        }
         val repeatedDiscoveryStalled = unproductiveDiscoveryRounds >= 2
-        val suppressDiscovery = repeatedDiscoveryStalled && (limits.githubMode || limits.githubTask) && hasActionableGitHubTools
+        val suppressDiscovery = repeatedDiscoveryStalled && alternateGitHubRead
         val discoveryRequiresFinalization = repeatedDiscoveryStalled && !suppressDiscovery
         val combinedWorkBudgetExhausted = allResults.any { it.combinedWorkBudgetExhausted }
         val outputBudgetExhausted = allResults.any { it.outputBudgetExhausted }
@@ -2450,7 +2453,7 @@ class AgentRunner(
             RequestAdmission.estimateSafety(estimatedPrompt) > limits.contextTokens
         val repeatLimited = allResults.any { toolResultText(it).contains("reached the per-response repeat limit", ignoreCase = true) }
         val unavailableCallsOnly = noExecutableCalls && calls.isNotEmpty() && !canReadOtherSources
-        val argumentRepairStalled = allResults.isNotEmpty() &&
+        val argumentRepairStalled = !(exhaustedDiscoveryRepair && alternateGitHubRead) && allResults.isNotEmpty() &&
             allResults.all {
                 it.isError && !it.dispatched && it.executionReceipt?.get("argument_repair_exhausted") == JsonPrimitive(true)
             }
@@ -2496,7 +2499,7 @@ class AgentRunner(
             emit(AgentRunEvent.Notice("Repeated reads produced no new work. Finishing with the results already collected.", persistent = false))
         } else if (discoveryRequiresFinalization) {
             finalResponseRequested = true
-            emit(AgentRunEvent.Notice("No new tools became available after repeated discovery. Summarizing the evidence already collected.", persistent = false))
+            emit(AgentRunEvent.Notice("Discovery made no progress after bounded attempts. Summarizing retained evidence and the recorded validation or availability blocker.", persistent = false))
         } else if (roundLimitReached) {
             finalResponseRequested = true
             emit(AgentRunEvent.Notice(ROUND_LIMIT_FINAL_RESPONSE_NOTICE, persistent = false))
@@ -2558,7 +2561,7 @@ class AgentRunner(
                 unavailableCallsOnly -> appendInstruction(allResults.last(), "These tools are disabled or unavailable. Use successful findings already collected to answer now. Do not request more tools in this response.")
                 argumentRepairStalled -> appendInstruction(allResults.last(), "The same argument constraints remained invalid after the bounded correction attempt. Finish with verified results and identify the unresolved fields from validation_errors. No operation was dispatched for these rejections; do not claim a provider outage or disabled GitHub permissions.")
                 repeatedReadsRequireFinalization -> appendInstruction(allResults.last(), "Repeated reads were skipped without acquiring new evidence. Summarize the results already collected and identify remaining gaps. Do not request more tools in this response.")
-                discoveryRequiresFinalization -> appendInstruction(allResults.last(), "No more tools became available. Do not call discovery again; summarize completed findings and clearly identify any gaps.")
+                discoveryRequiresFinalization -> appendInstruction(allResults.last(), "Discovery made no progress after bounded attempts. Report the recorded blocker and retained findings. Precheck rejections do not establish an empty catalog, disabled permissions or a GitHub outage. Do not repeat discovery in this response.")
                 roundLimitReached -> appendInstruction(allResults.last(), ROUND_LIMIT_FINAL_RESPONSE_INSTRUCTION)
                 contextNearLimit -> appendInstruction(allResults.last(), "The current task cannot fit its irreducible request and tool receipt in the resolved context allowance after compaction. Report the exact context blocker and retained work. Do not ask for a manual continuation that would repeat the same oversized request.")
                 outputBudgetExhausted && toolCallBudgetExhausted ->
@@ -2570,7 +2573,7 @@ class AgentRunner(
             allResults[allResults.lastIndex] = appendInstruction(allResults.last(), "This exact read produced no new evidence and remains suppressed. Follow its issued remote continuation, or use a different required action or unread range. Other authorized tools remain available within the current task budget. Workflow definitions do not establish executed checks or repository health.")
             emit(AgentRunEvent.Notice("Repeated reads were skipped. Continuing with remaining checks and unread pages.", persistent = false))
         } else if (suppressDiscovery && allResults.isNotEmpty()) {
-            allResults[allResults.lastIndex] = appendInstruction(allResults.last(), "Repeated discovery returned no new schemas. Use an attached GitHub operation next. If only discovery fits, select one exact tool and action. Do not repeat the unchanged request.")
+            allResults[allResults.lastIndex] = appendInstruction(allResults.last(), "Discovery stalled or its correction allowance was exhausted. Use an independently admitted GitHub operation next. If only discovery fits, select a different exact tool and action. Do not repeat the unchanged invalid or empty request.")
             emit(AgentRunEvent.Notice("Repeated discovery is paused when a GitHub operation fits. Continuing with the available tools.", persistent = false))
         } else if (shouldInjectWrapUp && allResults.isNotEmpty()) {
             val wrapUpPrompt = ToolBudgetPolicy.buildWrapUpPrompt(remainingAllowance, combined = limits.combined != null)

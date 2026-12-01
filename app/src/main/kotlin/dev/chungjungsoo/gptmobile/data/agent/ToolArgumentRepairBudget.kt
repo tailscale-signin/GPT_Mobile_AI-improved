@@ -51,12 +51,13 @@ internal class ToolArgumentRepairBudget {
         if (failures.size < 128 || signature in failures) failures[signature] = attempt
         val rejected = ToolArgumentValidator.rejection(callId, definition.name, arguments, definition.inputSchema, errors, readRules, ciRejections, searchValidationOwner, catalog)
         val exhausted = attempt >= 2
+        val payload = (rejected.content as ToolResultContent.Json).value as JsonObject
+        val correctionPending = !exhausted && DiscoveryArgumentProgress.hasCorrection(payload)
         val content = if (exhausted) {
-            val payload = (rejected.content as ToolResultContent.Json).value as JsonObject
             ToolResultContent.Json(
                 JsonObject(
-                    (payload - "correction_calls") + buildJsonObject {
-                        if ("correction_calls" in payload) put("corrected_proposal_limit", 0)
+                    (payload - "correction_calls" - "correction_call") + buildJsonObject {
+                        put("corrected_proposal_limit", 0)
                         put("reason", "ARGUMENT_REPAIR_EXHAUSTED")
                         put("message", "Repeated proposals still violate the same declared constraints. No action was dispatched. Finish from retained evidence if this is the only remaining work; valid corrected arguments and other authorized operations remain available.")
                     }
@@ -73,9 +74,37 @@ internal class ToolArgumentRepairBudget {
                     put("argument_repair_signature_hash", signature)
                     put("argument_repair_attempt", attempt)
                     put("argument_repair_exhausted", exhausted)
+                    put("argument_repair_pending", correctionPending)
                 }
             )
         )
+    }
+}
+
+/**
+ * A rejected proposal is not an observed inventory lookup. Preserve a fresh
+ * validator-issued correction opportunity without granting an execution or
+ * resetting the existing per-constraint, observed-call or model-round limits.
+ */
+internal object DiscoveryArgumentProgress {
+    fun hasCorrection(payload: JsonObject): Boolean =
+        payload["state"] == JsonPrimitive("PRECHECK_REJECTED") &&
+            ((payload["corrected_proposal_limit"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 &&
+            (payload["correction_call"] is JsonObject || (payload["correction_calls"] as? JsonArray)?.isNotEmpty() == true)
+
+    fun pending(result: AgentToolResult): Boolean {
+        if (!result.isError || result.dispatched || result.errorCode != "INVALID_ARGUMENTS" ||
+            result.executionReceipt?.get("argument_repair_exhausted") == JsonPrimitive(true)
+        ) return false
+        if (result.executionReceipt?.get("argument_repair_pending") == JsonPrimitive(true)) return true
+        val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return false
+        return hasCorrection(payload)
+    }
+
+    fun stalled(result: AgentToolResult): Boolean {
+        if (pending(result)) return false
+        val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject
+        return result.isError || payload?.get("catalog_unchanged") == JsonPrimitive(true)
     }
 }
 

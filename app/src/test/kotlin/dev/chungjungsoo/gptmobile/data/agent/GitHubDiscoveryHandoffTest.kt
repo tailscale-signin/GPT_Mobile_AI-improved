@@ -122,6 +122,68 @@ class GitHubDiscoveryHandoffTest {
         assertEquals(changed, catalog.selected(listOf(changed, other, catalog.definition)).first { it.name == changed.name })
     }
 
+    @Test fun twoDifferentDiscoveryPrechecksDoNotCloseTheOnlyCatalogBeforeTheIssuedCorrection() = runTest {
+        val query = "github pull requests list branches commits diff analysis"
+        val catalog = ProgressiveToolCatalog(listOf(source), query)
+        var rounds = 0
+        var executions = 0
+        val operation = object : AgentTool {
+            override val definition = source
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                assertEquals(JsonPrimitive("list"), arguments["action"])
+                executions++
+                return AgentToolResult(callId, ToolResultContent.Text("Observed the authorized pull request list."), false)
+            }
+        }
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                when (++rounds) {
+                    1 -> emit(ProviderEvent.ToolCall("wrong-type", catalog.definition.name, buildJsonObject {
+                        put("names", "github")
+                        put("query", query)
+                    }))
+                    2 -> {
+                        val rejected = exchanges.last().results.single()
+                        assertTrue(DiscoveryArgumentProgress.pending(rejected))
+                        assertTrue(tools.any { it.name == catalog.definition.name })
+                        emit(ProviderEvent.ToolCall("wrong-shape", catalog.definition.name, buildJsonObject {
+                            put("action", "list")
+                            put("query", query)
+                        }))
+                    }
+                    3 -> {
+                        val rejected = exchanges.last().results.single()
+                        assertTrue(rejected.isError && !rejected.dispatched)
+                        assertTrue(tools.any { it.name == catalog.definition.name })
+                        val correction = (rejected.content as ToolResultContent.Json).value.jsonObject.getValue("correction_call").jsonObject
+                        assertEquals(JsonPrimitive(catalog.definition.name), correction["tool"])
+                        val arguments = correction.getValue("arguments").jsonObject
+                        assertEquals(JsonPrimitive(query), arguments["query"])
+                        assertEquals(JsonPrimitive(true), arguments["catalog_only"])
+                        assertFalse("action" in arguments)
+                        emit(ProviderEvent.ToolCall("exact-correction", catalog.definition.name, arguments))
+                    }
+                    4 -> {
+                        assertTrue(tools.any { it.name == source.name })
+                        assertFalse(exchanges.last().results.single().isError)
+                        emit(ProviderEvent.ToolCall("list-pulls", source.name, buildJsonObject { put("action", "list") }))
+                    }
+                    else -> emit(ProviderEvent.TextDelta("The authorized pull request list was observed."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(
+            AgentRunLimits(githubTask = true, maxRounds = 6, maxToolCalls = 8, maxReplayResultTokens = 2048),
+            healthCatalog = catalog
+        ).run(session.withToolCatalog(catalog), listOf(catalog), dynamicTools = { if (rounds >= 3) listOf(operation) else emptyList() }, selectDefinitions = catalog::selected).toList()
+        assertEquals(events.toString(), 5, rounds)
+        assertEquals(1, executions)
+        val results = events.filterIsInstance<AgentRunEvent.ToolFinished>().map { it.result }
+        assertTrue(results.take(2).all { it.isError && !it.dispatched })
+        assertTrue(results.any { it.callId == "list-pulls" && !it.isError && it.dispatched })
+    }
+
     @Test fun ordinaryGitHubTaskAdmitsAndExecutesTheSelectedProjectionOfALargeColdContract() = runTest {
         var fetched = false
         var executions = 0

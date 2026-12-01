@@ -306,6 +306,42 @@ class GitHubRequirementToolFocusTest {
         assertTrue(catalog.nextAction(saved).focus?.operations?.isEmpty() == true)
     }
 
+    @Test fun rejectedEvidenceAcquiresNewProofInsteadOfRepeatingClaimVerification() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_read", "github_search"), "Diagnose and verify the repository", githubMode = true)
+        fun rejected(criterion: JsonObject, mismatch: String) = JsonObject(
+            criterion + buildJsonObject {
+                put("eligible_receipt_count", 1)
+                put("acceptance_mismatch", mismatch)
+            }
+        )
+        for (mismatch in listOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")) {
+            val exact = catalog.nextAction(checkpoint(rejected(row("github_ci:jobs"), mismatch)))
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, exact.action)
+            assertEquals(mapOf("github_ci" to "jobs"), exact.focus?.actions)
+            val source = JsonObject(row("source-proof") + ("criterion_contract" to buildJsonObject { put("evidence_producer", "SOURCE_OBSERVATION") }))
+            val newProof = catalog.nextAction(checkpoint(rejected(source, mismatch)))
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, newProof.action)
+            assertEquals(listOf("github_search", "github_read"), newProof.focus?.operations)
+        }
+        val mapping = catalog.nextAction(checkpoint(rejected(row("github_ci:jobs"), "ACCEPTANCE_MAPPING_REQUIRED")))
+        assertEquals(GitHubNextActionPolicy.Action.REUSE_EVIDENCE, mapping.action)
+    }
+
+    @Test fun rejectedWriteEvidenceReconcilesBeforeAnyAdditionalMutation() {
+        val catalog = ProgressiveToolCatalog(definitions("github_context", "github_commit"), "Verify a published repair", githubMode = true)
+        val rejected = JsonObject(
+            row("github_commit:commit_staged_patch") + buildJsonObject {
+                put("eligible_receipt_count", 1)
+                put("acceptance_mismatch", "LINKED_RECEIPT_INELIGIBLE")
+            }
+        )
+        val decision = catalog.nextAction(checkpoint(rejected))
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals(mapOf("github_context" to "recovery"), decision.focus?.actions)
+        val unavailable = ProgressiveToolCatalog(definitions("github_commit"), "Verify a published repair", githubMode = true)
+        assertEquals(GitHubNextActionPolicy.Action.DISCOVER, unavailable.nextAction(checkpoint(rejected)).action)
+    }
+
     @Test fun reservedCallsSelectMissingReadProofWithoutAdmittingWritesOrCleanupSpend() {
         val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_commit"), "Implement and verify the repair", githubMode = true)
         val base = checkpoint(row("github_commit:commit_staged_patch"), row("github_ci:jobs"))

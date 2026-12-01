@@ -214,9 +214,23 @@ internal object GitHubNextActionPolicy {
         var blockedCount = 0
         val deferred = rows.count(GitHubAcceptanceWork::deferred)
         val candidates = rows.filterNot(GitHubAcceptanceWork::deferred).mapNotNull { row ->
-            val focus = GitHubRequirementToolFocus.fromRows(listOf(row)) ?: return@mapNotNull null
-            val linked = (row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0
-            val reuse = linked > 0 && row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED", "UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
+            val originalFocus = GitHubRequirementToolFocus.fromRows(listOf(row)) ?: return@mapNotNull null
+            val reuse = GitHubAcceptanceWork.reuseLinkedEvidence(row)
+            // A rejected write receipt is not permission to repeat the write. First
+            // reconcile its saved outcome through a read-only recovery contract.
+            val rejectedWrite = GitHubAcceptanceWork.rejectedLinkedEvidence(row) &&
+                originalFocus.actions.any { (operation, action) -> !proofReadRoute(operation, action) }
+            val focus = if (rejectedWrite) {
+                originalFocus.copy(
+                    identity = GitHubEvidenceBook.digest(originalFocus.identity + "|rejected-write-evidence"),
+                    query = "Reconcile the saved operation outcome before any further authorized mutation.",
+                    operations = listOf("github_context"),
+                    actions = mapOf("github_context" to "recovery"),
+                    stage = "REJECTED_WRITE_EVIDENCE"
+                )
+            } else {
+                originalFocus
+            }
             val phase = (row["issue_phases"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { it.text("stage") == focus.stage }
             val blocked = listOfNotNull(row, phase).any { it.text("state").ifBlank { it.text("acceptance_state").ifBlank { it.text("status") } } == "BLOCKED" }
             if (blocked && !reuse && focus.stage != "PREREQUISITE") {

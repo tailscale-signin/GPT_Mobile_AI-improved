@@ -47,12 +47,18 @@ internal object GitHubAcceptanceWork {
 
     fun deferred(row: JsonObject): Boolean = gated(row) || (row["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()
 
+    /** Only a missing mapping can justify reuse; rejected evidence needs a different observation. */
+    fun reuseLinkedEvidence(row: JsonObject): Boolean =
+        ((row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 &&
+            row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED")
+
+    fun rejectedLinkedEvidence(row: JsonObject): Boolean =
+        row.text("acceptance_mismatch") in setOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
+
     fun step(row: JsonObject): Step? {
         if (gated(row)) return Step("Wait for the recorded decision or permission.")
         if (deferred(row)) return Step("Verify the listed prerequisite criteria first.")
-        val mismatch = row.text("acceptance_mismatch")
-        val linked = (row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0
-        if (linked > 0 && mismatch in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED", "UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")) {
+        if (reuseLinkedEvidence(row)) {
             return Step("Check retained observations against this criterion and link eligible claims and receipts. Acquire only the missing proof.")
         }
         val producer = (row["criterion_contract"] as? JsonObject)?.text("evidence_producer")

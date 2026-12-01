@@ -60,9 +60,13 @@ internal object GitHubAcceptanceWork {
         !deferred(row) &&
             row.text("blocker_code").isBlank() &&
             row.text("acceptance_mismatch") in setOf(
-                "NO_MATCHING_CLAIMS", "UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE",
-                "PINNED_SOURCE_ASSESSMENT_REQUIRED", "ACCEPTANCE_EVIDENCE_MISSING",
-                "MATCHING_OBSERVATION_INCOMPLETE", "COMPARISON_REQUIRED"
+                "NO_MATCHING_CLAIMS",
+                "UNSUPPORTED_CLAIMS",
+                "LINKED_RECEIPT_INELIGIBLE",
+                "PINNED_SOURCE_ASSESSMENT_REQUIRED",
+                "ACCEPTANCE_EVIDENCE_MISSING",
+                "MATCHING_OBSERVATION_INCOMPLETE",
+                "COMPARISON_REQUIRED"
             )
 
     fun step(row: JsonObject): Step? {

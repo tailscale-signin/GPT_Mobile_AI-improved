@@ -298,7 +298,7 @@ internal object GitHubStatusRequest {
                                     }
                                 else -> "All accepted status observations are complete within their recorded scope."
                             }
-                        ) + if (!complete && missingObservations.isNotEmpty()) {
+                            ) + if (!complete && missingObservations.isNotEmpty()) {
                             " Missing observations: " + missingObservations.joinToString("; ") + "."
                         } else {
                             ""

@@ -17,6 +17,56 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubCollaborationFixtureTest {
+    @Test fun malformedThreadPageRetainsOnlyPublicContractEvidenceAndCannotBecomeAnEmptySuccess() = kotlinx.coroutines.runBlocking {
+        val args = buildJsonObject {
+            put("pull_number", 42)
+        }
+        val malformed = buildJsonObject {
+            put(
+                "data",
+                buildJsonObject {
+                    put("repository", "private malformed payload")
+                }
+            )
+        }
+        val failure = runCatching {
+            GitHubCollaboration.execute("/repos/owner/repo", "pr_threads", args, "test", { _, _, _ -> error("Unexpected REST request") }) { _, _ -> malformed }
+        }.exceptionOrNull()
+        assertTrue(failure is GitHubApiContractFailure)
+        val evidence = (failure as GitHubApiContractFailure).evidence
+        assertEquals(JsonArray(listOf(JsonPrimitive("repository:object_or_null"))), evidence["missing_or_invalid_fields"])
+        assertFalse(evidence.toString().contains("private malformed payload"))
+
+        val valid = buildJsonObject {
+            put(
+                "data",
+                buildJsonObject {
+                    put(
+                        "repository",
+                        buildJsonObject {
+                            put(
+                                "pullRequest",
+                                buildJsonObject {
+                                    put("headRefOid", "a".repeat(40))
+                                    put(
+                                        "reviewThreads",
+                                        buildJsonObject {
+                                            put("nodes", JsonArray(emptyList()))
+                                            put("pageInfo", buildJsonObject { put("hasNextPage", false) })
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    )
+                }
+            )
+        }
+        val result = GitHubCollaboration.execute("/repos/owner/repo", "pr_threads", args, "test", { _, _, _ -> error("Unexpected REST request") }) { _, _ -> valid }
+        assertEquals(JsonArray(emptyList()), result.getValue("threads").jsonObject["nodes"])
+        assertNull(result["threads_continuation"])
+    }
+
     private val branch = "codex-self-test/" + "d".repeat(20)
     private val origin = "a".repeat(40)
     private val head = "b".repeat(40)

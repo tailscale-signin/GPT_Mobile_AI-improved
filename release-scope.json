@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Retain missing status observations, validate nested PR thread responses and record incident cohort action-taken evidence without claiming qualification; include the exact changed sources and ledger in the scoped release and regenerate source inventory.",
     "Negotiate extended reporter readiness for bounded conformance pagination and call-bound validator type evidence; keep approved payload bytes unchanged and block unsupported receivers before dispatch. Add HTTP submission regression coverage.",
     "Preserve bounded conformance pagination scope in current and retained acceptance diagnostics through negotiated Android and issue-reporter contracts; do not relabel it as legacy smoke sampling or change acceptance. Add client and receiver regression fixtures.",
     "Retain the exact LocalVoiceAsset getters used by the separately compiled Sopro Android audition in nativeSmoke only, correcting the observed NoSuchMethodError before inference. Preserve real synthesis, model integrity, receipt assertions and production shrinking.",
@@ -2551,7 +2552,10 @@
     "scripts/validation/run_sopro_android_smoke.py",
     "scripts/validation/run_sopro_emulator_smoke.py",
     "scripts/validation/sopro_litert_android_assets.json",
-    "scripts/validation/validate_portuguese_app_adapter.py"
+    "scripts/validation/validate_portuguese_app_adapter.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
+    "docs/repairs/issue-cohort-3024-3044-2026-12-01.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

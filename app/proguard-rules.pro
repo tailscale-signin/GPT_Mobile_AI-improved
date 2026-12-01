@@ -159,3 +159,11 @@
 # JNI SDK classes are retained above; do not synthesize fields named after suspend functions.
 -keep class dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapter { *; }
 -keep class dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapter$* { *; }
+
+# Keep only the extracted suspend admission phases as separate optimization boundaries.
+# The locked entry point must not grow back into one pathological ART method.
+-keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository {
+    *** prepareSubmissionModel(...);
+    *** validateSubmissionPolicy(...);
+    *** completeSubmissionAdmission(...);
+}

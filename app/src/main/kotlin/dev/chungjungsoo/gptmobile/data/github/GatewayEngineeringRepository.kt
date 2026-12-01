@@ -13,6 +13,8 @@ import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationPhase
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository
 import dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewayConversationRecord
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import java.util.UUID
@@ -430,75 +432,19 @@ class GatewayEngineeringRepository @Inject constructor(
         val privacyScope = originalExecution?.get("privacy_scope")?.jsonPrimitive?.content ?: "$principal/chat/$chatId/repository/$repository"
         val selection = executionSelection(profile, connection, privacyScope)
         val originalAdmission = originalExecution?.let { GatewayExecutionAdmission(it, JsonObject(emptyMap())) }
-        if (originalAdmission != null) {
-            try {
-                validateOriginalBinding(admissionConfig, selection, originalAdmission)
-            } catch (rejected: GatewayExecutionRejected) {
-                // The host checks the retained backend before observing readiness.
-                // Only these typed observations permit waking that exact binding.
-                if (rejected.code !in setOf("EXECUTION_MODEL_NOT_LOADED", "EXECUTION_MODEL_LOADING") ||
-                    rejected.retryable != true ||
-                    rejected.httpStatus !in setOf(409, 503) ||
-                    rejected.inferenceAttempted == true
-                ) {
-                    throw rejected
-                }
-            }
-        }
-        check(settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }?.engineeringConfig() == frozenConfig) { "The gateway configuration changed before model preparation." }
-        if (!admissionAllowed()) throw GatewayEngineeringRequestRejected(403, "Remote tool permission changed before model preparation. The draft was not submitted.")
-        val reasoningMode = ReasoningPolicy.preference(storedProfile.reasoning, featuresAtAdmission.llamaReasoningModes[profile.uid], featuresAtAdmission.conversationReasoning[chatId])
-        // The inference profile supplies the model; the verified engineering Gateway owns the load.
-        val preparationProfile = gateway.copy(model = profile.model, compatibleType = profile.compatibleType)
-        val prepared = modelPreparation.prepareSelected(preparationProfile, reasoningMode, forceRefresh = true)
-        prepared?.let {
-            dev.chungjungsoo.gptmobile.data.diagnostics.GatewayReportDiagnostics.admission(
-                profileUid = preparationProfile.uid,
-                modelId = preparationProfile.model,
-                serverBuild = capability.serverBuild,
-                gatewayVersion = capability.gatewayVersion,
-                protocolVersion = capability.protocolVersion,
-                stage = "model_preparation",
-                ready = it.phase == GatewayModelPreparationPhase.READY && it.observation?.permitsRequest == true,
-                failureCode = it.failureCode,
-                reasonCode = it.observation?.safeReasonCode,
-                operationId = it.operationId
-            )?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
-            if (it.phase != GatewayModelPreparationPhase.READY || it.observation?.permitsRequest != true) {
-                throw dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationException(it)
-            }
-        }
-        if (!admissionAllowed()) throw GatewayEngineeringRequestRejected(403, "Remote tool permission changed during model preparation. The draft was not submitted.")
-        val afterPreparation = settings.fetchPlatformV2s().singleOrNull { it.uid == profileUid && it.enabled }
-        val currentFeatures = settings.getFeatureSettings()
-        check(afterPreparation != null && ConfiguredDispatchAuthority.profileRevision(afterPreparation) == ConfiguredDispatchAuthority.profileRevision(storedProfile) && currentFeatures.llamaReasoningModes[profile.uid] == featuresAtAdmission.llamaReasoningModes[profile.uid] && currentFeatures.conversationReasoning[chatId] == featuresAtAdmission.conversationReasoning[chatId]) { "The selected model or reasoning setting changed during preparation. Review the retained draft before sending it." }
-        check(savedBinding != null || currentFeatures.githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid == gateway.uid) { "The engineering gateway changed during model preparation." }
-        val preferences = currentFeatures.githubProfileOverrides[profile.uid] ?: GitHubChatProfileOverride.newProfile
-        check(savedBinding != null || preferences.contextVariant == (featuresAtAdmission.githubProfileOverrides[profile.uid]?.contextVariant ?: GitHubContextVariant.TASK)) { "The repository context choice changed during model preparation. Review the retained draft before sending it." }
-        val batchMode = if (savedSnapshot != null) savedSnapshot.executionMode ?: "standard" else preferences.executionBatchMode
-        val contextVariant = if (savedSnapshot != null) savedSnapshot.contextVariant ?: GitHubContextVariant.TASK else preferences.contextVariant
-        val selectedPolicy = if (savedSnapshot != null) savedSnapshot.nextActionPolicy ?: GitHubNextActionMode.LEGACY else preferences.nextActionPolicy
-        check(savedBinding != null || preferences.nextActionPolicy == (featuresAtAdmission.githubProfileOverrides[profile.uid]?.nextActionPolicy ?: GitHubNextActionMode.ACTIVE)) { "The next action policy changed during model preparation. Review the retained draft before sending it." }
-        check(batchMode in setOf("standard", "smart", "full")) { "Choose a supported Gateway execution mode." }
-        check(
-            batchMode == "standard" ||
-                capability.executionBatch?.let {
-                    it.protocolVersion == 1 && batchMode in it.modes && (batchMode != "full" || it.fullEnabled)
-                } == true
-        ) { "This Windows Gateway has not enabled $batchMode batching. Choose Standard or configure the execution mode on the host." }
-        check(capability.samplingPolicyProtocol == 1) { "Update the desktop Gateway to support per-stage creativity before starting a new saved job. Existing saved jobs remain resumable." }
+        prepareSubmissionModel(
+            chatId, storedProfile, profile, gateway, featuresAtAdmission, frozenConfig,
+            admissionConfig, capability, selection, originalAdmission, admissionAllowed
+        )
+        val policy = validateSubmissionPolicy(
+            chatId, profileUid, storedProfile, profile, gateway, featuresAtAdmission,
+            savedBinding, savedSnapshot, capability
+        )
+        val (preferences, batchMode, contextVariant, selectedPolicy) = policy
         val budgetSelection = options.resolveBudget(capability, preferences.engineeringMode, objective, featuresAtAdmission.tokenBudget.totalRunTokens)
-        check(settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }?.engineeringConfig() == frozenConfig) { "The gateway configuration changed before binding admission." }
-        val admission = if (originalAdmission == null) {
-            client.prepareBinding(admissionConfig, selection)
-        } else {
-            validateOriginalBinding(admissionConfig, selection, originalAdmission)
-        }
-        val current = settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid && it.enabled }
-            ?: error("The selected profile was disabled during admission.")
-        check(executionSelection(current.copy(model = profile.model, reasoning = profile.reasoning), current.providerConnectionUid?.let { settings.getProviderConnection(it) }, selection.privacyScope) == selection) { "The selected profile changed during admission. Review it before starting." }
-        val currentGateway = if (savedBinding == null) settings.engineeringGateway(profile.uid) else settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }
-        check(currentGateway?.engineeringConfig() == frozenConfig) { "The engineering gateway changed during admission." }
+        val admission = completeSubmissionAdmission(
+            profile, gateway, frozenConfig, admissionConfig, selection, originalAdmission, savedBinding
+        )
         val remote = savedBinding ?: if (capability.supportsDurableChat) conversations.savedConversation(chatId, gateway.uid, gateway.apiUrl.trimEnd('/'), principal, profile.uid) else null
         val binding = GatewayEngineeringBinding(
             gateway.uid,
@@ -538,6 +484,124 @@ class GatewayEngineeringRepository @Inject constructor(
         settings.mutateFeatureSettings { it.copy(githubEngineeringSettings = options.copy(acceptance = emptyList())) }
         schedule()
         reconnect(commandId, admissionAllowed)
+    }
+
+    // These phases run under the caller's submissionLock. They deliberately
+    // preserve the original observation order and do not re-read saved authority.
+    private suspend fun prepareSubmissionModel(
+        chatId: Int,
+        storedProfile: PlatformV2,
+        profile: PlatformV2,
+        gateway: PlatformV2,
+        featuresAtAdmission: AppFeatureSettings,
+        frozenConfig: ProviderRequestConfig,
+        admissionConfig: ProviderRequestConfig,
+        capability: GatewayEngineeringCapabilities,
+        selection: GatewayExecutionSelection,
+        originalAdmission: GatewayExecutionAdmission?,
+        admissionAllowed: () -> Boolean
+    ) {
+        if (originalAdmission != null) {
+            try {
+                validateOriginalBinding(admissionConfig, selection, originalAdmission)
+            } catch (rejected: GatewayExecutionRejected) {
+                // The host checks the retained backend before observing readiness.
+                // Only these typed observations permit waking that exact binding.
+                if (rejected.code !in setOf("EXECUTION_MODEL_NOT_LOADED", "EXECUTION_MODEL_LOADING") ||
+                    rejected.retryable != true ||
+                    rejected.httpStatus !in setOf(409, 503) ||
+                    rejected.inferenceAttempted == true
+                ) {
+                    throw rejected
+                }
+            }
+        }
+        check(settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }?.engineeringConfig() == frozenConfig) { "The gateway configuration changed before model preparation." }
+        if (!admissionAllowed()) throw GatewayEngineeringRequestRejected(403, "Remote tool permission changed before model preparation. The draft was not submitted.")
+        val reasoningMode = ReasoningPolicy.preference(storedProfile.reasoning, featuresAtAdmission.llamaReasoningModes[profile.uid], featuresAtAdmission.conversationReasoning[chatId])
+        // The inference profile supplies the model; the verified engineering Gateway owns the load.
+        val preparationProfile = gateway.copy(model = profile.model, compatibleType = profile.compatibleType)
+        val prepared = modelPreparation.prepareSelected(preparationProfile, reasoningMode, forceRefresh = true)
+        prepared?.let {
+            dev.chungjungsoo.gptmobile.data.diagnostics.GatewayReportDiagnostics.admission(
+                profileUid = preparationProfile.uid,
+                modelId = preparationProfile.model,
+                serverBuild = capability.serverBuild,
+                gatewayVersion = capability.gatewayVersion,
+                protocolVersion = capability.protocolVersion,
+                stage = "model_preparation",
+                ready = it.phase == GatewayModelPreparationPhase.READY && it.observation?.permitsRequest == true,
+                failureCode = it.failureCode,
+                reasonCode = it.observation?.safeReasonCode,
+                operationId = it.operationId
+            )?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
+            if (it.phase != GatewayModelPreparationPhase.READY || it.observation?.permitsRequest != true) {
+                throw dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationException(it)
+            }
+        }
+        if (!admissionAllowed()) throw GatewayEngineeringRequestRejected(403, "Remote tool permission changed during model preparation. The draft was not submitted.")
+    }
+
+    private data class SubmissionPolicy(
+        val preferences: GitHubChatProfileOverride,
+        val batchMode: String,
+        val contextVariant: GitHubContextVariant,
+        val selectedPolicy: GitHubNextActionMode
+    )
+
+    private suspend fun validateSubmissionPolicy(
+        chatId: Int,
+        profileUid: String,
+        storedProfile: PlatformV2,
+        profile: PlatformV2,
+        gateway: PlatformV2,
+        featuresAtAdmission: AppFeatureSettings,
+        savedBinding: GatewayConversationRecord?,
+        savedSnapshot: GatewayConversationSnapshot?,
+        capability: GatewayEngineeringCapabilities
+    ): SubmissionPolicy {
+        val afterPreparation = settings.fetchPlatformV2s().singleOrNull { it.uid == profileUid && it.enabled }
+        val currentFeatures = settings.getFeatureSettings()
+        check(afterPreparation != null && ConfiguredDispatchAuthority.profileRevision(afterPreparation) == ConfiguredDispatchAuthority.profileRevision(storedProfile) && currentFeatures.llamaReasoningModes[profile.uid] == featuresAtAdmission.llamaReasoningModes[profile.uid] && currentFeatures.conversationReasoning[chatId] == featuresAtAdmission.conversationReasoning[chatId]) { "The selected model or reasoning setting changed during preparation. Review the retained draft before sending it." }
+        check(savedBinding != null || currentFeatures.githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid == gateway.uid) { "The engineering gateway changed during model preparation." }
+        val preferences = currentFeatures.githubProfileOverrides[profile.uid] ?: GitHubChatProfileOverride.newProfile
+        check(savedBinding != null || preferences.contextVariant == (featuresAtAdmission.githubProfileOverrides[profile.uid]?.contextVariant ?: GitHubContextVariant.TASK)) { "The repository context choice changed during model preparation. Review the retained draft before sending it." }
+        val batchMode = if (savedSnapshot != null) savedSnapshot.executionMode ?: "standard" else preferences.executionBatchMode
+        val contextVariant = if (savedSnapshot != null) savedSnapshot.contextVariant ?: GitHubContextVariant.TASK else preferences.contextVariant
+        val selectedPolicy = if (savedSnapshot != null) savedSnapshot.nextActionPolicy ?: GitHubNextActionMode.LEGACY else preferences.nextActionPolicy
+        check(savedBinding != null || preferences.nextActionPolicy == (featuresAtAdmission.githubProfileOverrides[profile.uid]?.nextActionPolicy ?: GitHubNextActionMode.ACTIVE)) { "The next action policy changed during model preparation. Review the retained draft before sending it." }
+        check(batchMode in setOf("standard", "smart", "full")) { "Choose a supported Gateway execution mode." }
+        check(
+            batchMode == "standard" ||
+                capability.executionBatch?.let {
+                    it.protocolVersion == 1 && batchMode in it.modes && (batchMode != "full" || it.fullEnabled)
+                } == true
+        ) { "This Windows Gateway has not enabled $batchMode batching. Choose Standard or configure the execution mode on the host." }
+        check(capability.samplingPolicyProtocol == 1) { "Update the desktop Gateway to support per-stage creativity before starting a new saved job. Existing saved jobs remain resumable." }
+        return SubmissionPolicy(preferences, batchMode, contextVariant, selectedPolicy)
+    }
+
+    private suspend fun completeSubmissionAdmission(
+        profile: PlatformV2,
+        gateway: PlatformV2,
+        frozenConfig: ProviderRequestConfig,
+        admissionConfig: ProviderRequestConfig,
+        selection: GatewayExecutionSelection,
+        originalAdmission: GatewayExecutionAdmission?,
+        savedBinding: GatewayConversationRecord?
+    ): GatewayExecutionAdmission {
+        check(settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }?.engineeringConfig() == frozenConfig) { "The gateway configuration changed before binding admission." }
+        val admission = if (originalAdmission == null) {
+            client.prepareBinding(admissionConfig, selection)
+        } else {
+            validateOriginalBinding(admissionConfig, selection, originalAdmission)
+        }
+        val current = settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid && it.enabled }
+            ?: error("The selected profile was disabled during admission.")
+        check(executionSelection(current.copy(model = profile.model, reasoning = profile.reasoning), current.providerConnectionUid?.let { settings.getProviderConnection(it) }, selection.privacyScope) == selection) { "The selected profile changed during admission. Review it before starting." }
+        val currentGateway = if (savedBinding == null) settings.engineeringGateway(profile.uid) else settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }
+        check(currentGateway?.engineeringConfig() == frozenConfig) { "The engineering gateway changed during admission." }
+        return admission
     }
 
     private suspend fun validateOriginalBinding(config: ProviderRequestConfig, selection: GatewayExecutionSelection, original: GatewayExecutionAdmission): GatewayExecutionAdmission {

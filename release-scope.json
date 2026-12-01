@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Prioritize log evidence for an already observed failed CI job before additional job-inventory pages in diagnosis mode; retain exact run, attempt and head binding, bounded pagination and the existing validation-mode ordering.",
     "Retain exact receipt-bound independent read guidance across replay compaction after argument-repair exhaustion, separately from retired correction recipes. Keep normal authorization and execution admission, reject altered guidance and prevent repeated or restored exhaustion from issuing a new handoff.",
     "Preserve all provider-session control, recovery ownership, receipt-only completion, retry readiness and retained failure hooks across progressive tool-catalog schema projection. Exercise the complete wrapper contract without model or remote dispatch.",
     "Preserve exact encoded discovery-name lists within the existing 2,048-character envelope and 160-character per-name bound; keep local-only validator recipes replayable once after compaction. Cover oversized, action-bearing and acquisition-bearing rejections.",

@@ -767,6 +767,49 @@ class GitHubCiInvestigationRecoveryTest {
         }
     }
 
+    @Test fun diagnosisReadsKnownFailedJobBeforeContinuingJobInventory() {
+        val plan = pinned()
+        observe(plan, requireNotNull(plan.nextCall(tools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+        val first = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("jobs"), first.arguments["action"])
+        observe(
+            plan,
+            first,
+            buildJsonObject {
+                put("run_id", 4_000_000_001L)
+                put("run_attempt", 2)
+                put("head_sha", head)
+                put("page", 1)
+                put("per_page", 100)
+                put("has_more", true)
+                put("jobs", JsonArray(listOf(run(id = 5_000_000_001L))))
+            }
+        )
+        val log = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("logs"), log.arguments["action"])
+        assertEquals(JsonPrimitive(5_000_000_001L), log.arguments["job_id"])
+        assertEquals(first.arguments["run_id"], log.arguments["run_id"])
+        assertEquals(first.arguments["run_attempt"], log.arguments["run_attempt"])
+        assertEquals(first.arguments["expected_head_sha"], log.arguments["expected_head_sha"])
+        observe(
+            plan,
+            log,
+            buildJsonObject {
+                put("run_id", 4_000_000_001L)
+                put("run_attempt", 2)
+                put("job_id", 5_000_000_001L)
+                put("head_sha", head)
+                put("total_lines", 100)
+            }
+        )
+        val second = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("jobs"), second.arguments["action"])
+        assertEquals(JsonPrimitive(2), second.arguments["page"])
+        assertEquals(first.arguments["run_id"], second.arguments["run_id"])
+        assertEquals(first.arguments["run_attempt"], second.arguments["run_attempt"])
+        assertEquals(first.arguments["expected_head_sha"], second.arguments["expected_head_sha"])
+    }
+
     @Test fun jobInventoryContinuesToASecondPageAtTheSameRunAttempt() {
         val plan = pinned()
         observe(plan, requireNotNull(plan.nextCall(tools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })

@@ -541,36 +541,39 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             // The first jobs page may omit a failed matrix shard. Only an
             // exact current-attempt page can establish a next-page obligation.
             // A denied or inconsistent page does not authorize a further read.
-            for (page in 1..2) {
-                val receipt = scoped.lastOrNull {
-                    it.call.name == ciName &&
-                        it.call.arguments.text("action") == "jobs" &&
-                        identity.all { (key, value) -> it.call.arguments[key] == value } &&
-                        (it.call.arguments["page"] ?: JsonPrimitive(1)) == JsonPrimitive(page) &&
-                        it.call.arguments["per_page"] == JsonPrimitive(100)
-                } ?: break
-                if (!receipt.successful ||
-                    bootstrap != null &&
-                    !receipt.liveRead ||
-                    !matchesAttempt(receipt, "jobs") ||
-                    !receipt.data.text("head_sha").equals(head, ignoreCase = true) ||
-                    receipt.data["page"] != JsonPrimitive(page) ||
-                    receipt.data["per_page"] != JsonPrimitive(100) ||
-                    receipt.data["has_more"] != JsonPrimitive(true) ||
-                    receipt.data["pagination_inconsistent"] == JsonPrimitive(true)
-                ) {
-                    break
+            fun nextJobPage(): ProviderEvent.ToolCall? {
+                for (page in 1..2) {
+                    val receipt = scoped.lastOrNull {
+                        it.call.name == ciName &&
+                            it.call.arguments.text("action") == "jobs" &&
+                            identity.all { (key, value) -> it.call.arguments[key] == value } &&
+                            (it.call.arguments["page"] ?: JsonPrimitive(1)) == JsonPrimitive(page) &&
+                            it.call.arguments["per_page"] == JsonPrimitive(100)
+                    } ?: break
+                    if (!receipt.successful ||
+                        bootstrap != null &&
+                        !receipt.liveRead ||
+                        !matchesAttempt(receipt, "jobs") ||
+                        !receipt.data.text("head_sha").equals(head, ignoreCase = true) ||
+                        receipt.data["page"] != JsonPrimitive(page) ||
+                        receipt.data["per_page"] != JsonPrimitive(100) ||
+                        receipt.data["has_more"] != JsonPrimitive(true) ||
+                        receipt.data["pagination_inconsistent"] == JsonPrimitive(true)
+                    ) {
+                        break
+                    }
+                    call(
+                        ciName,
+                        JsonObject(
+                            identity + buildJsonObject {
+                                put("action", "jobs")
+                                put("per_page", 100)
+                                put("page", page + 1)
+                            }
+                        )
+                    )?.let { return it }
                 }
-                call(
-                    ciName,
-                    JsonObject(
-                        identity + buildJsonObject {
-                            put("action", "jobs")
-                            put("per_page", 100)
-                            put("page", page + 1)
-                        }
-                    )
-                )?.let { return it }
+                return null
             }
             val jobObservations = if (currentJobAttempt) scoped else scoped + retainedJobPages.takeLast(1)
             val jobs = jobObservations.filter {
@@ -589,6 +592,10 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                         (it["run_attempt"] == null || it.positiveInt("run_attempt") == attempt) &&
                         (it["head_sha"] == null || it.text("head_sha").equals(head, ignoreCase = true))
                 }.distinctBy { it.positiveLong("id") }
+            // A diagnosis should use an already observed failed job before spending
+            // its bounded read allowance on more inventory. Full validation keeps
+            // the existing inventory-first ordering.
+            if (!diagnosisOnly || jobs.isEmpty()) nextJobPage()?.let { return it }
             for (job in jobs.take(2)) {
                 val jobId = requireNotNull(job.positiveLong("id"))
                 val retainedLogs = historical.filter {
@@ -662,6 +669,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     readWindow(maxOf(201, lines - 199), lines)?.let { return it }
                 }
             }
+            if (diagnosisOnly && jobs.isNotEmpty()) nextJobPage()?.let { return it }
         }
         return if (diagnosisOnly && runs.isNotEmpty()) nextRunPage() else null
     }

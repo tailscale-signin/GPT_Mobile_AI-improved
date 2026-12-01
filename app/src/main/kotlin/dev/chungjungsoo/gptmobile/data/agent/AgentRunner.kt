@@ -414,16 +414,36 @@ class AgentRunner(
         selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition>,
         initialSchemaTokens: Long,
         completedOperations: MutableSet<String>
-    ): Boolean = when (val preparation = prepareLoopRound(
-        session, toolByName, exchanges, state, ciInvestigation, executionToolCallLimit,
-        dynamicTools, selectDefinitions, initialSchemaTokens, completedOperations
-    )) {
-        LoopRoundPreparation.Continue -> true
-        LoopRoundPreparation.Stop -> false
-        is LoopRoundPreparation.Ready -> processLoopRound(
-            session, toolByName, exchanges, state, ciInvestigation, executionToolCallLimit,
-            dynamicTools, selectDefinitions, initialSchemaTokens, completedOperations, preparation.round
+    ): Boolean {
+        val preparation = prepareLoopRound(
+            session,
+            toolByName,
+            exchanges,
+            state,
+            ciInvestigation,
+            executionToolCallLimit,
+            dynamicTools,
+            selectDefinitions,
+            initialSchemaTokens,
+            completedOperations
         )
+        return when (preparation) {
+            LoopRoundPreparation.Continue -> true
+            LoopRoundPreparation.Stop -> false
+            is LoopRoundPreparation.Ready -> processLoopRound(
+                session,
+                toolByName,
+                exchanges,
+                state,
+                ciInvestigation,
+                executionToolCallLimit,
+                dynamicTools,
+                selectDefinitions,
+                initialSchemaTokens,
+                completedOperations,
+                preparation.round
+            )
+        }
     }
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.prepareLoopRound(
@@ -609,7 +629,7 @@ class AgentRunner(
                 return@with false
             }
         }
-true
+        true
     }
 
     /** Preserve native investigation admission before fitting model-visible schemas. */

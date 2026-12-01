@@ -129,10 +129,11 @@ class PhoneIndexInterruptionTest {
 
     @Test fun admittedDynamicLimitsAndExactCursorAreRequiredForInterruption() {
         val cursor = "phone-index:${"c".repeat(32)}:12"
-        val boundedArguments = JsonObject(arguments + ("options" to buildJsonObject {
+        val options = buildJsonObject {
             put("index_cursor", cursor)
             put("budget_bytes", 9000)
-        }))
+        }
+        val boundedArguments = JsonObject(arguments + ("options" to options))
         val boundedCall = call.copy(arguments = boundedArguments)
         val expected = buildJsonObject {
             put("action", "index")

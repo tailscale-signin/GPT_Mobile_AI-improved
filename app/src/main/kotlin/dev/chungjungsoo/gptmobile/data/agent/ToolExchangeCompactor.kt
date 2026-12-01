@@ -298,6 +298,12 @@ internal object ToolExchangeCompactor {
                     resultBudgets[index] == 0 -> result.copy(content = semantic ?: ToolResultContent.Text(OMITTED_RESULT))
                     (result.executionReceipt?.get("retained_original_complete") == JsonPrimitive(true) || exchange.calls.any { it.callId == result.callId && it.name.substringBefore("__") == "repository_graph" }) && raw.length > maxChars && semantic != null && render(requireNotNull(semantic)).length <= maxChars ->
                         result.copy(content = requireNotNull(semantic))
+                    // Preserve structured host validation controls when they fit
+                    // instead of truncating their JSON into unusable prose.
+                    result.errorCode == "INVALID_ARGUMENTS" && !result.dispatched &&
+                        semantic != null && render(requireNotNull(semantic)).length <= maxChars &&
+                        (raw.length > maxChars || exchangeIndex < exchanges.lastIndex) ->
+                        result.copy(content = requireNotNull(semantic))
                     GitHubReplayRecovery.envelope(result.content) != null ->
                         if (raw.length <= maxChars) result else result.copy(content = GitHubReplayRecovery.compact(result.content, maxChars, result.callId in consumedCallIds) ?: result.content)
                     result.isError && exchangeIndex < exchanges.lastIndex ->

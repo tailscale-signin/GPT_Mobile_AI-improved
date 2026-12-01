@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant
 import java.security.MessageDigest
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -57,6 +58,16 @@ internal class ToolArgumentRepairBudget {
         val exhausted = attempt >= 2
         val payload = (rejected.content as ToolResultContent.Json).value as JsonObject
         val correctionPending = !exhausted && DiscoveryArgumentProgress.hasCorrection(payload)
+        // Bind the exact validator-issued local recipe without putting its raw
+        // query or selector text in the durable execution receipt.
+        val localRecipe = if (correctionPending && definition.name == ProgressiveToolCatalog.NAME) {
+            (payload["correction_call"] as? JsonObject)?.takeIf { recipe ->
+                recipe["tool"] == JsonPrimitive(ProgressiveToolCatalog.NAME) &&
+                    (recipe["arguments"] as? JsonObject)?.get("catalog_only") == JsonPrimitive(true)
+            }
+        } else {
+            null
+        }
         val content = if (exhausted) {
             ToolResultContent.Json(
                 JsonObject(
@@ -87,6 +98,7 @@ internal class ToolArgumentRepairBudget {
                     put("argument_repair_exhausted", exhausted)
                     put("argument_repair_ledger_full", capacityReached)
                     put("argument_repair_pending", correctionPending)
+                    localRecipe?.let { put("argument_repair_local_recipe_sha256", ScopedToolGrant.canonicalHash(it)) }
                 }
             )
         )

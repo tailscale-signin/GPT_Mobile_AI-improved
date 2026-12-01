@@ -82,6 +82,30 @@ class CatalogMissRecoveryTest {
         assertNull(GitHubContinuationMemory.snapshot(listOf(exchange, response(recovery))))
     }
 
+    @Test fun localCorrectionCanBeReconstructedFromItsBoundReceiptAfterReplayCompaction() {
+        val original = ProviderEvent.ToolCall("compacted-rejection", catalog.name, buildJsonObject {
+            put("action", "list")
+            put("query", "github pull requests list branches commits diff analysis")
+        })
+        val rejected = ToolArgumentRepairBudget().rejection(original.callId, catalog, original.arguments, ToolArgumentValidator.errors(original.arguments, catalog.inputSchema))
+        val exchange = AgentToolExchange(listOf(original), listOf(rejected))
+        val expected = requireNotNull(CatalogMissRecovery.next(listOf(exchange), listOf(catalog), emptySet()))
+        val receipt = requireNotNull(rejected.executionReceipt)
+        assertTrue((receipt["argument_repair_local_recipe_sha256"] as JsonPrimitive).content.matches(Regex("[a-f0-9]{64}")))
+        val structured = requireNotNull(GitHubContinuationMemory.control(rejected))
+        assertEquals(JsonPrimitive("gptmobile.arguments.v2"), structured["schema"])
+        assertEquals(JsonPrimitive("PRECHECK_REJECTED"), structured["state"])
+        for (projection in listOf(ToolResultContent.Json(structured), ToolResultContent.Text("Original tool result omitted from replay."))) {
+            val compacted = exchange.copy(results = listOf(rejected.copy(content = projection, retainedContent = null, traceContent = null)))
+            assertEquals(expected, CatalogMissRecovery.next(listOf(compacted), listOf(catalog), emptySet()))
+            assertNull(CatalogMissRecovery.next(listOf(compacted), listOf(catalog), setOf(expected.callId)))
+        }
+        val omitted = rejected.copy(content = ToolResultContent.Text("Original tool result omitted from replay."))
+        fun withReceipt(replacement: JsonObject) = exchange.copy(results = listOf(omitted.copy(executionReceipt = replacement)))
+        assertNull(CatalogMissRecovery.next(listOf(withReceipt(JsonObject(receipt - "argument_repair_local_recipe_sha256"))), listOf(catalog), emptySet()))
+        assertNull(CatalogMissRecovery.next(listOf(withReceipt(JsonObject(receipt + ("argument_repair_local_recipe_sha256" to JsonPrimitive("b".repeat(64)))))), listOf(catalog), emptySet()))
+    }
+
     @Test fun scalarDiscoveryNameUsesTheExactLocalRecipeAndCannotTriggerAnAction() {
         val original = ProviderEvent.ToolCall("scalar", catalog.name, buildJsonObject { put("names", "github") })
         val rejection = ToolArgumentRepairBudget().rejection(original.callId, catalog, original.arguments, ToolArgumentValidator.errors(original.arguments, catalog.inputSchema))

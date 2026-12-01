@@ -42,13 +42,13 @@ internal object GitHubContinuationMemory {
         }
         if (!result.isError || result.dispatched || result.errorCode != "INVALID_ARGUMENTS") return null
         val retained = payload.filterKeys {
-            it in setOf("validation_errors", "reason", "missing_fields", "invalid_fields", "required_selector", "correction_call", "correction_calls", "recovery_call", "corrected_proposal_limit")
+            it in setOf("schema", "operation", "state", "validation_errors", "reason", "missing_fields", "invalid_fields", "required_selector", "correction_call", "correction_calls", "recovery_call", "corrected_proposal_limit")
         }
         if (retained.isEmpty()) return null
         return retireExhaustedRecipes(
             JsonObject(
                 retained + result.executionReceipt.orEmpty().filterKeys {
-                    it in setOf("argument_repair_signature_hash", "argument_repair_attempt", "argument_repair_exhausted", "argument_repair_pending")
+                    it in setOf("argument_repair_signature_hash", "argument_repair_attempt", "argument_repair_exhausted", "argument_repair_pending", "argument_repair_local_recipe_sha256")
                 } + mapOf("error_code" to JsonPrimitive("INVALID_ARGUMENTS"), "dispatched" to JsonPrimitive(false))
             )
         )

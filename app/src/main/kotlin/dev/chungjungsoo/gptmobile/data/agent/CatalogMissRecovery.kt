@@ -40,9 +40,33 @@ internal object CatalogMissRecovery {
         val signature = (receipt["argument_repair_signature_hash"] as? JsonPrimitive)?.content?.takeIf(hash::matches) ?: return null
         val id = "${PREFIX}correction-${signature.take(32)}"
         if (id in attempted || exchanges.any { exchange -> exchange.calls.any { it.callId == id } }) return null
-        val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return null
-        if (payload["schema"] != JsonPrimitive("gptmobile.arguments.v2") || payload["operation"] != JsonPrimitive(catalog.name)) return null
-        val recipe = payload["correction_call"] as? JsonObject ?: return null
+        val payload = GitHubContinuationMemory.payload(result)
+        val recordedRecipe = payload?.get("correction_call") as? JsonObject
+        val recipeHash = (receipt["argument_repair_local_recipe_sha256"] as? JsonPrimitive)?.content
+        if (payload?.get("schema")?.let { it != JsonPrimitive("gptmobile.arguments.v2") } == true ||
+            payload?.get("operation")?.let { it != JsonPrimitive(catalog.name) } == true ||
+            payload?.get("correction_calls") != null
+        ) {
+            return null
+        }
+        // Re-run the current local validator on the retained original proposal.
+        // When replay compaction removed the body, its receipt fingerprint must
+        // still match this exact singular recipe. No other tool can be selected.
+        val originalErrors = ToolArgumentValidator.errors(original.arguments, catalog.inputSchema)
+        if (originalErrors.isEmpty()) return null
+        val expected = ToolArgumentValidator.rejection(original.callId, catalog.name, original.arguments, catalog.inputSchema, originalErrors)
+        val expectedPayload = (expected.content as? ToolResultContent.Json)?.value as? JsonObject ?: return null
+        val recipe = expectedPayload["correction_call"] as? JsonObject ?: return null
+        if (recordedRecipe != null && recordedRecipe != recipe) return null
+        if (recipeHash != null) {
+            if (!hash.matches(recipeHash) || ScopedToolGrant.canonicalHash(recipe) != recipeHash) return null
+        } else if (recordedRecipe != recipe ||
+            payload?.get("schema") != JsonPrimitive("gptmobile.arguments.v2") ||
+            payload["operation"] != JsonPrimitive(catalog.name)
+        ) {
+            // Legacy receipts lack the recipe digest; require their full body.
+            return null
+        }
         if (recipe["tool"] != JsonPrimitive(catalog.name)) return null
         val arguments = recipe["arguments"] as? JsonObject ?: return null
         if (arguments["catalog_only"] != JsonPrimitive(true) ||
@@ -53,11 +77,6 @@ internal object CatalogMissRecovery {
         ) {
             return null
         }
-        val originalErrors = ToolArgumentValidator.errors(original.arguments, catalog.inputSchema)
-        if (originalErrors.isEmpty()) return null
-        val expected = ToolArgumentValidator.rejection(original.callId, catalog.name, original.arguments, catalog.inputSchema, originalErrors)
-        val expectedPayload = (expected.content as? ToolResultContent.Json)?.value as? JsonObject ?: return null
-        if (expectedPayload["correction_call"] != recipe) return null
         return ProviderEvent.ToolCall(id, catalog.name, arguments)
     }
 

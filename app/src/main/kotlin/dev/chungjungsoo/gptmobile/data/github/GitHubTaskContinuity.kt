@@ -22,6 +22,13 @@ internal object GitHubTaskContinuity {
         GitHubRepositoryContext(owner.lowercase(java.util.Locale.ROOT), repo.lowercase(java.util.Locale.ROOT), ref)
     }
 
+    /** Explicit workspace changes are new task boundaries, even for identical request text. */
+    fun conflictingWorkspaceHeaders(previous: String, current: String): Boolean {
+        val source = headerRepository(previous) ?: return false
+        val target = headerRepository(current) ?: return false
+        return source != target
+    }
+
     /** An unwrapped source needs its own accepted queue snapshot. Null leaves ordinary chat recovery available. */
     fun sharesLookupWorkspace(previous: String, current: String, selected: GitHubConversationContext? = null, saved: GitHubConversationContext? = null): Boolean? {
         val source = headerRepository(previous)
@@ -34,7 +41,9 @@ internal object GitHubTaskContinuity {
 
     fun diagnostic(text: String): Boolean {
         if (sessionAudit(text)) return true
-        val prompt = request(text)
+        val prompt = normalized(text)
+        // Match the whole diagnostic request. An embedded question in a new
+        // task must not replace that task with a previous saved answer.
         // The subject must be the assistant or this conversation. A polite "can you
         // explain why CI stopped" still asks for repository evidence, not old diagnostics.
         val subject = "(?:you|your (?:(?:previous|last|current) )?(?:answer|response|run)|" +
@@ -42,9 +51,11 @@ internal object GitHubTaskContinuity {
             "(?:this|the|our) (?:chat|conversation)(?: run)?)"
         val auxiliary = "(?:(?:did|do|does|is|are|was|were|has|have|had|been|being|got|get|still|just|suddenly|unexpectedly)\\s+){0,3}"
         val problem = "(?:stop(?:ped|ping)?|interrupt(?:ed|ion)?|incomplete|fail(?:ed|ing|ure|ures)?|blank|empty|withheld|blocked|stuck)"
-        val explanation = "(?:why\\s+$auxiliary|(?:explain|reason(?: for)?)\\s+)"
-        return Regex("(?i)\\b$explanation$subject\\s+$auxiliary$problem\\b").containsMatchIn(prompt) ||
-            Regex("(?i)\\bwhat happened to $subject\\s*[?.!]*$").containsMatchIn(prompt)
+        val explanation = "(?:(?:explain\\s+)?why\\s+$auxiliary|(?:explain|reason(?: for)?)\\s+)"
+        val polite = "(?:(?:can|could|would)\\s+you\\s+(?:please\\s+)?)?"
+        val taskSuffix = "(?:\\s+to (?:complete|finish|answer)\\s+(?:the|my|this)\\s+(?:task|work|request|question))?"
+        return Regex("$polite$explanation$subject\\s+$auxiliary$problem$taskSuffix").matches(prompt) ||
+            Regex("what happened to $subject").matches(prompt)
     }
 
     private val reportFollowUps = setOf("analyze and report", "analyse and report", "analyze the results and report", "analyse the results and report")
@@ -153,6 +164,7 @@ internal object GitHubTaskContinuity {
     }
 
     fun reuse(current: String, previous: String): Boolean = previous.isNotBlank() &&
+        !conflictingWorkspaceHeaders(previous, current) &&
         (
             continuation(current) ||
                 GitHubTestChecklist.integration(request(current)) &&

@@ -82,6 +82,7 @@ internal inline fun resolveTaskRecovery(messages: List<MessageV2>, sharesLookupW
     var sourceIndex = previous.indexOfLast { substantive(it) }
     if (sourceIndex < 0) return null
     val priorTask = previous[sourceIndex]
+    if (GitHubTaskContinuity.conflictingWorkspaceHeaders(priorTask.content, current)) return null
     val explicitAction = TaskRecoveryAction.fromText(current)
     val lookupReport = if ((GitHubTaskContinuity.reportOnly(current) || GitHubTaskContinuity.diagnostic(current)) && GitHubLookupRoute.from(priorTask.content) != null) {
         when (sharesLookupWorkspace(priorTask, latest)) {
@@ -106,7 +107,13 @@ internal inline fun resolveTaskRecovery(messages: List<MessageV2>, sharesLookupW
         }
     }
     val source = previous[sourceIndex]
-    val primaryOnly = action == TaskRecoveryAction.CONTINUE_PRIMARY_ONLY || previous.drop(sourceIndex + 1).any { TaskRecoveryAction.fromText(it.content) == TaskRecoveryAction.CONTINUE_PRIMARY_ONLY }
+    val intervening = previous.drop(sourceIndex + 1)
+    // A bare textual command cannot cross an explicit workspace change. An
+    // exact, separately authorized native resume descriptor is handled above.
+    if (GitHubTaskContinuity.conflictingWorkspaceHeaders(source.content, current) ||
+        intervening.any { GitHubTaskContinuity.conflictingWorkspaceHeaders(source.content, it.content) || GitHubTaskContinuity.conflictingWorkspaceHeaders(it.content, current) }
+    ) return null
+    val primaryOnly = action == TaskRecoveryAction.CONTINUE_PRIMARY_ONLY || intervening.any { TaskRecoveryAction.fromText(it.content) == TaskRecoveryAction.CONTINUE_PRIMARY_ONLY }
     return ResolvedTaskRecovery(action, source.id, source.content, primaryOnly, retryUndispatchedBudgetFailures = action == TaskRecoveryAction.RETRY_FAILED_STAGE)
 }
 

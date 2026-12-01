@@ -83,6 +83,35 @@ class TaskRecoveryActionTest {
         assertEquals(8, resolveTaskRecovery(messages + user(7, "Inspect this file") + user(8, "Test all GitHub tools") + user(9, "continue"))!!.sourceMessageId)
     }
 
+    @Test fun textualContinuationCannotCrossExplicitRepositoryOrBranchBoundaries() {
+        fun workspace(branch: String, text: String, repository: String = "teams/app") =
+            "GitHub workspace: $repository\nBranch: $branch\n\n$text"
+
+        val original = user(1, workspace("main", "Test all authorized GitHub tools"))
+        for (command in listOf("Continue", "Retry failed stage", "finish the remaining work", "Show the full report")) {
+            assertEquals(1, resolveTaskRecovery(listOf(original, user(2, workspace("main", command))))?.sourceMessageId)
+            assertNull(resolveTaskRecovery(listOf(original, user(2, workspace("release", command)))))
+            assertNull(resolveTaskRecovery(listOf(original, user(2, workspace("main", command, "other/app")))))
+        }
+
+        val switched = user(2, workspace("release", "Test all authorized GitHub tools"))
+        assertNull(resolveTaskRecovery(listOf(original, switched)))
+        assertEquals("1:2", rootWorkId(listOf(original, switched), "new-task"))
+        val continued = listOf(original, switched, user(3, workspace("release", "Continue")))
+        assertEquals(2, resolveTaskRecovery(continued)?.sourceMessageId)
+        assertNull(resolveTaskRecovery(listOf(original, user(2, workspace("release", "primary-only")), user(3, workspace("main", "Continue")))))
+    }
+
+    @Test fun compoundFailureQuestionCreatesAnIndependentEngineeringTask() {
+        val original = user(1, "Review PR #42")
+        val reconstruction = user(2, "Why did the previous response stop? Then reconstruct the GitHub intelligence system.")
+        assertNull(resolveTaskRecovery(listOf(original, reconstruction)))
+        assertEquals("1:2", rootWorkId(listOf(original, reconstruction), "new-task"))
+        val resumed = requireNotNull(resolveTaskRecovery(listOf(original, reconstruction, user(3, "Continue"))))
+        assertEquals(2, resumed.sourceMessageId)
+        assertEquals(reconstruction.content, resumed.originalRequest)
+    }
+
     @Test fun changedIntegrationScopeBecomesTheAuthoritativeTaskAcrossFurtherControls() {
         val original = user(1, "Test all GitHub tools and create disposable fixtures. Budget: 60 minutes.")
         val restricted = user(2, "Test all GitHub tools, read-only; do not create fixtures. Budget: 5 minutes.")

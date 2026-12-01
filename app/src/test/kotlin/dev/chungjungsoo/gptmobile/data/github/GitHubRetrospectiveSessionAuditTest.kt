@@ -165,6 +165,30 @@ class GitHubRetrospectiveSessionAuditTest {
         }
     }
 
+    @Test fun embeddedFailureQuestionsDoNotTurnNewWorkIntoDiagnosticContinuation() {
+        for (request in listOf(
+            "Why did the previous response stop? Then review PR #42.",
+            "Reconstruct the intelligence system and explain why you failed.",
+            "Use the example: Why did the previous response stop?",
+            "\"Why did the previous response stop?\"",
+            "Why did the previous response stop? Merge PR #2."
+        )) {
+            assertFalse(request, GitHubTaskContinuity.diagnostic(request))
+            assertFalse(request, GitHubTaskContinuity.reuse(request, pendingTask))
+            assertFalse(request, GitHubTaskContinuity.diagnostic(wrapped(request)))
+        }
+        for (request in listOf(
+            "Why did the previous response stop?",
+            "why are you failing?",
+            "Could you please explain why the previous response stopped?",
+            "Why did you fail to finish the task?",
+            "What happened to your last response?"
+        )) {
+            assertTrue(request, GitHubTaskContinuity.diagnostic(request))
+            assertTrue(request, GitHubTaskContinuity.reuse(request, pendingTask))
+        }
+    }
+
     @Test fun existingLocalSessionAuditFormsRemainAvailable() {
         for (request in listOf(
             "List all issues in this session",

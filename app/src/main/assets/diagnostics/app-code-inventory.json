@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "6937f0af2adf9d3d4225486cedca3b41caa2a18279047e270e3020be540d5f40",
+  "source_digest": "ab5a237515682c8a7cdb02139062a6ec58acb8db74d9a2d84141eaacd852d505",
   "file_count": 3458,
-  "indexed_line_count": 601087,
+  "indexed_line_count": 601111,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 52986
+      "indexed_line_count": 53001
     },
     {
       "id": "agent_tools",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 370,
-      "indexed_line_count": 71530
+      "indexed_line_count": 71533
     },
     {
       "id": "research",
@@ -131,7 +131,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 113,
-      "indexed_line_count": 18225
+      "indexed_line_count": 18230
     },
     {
       "id": "benchmark",
@@ -173,7 +173,7 @@
       "id": "authentication_service",
       "label": "Authentication broker software",
       "file_count": 10,
-      "indexed_line_count": 3066
+      "indexed_line_count": 3067
     },
     {
       "id": "external_integrations",
@@ -2307,8 +2307,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "fda46e7c1ac5894f1433a87fe6493a10e378708a7acff739b350f38533851340",
-      "indexed_lines": 839
+      "sha256": "7e4be95258b95cc62268af7ad77c0f25d73b7c3cb0b22d688b05ce5520499feb",
+      "indexed_lines": 854
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
@@ -6423,8 +6423,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "0e89065f8f3b5f360caca0d8933a3a138f210be34e6c3f33a404beb56e5e9d92",
-      "indexed_lines": 927
+      "sha256": "ac67f93a737edd31067960e1899d6938a3a5e1dd37a61ebc7f6b57ee5478788a",
+      "indexed_lines": 932
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportGitHubSubmission.kt",
@@ -7508,7 +7508,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceReportDiagnostics.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "1f5b3a85e36e652d6ba5fdf03627110ea56be9091e9e7a92ef56741fedaafdf5",
+      "sha256": "48cf4803a2038896f223a855736db0bddd3aad4b7cb6a738ea17173142511595",
       "indexed_lines": 195
     },
     {
@@ -9202,8 +9202,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "3fd65626b5adec2cdb2b8f2d10066f8980efeddd6e3bc0d59d4bd7017e86990a",
-      "indexed_lines": 231
+      "sha256": "e5ebff6071e67ab7b281a8a9a54909927594f08121e3d4dc4fece6fdb71d3f7c",
+      "indexed_lines": 234
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",
@@ -21669,14 +21669,14 @@
       "path": "authentication/issue_report_app.py",
       "area_id": "authentication_service",
       "kind": "source",
-      "sha256": "1fbd09e93740e27d4964636a1d97dd5ddabb798a0a2a487438bed42994e7ef52",
-      "indexed_lines": 137
+      "sha256": "4f89603f819ff2511d08f4967f76847290e2fd41506ec6984f73879987b16ef9",
+      "indexed_lines": 138
     },
     {
       "path": "authentication/issue_report_diagnostics.py",
       "area_id": "authentication_service",
       "kind": "source",
-      "sha256": "e6810a65bede7deda50658553ff9fb13c96ee60faacfa6a879ae6a4eb48dff01",
+      "sha256": "00bf0bef6ce24b7e602118bf45c0c1d63403efd9da59cdf29b6f4c7db9145080",
       "indexed_lines": 585
     },
     {

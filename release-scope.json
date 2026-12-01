@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Include the concurrent saved-cursor regression fixture in the exact release scope: verify legacy saved-view witnesses against actual structured replay projections and preserve the existing hosted test selector. No qualification gate or production behavior is changed.",
     "Explicit local GitHub PR discovery distinguishes a catalog lookup from task initialization, including identical task text and plural PR terms. Regression covers authorized-only visibility, no remote acquisition, and revocation; hosted execution remains required.",
     "Bound Kokoro GPU smoke package acquisition with native APT retries and a hard 150-second timeout after the recorded Ubuntu 503 failure; keep required packages, authentication, GPU probe and existing test deadline intact. Add a host regression for successful setup and fail-closed acquisition exits.",
     "Reconcile the existing direct branch-review regression with explicit latest-PR target resolution: keep all ordinary baseline assertions and separately require authorized PR selection without borrowing the selected branch head or baseline.",
@@ -2569,7 +2570,8 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
     "docs/repairs/issue-cohort-3024-3044-2026-12-01.md",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt",
-    "scripts/tests/test_speech_smoke_dependency_workflow.py"
+    "scripts/tests/test_speech_smoke_dependency_workflow.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedCursorReceiptTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

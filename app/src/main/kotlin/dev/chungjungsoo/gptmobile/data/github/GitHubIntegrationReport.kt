@@ -24,7 +24,18 @@ internal object GitHubIntegrationReport {
         val openFixtures = fixtures.filter { it["final_state_verified"] != JsonPrimitive(true) }
         val cleanupStoppedBeforeDispatch = openFixtures.isNotEmpty() && openFixtures.all { it["cleanup_dispatched"] == JsonPrimitive(false) }
         val pending = GitHubTestChecklist.pendingPages(receipts)
-        val exhaustiveInventory = GitHubChecklistScope.exhaustive(task)
+        // A retained, request-bound checklist already records the accepted scope.
+        // Re-parsing "all tools" can turn a bounded conformance run into a full traversal.
+        val recordedMode = (checklist["pagination_resume"] as? JsonObject)?.text("mode")
+            ?.takeIf {
+                checklist["schema"] == JsonPrimitive("github.test-checklist.v3") &&
+                    checklist["request_digest"] == JsonPrimitive(GitHubEvidenceBook.digest(task))
+            }
+        val exhaustiveInventory = when (recordedMode) {
+            "COMPLETE_INVENTORY_REQUESTED" -> true
+            "BOUNDED_CONFORMANCE", "BOUNDED_SMOKE_SAMPLE" -> false
+            else -> GitHubChecklistScope.exhaustive(task)
+        }
         val unmet = capabilities.filter { it["required"] != JsonPrimitive(false) && it.text("status") !in setOf("PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED") }
         val blockers = unmet.groupingBy { it.text("blocker_code").ifBlank { "BLOCKER_DETAIL_NOT_RECORDED" } }.eachCount()
         val graphSharingBlocked = unmet.any { it.text("configuration_blocker") == GatewayGraphSharing.BLOCKER_CODE }

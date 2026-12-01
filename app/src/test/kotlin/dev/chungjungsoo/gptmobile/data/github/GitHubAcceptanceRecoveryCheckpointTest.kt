@@ -45,7 +45,8 @@ class GitHubAcceptanceRecoveryCheckpointTest {
     @Test fun missingRepositoryInputsAreCountedWithoutConvertingOptionalSamplingIntoAcceptance() {
         val task = "Test all tools read only"
         val checklist = json(
-            """{"authorized_catalog":{"complete":true},"fixtures":[],"requirements":[{"acceptance_state":"BLOCKED"}],
+            """{"schema":"github.test-checklist.v3","request_digest":"${GitHubEvidenceBook.digest(task)}",
+            "pagination_resume":{"mode":"BOUNDED_CONFORMANCE"},"authorized_catalog":{"complete":true},"fixtures":[],"requirements":[{"acceptance_state":"BLOCKED"}],
             "capabilities":[
               {"required":true,"status":"BLOCKED","blocker_code":"REPOSITORY_INPUT_REQUIRED"},
               {"required":true,"status":"BLOCKED","blocker_code":"REPOSITORY_INPUT_REQUIRED"},
@@ -59,6 +60,33 @@ class GitHubAcceptanceRecoveryCheckpointTest {
         assertTrue((stop.getValue("detail") as JsonPrimitive).content.contains("Unused budget does not grant approval"))
         assertEquals(JsonPrimitive(false), stop["exhaustive_inventory_required"])
         assertEquals(JsonPrimitive(173), stop["remaining_tool_calls"])
+    }
+
+    @Test fun acceptedPaginationScopeIsPreservedAcrossChecklistConformanceAndStopReason() {
+        val task = "Test all tools read only"
+        for ((mode, expected) in listOf(
+            GitHubChecklistScope.BOUNDED_CONFORMANCE to "BOUNDED_CONFORMANCE",
+            GitHubChecklistScope.COMPLETE_INVENTORY to "COMPLETE_INVENTORY_REQUESTED"
+        )) {
+            val contract = JsonObject(mapOf("integration_pagination_mode" to JsonPrimitive(mode)))
+            val checkpoint = GitHubTestChecklist.checkpoint(task, emptyMap(), remainingToolCalls = 173, acceptedContract = contract)
+            assertEquals(JsonPrimitive(GitHubEvidenceBook.digest(task)), checkpoint["request_digest"])
+            assertEquals(JsonPrimitive(expected), (checkpoint.getValue("pagination_resume") as JsonObject)["mode"])
+            val conformance = checkpoint.getValue("conformance_report") as JsonObject
+            assertEquals(JsonPrimitive(expected), conformance["pagination_mode"])
+            assertEquals(JsonPrimitive(false), conformance["completion_verified"])
+            val restored = json(checkpoint.toString())
+            val stop = GitHubIntegrationReport.stopReason(task, emptyMap(), emptyList(), 173, restored)
+            assertEquals(JsonPrimitive(mode == GitHubChecklistScope.COMPLETE_INVENTORY), stop["exhaustive_inventory_required"])
+        }
+        // Missing or foreign request identity must not silently narrow a legacy task.
+        val legacy = GitHubTestChecklist.checkpoint(task, emptyMap(), remainingToolCalls = 173)
+        val foreign = JsonObject(legacy + mapOf(
+            "request_digest" to JsonPrimitive(GitHubEvidenceBook.digest("different task")),
+            "pagination_resume" to json("""{"mode":"BOUNDED_CONFORMANCE"}""")
+        ))
+        assertEquals(JsonPrimitive(true), GitHubIntegrationReport.stopReason(task, emptyMap(), emptyList(), 173, foreign)["exhaustive_inventory_required"])
+        assertEquals(JsonPrimitive(true), GitHubIntegrationReport.stopReason(task, emptyMap(), emptyList(), 173, legacy)["exhaustive_inventory_required"])
     }
 
     @Test fun approvedDiagnosticProjectionKeepsUnknownPolicyAndRequiresCompatibleReporter() {

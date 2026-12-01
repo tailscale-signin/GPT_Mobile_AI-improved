@@ -1246,10 +1246,11 @@ internal object GitHubTestChecklist {
     fun checkpoint(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, executionPlan: JsonObject? = null): JsonObject = buildJsonObject {
         put("schema", "github.test-checklist.v3")
         put("request_digest", GitHubEvidenceBook.digest(task))
+        val scopedTask = GitHubChecklistScope.effectivePagination(task, acceptedContract)
         GitHubChecklistSchedule.current(executionPlan, receipts)?.let { put("execution_plan", it) }
-        val integrationCoverage = integration(task)
+        val integrationCoverage = integration(scopedTask)
         val catalog = coverageCatalog(receipts, tools)
-        val capabilities = rows(receipts, tools, task, fixturePreflight, catalog, observedOnly = !integrationCoverage)
+        val capabilities = rows(receipts, tools, scopedTask, fixturePreflight, catalog, observedOnly = !integrationCoverage)
         put("capabilities", capabilities)
         put("coverage_scope", if (integrationCoverage) "FULL_CATALOG" else "OBSERVED_CAPABILITIES")
         put("catalog_capability_count", catalog.cumulative.size)
@@ -1257,7 +1258,7 @@ internal object GitHubTestChecklist {
         put("omitted_unobserved_capability_count", catalog.cumulative.size - capabilities.size)
         put("catalog_count_scope", "Known catalog and historical observations; not a final authorized denominator or task acceptance count.")
         val requirements = if (integrationCoverage) {
-            GitHubIntegrationAcceptance.requirements(task, receipts, tools, fixturePreflight = fixturePreflight, evaluatedCapabilities = capabilities)
+            GitHubIntegrationAcceptance.requirements(scopedTask, receipts, tools, fixturePreflight = fixturePreflight, evaluatedCapabilities = capabilities)
         } else {
             JsonArray(
                 GitHubRequestCompletion.requirements(task).map { requirement ->
@@ -1280,7 +1281,7 @@ internal object GitHubTestChecklist {
         put("evidence_classes", GitHubIntegrationAcceptance.evidenceClasses(receipts))
         val budget = stageBudget ?: GitHubChecklistBudget.checkpoint(receipts, remainingToolCalls, GitHubSelfTestFixtures.minimumCalls(tools), acceptedContract)
         put("stage_budget", budget)
-        if (integrationCoverage) put("preparation", GitHubIntegrationPreparation.snapshot(task, receipts, tools, capabilities, remainingToolCalls, fixturePreflight, budget, acceptedContract))
+        if (integrationCoverage) put("preparation", GitHubIntegrationPreparation.snapshot(scopedTask, receipts, tools, capabilities, remainingToolCalls, fixturePreflight, budget, acceptedContract))
         put(
             "resume_plan",
             buildJsonObject {
@@ -1302,7 +1303,7 @@ internal object GitHubTestChecklist {
         put("acceptance", JsonArray(acceptance.map(::JsonPrimitive)))
         val pending = JsonArray(pendingPages(receipts))
         put("pending_pages", pending)
-        val pagination = paginationResume(task, receipts, tools, (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull, (budget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0)
+        val pagination = paginationResume(scopedTask, receipts, tools, (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull, (budget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0)
         val deadline = budget["stop_reason"] == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")
         put(
             "pagination_resume",
@@ -1321,7 +1322,7 @@ internal object GitHubTestChecklist {
         val fixtures = GitHubSelfTestFixtures.checkpoint(receipts)
         put("fixtures", fixtures)
         if (integrationCoverage) {
-            put("conformance_report", GitHubCapabilityConformance.snapshot(task, capabilities, receipts, fixtures, GitHubAuthorizedCatalog.snapshot(receipts, tools), pending))
+            put("conformance_report", GitHubCapabilityConformance.snapshot(scopedTask, capabilities, receipts, fixtures, GitHubAuthorizedCatalog.snapshot(receipts, tools), pending))
         }
         put("inventory_coverage", inventoryCoverage(receipts, (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull))
         put("evidence_count", trusted(receipts).size)

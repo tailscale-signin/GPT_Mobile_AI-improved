@@ -83,7 +83,7 @@ class CatalogMissRecoveryTest {
     }
 
     @Test fun longEncodedNameListsRetainExactBoundedLocalCorrectionAndReplayOnce() {
-        val names = JsonArray((1..8).map { JsonPrimitive("github_read__fixture_connection_${it}") })
+        val names = JsonArray((1..8).map { JsonPrimitive("github_read__fixture_connection_$it") })
         val literal = names.toString()
         assertTrue(literal.length in 161..2048)
         val original = ProviderEvent.ToolCall("long-encoded-names", catalog.name, buildJsonObject { put("names", literal) })

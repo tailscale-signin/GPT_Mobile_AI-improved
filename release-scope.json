@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Reconcile the hosted failing PR argument-repair fixture with deliberate exhaustion of the correction recipe: assert zero remaining repair proposals, no stale correction or independent-read handoff, unchanged other rejection evidence, and preserve successful separately admitted discovery and inspection. JUnit artifact 15516662023 identifies the old expectation; hosted execution of the revised fixture remains pending.",
     "Reduce redundant model-facing saved-cursor, search continuation and page-recovery documentation to restore the existing compact GitHub schema budgets. Preserve exact issued cursors, selected revision/query/filter identity, per-call allowances, explicit rereads, all validation constraints and existing budget assertions.",
     "Keep legacy and current exact pagination-scope markers out of integration acceptance keyword classification without changing the retained requirement text or identity. Preserve actual catalog discovery as an independent evidence requirement; extend the observed failing retained-checkpoint regression with a genuine catalog-discovery negative control.",
     "Include the concurrent saved-cursor regression fixture in the exact release scope: verify legacy saved-view witnesses against actual structured replay projections and preserve the existing hosted test selector. No qualification gate or production behavior is changed.",
@@ -1169,6 +1170,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundaryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationCheckpointTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationRuntimeResumeTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSchemaRepairTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationToolTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphBudgetTest.kt",

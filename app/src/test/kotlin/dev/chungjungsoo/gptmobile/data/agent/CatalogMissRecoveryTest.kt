@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -34,6 +36,50 @@ class CatalogMissRecoveryTest {
     private fun response(lookup: ProviderEvent.ToolCall, vararg names: String): AgentToolExchange {
         val body = buildJsonObject { put("available_next_round", JsonArray(names.map { name -> buildJsonObject { put("name", name) } })) }
         return AgentToolExchange(listOf(lookup), listOf(AgentToolResult(lookup.callId, ToolResultContent.Json(body), false, dispatched = false)))
+    }
+
+    @Test fun freshValidatorRecipeIsCopiedOnceWithoutActionSelectionOrConnectionAcquisition() {
+        val original = ProviderEvent.ToolCall("bad-discovery", catalog.name, buildJsonObject {
+            put("action", "list")
+            put("query", "github pull requests list branches commits diff analysis")
+        })
+        val budget = ToolArgumentRepairBudget()
+        val errors = ToolArgumentValidator.errors(original.arguments, catalog.inputSchema)
+        val rejection = budget.rejection(original.callId, catalog, original.arguments, errors)
+        val exchange = AgentToolExchange(listOf(original), listOf(rejection))
+        val expected = ((rejection.content as ToolResultContent.Json).value as JsonObject)["correction_call"] as JsonObject
+        val recovery = requireNotNull(CatalogMissRecovery.next(listOf(exchange), listOf(catalog), emptySet()))
+        assertTrue(CatalogMissRecovery.isRecovery(recovery.callId))
+        assertNotEquals(original.callId, recovery.callId)
+        assertEquals(expected["arguments"], recovery.arguments)
+        assertEquals(JsonPrimitive(true), recovery.arguments["catalog_only"])
+        assertFalse("action" in recovery.arguments)
+        assertNull(CatalogMissRecovery.next(listOf(exchange), listOf(catalog), setOf(recovery.callId)))
+        assertNull(CatalogMissRecovery.next(listOf(exchange, response(recovery)), listOf(catalog), emptySet()))
+        assertNull(CatalogMissRecovery.next(listOf(exchange), emptyList(), emptySet()))
+        val exhausted = budget.rejection(original.callId, catalog, original.arguments, errors)
+        assertNull(CatalogMissRecovery.next(listOf(AgentToolExchange(listOf(original), listOf(exhausted))), listOf(catalog), emptySet()))
+        val staleReceipt = rejection.copy(executionReceipt = JsonObject(rejection.executionReceipt.orEmpty() + ("tool_schema_hash" to JsonPrimitive(revision))))
+        assertNull(CatalogMissRecovery.next(listOf(AgentToolExchange(listOf(original), listOf(staleReceipt))), listOf(catalog), emptySet()))
+        val body = (rejection.content as ToolResultContent.Json).value as JsonObject
+        val forged = rejection.copy(content = ToolResultContent.Json(JsonObject(body + ("correction_call" to buildJsonObject {
+            put("tool", catalog.name)
+            put("arguments", buildJsonObject {
+                put("query", "unrelated repository")
+                put("catalog_only", true)
+            })
+        }))))
+        assertNull(CatalogMissRecovery.next(listOf(AgentToolExchange(listOf(original), listOf(forged))), listOf(catalog), emptySet()))
+        assertNull(GitHubContinuationMemory.snapshot(listOf(exchange, response(recovery))))
+    }
+
+    @Test fun scalarDiscoveryNameUsesTheExactLocalRecipeAndCannotTriggerAnAction() {
+        val original = ProviderEvent.ToolCall("scalar", catalog.name, buildJsonObject { put("names", "github") })
+        val rejection = ToolArgumentRepairBudget().rejection(original.callId, catalog, original.arguments, ToolArgumentValidator.errors(original.arguments, catalog.inputSchema))
+        val recovery = requireNotNull(CatalogMissRecovery.next(listOf(AgentToolExchange(listOf(original), listOf(rejection))), listOf(catalog), emptySet()))
+        assertEquals(JsonArray(listOf(JsonPrimitive("github"))), recovery.arguments["names"])
+        assertEquals(JsonPrimitive(true), recovery.arguments["catalog_only"])
+        assertFalse("action" in recovery.arguments)
     }
 
     @Test fun interleavedMissesEachGetOneLocalLookupUntilTheCatalogChanges() {

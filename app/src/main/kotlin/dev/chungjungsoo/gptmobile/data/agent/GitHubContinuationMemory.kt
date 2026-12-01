@@ -18,6 +18,23 @@ internal object GitHubContinuationMemory {
 
     fun isRequiredAnnotation(value: JsonObject): Boolean = value["schema"] in setOf(JsonPrimitive(SCHEMA), JsonPrimitive("github.runner-instruction.v1"))
 
+    private fun retireExhaustedRecipes(record: JsonObject): JsonObject {
+        if (record["argument_repair_exhausted"] != JsonPrimitive(true)) return record
+        return JsonObject(
+            record - "correction_call" - "correction_calls" + mapOf(
+                "corrected_proposal_limit" to JsonPrimitive(0),
+                "argument_repair_pending" to JsonPrimitive(false)
+            )
+        )
+    }
+
+    private fun matchesDiscoveryCorrection(record: JsonObject, call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean {
+        if (call.name != ProgressiveToolCatalog.NAME || record["tool"] != JsonPrimitive(call.name)) return false
+        val recipe = record["correction_call"] as? JsonObject ?: return false
+        return recipe["tool"] == JsonPrimitive(call.name) &&
+            (recipe["arguments"] == call.arguments || recipe["arguments"] == result.executionReceipt?.get("canonical_arguments"))
+    }
+
     fun control(result: AgentToolResult): JsonObject? {
         val payload = payload(result) ?: return null
         if (payload["question"] is JsonPrimitive && payload["user_answer"] is JsonPrimitive && payload["cancelled"] is JsonPrimitive) {
@@ -28,10 +45,12 @@ internal object GitHubContinuationMemory {
             it in setOf("validation_errors", "reason", "missing_fields", "invalid_fields", "required_selector", "correction_call", "correction_calls", "recovery_call", "corrected_proposal_limit")
         }
         if (retained.isEmpty()) return null
-        return JsonObject(
-            retained + result.executionReceipt.orEmpty().filterKeys {
-                it in setOf("argument_repair_signature_hash", "argument_repair_attempt", "argument_repair_exhausted")
-            } + mapOf("error_code" to JsonPrimitive("INVALID_ARGUMENTS"), "dispatched" to JsonPrimitive(false))
+        return retireExhaustedRecipes(
+            JsonObject(
+                retained + result.executionReceipt.orEmpty().filterKeys {
+                    it in setOf("argument_repair_signature_hash", "argument_repair_attempt", "argument_repair_exhausted", "argument_repair_pending")
+                } + mapOf("error_code" to JsonPrimitive("INVALID_ARGUMENTS"), "dispatched" to JsonPrimitive(false))
+            )
         )
     }
 
@@ -54,7 +73,7 @@ internal object GitHubContinuationMemory {
                         decisions[record["tool"].toString() + ":" + record["question"].toString()] = record
                     }
                     (carried["corrections"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { record ->
-                        (record["constraint_key"] as? JsonPrimitive)?.contentOrNull?.let { corrections[it] = record }
+                        (record["constraint_key"] as? JsonPrimitive)?.contentOrNull?.let { corrections[it] = retireExhaustedRecipes(record) }
                     }
                     if (includeFinding) (carried["finding"] as? JsonObject)?.let { finding -> findings[finding["receipt_reference"].toString()] = finding }
                 }
@@ -62,7 +81,14 @@ internal object GitHubContinuationMemory {
                 val operation = call.name.githubOperationFamily()
                 val action = GitHubOperationTool.nativeArguments(call.name, call.arguments)?.get("action") ?: call.arguments["action"]
                 val key = operation + "__" + call.name.substringAfter("__", "") + ":" + action.toString()
-                if (!result.isError) corrections.remove(key)
+                if (!result.isError) {
+                    corrections.remove(key)
+                    // An action-only proposal can be repaired by a query-only
+                    // lookup. Retire the exact recipe even when action keys differ.
+                    if (call.name == ProgressiveToolCatalog.NAME) {
+                        corrections.entries.removeAll { matchesDiscoveryCorrection(it.value, call, result) }
+                    }
+                }
                 if (includeFinding && !result.isError) {
                     val summary = (result.executionReceipt?.get("semantic_summary") ?: payload(result)?.get("semantic_summary")) as? JsonObject
                     if (summary?.get("schema") == JsonPrimitive("github.semantic-summary.v1")) {

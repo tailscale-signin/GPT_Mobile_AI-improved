@@ -16,10 +16,47 @@ internal object CatalogMissRecovery {
 
     fun isRecovery(id: String) = id.startsWith(PREFIX)
 
+    /**
+     * Replay only a freshly rejected, host-issued local catalog search. Rebuild
+     * the recipe from the original proposal and current schema before matching
+     * the receipt. Never infer an action, follow a cursor or acquire a connection.
+     */
+    private fun nextLocalCorrection(exchanges: List<AgentToolExchange>, catalog: AgentToolDefinition, attempted: Set<String>): ProviderEvent.ToolCall? {
+        val latest = exchanges.lastOrNull() ?: return null
+        val original = latest.calls.singleOrNull()?.takeIf { it.name == catalog.name && !isRecovery(it.callId) } ?: return null
+        val result = latest.results.singleOrNull()?.takeIf { it.callId == original.callId && DiscoveryArgumentProgress.pending(it) } ?: return null
+        val receipt = result.executionReceipt ?: return null
+        if (receipt["argument_repair_attempt"] != JsonPrimitive(1) ||
+            receipt["argument_repair_pending"] != JsonPrimitive(true) ||
+            receipt["tool_schema_hash"] != JsonPrimitive(ToolContractFingerprint.schema(catalog.inputSchema))
+        ) return null
+        val signature = (receipt["argument_repair_signature_hash"] as? JsonPrimitive)?.content?.takeIf(hash::matches) ?: return null
+        val id = "${PREFIX}correction-${signature.take(32)}"
+        if (id in attempted || exchanges.any { exchange -> exchange.calls.any { it.callId == id } }) return null
+        val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return null
+        if (payload["schema"] != JsonPrimitive("gptmobile.arguments.v2") || payload["operation"] != JsonPrimitive(catalog.name)) return null
+        val recipe = payload["correction_call"] as? JsonObject ?: return null
+        if (recipe["tool"] != JsonPrimitive(catalog.name)) return null
+        val arguments = recipe["arguments"] as? JsonObject ?: return null
+        if (arguments["catalog_only"] != JsonPrimitive(true) ||
+            arguments.keys.any { it !in setOf("query", "names", "catalog_only") } ||
+            arguments.keys.none { it in setOf("query", "names") } ||
+            ToolArgumentValidator.errors(arguments, catalog.inputSchema).isNotEmpty() ||
+            ToolArgumentValidator.errors(arguments, catalog.contractSchema).isNotEmpty()
+        ) return null
+        val originalErrors = ToolArgumentValidator.errors(original.arguments, catalog.inputSchema)
+        if (originalErrors.isEmpty()) return null
+        val expected = ToolArgumentValidator.rejection(original.callId, catalog.name, original.arguments, catalog.inputSchema, originalErrors)
+        val expectedPayload = (expected.content as? ToolResultContent.Json)?.value as? JsonObject ?: return null
+        if (expectedPayload["correction_call"] != recipe) return null
+        return ProviderEvent.ToolCall(id, catalog.name, arguments)
+    }
+
     fun next(exchanges: List<AgentToolExchange>, definitions: List<AgentToolDefinition>, attempted: Set<String>): ProviderEvent.ToolCall? {
-        if (exchanges.none { exchange -> exchange.results.any { it.errorCode == "TOOL_NOT_AVAILABLE" && !it.dispatched } }) return null
         val tools = definitions.filter { it.modelVisible }.associateBy { it.name }
         val catalog = tools[ProgressiveToolCatalog.NAME] ?: return null
+        nextLocalCorrection(exchanges, catalog, attempted)?.let { return it }
+        if (exchanges.none { exchange -> exchange.results.any { it.errorCode == "TOOL_NOT_AVAILABLE" && !it.dispatched } }) return null
         val results = exchanges.flatMap { it.results }.associateBy { it.callId }
         val calls = exchanges.flatMap { it.calls }
         val issued = calls.associateBy { it.callId }

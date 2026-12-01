@@ -1216,7 +1216,7 @@ class AgentRunner(
                 ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0
             ) {
                 CatalogMissRecovery.next(exchanges, definitions.filter { it.name in executableToolByName }, catalogRecoveryAttempts)?.let {
-                    return AutomaticRead(it, if (it.name == ProgressiveToolCatalog.NAME) "Checking the authorized tool catalog." else "Using the verified reading tool from the catalog.")
+                    return AutomaticRead(it, if (it.name == ProgressiveToolCatalog.NAME) "Applying a bounded local recovery lookup in the authorized tool catalog." else "Using the verified reading tool from the catalog.")
                 }
             }
             if (!limits.githubTask) return null

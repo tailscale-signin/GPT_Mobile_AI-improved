@@ -127,6 +127,7 @@ class GitHubDiscoveryHandoffTest {
         val catalog = ProgressiveToolCatalog(listOf(source), query)
         var rounds = 0
         var executions = 0
+        var lookupCompleted = false
         val operation = object : AgentTool {
             override val definition = source
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
@@ -141,10 +142,13 @@ class GitHubDiscoveryHandoffTest {
                     1 -> emit(ProviderEvent.ToolCall("wrong-type", catalog.definition.name, buildJsonObject {
                         put("names", "github")
                         put("query", query)
+                        // Explicit acquisition intent cannot be silently rewritten.
+                        put("catalog_only", false)
                     }))
                     2 -> {
                         val rejected = exchanges.last().results.single()
-                        assertTrue(DiscoveryArgumentProgress.pending(rejected))
+                        assertTrue(rejected.isError && !rejected.dispatched)
+                        assertFalse(DiscoveryArgumentProgress.pending(rejected))
                         assertTrue(tools.any { it.name == catalog.definition.name })
                         emit(ProviderEvent.ToolCall("wrong-shape", catalog.definition.name, buildJsonObject {
                             put("action", "list")
@@ -152,18 +156,7 @@ class GitHubDiscoveryHandoffTest {
                         }))
                     }
                     3 -> {
-                        val rejected = exchanges.last().results.single()
-                        assertTrue(rejected.isError && !rejected.dispatched)
-                        assertTrue(tools.any { it.name == catalog.definition.name })
-                        val correction = (rejected.content as ToolResultContent.Json).value.jsonObject.getValue("correction_call").jsonObject
-                        assertEquals(JsonPrimitive(catalog.definition.name), correction["tool"])
-                        val arguments = correction.getValue("arguments").jsonObject
-                        assertEquals(JsonPrimitive(query), arguments["query"])
-                        assertEquals(JsonPrimitive(true), arguments["catalog_only"])
-                        assertFalse("action" in arguments)
-                        emit(ProviderEvent.ToolCall("exact-correction", catalog.definition.name, arguments))
-                    }
-                    4 -> {
+                        assertTrue(lookupCompleted)
                         assertTrue(tools.any { it.name == source.name })
                         assertFalse(exchanges.last().results.single().isError)
                         emit(ProviderEvent.ToolCall("list-pulls", source.name, buildJsonObject { put("action", "list") }))
@@ -175,9 +168,17 @@ class GitHubDiscoveryHandoffTest {
         }
         val events = AgentRunner(
             AgentRunLimits(githubTask = true, maxRounds = 6, maxToolCalls = 8, maxReplayResultTokens = 2048),
-            healthCatalog = catalog
-        ).run(session.withToolCatalog(catalog), listOf(catalog), dynamicTools = { if (rounds >= 3) listOf(operation) else emptyList() }, selectDefinitions = catalog::selected).toList()
-        assertEquals(events.toString(), 5, rounds)
+            healthCatalog = catalog,
+            onToolResult = { call, result ->
+                if (CatalogMissRecovery.isRecovery(call.callId) && !result.isError && call.name == catalog.definition.name) {
+                    assertEquals(JsonPrimitive(query), call.arguments["query"])
+                    assertEquals(JsonPrimitive(true), call.arguments["catalog_only"])
+                    assertFalse("action" in call.arguments)
+                    lookupCompleted = true
+                }
+            }
+        ).run(session.withToolCatalog(catalog), listOf(catalog), dynamicTools = { if (lookupCompleted) listOf(operation) else emptyList() }, selectDefinitions = catalog::selected).toList()
+        assertEquals(events.toString(), 4, rounds)
         assertEquals(1, executions)
         val results = events.filterIsInstance<AgentRunEvent.ToolFinished>().map { it.result }
         assertTrue(results.take(2).all { it.isError && !it.dispatched })

@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
+import dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -113,17 +114,33 @@ internal object CatalogMissRecovery {
             val revision = (receipt["catalog_revision_hash"] as? JsonPrimitive)?.content?.takeIf(hash::matches) ?: continue
             val key = GitHubRepositoryStateStore.digest("$revision|${miss.name}").take(32)
             val lookupId = "${PREFIX}lookup-$key"
-            val readId = "${PREFIX}read-$key"
+            val legacyReadId = "${PREFIX}read-$key"
+            val nativeRead = GitHubOperationTool.operationName(miss.name) != null
+            // A single capability lookup can serve several independent reads.
+            // Bind retries to the exact canonical request, without storing raw
+            // repository selectors or arguments in the invocation ID.
+            val readId = if (nativeRead) {
+                val readKey = GitHubRepositoryStateStore.digest("$key|${ScopedToolGrant.canonicalHash(miss.arguments)}").take(32)
+                "${PREFIX}read-$readKey"
+            } else {
+                legacyReadId
+            }
             val suggested = (receipt["suggested_tool"] as? JsonPrimitive)?.content
             // Never route a native repository operation to an external reader,
             // even if a malformed retained receipt suggests such a reader.
-            val target = if (GitHubOperationTool.operationName(miss.name) != null) {
+            val target = if (nativeRead) {
                 miss.name
             } else {
                 suggested?.takeIf { it in nativeReads } ?: miss.name
             }
             val admitted = tools[target]
-            val alreadyAttempted = readId in attempted || readId in issued ||
+            // Older checkpoints used a capability-wide read ID. Never replay
+            // its original call, and fail closed if its arguments were evicted.
+            val legacyAttempt = legacyReadId in attempted || legacyReadId in issued
+            val legacyCall = issued[legacyReadId]
+            val blockedByLegacy = nativeRead && legacyAttempt &&
+                (legacyCall == null || legacyCall.name != target || legacyCall.arguments == miss.arguments)
+            val alreadyAttempted = readId in attempted || readId in issued || blockedByLegacy ||
                 calls.any { it.name == target && it.arguments == miss.arguments && results[it.callId]?.dispatched == true }
             if (catalog == null || receipt["discovery_available"] == JsonPrimitive(false)) {
                 // With no directory, only the exact newly admitted native

@@ -2132,6 +2132,7 @@ class AgentRunner(
                 exchanges.any { exchange ->
                     exchange.calls.any { prior ->
                         prior.name == call.name &&
+                            (dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(call.name) == null || prior.arguments == call.arguments) &&
                             exchange.results.any { result ->
                                 result.callId == prior.callId &&
                                     result.errorCode == "TOOL_NOT_AVAILABLE" &&
@@ -2166,7 +2167,7 @@ class AgentRunner(
                 else -> " Use the advertised $suggested schema for this request."
             }
             val message = if (previouslyUnavailable) {
-                "The same advertised catalog already rejected this tool name. No dispatch or successful discovery is established. Continue independent work using an advertised tool."
+                "The same advertised catalog already rejected this request. No dispatch or successful discovery is established. Continue independent work using an advertised tool."
             } else {
                 "The requested tool '${call.name}' is not available in this round. Nothing was dispatched. Use an exact advertised tool name and its schema. Available tools: $availableList.$recovery"
             }

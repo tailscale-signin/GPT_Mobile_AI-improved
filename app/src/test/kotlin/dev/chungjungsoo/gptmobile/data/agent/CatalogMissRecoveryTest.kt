@@ -113,6 +113,40 @@ class CatalogMissRecoveryTest {
         assertNull(CatalogMissRecovery.next(history + completed, listOf(catalog, pr), emptySet()))
     }
 
+    @Test fun oneDiscoveryLookupSupportsDistinctNativeReadArgumentsWithoutRepeatingEitherRead() {
+        val pr = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val firstArgs = buildJsonObject {
+            put("action", "list")
+            put("state", "open")
+        }
+        val secondArgs = buildJsonObject {
+            put("action", "context")
+            put("pull_number", 7)
+        }
+        val first = miss("list-miss", pr.name, arguments = firstArgs)
+        val second = miss("context-miss", pr.name, arguments = secondArgs)
+        val duplicate = miss("duplicate-list-miss", pr.name, arguments = firstArgs)
+        val definitions = listOf(catalog, pr)
+        val history = mutableListOf(first, second, duplicate)
+        val lookup = requireNotNull(CatalogMissRecovery.next(history, listOf(catalog), emptySet()))
+        history += response(lookup, pr.name)
+        val listRead = requireNotNull(CatalogMissRecovery.next(history, definitions, emptySet()))
+        assertEquals(firstArgs, listRead.arguments)
+        history += AgentToolExchange(listOf(listRead), listOf(AgentToolResult(listRead.callId, ToolResultContent.Text("PR 7 observed"), false)))
+        val contextRead = requireNotNull(CatalogMissRecovery.next(history, definitions, setOf(listRead.callId)))
+        assertEquals(secondArgs, contextRead.arguments)
+        assertNotEquals(listRead.callId, contextRead.callId)
+        history += AgentToolExchange(listOf(contextRead), listOf(AgentToolResult(contextRead.callId, ToolResultContent.Text("PR context observed"), false)))
+        assertNull(CatalogMissRecovery.next(history, definitions, emptySet()))
+        val legacyId = "catalog-recovery-read-" + dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest("$revision|${pr.name}").take(32)
+        assertNull(CatalogMissRecovery.next(listOf(first, second, response(lookup, pr.name)), definitions, setOf(legacyId)))
+        val legacyCall = ProviderEvent.ToolCall(legacyId, pr.name, firstArgs)
+        val legacyExchange = AgentToolExchange(listOf(legacyCall), listOf(AgentToolResult(legacyId, ToolResultContent.Text("Retained earlier read"), false)))
+        val resumed = requireNotNull(CatalogMissRecovery.next(listOf(first, second, response(lookup, pr.name), legacyExchange), definitions, setOf(legacyId)))
+        assertEquals(secondArgs, resumed.arguments)
+        assertNotEquals(legacyId, resumed.callId)
+    }
+
     @Test fun missingDirectoryStillAllowsAnExactNativeReadButNeverRoutesRepositoryWorkOutsideItsConnection() {
         val pr = GitHubOperationTool.definition("github_pr", "github_pr__selected")
         val original = buildJsonObject { put("action", "list") }

@@ -200,15 +200,41 @@ internal object GitHubCollaboration {
                 put("after", after?.let(::JsonPrimitive) ?: JsonNull)
             }
         )
-        check((response["errors"] as? JsonArray).isNullOrEmpty()) { "GitHub returned an incomplete PR thread response." }
-        val pr = response["data"]?.jsonObject?.get("repository")?.jsonObject?.get("pullRequest")?.jsonObject ?: error("PR threads unavailable.")
-        val head = pr["headRefOid"]?.jsonPrimitive?.content.orEmpty()
-        check(head.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}"))) { "GitHub omitted the PR head for this thread page." }
+        // A malformed nested GraphQL response must not become an opaque cast
+        // exception or a successful empty thread page. Keep evidence limited to
+        // fixed public contract paths; never copy remote error text or bodies.
+        fun contractFailure(field: String): Nothing = throw GitHubApiContractFailure(
+            buildJsonObject {
+                put("schema", "github.api-contract.v1")
+                put("status", "FAILED")
+                put("scope", "CONSUMED_RESPONSE_ENVELOPE")
+                put("additive_fields_accepted", true)
+                put("breaking_change_cause", "UNDETERMINED")
+                put("missing_or_invalid_fields", JsonArray(listOf(JsonPrimitive(field))))
+            }
+        )
+        val errors = response["errors"]
+        if (errors != null && errors !is JsonArray) contractFailure("errors:array")
+        check((errors as? JsonArray).isNullOrEmpty()) { "GitHub returned an incomplete PR thread response. Check the selected repository and pull request access before resuming." }
+        val data = response["data"] as? JsonObject ?: contractFailure("data:object")
+        val repository = data["repository"]
+        // Null resources may be inaccessible rather than absent. Do not infer
+        // a permission failure or deleted PR from a nullable GraphQL result.
+        if (repository == null || repository == JsonNull) error("PR thread repository unavailable or inaccessible.")
+        val repoObject = repository as? JsonObject ?: contractFailure("repository:object_or_null")
+        val pull = repoObject["pullRequest"]
+        if (pull == null || pull == JsonNull) error("PR threads unavailable or inaccessible.")
+        val pr = pull as? JsonObject ?: contractFailure("pullRequest:object_or_null")
+        val head = (pr["headRefOid"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) }
+            ?: contractFailure("headRefOid:commit_sha")
         check(args["expected_head_sha"] == null || args["expected_head_sha"] == JsonPrimitive(head)) { "The PR head changed. Refresh the first thread page." }
-        val threads = pr["reviewThreads"]?.jsonObject ?: error("PR thread page unavailable.")
-        check(threads["nodes"] is JsonArray) { "PR thread rows unavailable." }
-        val page = threads["pageInfo"]?.jsonObject ?: error("PR thread pagination unavailable.")
-        val more = page["hasNextPage"]?.jsonPrimitive?.booleanOrNull ?: error("PR thread pagination unavailable.")
+        val threads = pr["reviewThreads"] as? JsonObject ?: contractFailure("reviewThreads:object")
+        val nodes = threads["nodes"] as? JsonArray ?: contractFailure("reviewThreads.nodes:array")
+        if (nodes.any { it !is JsonObject }) contractFailure("reviewThreads.nodes:objects")
+        val page = threads["pageInfo"] as? JsonObject ?: contractFailure("reviewThreads.pageInfo:object")
+        val more = (page["hasNextPage"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+            ?: contractFailure("reviewThreads.pageInfo.hasNextPage:boolean")
         return buildJsonObject {
             put("pull_number", number)
             put("head_sha", head)

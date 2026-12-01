@@ -921,6 +921,22 @@ class GitHubOperationToolTest {
         assertEquals("retained-source", backend.calls.single()["evidence_id"]?.jsonPrimitive?.content)
     }
 
+    @Test fun malformedMixedSavedCursorNeverReturnsAnInvalidCorrection() = runBlocking {
+        val backend = Backend()
+        val tool = GitHubOperationTool("github_pr", backend, "invalid-saved-cursor")
+        for (cursor in listOf(JsonPrimitive(42), JsonPrimitive("not-a-cursor"))) {
+            val input = buildJsonObject {
+                put("view_cursor", cursor)
+                put("evidence_id", "unrelated-handle")
+            }
+            val rejected = tool.execute("invalid-${cursor.content}", input)
+            assertTrue(rejected.isError)
+            assertFalse(rejected.dispatched)
+            assertFalse("correction_call" in (rejected.content as ToolResultContent.Json).value.jsonObject)
+        }
+        assertTrue(backend.calls.isEmpty())
+    }
+
     @Test fun shortWorkspaceCommandsKeepTheirRepositoryAndWriteCatalog() {
         val context = dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext("connection", "owner", "repo", "feature", "a".repeat(40), "coder")
         val tools = GitHubOperationTool.taskTools(context.promptContext() + "\n\nImplement fixes")

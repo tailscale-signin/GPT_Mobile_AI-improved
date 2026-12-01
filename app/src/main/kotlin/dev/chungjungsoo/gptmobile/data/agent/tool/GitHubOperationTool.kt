@@ -292,13 +292,22 @@ internal class GitHubOperationTool(
                             put("schema", "github.arguments.v1")
                             put("operation", operation)
                             put("message", if (restoreEvidence) "evidence_id and view_cursor are different handles. Reopen source evidence with evidence_id alone, without an invented cursor. Nothing was dispatched." else "Use only view_cursor. Repository, commit and range fields belong to a new read, not a saved page. Nothing was dispatched.")
-                            put(
-                                "correction_call",
-                                buildJsonObject {
-                                    put("tool", definition.name)
-                                    put("arguments", corrected)
-                                }
-                            )
+                            // A proposed repair must satisfy the same schema as a new call.
+                            // Never echo a malformed cursor as an actionable correction.
+                            val validSelector = if (restoreEvidence) {
+                                ("owner" in corrected) == ("repo" in corrected)
+                            } else {
+                                (corrected["view_cursor"] as? JsonPrimitive)?.let { it.isString && it.content.contains(':') } == true
+                            }
+                            if (validSelector && ToolArgumentValidator.errors(corrected, definition.inputSchema).isEmpty()) {
+                                put(
+                                    "correction_call",
+                                    buildJsonObject {
+                                        put("tool", definition.name)
+                                        put("arguments", corrected)
+                                    }
+                                )
+                            }
                         }
                     ),
                     true,
@@ -1370,7 +1379,7 @@ internal class GitHubOperationTool(
                     put("type", "string")
                     put(
                         "description",
-                        "Exact issued view_cursor only."
+                        "Use the exact issued view_cursor as the ONLY field."
                     )
                 }
             )

@@ -72,6 +72,36 @@ class GitHubWorkflowEvidenceTest {
         assertTrue(runCatching { GitHubWorkflowEvidence.scopedJobs(page, json(run.toString().replace("\"run_attempt\":1", "\"run_attempt\":2")), arguments) }.isFailure)
     }
 
+    @Test fun jobAttemptMismatchIsNotAcceptedAsCurrentFailureEvidence() {
+        val arguments = json("""{"run_id":7,"job_id":9,"run_attempt":2,"expected_head_sha":"$sha"}""")
+        for (attempt in listOf("1", "0", "\"invalid\"")) {
+            val job = json("""{"id":9,"run_id":7,"run_attempt":$attempt,"head_sha":"$sha"}""")
+            val failure = runCatching { GitHubWorkflowEvidence.validateJob(job, arguments) }.exceptionOrNull() as GitHubReadValidation
+            assertEquals("GITHUB_CI_RESOURCE_MISMATCH", failure.code)
+        }
+        GitHubWorkflowEvidence.validateJob(json("""{"id":9,"run_id":7,"run_attempt":2,"head_sha":"$sha"}"""), arguments)
+    }
+
+    @Test fun jobsEnvelopeCannotHideContradictoryChildIdentity() {
+        val arguments = json("""{"run_id":7,"run_attempt":2,"expected_head_sha":"$sha"}""")
+        val run = json("""{"id":7,"run_attempt":2,"head_sha":"$sha"}""")
+        for (jobs in listOf(
+            """[{"id":9,"run_id":8}]""",
+            """[{"id":9,"run_attempt":1}]""",
+            """[{"id":9,"head_sha":"${"b".repeat(40)}"}]""",
+            """[{"id":9},{"id":"9"}]""",
+            """[{"id":0}]""",
+            """[null]"""
+        )) {
+            val failure = runCatching {
+                GitHubWorkflowEvidence.scopedJobs(json("""{"jobs":$jobs}"""), run, arguments)
+            }.exceptionOrNull() as GitHubReadValidation
+            assertEquals("GITHUB_CI_RESOURCE_MISMATCH", failure.code)
+        }
+        val jobs = json("""{"jobs":[{"id":9,"run_id":7,"run_attempt":2,"head_sha":"$sha"}]}""")
+        assertEquals(jobs["jobs"], GitHubWorkflowEvidence.scopedJobs(jobs, run, arguments)["jobs"])
+    }
+
     @Test fun workflowSelectorsRejectInvalidNumericOrEscapingResources() {
         for (selector in listOf("0", "-1", "999999999999999999999999", "../test.yml", ".github/workflows/../test.yml", "")) {
             assertTrue(selector, runCatching { normalizeGitHubWorkflowSelector(selector) }.isFailure)

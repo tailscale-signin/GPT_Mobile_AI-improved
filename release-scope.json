@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Explicit local GitHub PR discovery distinguishes a catalog lookup from task initialization, including identical task text and plural PR terms. Regression covers authorized-only visibility, no remote acquisition, and revocation; hosted execution remains required.",
     "Bound Kokoro GPU smoke package acquisition with native APT retries and a hard 150-second timeout after the recorded Ubuntu 503 failure; keep required packages, authentication, GPU probe and existing test deadline intact. Add a host regression for successful setup and fail-closed acquisition exits.",
     "Reconcile the existing direct branch-review regression with explicit latest-PR target resolution: keep all ordinary baseline assertions and separately require authorized PR selection without borrowing the selected branch head or baseline.",
     "Resolve saved-page recovery capacity against the smallest exact native-issued cursor instead of a fixed 1024-byte assumption; retain exact view, operation, offset and measured budget boundaries. Extend the failing prioritized-evidence regression with replay, output and disabled-advisory boundary cases.",

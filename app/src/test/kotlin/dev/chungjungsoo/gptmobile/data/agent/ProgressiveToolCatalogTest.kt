@@ -23,6 +23,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProgressiveToolCatalogTest {
+    @Test fun explicitPullDiscoveryCanRepeatTaskTextWithoutOpeningConnections() = runTest {
+        val query = "github pull requests list branches commits diff analysis"
+        val source = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val hidden = source.copy(name = "github_pr__hidden", modelVisible = false)
+        val definitions = listOf(source, hidden)
+        for (task in listOf(query, "continue")) {
+            var acquisitions = 0
+            val catalog = ProgressiveToolCatalog(definitions, task, acquireCold = { _, _ ->
+                acquisitions++
+                emptyList()
+            })
+            val result = catalog.execute("pulls", buildJsonObject {
+                put("query", query)
+                put("catalog_only", true)
+            })
+            assertFalse(result.isError)
+            assertFalse(result.dispatched)
+            val data = (result.content as ToolResultContent.Json).value.jsonObject
+            val available = data.getValue("available_next_round").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+            assertEquals(listOf(source.name), available)
+            assertTrue(catalog.selected(definitions).any { it.name == source.name })
+            assertFalse(catalog.selected(definitions).any { it.name == hidden.name })
+            assertFalse(catalog.selected(emptyList()).any { it.name == source.name })
+            assertEquals(0, acquisitions)
+        }
+    }
+
     @Test fun exactNameDiscoveryDoesNotActivateSiblingsWithTheSameNameFragment() = runTest {
         val anchor = AgentToolDefinition("anchor", "Current operation", JsonObject(emptyMap()))
         val siblings = (1..80).map { AgentToolDefinition("optional_$it", "Optional operation", JsonObject(emptyMap())) }

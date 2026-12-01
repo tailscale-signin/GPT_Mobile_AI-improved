@@ -1041,7 +1041,7 @@ class ProgressiveToolCatalog(
         // This raises only the schema window; runtime context and grants still apply.
         if (advancedTask(query) || names.any { it in candidates && it.contains("github", true) } || exact?.name?.contains("github", true) == true) advanced = true
         // An exact name selects that contract; shared name fragments do not expand a precise lookup.
-        val undiscovered = if (repositoryHint != null || exact == null && query.isNotBlank()) ranked(query, repositoryHint) else emptyList()
+        val undiscovered = if (repositoryHint != null || exact == null && query.isNotBlank()) ranked(query, repositoryHint, explicitDiscovery = true) else emptyList()
         val selectedFeatures = ReviewedFeatureSelection(query.ifBlank { taskText }, taskText)
         val selectedProducts = if (githubMode) IndexedFeatureToolSelection(query.ifBlank { taskText }, taskText) else null
         val found = (names.mapNotNull(candidates::get) + listOfNotNull(exact) + undiscovered).distinctBy { it.name }.take(12)
@@ -1181,15 +1181,23 @@ class ProgressiveToolCatalog(
         return selected
     }
 
-    private fun ranked(query: String, repositoryHint: RepositoryToolHint? = null): List<AgentToolDefinition> {
+    private fun ranked(query: String, repositoryHint: RepositoryToolHint? = null, explicitDiscovery: Boolean = false): List<AgentToolDefinition> {
         val needle = query.lowercase(java.util.Locale.ROOT).trim()
         val words = Regex("[\\p{L}\\p{N}]+").findAll(needle).map { it.value }.filter { it.length > 2 && it !in STOP_WORDS }.toSet()
+        // An explicit catalog lookup is distinct from task initialization even when
+        // the provider repeats the original task text verbatim.
+        val explicitPullLookup = explicitDiscovery &&
+            Regex("\\bgithub\\b").containsMatchIn(needle) &&
+            Regex("\\b(?:prs?|pull requests?)\\b").containsMatchIn(needle)
         val github = if (IntelligenceIntent.from(query, selectedRepository = githubMode).repository ||
             repositoryHint != null ||
-            query != taskText &&
+            explicitPullLookup ||
+            (explicitDiscovery || query != taskText) &&
             dev.chungjungsoo.gptmobile.data.agent.tool.isGitHubTask(query)
         ) {
-            dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.taskTools(query) + if (githubMode && repositoryHint != null) RepositoryToolHint.readOperations else emptySet()
+            val requested = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.taskTools(query)
+            requested + (if (explicitPullLookup) setOf("github_pr") else emptySet()) +
+                (if (githubMode && repositoryHint != null) RepositoryToolHint.readOperations else emptySet())
         } else {
             emptySet()
         }

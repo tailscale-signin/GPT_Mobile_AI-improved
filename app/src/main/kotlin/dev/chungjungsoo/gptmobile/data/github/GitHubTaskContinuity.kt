@@ -68,7 +68,10 @@ internal object GitHubTaskContinuity {
         val explanation = "(?:(?:explain\\s+)?why\\s+$auxiliary|(?:explain|reason(?: for)?)\\s+)"
         val polite = "(?:(?:can|could|would)\\s+you\\s+(?:please\\s+)?)?"
         val taskSuffix = "(?:\\s+to (?:complete|finish|answer)\\s+(?:the|my|this)\\s+(?:task|work|request|question))?"
-        return Regex("$polite$explanation$subject\\s+$auxiliary$problem$taskSuffix").matches(prompt) ||
+        // A closed retrospective PR reference describes the assistant’s earlier work.
+        // Do not accept arbitrary trailing clauses or a second engineering instruction.
+        val retrospectivePull = "(?:\\s+while\\s+(?:investigating|reviewing|analyzing|analysing)\\s+(?:pr|pull request)\\s+#[1-9][0-9]{0,18})?"
+        return Regex("$polite$explanation$subject\\s+$auxiliary$problem$taskSuffix$retrospectivePull").matches(prompt) ||
             Regex("what happened to $subject").matches(prompt)
     }
 

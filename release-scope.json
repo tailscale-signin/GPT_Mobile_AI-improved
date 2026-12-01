@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Recognize narrowly bounded retrospective assistant-failure questions referring to a PR, while preserving independent repository and compound engineering requests; extend continuation regression fixtures.",
     "Keep one provider round open for a host-validated independent read after the first transition to argument repair exhaustion; repeated and restored exhaustion cannot mint a new handoff. Add runner and durable-ledger regression coverage.",
     "Separate historical retry timing from actionable retry deadlines for configuration-blocked provider failures, retaining typed failure and replay fences through serialization; add regression coverage.",
     "Provision the existing hash-pinned Sopro DSP NumPy oracle in repository-contract validation so all discovered offline DSP regressions execute instead of failing import; retain the dedicated speech workflow and every qualification gate.",
@@ -1264,6 +1265,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimWindowsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaborationFixtureTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollectionPageAdmissionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitContinuationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPaginationRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContentFixtureTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContinuationRequestScopeTest.kt",

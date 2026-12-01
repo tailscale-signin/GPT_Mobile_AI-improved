@@ -31,20 +31,20 @@ class PhoneIndexWitnessReuseTest {
         )) {
             assertNull("Different invocation must not inherit a witness: $changed", witness.reuseFor(changed, samePhysicalOwner = true))
         }
-        assertNotNull(witness.begin(call.callId, call.name, arguments, scope, "account"))
+        assertNotNull(witness.begin(call.callId, call.name, arguments, scope, "account", 16000))
         assertSame(witness, witness.reuseFor(call, samePhysicalOwner = true))
     }
 
     @Test
     fun closedOrConflictingWitnessCannotBeShared() {
         val closed = PhoneIndexInterruption(call)
-        assertNotNull(closed.begin(call.callId, call.name, arguments, scope, "account"))
+        assertNotNull(closed.begin(call.callId, call.name, arguments, scope, "account", 16000))
         assertNull(closed.close())
         assertNull(closed.reuseFor(call, samePhysicalOwner = true))
 
         val conflicting = PhoneIndexInterruption(call)
-        assertNotNull(conflicting.begin(call.callId, call.name, arguments, scope, "account"))
-        assertNull(conflicting.begin(call.callId, call.name, arguments, scope, "account"))
+        assertNotNull(conflicting.begin(call.callId, call.name, arguments, scope, "account", 16000))
+        assertNull(conflicting.begin(call.callId, call.name, arguments, scope, "account", 16000))
         assertNull(conflicting.reuseFor(call, samePhysicalOwner = true))
         assertNull(conflicting.close())
     }

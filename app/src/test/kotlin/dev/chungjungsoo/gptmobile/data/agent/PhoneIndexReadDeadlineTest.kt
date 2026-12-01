@@ -39,7 +39,7 @@ class PhoneIndexReadDeadlineTest {
                 GitHubDispatchAccounting.started(false, "/repos/owner/repo/git/trees/${"b".repeat(40)}")
                 throw failure
             }
-            val result = withContext(witness) { tool.execute(call.callId, arguments) }
+            val result = withContext(witness + ToolOutputAllowance(4096, 4096)) { tool.execute(call.callId, arguments) }
             assertEquals("READ_DEADLINE", result.errorCode)
             val receipt = requireNotNull(result.executionReceipt)
             assertEquals(JsonPrimitive("CANCELLED_LOCALLY"), receipt["phase"])

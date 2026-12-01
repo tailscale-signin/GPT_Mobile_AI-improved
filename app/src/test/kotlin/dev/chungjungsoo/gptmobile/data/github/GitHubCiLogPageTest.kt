@@ -43,6 +43,25 @@ class GitHubCiLogPageTest {
         assertFalse(GitHubSemanticSummary.from("github_ci", JsonObject(request + ("expected_head_sha" to JsonPrimitive("b".repeat(40)))), source).containsKey("diagnostic_excerpts"))
     }
 
+    @Test fun firstExactJobWindowLocatesMiddleSignalsWithoutExposingLogText() {
+        val head = "a".repeat(40)
+        val lines = MutableList(1000) { "ordinary output" }
+        lines[499] = "HTTP/2 503 sensitive-example"
+        lines[599] = "Unresolved reference: sensitive-example"
+        lines[699] = "##[error]sensitive-example"
+        val raw = lines.joinToString("\n")
+        val log = GitHubCiLogReader.Log(raw, raw.encodeToByteArray().size, false)
+        val request = args("""{"action":"logs","job_id":11,"run_id":7,"run_attempt":2,"expected_head_sha":"$head","start_line":1,"end_line":200}""")
+        val page = GitHubCiLogPage.render(log, request)
+        val signals = page.getValue("failure_signal_locations").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("INFRASTRUCTURE", "CODE", "UNKNOWN"), signals.map { it.getValue("category").jsonPrimitive.content })
+        assertEquals(listOf("500", "600", "700"), signals.map { it.getValue("line").jsonPrimitive.content })
+        assertEquals(JsonPrimitive(false), page["failure_cause_verified"])
+        assertEquals(JsonPrimitive("CAPTURED_LOG_ONLY"), page["failure_signal_scope"])
+        assertFalse(page.toString().contains("sensitive-example"))
+        assertFalse(GitHubCiLogPage.render(log, JsonObject(request - "run_attempt")).containsKey("failure_signal_locations"))
+    }
+
     @Test fun cachedLogKeepsItsAcquisitionTimeWithoutAnotherHttpRead() = kotlinx.coroutines.test.runTest {
         var requests = 0
         val engine = io.ktor.client.engine.mock.MockEngine {

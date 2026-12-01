@@ -817,7 +817,7 @@ class AgentRunner(
             // Exact saved-page delivery is indivisible. Ordinary replay may be
             // reprojected once, with the same protected call/result identities.
             val target = capacity.replayReplanTarget(replayTokens, admittedReplayLimit)
-                ?.takeIf { limits.githubTask && owedSchema == null && pendingSavedPages.isEmpty() && savedPageReserve == 0L && restoredCalls.isEmpty() }
+                ?.takeIf { limits.githubTask && owedSchema == null && pendingSavedPages.isEmpty() && savedPageReserve == 0 && restoredCalls.isEmpty() }
             if (target == null) {
                 emit(AgentRunEvent.Provider(capacity.providerFailure()))
                 return@with null

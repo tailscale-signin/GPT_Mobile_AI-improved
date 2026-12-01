@@ -143,6 +143,19 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
 
+      - name: Enforce all-method DEX limit on unsigned release packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=(release-assets/*.apk release-assets/*.aab)
+          (( ${#packages[@]} > 0 ))
+          failed=0
+          for package in "${packages[@]}"; do
+            python3 scripts/check_chat_method_size.py "$package" --all-methods --source-commit "$(git rev-parse HEAD)" --report "build/reports/minified-dex/${package##*/}.json" || failed=1
+          done
+          exit "$failed"
+
       - name: Save R8 diagnostics for release failures
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -171,6 +184,7 @@ jobs:
           path: |
             build/reports/profile/
             build/reports/pipeline/
+            build/reports/minified-dex/
             app/build/outputs/mapping/release/
           if-no-files-found: ignore
           retention-days: 14

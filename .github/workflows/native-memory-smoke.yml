@@ -23,6 +23,11 @@ on:
       - 'local-kokoro-runtime/**'
       - 'gradle/**'
       - 'scripts/check_mediapipe_jni.py'
+      - 'scripts/check_chat_method_size.py'
+      - 'scripts/tests/test_chat_method_size.py'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/**'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/**'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/**'
       - 'scripts/check_objectbox_jni.py'
       - 'scripts/check_local_runtime_apk.py'
       - 'scripts/check_native_memory_smoke.py'
@@ -199,6 +204,47 @@ jobs:
             native-smoke-production-memory.log
             ${{ runner.temp }}/native-smoke-production-gc.log*
           if-no-files-found: ignore
+
+  minified_dex:
+    name: All-method minified DEX size gate
+    needs: smoke
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise DEX audit regression fixtures
+        run: python3 -m unittest scripts.tests.test_chat_method_size -v
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: minified-native-smoke-apks
+          path: build/dex-audit-apks
+          digest-mismatch: error
+      - name: Verify manifest and measure actual obfuscated DEX
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          root = pathlib.Path('build/dex-audit-apks')
+          manifest = json.loads((root / 'manifest.json').read_text())
+          revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          assert manifest['schema'] == 'native-smoke-apks-v1' and manifest['source_revision'] == revision
+          for name in ('app-x86_64.apk', 'test.apk'):
+              path = root / name
+              with path.open('rb') as source:
+                  assert hashlib.file_digest(source, 'sha256').hexdigest() == manifest['apks'][name]['sha256']
+              assert path.stat().st_size == manifest['apks'][name]['bytes']
+          PY
+          python3 scripts/check_chat_method_size.py build/dex-audit-apks/app-x86_64.apk --all-methods --source-commit "$(git rev-parse HEAD)" --report build/reports/minified-dex/native-smoke.json
+      - name: Retain all-method DEX measurement
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: minified-dex-size-${{ github.sha }}
+          path: build/reports/minified-dex/
+          retention-days: 14
+          if-no-files-found: warn
 
   speech:
     name: Android speech JNI (${{ matrix.engine }})

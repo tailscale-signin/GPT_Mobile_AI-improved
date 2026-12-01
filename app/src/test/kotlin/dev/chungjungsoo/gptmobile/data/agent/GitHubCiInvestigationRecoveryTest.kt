@@ -706,6 +706,40 @@ class GitHubCiInvestigationRecoveryTest {
         assertNull(plan.nextCall(tools))
     }
 
+    @Test fun onlyExactJobSignalLocationsAuthorizeMiddleLogWindows() {
+        for (matching in listOf(true, false)) {
+            val plan = pinned()
+            observe(plan, requireNotNull(plan.nextCall(tools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+            observe(
+                plan,
+                requireNotNull(plan.nextCall(tools)),
+                buildJsonObject {
+                    put("run_id", 4_000_000_001L)
+                    put("run_attempt", 2)
+                    put("head_sha", head)
+                    put("jobs", JsonArray(listOf(run(id = 5_000_000_002L))))
+                }
+            )
+            val first = requireNotNull(plan.nextCall(tools))
+            observe(
+                plan,
+                first,
+                buildJsonObject {
+                    put("total_lines", 900)
+                    put("run_id", 4_000_000_001L)
+                    put("run_attempt", if (matching) 2 else 1)
+                    put("job_id", 5_000_000_002L)
+                    put("head_sha", head)
+                    put("failure_signal_scope", "CAPTURED_LOG_ONLY")
+                    put("failure_signal_locations", JsonArray(listOf(buildJsonObject { put("category", "CODE"); put("line", 450) })))
+                }
+            )
+            val next = requireNotNull(plan.nextCall(tools))
+            assertEquals(JsonPrimitive(if (matching) 435 else 701), next.arguments["start_line"])
+            assertEquals(JsonPrimitive(if (matching) 465 else 900), next.arguments["end_line"])
+        }
+    }
+
     @Test fun aNewerSuccessfulAttemptAndDifferentRevisionDoNotProduceInventedFailedJobs() {
         val plan = pinned()
         observe(plan, requireNotNull(plan.nextCall(tools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run(attempt = 1), run(attempt = 2, conclusion = "success"), run(id = 9, sha = "b".repeat(40))))) })

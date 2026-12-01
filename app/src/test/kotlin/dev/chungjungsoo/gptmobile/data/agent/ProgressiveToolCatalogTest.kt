@@ -39,7 +39,7 @@ class ProgressiveToolCatalogTest {
                 buildJsonObject {
                     put("query", query)
                     put("catalog_only", true)
-                },
+                }
             )
             assertFalse(result.isError)
             assertFalse(result.dispatched)

@@ -22,6 +22,25 @@ internal object CatalogMissRecovery {
     fun isRecovery(id: String) = id.startsWith(PREFIX)
 
     /**
+     * Restore attempt identities from accepted-task history, completed batches
+     * and pending invocations. A pending invocation is owned by the existing
+     * checkpoint replay path; the recovery planner must not create it again.
+     * Retain identities independently of whether a result body still fits.
+     */
+    fun restoreAttempts(exchanges: List<AgentToolExchange>, pending: List<ProviderEvent.ToolCall>): MutableSet<String> {
+        val attempts = linkedSetOf<String>()
+        for (exchange in exchanges) {
+            for (call in exchange.calls) {
+                if (isRecovery(call.callId)) attempts.add(call.callId)
+            }
+        }
+        for (call in pending) {
+            if (isRecovery(call.callId)) attempts.add(call.callId)
+        }
+        return attempts
+    }
+
+    /**
      * Replay only a freshly rejected, host-issued local catalog search. Rebuild
      * the recipe from the original proposal and current schema before matching
      * the receipt. Never infer an action, follow a cursor or acquire a connection.

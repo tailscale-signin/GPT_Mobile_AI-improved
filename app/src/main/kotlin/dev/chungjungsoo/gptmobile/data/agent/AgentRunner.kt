@@ -1282,7 +1282,10 @@ class AgentRunner(
         val consumedCallIds = mutableSetOf<String>()
         val deliveredResultDigests = mutableMapOf<String, String>()
         var savedPageReading: JsonObject? = null
-        val catalogRecoveryAttempts = recovery?.completedExchanges.orEmpty().flatMap { it.calls }.map { it.callId }.filter(CatalogMissRecovery::isRecovery).toMutableSet()
+        val catalogRecoveryAttempts = CatalogMissRecovery.restoreAttempts(
+            recoveredInvestigationExchanges + recovery?.completedExchanges.orEmpty() + listOfNotNull(recovery?.pendingCompletedExchange),
+            recovery?.pending.orEmpty()
+        )
         val savedResultRecovery = GitHubReplayRecovery.State(
             recovery?.completedExchanges.orEmpty().flatMap { it.calls } + recovery?.pending.orEmpty(),
             recovery?.completedExchanges.orEmpty().flatMap { it.results } + recovery?.pendingCompletedExchange?.results.orEmpty()

@@ -106,6 +106,36 @@ class CatalogMissRecoveryTest {
         assertNull(CatalogMissRecovery.next(listOf(withReceipt(JsonObject(receipt + ("argument_repair_local_recipe_sha256" to JsonPrimitive("b".repeat(64)))))), listOf(catalog), emptySet()))
     }
 
+    @Test fun restoredAttemptIdsPreventDuplicateLocalRecoveryAcrossCheckpointAndHistoryCompaction() {
+        val original = ProviderEvent.ToolCall(
+            "restore-discovery",
+            catalog.name,
+            buildJsonObject { put("names", "github") }
+        )
+        val rejection = ToolArgumentRepairBudget().rejection(
+            original.callId,
+            catalog,
+            original.arguments,
+            ToolArgumentValidator.errors(original.arguments, catalog.inputSchema)
+        )
+        val exchange = AgentToolExchange(listOf(original), listOf(rejection))
+        val correction = requireNotNull(CatalogMissRecovery.next(listOf(exchange), listOf(catalog), emptySet()))
+        val completed = response(correction)
+        val projected = completed.copy(
+            results = completed.results.map {
+                it.copy(content = ToolResultContent.Text("Previously observed local catalog result omitted."))
+            }
+        )
+        val ordinary = ProviderEvent.ToolCall("ordinary-read", "read_url", args)
+        val completedHistory = CatalogMissRecovery.restoreAttempts(listOf(projected, exchange, completed), emptyList())
+        assertEquals(setOf(correction.callId), completedHistory)
+        assertNull(CatalogMissRecovery.next(listOf(exchange), listOf(catalog), completedHistory))
+        val pendingHistory = CatalogMissRecovery.restoreAttempts(listOf(exchange), listOf(ordinary, correction))
+        assertEquals(setOf(correction.callId), pendingHistory)
+        assertNull(CatalogMissRecovery.next(listOf(exchange), listOf(catalog), pendingHistory))
+        assertEquals(correction, CatalogMissRecovery.next(listOf(exchange), listOf(catalog), CatalogMissRecovery.restoreAttempts(listOf(exchange), listOf(ordinary))))
+    }
+
     @Test fun scalarDiscoveryNameUsesTheExactLocalRecipeAndCannotTriggerAnAction() {
         val original = ProviderEvent.ToolCall("scalar", catalog.name, buildJsonObject { put("names", "github") })
         val rejection = ToolArgumentRepairBudget().rejection(original.callId, catalog, original.arguments, ToolArgumentValidator.errors(original.arguments, catalog.inputSchema))

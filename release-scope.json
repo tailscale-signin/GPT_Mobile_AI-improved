@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Separate historical retry timing from actionable retry deadlines for configuration-blocked provider failures, retaining typed failure and replay fences through serialization; add regression coverage.",
     "Provision the existing hash-pinned Sopro DSP NumPy oracle in repository-contract validation so all discovered offline DSP regressions execute instead of failing import; retain the dedicated speech workflow and every qualification gate.",
     "Preserve self-validated independent fresh CI job and bounded source-read guidance after argument repair exhaustion without reopening automatic correction, authorization or execution budgets; add regression coverage and refresh source audit fingerprints.",
     "Synchronize reviewed Airbnb and Hacker News dependency overlay digests with registry-resolved cross-spawn security lockfile repairs; validate committed overlay hashes in the marketplace contract suite.",
@@ -1274,6 +1275,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicyTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuationFindingTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailureRecoveryClassificationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailureSummaryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureApprovalTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureCleanupScopeTest.kt",

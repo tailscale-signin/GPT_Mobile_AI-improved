@@ -57,7 +57,10 @@ data class ProfileFailureRecord(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val upstreamInferenceDispatched: Boolean? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val dispatchScope: String? = null
+    val dispatchScope: String? = null,
+    /** Historical timing is diagnostic evidence, never a deadline authorizing another request. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val observedRetryAtMillis: Long? = null
 ) {
     val isUserInputRequired: Boolean get() = dispatched == false &&
         (
@@ -290,6 +293,7 @@ data class ProfileFailureRecord(
                 } else {
                     legacy.retryAfterMillis
                 },
+                observedRetryAtMillis = if (configurationBlocked) legacy.retryAfterMillis else legacy.observedRetryAtMillis,
                 invocationId = invocationId,
                 serverRequestId = serverRequestId,
                 generationCompleted = generationCompleted,

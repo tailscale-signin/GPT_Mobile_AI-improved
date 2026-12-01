@@ -92,6 +92,117 @@ internal class GitHubOutputContinuationSession(
         require(toolCheckpointJournalDigest == null || toolCheckpointJournalDigest.matches(Regex("[a-f0-9]{64}")))
     }
 
+    private suspend fun FlowCollector<ProviderEvent>.deliverPrivateSavedPage(
+        tools: List<AgentToolDefinition>,
+        exchanges: List<AgentToolExchange>
+    ) {
+        require(tools.isEmpty()) { "Saved-page reads cannot advertise tools." }
+        // The validation and recovery refusals above still apply. Private notes
+        // start at the selected adapter, never by reopening an ordinary draft.
+        // Only the runner's ToolBatchCheckpoint may commit a completed note.
+        val generated = collectSegment(delegate, emptyList(), exchanges, "") { _, _, _ -> }
+        val limited = generated.finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit") ||
+            generated.failure?.let { isProviderOutputLimitFailure(it.message) } == true
+        when {
+            generated.failure != null -> emit(generated.failure)
+            generated.calls.isNotEmpty() || generated.receivedToolResult -> emit(SavedPageDeliveryRound.blocked("The private saved-page read proposed or observed a tool; its notes were not accepted.", "response_stream"))
+            limited || !generated.completed -> emit(ProviderEvent.Failed("The private saved-page read did not reach a complete response boundary; its notes were not accepted.", errorCode = if (limited) "OUTPUT_LIMIT" else "INCOMPLETE_PROVIDER_STREAM"))
+            else -> {
+                if (generated.text.isNotEmpty()) emit(ProviderEvent.TextDelta(generated.text, generated.lineage))
+                emit(ProviderEvent.Completed)
+            }
+        }
+    }
+
+    private fun outputContinuationBudgetFailure(attempts: Int): ProviderEvent.Failed =
+        ProviderRecoveryFailure.withInterruption(
+            ProviderEvent.Failed(
+                "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED: The saved GitHub draft and operation receipts are retained after $attempts output-length continuation requests. Tool rounds have a separate allowance. Narrow the remaining request or increase the supported output capacity.",
+                errorCode = "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED",
+                taskOutcome = "BLOCKED",
+                failureDetails = buildJsonObject {
+                    put("failed_stage", "final_synthesis")
+                    put("stop_reason", "OUTPUT_LENGTH_CONTINUATION_LIMIT")
+                    put("continuations_used", attempts)
+                    put("continuation_limit", maxContinuations)
+                    put("dispatched", false)
+                    put("retryable", false)
+                    put("resume_allowed", false)
+                    put("user_input_required", true)
+                    put("next_action", "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST")
+                }
+            ),
+            currentCheckpoint
+        )
+
+    private data class ReopenFailure(val contextBlocked: Boolean, val failure: ProviderEvent.Failed)
+
+    private fun classifyReopenFailure(
+        error: Exception,
+        draft: String,
+        providerEvidenceDigest: String
+    ): ReopenFailure {
+        val causes = generateSequence<Throwable>(error) { it.cause?.takeUnless { next -> next === it } }.take(16)
+        val authorityFailure = causes.firstOrNull {
+            it is dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException ||
+                it is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
+                it is SavedEvidenceAccessDenied ||
+                it is dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict ||
+                it is ProviderRecoveryFailure
+        }
+        if (authorityFailure != null) throw authorityFailure
+        val original = dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(error, partialOutput = false)
+        val contextBlocked = error is IllegalArgumentException && error.message?.startsWith("CONTINUATION_CONTEXT_CAPACITY:") == true
+        val failure = ProviderRecoveryFailure.withInterruption(
+            ProviderEvent.Failed(
+                original?.message ?: if (contextBlocked) error.message.orEmpty() else "The saved GitHub draft could not be reopened. Draft and operation receipts remain available.",
+                errorCode = original?.code ?: if (contextBlocked) "CONTEXT_CAPACITY_EXCEEDED" else "OUTPUT_CONTINUATION_UNAVAILABLE",
+                taskOutcome = "PARTIAL",
+                failureDetails = JsonObject(
+                    original?.failureDetails.orEmpty() + buildJsonObject {
+                        put("failed_stage", original?.failureDetails?.get("failed_stage") ?: JsonPrimitive("final_synthesis"))
+                        put("recovery_stage", "final_synthesis")
+                        put("draft_retained", draft.isNotBlank())
+                        put("request_replay_allowed", false)
+                        put("cause_types", JsonArray(dev.chungjungsoo.gptmobile.data.network.sanitizedCauseTypes(error).map(::JsonPrimitive)))
+                        if (contextBlocked) {
+                            put("dispatched", false)
+                            put("retryable", false)
+                            put("resume_allowed", false)
+                            put("next_action", "CHANGE_CONTEXT_PLAN")
+                            put("capacity_fingerprint", GitHubEvidenceBook.digest("$continuationRevision:$providerEvidenceDigest:${GitHubEvidenceBook.digest(draft)}"))
+                        }
+                    }
+                )
+            ),
+            currentCheckpoint,
+            currentFailureIsCause = true
+        )
+        return ReopenFailure(contextBlocked, failure)
+    }
+
+    private data class SegmentBoundary(val continuationPermitted: Boolean, val safeBoundary: Boolean)
+
+    private fun classifySegmentBoundary(
+        failure: ProviderEvent.Failed?,
+        completed: Boolean,
+        receivedToolResult: Boolean,
+        calls: List<ProviderEvent.ToolCall>
+    ): SegmentBoundary {
+        val continuationPermitted = failure?.errorCode?.uppercase(java.util.Locale.ROOT) !in dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure.codes &&
+            failure?.failureDetails?.get("retryable") != JsonPrimitive(false) &&
+            failure?.failureDetails?.get("resume_allowed") != JsonPrimitive(false) &&
+            failure?.taskOutcome !in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL")
+        val safeBoundary = !receivedToolResult &&
+            calls.isEmpty() &&
+            failure?.providerLimit == null &&
+            failure?.errorCode?.startsWith("TOOL_PROTOCOL_") != true &&
+            !GatewayOutcomeRecovery.requiresReconciliation(failure?.message.orEmpty(), failure?.errorCode) &&
+            (failure?.transportComplete == true || failure == null && completed) &&
+            continuationPermitted
+        return SegmentBoundary(continuationPermitted, safeBoundary)
+    }
+
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         if (delegate.handlesToolsInternally) {
             emitAll(delegate.streamRound(tools, exchanges))
@@ -214,22 +325,7 @@ internal class GitHubOutputContinuationSession(
         }
 
         if (kotlinx.coroutines.currentCoroutineContext()[SavedPageDeliveryRound] != null) {
-            require(tools.isEmpty()) { "Saved-page reads cannot advertise tools." }
-            // The validation and recovery refusals above still apply. Private notes
-            // start at the selected adapter, never by reopening an ordinary draft.
-            // Only the runner's ToolBatchCheckpoint may commit a completed note.
-            val generated = collectSegment(delegate, emptyList(), exchanges, "") { _, _, _ -> }
-            val limited = generated.finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit") ||
-                generated.failure?.let { isProviderOutputLimitFailure(it.message) } == true
-            when {
-                generated.failure != null -> emit(generated.failure)
-                generated.calls.isNotEmpty() || generated.receivedToolResult -> emit(SavedPageDeliveryRound.blocked("The private saved-page read proposed or observed a tool; its notes were not accepted.", "response_stream"))
-                limited || !generated.completed -> emit(ProviderEvent.Failed("The private saved-page read did not reach a complete response boundary; its notes were not accepted.", errorCode = if (limited) "OUTPUT_LIMIT" else "INCOMPLETE_PROVIDER_STREAM"))
-                else -> {
-                    if (generated.text.isNotEmpty()) emit(ProviderEvent.TextDelta(generated.text, generated.lineage))
-                    emit(ProviderEvent.Completed)
-                }
-            }
+            deliverPrivateSavedPage(tools, exchanges)
             return@flow
         }
 
@@ -254,25 +350,7 @@ internal class GitHubOutputContinuationSession(
                     return@flow
                 }
                 if (claimContinuation && attempts >= maxContinuations) {
-                    val failure = ProviderRecoveryFailure.withInterruption(
-                        ProviderEvent.Failed(
-                            "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED: The saved GitHub draft and operation receipts are retained after $attempts output-length continuation requests. Tool rounds have a separate allowance. Narrow the remaining request or increase the supported output capacity.",
-                            errorCode = "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED",
-                            taskOutcome = "BLOCKED",
-                            failureDetails = buildJsonObject {
-                                put("failed_stage", "final_synthesis")
-                                put("stop_reason", "OUTPUT_LENGTH_CONTINUATION_LIMIT")
-                                put("continuations_used", attempts)
-                                put("continuation_limit", maxContinuations)
-                                put("dispatched", false)
-                                put("retryable", false)
-                                put("resume_allowed", false)
-                                put("user_input_required", true)
-                                put("next_action", "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST")
-                            }
-                        ),
-                        currentCheckpoint
-                    )
+                    val failure = outputContinuationBudgetFailure(attempts)
                     save("OUTPUT_LIMIT", resumable = false, failure = failure)
                     emit(failure)
                     return@flow
@@ -310,45 +388,10 @@ internal class GitHubOutputContinuationSession(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    val causes = generateSequence<Throwable>(error) { it.cause?.takeUnless { next -> next === it } }.take(16)
-                    val authorityFailure = causes.firstOrNull {
-                        it is dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException ||
-                            it is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
-                            it is SavedEvidenceAccessDenied ||
-                            it is dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict ||
-                            it is ProviderRecoveryFailure
-                    }
-                    if (authorityFailure != null) throw authorityFailure
-                    val original = dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(error, partialOutput = false)
-                    val contextBlocked = error is IllegalArgumentException && error.message?.startsWith("CONTINUATION_CONTEXT_CAPACITY:") == true
+                    val (contextBlocked, failure) = classifyReopenFailure(error, draft, providerEvidenceDigest)
                     // Planning failed before a physical request existed. Retain the
                     // prefix and budget so changed evidence can produce one new plan.
                     if (contextBlocked && claimContinuation) attempts--
-                    val failure = ProviderRecoveryFailure.withInterruption(
-                        ProviderEvent.Failed(
-                            original?.message ?: if (contextBlocked) error.message.orEmpty() else "The saved GitHub draft could not be reopened. Draft and operation receipts remain available.",
-                            errorCode = original?.code ?: if (contextBlocked) "CONTEXT_CAPACITY_EXCEEDED" else "OUTPUT_CONTINUATION_UNAVAILABLE",
-                            taskOutcome = "PARTIAL",
-                            failureDetails = JsonObject(
-                                original?.failureDetails.orEmpty() + buildJsonObject {
-                                    put("failed_stage", original?.failureDetails?.get("failed_stage") ?: JsonPrimitive("final_synthesis"))
-                                    put("recovery_stage", "final_synthesis")
-                                    put("draft_retained", draft.isNotBlank())
-                                    put("request_replay_allowed", false)
-                                    put("cause_types", JsonArray(dev.chungjungsoo.gptmobile.data.network.sanitizedCauseTypes(error).map(::JsonPrimitive)))
-                                    if (contextBlocked) {
-                                        put("dispatched", false)
-                                        put("retryable", false)
-                                        put("resume_allowed", false)
-                                        put("next_action", "CHANGE_CONTEXT_PLAN")
-                                        put("capacity_fingerprint", GitHubEvidenceBook.digest("$continuationRevision:$providerEvidenceDigest:${GitHubEvidenceBook.digest(draft)}"))
-                                    }
-                                }
-                            )
-                        ),
-                        currentCheckpoint,
-                        currentFailureIsCause = true
-                    )
                     save(if (contextBlocked) "BLOCKED_CONTEXT_CAPACITY" else "INTERRUPTED", resumable = !contextBlocked, failure = failure)
                     emit(failure)
                     return@flow
@@ -379,17 +422,7 @@ internal class GitHubOutputContinuationSession(
             draft += novel
             if (novel.isNotBlank() || calls.isNotEmpty()) noOutputProgress.completeVisibleOutputRepair()
             val limited = finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit") || failure?.let { isProviderOutputLimitFailure(it.message) } == true
-            val continuationPermitted = failure?.errorCode?.uppercase(java.util.Locale.ROOT) !in dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure.codes &&
-                failure?.failureDetails?.get("retryable") != JsonPrimitive(false) &&
-                failure?.failureDetails?.get("resume_allowed") != JsonPrimitive(false) &&
-                failure?.taskOutcome !in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL")
-            val safeBoundary = !receivedToolResult &&
-                calls.isEmpty() &&
-                failure?.providerLimit == null &&
-                failure?.errorCode?.startsWith("TOOL_PROTOCOL_") != true &&
-                !GatewayOutcomeRecovery.requiresReconciliation(failure?.message.orEmpty(), failure?.errorCode) &&
-                (failure?.transportComplete == true || failure == null && completed) &&
-                continuationPermitted
+            val (continuationPermitted, safeBoundary) = classifySegmentBoundary(failure, completed, receivedToolResult, calls)
             if (safeBoundary && novel.isBlank() && (limited || failure == null && completed)) {
                 val repair = noOutputProgress.observe(
                     generated.text, draft, generated.reasoningBytes, finishReason, generated.invocationId, evidenceDigest, limited,

@@ -174,3 +174,22 @@
     *** renderPublicationCoverage(...);
     *** buildRetainedPublicationReport(...);
 }
+
+# Boundaries extracted from minified coroutine methods that exceeded the ART limit.
+# Keep these specific member bodies separate while preserving ordinary optimization elsewhere.
+-keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.agent.CombinedDeliverySession {
+    *** collectCandidate(...);
+    *** assessCandidate(...);
+    *** buildCandidateReport(...);
+    *** publishFinalCandidate(...);
+}
+-keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession {
+    *** deliverPrivateSavedPage(...);
+    *** outputContinuationBudgetFailure(...);
+    *** classifyReopenFailure(...);
+    *** classifySegmentBoundary(...);
+}
+-keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.research.feature.ArticleExaminationCoordinator {
+    *** retrieveExaminationArticle(...);
+    *** buildExaminationSource(...);
+}

@@ -131,6 +131,19 @@ class GitHubFailureSummaryTest {
         assertFalse(graph.contains("private credential"))
     }
 
+    @Test fun graphSharingPrecheckReportsOnlyItsOwnBlockedSourceRead() {
+        val receipt = Json.parseToJsonElement(
+            """{"trusted":true,"success":false,"dispatched":false,"error_code":"GRAPH_SOURCE_SHARING_REQUIRED","result":"private configuration"}"""
+        ).jsonObject
+        val report = GitHubFailureSummary.render(mapOf("graph" to receipt))
+        assertTrue(report.contains("Repository inspection precheck"))
+        assertTrue(report.contains("not dispatched"))
+        assertTrue(report.contains("no graph source was read by those operations"))
+        assertTrue(report.contains("not evidence of a repository or CI defect"))
+        assertTrue(report.contains("separately authorized GitHub"))
+        assertFalse(report.contains("private configuration"))
+    }
+
     @Test fun checklistRecoveryDoesNotPresentAuthenticationAsAnUnknownWrite() {
         assertTrue(GitHubTestChecklist.recoveryAdvice(setOf("AUTH_REQUIRED")).contains("credential expiry"))
         assertTrue(GitHubTestChecklist.recoveryAdvice(setOf("REPOSITORY_GRAPH_UNAVAILABLE")).contains("Do not switch AI profiles"))

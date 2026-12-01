@@ -4,6 +4,8 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Replay a fresh, receipt-bound local catalog correction at most once, without acquiring a connection or inferring a remote operation; retire exhausted correction recipes and cover rejection and replay in regression tests.",
+    "Separate combined delivery, saved-page continuation, and article examination coroutine stages and retain only narrow method boundaries in R8 to address actual minified DEX sizes. Preserve the all-method DEX audit and all runtime and release qualification requirements.",
     "Enforce the unchanged exclusive ART DEX method-size threshold on all executable methods in minified Android, unsigned release and signed release packages, including obfuscated and generated methods. Preserve every required workflow and runtime qualification gate.",
     "Voice Mode can speak one brief acknowledgment in the selected language while an answer is pending. A running lookup gets a search cue, and quick answers take priority. Speech model preparation overlaps audio setup, and stable opening words can play during a provider pause.",
     "Use one capacity-bound context plan before optional repository context, with a usable tool replay reserve, current-request protection, compact schema staging and retention of the previous user request.",
@@ -348,6 +350,10 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CatalogMissRecovery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDeliverySession.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ArticleExaminationCoordinator.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CatalogMissRecoveryTest.kt",
     ".github/workflows/release-build.yml",
     ".github/workflows/unsigned-release-build.yml",
     "scripts/check_chat_method_size.py",

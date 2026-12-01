@@ -308,7 +308,7 @@
     "tests/test_gateway_copilot_tasks.py": "ad8224f085e82d2737e90c1647fa0e2a41c51d01e2332d70cb7c17882a5d1f00",
     "tests/test_gateway_dashboard.py": "93c0ad2946565eb440ae02f5b471446735e1c87f4d181586719de6026eb3c0ed",
     "tests/test_gateway_debug_evidence.py": "53611531c242cbe18ab4c3a0f71ca1abbae944e8c979b7b505849c41b2d96115",
-    "tests/test_gateway_desktop.py": "5100d92a80b45490604822a15ae40d15ecf553b18e14c959860090b3bbb95abd",
+    "tests/test_gateway_desktop.py": "00796e69b7fcec334f3078f157699a812f5161d106272cebc702fdf31bd2189c",
     "tests/test_gateway_desktop_agent_worker.py": "86c567c9dd56ef666131fe9bb4bdfa75606e4dbcdb35a3fa47a9532ecf27d6b3",
     "tests/test_gateway_desktop_benchmark.py": "315b4a869de08c1c506d034479642223a845b76964a783174fd2938e337431b9",
     "tests/test_gateway_desktop_comparison.py": "5d499f88dc4d9a318a023fc0c9e15626342f9d8a1bdd5094ab626b573d1c3a0a",

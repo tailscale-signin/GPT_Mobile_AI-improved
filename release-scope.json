@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Reconcile the existing direct branch-review regression with explicit latest-PR target resolution: keep all ordinary baseline assertions and separately require authorized PR selection without borrowing the selected branch head or baseline.",
     "Resolve saved-page recovery capacity against the smallest exact native-issued cursor instead of a fixed 1024-byte assumption; retain exact view, operation, offset and measured budget boundaries. Extend the failing prioritized-evidence regression with replay, output and disabled-advisory boundary cases.",
     "Prioritize log evidence for an already observed failed CI job before additional job-inventory pages in diagnosis mode; retain exact run, attempt and head binding, bounded pagination and the existing validation-mode ordering.",
     "Retain exact receipt-bound independent read guidance across replay compaction after argument-repair exhaustion, separately from retired correction recipes. Keep normal authorization and execution admission, reject altered guidance and prevent repeated or restored exhaustion from issuing a new handoff.",
@@ -2564,7 +2565,8 @@
     "scripts/validation/validate_portuguese_app_adapter.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
-    "docs/repairs/issue-cohort-3024-3044-2026-12-01.md"
+    "docs/repairs/issue-cohort-3024-3044-2026-12-01.md",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

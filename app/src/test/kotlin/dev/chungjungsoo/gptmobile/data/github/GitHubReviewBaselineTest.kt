@@ -140,11 +140,29 @@ class GitHubReviewBaselineTest {
     }
 
     @Test fun directBranchAndChangedSourceReviewsStillRequireAComparison() {
-        for (task in listOf(review, "Please review this branch", "Review and fix the selected branch", "Review changes on our current branch", "Review changes in current branch", "Review the latest PR branch", "Review the diff for the feature branch", "Review code on this branch", "Review source on the selected branch", "Review the source code in our current branch", "Review code/source on this branch", "[github-workflow-preset:review_branch]")) {
+        for (task in listOf(review, "Please review this branch", "Review and fix the selected branch", "Review changes on our current branch", "Review changes in current branch", "Review the diff for the feature branch", "Review code on this branch", "Review source on the selected branch", "Review the source code in our current branch", "Review code/source on this branch", "[github-workflow-preset:review_branch]")) {
             assertTrue(task, GitHubReviewComparison.matches(task))
             assertTrue(task, GitHubReviewComparison.requiresComparison(task))
             assertTrue(task, requireNotNull(GitHubReviewComparison.incompleteReason(task, mapOf("status" to context(), "prs" to noPulls()))).contains("Baseline:"))
         }
+    }
+
+    @Test fun latestPullReviewRequiresAnAuthorizedPrTargetInsteadOfTheSelectedBranchBaseline() {
+        val task = "Review the latest PR branch"
+        val observations = mapOf("status" to context(), "prs" to noPulls())
+        assertTrue(GitHubReviewComparison.matches(task))
+        assertTrue(GitHubReviewComparison.requiresComparison(task))
+        assertTrue(GitHubReviewComparison.latestPullRequested(task))
+        val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, observations))
+        assertEquals(JsonPrimitive("HEAD_REQUIRED"), plan.checkpoint["state"])
+        assertEquals(JsonPrimitive("LATEST_OPEN_PR"), plan.checkpoint["requested_pr_selector"])
+        assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
+        assertNull(plan.checkpoint["head_sha"])
+        assertNull(plan.checkpoint["base_sha"])
+        assertNull(plan.nextCall)
+        val reason = requireNotNull(GitHubReviewComparison.incompleteReason(task, observations))
+        assertTrue(reason.contains("Select an authorized repository"))
+        assertFalse(reason.contains("Baseline:"))
     }
 
     @Test fun workflowPresetDoesNotInterpretHeadBaseRevisionsAsALiteralBaseline() {

@@ -182,15 +182,14 @@ class ToolArgumentDiagnosticsTest {
         assertTrue(ToolArgumentValidator.errors(corrected, schema).isEmpty())
         assertTrue(GitHubOperationArguments.errors("github_issue", corrected).isEmpty())
 
-        for (
-            unsafe in listOf(
-                JsonObject(arguments - "repo"),
-                JsonObject(arguments + ("issue_number" to JsonPrimitive("42"))),
-                JsonObject(arguments + ("issue_number" to JsonPrimitive(0))),
-                JsonObject(arguments + ("body" to JsonPrimitive("do not discard"))),
-                JsonObject(arguments + ("view_cursor" to JsonPrimitive("not-an-issued-cursor"))),
-            )
-        ) {
+        val unsafeArguments = listOf(
+            JsonObject(arguments - "repo"),
+            JsonObject(arguments + ("issue_number" to JsonPrimitive("42"))),
+            JsonObject(arguments + ("issue_number" to JsonPrimitive(0))),
+            JsonObject(arguments + ("body" to JsonPrimitive("do not discard"))),
+            JsonObject(arguments + ("view_cursor" to JsonPrimitive("not-an-issued-cursor")))
+        )
+        for (unsafe in unsafeArguments) {
             val rejected = ToolArgumentValidator.rejection("unsafe-get", "github_issue", unsafe, schema)
             assertFalse(rejected.dispatched)
             val rejection = (rejected.content as ToolResultContent.Json).value as JsonObject

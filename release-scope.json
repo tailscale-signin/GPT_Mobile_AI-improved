@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Correct the Kotlin formatting regressions identified in exact-head job 142607582452 without changing execution or acceptance behavior; reconcile reviewed source fingerprints with the current blobs.",
     "Project the accepted pagination scope into checkpoint planning, preparation and authoritative conformance without changing the request digest. Report the same request-bound scope after restore and retain legacy full traversal for unmatched checkpoints; add regression coverage.",
     "Retain missing status observations, validate nested PR thread responses and record incident cohort action-taken evidence without claiming qualification; include the exact changed sources and ledger in the scoped release and regenerate source inventory.",
     "Negotiate extended reporter readiness for bounded conformance pagination and call-bound validator type evidence; keep approved payload bytes unchanged and block unsupported receivers before dispatch. Add HTTP submission regression coverage.",

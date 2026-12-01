@@ -43,7 +43,13 @@ class GitHubEvidencePolicyTest {
             put("status_coverage", coverage)
         }
         val checkpoint = GitHubStatusRequest.checkpoint(
-            emptyList(), emptyMap(), 1000, 0, "repository health", null, report,
+            emptyList(),
+            emptyMap(),
+            1000,
+            0,
+            "repository health",
+            null,
+            report,
             buildJsonObject { put("remaining_calls", 28) }
         )
         assertEquals(JsonArray(missing.map(::JsonPrimitive)), checkpoint["missing_observations"])

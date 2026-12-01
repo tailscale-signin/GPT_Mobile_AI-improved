@@ -81,10 +81,12 @@ class GitHubAcceptanceRecoveryCheckpointTest {
         }
         // Missing or foreign request identity must not silently narrow a legacy task.
         val legacy = GitHubTestChecklist.checkpoint(task, emptyMap(), remainingToolCalls = 173)
-        val foreign = JsonObject(legacy + mapOf(
-            "request_digest" to JsonPrimitive(GitHubEvidenceBook.digest("different task")),
-            "pagination_resume" to json("""{"mode":"BOUNDED_CONFORMANCE"}""")
-        ))
+        val foreign = JsonObject(
+            legacy + mapOf(
+                "request_digest" to JsonPrimitive(GitHubEvidenceBook.digest("different task")),
+                "pagination_resume" to json("""{"mode":"BOUNDED_CONFORMANCE"}""")
+            )
+        )
         assertEquals(JsonPrimitive(true), GitHubIntegrationReport.stopReason(task, emptyMap(), emptyList(), 173, foreign)["exhaustive_inventory_required"])
         assertEquals(JsonPrimitive(true), GitHubIntegrationReport.stopReason(task, emptyMap(), emptyList(), 173, legacy)["exhaustive_inventory_required"])
     }

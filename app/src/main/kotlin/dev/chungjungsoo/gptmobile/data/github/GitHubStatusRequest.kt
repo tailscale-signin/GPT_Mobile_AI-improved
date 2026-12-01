@@ -286,17 +286,19 @@ internal object GitHubStatusRequest {
                     if (next == null && policyAccessRequired) put("automatic_retry_allowed", false)
                     put(
                         "detail",
-                        (when (code) {
-                            "TOOL_BUDGET_EXHAUSTED" -> "The accepted tool allowance is exhausted. The next read and unmet criteria are retained; further reads require a new allowance."
-                            "STATUS_READ_PENDING" -> "An authorized read remains in the status plan. Completed observations and their exact revisions are retained."
-                            "STATUS_OBSERVATION_UNAVAILABLE" -> (policy?.get("reason") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-                                ?: if (policyAccessRequired) {
-                                    "The selected connection could not observe the complete required-check policy. Retain the observed policy source and restore access to the unavailable endpoint before refreshing this branch at its current head. Missing or inaccessible protection does not prove the absence of requirements; repeating the unchanged read does not close this gap."
-                                } else {
-                                    "No further authorized status read is available. Unobserved policy, checks or review decisions remain unknown; inspect the retained gaps and read failures."
-                                }
-                            else -> "All accepted status observations are complete within their recorded scope."
-                        }) + if (!complete && missingObservations.isNotEmpty()) {
+                        (
+                            when (code) {
+                                "TOOL_BUDGET_EXHAUSTED" -> "The accepted tool allowance is exhausted. The next read and unmet criteria are retained; further reads require a new allowance."
+                                "STATUS_READ_PENDING" -> "An authorized read remains in the status plan. Completed observations and their exact revisions are retained."
+                                "STATUS_OBSERVATION_UNAVAILABLE" -> (policy?.get("reason") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                                    ?: if (policyAccessRequired) {
+                                        "The selected connection could not observe the complete required-check policy. Retain the observed policy source and restore access to the unavailable endpoint before refreshing this branch at its current head. Missing or inaccessible protection does not prove the absence of requirements; repeating the unchanged read does not close this gap."
+                                    } else {
+                                        "No further authorized status read is available. Unobserved policy, checks or review decisions remain unknown; inspect the retained gaps and read failures."
+                                    }
+                                else -> "All accepted status observations are complete within their recorded scope."
+                            }
+                        ) + if (!complete && missingObservations.isNotEmpty()) {
                             " Missing observations: " + missingObservations.joinToString("; ") + "."
                         } else {
                             ""

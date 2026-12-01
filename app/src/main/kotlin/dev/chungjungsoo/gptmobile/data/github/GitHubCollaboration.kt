@@ -200,6 +200,7 @@ internal object GitHubCollaboration {
                 put("after", after?.let(::JsonPrimitive) ?: JsonNull)
             }
         )
+
         // A malformed nested GraphQL response must not become an opaque cast
         // exception or a successful empty thread page. Keep evidence limited to
         // fixed public contract paths; never copy remote error text or bodies.

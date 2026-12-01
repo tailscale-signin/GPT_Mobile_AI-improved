@@ -433,7 +433,8 @@ internal object ToolArgumentValidator {
         }
         if (toolName == "read_url") return readUrlCorrection(arguments, schema)
         val operation = toolName.githubOperationFamily()
-        if (operation == "github_issue" && arguments["action"] == JsonPrimitive("get") &&
+        if (operation == "github_issue" &&
+            arguments["action"] == JsonPrimitive("get") &&
             arguments.keys.all { it in setOf("action", "owner", "repo", "issue_number") } &&
             ("owner" in arguments) == ("repo" in arguments) &&
             listOf("owner", "repo").all { key ->

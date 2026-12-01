@@ -227,7 +227,7 @@
     "desktop/repository_validation_panel.py": "a177f99761bf127569b66c8fcbd71f3e6c2de5f0d84cb890eea570a01304d5b3",
     "desktop/requirements-build.txt": "dc0a354074529c728128f45f6df0687f609c40a7854d41bb4c200e36e1611b87",
     "desktop/schedule_panel.py": "9d3299c84b6d863ae7e34029ef9dceec7b07c9f1b215ca1167f8e94814d2bf2b",
-    "desktop/smoke_windows.py": "cefbd80e2b1100aaf4ad3758c42bc63e3d804081ca778dad5e8a1892a04621d1",
+    "desktop/smoke_windows.py": "e04a0297b08d0ba6b18472ef69c4cee55b2bc5c53e814aac74362076a726de0a",
     "desktop/theme.py": "76060e336c78c886dedfc1b70573b6f193f1bf58b5558044e517ba78662d43a5",
     "desktop/token_history.py": "14f5a5ac84f9b04349c0972a0260ff4673cd7b56b774fdb407bd9498d48ee484",
     "desktop/tray.py": "953e572fdecf557b7535f07c5e851513cefafcac98e3f7ff3ae9dc322ea269e6",

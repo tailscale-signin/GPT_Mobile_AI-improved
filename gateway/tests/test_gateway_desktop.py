@@ -760,6 +760,64 @@ class StopRecoveryTests(unittest.TestCase):
         manager.child.terminate.assert_not_called()
 
 
+class InstallerStopSmokeTests(unittest.TestCase):
+    def test_stop_smoke_retries_matching_refusal_with_original_command_budget(self):
+        from desktop import smoke_windows
+        clock = [0.0]
+        request = Mock(side_effect=[
+            smoke_windows.ManagerRequestError({'error': smoke_windows.BUSY_STOP_ERROR}),
+            {'accepted': True, 'id': 'confirmed'},
+        ])
+        with patch.object(smoke_windows, 'request', request), patch('time.monotonic', side_effect=lambda: clock[0]), \
+                patch('time.sleep', side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)):
+            self.assertEqual({'accepted': True, 'id': 'confirmed'}, smoke_windows.request_stop_when_idle('fixture'))
+        self.assertEqual(2, request.call_count)
+        self.assertEqual([50, 49.75], [call.kwargs['timeout'] for call in request.call_args_list])
+
+    def test_stop_smoke_persistent_refusal_keeps_idle_window(self):
+        from desktop import smoke_windows
+        clock = [0.0]
+        request = Mock(side_effect=smoke_windows.ManagerRequestError({'error': smoke_windows.BUSY_STOP_ERROR}))
+        with patch.object(smoke_windows, 'request', request), patch('time.monotonic', side_effect=lambda: clock[0]), \
+                patch('time.sleep', side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)):
+            with self.assertRaises(smoke_windows.ManagerRequestError):
+                smoke_windows.request_stop_when_idle('fixture')
+        self.assertEqual(2, clock[0])
+        self.assertEqual(8, request.call_count)
+
+    def test_stop_smoke_never_replays_unknown_outcome_or_other_refusal(self):
+        from desktop import smoke_windows
+        for failure in (TimeoutError('unknown'), smoke_windows.ManagerRequestError({'error': 'Other refusal'})):
+            with self.subTest(failure=type(failure)):
+                request = Mock(side_effect=failure)
+                with patch.object(smoke_windows, 'request', request), patch('time.sleep') as sleep:
+                    with self.assertRaises(type(failure)):
+                        smoke_windows.request_stop_when_idle('fixture')
+                request.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_stop_smoke_retains_failure_receipt_before_raising(self):
+        from desktop import smoke_windows
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / 'output'
+            child = Mock()
+            child.poll.return_value = None
+            atomic_json(root / 'status.json', {'state': 'running', 'version': VERSION})
+            with patch.object(smoke_windows, 'request_stop_when_idle',
+                              side_effect=smoke_windows.ManagerRequestError({'error': smoke_windows.BUSY_STOP_ERROR})):
+                with self.assertRaises(AssertionError) as raised:
+                    smoke_windows.stop_checked(root, child, 'fixture stop', output)
+            self.assertIsInstance(raised.exception.__cause__, smoke_windows.ManagerRequestError)
+            child.wait.assert_not_called()
+            receipt = json.loads((output / 'smoke-failure.json').read_text(encoding='utf-8'))
+            self.assertEqual('fixture stop', receipt['phase'])
+            self.assertFalse(receipt['stopAcknowledged'])
+            self.assertTrue(receipt['stopRequestRefusedBusy'])
+            self.assertEqual('ManagerRequestError', receipt['stopRequestErrorType'])
+            self.assertEqual('running', receipt['supervisorState'])
+
+
 class MaintenanceTests(unittest.TestCase):
     def prepare_when_idle(self, http, url, headers):
         # A resumed engine may be inside a physical repository-maintenance tick.

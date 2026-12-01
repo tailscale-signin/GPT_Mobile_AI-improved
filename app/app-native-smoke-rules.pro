@@ -84,3 +84,11 @@
 -keep class dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStore { *; }
 -keep class dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus { *; }
 -keep class dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState { *; }
+
+# The Sopro audition reads the production asset descriptors from the separate
+# test APK. Retain only the three getters it calls; production rules are unchanged.
+-keepclassmembers class dev.chungjungsoo.gptmobile.data.voice.LocalVoiceAsset {
+    java.util.List getUrls();
+    java.lang.String getName();
+    long getBytes();
+}

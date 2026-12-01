@@ -14,6 +14,7 @@ import kotlinx.serialization.json.put
 /** One initial rejection and one correction per unchanged constraint in the accepted task. */
 internal class ToolArgumentRepairBudget {
     private val failures = linkedMapOf<String, Int>()
+    private val maxConstraints = 128
 
     @Synchronized
     fun snapshot(): List<JsonObject> = failures.map { (signature, attempt) ->
@@ -30,7 +31,7 @@ internal class ToolArgumentRepairBudget {
             val signature = (receipt["argument_repair_signature_hash"] as? JsonPrimitive)?.contentOrNull ?: continue
             val attempt = (receipt["argument_repair_attempt"] as? JsonPrimitive)?.intOrNull ?: continue
             if (!signature.matches(Regex("[a-f0-9]{64}")) || attempt !in 1..2) continue
-            if (failures.size < 128 || signature in failures) failures[signature] = maxOf(failures[signature] ?: 0, attempt)
+            if (failures.size < maxConstraints || signature in failures) failures[signature] = maxOf(failures[signature] ?: 0, attempt)
         }
     }
 
@@ -47,8 +48,11 @@ internal class ToolArgumentRepairBudget {
         }
         val signature = MessageDigest.getInstance("SHA-256").digest(identity.toString().toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        val attempt = ((failures[signature] ?: 0) + 1).coerceAtMost(2)
-        if (failures.size < 128 || signature in failures) failures[signature] = attempt
+        val previous = failures[signature]
+        // Never grant an untracked correction opportunity when the durable ledger is full.
+        val capacityReached = previous == null && failures.size >= maxConstraints
+        val attempt = if (capacityReached) 2 else ((previous ?: 0) + 1).coerceAtMost(2)
+        if (!capacityReached) failures[signature] = attempt
         val rejected = ToolArgumentValidator.rejection(callId, definition.name, arguments, definition.inputSchema, errors, readRules, ciRejections, searchValidationOwner, catalog)
         val exhausted = attempt >= 2
         val payload = (rejected.content as ToolResultContent.Json).value as JsonObject
@@ -58,8 +62,15 @@ internal class ToolArgumentRepairBudget {
                 JsonObject(
                     (payload - "correction_calls" - "correction_call") + buildJsonObject {
                         put("corrected_proposal_limit", 0)
-                        put("reason", "ARGUMENT_REPAIR_EXHAUSTED")
-                        put("message", "Repeated proposals still violate the same declared constraints. No action was dispatched. Finish from retained evidence if this is the only remaining work; valid corrected arguments and other authorized operations remain available.")
+                        put("reason", if (capacityReached) "ARGUMENT_REPAIR_LEDGER_FULL" else "ARGUMENT_REPAIR_EXHAUSTED")
+                        put(
+                            "message",
+                            if (capacityReached) {
+                                "The bounded argument repair ledger is full. No action was dispatched and no new correction allowance was issued. Valid proposals and other authorized operations remain available."
+                            } else {
+                                "Repeated proposals still violate the same declared constraints. No action was dispatched. Finish from retained evidence if this is the only remaining work; valid corrected arguments and other authorized operations remain available."
+                            }
+                        )
                     }
                 )
             )
@@ -68,12 +79,13 @@ internal class ToolArgumentRepairBudget {
         }
         return rejected.copy(
             content = content,
-            sharedResult = attempt > 1,
+            sharedResult = !capacityReached && attempt > 1,
             executionReceipt = JsonObject(
                 rejected.executionReceipt.orEmpty() + buildJsonObject {
                     put("argument_repair_signature_hash", signature)
                     put("argument_repair_attempt", attempt)
                     put("argument_repair_exhausted", exhausted)
+                    put("argument_repair_ledger_full", capacityReached)
                     put("argument_repair_pending", correctionPending)
                 }
             )

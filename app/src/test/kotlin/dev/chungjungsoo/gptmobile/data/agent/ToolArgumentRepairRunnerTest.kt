@@ -47,6 +47,33 @@ class ToolArgumentRepairRunnerTest {
         assertEquals(JsonPrimitive(true), second.executionReceipt?.get("argument_repair_exhausted"))
     }
 
+    @Test fun fullRepairLedgerRejectsUntrackedConstraintsWithoutEvictingEarlierFailures() {
+        val budget = ToolArgumentRepairBudget()
+        fun reject(target: ToolArgumentRepairBudget, index: Int): AgentToolResult {
+            val arguments = buildJsonObject { put("unknown_$index", 1) }
+            return target.rejection("call-$index", definition, arguments, ToolArgumentValidator.errors(arguments, definition.inputSchema))
+        }
+        repeat(128) { index ->
+            val result = reject(budget, index)
+            assertEquals(JsonPrimitive(1), result.executionReceipt?.get("argument_repair_attempt"))
+        }
+        val restored = ToolArgumentRepairBudget()
+        restored.restore(budget.snapshot())
+        val overflow = reject(restored, 128)
+        val payload = (overflow.content as ToolResultContent.Json).value as JsonObject
+        assertEquals(JsonPrimitive("ARGUMENT_REPAIR_LEDGER_FULL"), payload["reason"])
+        assertEquals(JsonPrimitive(0), payload["corrected_proposal_limit"])
+        assertEquals(JsonPrimitive(true), overflow.executionReceipt?.get("argument_repair_ledger_full"))
+        assertFalse(overflow.dispatched)
+        assertFalse(overflow.sharedResult)
+        assertFalse(DiscoveryArgumentProgress.pending(overflow))
+        assertEquals(128, restored.snapshot().size)
+        val original = reject(restored, 0)
+        assertEquals(JsonPrimitive(true), original.executionReceipt?.get("argument_repair_exhausted"))
+        assertEquals(JsonPrimitive(false), original.executionReceipt?.get("argument_repair_ledger_full"))
+        assertTrue(original.sharedResult)
+    }
+
     @Test fun explicitContinueRestoresTheSameConstraintBudgetInsideBoundNativeTools() = runBlocking {
         val arguments = buildJsonObject { put("number", 1) }
         val rejected = ToolArgumentRepairBudget().rejection("original", definition, arguments, ToolArgumentValidator.errors(arguments, definition.inputSchema))

@@ -613,7 +613,7 @@ jobs:
         run: python3 scripts/resolve_validation_base.py
       - name: Install repository contract dependencies
         run: |
-          python3 -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-ci.txt
+          python3 -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-ci.txt -r scripts/requirements-sopro-dsp-ci.txt
       - name: Repository contracts and workflow policy
         run: |
           bash scripts/validate-local.sh fast

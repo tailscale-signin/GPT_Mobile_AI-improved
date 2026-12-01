@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Provision the existing hash-pinned Sopro DSP NumPy oracle in repository-contract validation so all discovered offline DSP regressions execute instead of failing import; retain the dedicated speech workflow and every qualification gate.",
     "Preserve self-validated independent fresh CI job and bounded source-read guidance after argument repair exhaustion without reopening automatic correction, authorization or execution budgets; add regression coverage and refresh source audit fingerprints.",
     "Synchronize reviewed Airbnb and Hacker News dependency overlay digests with registry-resolved cross-spawn security lockfile repairs; validate committed overlay hashes in the marketplace contract suite.",
     "Bind textual continuation to the accepted queue's repository, branch, connection and primary profile whenever observed; preserve the admitted task root through preparation, and never mistake a same-branch revision advance for a workspace switch.",

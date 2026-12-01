@@ -29,6 +29,20 @@ internal object GitHubTaskContinuity {
         return source != target
     }
 
+    /**
+     * A known selection change is a task boundary. Missing legacy metadata is
+     * not proof of a mismatch; the stricter lookup-report gate remains separate.
+     * Moving the same branch to a new SHA does not change its workspace identity.
+     */
+    fun conflictsWithSelectedWorkspace(previous: String, current: String, selected: GitHubConversationContext?, saved: GitHubConversationContext?): Boolean {
+        val source = headerRepository(previous)
+        val target = headerRepository(current)
+        if (selected == null) return saved != null || source != null || target != null
+        if (saved != null && !saved.sameWorkspace(selected)) return true
+        val expected = GitHubRepositoryContext(selected.owner.lowercase(java.util.Locale.ROOT), selected.repo.lowercase(java.util.Locale.ROOT), selected.ref)
+        return listOfNotNull(source, target).any { it != expected }
+    }
+
     /** An unwrapped source needs its own accepted queue snapshot. Null leaves ordinary chat recovery available. */
     fun sharesLookupWorkspace(previous: String, current: String, selected: GitHubConversationContext? = null, saved: GitHubConversationContext? = null): Boolean? {
         val source = headerRepository(previous)

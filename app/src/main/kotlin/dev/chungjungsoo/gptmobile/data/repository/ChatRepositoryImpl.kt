@@ -3380,8 +3380,27 @@ class ChatRepositoryImpl(
         val taskRecovery = if (resumeDescriptor != null) {
             dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(savedUserTurns, resumeDescriptor)
         } else {
-            dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(savedUserTurns) { prior, latest ->
-                val saved = if (github != null) pendingPromptDao?.savedGitHubWorkspace(prior) else null
+            val latestId = savedUserTurns.lastOrNull()?.id
+            val savedWorkspaces = mutableMapOf<Int, dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext?>()
+            suspend fun savedWorkspace(message: MessageV2): dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? {
+                if (message.id !in savedWorkspaces) savedWorkspaces[message.id] = pendingPromptDao?.savedGitHubWorkspace(message)
+                return savedWorkspaces[message.id]
+            }
+            dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(
+                savedUserTurns,
+                hasWorkspaceConflict = { prior, target ->
+                    val original = savedWorkspace(prior)
+                    val selected = if (target.id == latestId) github else savedWorkspace(target)
+                    when {
+                        target.id == latestId || selected != null ->
+                            dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.conflictsWithSelectedWorkspace(prior.content, target.content, selected, original)
+                        original != null ->
+                            dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.conflictsWithSelectedWorkspace(target.content, prior.content, original, null)
+                        else -> false
+                    }
+                }
+            ) { prior, latest ->
+                val saved = if (github != null) savedWorkspace(prior) else null
                 val sameWorkspace = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.sharesLookupWorkspace(prior.content, latest.content, github, saved)
                 if (sameWorkspace == false || (github == null && sameWorkspace == true)) return null
                 sameWorkspace
@@ -4920,7 +4939,11 @@ class ChatRepositoryImpl(
         val limits = stage?.writerRequestPlan?.let { plan ->
             planningBudget.copy(contextTokens = minOf(planningBudget.contextTokens, plan.contextTokens ?: Int.MAX_VALUE), outputTokens = plan.effectiveOutputTokens)
         } ?: planningBudget
-        val turnKey = stage?.acceptedTask?.rootWorkId ?: taskRecovery?.let { "${effectiveUserMessages.lastOrNull()?.chatId}:${it.sourceMessageId}" } ?: dev.chungjungsoo.gptmobile.data.agent.rootWorkId(savedUserTurns, runId)
+        // The accepted recovery resolver has checked the durable workspace.
+        // Do not reconstruct a different root from text after that admission.
+        val turnKey = stage?.acceptedTask?.rootWorkId ?: input.acceptedSourceMessageId?.takeIf { it > 0 }?.let { sourceId ->
+            effectiveUserMessages.lastOrNull()?.let { "${it.chatId}:$sourceId" }
+        } ?: dev.chungjungsoo.gptmobile.data.agent.rootWorkId(savedUserTurns, runId)
         dev.chungjungsoo.gptmobile.data.delegation.DelegationRunControls.register(runId)
         val admittedProfiles = settingRepository.fetchPlatformV2s()
         val admittedFeatures = settingRepository.getFeatureSettings()

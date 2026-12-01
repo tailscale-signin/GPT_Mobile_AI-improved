@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Bind textual continuation to the accepted queue's repository, branch, connection and primary profile whenever observed; preserve the admitted task root through preparation, and never mistake a same-branch revision advance for a workspace switch.",
     "Retain a bounded, read-only npm registry-resolved cross-spawn lockfile repair candidate on the matching failed dependency audit, without bypassing the original security gate or automatically publishing changes.",
     "Keep new compound requests separate from retrospective diagnostic controls, and fence textual task recovery and repeated integration requests against explicit repository or branch changes.",
     "Keep task-acceptance blockers and recovery actions visible when a legacy response flow is completed; require reconciliation for unknown remote outcomes rather than suppressing recovery.",

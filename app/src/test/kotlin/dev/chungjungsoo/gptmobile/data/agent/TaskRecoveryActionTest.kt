@@ -102,6 +102,42 @@ class TaskRecoveryActionTest {
         assertNull(resolveTaskRecovery(listOf(original, user(2, workspace("release", "primary-only")), user(3, workspace("main", "Continue")))))
     }
 
+    @Test fun rawContinuationChecksPersistedWorkspaceAndKeepsTheAcceptedTaskRoot() {
+        val scope = dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext("account", "teams", "app", "main", "a".repeat(40), "profile")
+        val task = user(1, "Test all authorized GitHub tools")
+        val retry = user(2, "Continue")
+        fun recover(selected: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext?, history: List<MessageV2> = listOf(task, retry), saved: Map<Int, dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext> = mapOf(1 to scope)): ResolvedTaskRecovery? =
+            resolveTaskRecovery(
+                history,
+                hasWorkspaceConflict = { prior, target ->
+                    val original = saved[prior.id]
+                    val destination = if (target.id == history.last().id) selected else saved[target.id]
+                    if (target.id == history.last().id || destination != null) {
+                        dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.conflictsWithSelectedWorkspace(prior.content, target.content, destination, original)
+                    } else {
+                        false
+                    }
+                }
+            ) { prior, latest ->
+                dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.sharesLookupWorkspace(prior.content, latest.content, selected, saved[prior.id])
+            }
+
+        assertEquals(1, recover(scope.copy(commitSha = "b".repeat(40)))?.sourceMessageId)
+        assertEquals(1, recover(scope, saved = emptyMap())?.sourceMessageId)
+        assertNull(recover(null))
+        assertNull(recover(scope.copy(repo = "other")))
+        assertNull(recover(scope.copy(ref = "release")))
+        assertNull(recover(scope.copy(connectionUid = "other-account")))
+        assertNull(recover(scope.copy(mainProfileUid = "other-profile")))
+
+        val newer = user(3, task.content)
+        val newScope = scope.copy(ref = "release")
+        val observed = mapOf(1 to scope, 3 to newScope)
+        assertNull(recover(newScope, listOf(task, newer), observed))
+        assertEquals(3, recover(newScope, listOf(task, newer, user(4, "Continue")), observed)?.sourceMessageId)
+        assertNull(recover(scope, listOf(task, user(2, "primary-only"), user(4, "Continue")), mapOf(1 to scope, 2 to newScope)))
+    }
+
     @Test fun compoundFailureQuestionCreatesAnIndependentEngineeringTask() {
         val original = user(1, "Review PR #42")
         val reconstruction = user(2, "Why did the previous response stop? Then reconstruct the GitHub intelligence system.")

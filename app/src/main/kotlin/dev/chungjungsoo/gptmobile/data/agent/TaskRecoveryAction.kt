@@ -75,7 +75,15 @@ internal fun resolveTaskRecovery(messages: List<MessageV2>): ResolvedTaskRecover
     GitHubTaskContinuity.sharesLookupWorkspace(prior.content, latest.content)
 }
 
-internal inline fun resolveTaskRecovery(messages: List<MessageV2>, sharesLookupWorkspace: (MessageV2, MessageV2) -> Boolean?): ResolvedTaskRecovery? {
+internal inline fun resolveTaskRecovery(messages: List<MessageV2>, sharesLookupWorkspace: (MessageV2, MessageV2) -> Boolean?): ResolvedTaskRecovery? =
+    resolveTaskRecovery(messages, { _, _ -> false }, sharesLookupWorkspace)
+
+/** Durable workspace conflicts supplement textual boundaries without inventing missing legacy bindings. */
+internal inline fun resolveTaskRecovery(
+    messages: List<MessageV2>,
+    hasWorkspaceConflict: (MessageV2, MessageV2) -> Boolean,
+    sharesLookupWorkspace: (MessageV2, MessageV2) -> Boolean?
+): ResolvedTaskRecovery? {
     val latest = messages.lastOrNull() ?: return null
     val current = latest.content
     val previous = messages.dropLast(1).filter { it.chatId == latest.chatId && it.platformType == null }
@@ -97,12 +105,18 @@ internal inline fun resolveTaskRecovery(messages: List<MessageV2>, sharesLookupW
     val repositoryFollowUp = requiresNativeGitHubAcceptance(priorTask.content, true) &&
         dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.continuation(current)
     val action = explicitAction ?: if (lookupReport || equivalent || repositoryFollowUp) TaskRecoveryAction.CONTINUE_RUN else return null
+    if (hasWorkspaceConflict(priorTask, latest)) return null
     // Walk the persisted intent chain, skipping controls and diagnostic questions. Never
     // cross an unrelated substantive request or derive identity from matching text alone.
     if (dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(priorTask.content)) {
         while (sourceIndex > 0) {
             val older = previous.take(sourceIndex).indexOfLast { substantive(it) }
-            if (older < 0 || !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reuse(previous[sourceIndex].content, previous[older].content)) break
+            if (older < 0 ||
+                !GitHubTaskContinuity.reuse(previous[sourceIndex].content, previous[older].content) ||
+                hasWorkspaceConflict(previous[older], previous[sourceIndex])
+            ) {
+                break
+            }
             sourceIndex = older
         }
     }
@@ -111,7 +125,13 @@ internal inline fun resolveTaskRecovery(messages: List<MessageV2>, sharesLookupW
     // A bare textual command cannot cross an explicit workspace change. An
     // exact, separately authorized native resume descriptor is handled above.
     if (GitHubTaskContinuity.conflictingWorkspaceHeaders(source.content, current) ||
-        intervening.any { GitHubTaskContinuity.conflictingWorkspaceHeaders(source.content, it.content) || GitHubTaskContinuity.conflictingWorkspaceHeaders(it.content, current) }
+        hasWorkspaceConflict(source, latest) ||
+        intervening.any {
+            GitHubTaskContinuity.conflictingWorkspaceHeaders(source.content, it.content) ||
+                GitHubTaskContinuity.conflictingWorkspaceHeaders(it.content, current) ||
+                hasWorkspaceConflict(source, it) ||
+                hasWorkspaceConflict(it, latest)
+        }
     ) {
         return null
     }

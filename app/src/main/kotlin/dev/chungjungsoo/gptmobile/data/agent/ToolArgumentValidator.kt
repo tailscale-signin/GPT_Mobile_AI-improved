@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -222,6 +223,25 @@ internal object ToolArgumentValidator {
                     }
                     val declaredFields = (schema["properties"] as? JsonObject).orEmpty().keys
                     put("argument_validation_call_id", callId)
+                    put("argument_validation_schema_fingerprint", ToolContractFingerprint.schema(schema))
+                    put(
+                        "argument_validation_types",
+                        buildJsonObject {
+                            for (field in listOf("names", "page", "per_page")) {
+                                if (field !in declaredFields) continue
+                                val value = arguments[field] ?: continue
+                                put(
+                                    field,
+                                    when (value) {
+                                        JsonNull -> "null"
+                                        is JsonArray -> "array"
+                                        is JsonObject -> "object"
+                                        is JsonPrimitive -> if (value.isString) "string" else if (value.booleanOrNull != null) "boolean" else "number"
+                                    }
+                                )
+                            }
+                        }
+                    )
                     if (schema["additionalProperties"] == JsonPrimitive(false)) {
                         val hashes = arguments.keys.asSequence().filterNot(declaredFields::contains).sorted().take(8)
                             .mapNotNull { IssueReportContext.identifierHash("undeclared-tool-field", it) }.map(::JsonPrimitive).toList()
@@ -333,6 +353,17 @@ internal object ToolArgumentValidator {
         return JsonObject(corrected).takeIf { it != arguments && errors(it, schema).isEmpty() }
     }
 
+    /** Decode only one bounded, flat, distinct list. A JSON-shaped scalar is never a tool name. */
+    internal fun encodedDiscoveryNames(value: JsonElement?): JsonArray? {
+        val literal = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        if (literal.length !in 2..2048 || !literal.trimStart().startsWith("[")) return null
+        val decoded = runCatching { Json.parseToJsonElement(literal) }.getOrNull() as? JsonArray ?: return null
+        if (decoded.size !in 1..12 || decoded.distinct().size != decoded.size) return null
+        return decoded.takeIf { names ->
+            names.all { name -> name is JsonPrimitive && name.isString && name.content.isNotBlank() && name.content.length <= 160 }
+        }
+    }
+
     private fun discoveryCorrection(toolName: String, arguments: JsonObject, schema: JsonObject): JsonObject? {
         if (toolName == ProgressiveToolCatalog.NAME &&
             arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
@@ -377,8 +408,13 @@ internal object ToolArgumentValidator {
             if (name != null && (query != null || arguments["query"] in setOf(null, JsonNull))) {
                 // This is a new local discovery proposal, not automatic scalar-name authorization.
                 // Preserve the literal selector as one name; never split it or infer a replacement.
+                val discoveryNames = if (name.content.trimStart().startsWith("[")) {
+                    encodedDiscoveryNames(name) ?: return null
+                } else {
+                    JsonArray(listOf(name))
+                }
                 val discovery = buildJsonObject {
-                    put("names", JsonArray(listOf(name)))
+                    put("names", discoveryNames)
                     query?.let { put("query", it) }
                     put("catalog_only", true)
                 }
@@ -391,7 +427,9 @@ internal object ToolArgumentValidator {
         }
         if (toolName == "read_url") return readUrlCorrection(arguments, schema)
         val operation = toolName.githubOperationFamily()
-        if (operation == "github_pr" && arguments["action"] == JsonPrimitive("list")) {
+        if (operation == "github_pr" && arguments["action"] == JsonPrimitive("list") ||
+            operation == "github_ci" && arguments["action"] == JsonPrimitive("runs")
+        ) {
             val properties = schema["properties"] as? JsonObject
             val pageSchema = properties?.get("per_page") as? JsonObject
             if (pageSchema?.get("type") != JsonPrimitive("integer") || "view_cursor" in arguments) return null

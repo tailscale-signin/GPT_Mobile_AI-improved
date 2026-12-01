@@ -607,6 +607,17 @@ class ProgressiveToolCatalog(
     internal fun canonicalArguments(arguments: JsonObject): JsonObject {
         if (arguments.keys.any { it !in setOf("query", "names", "action", "repository_hint", "catalog_only") }) return arguments
         val normalized = arguments.filterNot { (key, value) -> key in setOf("query", "names") && value == JsonNull }.toMutableMap()
+        // Some providers encode an entire names array as a JSON string. Recover
+        // only exact local inventory names, with no action or cold acquisition.
+        if (arguments.keys.all { it in setOf("query", "names", "catalog_only") } &&
+            arguments["catalog_only"] in setOf(null, JsonPrimitive(true))
+        ) {
+            val decoded = ToolArgumentValidator.encodedDiscoveryNames(arguments["names"])
+            if (decoded != null && decoded.all { name -> candidates[(name as JsonPrimitive).content]?.modelVisible == true }) {
+                normalized["names"] = decoded
+                normalized["catalog_only"] = JsonPrimitive(true)
+            }
+        }
         // A null action selects no backend action. Recover only explicit local
         // queries or exact visible names, without acquiring another connection.
         if (normalized["action"] == JsonNull &&

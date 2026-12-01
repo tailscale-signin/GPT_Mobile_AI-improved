@@ -274,6 +274,45 @@ class ProgressiveToolCatalogTest {
         assertEquals(0, acquisitions)
     }
 
+    @Test fun encodedNamesArrayRecoversLocallyAndNeverWrapsTheWholeArrayAsOneName() = runTest {
+        var acquisitions = 0
+        val names = listOf("github_context", "github_decide", "github_read", "github_search")
+        val definitions = names.map { AgentToolDefinition(it, "Local fixture", JsonObject(emptyMap())) }
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect GitHub", acquireCold = { _, _ ->
+            acquisitions++
+            emptyList()
+        })
+        val expectedNames = JsonArray(names.map(::JsonPrimitive))
+        val encoded = buildJsonObject { put("names", expectedNames.toString()) }
+        val expected = buildJsonObject {
+            put("names", expectedNames)
+            put("catalog_only", true)
+        }
+        assertEquals(expected, catalog.canonicalArguments(encoded))
+        assertTrue(ToolArgumentValidator.errors(encoded, catalog.definition.inputSchema).isNotEmpty())
+        assertTrue(ToolArgumentValidator.errors(expected, catalog.definition.inputSchema).isEmpty())
+        val recovered = catalog.execute("encoded-array", encoded)
+        assertFalse(recovered.isError)
+        assertFalse(recovered.dispatched)
+        val emptyCatalog = ProgressiveToolCatalog(emptyList(), "Inspect GitHub")
+        val rejected = emptyCatalog.execute("unknown-array", encoded)
+        assertTrue(rejected.isError)
+        val payload = (rejected.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(expected, payload.getValue("correction_call").jsonObject.getValue("arguments"))
+        assertEquals(JsonPrimitive("string"), rejected.executionReceipt?.get("argument_validation_types")?.jsonObject?.get("names"))
+
+        val nested = buildJsonObject { put("names", JsonArray(listOf(expectedNames)).toString()) }
+        val duplicates = buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive(names.first()), JsonPrimitive(names.first()))).toString()) }
+        for (unsafe in listOf(nested, duplicates, JsonObject(encoded + ("catalog_only" to JsonPrimitive(false))), JsonObject(encoded + ("action" to JsonPrimitive("status"))))) {
+            assertEquals(unsafe, catalog.canonicalArguments(unsafe))
+            val result = catalog.execute("unsafe", unsafe)
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            assertFalse("correction_call" in (result.content as ToolResultContent.Json).value.jsonObject)
+        }
+        assertEquals(0, acquisitions)
+    }
+
     @Test fun oversizedFullContextStillAllowsItsFittingInspectContract() {
         val full = GitHubOperationTool.definition("github_context", "github_context__native").copy(description = "long schema ".repeat(2000))
         val inspect = GitHubOperationTool.definition("github_context_inspect", "github_context_inspect__native")

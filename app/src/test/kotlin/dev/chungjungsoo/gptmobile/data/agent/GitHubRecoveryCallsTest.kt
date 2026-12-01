@@ -11,6 +11,30 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GitHubRecoveryCallsTest {
+    @Test fun quotedCiPageSizeRecoversWithoutChangingThePinnedHeadOrInvocation() {
+        val name = "github_ci__selected"
+        val arguments = buildJsonObject {
+            put("action", "runs")
+            put("commit_sha", "a".repeat(40))
+            put("page", 1)
+            put("per_page", "100")
+        }
+        val call = ProviderEvent.ToolCall("ci-page", name, arguments).captureProviderInvocation()
+        val selected = tool(name)
+        val corrected = GitHubRecoveryCalls.repairSourceRead(call, selected)
+        assertEquals(JsonObject(arguments + ("per_page" to JsonPrimitive(100))), corrected.arguments)
+        assertEquals(call.providerInvocation(), corrected.providerInvocation())
+        for (unsafe in listOf(
+            JsonObject(arguments + ("per_page" to JsonPrimitive("101"))),
+            JsonObject(arguments + ("per_page" to JsonPrimitive("1e2"))),
+            JsonObject(arguments + ("view_cursor" to JsonPrimitive("opaque"))),
+            JsonObject(arguments + ("action" to JsonPrimitive("jobs")))
+        )) {
+            val proposal = call.copy(arguments = unsafe)
+            assertEquals(proposal, GitHubRecoveryCalls.repairSourceRead(proposal, selected))
+        }
+    }
+
     @Test fun exactPinnedSourceRecipeSurvivesCompactionAndRoutesThroughReadAdmission() {
         val readName = "github_read__selected"
         val searchName = "github_search__selected"

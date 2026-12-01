@@ -138,6 +138,66 @@ class ToolArgumentDiagnosticsTest {
         }
     }
 
+    @Test fun ciRunsStringPageSizeCorrectionRetainsExactRepositoryHeadAndFilters() {
+        val schema = GitHubOperationTool.definition("github_ci").inputSchema
+        for (size in listOf("1", "25", "100", "0", "101", "12.5", "unknown")) {
+            val arguments = buildJsonObject {
+                put("action", "runs")
+                put("owner", "example-owner")
+                put("repo", "example-repo")
+                put("head_sha", "a".repeat(40))
+                put("status", "failure")
+                put("page", 2)
+                put("per_page", size)
+            }
+            assertTrue(ToolArgumentValidator.errors(arguments, schema).isNotEmpty())
+            val result = ToolArgumentValidator.rejection("ci-runs", "github_ci", arguments, schema)
+            assertFalse(result.dispatched)
+            val body = (result.content as ToolResultContent.Json).value as JsonObject
+            if (size in listOf("1", "25", "100")) {
+                val corrected = (body.getValue("correction_call") as JsonObject).getValue("arguments") as JsonObject
+                assertEquals(JsonObject(arguments + ("per_page" to JsonPrimitive(size.toInt()))), corrected)
+                assertTrue(ToolArgumentValidator.errors(corrected, schema).isEmpty())
+                assertTrue(GitHubOperationArguments.errors("github_ci", corrected).isEmpty())
+            } else {
+                assertFalse("correction_call" in body)
+            }
+        }
+    }
+
+    @Test fun explicitIssueGetOffersOnlyExactReadOnlyContextCorrection() {
+        val schema = GitHubOperationTool.definition("github_issue").inputSchema
+        val arguments = buildJsonObject {
+            put("action", "get")
+            put("owner", "example-owner")
+            put("repo", "example-repo")
+            put("issue_number", 42)
+        }
+        assertTrue(ToolArgumentValidator.errors(arguments, schema).isNotEmpty())
+        val result = ToolArgumentValidator.rejection("issue-get", "github_issue", arguments, schema)
+        assertFalse(result.dispatched)
+        val body = (result.content as ToolResultContent.Json).value as JsonObject
+        val corrected = (body.getValue("correction_call") as JsonObject).getValue("arguments") as JsonObject
+        assertEquals(JsonObject(arguments + ("action" to JsonPrimitive("context"))), corrected)
+        assertTrue(ToolArgumentValidator.errors(corrected, schema).isEmpty())
+        assertTrue(GitHubOperationArguments.errors("github_issue", corrected).isEmpty())
+
+        for (
+            unsafe in listOf(
+                JsonObject(arguments - "repo"),
+                JsonObject(arguments + ("issue_number" to JsonPrimitive("42"))),
+                JsonObject(arguments + ("issue_number" to JsonPrimitive(0))),
+                JsonObject(arguments + ("body" to JsonPrimitive("do not discard"))),
+                JsonObject(arguments + ("view_cursor" to JsonPrimitive("not-an-issued-cursor"))),
+            )
+        ) {
+            val rejected = ToolArgumentValidator.rejection("unsafe-get", "github_issue", unsafe, schema)
+            assertFalse(rejected.dispatched)
+            val rejection = (rejected.content as ToolResultContent.Json).value as JsonObject
+            assertFalse("correction_call" in rejection)
+        }
+    }
+
     @Test fun readerCorrectionPreservesFiltersAndUnknownKeysStayPrivateInReports() {
         val schema = Json.parseToJsonElement("""{"type":"object","properties":{"url":{"type":"string"},"includeLinks":{"type":"boolean"},"excludeDomains":{"type":"array","items":{"type":"string"}}},"required":["url"],"additionalProperties":false}""") as JsonObject
         val args = Json.parseToJsonElement("""{"url":"https://example.invalid","include_links":"true","excludeDomains":["example.org"]}""") as JsonObject

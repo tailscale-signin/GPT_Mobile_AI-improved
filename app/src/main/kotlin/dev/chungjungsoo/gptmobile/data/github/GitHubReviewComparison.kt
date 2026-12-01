@@ -90,10 +90,21 @@ internal object GitHubReviewComparison {
         return if (refs.size == 1) BaselineSelection(refs.single()) else BaselineSelection(invalid = true)
     }
 
+    /** Resolve an explicit read-only latest-PR comparison, never an incidental mention or mutation target. */
+    fun latestPullRequested(task: String): Boolean {
+        if (GitHubTaskContinuity.offlineEvidence(task) || GitHubRequestCompletion.requestsExecution(task)) return false
+        val text = request(GitHubRequestCompletion.intentText(task))
+        val selector = "(?:(?:the|my|our|this|selected)\\s+)?(?:repo(?:sitory)?['’]s\\s+)?(?:latest|newest|most recent)\\s+(?:open\\s+)?(?:pr|pull request)(?:\\s+branch)?\\b"
+        val review = "(?:review|inspect|compare|analy[sz]e|audit|investigate|examine|assess)"
+        return Regex("(?i)^$review\\s+$selector").containsMatchIn(text) ||
+            Regex("(?i)\\b(?:$review|analysis)\\b").containsMatchIn(text) &&
+            Regex("(?i)\\b(?:compared?\\s+(?:to|with|against)|compare.{1,180}?\\s+(?:to|with|against)|against|versus|vs\\.?)\\s+$selector").containsMatchIn(text)
+    }
+
     fun matches(task: String): Boolean {
         val request = request(task)
         val branch = "(?:(?:the|this|that|my|our|a|selected|current|feature|target|source|entire|latest|pr|pull request)\\s+){0,4}branch\\b"
-        return pullReview(task) != null ||
+        return pullReview(task) != null || latestPullRequested(task) ||
             "[github-workflow-preset:review_branch]" in request ||
             Regex("(?i)\\breview(?:\\s+and\\s+(?:fix|audit|inspect))?\\s+(?:(?:(?:all|the)\\s+){0,2}(?:changes|diff|code(?:/source)?|source(?:\\s+code)?)\\s+(?:on|in|of|for)\\s+)?$branch").containsMatchIn(request)
     }
@@ -140,6 +151,7 @@ internal object GitHubReviewComparison {
                     put("resume_allowed", false)
                     put("request_replay_allowed", false)
                     val recovery = original?.text("next_action")?.takeIf { it in resolutionRecoveryActions } ?: when {
+                        needsInput && checkpoint.text("state") == "PR_SELECTION_REQUIRED" -> "SELECT_REVIEW_PULL_REQUEST"
                         needsInput -> "SELECT_REVIEW_BASELINE"
                         configurationBlocked -> "RESTORE_AUTHORIZED_CONFIGURATION"
                         else -> "RESTORE_REVIEW_COMPARISON_EVIDENCE"
@@ -225,6 +237,8 @@ internal object GitHubReviewComparison {
     fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true): Plan? {
         if (!matches(task)) return null
         val explicitPull = pullReview(task)
+        val latestPull = explicitPull == null && latestPullRequested(task)
+        var selectedPull = explicitPull
         val eligible = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) && it["success"] == JsonPrimitive(true) }
         fun operation(row: JsonObject) = row.text("tool").githubOperationFamily()
         fun args(row: JsonObject) = row["arguments"] as? JsonObject ?: JsonObject(emptyMap())
@@ -242,7 +256,7 @@ internal object GitHubReviewComparison {
         // Native selection metadata is supplied by the resolved executor, not
         // by model text. Bind the first read to that target before any receipt.
         val nativeTargets = authorizedTools.filter {
-            it.modelVisible && (it.name.githubOperationFamily() == "github_context" || explicitPull != null && it.name.githubOperationFamily() == "github_pr")
+            it.modelVisible && (it.name.githubOperationFamily() == "github_context" || (explicitPull != null || latestPull) && it.name.githubOperationFamily() == "github_pr")
         }
             .mapNotNull { tool ->
                 val repository = tool.githubSelectedRepository?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) } ?: return@mapNotNull null
@@ -296,7 +310,8 @@ internal object GitHubReviewComparison {
                 put("state", code)
                 put("detail", detail)
                 put("comparison_policy", policy)
-                explicitPull?.let { put("pull_number", it.number) }
+                selectedPull?.let { put("pull_number", it.number) }
+                if (latestPull) put("requested_pr_selector", "LATEST_OPEN_PR")
                 observation?.let { put("github_prerequisite_observation", it) }
                 if (targetRepository.isNotBlank()) put("repository", targetRepository)
                 targetBinding?.let { put("binding", it) }
@@ -312,7 +327,7 @@ internal object GitHubReviewComparison {
                 }
                 put("comparison_verified", code == "READ_CHANGED_SOURCE")
                 put("source_review_verified", false)
-                put("user_input_required", code == "BASELINE_REQUIRED")
+                put("user_input_required", code in setOf("BASELINE_REQUIRED", "PR_SELECTION_REQUIRED"))
                 sourceWork?.let { put("source_work_queue", it.checkpoint) }
                 if (code in setOf("COMPARISON_PAGES_PENDING", "READ_CHANGED_SOURCE")) {
                     val changedFiles = (comparisonCoverage?.receipts?.values ?: eligible.filter { targetReceipt(it) && operation(it) == "github_context" && args(it).text("action") == "changes" && data(it).text("base_sha") == base && data(it).text("head_sha") == head })
@@ -382,7 +397,7 @@ internal object GitHubReviewComparison {
         fun comparePinned(): Plan {
             comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { targetReceipt(it) && operation(it) == "github_context" && args(it).text("action") == "changes" && data(it).text("base_sha") == base && data(it).text("head_sha") == head }
             comparisonCoverage?.let { coverage ->
-                val large = explicitPull != null ||
+                val large = selectedPull != null ||
                     coverage.receipts.values.any {
                         ((data(it)["files_total"] as? JsonPrimitive)?.intOrNull ?: 0) >= 800
                     }
@@ -426,7 +441,63 @@ internal object GitHubReviewComparison {
         if (nativeTargets.size > 1) {
             return state("HEAD_REQUIRED", "More than one authorized repository/ref is selected. Select the exact review target before resolving its revisions.", observation = "STATUS_CONNECTION_AMBIGUOUS")
         }
-        if (explicitPull != null) {
+        if (latestPull) {
+            // A fresh, repository-bound open-PR inventory must establish that
+            // the choice is unambiguous. A selected main branch is not a PR head.
+            val inventories = receipts.values.filter {
+                it["trusted"] == JsonPrimitive(true) &&
+                    it["verification_eligible"] != JsonPrimitive(false) &&
+                    targetReceipt(it) &&
+                    operation(it) == "github_pr" &&
+                    args(it).text("action") == "list" &&
+                    args(it).text("state") == "open" &&
+                    args(it)["verify_live"] == JsonPrimitive(true) &&
+                    args(it)["per_page"] == JsonPrimitive(100) &&
+                    args(it)["page"] in setOf(null, JsonPrimitive(1)) &&
+                    args(it).keys.none { key -> key in setOf("head", "base", "view_cursor", "pull_number") } &&
+                    (targetConnection == null || it.text("tool").substringAfter("__", "") == targetConnection) &&
+                    it.text("repository").matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) &&
+                    it.text("binding").isNotBlank()
+            }
+            val scopes = inventories.map { it.text("repository") to it.text("binding") }.distinct()
+            if (scopes.size > 1) return state("PR_SELECTION_REQUIRED", "More than one repository binding supplied open pull requests. Select the repository and explicit PR number.")
+            val prior = inventories.lastOrNull()
+            if (prior == null) {
+                val selected = nativeTarget ?: return state("HEAD_REQUIRED", "Select an authorized repository before resolving its latest open PR.")
+                val arguments = buildJsonObject {
+                    put("action", "list")
+                    put("state", "open")
+                    put("per_page", 100)
+                    put("page", 1)
+                    put("verify_live", true)
+                    put("owner", selected.first.substringBefore('/'))
+                    put("repo", selected.first.substringAfter('/'))
+                }
+                return state("PR_BASE_LOOKUP", "Resolve the requested latest open PR from a live repository inventory.", call("github_pr", arguments))
+            }
+            if (prior["success"] != JsonPrimitive(true)) {
+                val failure = resolutionFailure(prior)
+                return state("HEAD_REQUIRED", "The latest open-PR inventory could not be verified. ${failure.text("recovery_hint")}", failure = failure)
+            }
+            val result = data(prior)
+            val items = (result["items"] ?: result["pull_requests"]) as? JsonArray
+            val row = items?.singleOrNull() as? JsonObject
+            val number = (row?.get("number") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+            if (result["has_more"] != JsonPrimitive(false) ||
+                result["pagination_inconsistent"] == JsonPrimitive(true) ||
+                (result["total_count"] as? JsonPrimitive)?.intOrNull?.let { it != 1 } == true ||
+                number == null ||
+                row?.text("state").orEmpty().let { it.isNotBlank() && !it.equals("open", true) }
+            ) {
+                return state("PR_SELECTION_REQUIRED", "The latest-PR selector did not establish one unambiguous open PR. Specify the intended PR number; no branch or baseline was guessed.")
+            }
+            selectedPull = PullReview(number, null)
+            targetRepository = prior.text("repository")
+            targetBinding = prior.text("binding")
+            targetConnection = prior.text("tool").substringAfter("__", "")
+        }
+        val requestedPull = selectedPull
+        if (requestedPull != null) {
             // Inspect the requested PR directly rather than treating the selected
             // default branch as the comparison head or enumerating every open PR.
             val observed = receipts.values.filter {
@@ -435,7 +506,7 @@ internal object GitHubReviewComparison {
                     targetReceipt(it) &&
                     operation(it) == "github_pr" &&
                     args(it).text("action") == "context" &&
-                    (args(it)["pull_number"] as? JsonPrimitive)?.intOrNull == explicitPull.number &&
+                    (args(it)["pull_number"] as? JsonPrimitive)?.intOrNull == requestedPull.number &&
                     (targetConnection == null || it.text("tool").substringAfter("__", "") == targetConnection)
             }
             val scopes = observed.map { it.text("repository") to it.text("binding") }.distinct()
@@ -444,7 +515,7 @@ internal object GitHubReviewComparison {
             if (prior == null) {
                 val arguments = buildJsonObject {
                     put("action", "context")
-                    put("pull_number", explicitPull.number)
+                    put("pull_number", requestedPull.number)
                     put("include_files", true)
                     put("include_checks", false)
                     put("include_patches", false)
@@ -470,7 +541,7 @@ internal object GitHubReviewComparison {
                 ?: return state("HEAD_REQUIRED", "The pull-request base is unavailable.")
             val observedRepo = prior.text("repository")
             fun repositoryOf(ref: JsonObject): String = (ref["repo"] as? JsonObject)?.text("full_name").orEmpty()
-            if ((pull["number"] as? JsonPrimitive)?.intOrNull != explicitPull.number ||
+            if ((pull["number"] as? JsonPrimitive)?.intOrNull != requestedPull.number ||
                 !observedRepo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) ||
                 prior.text("binding").isBlank() ||
                 !repositoryOf(headRef).equals(observedRepo, true) ||
@@ -487,10 +558,10 @@ internal object GitHubReviewComparison {
             targetConnection = prior.text("tool").substringAfter("__", "")
             headReceiptId = receipts.entries.lastOrNull { it.value == prior }?.key
             head = headRef.text("sha").lowercase(java.util.Locale.ROOT)
-            val requestedBase = explicitPull.baseline
+            val requestedBase = requestedPull.baseline
             if (requestedBase == null || requestedBase == baseRef.text("ref") || requestedBase.equals(baseRef.text("sha"), true)) {
                 base = baseRef.text("sha").lowercase(java.util.Locale.ROOT)
-                policy = "EXPLICIT_PR_BASE"
+                policy = if (latestPull) "LATEST_OPEN_PR_BASE" else "EXPLICIT_PR_BASE"
             } else if (sha.matches(requestedBase)) {
                 base = requestedBase.lowercase(java.util.Locale.ROOT)
                 policy = "EXPLICIT_BASE_SHA"

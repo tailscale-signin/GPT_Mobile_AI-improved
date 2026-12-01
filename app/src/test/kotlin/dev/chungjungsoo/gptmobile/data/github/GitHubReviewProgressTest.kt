@@ -53,6 +53,46 @@ class GitHubReviewProgressTest {
         }
     )
 
+    @Test fun latestPullReviewResolvesOneOpenPrWithoutSelectingMainAsItsHead() {
+        val request = "Do a very deep analysis Of this current interaction with GitHub and see what can be improved, especially compared to the repo's latest PR branch."
+        val context = GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val authorized = listOf(context, pull, readTool)
+        assertTrue(GitHubReviewComparison.matches(request))
+        assertFalse(GitHubTaskContinuity.reuse(request, "Review the selected branch"))
+        val initial = requireNotNull(GitHubReviewComparison.plan(request, authorized, emptyMap())?.nextCall)
+        assertEquals("github_pr", initial.name)
+        assertEquals(JsonPrimitive("list"), initial.arguments["action"])
+        assertEquals(JsonPrimitive(true), initial.arguments["verify_live"])
+        assertNull(initial.arguments["head"])
+        val inventory = receipt(pull.name, initial.arguments, json("""{"items":[{"number":2651,"state":"open"}],"has_more":false}"""))
+        val next = requireNotNull(GitHubReviewComparison.plan(request, authorized, mapOf("list" to inventory))?.nextCall)
+        assertEquals(JsonPrimitive("context"), next.arguments["action"])
+        assertEquals(JsonPrimitive(2651), next.arguments["pull_number"])
+        val observed = receipt(
+            pull.name,
+            next.arguments,
+            json("""{"pull_request":{"number":2651,"head":{"sha":"$head","ref":"feature","repo":{"full_name":"owner/repo"}},"base":{"sha":"$base","ref":"main","repo":{"full_name":"owner/repo"}}},"head_sha":"$head","base_sha":"$base"}""")
+        )
+        val plan = requireNotNull(GitHubReviewComparison.plan(request, authorized, mapOf("list" to inventory, "pr" to observed)))
+        assertEquals(JsonPrimitive("LATEST_OPEN_PR_BASE"), plan.checkpoint["comparison_policy"])
+        assertEquals(JsonPrimitive(head), plan.nextCall?.arguments?.get("commit_sha"))
+        assertEquals(JsonPrimitive(base), plan.nextCall?.arguments?.get("base_sha"))
+        for (data in listOf(
+            """{"items":[{"number":2651},{"number":2652}],"has_more":false}""",
+            """{"items":[{"number":2651}],"has_more":true}""",
+            """{"items":[{"number":2651}]}""",
+            """{"items":[{"number":2651,"state":"closed"}],"has_more":false}"""
+        )) {
+            val ambiguous = requireNotNull(GitHubReviewComparison.plan(request, authorized, mapOf("list" to receipt(pull.name, initial.arguments, json(data)))))
+            assertNull(ambiguous.nextCall)
+            assertEquals(JsonPrimitive("PR_SELECTION_REQUIRED"), ambiguous.checkpoint["state"])
+        }
+        assertTrue(GitHubReviewComparison.latestPullRequested("Review the latest open PR"))
+        assertFalse(GitHubReviewComparison.latestPullRequested("Implement changes on the latest PR branch"))
+        assertFalse(GitHubReviewComparison.latestPullRequested("The previous logs say: \"Review the latest PR\""))
+    }
+
     @Test fun explicitPullReviewPinsItsOwnHeadInsteadOfTheSelectedMainBranch() {
         val request = "Compare PR #2651 against main"
         val context = GitHubOperationTool.definition("github_context").copy(

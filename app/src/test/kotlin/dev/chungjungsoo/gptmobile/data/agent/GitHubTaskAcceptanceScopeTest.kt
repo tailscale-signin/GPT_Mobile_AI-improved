@@ -19,6 +19,13 @@ class GitHubTaskAcceptanceScopeTest {
     private val target = GitHubPlanningContext("connection", "", repository, "a".repeat(40))
     private val workspace = GitHubConversationContext("connection", "owner", "project", "main", "a".repeat(40), "profile")
 
+    @Test fun conversationalLatestPrAnalysisStillRequiresRepositoryAcceptance() {
+        val request = "Do a very deep analysis Of this current interaction with GitHub and see what can be improved, especially compared to the repo's latest PR branch."
+        assertTrue(GitHubTaskScope.select(request, workspace, listOf(target), true).requiresAcceptance)
+        assertTrue(dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletion.informational(request))
+        assertTrue(dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletion.requiresLiveSessionReviewRefresh(request))
+    }
+
     @Test fun selectedPluginAndDedicatedChatUseTheSameRequestPolicy() {
         val saved = GitHubChatProfileOverride(intelligenceLevel = GitHubIntelligenceLevel.DEEP_ENGINEERING)
         for (request in listOf("List open issues", "Show PR #12", "Fix the bug in app.kt", "Diagnose CI failures", "Investigate workflow errors on the selected revision")) {

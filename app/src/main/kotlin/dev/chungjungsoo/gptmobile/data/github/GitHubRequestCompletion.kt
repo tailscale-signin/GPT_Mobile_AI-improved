@@ -20,8 +20,8 @@ internal object GitHubRequestCompletion {
     private val conditionalMutation = Regex("(?i)\\b(?:if not|if needed|if necessary|if so|when ready)\\s*,?\\s+$POLITE$ACTION\\b")
     private val repositoryInspection = Regex("(?i)^$POLITE(?:inspect|examine|review|read|look at)\\s+(?:(?:the|this|our|my|selected|current)\\s+)+(?:repo(?:sitory)?|codebase|branch|pull request)\\b")
     private val repositorySubject = Regex("(?i)\\b(?:repo(?:sitory)?|repositories|codebase|branches|branch|pull requests?|ci|workflows?|tests?|build|files?|features?|bugs?|fixes|patch(?:es)?|implementation|commits?)\\b|\\b[A-Za-z0-9_.-]+\\.(?:kt|java|md|py|js|ts|tsx|yml|yaml|json|xml)\\b")
-    private val sessionReviewIntent = Regex("(?i)\\b(?:review|audit|diagnose|investigate|inspect|analy[sz]e|examine|summarize|read)\\b")
-    private val sessionReviewSource = Regex("(?i)\\b(?:sessions?|captures?|diagnostic exports?|(?:app|diagnostic|saved|retained|attached|this|these)\\s+(?:logs?|traces?))\\b")
+    private val sessionReviewIntent = Regex("(?i)\\b(?:review|audit|diagnose|investigate|inspect|analy[sz]e|analysis|examine|summarize|read)\\b")
+    private val sessionReviewSource = Regex("(?i)\\b(?:sessions?|captures?|diagnostic exports?|(?:this|current|github)\\s+interactions?|(?:app|diagnostic|saved|retained|attached|this|these)\\s+(?:logs?|traces?))\\b")
 
     /** Shared routing view; the original request remains unchanged in the acceptance contract. */
     fun intentText(task: String): String = GitHubRequestMaterial.project(GitHubTaskContinuity.request(task)).intent
@@ -47,7 +47,7 @@ internal object GitHubRequestCompletion {
     /** Only explicit work on repository subjects requires tool evidence before review. */
     fun requiresRepositoryEvidence(task: String): Boolean {
         val request = intentText(task)
-        if (GitHubRepositoryLifecycle.intent(request) != null || GitHubIssueRemediation.requested(request) || implementationCoverageReview(task)) return true
+        if (GitHubRepositoryLifecycle.intent(request) != null || GitHubIssueRemediation.requested(request) || implementationCoverageReview(task) || GitHubReviewComparison.latestPullRequested(task)) return true
         return repositoryInspection.containsMatchIn(request) || requestsAction(request) && repositorySubject.containsMatchIn(request)
     }
 
@@ -57,6 +57,7 @@ internal object GitHubRequestCompletion {
         return !requestsAction(request) &&
             (
                 GitHubStatusRequest.matches(request) ||
+                    GitHubReviewComparison.latestPullRequested(task) ||
                     implementationCoverageReview(task) ||
                     Regex("(?i)^(?:please\\s+)?(?:review|audit|inspect|investigate|diagnose|analy[sz]e|summari[sz]e)\\b").containsMatchIn(request) ||
                     !GitHubTaskCoverage.matches(request) &&

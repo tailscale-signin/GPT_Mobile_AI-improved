@@ -73,6 +73,11 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     put("retained_log_window_complete", completeLogWindow(arguments, JsonObject(data)))
                 }
                 if (arguments.text("action") in setOf("logs", "failure")) {
+                    if (data["failure_signal_scope"] == JsonPrimitive("CAPTURED_LOG_ONLY")) {
+                        (data["failure_signal_locations"] as? JsonArray)?.let { locations ->
+                            put("failure_signal_locations", JsonArray(locations.filterIsInstance<JsonObject>().take(3)))
+                        }
+                    }
                     (summary?.get("apk_size_failure") as? JsonObject ?: dev.chungjungsoo.gptmobile.data.github.GitHubCiSizeGate.observation(arguments, JsonObject(data)))?.let { put("apk_size_failure", it) }
                 }
                 for (collection in listOf("workflow_runs", "jobs", "workflows")) {
@@ -584,9 +589,24 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     )
                 }
                 readWindow(1, 200)?.let { return it }
-                val lines = logObservations.lastOrNull {
+                val log = logObservations.lastOrNull {
                     it.successful && it.call.name == ciName && logIdentity.all { (key, value) -> it.call.arguments[key] == value }
-                }?.data?.positiveInt("total_lines") ?: continue
+                }
+                val lines = log?.data?.positiveInt("total_lines") ?: continue
+                // Follow only locators attached to a successful exact-job observation.
+                // Do not treat a marker as a diagnosis or expose unrequested log text.
+                val signals = logObservations.filter {
+                    it.successful && matchesAttempt(it, "logs") &&
+                        it.data.positiveLong("job_id") == jobId &&
+                        it.data.text("head_sha").equals(head, ignoreCase = true) &&
+                        logIdentity.all { (key, value) -> it.call.arguments[key] == value }
+                }.flatMap { (it.data["failure_signal_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+                    .filter { it.text("category") in setOf("INFRASTRUCTURE", "CODE", "UNKNOWN") }
+                    .mapNotNull { it.positiveInt("line")?.takeIf { line -> line in 201..lines } }
+                    .distinct()
+                for (line in signals.take(2)) {
+                    readWindow(maxOf(201, line - 15), minOf(lines.toLong(), line.toLong() + 15).toInt())?.let { return it }
+                }
                 if (lines > 200) {
                     readWindow(maxOf(201, lines - 199), lines)?.let { return it }
                 }

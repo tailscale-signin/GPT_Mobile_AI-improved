@@ -452,10 +452,11 @@ internal fun reconcileDiscoveryResults(calls: List<ProviderEvent.ToolCall>, resu
             }
             if (actionExcluded.isNotEmpty()) {
                 val earlier = (payload["action_schema_excluded"] as? JsonObject).orEmpty()
-                put("action_schema_excluded", JsonObject(earlier + actionExcluded.mapNotNull { entry ->
+                val rejectedActions = actionExcluded.mapNotNull { entry ->
                     val toolName = name(entry) ?: return@mapNotNull null
                     selections?.get(toolName)?.let { toolName to it }
-                }))
+                }
+                put("action_schema_excluded", JsonObject(earlier + rejectedActions))
             }
             if (budgetExcluded.isNotEmpty() || actionExcluded.isNotEmpty()) {
                 put("next_step", "Some discovered schemas or selected actions were not attached to this request. Use only the attached action contracts; do not claim excluded actions are callable.")

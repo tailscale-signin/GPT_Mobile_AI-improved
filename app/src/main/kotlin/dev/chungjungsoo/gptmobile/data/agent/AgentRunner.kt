@@ -2482,7 +2482,9 @@ class AgentRunner(
         val contextNearLimit = GitHubIntegrationFinalization.contextRequiresStop(
             limits,
             replayTokens,
-            nextAdmissionAvailable = hasActionableGitHubTools && !wasFinalResponseRequested && !roundLimitReached &&
+            nextAdmissionAvailable = hasActionableGitHubTools &&
+                !wasFinalResponseRequested &&
+                !roundLimitReached &&
                 replayLimit >= dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLAY &&
                 ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0
         )

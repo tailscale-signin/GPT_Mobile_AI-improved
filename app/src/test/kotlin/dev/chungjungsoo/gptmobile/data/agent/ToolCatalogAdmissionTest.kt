@@ -96,16 +96,18 @@ class ToolCatalogAdmissionTest {
         val original = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_pr", "github_pr__native")
         val reviews = requireNotNull(GitHubActionSchema.project(original, "reviews"))
         val comments = requireNotNull(GitHubActionSchema.project(original, "comments"))
-        val call = ProviderEvent.ToolCall("discover-reviews", ProgressiveToolCatalog.NAME, buildJsonObject {
+        val arguments = buildJsonObject {
             put("names", JsonArray(listOf(JsonPrimitive(original.name))))
             put("action", "reviews")
-        })
-        val result = AgentToolResult(call.callId, ToolResultContent.Json(buildJsonObject {
+        }
+        val call = ProviderEvent.ToolCall("discover-reviews", ProgressiveToolCatalog.NAME, arguments)
+        val payload = buildJsonObject {
             put("available_next_round", JsonArray(listOf(buildJsonObject { put("name", original.name) })))
             put("selected_actions", buildJsonObject { put(original.name, "reviews") })
             put("newly_advertised", JsonArray(listOf(JsonPrimitive(original.name))))
             put("coverage", JsonObject(emptyMap()))
-        }), false)
+        }
+        val result = AgentToolResult(call.callId, ToolResultContent.Json(payload), false)
         fun reconcile(vararg tools: AgentToolDefinition): JsonObject =
             (reconcileDiscoveryResults(listOf(call), listOf(result), tools.toList()).single().content as ToolResultContent.Json).value.jsonObject
         val excluded = reconcile(comments)

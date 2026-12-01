@@ -34,7 +34,14 @@ internal object GitHubIntegrationAcceptance {
         val classes = evidenceClasses(receipts)
         return JsonArray(
             GitHubRequestCompletion.requirements(task).map { requirement ->
-                val text = requirement.lowercase()
+                // Scope markers select pagination policy; they are not an independent
+                // request to discover an authorized catalog. Retain the original
+                // requirement and its ID below, and keep actual catalog prose intact.
+                val text = requirement
+                    .replace("[github-integration-scope:v2 catalog=full pagination=sample]", "")
+                    .replace(GitHubChecklistScope.PRESET_SCOPE, "")
+                    .replace(GitHubChecklistScope.BOUNDED_SCOPE, "")
+                    .lowercase()
                 var proof: List<JsonObject> = emptyList()
                 var conditionalFixture = false
                 var blocker: GitHubCriterionBlocker? = null

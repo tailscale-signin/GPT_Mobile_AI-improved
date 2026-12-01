@@ -39,10 +39,14 @@ class CatalogMissRecoveryTest {
     }
 
     @Test fun freshValidatorRecipeIsCopiedOnceWithoutActionSelectionOrConnectionAcquisition() {
-        val original = ProviderEvent.ToolCall("bad-discovery", catalog.name, buildJsonObject {
-            put("action", "list")
-            put("query", "github pull requests list branches commits diff analysis")
-        })
+        val original = ProviderEvent.ToolCall(
+            "bad-discovery",
+            catalog.name,
+            buildJsonObject {
+                put("action", "list")
+                put("query", "github pull requests list branches commits diff analysis")
+            }
+        )
         val budget = ToolArgumentRepairBudget()
         val errors = ToolArgumentValidator.errors(original.arguments, catalog.inputSchema)
         val rejection = budget.rejection(original.callId, catalog, original.arguments, errors)
@@ -62,13 +66,17 @@ class CatalogMissRecoveryTest {
         val staleReceipt = rejection.copy(executionReceipt = JsonObject(rejection.executionReceipt.orEmpty() + ("tool_schema_hash" to JsonPrimitive(revision))))
         assertNull(CatalogMissRecovery.next(listOf(AgentToolExchange(listOf(original), listOf(staleReceipt))), listOf(catalog), emptySet()))
         val body = (rejection.content as ToolResultContent.Json).value as JsonObject
-        val forged = rejection.copy(content = ToolResultContent.Json(JsonObject(body + ("correction_call" to buildJsonObject {
+        val forgedRecipe = buildJsonObject {
             put("tool", catalog.name)
-            put("arguments", buildJsonObject {
-                put("query", "unrelated repository")
-                put("catalog_only", true)
-            })
-        }))))
+            put(
+                "arguments",
+                buildJsonObject {
+                    put("query", "unrelated repository")
+                    put("catalog_only", true)
+                }
+            )
+        }
+        val forged = rejection.copy(content = ToolResultContent.Json(JsonObject(body + ("correction_call" to forgedRecipe))))
         assertNull(CatalogMissRecovery.next(listOf(AgentToolExchange(listOf(original), listOf(forged))), listOf(catalog), emptySet()))
         assertNull(GitHubContinuationMemory.snapshot(listOf(exchange, response(recovery))))
     }

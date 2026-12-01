@@ -2419,7 +2419,8 @@ class AgentRunner(
         // correction must remain callable rather than counting as empty inventory.
         val discoveryOnly = calls.isNotEmpty() && calls.all { it.name == ProgressiveToolCatalog.NAME }
         val noNewTools = discoveryOnly && allResults.all(DiscoveryArgumentProgress::stalled)
-        val exhaustedDiscoveryRepair = discoveryOnly && allResults.isNotEmpty() &&
+        val exhaustedDiscoveryRepair = discoveryOnly &&
+            allResults.isNotEmpty() &&
             allResults.all { it.isError && !it.dispatched && it.executionReceipt?.get("argument_repair_exhausted") == JsonPrimitive(true) }
         val alternateGitHubRead = (limits.githubMode || limits.githubTask) && hasActionableGitHubTools
         val unproductiveDiscoveryRounds = when {
@@ -2453,7 +2454,8 @@ class AgentRunner(
             RequestAdmission.estimateSafety(estimatedPrompt) > limits.contextTokens
         val repeatLimited = allResults.any { toolResultText(it).contains("reached the per-response repeat limit", ignoreCase = true) }
         val unavailableCallsOnly = noExecutableCalls && calls.isNotEmpty() && !canReadOtherSources
-        val argumentRepairStalled = !(exhaustedDiscoveryRepair && alternateGitHubRead) && allResults.isNotEmpty() &&
+        val argumentRepairStalled = !(exhaustedDiscoveryRepair && alternateGitHubRead) &&
+            allResults.isNotEmpty() &&
             allResults.all {
                 it.isError && !it.dispatched && it.executionReceipt?.get("argument_repair_exhausted") == JsonPrimitive(true)
             }

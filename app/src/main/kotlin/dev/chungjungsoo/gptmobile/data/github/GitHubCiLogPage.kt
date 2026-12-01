@@ -24,17 +24,19 @@ internal object GitHubCiLogPage {
     )
 
     /** Return closed marker types and locators only, never extra log text. */
-    private fun signalLocations(lines: List<String>): JsonArray {
-        return JsonArray(
-            signalPatterns.mapNotNull { (category, pattern) ->
-                val index = lines.indexOfFirst { pattern.containsMatchIn(it) }
-                if (index < 0) null else buildJsonObject {
+    private fun signalLocations(lines: List<String>): JsonArray = JsonArray(
+        signalPatterns.mapNotNull { (category, pattern) ->
+            val index = lines.indexOfFirst { pattern.containsMatchIn(it) }
+            if (index < 0) {
+                null
+            } else {
+                buildJsonObject {
                     put("category", category)
                     put("line", index + 1)
                 }
-            }.sortedBy { (it.getValue("line") as JsonPrimitive).content.toInt() }
-        )
-    }
+            }
+        }.sortedBy { (it.getValue("line") as JsonPrimitive).content.toInt() }
+    )
 
     /** A few exact redacted lines can identify a failure past the sequential page boundary. */
     private fun diagnosticExcerpts(lines: List<String>, first: Int, last: Int, budget: Int): List<JsonObject> {
@@ -98,7 +100,8 @@ internal object GitHubCiLogPage {
             put("log_complete", log.complete)
             put("truncated", !log.complete)
             put("total_lines", lines.size)
-            if (start == 1 && offset == 0 &&
+            if (start == 1 &&
+                offset == 0 &&
                 listOf("job_id", "run_id", "run_attempt").all { (args[it] as? JsonPrimitive)?.content?.toLongOrNull()?.let { id -> id > 0 } == true } &&
                 (args["expected_head_sha"] as? JsonPrimitive)?.content?.matches(Regex("[a-fA-F0-9]{40}")) == true
             ) {

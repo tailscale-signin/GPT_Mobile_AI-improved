@@ -394,6 +394,7 @@ class ArticleExaminationCoordinator @Inject constructor(
             if (changed == 1) active[id]?.cancel(CancellationException("Examination paused"))
         }
     }
+
     // The caller still owns the examination lease, phase clock and checkpoint.
     private suspend fun retrieveExaminationArticle(
         record: ExaminationJob,
@@ -483,33 +484,31 @@ class ArticleExaminationCoordinator @Inject constructor(
         body: String,
         readable: Boolean,
         preview: Boolean
-    ): ResearchSource {
-        return ResearchSource(
-            "article", paper.canonicalUrl, paper.title,
-            status = if (!readable) {
-                "Abstract"
-            } else if (evidence.retrievalStatus == "read" && !preview) {
-                "Read"
-            } else {
-                "Partially read"
-            },
-            retrievedAt = evidence.retrievedAt, passage = body, doi = paper.doi, pmid = paper.identifiers["pmid"].orEmpty(), pmcid = paper.identifiers["pmcid"].orEmpty(),
-            paperId = paper.paperId, versionId = evidence.versionId, reviewStatus = paper.reviewStatus, publicationType = paper.publicationType,
-            publicationYear = paper.year, isPreprint = paper.isPreprint, isRetracted = paper.isRetracted, accessUrl = evidence.sourceUrl,
-            structuredFullText = evidence.structuredFullText,
-            sectionNames = evidence.sectionNames,
-            captureTruncated = evidence.retrievalStatus != "read",
-            retrievalQuality = if (!readable) {
-                "ABSTRACT"
-            } else if (evidence.retrievalStatus == "partially_read" || preview) {
-                "PARTIAL_TEXT"
-            } else if (evidence.structuredFullText) {
-                "FULL_TEXT"
-            } else {
-                "PARTIAL_TEXT"
-            }
-        )
-    }
+    ): ResearchSource = ResearchSource(
+        "article", paper.canonicalUrl, paper.title,
+        status = if (!readable) {
+            "Abstract"
+        } else if (evidence.retrievalStatus == "read" && !preview) {
+            "Read"
+        } else {
+            "Partially read"
+        },
+        retrievedAt = evidence.retrievedAt, passage = body, doi = paper.doi, pmid = paper.identifiers["pmid"].orEmpty(), pmcid = paper.identifiers["pmcid"].orEmpty(),
+        paperId = paper.paperId, versionId = evidence.versionId, reviewStatus = paper.reviewStatus, publicationType = paper.publicationType,
+        publicationYear = paper.year, isPreprint = paper.isPreprint, isRetracted = paper.isRetracted, accessUrl = evidence.sourceUrl,
+        structuredFullText = evidence.structuredFullText,
+        sectionNames = evidence.sectionNames,
+        captureTruncated = evidence.retrievalStatus != "read",
+        retrievalQuality = if (!readable) {
+            "ABSTRACT"
+        } else if (evidence.retrievalStatus == "partially_read" || preview) {
+            "PARTIAL_TEXT"
+        } else if (evidence.structuredFullText) {
+            "FULL_TEXT"
+        } else {
+            "PARTIAL_TEXT"
+        }
+    )
 
     private suspend fun execute(record: ExaminationJob, request: ExaminationRequest, profile: PlatformV2, currentTools: () -> ChatMcpToolConfig) {
         var checkpoint = runCatching { Json.decodeFromString<ExaminationCheckpoint>(record.checkpointJson) }.getOrDefault(ExaminationCheckpoint())

@@ -731,7 +731,11 @@ class GitHubCiInvestigationRecoveryTest {
                     put("job_id", 5_000_000_002L)
                     put("head_sha", head)
                     put("failure_signal_scope", "CAPTURED_LOG_ONLY")
-                    put("failure_signal_locations", JsonArray(listOf(buildJsonObject { put("category", "CODE"); put("line", 450) })))
+                    val signal = buildJsonObject {
+                        put("category", "CODE")
+                        put("line", 450)
+                    }
+                    put("failure_signal_locations", JsonArray(listOf(signal)))
                 }
             )
             val next = requireNotNull(plan.nextCall(tools))

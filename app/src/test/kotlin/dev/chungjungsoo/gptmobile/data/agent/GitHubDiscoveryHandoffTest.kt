@@ -139,21 +139,33 @@ class GitHubDiscoveryHandoffTest {
         val session = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
                 when (++rounds) {
-                    1 -> emit(ProviderEvent.ToolCall("wrong-type", catalog.definition.name, buildJsonObject {
-                        put("names", "github")
-                        put("query", query)
-                        // Explicit acquisition intent cannot be silently rewritten.
-                        put("catalog_only", false)
-                    }))
+                    1 -> emit(
+                        ProviderEvent.ToolCall(
+                            "wrong-type",
+                            catalog.definition.name,
+                            buildJsonObject {
+                                put("names", "github")
+                                put("query", query)
+                                // Explicit acquisition intent cannot be silently rewritten.
+                                put("catalog_only", false)
+                            }
+                        )
+                    )
                     2 -> {
                         val rejected = exchanges.last().results.single()
                         assertTrue(rejected.isError && !rejected.dispatched)
                         assertFalse(DiscoveryArgumentProgress.pending(rejected))
                         assertTrue(tools.any { it.name == catalog.definition.name })
-                        emit(ProviderEvent.ToolCall("wrong-shape", catalog.definition.name, buildJsonObject {
-                            put("action", "list")
-                            put("query", query)
-                        }))
+                        emit(
+                            ProviderEvent.ToolCall(
+                                "wrong-shape",
+                                catalog.definition.name,
+                                buildJsonObject {
+                                    put("action", "list")
+                                    put("query", query)
+                                }
+                            )
+                        )
                     }
                     3 -> {
                         assertTrue(lookupCompleted)

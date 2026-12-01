@@ -29,7 +29,9 @@ internal object CatalogMissRecovery {
         if (receipt["argument_repair_attempt"] != JsonPrimitive(1) ||
             receipt["argument_repair_pending"] != JsonPrimitive(true) ||
             receipt["tool_schema_hash"] != JsonPrimitive(ToolContractFingerprint.schema(catalog.inputSchema))
-        ) return null
+        ) {
+            return null
+        }
         val signature = (receipt["argument_repair_signature_hash"] as? JsonPrimitive)?.content?.takeIf(hash::matches) ?: return null
         val id = "${PREFIX}correction-${signature.take(32)}"
         if (id in attempted || exchanges.any { exchange -> exchange.calls.any { it.callId == id } }) return null
@@ -43,7 +45,9 @@ internal object CatalogMissRecovery {
             arguments.keys.none { it in setOf("query", "names") } ||
             ToolArgumentValidator.errors(arguments, catalog.inputSchema).isNotEmpty() ||
             ToolArgumentValidator.errors(arguments, catalog.contractSchema).isNotEmpty()
-        ) return null
+        ) {
+            return null
+        }
         val originalErrors = ToolArgumentValidator.errors(original.arguments, catalog.inputSchema)
         if (originalErrors.isEmpty()) return null
         val expected = ToolArgumentValidator.rejection(original.callId, catalog.name, original.arguments, catalog.inputSchema, originalErrors)

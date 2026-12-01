@@ -93,9 +93,13 @@ internal object DiscoveryArgumentProgress {
             (payload["correction_call"] is JsonObject || (payload["correction_calls"] as? JsonArray)?.isNotEmpty() == true)
 
     fun pending(result: AgentToolResult): Boolean {
-        if (!result.isError || result.dispatched || result.errorCode != "INVALID_ARGUMENTS" ||
+        if (!result.isError ||
+            result.dispatched ||
+            result.errorCode != "INVALID_ARGUMENTS" ||
             result.executionReceipt?.get("argument_repair_exhausted") == JsonPrimitive(true)
-        ) return false
+        ) {
+            return false
+        }
         if (result.executionReceipt?.get("argument_repair_pending") == JsonPrimitive(true)) return true
         val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return false
         return hasCorrection(payload)
@@ -112,9 +116,14 @@ internal object DiscoveryArgumentProgress {
     }
 
     private fun inventoryRestartPending(result: AgentToolResult): Boolean {
-        if (!result.isError || result.dispatched || result.sharedResult ||
-            result.errorCode != "STALE_INVENTORY" || result.inventoryPaginationEvidence == null
-        ) return false
+        if (!result.isError ||
+            result.dispatched ||
+            result.sharedResult ||
+            result.errorCode != "STALE_INVENTORY" ||
+            result.inventoryPaginationEvidence == null
+        ) {
+            return false
+        }
         val receipt = result.executionReceipt ?: return false
         val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return false
         val recipe = payload["correction_call"] as? JsonObject ?: return false

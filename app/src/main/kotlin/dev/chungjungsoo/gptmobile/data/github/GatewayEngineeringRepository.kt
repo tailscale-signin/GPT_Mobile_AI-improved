@@ -443,7 +443,13 @@ class GatewayEngineeringRepository @Inject constructor(
         val (preferences, batchMode, contextVariant, selectedPolicy) = policy
         val budgetSelection = options.resolveBudget(capability, preferences.engineeringMode, objective, featuresAtAdmission.tokenBudget.totalRunTokens)
         val admission = completeSubmissionAdmission(
-            profile, gateway, frozenConfig, admissionConfig, selection, originalAdmission, savedBinding
+            profile,
+            gateway,
+            frozenConfig,
+            admissionConfig,
+            selection,
+            originalAdmission,
+            savedBinding
         )
         val remote = savedBinding ?: if (capability.supportsDurableChat) conversations.savedConversation(chatId, gateway.uid, gateway.apiUrl.trimEnd('/'), principal, profile.uid) else null
         val binding = GatewayEngineeringBinding(

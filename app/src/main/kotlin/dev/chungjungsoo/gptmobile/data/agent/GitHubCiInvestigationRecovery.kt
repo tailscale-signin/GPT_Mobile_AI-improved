@@ -389,7 +389,9 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     args["per_page"] == JsonPrimitive(100) &&
                     listOf("status", "workflow_id", "event", "ref", "branch").none { key -> key in args }
             } ?: break
-            if (!receipt.successful || bootstrap != null && !receipt.liveRead ||
+            if (!receipt.successful ||
+                bootstrap != null &&
+                !receipt.liveRead ||
                 receipt.data["page"] != JsonPrimitive(page) ||
                 receipt.data["per_page"] != JsonPrimitive(100) ||
                 receipt.data["has_more"] != JsonPrimitive(true) ||
@@ -536,7 +538,9 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                         (it.call.arguments["page"] ?: JsonPrimitive(1)) == JsonPrimitive(page) &&
                         it.call.arguments["per_page"] == JsonPrimitive(100)
                 } ?: break
-                if (!receipt.successful || bootstrap != null && !receipt.liveRead ||
+                if (!receipt.successful ||
+                    bootstrap != null &&
+                    !receipt.liveRead ||
                     !matchesAttempt(receipt, "jobs") ||
                     !receipt.data.text("head_sha").equals(head, ignoreCase = true) ||
                     receipt.data["page"] != JsonPrimitive(page) ||
@@ -631,7 +635,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 // Follow only locators attached to a successful exact-job observation.
                 // Do not treat a marker as a diagnosis or expose unrequested log text.
                 val signals = logObservations.filter {
-                    it.successful && matchesAttempt(it, "logs") &&
+                    it.successful &&
+                        matchesAttempt(it, "logs") &&
                         it.data.positiveLong("job_id") == jobId &&
                         it.data.text("head_sha").equals(head, ignoreCase = true) &&
                         logIdentity.all { (key, value) -> it.call.arguments[key] == value }

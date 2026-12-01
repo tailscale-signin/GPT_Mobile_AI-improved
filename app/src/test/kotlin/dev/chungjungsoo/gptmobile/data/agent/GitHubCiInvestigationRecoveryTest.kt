@@ -740,6 +740,48 @@ class GitHubCiInvestigationRecoveryTest {
         }
     }
 
+    @Test fun jobInventoryContinuesToASecondPageAtTheSameRunAttempt() {
+        val plan = pinned()
+        observe(plan, requireNotNull(plan.nextCall(tools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+        val first = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("jobs"), first.arguments["action"])
+        assertEquals(JsonPrimitive(1), first.arguments["page"])
+        fun page(number: Int, more: Boolean, attempt: Int = 2) = buildJsonObject {
+            put("run_id", 4_000_000_001L)
+            put("run_attempt", attempt)
+            put("head_sha", head)
+            put("page", number)
+            put("per_page", 100)
+            put("has_more", more)
+            put("jobs", JsonArray(listOf(run(id = 5_000_000_000L + number, conclusion = if (more) "success" else "failure"))))
+        }
+        observe(plan, first, page(1, true))
+        val second = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("jobs"), second.arguments["action"])
+        assertEquals(JsonPrimitive(2), second.arguments["page"])
+        assertEquals(first.arguments["run_id"], second.arguments["run_id"])
+        assertEquals(first.arguments["run_attempt"], second.arguments["run_attempt"])
+        assertEquals(first.arguments["expected_head_sha"], second.arguments["expected_head_sha"])
+        observe(plan, second, page(2, false))
+        val logs = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("logs"), logs.arguments["action"])
+        assertEquals(JsonPrimitive(5_000_000_002L), logs.arguments["job_id"])
+
+        val stale = pinned()
+        observe(stale, requireNotNull(stale.nextCall(tools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+        observe(stale, requireNotNull(stale.nextCall(tools)), page(1, true, attempt = 1))
+        assertNull(stale.nextCall(tools))
+    }
+
+    @Test fun filteredWorkflowInventoryDoesNotConsumeUnfilteredExactRevisionRead() {
+        val plan = pinned()
+        val full = requireNotNull(plan.nextCall(tools))
+        val filtered = full.copy(callId = "filtered-inventory", arguments = JsonObject(full.arguments + ("status" to JsonPrimitive("failure"))))
+        observe(plan, filtered, buildJsonObject { put("workflow_runs", JsonArray(emptyList())) })
+        val next = requireNotNull(plan.nextCall(tools))
+        assertEquals(full.arguments, next.arguments)
+    }
+
     @Test fun aNewerSuccessfulAttemptAndDifferentRevisionDoNotProduceInventedFailedJobs() {
         val plan = pinned()
         observe(plan, requireNotNull(plan.nextCall(tools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run(attempt = 1), run(attempt = 2, conclusion = "success"), run(id = 9, sha = "b".repeat(40))))) })

@@ -304,6 +304,9 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                                 (requested.second ?: selectedRepository.second) == selectedRepository.second
                         } == true &&
                         observation.call.arguments.text("action") == action &&
+                        (action != "runs" || listOf("status", "workflow_id", "event", "ref", "branch").all { key ->
+                            selectedValues[key] == observation.call.arguments[key]
+                        }) &&
                         (selectedValues["page"] ?: JsonPrimitive(1)) == (observation.call.arguments["page"] ?: JsonPrimitive(1)) &&
                         (selectedValues["page"] == null || selectedValues["page"] == JsonPrimitive(1) || selectedValues["per_page"] == observation.call.arguments["per_page"]) &&
                         selectedValues.filterKeys { it !in setOf("per_page", "page") }.all { (key, value) ->
@@ -518,6 +521,38 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                             put("action", "jobs")
                             put("per_page", 100)
                             put("page", 1)
+                        }
+                    )
+                )?.let { return it }
+            }
+            // The first jobs page may omit a failed matrix shard. Only an
+            // exact current-attempt page can establish a next-page obligation.
+            // A denied or inconsistent page does not authorize a further read.
+            for (page in 1..2) {
+                val receipt = scoped.lastOrNull {
+                    it.call.name == ciName &&
+                        it.call.arguments.text("action") == "jobs" &&
+                        identity.all { (key, value) -> it.call.arguments[key] == value } &&
+                        (it.call.arguments["page"] ?: JsonPrimitive(1)) == JsonPrimitive(page) &&
+                        it.call.arguments["per_page"] == JsonPrimitive(100)
+                } ?: break
+                if (!receipt.successful || bootstrap != null && !receipt.liveRead ||
+                    !matchesAttempt(receipt, "jobs") ||
+                    !receipt.data.text("head_sha").equals(head, ignoreCase = true) ||
+                    receipt.data["page"] != JsonPrimitive(page) ||
+                    receipt.data["per_page"] != JsonPrimitive(100) ||
+                    receipt.data["has_more"] != JsonPrimitive(true) ||
+                    receipt.data["pagination_inconsistent"] == JsonPrimitive(true)
+                ) {
+                    break
+                }
+                call(
+                    ciName,
+                    JsonObject(
+                        identity + buildJsonObject {
+                            put("action", "jobs")
+                            put("per_page", 100)
+                            put("page", page + 1)
                         }
                     )
                 )?.let { return it }

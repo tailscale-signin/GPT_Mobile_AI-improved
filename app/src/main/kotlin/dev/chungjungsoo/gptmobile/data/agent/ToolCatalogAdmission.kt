@@ -421,23 +421,48 @@ internal fun reconcileDiscoveryExchange(exchanges: MutableList<AgentToolExchange
 internal fun reconcileDiscoveryResults(calls: List<ProviderEvent.ToolCall>, results: List<AgentToolResult>, definitions: List<AgentToolDefinition>): List<AgentToolResult> {
     val discoveryIds = calls.filter { it.name == ProgressiveToolCatalog.NAME }.mapTo(HashSet()) { it.callId }
     if (discoveryIds.isEmpty()) return results
-    val names = definitions.mapTo(HashSet()) { it.name }
+    val admitted = definitions.filter { it.modelVisible }.associateBy { it.name }
     return results.map { result ->
         val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject
         val available = payload?.get("available_next_round") as? JsonArray
         if (result.callId !in discoveryIds || payload == null || available == null) return@map result
-        val excluded = available.filter { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.content !in names }
-        val corrected = if (excluded.isEmpty()) {
-            payload
-        } else {
-            payload + mapOf(
-                "available_next_round" to JsonArray(available - excluded.toSet()),
-                "context_budget_excluded" to JsonArray(excluded.mapNotNull { (it as? JsonObject)?.get("name") }),
-                "next_step" to JsonPrimitive("Some discovered schemas could not fit the remaining request context. Use only the attached schemas; do not claim those excluded tools are callable.")
-            )
+        val selections = payload["selected_actions"] as? JsonObject
+        fun name(entry: kotlinx.serialization.json.JsonElement) = ((entry as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
+        fun admitsAction(tool: AgentToolDefinition, action: String): Boolean {
+            val selector = (tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject
+            return (selector?.get("enum") as? JsonArray)?.contains(JsonPrimitive(action)) == true
         }
-        val coverage = payload["coverage"] as? JsonObject
-        val reconciled = if (coverage == null) corrected else corrected + ("coverage" to JsonObject(coverage + ("schemas_admitted_next_round" to JsonPrimitive(available.size - excluded.size))))
-        result.copy(content = ToolResultContent.Json(JsonObject(reconciled)))
+        val budgetExcluded = available.filter { name(it) !in admitted }
+        val actionExcluded = available.filter { entry ->
+            val tool = admitted[name(entry)] ?: return@filter false
+            val action = (selections?.get(tool.name) as? JsonPrimitive)?.contentOrNull ?: return@filter false
+            !admitsAction(tool, action)
+        }
+        val actual = available - (budgetExcluded + actionExcluded).toSet()
+        val actualNames = actual.mapNotNull(::name).toSet()
+        val corrected = buildJsonObject {
+            payload.forEach { (key, value) -> put(key, value) }
+            put("available_next_round", JsonArray(actual))
+            if (selections != null) put("selected_actions", JsonObject(selections.filterKeys { it in actualNames }))
+            val newlyAdvertised = payload["newly_advertised"] as? JsonArray
+            if (newlyAdvertised != null) put("newly_advertised", JsonArray(newlyAdvertised.filter { (it as? JsonPrimitive)?.contentOrNull in actualNames }))
+            if (budgetExcluded.isNotEmpty()) {
+                val earlier = (payload["context_budget_excluded"] as? JsonArray).orEmpty()
+                put("context_budget_excluded", JsonArray((earlier + budgetExcluded.mapNotNull { name(it)?.let(::JsonPrimitive) }).distinct()))
+            }
+            if (actionExcluded.isNotEmpty()) {
+                val earlier = (payload["action_schema_excluded"] as? JsonObject).orEmpty()
+                put("action_schema_excluded", JsonObject(earlier + actionExcluded.mapNotNull { entry ->
+                    val toolName = name(entry) ?: return@mapNotNull null
+                    selections?.get(toolName)?.let { toolName to it }
+                }))
+            }
+            if (budgetExcluded.isNotEmpty() || actionExcluded.isNotEmpty()) {
+                put("next_step", "Some discovered schemas or selected actions were not attached to this request. Use only the attached action contracts; do not claim excluded actions are callable.")
+            }
+            val coverage = payload["coverage"] as? JsonObject
+            if (coverage != null) put("coverage", JsonObject(coverage + ("schemas_admitted_next_round" to JsonPrimitive(actual.size))))
+        }
+        result.copy(content = ToolResultContent.Json(corrected))
     }
 }

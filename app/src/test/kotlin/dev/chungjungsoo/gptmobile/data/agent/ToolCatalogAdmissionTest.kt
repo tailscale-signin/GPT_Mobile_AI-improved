@@ -84,6 +84,35 @@ class ToolCatalogAdmissionTest {
         assertEquals(listOf(definition), plan.tools)
     }
 
+    @Test fun discoveryReconciliationRequiresTheSelectedActionNotJustTheToolName() {
+        val original = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_pr", "github_pr__native")
+        val reviews = requireNotNull(GitHubActionSchema.project(original, "reviews"))
+        val comments = requireNotNull(GitHubActionSchema.project(original, "comments"))
+        val call = ProviderEvent.ToolCall("discover-reviews", ProgressiveToolCatalog.NAME, buildJsonObject {
+            put("names", JsonArray(listOf(JsonPrimitive(original.name))))
+            put("action", "reviews")
+        })
+        val result = AgentToolResult(call.callId, ToolResultContent.Json(buildJsonObject {
+            put("available_next_round", JsonArray(listOf(buildJsonObject { put("name", original.name) })))
+            put("selected_actions", buildJsonObject { put(original.name, "reviews") })
+            put("newly_advertised", JsonArray(listOf(JsonPrimitive(original.name))))
+            put("coverage", JsonObject(emptyMap()))
+        }), false)
+        fun reconcile(vararg tools: AgentToolDefinition): JsonObject =
+            (reconcileDiscoveryResults(listOf(call), listOf(result), tools.toList()).single().content as ToolResultContent.Json).value.jsonObject
+        val excluded = reconcile(comments)
+        assertEquals(JsonArray(emptyList()), excluded["available_next_round"])
+        assertEquals(JsonObject(emptyMap()), excluded["selected_actions"])
+        assertEquals(JsonArray(emptyList()), excluded["newly_advertised"])
+        assertEquals(JsonPrimitive("reviews"), excluded.getValue("action_schema_excluded").jsonObject[original.name])
+        assertEquals(JsonPrimitive(0), excluded.getValue("coverage").jsonObject["schemas_admitted_next_round"])
+        for (definition in listOf(original, reviews)) {
+            val accepted = reconcile(definition)
+            assertEquals(JsonPrimitive(1), accepted.getValue("coverage").jsonObject["schemas_admitted_next_round"])
+            assertEquals(JsonPrimitive("reviews"), accepted.getValue("selected_actions").jsonObject[original.name])
+        }
+    }
+
     @Test fun aFiveTokenSchemaShortfallCanReplanOnlyOptionalReplay() {
         val budget = GitHubSchemaBudget(capacity = 4096, input = 1587, output = 603, safety = 698)
         assertEquals(1208L, budget.available)

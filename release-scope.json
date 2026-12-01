@@ -281,7 +281,8 @@
     "Expose bounded managed-validation failure summaries with command identity, output digest and sanitized Python syntax locations; retain full command receipts and verify redaction without claiming device or release acceptance.",
     "Reconcile durable phone graph source frontiers after bounded index deadlines using a separately authorized revision-pinned status read, so productive partial batches continue instead of exhausting the transient-failure pause threshold.",
     "Add an x86-64 emulator-only Sopro smoke with exact APK and commit digests, synthetic reference audio, bounded receipts, and explicit refusal of physical-device ADB targets; it does not replace handset qualification.",
-    "Add pinned Sopro host DSP parity tooling, Kotlin reference-frontend comparison, regression tests and its hash-locked CI dependency. These deterministic host checks do not qualify audible output or physical-device execution."
+    "Add pinned Sopro host DSP parity tooling, Kotlin reference-frontend comparison, regression tests and its hash-locked CI dependency. These deterministic host checks do not qualify audible output or physical-device execution.",
+    "Register exact CI diagnostic evidence, acceptance-ledger and partial-report regression sources and registry-resolved cross-spawn security lockfile repairs in the scoped candidate; retain all existing verification and publication prerequisites."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -2528,7 +2529,14 @@
     "scripts/validation/validate_portuguese_app_adapter.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryAction.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt",
-    ".github/workflows/dependency-audit.yml"
+    ".github/workflows/dependency-audit.yml",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPartialReportTest.kt",
+    "mcp/amazon/package-lock.json",
+    "mcp/research/package-lock.json",
+    "mcp/research/upstream-dependencies/airbnb/package-lock.json",
+    "mcp/research/upstream-dependencies/hn-server/package-lock.json",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiDiagnosticEvidence.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -4,6 +4,8 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Prioritize observed failed workflow attempts and exact-head filtered diagnosis over broad workflow history, preserving separately bounded unfiltered inventory continuation and regression coverage.",
+    "Recover only bounded flat encoded discovery-name arrays through the authorized local catalog; validate the corrected schema, retain validator input types and schema identity, and recover exact read-only CI pagination without changing the target or invocation.",
     "Replay a fresh, receipt-bound local catalog correction at most once, without acquiring a connection or inferring a remote operation; retire exhausted correction recipes and cover rejection and replay in regression tests.",
     "Separate combined delivery, saved-page continuation, and article examination coroutine stages and retain only narrow method boundaries in R8 to address actual minified DEX sizes. Preserve the all-method DEX audit and all runtime and release qualification requirements.",
     "Enforce the unchanged exclusive ART DEX method-size threshold on all executable methods in minified Android, unsigned release and signed release packages, including obfuscated and generated methods. Preserve every required workflow and runtime qualification gate.",

@@ -442,6 +442,26 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive(head), checks.arguments["commit_sha"])
     }
 
+    @Test fun observedFailedAttemptTakesPriorityOverUnfinishedRunInventory() {
+        val plan = pinned()
+        val initial = requireNotNull(plan.nextCall(tools))
+        observe(
+            plan,
+            initial,
+            buildJsonObject {
+                put("page", 1)
+                put("per_page", 100)
+                put("has_more", true)
+                put("workflow_runs", JsonArray(listOf(run())))
+            }
+        )
+        val jobs = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("jobs"), jobs.arguments["action"])
+        assertEquals(JsonPrimitive(4_000_000_001L), jobs.arguments["run_id"])
+        assertEquals(JsonPrimitive(2), jobs.arguments["run_attempt"])
+        assertEquals(JsonPrimitive(head), jobs.arguments["expected_head_sha"])
+    }
+
     @Test fun utilityHeavyHistoryYieldsToPinnedFailureAndValidationReads() {
         val plan = pinned()
         val initial = requireNotNull(plan.nextCall(tools))
@@ -449,6 +469,9 @@ class GitHubCiInvestigationRecoveryTest {
             plan,
             initial,
             buildJsonObject {
+                put("page", 1)
+                put("per_page", 100)
+                put("has_more", true)
                 put("workflow_runs", JsonArray((1L..100L).map { id -> JsonObject(run(id) + ("name" to JsonPrimitive("CI status notification"))) }))
             }
         )

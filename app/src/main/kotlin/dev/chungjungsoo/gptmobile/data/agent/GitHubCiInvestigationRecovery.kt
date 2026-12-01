@@ -377,37 +377,39 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 put("page", 1)
             }
         )?.let { return it }
-        // Follow only a positively observed, unfiltered page of this exact revision.
-        // Reserve most of the bounded automatic budget for jobs and log windows.
-        for (page in 1..3) {
-            val receipt = scoped.lastOrNull {
-                val args = it.call.arguments
-                it.call.name == ciName &&
-                    args.text("action") == "runs" &&
-                    args.text("commit_sha").ifBlank { args.text("head_sha") }.equals(head, ignoreCase = true) &&
-                    (args["page"] ?: JsonPrimitive(1)) == JsonPrimitive(page) &&
-                    args["per_page"] == JsonPrimitive(100) &&
-                    listOf("status", "workflow_id", "event", "ref", "branch").none { key -> key in args }
-            } ?: break
-            if (!receipt.successful ||
-                bootstrap != null &&
-                !receipt.liveRead ||
-                receipt.data["page"] != JsonPrimitive(page) ||
-                receipt.data["per_page"] != JsonPrimitive(100) ||
-                receipt.data["has_more"] != JsonPrimitive(true) ||
-                receipt.data["pagination_inconsistent"] == JsonPrimitive(true)
-            ) {
-                break
-            }
-            call(
-                ciName,
-                buildJsonObject {
-                    put("action", "runs")
-                    put("commit_sha", head)
-                    put("per_page", 100)
-                    put("page", page + 1)
+        // Only a positively observed page can authorize the next inventory page.
+        fun nextRunPage(): ProviderEvent.ToolCall? {
+            for (page in 1..3) {
+                val receipt = scoped.lastOrNull {
+                    val args = it.call.arguments
+                    it.call.name == ciName &&
+                        args.text("action") == "runs" &&
+                        args.text("commit_sha").ifBlank { args.text("head_sha") }.equals(head, ignoreCase = true) &&
+                        (args["page"] ?: JsonPrimitive(1)) == JsonPrimitive(page) &&
+                        args["per_page"] == JsonPrimitive(100) &&
+                        listOf("status", "workflow_id", "event", "ref", "branch").none { key -> key in args }
+                } ?: break
+                if (!receipt.successful ||
+                    bootstrap != null &&
+                    !receipt.liveRead ||
+                    receipt.data["page"] != JsonPrimitive(page) ||
+                    receipt.data["per_page"] != JsonPrimitive(100) ||
+                    receipt.data["has_more"] != JsonPrimitive(true) ||
+                    receipt.data["pagination_inconsistent"] == JsonPrimitive(true)
+                ) {
+                    break
                 }
-            )?.let { return it }
+                call(
+                    ciName,
+                    buildJsonObject {
+                        put("action", "runs")
+                        put("commit_sha", head)
+                        put("per_page", 100)
+                        put("page", page + 1)
+                    }
+                )?.let { return it }
+            }
+            return null
         }
         val observedRuns = scoped.filter {
             it.successful &&
@@ -424,6 +426,12 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             }
         val runs = observedRuns.filter { !GitHubCiReadProgress.utility(it) && it.text("status") == "completed" && (!diagnosisOnly || it.text("conclusion") in FAILED_CONCLUSIONS) }
             .sortedBy { it.text("conclusion") !in FAILED_CONCLUSIONS }
+        // Diagnosis and inventory are distinct. Use a known failing attempt first,
+        // or probe exact-head failures when utility runs obscure useful evidence.
+        // Continue the unfiltered inventory once targeted work has drained.
+        if (!diagnosisOnly || runs.isEmpty() && observedRuns.none(GitHubCiReadProgress::utility)) {
+            nextRunPage()?.let { return it }
+        }
         if (runs.isEmpty() && observedRuns.any(GitHubCiReadProgress::utility)) {
             // High-volume notification history can hide the relevant validation.
             // Use exact-head filters and observed workflow IDs before traversing
@@ -464,7 +472,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     put("action", "checks")
                     put("commit_sha", head)
                 }
-            )
+            ) ?: nextRunPage()
         }
         // An empty or unsuccessful run inventory does not establish green CI.
         // Bootstrap can still read the independent exact-head check endpoint.
@@ -652,7 +660,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 }
             }
         }
-        return null
+        return if (diagnosisOnly && runs.isNotEmpty()) nextRunPage() else null
     }
 
     private fun operationIdentity(name: String): String? {

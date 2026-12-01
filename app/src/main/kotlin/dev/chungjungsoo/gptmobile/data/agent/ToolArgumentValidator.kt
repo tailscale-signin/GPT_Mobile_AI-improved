@@ -706,12 +706,23 @@ internal object ToolArgumentValidator {
             return discovery.takeIf { run != null && errors(it, fullSchema).isEmpty() && GitHubOperationArguments.errors("github_ci", it).isEmpty() }
         }
         val filters = if (run == null) setOf("head_sha", "branch", "workflow_id") else setOf("run_id", "run_attempt")
-        val preserved = filters + repositoryFields
-        val supported = preserved + setOf("action", "job_id", "start_line", "end_line", "start_offset")
+        val preserved = filters + repositoryFields + "verify_live"
+        val supported = preserved + setOf("action", "job_id", "start_line", "end_line", "start_offset", "expected_head_sha")
         if (!supported.containsAll(arguments.keys)) return null
+        val expectedHead = arguments["expected_head_sha"]
+        if (expectedHead != null &&
+            (expectedHead !is JsonPrimitive || !expectedHead.isString || !expectedHead.content.matches(Regex("[a-fA-F0-9]{40}")) || expectedHead.content.all { it == '0' })
+        ) {
+            return null
+        }
+        // An exact log/job head is a run-list filter until a run is known.
+        // Keep it as an assertion on the subsequent jobs read; never broaden
+        // the lookup to another revision or discard an explicit live-read flag.
+        if (run == null && expectedHead != null && "head_sha" in arguments && arguments["head_sha"] != expectedHead) return null
         val discovery = buildJsonObject {
             put("action", if (run == null) "runs" else "jobs")
             arguments.filterKeys { it in preserved }.forEach { (field, value) -> put(field, value) }
+            expectedHead?.let { put(if (run == null) "head_sha" else "expected_head_sha", it) }
         }
         return discovery.takeIf { errors(it, fullSchema).isEmpty() && GitHubOperationArguments.errors("github_ci", it).isEmpty() }
     }

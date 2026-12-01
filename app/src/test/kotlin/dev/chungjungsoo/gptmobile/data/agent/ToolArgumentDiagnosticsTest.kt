@@ -72,6 +72,40 @@ class ToolArgumentDiagnosticsTest {
         }
     }
 
+    @Test fun missingLogJobPreservesExactHeadAndLiveReadAcrossSelectorDiscovery() {
+        val schema = GitHubOperationTool.definition("github_ci").inputSchema
+        val head = JsonPrimitive("a".repeat(40))
+        val args = buildJsonObject {
+            put("action", "logs")
+            put("owner", "selected-owner")
+            put("repo", "selected-repository")
+            put("expected_head_sha", head)
+            put("verify_live", true)
+            put("start_line", 1)
+            put("end_line", 20)
+        }
+        val pinnedRun = JsonObject(args + mapOf("run_id" to JsonPrimitive(73), "run_attempt" to JsonPrimitive(2)))
+        for ((input, expectedAction) in listOf(args to "runs", pinnedRun to "jobs")) {
+            val rejected = ToolArgumentValidator.rejection("missing-job", "github_ci", input, schema)
+            assertFalse(rejected.dispatched)
+            val body = (rejected.content as ToolResultContent.Json).value as JsonObject
+            val recipe = body.getValue("correction_call") as JsonObject
+            val read = recipe.getValue("arguments") as JsonObject
+            assertEquals(JsonPrimitive(expectedAction), read["action"])
+            assertEquals(head, read[if (expectedAction == "runs") "head_sha" else "expected_head_sha"])
+            assertEquals(input["run_id"], read["run_id"])
+            assertEquals(input["run_attempt"], read["run_attempt"])
+            assertEquals(input["owner"], read["owner"])
+            assertEquals(input["repo"], read["repo"])
+            assertEquals(JsonPrimitive(true), read["verify_live"])
+            assertTrue(ToolArgumentValidator.errors(read, schema).isEmpty())
+            assertTrue(GitHubOperationArguments.errors("github_ci", read).isEmpty())
+        }
+        assertNull(ToolArgumentValidator.ciJobDiscovery(JsonObject(args + ("head_sha" to JsonPrimitive("b".repeat(40))))))
+        assertNull(ToolArgumentValidator.ciJobDiscovery(JsonObject(args + ("expected_head_sha" to JsonPrimitive("0".repeat(40))))))
+        assertNull(ToolArgumentValidator.ciJobDiscovery(JsonObject(args + ("run_attempt" to JsonPrimitive(2)))))
+    }
+
     @Test fun selectorlessSourceReadReportsAlternativeSourceFieldsWithoutClaimingBothAreRequired() {
         val args = buildJsonObject { put("commit_sha", "a".repeat(40)) }
         val schema = GitHubOperationTool.definition("github_read").inputSchema

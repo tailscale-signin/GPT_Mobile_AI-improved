@@ -1211,12 +1211,13 @@ class AgentRunner(
                     return AutomaticRead(it, "Reading the exact next or missing source page from its retained continuation.")
                 }
             }
-            if (remoteAllowed &&
-                executableToolByName[ProgressiveToolCatalog.NAME]?.argumentCatalog() != null &&
-                ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0
-            ) {
-                CatalogMissRecovery.next(exchanges, definitions.filter { it.name in executableToolByName }, catalogRecoveryAttempts)?.let {
-                    return AutomaticRead(it, if (it.name == ProgressiveToolCatalog.NAME) "Applying a bounded local recovery lookup in the authorized tool catalog." else "Using the verified reading tool from the catalog.")
+            if (remoteAllowed && ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0) {
+                val recoveryDefinitions = definitions.filter {
+                    it.name in executableToolByName &&
+                        (it.name != ProgressiveToolCatalog.NAME || executableToolByName[it.name]?.argumentCatalog() != null)
+                }
+                CatalogMissRecovery.next(exchanges, recoveryDefinitions, catalogRecoveryAttempts)?.let {
+                    return AutomaticRead(it, if (it.name == ProgressiveToolCatalog.NAME) "Applying a bounded local recovery lookup in the authorized tool catalog." else "Retrying the exact authorized read that was previously rejected before dispatch.")
                 }
             }
             if (!limits.githubTask) return null

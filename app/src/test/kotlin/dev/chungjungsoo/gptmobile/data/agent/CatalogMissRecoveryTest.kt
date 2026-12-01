@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -20,13 +21,13 @@ class CatalogMissRecoveryTest {
     private val read = AgentToolDefinition("read_url", "Read a URL", schema, setOf(AgentToolCapability.PAGE_READER))
     private val args = buildJsonObject { put("url", "https://example.org/article") }
 
-    private fun miss(id: String, name: String, rev: String = revision, arguments: JsonObject = args, suggested: String? = null): AgentToolExchange {
+    private fun miss(id: String, name: String, rev: String = revision, arguments: JsonObject = args, suggested: String? = null, discoveryAvailable: Boolean = true): AgentToolExchange {
         val call = ProviderEvent.ToolCall(id, name, arguments)
         val receipt = buildJsonObject {
             put("schema", "gptmobile.round-tool-catalog.v1")
             put("call_id", id)
             put("reason_code", "UNKNOWN_TOOL")
-            put("discovery_available", true)
+            put("discovery_available", discoveryAvailable)
             put("catalog_revision_hash", rev)
             suggested?.let { put("suggested_tool", it) }
         }
@@ -88,6 +89,51 @@ class CatalogMissRecoveryTest {
         assertEquals(JsonArray(listOf(JsonPrimitive("github"))), recovery.arguments["names"])
         assertEquals(JsonPrimitive(true), recovery.arguments["catalog_only"])
         assertFalse("action" in recovery.arguments)
+    }
+
+    @Test fun exactNativeGitHubReadRecoversOnlyAfterCurrentAdmissionWithoutChangingItsArguments() {
+        val pr = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val original = buildJsonObject {
+            put("action", "list")
+            put("owner", "fixture-owner")
+            put("repo", "fixture-repo")
+            put("state", "open")
+        }
+        val failure = miss("missing-pr", pr.name, arguments = original)
+        val lookup = requireNotNull(CatalogMissRecovery.next(listOf(failure), listOf(catalog), emptySet()))
+        val history = listOf(failure, response(lookup, pr.name))
+        assertNull(CatalogMissRecovery.next(history, listOf(catalog), emptySet()))
+        val recovered = requireNotNull(CatalogMissRecovery.next(history, listOf(catalog, pr), emptySet()))
+        assertEquals(pr.name, recovered.name)
+        assertEquals(original, recovered.arguments)
+        assertNull(CatalogMissRecovery.next(history, listOf(catalog, pr), setOf(recovered.callId)))
+        val other = GitHubOperationTool.definition("github_pr", "github_pr__other_connection")
+        assertNull(CatalogMissRecovery.next(history, listOf(catalog, other), emptySet()))
+        val completed = AgentToolExchange(listOf(recovered), listOf(AgentToolResult(recovered.callId, ToolResultContent.Text("Observed PRs"), false)))
+        assertNull(CatalogMissRecovery.next(history + completed, listOf(catalog, pr), emptySet()))
+    }
+
+    @Test fun missingDirectoryStillAllowsAnExactNativeReadButNeverRoutesRepositoryWorkOutsideItsConnection() {
+        val pr = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val original = buildJsonObject { put("action", "list") }
+        val failure = miss("no-directory", pr.name, arguments = original, suggested = read.name, discoveryAvailable = false)
+        val recovered = requireNotNull(CatalogMissRecovery.next(listOf(failure), listOf(pr, read), emptySet()))
+        assertEquals(pr.name, recovered.name)
+        assertEquals(original, recovered.arguments)
+        assertNull(CatalogMissRecovery.next(listOf(failure), listOf(read), emptySet()))
+        assertNull(CatalogMissRecovery.next(listOf(failure), listOf(pr, read), setOf(recovered.callId)))
+
+        val mutation = buildJsonObject {
+            put("action", "merge")
+            put("pull_number", 1)
+            put("expected_head_sha", "a".repeat(40))
+        }
+        assertNull(CatalogMissRecovery.next(listOf(miss("write", pr.name, arguments = mutation, discoveryAvailable = false)), listOf(pr), emptySet()))
+        val invalidRead = buildJsonObject { put("action", "context") }
+        assertNull(CatalogMissRecovery.next(listOf(miss("missing-selector", pr.name, arguments = invalidRead, discoveryAvailable = false)), listOf(pr), emptySet()))
+        val saved = buildJsonObject { put("view_cursor", "unverified-saved-view") }
+        assertNull(CatalogMissRecovery.next(listOf(miss("saved", pr.name, arguments = saved, discoveryAvailable = false)), listOf(pr), emptySet()))
+        assertNull(CatalogMissRecovery.next(listOf(miss("reader", "old_reader", suggested = read.name, discoveryAvailable = false)), listOf(read), emptySet()))
     }
 
     @Test fun interleavedMissesEachGetOneLocalLookupUntilTheCatalogChanges() {

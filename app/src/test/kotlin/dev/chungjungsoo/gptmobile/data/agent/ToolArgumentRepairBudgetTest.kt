@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -61,6 +62,11 @@ class ToolArgumentRepairBudgetTest {
         assertEquals(JsonPrimitive(0), payload["corrected_proposal_limit"])
         assertEquals(JsonPrimitive(false), exhausted.executionReceipt?.get("argument_repair_pending"))
         assertFalse(DiscoveryArgumentProgress.pending(exhausted))
+        assertTrue(DiscoveryArgumentProgress.independentReadHandoff(exhausted))
+        assertFalse(DiscoveryArgumentProgress.independentReadHandoff(budget.rejection("repeat", ci, jobs, errors)))
+        val restored = ToolArgumentRepairBudget()
+        restored.restore(budget.snapshot())
+        assertFalse(DiscoveryArgumentProgress.independentReadHandoff(restored.rejection("resumed", ci, jobs, errors)))
         assertFalse(exhausted.dispatched)
         assertEquals(JsonObject(jobs - "view_cursor"), (payload["correction_call"] as JsonObject)["arguments"])
 
@@ -72,6 +78,48 @@ class ToolArgumentRepairBudgetTest {
         assertFalse("correction_call" in rejectedPayload)
         assertFalse("independent_read_available" in rejectedPayload)
         assertFalse(DiscoveryArgumentProgress.pending(rejected))
+    }
+
+    @Test fun runnerKeepsOneIndependentReadRoundAfterRepairExhaustion() = kotlinx.coroutines.test.runTest {
+        val jobs = buildJsonObject {
+            put("action", "jobs")
+            put("run_id", 4500000000L)
+        }
+        val invalid = JsonObject(jobs + ("view_cursor" to JsonPrimitive("unverified:0:1536")))
+        for (corrected in listOf(true, false)) {
+            val executed = mutableListOf<JsonObject>()
+            val backend = object : AgentTool {
+                override val definition = AgentToolDefinition("github", "Fixture backend", buildJsonObject {})
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    executed += arguments
+                    return AgentToolResult(callId, ToolResultContent.Json(buildJsonObject { put("ok", true) }), false)
+                }
+            }
+            val native = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool("github_ci", backend, "independent-read", "github_ci__account")
+            var rounds = 0
+            val session = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = kotlinx.coroutines.flow.flow {
+                    when (++rounds) {
+                        1, 2 -> emit(ProviderEvent.ToolCall("bad-$rounds", native.definition.name, invalid))
+                        3 -> {
+                            assertTrue(tools.any { it.name == native.definition.name })
+                            assertTrue(DiscoveryArgumentProgress.independentReadHandoff(exchanges.last().results.single()))
+                            emit(ProviderEvent.ToolCall("next", native.definition.name, if (corrected) jobs else invalid))
+                        }
+                        else -> {
+                            if (!corrected) assertTrue(tools.isEmpty())
+                            emit(ProviderEvent.TextDelta("Retained observations."))
+                        }
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val events = AgentRunner(AgentRunLimits(githubTask = true, maxRounds = 6, maxToolCalls = 8)).run(session, listOf(native))
+            events.toList()
+            assertEquals(4, rounds)
+            assertEquals(if (corrected) 1 else 0, executed.size)
+            if (corrected) assertEquals(jobs["run_id"], executed.single()["run_id"])
+        }
     }
 
     @Test fun correctedArgumentsDifferentConstraintsActionsAndSchemasRemainEligible() {

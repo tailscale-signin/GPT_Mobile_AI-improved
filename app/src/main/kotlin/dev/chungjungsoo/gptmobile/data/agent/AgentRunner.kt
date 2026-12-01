@@ -2459,7 +2459,12 @@ class AgentRunner(
             RequestAdmission.estimateSafety(estimatedPrompt) > limits.contextTokens
         val repeatLimited = allResults.any { toolResultText(it).contains("reached the per-response repeat limit", ignoreCase = true) }
         val unavailableCallsOnly = noExecutableCalls && calls.isNotEmpty() && !canReadOtherSources
+        // A self-validated independent read recipe remains usable for one
+        // provider round after repair exhaustion. It still needs normal schema,
+        // authorization and execution admission; repeated bad proposals stop.
+        val independentReadHandoff = allResults.any(DiscoveryArgumentProgress::independentReadHandoff)
         val argumentRepairStalled = !(exhaustedDiscoveryRepair && alternateGitHubRead) &&
+            !independentReadHandoff &&
             allResults.isNotEmpty() &&
             allResults.all {
                 it.isError && !it.dispatched && it.executionReceipt?.get("argument_repair_exhausted") == JsonPrimitive(true)

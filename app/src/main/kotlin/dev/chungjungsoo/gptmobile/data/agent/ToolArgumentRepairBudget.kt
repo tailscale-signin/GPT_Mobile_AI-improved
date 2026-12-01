@@ -110,6 +110,10 @@ internal class ToolArgumentRepairBudget {
                     put("argument_repair_exhausted", exhausted)
                     put("argument_repair_ledger_full", capacityReached)
                     put("argument_repair_pending", correctionPending)
+                    // Only the first transition to exhaustion may keep the next
+                    // provider round open. Restored/repeated exhausted constraints
+                    // cannot mint another handoff or reset the repair ledger.
+                    if (independentRead != null && previous == 1) put("argument_repair_independent_handoff", true)
                     localRecipe?.let { put("argument_repair_local_recipe_sha256", ScopedToolGrant.canonicalHash(it)) }
                 }
             )
@@ -190,6 +194,15 @@ internal object DiscoveryArgumentProgress {
             recipe["tool"] == JsonPrimitive(ProgressiveToolCatalog.NAME) &&
             recipe["arguments"] == JsonObject(emptyMap())
     }
+
+    /** Host-issued, one-shot guidance, not a new repair allowance or execution grant. */
+    fun independentReadHandoff(result: AgentToolResult): Boolean =
+        result.isError &&
+            !result.dispatched &&
+            result.errorCode == "INVALID_ARGUMENTS" &&
+            result.executionReceipt?.get("argument_repair_exhausted") == JsonPrimitive(true) &&
+            result.executionReceipt?.get("argument_repair_pending") == JsonPrimitive(false) &&
+            result.executionReceipt?.get("argument_repair_independent_handoff") == JsonPrimitive(true)
 
     fun stalled(result: AgentToolResult): Boolean {
         // Listing new authorized entries is catalog coverage, not source evidence.

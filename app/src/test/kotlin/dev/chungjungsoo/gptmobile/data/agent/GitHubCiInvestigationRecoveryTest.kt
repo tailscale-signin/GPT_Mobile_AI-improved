@@ -377,6 +377,59 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive("jobs"), resume(listOf(wrongAttempt, log)).arguments["action"])
     }
 
+    @Test fun exactRevisionInventoryContinuesAtTheNextObservedPage() {
+        val plan = pinned()
+        val first = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive(1), first.arguments["page"])
+        observe(
+            plan,
+            first,
+            buildJsonObject {
+                put("page", 1)
+                put("per_page", 100)
+                put("has_more", true)
+                put("workflow_runs", JsonArray(listOf(run(conclusion = "success"))))
+            }
+        )
+        val second = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("runs"), second.arguments["action"])
+        assertEquals(JsonPrimitive(head), second.arguments["commit_sha"])
+        assertEquals(JsonPrimitive(2), second.arguments["page"])
+        observe(
+            plan,
+            second,
+            buildJsonObject {
+                put("page", 2)
+                put("per_page", 100)
+                put("has_more", false)
+                put("workflow_runs", JsonArray(listOf(run(id = 4_000_000_002L))))
+            }
+        )
+        val jobs = requireNotNull(plan.nextCall(tools))
+        assertEquals(JsonPrimitive("jobs"), jobs.arguments["action"])
+        assertEquals(JsonPrimitive(4_000_000_002L), jobs.arguments["run_id"])
+    }
+
+    @Test fun inconsistentOrRejectedInventoryDoesNotInventAnotherPage() {
+        for (error in listOf(false, true)) {
+            val plan = pinned()
+            val first = requireNotNull(plan.nextCall(tools))
+            observe(
+                plan,
+                first,
+                buildJsonObject {
+                    put("page", 1)
+                    put("per_page", 100)
+                    put("has_more", true)
+                    put("pagination_inconsistent", !error)
+                    put("workflow_runs", JsonArray(emptyList()))
+                },
+                error = error
+            )
+            assertNull(plan.nextCall(tools))
+        }
+    }
+
     @Test fun emptyRunInventoryStillChecksThePinnedRevision() {
         val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
         assertTrue(plan.bootstrap(selectedTools))

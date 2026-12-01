@@ -140,7 +140,17 @@ class GitHubSavedPageCapacityTest {
         assertEquals(olderCall.arguments, GitHubReplayRecovery.nextSavedRead(history, tools, 512, priorityCallIds = setOf("required-source"))?.arguments)
         assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 600))
         val minimum = requireNotNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 2000))
-        assertEquals(1024, minimum.arguments.getValue("view_cursor").jsonPrimitive.content.substringAfterLast(':').toInt())
+        // The native reader issued a 1536-byte recovery handle, not a 1024-byte
+        // one. The fallback may choose only the issued handle, never invent one.
+        assertEquals(1536, minimum.arguments.getValue("view_cursor").jsonPrimitive.content.substringAfterLast(':').toInt())
+        assertEquals(olderCall.arguments, minimum.arguments)
+        assertEquals(
+            minimum.arguments,
+            GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 400, admittedReplayTokens = 2000)?.arguments
+        )
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 1000))
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 2000, maxOutputBytes = 1535))
+        assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 0, admittedReplayTokens = 2000))
         assertNull(GitHubReplayRecovery.nextSavedRead(listOf(older), tools, 100, admittedReplayTokens = 2000, maxOutputBytes = 1000))
     }
 

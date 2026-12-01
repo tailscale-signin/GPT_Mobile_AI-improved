@@ -551,10 +551,6 @@ internal object GitHubReplayRecovery {
         // not enlarge the accepted context or tool-output budget.
         val capacityBytes = ((admittedReplayTokens.toLong() - 512).coerceAtLeast(0) * 3)
             .coerceAtMost(8192).coerceAtMost(maxOutputBytes.toLong().coerceAtLeast(0)).toInt()
-        // A positive per-result estimate can be smaller than the smallest issued
-        // local page. Admit only that minimum when it fits the existing round,
-        // then let measured page delivery enforce the actual capacity.
-        val maximumBytes = if (maxReplayResultTokens > 0 && advisoryBytes < 1024 && capacityBytes >= 1024) 1024 else advisoryBytes
         if (state?.exhausted() == true || calls.count { it.callId.startsWith("saved-result-consume-") } >= 32) return null
         val readPages = exchanges.flatMap { exchange ->
             val results = exchange.results.groupBy { it.callId }
@@ -618,15 +614,25 @@ internal object GitHubReplayRecovery {
             }
             for (field in fields) {
                 val primary = source[field] as? JsonObject ?: continue
-                val primaryCursor = ((primary["arguments"] as? JsonObject)?.get("view_cursor") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+                val primaryCursor = GitHubSavedReadProgress.recipeCursor(primary, issuer.name) ?: continue
                 val options = (source[field.removeSuffix("_call") + "_options"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-                val recipes = (options + primary).filter { recipe ->
-                    val cursor = ((recipe["arguments"] as? JsonObject)?.get("view_cursor") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@filter false
-                    val parts = cursor.split(':')
-                    val bytes = parts.getOrNull(2)?.toIntOrNull() ?: return@filter false
-                    parts.size == 3 && bytes in 1024..(if (capacityRefused) maxOf(maximumBytes.coerceAtMost(maxOutputBytes), capacityBytes) else maximumBytes) && parts.take(2) == primaryCursor.split(':').take(2)
-                }.sortedByDescending { recipe -> ((recipe["arguments"] as JsonObject)["view_cursor"] as JsonPrimitive).content.substringAfterLast(':').toInt() }
-                for (recipe in recipes) {
+                val candidates = (options + primary).mapNotNull { recipe ->
+                    val cursor = GitHubSavedReadProgress.recipeCursor(recipe, issuer.name) ?: return@mapNotNull null
+                    if (cursor.view != primaryCursor.view || cursor.offset != primaryCursor.offset) return@mapNotNull null
+                    recipe to cursor
+                }
+                // The native reader determines the smallest issued page. A positive
+                // per-result estimate may admit that exact minimum only if the
+                // measured replay and output ceilings allow it. Never invent a size.
+                val minimumIssuedBytes = candidates.minOfOrNull { it.second.bytes } ?: continue
+                val maximumBytes = if (maxReplayResultTokens > 0 && advisoryBytes < minimumIssuedBytes && capacityBytes >= minimumIssuedBytes) {
+                    minimumIssuedBytes
+                } else {
+                    advisoryBytes
+                }
+                val allowedBytes = if (capacityRefused) maxOf(maximumBytes, capacityBytes) else maximumBytes
+                val recipes = candidates.filter { it.second.bytes <= allowedBytes }.sortedByDescending { it.second.bytes }
+                for ((recipe, _) in recipes) {
                     val name = (recipe["tool"] as? JsonPrimitive)?.content ?: continue
                     val issuedArguments = recipe["arguments"] as? JsonObject ?: continue
                     if (GitHubSavedReadProgress.cursor(issuedArguments) == null || name != issuer.name || GitHubOperationTool.operationName(name) == null) continue

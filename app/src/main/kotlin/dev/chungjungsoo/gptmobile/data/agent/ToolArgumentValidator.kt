@@ -433,6 +433,21 @@ internal object ToolArgumentValidator {
         }
         if (toolName == "read_url") return readUrlCorrection(arguments, schema)
         val operation = toolName.githubOperationFamily()
+        if (operation == "github_issue" && arguments["action"] == JsonPrimitive("get") &&
+            arguments.keys.all { it in setOf("action", "owner", "repo", "issue_number") } &&
+            ("owner" in arguments) == ("repo" in arguments) &&
+            listOf("owner", "repo").all { key ->
+                key !in arguments || (arguments[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true
+            } &&
+            (arguments["issue_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it > 0 } == true
+        ) {
+            // An explicit issue lookup has a single read-only context equivalent.
+            // Offer a new schema-validated proposal; never dispatch the rejected call.
+            val corrected = JsonObject(arguments + ("action" to JsonPrimitive("context")))
+            return corrected.takeIf {
+                errors(it, schema).isEmpty() && GitHubOperationArguments.errors(operation, it).isEmpty()
+            }
+        }
         if (operation == "github_pr" &&
             arguments["action"] == JsonPrimitive("list") ||
             operation == "github_ci" &&

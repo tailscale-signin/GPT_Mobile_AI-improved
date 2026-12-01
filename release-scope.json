@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Enforce the unchanged exclusive ART DEX method-size threshold on all executable methods in minified Android, unsigned release and signed release packages, including obfuscated and generated methods. Preserve every required workflow and runtime qualification gate.",
     "Voice Mode can speak one brief acknowledgment in the selected language while an answer is pending. A running lookup gets a search cue, and quick answers take priority. Speech model preparation overlaps audio setup, and stable opening words can play during a provider pause.",
     "Use one capacity-bound context plan before optional repository context, with a usable tool replay reserve, current-request protection, compact schema staging and retention of the previous user request.",
     "Keep compact GitHub overflow compact, bound recent-commit reporting to observed rows, advance repeated saved cursors only from proven progress, and preserve evidence identity through review projections.",
@@ -347,6 +348,10 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    ".github/workflows/release-build.yml",
+    ".github/workflows/unsigned-release-build.yml",
+    "scripts/check_chat_method_size.py",
+    "scripts/tests/test_chat_method_size.py",
     ".gitattributes",
     ".github/workflows/gateway-windows-installer.yml",
     ".github/workflows/native-memory-smoke.yml",

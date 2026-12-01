@@ -4,6 +4,8 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceRelevance
 import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
+import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
+import dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -28,6 +30,21 @@ internal object GitHubContinuationMemory {
         )
     }
 
+    /** Retain the exact first-handoff read as guidance, never as a renewed correction allowance. */
+    private fun independentReadGuidance(result: AgentToolResult, payload: JsonObject): JsonObject? {
+        if (!DiscoveryArgumentProgress.independentReadHandoff(result)) return null
+        if (payload["independent_read_available"] != JsonPrimitive(true) || payload["corrected_proposal_limit"] != JsonPrimitive(0)) return null
+        val recipe = (payload["independent_read_call"] ?: payload["correction_call"]) as? JsonObject ?: return null
+        if (recipe.keys != setOf("tool", "arguments")) return null
+        val tool = (recipe["tool"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val arguments = recipe["arguments"] as? JsonObject ?: return null
+        if (payload["operation"] != JsonPrimitive(tool) || tool.githubOperationFamily() !in setOf("github_ci", "github_read")) return null
+        if (!GitHubAuthorizationBoundary.isReplayableRead(tool, arguments)) return null
+        val digest = JsonPrimitive(ScopedToolGrant.canonicalHash(recipe))
+        if (result.executionReceipt?.get("argument_repair_independent_recipe_sha256") != digest) return null
+        return recipe
+    }
+
     private fun matchesDiscoveryCorrection(record: JsonObject, call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean {
         if (call.name != ProgressiveToolCatalog.NAME || record["tool"] != JsonPrimitive(call.name)) return false
         val recipe = record["correction_call"] as? JsonObject ?: return false
@@ -45,11 +62,21 @@ internal object GitHubContinuationMemory {
             it in setOf("schema", "operation", "state", "validation_errors", "reason", "missing_fields", "invalid_fields", "required_selector", "correction_call", "correction_calls", "recovery_call", "corrected_proposal_limit")
         }
         if (retained.isEmpty()) return null
-        return retireExhaustedRecipes(
+        val control = retireExhaustedRecipes(
             JsonObject(
                 retained + result.executionReceipt.orEmpty().filterKeys {
                     it in setOf("argument_repair_signature_hash", "argument_repair_attempt", "argument_repair_exhausted", "argument_repair_pending", "argument_repair_local_recipe_sha256")
                 } + mapOf("error_code" to JsonPrimitive("INVALID_ARGUMENTS"), "dispatched" to JsonPrimitive(false))
+            )
+        )
+        val independentRead = independentReadGuidance(result, payload) ?: return control
+        // This separate proposal survives replay projection and remains subject to
+        // normal current-schema, repository authorization and execution admission.
+        return JsonObject(
+            control + mapOf(
+                "independent_read_call" to independentRead,
+                "independent_read_available" to JsonPrimitive(true),
+                "independent_read_requires_fresh_admission" to JsonPrimitive(true)
             )
         )
     }

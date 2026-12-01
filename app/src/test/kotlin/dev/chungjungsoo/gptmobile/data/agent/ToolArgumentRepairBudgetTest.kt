@@ -80,6 +80,55 @@ class ToolArgumentRepairBudgetTest {
         assertFalse(DiscoveryArgumentProgress.pending(rejected))
     }
 
+    @Test fun exhaustedReadGuidanceSurvivesReplayWithoutRestoringTheRepairAllowance() = kotlinx.coroutines.test.runTest {
+        val ci = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci", "github_ci__account")
+        val invalid = buildJsonObject {
+            put("action", "jobs")
+            put("run_id", 4500000000L)
+            put("view_cursor", "unverified:0:1536")
+        }
+        val budget = ToolArgumentRepairBudget()
+        val errors = ToolArgumentValidator.errors(invalid, ci.inputSchema)
+        budget.rejection("first", ci, invalid, errors)
+        val exhausted = budget.rejection("second", ci, invalid, errors)
+        val raw = (exhausted.content as ToolResultContent.Json).value as JsonObject
+        val proposal = raw.getValue("correction_call") as JsonObject
+        val control = requireNotNull(GitHubContinuationMemory.control(exhausted))
+        assertEquals(proposal, control["independent_read_call"])
+        assertEquals(JsonPrimitive(true), control["independent_read_requires_fresh_admission"])
+        assertEquals(JsonPrimitive(0), control["corrected_proposal_limit"])
+        assertFalse("correction_call" in control)
+        assertFalse("correction_calls" in control)
+        val compacted = exhausted.copy(content = ToolResultContent.Json(control))
+        assertEquals(control, GitHubContinuationMemory.control(compacted))
+        assertFalse(DiscoveryArgumentProgress.pending(compacted))
+        val exchange = AgentToolExchange(listOf(ProviderEvent.ToolCall(exhausted.callId, ci.name, invalid)), listOf(compacted))
+        val replay = ToolReplayPreparation.prepare(listOf(exchange), 4096, 64, true, "Inspect workflow jobs")
+        val record = (requireNotNull(replay.continuationMemory).getValue("corrections") as JsonArray).single() as JsonObject
+        assertEquals(proposal, record["independent_read_call"])
+        assertEquals(JsonPrimitive(0), record["corrected_proposal_limit"])
+        assertFalse("correction_call" in record)
+
+        val changed = JsonObject(proposal + ("arguments" to JsonObject((proposal.getValue("arguments") as JsonObject) + ("run_id" to JsonPrimitive(9)))))
+        val tampered = exhausted.copy(content = ToolResultContent.Json(JsonObject(raw + ("correction_call" to changed))))
+        assertFalse("independent_read_call" in requireNotNull(GitHubContinuationMemory.control(tampered)))
+        val missingDigest = exhausted.copy(executionReceipt = JsonObject(exhausted.executionReceipt.orEmpty() - "argument_repair_independent_recipe_sha256"))
+        assertFalse("independent_read_call" in requireNotNull(GitHubContinuationMemory.control(missingDigest)))
+
+        val restored = ToolArgumentRepairBudget().apply { restore(budget.snapshot()) }
+        for (rejected in listOf(budget.rejection("repeat", ci, invalid, errors), restored.rejection("restored", ci, invalid, errors))) {
+            val repeatedControl = requireNotNull(GitHubContinuationMemory.control(rejected))
+            assertFalse("independent_read_call" in repeatedControl)
+            assertFalse(DiscoveryArgumentProgress.independentReadHandoff(rejected))
+            assertFalse(DiscoveryArgumentProgress.pending(rejected))
+            val repeated = AgentToolExchange(listOf(ProviderEvent.ToolCall(rejected.callId, ci.name, invalid)), listOf(rejected))
+            val latest = requireNotNull(GitHubContinuationMemory.snapshot(replay.exchanges + repeated))
+            val latestRecord = (latest.getValue("corrections") as JsonArray).single() as JsonObject
+            assertFalse("independent_read_call" in latestRecord)
+            assertEquals(JsonPrimitive(0), latestRecord["corrected_proposal_limit"])
+        }
+    }
+
     @Test fun runnerKeepsOneIndependentReadRoundAfterRepairExhaustion() = kotlinx.coroutines.test.runTest {
         val jobs = buildJsonObject {
             put("action", "jobs")

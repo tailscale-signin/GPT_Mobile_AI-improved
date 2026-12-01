@@ -113,7 +113,10 @@ internal class ToolArgumentRepairBudget {
                     // Only the first transition to exhaustion may keep the next
                     // provider round open. Restored/repeated exhausted constraints
                     // cannot mint another handoff or reset the repair ledger.
-                    if (independentRead != null && previous == 1) put("argument_repair_independent_handoff", true)
+                    if (independentRead != null && previous == 1) {
+                        put("argument_repair_independent_handoff", true)
+                        put("argument_repair_independent_recipe_sha256", ScopedToolGrant.canonicalHash(independentRead))
+                    }
                     localRecipe?.let { put("argument_repair_local_recipe_sha256", ScopedToolGrant.canonicalHash(it)) }
                 }
             )

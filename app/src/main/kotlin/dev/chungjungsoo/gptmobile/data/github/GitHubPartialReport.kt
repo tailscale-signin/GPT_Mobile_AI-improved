@@ -265,6 +265,19 @@ internal object GitHubPartialReport {
             }
             return locations.distinctBy { listOf(it.runId, it.attempt, it.jobId) + it.signature }
         }
+        val diagnosticReceipts = scoped.mapNotNull { (id, receipt) ->
+            GitHubCiDiagnosticEvidence.observe(receipt)?.let { id to it }
+        }
+        fun diagnostics(revision: String, location: FailedLocation): List<Pair<String, JsonObject>> =
+            diagnosticReceipts.filter { (_, log) ->
+                log.text("head_sha") == revision &&
+                    log.text("run_id") == location.runId &&
+                    log.text("run_attempt") == location.attempt &&
+                    log.text("job_id") == location.jobId
+            }.flatMap { (id, log) ->
+                (log["signatures"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { id to it }
+            }
+
         val baseFailures = failures(base)
         val headFailures = failures(head)
         if (baseFailures.isEmpty() && headFailures.isEmpty()) return null
@@ -284,6 +297,25 @@ internal object GitHubPartialReport {
                 append(" (receipts `").append(safe(before.runReceipt)).append("`, `").append(safe(before.jobReceipt)).append("`); head run ")
                 append(after.runId).append(" attempt ").append(after.attempt).append(" job ").append(after.jobId)
                 append(" (receipts `").append(safe(after.runReceipt)).append("`, `").append(safe(after.jobReceipt)).append("`).")
+                val beforeSignals = diagnostics(base, before)
+                val afterSignals = diagnostics(head, after)
+                val common = afterSignals.mapNotNull { (headId, signal) ->
+                    beforeSignals.firstOrNull { (_, old) -> old.text("signature") == signal.text("signature") }?.let { (baseId, old) ->
+                        Triple(signal.text("signature"), baseId to old.text("line"), headId to signal.text("line"))
+                    }
+                }.distinctBy { it.first }
+                if (beforeSignals.isEmpty() || afterSignals.isEmpty()) {
+                    append(" Diagnostic signature comparison unavailable: exact log excerpts are missing on one or both sides.")
+                } else if (common.isEmpty()) {
+                    append(" No matching diagnostic signatures in the captured job excerpts; unobserved log ranges remain unknown.")
+                } else {
+                    append(" Matching job-level diagnostic signatures (not proof of a shared cause or step attribution):")
+                    for ((signature, beforeLine, afterLine) in common.take(4)) {
+                        append(" ").append(safe(signature)).append(" [base line ").append(safe(beforeLine.second))
+                        append(", receipt `").append(safe(beforeLine.first)).append("`; head line ").append(safe(afterLine.second))
+                        append(", receipt `").append(safe(afterLine.first)).append("`].")
+                    }
+                }
             }
         }
     }

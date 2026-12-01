@@ -159,6 +159,41 @@ class GitHubPartialReportTest {
         assertTrue(matched.contains("base run 7 attempt 1 job 70"))
         assertTrue(matched.contains("head run 8 attempt 1 job 80"))
         assertTrue(matched.contains("do not establish a common cause"))
+        assertTrue(matched.contains("Diagnostic signature comparison unavailable"))
+        fun logs(revision: String, runId: Long, jobId: Long, message: String) = receipt(
+            buildJsonObject {
+                put("action", "logs")
+                put("expected_head_sha", revision)
+                put("run_id", runId)
+                put("run_attempt", 1)
+                put("job_id", jobId)
+            },
+            buildJsonObject {
+                put("head_sha", revision)
+                put("run_id", runId)
+                put("run_attempt", 1)
+                put("job_id", jobId)
+                put("total_lines", 100)
+                put("diagnostic_excerpts", JsonArray(listOf(buildJsonObject {
+                    put("line", 42)
+                    put("start_offset", 0)
+                    put("text", message)
+                })))
+            }
+        )
+        val withLogs = receipts + mapOf(
+            "base-log" to logs(base, 7, 70, "HTTP/2 503 private-example"),
+            "head-log" to logs(head, 8, 80, "HTTP/1.1 503 different-private-example")
+        )
+        val signatures = report(withLogs)
+        assertTrue(signatures.contains("HTTP_503"))
+        assertTrue(signatures.contains("base line 42, receipt `base-log`"))
+        assertTrue(signatures.contains("head line 42, receipt `head-log`"))
+        assertFalse(signatures.contains("private-example"))
+        val differentLogs = withLogs + ("head-log" to logs(head, 8, 80, "HTTP/2 429"))
+        assertTrue(report(differentLogs).contains("No matching diagnostic signatures"))
+        val wrongJob = withLogs + ("head-log" to logs(head, 8, 81, "HTTP/2 503"))
+        assertTrue(report(wrongJob).contains("Diagnostic signature comparison unavailable"))
         val differentEvent = receipts + ("head-run" to runs(head, run(head, 8, event = "push")))
         assertTrue(report(differentEvent).contains("0 matching failed"))
         val rerun = receipts + ("head-rerun" to runs(head, run(head, 8, attempt = 2, conclusion = "success")))

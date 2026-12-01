@@ -72,12 +72,35 @@ internal object GitHubWorkflowEvidence {
         arguments["run_id"]?.let { requested ->
             if (id(job["run_id"]) != id(requested)) mismatch("The job belongs to another workflow run.", job, arguments)
         }
+        arguments["run_attempt"]?.let { requested ->
+            // The attempt-specific jobs endpoint can bind older payloads that omit
+            // this field. A conflicting or malformed reported attempt is never valid.
+            if (id(requested) == null || job["run_attempt"] != null && id(job["run_attempt"]) != id(requested)) {
+                mismatch("The job belongs to another workflow run attempt.", job, arguments)
+            }
+        }
     }
 
     /** A jobs page retains the independently fetched run identity, not inferred request metadata. */
     fun scopedJobs(page: JsonObject, run: JsonObject, arguments: JsonObject): JsonObject {
         validateRun(run, arguments)
         val attempt = arguments["run_attempt"] ?: run["run_attempt"]
+        // A valid run envelope cannot authorize a job from a different run,
+        // commit or rerun attempt. Validate reported child identities before
+        // projecting the envelope; never overwrite conflicting child evidence.
+        val jobs = page["jobs"] as? JsonArray ?: mismatch("The jobs page has no job collection.", page, arguments)
+        val seen = mutableSetOf<Long>()
+        for (value in jobs) {
+            val job = value as? JsonObject ?: mismatch("The jobs page contains a malformed job.", page, arguments)
+            val jobId = id(job["id"]) ?: mismatch("The jobs page contains an invalid job ID.", job, arguments)
+            if (!seen.add(jobId)) mismatch("The jobs page contains a duplicate job ID.", job, arguments)
+            if (job["run_id"] != null && id(job["run_id"]) != id(run["id"])) mismatch("The jobs page includes a job from another workflow run.", job, arguments)
+            if (attempt != null && job["run_attempt"] != null && id(job["run_attempt"]) != id(attempt)) mismatch("The jobs page includes a job from another workflow run attempt.", job, arguments)
+            val head = (run["head_sha"] as? JsonPrimitive)?.content
+            if (head != null && job["head_sha"] != null && !head.equals((job["head_sha"] as? JsonPrimitive)?.content, ignoreCase = true)) {
+                mismatch("The jobs page includes a job from another commit.", job, arguments)
+            }
+        }
         return JsonObject(
             page + buildJsonObject {
                 put("run_id", run.getValue("id"))

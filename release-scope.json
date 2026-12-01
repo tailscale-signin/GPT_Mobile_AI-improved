@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Preserve exact encoded discovery-name lists within the existing 2,048-character envelope and 160-character per-name bound; keep local-only validator recipes replayable once after compaction. Cover oversized, action-bearing and acquisition-bearing rejections.",
     "Preserve the canonical provider retry deadline in interrupted claim-extraction diagnostics. Exercise a multi-window restored task with both a known rejected attempt and an unresolved attempt; never repeat completed batches or replay uncertain generation.",
     "Correct the Kotlin formatting regressions identified in exact-head job 142607582452 without changing execution or acceptance behavior; reconcile reviewed source fingerprints with the current blobs.",
     "Project the accepted pagination scope into checkpoint planning, preparation and authoritative conformance without changing the request digest. Report the same request-bound scope after restore and retain legacy full traversal for unmatched checkpoints; add regression coverage.",

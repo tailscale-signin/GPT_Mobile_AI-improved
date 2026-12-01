@@ -82,6 +82,46 @@ class CatalogMissRecoveryTest {
         assertNull(GitHubContinuationMemory.snapshot(listOf(exchange, response(recovery))))
     }
 
+    @Test fun longEncodedNameListsRetainExactBoundedLocalCorrectionAndReplayOnce() {
+        val names = JsonArray((1..8).map { JsonPrimitive("github_read__fixture_connection_${it}") })
+        val literal = names.toString()
+        assertTrue(literal.length in 161..2048)
+        val original = ProviderEvent.ToolCall("long-encoded-names", catalog.name, buildJsonObject { put("names", literal) })
+        val budget = ToolArgumentRepairBudget()
+        val errors = ToolArgumentValidator.errors(original.arguments, catalog.inputSchema)
+        assertTrue(errors.isNotEmpty())
+        val rejection = budget.rejection(original.callId, catalog, original.arguments, errors)
+        assertFalse(rejection.dispatched)
+        assertTrue(DiscoveryArgumentProgress.pending(rejection))
+        val exchange = AgentToolExchange(listOf(original), listOf(rejection))
+        val recovered = requireNotNull(CatalogMissRecovery.next(listOf(exchange), listOf(catalog), emptySet()))
+        assertEquals(
+            buildJsonObject {
+                put("names", names)
+                put("catalog_only", true)
+            },
+            recovered.arguments
+        )
+        assertTrue(ToolArgumentValidator.errors(recovered.arguments, catalog.inputSchema).isEmpty())
+        val compacted = exchange.copy(results = listOf(rejection.copy(content = ToolResultContent.Text("Original result omitted."))))
+        assertEquals(recovered, CatalogMissRecovery.next(listOf(compacted), listOf(catalog), emptySet()))
+        assertNull(CatalogMissRecovery.next(listOf(compacted), listOf(catalog), setOf(recovered.callId)))
+
+        val invalid = listOf(
+            buildJsonObject { put("names", "x".repeat(161)) },
+            buildJsonObject { put("names", literal + " ".repeat(2048)) },
+            buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive("x".repeat(161)))).toString()) },
+            JsonObject(original.arguments + ("catalog_only" to JsonPrimitive(false))),
+            JsonObject(original.arguments + ("action" to JsonPrimitive("status")))
+        )
+        for (arguments in invalid) {
+            val rejected = ToolArgumentValidator.rejection("invalid-encoded-names", catalog.name, arguments, catalog.inputSchema)
+            val body = (rejected.content as ToolResultContent.Json).value as JsonObject
+            assertFalse("correction_call" in body)
+            assertFalse(rejected.dispatched)
+        }
+    }
+
     @Test fun localCorrectionCanBeReconstructedFromItsBoundReceiptAfterReplayCompaction() {
         val original = ProviderEvent.ToolCall(
             "compacted-rejection",

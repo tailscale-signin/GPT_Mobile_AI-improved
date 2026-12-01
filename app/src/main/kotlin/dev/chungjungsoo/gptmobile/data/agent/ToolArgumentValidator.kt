@@ -409,14 +409,16 @@ internal object ToolArgumentValidator {
             arguments.keys.all { it in setOf("query", "names", "catalog_only") } &&
             arguments["catalog_only"] in setOf(null, JsonPrimitive(true))
         ) {
-            val name = (arguments["names"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 160 }
+            val name = (arguments["names"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 2048 }
             val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
             if (name != null && (query != null || arguments["query"] in setOf(null, JsonNull))) {
                 // This is a new local discovery proposal, not automatic scalar-name authorization.
-                // Preserve the literal selector as one name; never split it or infer a replacement.
+                // Apply the array envelope limit independently of the individual-name limit.
+                // Preserve a plain literal as one name; never split it or infer a replacement.
                 val discoveryNames = if (name.content.trimStart().startsWith("[")) {
                     encodedDiscoveryNames(name) ?: return null
                 } else {
+                    if (name.content.length > 160) return null
                     JsonArray(listOf(name))
                 }
                 val discovery = buildJsonObject {

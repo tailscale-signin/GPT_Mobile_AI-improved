@@ -54,12 +54,14 @@ internal class SoproCandidatePhraseEngine(
             var chunks = 0
             var sum = 0.0
             var squares = 0.0
+            var peak = 0f
             session.synthesize(text, "pt", ::checkActive) { samples ->
                 check(Thread.currentThread() === owner) { "SOPRO_CALLBACK_OWNER" }
                 checkActive()
                 require(++chunks <= 2_048 && samples.isNotEmpty() && samples.size <= limit - frames) { "SOPRO_FRAME_LIMIT" }
                 for (sample in samples) {
                     require(sample.isFinite() && abs(sample) < 1f) { "SOPRO_PCM_INVALID" }
+                    peak = maxOf(peak, abs(sample))
                     sum += sample
                     squares += sample.toDouble() * sample
                 }
@@ -71,6 +73,17 @@ internal class SoproCandidatePhraseEngine(
             val mean = sum / frames
             val acRms = sqrt((squares / frames - mean * mean).coerceAtLeast(0.0))
             require(acRms >= 1e-5) { "SOPRO_PCM_CONSTANT_OR_SILENT" }
+
+            // A legal float immediately above -1 can round to the forbidden PCM16 rail.
+            // Preserve the publisher DSP and strict raw/quantized validators; reserve one
+            // code of headroom with a uniform phrase gain, never per-sample clipping.
+            if (peak > PCM16_SAFE_PEAK) {
+                val gain = PCM16_SAFE_PEAK / peak
+                for (index in 0 until frames) {
+                    if (index % 4_096 == 0) checkActive()
+                    buffer[index] *= gain
+                }
+            }
 
             // The runtime has not established word boundaries. A synthesis segment times
             // the original complete phrase, never invented per-word durations.
@@ -101,6 +114,10 @@ internal class SoproCandidatePhraseEngine(
     private fun checkActive() {
         if (cancelled.get() || closing.get() || Thread.currentThread().isInterrupted) throw CancellationException("Sopro speech cancelled")
         externalCheckActive()
+    }
+
+    private companion object {
+        const val PCM16_SAFE_PEAK = 32_767f / 32_768f
     }
 
     override fun cancel() {

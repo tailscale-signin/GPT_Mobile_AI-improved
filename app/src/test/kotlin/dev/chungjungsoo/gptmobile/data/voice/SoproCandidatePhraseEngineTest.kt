@@ -96,6 +96,29 @@ class SoproCandidatePhraseEngineTest {
     }
 
     @Test
+    fun nearRailFloatReservesOnePcm16CodeWithoutHidingNearClipping() {
+        val raw = tone.copyOf().also {
+            it[0] = -.999999f
+            it[1] = .999998f
+            it[2] = .25f
+        }
+        val output = mutableListOf<Float>()
+        engine(action = { it(raw) }).use { candidate ->
+            candidate.stream(text, 0, 1f) {
+                output += it.samples.toList()
+                true
+            }
+        }
+        val gain = (32_767f / 32_768f) / .999999f
+        assertEquals(raw.size, output.size)
+        assertEquals(raw[2] * gain, output[2], 0f)
+        val (_, metrics) = SoproAuditionWav.encodeMeasured(output.toFloatArray()) {}
+        assertEquals(32_767f / 32_768f, metrics.peak, 0f)
+        assertEquals(2, metrics.nearClippedFrames)
+        assertEquals(-.999999f, raw[0], 0f)
+    }
+
+    @Test
     fun corruptOrIncompletePhraseNeverReachesPlayback() {
         val cases = listOf<(FloatArray) -> FloatArray>(
             { FloatArray(it.size) },

@@ -15,6 +15,27 @@ internal object GitHubCiLogPage {
         Regex("""##\[error\]""")
     )
 
+    // These are diagnostic signals, not root-cause conclusions. Generic exit
+    // codes and workflow names alone do not distinguish code from infrastructure.
+    private val signalPatterns = listOf(
+        "INFRASTRUCTURE" to Regex("""(?i)\bHTTP/(?:1\.[01]|2|3)\s+(?:429|5\d\d)\b|Could not resolve host|No space left on device|connection timed out|runner lost communication"""),
+        "CODE" to Regex("""(?i)\bUnresolved reference\b|\bAssertionError\b|\bCompilation failed\b|\bCompilation error\b|\btests? failed\b"""),
+        "UNKNOWN" to Regex("""(?i)##\[error\]|Execution failed for task|CMake Error at|OutOfMemoryError""")
+    )
+
+    /** Return closed marker types and locators only, never extra log text. */
+    private fun signalLocations(lines: List<String>): JsonArray {
+        return JsonArray(
+            signalPatterns.mapNotNull { (category, pattern) ->
+                val index = lines.indexOfFirst { pattern.containsMatchIn(it) }
+                if (index < 0) null else buildJsonObject {
+                    put("category", category)
+                    put("line", index + 1)
+                }
+            }.sortedBy { (it.getValue("line") as JsonPrimitive).content.toInt() }
+        )
+    }
+
     /** A few exact redacted lines can identify a failure past the sequential page boundary. */
     private fun diagnosticExcerpts(lines: List<String>, first: Int, last: Int, budget: Int): List<JsonObject> {
         if (budget < 256 || first > last) return emptyList()
@@ -77,6 +98,14 @@ internal object GitHubCiLogPage {
             put("log_complete", log.complete)
             put("truncated", !log.complete)
             put("total_lines", lines.size)
+            if (start == 1 && offset == 0 &&
+                listOf("job_id", "run_id", "run_attempt").all { (args[it] as? JsonPrimitive)?.content?.toLongOrNull()?.let { id -> id > 0 } == true } &&
+                (args["expected_head_sha"] as? JsonPrimitive)?.content?.matches(Regex("[a-fA-F0-9]{40}")) == true
+            ) {
+                put("failure_signal_locations", signalLocations(lines))
+                put("failure_signal_scope", "CAPTURED_LOG_ONLY")
+                put("failure_cause_verified", false)
+            }
             GitHubCiSizeGate.fromExcerpts(JsonArray(rows))?.let { put("apk_size_failure", it) }
             if (highlights.isNotEmpty()) put("diagnostic_excerpts", JsonArray(highlights))
             put("excerpts", JsonArray(rows))

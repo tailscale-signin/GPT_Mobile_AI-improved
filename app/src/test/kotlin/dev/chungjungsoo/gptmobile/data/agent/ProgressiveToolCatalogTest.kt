@@ -34,10 +34,13 @@ class ProgressiveToolCatalogTest {
                 acquisitions++
                 emptyList()
             })
-            val result = catalog.execute("pulls", buildJsonObject {
-                put("query", query)
-                put("catalog_only", true)
-            })
+            val result = catalog.execute(
+                "pulls",
+                buildJsonObject {
+                    put("query", query)
+                    put("catalog_only", true)
+                },
+            )
             assertFalse(result.isError)
             assertFalse(result.dispatched)
             val data = (result.content as ToolResultContent.Json).value.jsonObject

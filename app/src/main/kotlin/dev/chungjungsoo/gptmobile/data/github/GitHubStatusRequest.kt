@@ -221,8 +221,21 @@ internal object GitHubStatusRequest {
         val next = nextCall(tools, receipts, now, epoch, task, acceptedRepository)
         val remaining = (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull
         val complete = report["completion_verified"] == JsonPrimitive(true)
-        val policy = (report["status_coverage"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-            .firstOrNull { it["item"] == JsonPrimitive("Required-check policy") && it["observed"] != JsonPrimitive(true) }
+        val coverage = (report["status_coverage"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val knownObservations = setOf(
+            "Selected branch and current commit",
+            "Recent commits",
+            "Open pull requests (draft/ready)",
+            "Checks and statuses for the current commit",
+            "Latest workflow",
+            "Required-check policy",
+            "Recent failures",
+            "Outstanding review decisions"
+        )
+        val missingObservations = coverage.filter { it["observed"] != JsonPrimitive(true) }
+            .mapNotNull { (it["item"] as? JsonPrimitive)?.contentOrNull?.takeIf(knownObservations::contains) }
+            .distinct()
+        val policy = coverage.firstOrNull { it["item"] == JsonPrimitive("Required-check policy") && it["observed"] != JsonPrimitive(true) }
         val policyAccessRequired = policy != null &&
             listOf("branch_protection_observation", "branch_rules_observation").any {
                 policy[it] in setOf(JsonPrimitive("ACCESS_DENIED"), JsonPrimitive("NOT_FOUND_OR_INACCESSIBLE"))
@@ -238,6 +251,9 @@ internal object GitHubStatusRequest {
             put("stage_budget", budget)
             put("read_only", true)
             put("plan_complete", complete)
+            if (!complete && missingObservations.isNotEmpty()) {
+                put("missing_observations", JsonArray(missingObservations.map(::JsonPrimitive)))
+            }
             put("remaining_requirement_ids", JsonArray((report["remaining_requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { it["id"] }))
             policy?.let { observation ->
                 put("policy_observation", JsonObject(observation.filterKeys { it in setOf("item", "observed", "reason", "receipt_ids", "branch_protection_observation", "branch_rules_observation", "branch_protection_http_status", "branch_rules_http_status") }))
@@ -270,7 +286,7 @@ internal object GitHubStatusRequest {
                     if (next == null && policyAccessRequired) put("automatic_retry_allowed", false)
                     put(
                         "detail",
-                        when (code) {
+                        (when (code) {
                             "TOOL_BUDGET_EXHAUSTED" -> "The accepted tool allowance is exhausted. The next read and unmet criteria are retained; further reads require a new allowance."
                             "STATUS_READ_PENDING" -> "An authorized read remains in the status plan. Completed observations and their exact revisions are retained."
                             "STATUS_OBSERVATION_UNAVAILABLE" -> (policy?.get("reason") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -280,6 +296,10 @@ internal object GitHubStatusRequest {
                                     "No further authorized status read is available. Unobserved policy, checks or review decisions remain unknown; inspect the retained gaps and read failures."
                                 }
                             else -> "All accepted status observations are complete within their recorded scope."
+                        }) + if (!complete && missingObservations.isNotEmpty()) {
+                            " Missing observations: " + missingObservations.joinToString("; ") + "."
+                        } else {
+                            ""
                         }
                     )
                     remaining?.let { put("remaining_tool_calls", it) }

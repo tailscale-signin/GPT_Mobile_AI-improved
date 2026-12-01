@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c0499fd5353f18d2b6338a4a785f7c9ddb0587c10805cebd7fdca2b5864f4e7a",
+  "source_digest": "4b6076816601cdd37843fcf2b1d4114c01453cc34533db160a2563764e6b4ea4",
   "file_count": 3458,
-  "indexed_line_count": 601273,
+  "indexed_line_count": 601310,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 301,
-      "indexed_line_count": 110786
+      "indexed_line_count": 110823
     },
     {
       "id": "authentication_service",
@@ -22579,8 +22579,8 @@
       "path": "gateway/desktop/smoke_windows.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "cefbd80e2b1100aaf4ad3758c42bc63e3d804081ca778dad5e8a1892a04621d1",
-      "indexed_lines": 325
+      "sha256": "e04a0297b08d0ba6b18472ef69c4cee55b2bc5c53e814aac74362076a726de0a",
+      "indexed_lines": 362
     },
     {
       "path": "gateway/desktop/theme.py",

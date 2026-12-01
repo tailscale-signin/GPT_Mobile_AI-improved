@@ -578,6 +578,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             val jobObservations = if (currentJobAttempt) scoped else scoped + retainedJobPages.takeLast(1)
             val jobs = jobObservations.filter {
                 it.successful &&
+                    (bootstrap == null || it.liveRead) &&
                     it.call.name == ciName &&
                     it.call.arguments.text("action") == "jobs" &&
                     it.data.positiveLong("run_id") == runId &&
@@ -647,7 +648,16 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 }
                 readWindow(1, 200)?.let { return it }
                 val log = logObservations.lastOrNull {
-                    it.successful && it.call.name == ciName && logIdentity.all { (key, value) -> it.call.arguments[key] == value }
+                    it.successful &&
+                        it.call.name == ciName &&
+                        logIdentity.all { (key, value) -> it.call.arguments[key] == value } &&
+                        (
+                            bootstrap == null ||
+                                it.liveRead &&
+                                matchesAttempt(it, "logs") &&
+                                it.data.positiveLong("job_id") == jobId &&
+                                it.data.text("head_sha").equals(head, ignoreCase = true)
+                            )
                 }
                 val lines = log?.data?.positiveInt("total_lines") ?: continue
                 // Follow only locators attached to a successful exact-job observation.

@@ -105,6 +105,57 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive(head), runs.arguments["commit_sha"])
     }
 
+    @Test fun bootstrapRequiresLiveJobAndExactLiveLogEvidence() {
+        for (liveJob in listOf(false, true)) {
+            for (logMode in listOf("nonlive", "wrong-attempt", "exact")) {
+                val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+                assertTrue(plan.bootstrap(selectedTools))
+                observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+                observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+                val jobs = requireNotNull(plan.nextCall(selectedTools))
+                assertEquals(JsonPrimitive("jobs"), jobs.arguments["action"])
+                val jobId = 5_000_000_002L
+                observe(
+                    plan,
+                    jobs,
+                    buildJsonObject {
+                        put("run_id", 4_000_000_001L)
+                        put("run_attempt", 2)
+                        put("head_sha", head)
+                        put("jobs", JsonArray(listOf(run(id = jobId))))
+                    },
+                    liveRead = liveJob
+                )
+                if (!liveJob) {
+                    assertNull(plan.nextCall(selectedTools))
+                    continue
+                }
+                val log = requireNotNull(plan.nextCall(selectedTools))
+                assertEquals(JsonPrimitive("logs"), log.arguments["action"])
+                assertEquals(JsonPrimitive(jobId), log.arguments["job_id"])
+                observe(
+                    plan,
+                    log,
+                    buildJsonObject {
+                        put("run_id", 4_000_000_001L)
+                        put("run_attempt", if (logMode == "wrong-attempt") 1 else 2)
+                        put("head_sha", head)
+                        put("job_id", jobId)
+                        put("total_lines", 600)
+                    },
+                    liveRead = logMode != "nonlive"
+                )
+                val next = plan.nextCall(selectedTools)
+                if (logMode == "exact") {
+                    assertEquals(JsonPrimitive(401), next?.arguments?.get("start_line"))
+                    assertEquals(JsonPrimitive(600), next?.arguments?.get("end_line"))
+                } else {
+                    assertNull(next)
+                }
+            }
+        }
+    }
+
     @Test fun shorthandDiagnosisStartsSelectedTargetBootstrap() {
         for (task in listOf("Diagnose CI", "Please investigate CI on the current branch.")) {
             val plan = GitHubCiInvestigationRecovery(task)

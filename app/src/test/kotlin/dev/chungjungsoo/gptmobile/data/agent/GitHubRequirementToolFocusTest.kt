@@ -349,6 +349,30 @@ class GitHubRequirementToolFocusTest {
         }
     }
 
+    @Test fun recoverableProofGapsChooseExactComparisonCiAndDraftReads() {
+        val cases = mapOf(
+            "COMPARISON_OBSERVATION" to mapOf("github_pr" to "context", "github_context" to "changes"),
+            "DIFF_REVIEW" to mapOf("github_pr" to "context", "github_context" to "changes"),
+            "VALIDATION_JOBS" to mapOf("github_ci" to "runs"),
+            "DRAFT_PULL_REQUEST" to mapOf("github_pr" to "list")
+        )
+        for ((producer, expected) in cases) {
+            val catalog = ProgressiveToolCatalog(definitions(*expected.keys.toTypedArray()), "Inspect missing proof", githubMode = true)
+            val missing = JsonObject(
+                row("proof-$producer", state = "BLOCKED") + buildJsonObject {
+                    put("criterion_contract", buildJsonObject { put("evidence_producer", producer) })
+                    put("acceptance_mismatch", "ACCEPTANCE_EVIDENCE_MISSING")
+                }
+            )
+            val report = checkpoint(missing)
+            val decision = catalog.nextAction(report)
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+            assertEquals(expected, decision.focus?.actions)
+            val denied = JsonObject(missing + ("blocker_code" to JsonPrimitive("AUTHORIZATION_REQUIRED")))
+            assertEquals(GitHubNextActionPolicy.Action.WAIT, catalog.nextAction(checkpoint(denied)).action)
+        }
+    }
+
     @Test fun rejectedWriteEvidenceReconcilesBeforeAnyAdditionalMutation() {
         val catalog = ProgressiveToolCatalog(definitions("github_context", "github_commit"), "Verify a published repair", githubMode = true)
         val rejected = JsonObject(

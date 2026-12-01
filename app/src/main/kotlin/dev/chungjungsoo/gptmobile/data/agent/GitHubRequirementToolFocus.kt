@@ -77,8 +77,27 @@ internal object GitHubRequirementToolFocus {
         return null
     }
 
-    private fun focus(row: JsonObject, step: String, query: String, operations: List<String>, actions: Map<String, String> = emptyMap()) =
-        Focus(GitHubEvidenceBook.digest(row.text("id") + "|" + step + "|" + query), query, operations, actions, row.text("id"), step)
+    private fun focus(row: JsonObject, step: String, query: String, operations: List<String>, actions: Map<String, String> = emptyMap()): Focus {
+        // A broad family can contain mutations. For a recoverable proof gap,
+        // identify the concrete read contracts rather than reopening that family.
+        val recoveryActions = if (GitHubAcceptanceWork.recoverableProofGap(row)) {
+            when ((row["criterion_contract"] as? JsonObject)?.text("evidence_producer")) {
+                "COMPARISON_OBSERVATION", "DIFF_REVIEW" -> mapOf("github_pr" to "context", "github_context" to "changes")
+                "REVISION_AND_TESTS", "REGRESSION_AND_TESTS" -> mapOf("github_context" to "status", "github_ci" to "runs")
+                "VALIDATION_JOBS" -> mapOf("github_ci" to "runs")
+                "DRAFT_PULL_REQUEST" -> mapOf("github_pr" to "list")
+                else -> when (step) {
+                    "CI" -> mapOf("github_ci" to "runs", "github_context" to "checks")
+                    "GRAPH" -> mapOf("repository_graph" to "status", "repository_workspace" to "status")
+                    else -> emptyMap()
+                }
+            }
+        } else {
+            emptyMap()
+        }
+        val selected = (recoveryActions.filterKeys { it in operations } + actions)
+        return Focus(GitHubEvidenceBook.digest(row.text("id") + "|" + step + "|" + query), query, operations, selected, row.text("id"), step)
+    }
     private fun state(row: JsonObject) = row.text("state").ifBlank { row.text("acceptance_state").ifBlank { row.text("status") } }
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 }

@@ -22,13 +22,20 @@ internal object GitHubPartialReport {
     fun fromReceipts(receipts: Map<String, JsonObject>): String = render(
         receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) && it["success"] == JsonPrimitive(true) }
             .mapNotNull { receipt ->
-                val source = receipt["result"] as? JsonObject ?: return@mapNotNull null
+                val source = receipt["result"] as? JsonObject
                 val args = receipt["arguments"] as? JsonObject ?: return@mapNotNull null
                 if ("view_cursor" in args) return@mapNotNull null
                 val previous = receipt["semantic_summary"] as? JsonObject
                 val log = receipt.text("tool").githubOperationFamily() == "github_ci" && args.text("action") in setOf("logs", "failure")
-                val summary = if (previous == null || log && "apk_size_failure" !in previous && "diagnostic_excerpts" !in previous) GitHubSemanticSummary.from(receipt.text("tool"), args, source) else previous
-                observation(summary, receipt["receipt_id"] ?: JsonPrimitive("unknown"), GitHubEvidenceOrigin.of(receipt) == "CACHED" || source["schema"] == JsonPrimitive("github.repeat.v1"))
+                val summary = if (source == null) {
+                    // A compact receipt is an observation, not the original source.
+                    // Only a digest-bound exact CI log survives missing source bytes.
+                    previous?.takeIf { retainedCiLogMatches(receipt, args, it) } ?: return@mapNotNull null
+                } else {
+                    val refreshed = if (previous == null || log && "ci_log_observation" !in previous) GitHubSemanticSummary.from(receipt.text("tool"), args, source) else null
+                    if (previous == null || refreshed != null && ("ci_log_observation" in refreshed || "apk_size_failure" in refreshed || "diagnostic_excerpts" in refreshed)) refreshed ?: return@mapNotNull null else previous
+                }
+                observation(summary, receipt["receipt_id"] ?: JsonPrimitive("unknown"), GitHubEvidenceOrigin.of(receipt) == "CACHED" || source?.get("schema") == JsonPrimitive("github.repeat.v1"))
             }
     )
 
@@ -42,11 +49,40 @@ internal object GitHubPartialReport {
         }
         fun cite(row: JsonObject) = " (receipt `${safe(row.text("receipt_id"))}`)."
         val lines = mutableListOf<String>()
-        facts.lastOrNull { it["diagnostic_excerpts"] is JsonArray }?.let { row ->
-            (row["diagnostic_excerpts"] as JsonArray).filterIsInstance<JsonObject>().forEach { excerpt ->
-                val line = (excerpt["line"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return@forEach
-                lines += "Job log line $line: ${safe(excerpt.text("text"))}" + cite(row)
+        val exactLogs = facts.filter { it["ci_log_observation"] is JsonObject }
+            .groupBy { fact ->
+                val log = fact.getValue("ci_log_observation") as JsonObject
+                listOf("head_sha", "run_id", "run_attempt", "job_id").map { log.text(it) }
+            }.values.toList().takeLast(4)
+        for (observed in exactLogs) {
+            val row = observed.last()
+            val log = row.getValue("ci_log_observation") as JsonObject
+            val identity = "run ${log.text("run_id")}, attempt ${log.text("run_attempt")}, job ${log.text("job_id")}, commit `${log.text("head_sha")}`"
+            lines += "Captured CI log: $identity. Root cause and repair remain unverified" + cite(row)
+            observed.flatMap { fact ->
+                val details = fact.getValue("ci_log_observation") as JsonObject
+                (details["failure_signal_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to fact }
+            }.distinctBy { it.first }.take(3).forEach { (signal, fact) ->
+                lines += "Diagnostic signal ${safe(signal.text("category"))} at line ${safe(signal.text("line"))} ($identity; captured log only, not a proven cause)" + cite(fact)
             }
+            observed.flatMap { fact ->
+                (fact["diagnostic_excerpts"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to fact }
+            }.distinctBy { it.first }.take(4).forEach { (excerpt, fact) ->
+                val line = excerpt.text("line").toIntOrNull()?.takeIf { it > 0 } ?: return@forEach
+                lines += "Job log line $line: ${safe(excerpt.text("text"))} ($identity)" + cite(fact)
+            }
+        }
+        facts.lastOrNull { it["diagnostic_excerpts"] is JsonArray && "ci_log_observation" !in it }?.let { row ->
+            (row["diagnostic_excerpts"] as JsonArray).filterIsInstance<JsonObject>().take(4).forEach { excerpt ->
+                val line = excerpt.text("line").toIntOrNull()?.takeIf { it > 0 } ?: return@forEach
+                lines += "Historical job log line $line: ${safe(excerpt.text("text"))} (exact attempt identity not retained)" + cite(row)
+            }
+        }
+        facts.filter { it["failed_job_step"] is JsonObject }.distinctBy { it["failed_job_step"] }.takeLast(4).forEach { row ->
+            val failure = row.getValue("failed_job_step") as JsonObject
+            val exact = failure["attempt_identity_verified"] == JsonPrimitive(true)
+            val scope = if (exact) "run ${failure.text("run_id")}, attempt ${failure.text("run_attempt")}, " else "attempt identity incomplete, "
+            lines += "Failed step ${safe(failure.text("step"))} ($scope job ${safe(failure.text("job_id"))}, commit `${safe(failure.text("head_sha"))}`); cause not established" + cite(row)
         }
         facts.filter { it["apk_size_failure"] is JsonObject }
             .distinctBy { it["apk_size_failure"] }.takeLast(3).forEach { row ->
@@ -129,6 +165,28 @@ internal object GitHubPartialReport {
                 append('.')
             }
         }
+    }
+
+    private fun retainedCiLogMatches(receipt: JsonObject, args: JsonObject, summary: JsonObject): Boolean {
+        if (receipt.text("tool").githubOperationFamily() != "github_ci" ||
+            args.text("action") != "logs" ||
+            summary.text("schema") != "github.semantic-summary.v1" ||
+            summary.text("operation") != "github_ci" ||
+            summary.text("action") != "logs"
+        ) {
+            return false
+        }
+        val digest = summary.text("source_result_sha256").takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return false
+        if (receipt.text("source_result_sha256") != digest) return false
+        val log = summary["ci_log_observation"] as? JsonObject ?: return false
+        val head = args.text("expected_head_sha").takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return false
+        return log.text("head_sha").equals(head, true) &&
+            log.text("scope") == "CAPTURED_LOG_ONLY" &&
+            log["failure_cause_verified"] == JsonPrimitive(false) &&
+            listOf("run_id", "run_attempt", "job_id").all { key ->
+                val id = args.text(key).toLongOrNull()?.takeIf { it > 0 }
+                id != null && log.text(key).toLongOrNull() == id
+            }
     }
 
     private fun observation(summary: JsonObject, receiptId: kotlinx.serialization.json.JsonElement, reused: Boolean) =

@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertFalse
@@ -39,6 +40,46 @@ class GitHubPartialReportTest {
         ),
         false
     )
+
+    @Test fun compactLogEvidenceRemainsCitableAfterSourcePayloadEviction() {
+        val head = "a".repeat(40)
+        val args = buildJsonObject {
+            put("action", "logs")
+            put("run_id", 7)
+            put("run_attempt", 2)
+            put("job_id", 9)
+            put("expected_head_sha", head)
+        }
+        val source = buildJsonObject {
+            put("run_id", 7)
+            put("run_attempt", 2)
+            put("job_id", 9)
+            put("head_sha", head)
+            put("total_lines", 900)
+            put("failure_signal_scope", "CAPTURED_LOG_ONLY")
+            put(
+                "failure_signal_locations",
+                JsonArray(listOf(buildJsonObject { put("category", "CODE"); put("line", 450) }))
+            )
+        }
+        val summary = GitHubSemanticSummary.from("github_ci", args, source)
+        val receipt = buildJsonObject {
+            put("receipt_id", "compact-log")
+            put("trusted", true)
+            put("success", true)
+            put("tool", "github_ci")
+            put("arguments", args)
+            put("semantic_summary", summary)
+            put("source_result_sha256", summary.getValue("source_result_sha256"))
+        }
+        val rendered = GitHubPartialReport.fromReceipts(mapOf("compact-log" to receipt))
+        assertTrue(rendered, rendered.contains("run 7, attempt 2, job 9"))
+        assertTrue(rendered.contains("CODE at line 450"))
+        assertTrue(rendered.contains(head))
+        assertTrue(rendered.contains("not a proven cause"))
+        assertFalse(GitHubPartialReport.fromReceipts(mapOf("bad-digest" to JsonObject(receipt + ("source_result_sha256" to JsonPrimitive("b".repeat(64)))))).contains("line 450"))
+        assertFalse(GitHubPartialReport.fromReceipts(mapOf("bad-attempt" to JsonObject(receipt + ("arguments" to JsonObject(args + ("run_attempt" to JsonPrimitive(3))))))).contains("line 450"))
+    }
 
     @Test fun cachedFirstPageCannotReplaceTheCompleteWorkflowObservation() {
         val first = result("page-one", 1)

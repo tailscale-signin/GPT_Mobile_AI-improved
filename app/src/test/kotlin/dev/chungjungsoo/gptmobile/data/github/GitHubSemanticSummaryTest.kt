@@ -16,6 +16,25 @@ import org.junit.Test
 class GitHubSemanticSummaryTest {
     private fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
 
+    @Test fun compactCiLogRetainsExactAttemptAndBoundedSignalsWithoutAssertingCause() {
+        val head = "a".repeat(40)
+        val args = json("""{"action":"logs","run_id":7,"run_attempt":2,"job_id":9,"expected_head_sha":"$head","start_line":1,"end_line":200}""")
+        val source = json("""{"run_id":7,"run_attempt":2,"job_id":9,"head_sha":"$head","total_lines":900,"log_complete":false,"truncated":true,"has_more":true,"failure_signal_scope":"CAPTURED_LOG_ONLY","failure_signal_locations":[{"category":"CODE","line":450},{"category":"INFRASTRUCTURE","line":901},{"category":"invented","line":2}]}""")
+        val summary = GitHubSemanticSummary.from("github_ci", args, source)
+        val log = summary.getValue("ci_log_observation").jsonObject
+        assertEquals(JsonPrimitive(7), log["run_id"])
+        assertEquals(JsonPrimitive(2), log["run_attempt"])
+        assertEquals(JsonPrimitive(9), log["job_id"])
+        assertEquals(JsonPrimitive(head), log["head_sha"])
+        assertEquals(JsonPrimitive(false), log["captured_log_complete"])
+        assertEquals(JsonPrimitive(true), log["has_more_in_window"])
+        assertEquals(JsonPrimitive(false), log["failure_cause_verified"])
+        assertEquals(JsonPrimitive(450), log.getValue("failure_signal_locations").jsonArray.single().jsonObject["line"])
+        val bounded = GitHubSemanticSummary.bounded(JsonObject(summary + ("irrelevant" to JsonPrimitive("x".repeat(4000)))), 1100)
+        assertEquals(log, bounded["ci_log_observation"])
+        assertFalse(GitHubSemanticSummary.from("github_ci", args, JsonObject(source + ("run_attempt" to JsonPrimitive(3)))).containsKey("ci_log_observation"))
+    }
+
     @Test fun confirmedCopilotStateIsBoundToTheSelectedTask() {
         val args = buildJsonObject {
             put("action", "copilot_task_status")

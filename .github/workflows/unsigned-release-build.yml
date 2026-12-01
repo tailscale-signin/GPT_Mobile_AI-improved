@@ -133,15 +133,8 @@ jobs:
           sha256sum *.apk *.aab > SHA256SUMS.txt
 
       - name: Index versioned release candidates
+        id: release_inventory
         run: python3 scripts/artifact_manifest.py --root release-assets --output release-assets/artifact-index.json
-
-      - name: Save release artifacts
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          retention-days: 14
-          name: unsigned-release-${{ github.sha }}
-          path: release-assets/*
-          if-no-files-found: error
 
       - name: Enforce all-method DEX limit on unsigned release packages
         shell: bash
@@ -155,6 +148,70 @@ jobs:
             python3 scripts/check_chat_method_size.py "$package" --all-methods --source-commit "$(git rev-parse HEAD)" --report "build/reports/minified-dex/${package##*/}.json" || failed=1
           done
           exit "$failed"
+
+      - name: Retain compact unsigned DEX qualification evidence
+        if: ${{ !cancelled() && steps.release_inventory.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          retention-days: 14
+          name: unsigned-dex-evidence-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            build/reports/minified-dex/
+            release-assets/artifact-index.json
+            release-assets/SHA256SUMS.txt
+          if-no-files-found: error
+
+      # Keep the legacy aggregate for existing consumers. Short-lived single-package
+      # candidates permit independent digest/DEX checks without downloading every ABI.
+      # An unsigned artifact is not a qualified release, even when retained after a gate failure.
+      - name: Retain unsigned ARM64 candidate separately
+        if: ${{ !cancelled() && steps.release_inventory.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          retention-days: 3
+          compression-level: 0
+          name: unsigned-candidate-arm64-v8a-${{ github.sha }}-${{ github.run_attempt }}
+          path: release-assets/*arm64-v8a*.apk
+          if-no-files-found: error
+
+      - name: Retain unsigned universal candidate separately
+        if: ${{ !cancelled() && steps.release_inventory.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          retention-days: 3
+          compression-level: 0
+          name: unsigned-candidate-universal-${{ github.sha }}-${{ github.run_attempt }}
+          path: release-assets/*universal*.apk
+          if-no-files-found: error
+
+      - name: Retain unsigned x86-64 candidate separately
+        if: ${{ !cancelled() && steps.release_inventory.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          retention-days: 3
+          compression-level: 0
+          name: unsigned-candidate-x86_64-${{ github.sha }}-${{ github.run_attempt }}
+          path: release-assets/*x86_64*.apk
+          if-no-files-found: ignore
+
+      - name: Retain unsigned Android App Bundle candidate separately
+        if: ${{ !cancelled() && steps.release_inventory.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          retention-days: 3
+          compression-level: 0
+          name: unsigned-candidate-aab-${{ github.sha }}-${{ github.run_attempt }}
+          path: release-assets/*.aab
+          if-no-files-found: error
+
+      - name: Save release artifacts
+        if: ${{ !cancelled() && steps.release_inventory.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          retention-days: 14
+          name: unsigned-release-${{ github.sha }}
+          path: release-assets/*
+          if-no-files-found: error
 
       - name: Save R8 diagnostics for release failures
         if: always()

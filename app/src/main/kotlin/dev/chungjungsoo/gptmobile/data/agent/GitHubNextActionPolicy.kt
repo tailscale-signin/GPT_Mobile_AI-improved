@@ -136,6 +136,14 @@ internal object GitHubNextActionPolicy {
             operation in setOf("github_context", "github_ci", "github_pr", "github_read", "github_search", "github_issue", "github_release", "github_repository", "repository_graph", "repository_workspace")
         }
 
+    /** A proof gap may recover through a read, never by reopening a blocked mutation. */
+    private fun proofGapRoute(operation: String, action: String?): Boolean =
+        if (action == null) {
+            operation in setOf("github_read", "github_search")
+        } else {
+            proofReadRoute(operation, action)
+        }
+
     private data class Candidate(
         val focus: GitHubRequirementToolFocus.Focus,
         val rank: Int,
@@ -231,9 +239,13 @@ internal object GitHubNextActionPolicy {
             } else {
                 originalFocus
             }
-            val phase = (row["issue_phases"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { it.text("stage") == focus.stage }
+            val phase = (row["issue_phases"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { it.text("stage") == originalFocus.stage }
             val blocked = listOfNotNull(row, phase).any { it.text("state").ifBlank { it.text("acceptance_state").ifBlank { it.text("status") } } == "BLOCKED" }
-            if (blocked && !reuse && focus.stage != "PREREQUISITE") {
+            val proofRecovery = blocked &&
+                phase == null &&
+                GitHubAcceptanceWork.recoverableProofGap(row) &&
+                focus.operations.any { proofGapRoute(it, focus.actions[it]) }
+            if (blocked && !reuse && !proofRecovery && focus.stage != "PREREQUISITE") {
                 blockedCount++
                 return@mapNotNull null
             }
@@ -246,7 +258,9 @@ internal object GitHubNextActionPolicy {
                 emptyList()
             } else {
                 focus.operations.filter { operation ->
-                    available(operation, focus.actions[operation]) && (!reserveOnly || proofReadRoute(operation, focus.actions[operation]))
+                    available(operation, focus.actions[operation]) &&
+                        (!reserveOnly || proofReadRoute(operation, focus.actions[operation])) &&
+                        (!proofRecovery || proofGapRoute(operation, focus.actions[operation]))
                 }
             }
             if (!reuse && focus.operations.isNotEmpty() && routes.isEmpty()) {
@@ -268,7 +282,7 @@ internal object GitHubNextActionPolicy {
             }
             val exact = selected.actions.entries.singleOrNull()
             val measuredRoute = exact?.let { measured(it.key, it.value) }?.takeIf { it.samples >= 3 }
-            Candidate(selected, rank, unlocks, downstream(focus.criterion), blocked && focus.stage != "PREREQUISITE", reuse, measuredRoute)
+            Candidate(selected, rank, unlocks, downstream(focus.criterion), blocked && !proofRecovery && focus.stage != "PREREQUISITE", reuse, measuredRoute)
         }
         val next = candidates.minWithOrNull(
             compareBy<Candidate> { it.blocked }.thenBy { it.rank }.thenByDescending { it.downstream }.thenByDescending { it.unlocks }

@@ -327,6 +327,28 @@ class GitHubRequirementToolFocusTest {
         assertEquals(GitHubNextActionPolicy.Action.REUSE_EVIDENCE, mapping.action)
     }
 
+    @Test fun blockedInformationalProofGapsRemainActionableAfterLedgerProjection() {
+        val catalog = ProgressiveToolCatalog(definitions("github_read", "github_search", "github_ci"), "Review the repository", githubMode = true)
+        for (mismatch in listOf("PINNED_SOURCE_ASSESSMENT_REQUIRED", "UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")) {
+            val row = buildJsonObject {
+                put("id", "source-proof")
+                put("requirement", "Inspect pinned source")
+                put("acceptance_state", "BLOCKED")
+                put("acceptance_mismatch", mismatch)
+                put("eligible_receipt_count", 1)
+                put("criterion_contract", buildJsonObject { put("evidence_producer", "SOURCE_OBSERVATION") })
+            }
+            val ledger = dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedger.snapshot(JsonArray(listOf(row)))
+            val report = buildJsonObject { put("acceptance_ledger", ledger) }
+            val decision = catalog.nextAction(report)
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+            assertEquals(listOf("github_search", "github_read"), decision.focus?.operations)
+            val blocked = JsonObject(row + ("blocker_code" to JsonPrimitive("OPERATION_FAILED")))
+            val blockedLedger = dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedger.snapshot(JsonArray(listOf(blocked)))
+            assertEquals(GitHubNextActionPolicy.Action.WAIT, catalog.nextAction(buildJsonObject { put("acceptance_ledger", blockedLedger) }).action)
+        }
+    }
+
     @Test fun rejectedWriteEvidenceReconcilesBeforeAnyAdditionalMutation() {
         val catalog = ProgressiveToolCatalog(definitions("github_context", "github_commit"), "Verify a published repair", githubMode = true)
         val rejected = JsonObject(

@@ -55,6 +55,16 @@ internal object GitHubAcceptanceWork {
     fun rejectedLinkedEvidence(row: JsonObject): Boolean =
         row.text("acceptance_mismatch") in setOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
 
+    /** BLOCKED can mean a missing proof, rather than an execution or authorization failure. */
+    fun recoverableProofGap(row: JsonObject): Boolean =
+        !deferred(row) &&
+            row.text("blocker_code").isBlank() &&
+            row.text("acceptance_mismatch") in setOf(
+                "NO_MATCHING_CLAIMS", "UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE",
+                "PINNED_SOURCE_ASSESSMENT_REQUIRED", "ACCEPTANCE_EVIDENCE_MISSING",
+                "MATCHING_OBSERVATION_INCOMPLETE", "COMPARISON_REQUIRED"
+            )
+
     fun step(row: JsonObject): Step? {
         if (gated(row)) return Step("Wait for the recorded decision or permission.")
         if (deferred(row)) return Step("Verify the listed prerequisite criteria first.")

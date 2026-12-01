@@ -2497,72 +2497,67 @@ class AgentRunner(
             outputBudgetExhausted ||
             toolCallBudgetExhausted ||
             (executionToolCallLimit < Int.MAX_VALUE && toolCallCount >= executionToolCallLimit)
-        if (allResults.any { it.errorCode == "GITHUB_USER_STOP" }) {
-            finalResponseRequested = true
-            emit(AgentRunEvent.Notice("Stopped at your decision. Retained work is available for review.", persistent = true))
-        } else if (unavailableCallsOnly) {
-            finalResponseRequested = true
-            emit(AgentRunEvent.Notice(if (repeatLimited) "Repeated calls were stopped. Finishing with the findings already collected." else "Requested tools are unavailable for this response. Finishing with the findings already collected.", persistent = false))
-        } else if (argumentRepairStalled) {
-            finalResponseRequested = true
-            emit(AgentRunEvent.Notice("Repeated argument corrections made no progress. Finishing with retained evidence and the unresolved validation constraints.", persistent = false))
-        } else if (repeatedReadsRequireFinalization) {
-            finalResponseRequested = true
-            emit(AgentRunEvent.Notice("Repeated reads produced no new work. Finishing with the results already collected.", persistent = false))
-        } else if (discoveryRequiresFinalization) {
-            finalResponseRequested = true
-            emit(AgentRunEvent.Notice("Discovery made no progress after bounded attempts. Summarizing retained evidence and the recorded validation or availability blocker.", persistent = false))
-        } else if (roundLimitReached) {
-            finalResponseRequested = true
-            emit(AgentRunEvent.Notice(ROUND_LIMIT_FINAL_RESPONSE_NOTICE, persistent = false))
-        } else if (combinedWorkBudgetExhausted) {
-            finalResponseRequested = true
-            val denial = allResults.firstOrNull { it.combinedWorkBudgetExhausted }?.let(::toolResultText).orEmpty()
-            emit(AgentRunEvent.Notice(denial.ifBlank { "Combined work allowance exhausted. Finishing with retained evidence." }, persistent = true))
-        } else if (toolCallBudgetExhausted && outputBudgetExhausted) {
-            finalResponseRequested = true
-            val callUsed = sharedCallBudgetResult?.toolCallBudgetUsed ?: toolCallCount
-            val callLimit = sharedCallBudgetResult?.toolCallBudgetLimit ?: executionToolCallLimit
-            val configured = sharedCallBudgetResult?.toolCallBudgetConfigured ?: limits.maxToolCalls
-            val reserve = sharedCallBudgetResult?.toolCallBudgetReserved ?: limits.finalResponseToolCallReserve.coerceAtLeast(0)
-            val usedBytes = sharedOutputBudgetResult?.toolResultBudgetUsedBytes ?: limits.maxToolOutputBytes
-            val limitBytes = sharedOutputBudgetResult?.toolResultBudgetLimitBytes ?: limits.maxToolOutputBytes
-            emit(
+        // Select the notice before suspending. Keeping a single emission site avoids
+        // duplicating the coroutine continuation and its live locals for every reason.
+        val finalizationNotice = when {
+            allResults.any { it.errorCode == "GITHUB_USER_STOP" } ->
+                AgentRunEvent.Notice("Stopped at your decision. Retained work is available for review.", persistent = true)
+            unavailableCallsOnly ->
+                AgentRunEvent.Notice(if (repeatLimited) "Repeated calls were stopped. Finishing with the findings already collected." else "Requested tools are unavailable for this response. Finishing with the findings already collected.", persistent = false)
+            argumentRepairStalled ->
+                AgentRunEvent.Notice("Repeated argument corrections made no progress. Finishing with retained evidence and the unresolved validation constraints.", persistent = false)
+            repeatedReadsRequireFinalization ->
+                AgentRunEvent.Notice("Repeated reads produced no new work. Finishing with the results already collected.", persistent = false)
+            discoveryRequiresFinalization ->
+                AgentRunEvent.Notice("Discovery made no progress after bounded attempts. Summarizing retained evidence and the recorded validation or availability blocker.", persistent = false)
+            roundLimitReached ->
+                AgentRunEvent.Notice(ROUND_LIMIT_FINAL_RESPONSE_NOTICE, persistent = false)
+            combinedWorkBudgetExhausted -> {
+                val denial = allResults.firstOrNull { it.combinedWorkBudgetExhausted }?.let(::toolResultText).orEmpty()
+                AgentRunEvent.Notice(denial.ifBlank { "Combined work allowance exhausted. Finishing with retained evidence." }, persistent = true)
+            }
+            toolCallBudgetExhausted && outputBudgetExhausted -> {
+                val callUsed = sharedCallBudgetResult?.toolCallBudgetUsed ?: toolCallCount
+                val callLimit = sharedCallBudgetResult?.toolCallBudgetLimit ?: executionToolCallLimit
+                val configured = sharedCallBudgetResult?.toolCallBudgetConfigured ?: limits.maxToolCalls
+                val reserve = sharedCallBudgetResult?.toolCallBudgetReserved ?: limits.finalResponseToolCallReserve.coerceAtLeast(0)
+                val usedBytes = sharedOutputBudgetResult?.toolResultBudgetUsedBytes ?: limits.maxToolOutputBytes
+                val limitBytes = sharedOutputBudgetResult?.toolResultBudgetLimitBytes ?: limits.maxToolOutputBytes
                 AgentRunEvent.Notice(
                     "Shared tool budgets reached: $callUsed/$callLimit executable calls used " +
                         "($configured configured, $reserve reserved) and $usedBytes/$limitBytes result bytes used. " +
                         "Finishing with completed results; successful delegated research remains usable.",
                     persistent = true
                 )
-            )
-        } else if (toolCallBudgetExhausted) {
-            finalResponseRequested = true
-            val used = sharedCallBudgetResult?.toolCallBudgetUsed ?: toolCallCount
-            val limit = sharedCallBudgetResult?.toolCallBudgetLimit ?: executionToolCallLimit
-            val configured = sharedCallBudgetResult?.toolCallBudgetConfigured ?: limits.maxToolCalls
-            val reserve = sharedCallBudgetResult?.toolCallBudgetReserved ?: limits.finalResponseToolCallReserve.coerceAtLeast(0)
-            emit(
+            }
+            toolCallBudgetExhausted -> {
+                val used = sharedCallBudgetResult?.toolCallBudgetUsed ?: toolCallCount
+                val limit = sharedCallBudgetResult?.toolCallBudgetLimit ?: executionToolCallLimit
+                val configured = sharedCallBudgetResult?.toolCallBudgetConfigured ?: limits.maxToolCalls
+                val reserve = sharedCallBudgetResult?.toolCallBudgetReserved ?: limits.finalResponseToolCallReserve.coerceAtLeast(0)
                 AgentRunEvent.Notice(
                     "Shared tool-call limit reached: $used/$limit executable calls used " +
                         "($configured configured, $reserve reserved). Finishing with completed results. " +
                         "Increase Maximum Tool Calls on the active AI profile if more research is required.",
                     persistent = true
                 )
-            )
-        } else if (outputBudgetExhausted) {
-            finalResponseRequested = true
-            val usedBytes = sharedOutputBudgetResult?.toolResultBudgetUsedBytes ?: limits.maxToolOutputBytes
-            val limitBytes = sharedOutputBudgetResult?.toolResultBudgetLimitBytes ?: limits.maxToolOutputBytes
-            emit(
+            }
+            outputBudgetExhausted -> {
+                val usedBytes = sharedOutputBudgetResult?.toolResultBudgetUsedBytes ?: limits.maxToolOutputBytes
+                val limitBytes = sharedOutputBudgetResult?.toolResultBudgetLimitBytes ?: limits.maxToolOutputBytes
                 AgentRunEvent.Notice(
                     "Tool-result byte budget reached: $usedBytes/$limitBytes bytes used. " +
                         "Finishing with completed results; successful delegated research remains usable.",
                     persistent = true
                 )
-            )
-        } else if (contextNearLimit) {
+            }
+            contextNearLimit ->
+                AgentRunEvent.Notice("Context limit approaching. Finishing with the results already available.", persistent = false)
+            else -> null
+        }
+        if (finalizationNotice != null) {
             finalResponseRequested = true
-            emit(AgentRunEvent.Notice("Context limit approaching. Finishing with the results already available.", persistent = false))
+            emit(finalizationNotice)
         }
         val remainingAllowance = ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount)
         val shouldInjectWrapUp = ToolBudgetPolicy.shouldInjectWrapUpPrompt(executionToolCallLimit, limits, toolCallCount)

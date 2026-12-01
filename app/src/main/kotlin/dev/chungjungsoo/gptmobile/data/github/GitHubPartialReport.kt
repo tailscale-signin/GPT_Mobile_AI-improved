@@ -164,6 +164,127 @@ internal object GitHubPartialReport {
                 if (checks.outcomes.isNotEmpty()) append(" (").append(checks.outcomes.entries.joinToString(", ") { "${it.value} ${it.key}" }).append(')')
                 append('.')
             }
+            compareCiFailures(review, receipts, now, epoch)?.let { append("\n\n").append(it) }
+        }
+    }
+
+    private data class FailedLocation(
+        val signature: List<String>,
+        val workflow: String,
+        val job: String,
+        val step: String,
+        val runId: String,
+        val attempt: String,
+        val jobId: String,
+        val runReceipt: String,
+        val jobReceipt: String
+    )
+
+    /** Positive matched failure locations are observations, never proof of equal root causes. */
+    internal fun compareCiFailures(review: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long): String? {
+        val base = review.text("base_sha")
+        val head = review.text("head_sha")
+        val repository = review.text("repository")
+        val binding = review.text("binding")
+        val sha = Regex("[a-fA-F0-9]{40}")
+        if (!sha.matches(base) || !sha.matches(head) || base.equals(head, true) || repository.isBlank() || binding.isBlank()) return null
+        val scoped = receipts.filterValues {
+            it.text("repository").equals(repository, true) &&
+                it.text("binding") == binding &&
+                it["success"] == JsonPrimitive(true) &&
+                GitHubStatusEvidence.fresh(it, now, epoch) &&
+                it.text("tool").githubOperationFamily() == "github_ci" &&
+                (it["arguments"] as? JsonObject)?.containsKey("view_cursor") == false
+        }
+        fun failures(revision: String): List<FailedLocation> {
+            val current = GitHubObservedWorkflowRuns.current(scoped.values, JsonPrimitive(revision))
+                .filter { it.text("status") == "completed" && it.text("conclusion") == "failure" }
+                .associateBy { it.text("id") }
+            val observed = linkedMapOf<String, Pair<String, JsonObject>>()
+            for ((id, receipt) in scoped) {
+                val args = receipt["arguments"] as? JsonObject ?: continue
+                val data = GitHubStatusEvidence.data(receipt) ?: continue
+                val rows = when (args.text("action")) {
+                    "runs" -> {
+                        val requested = listOfNotNull(args["commit_sha"], args["head_sha"])
+                        if (requested.isEmpty() || requested.any { it != JsonPrimitive(revision) }) continue
+                        (data["workflow_runs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                    }
+                    "run", "status" -> {
+                        if (args.text("run_id") != data.text("id") || args.text("expected_head_sha") != revision) continue
+                        listOf(data)
+                    }
+                    else -> continue
+                }
+                for (run in rows) {
+                    val latest = current[run.text("id")] ?: continue
+                    if (run.text("head_sha") != revision ||
+                        run.text("status") != "completed" ||
+                        run.text("conclusion") != "failure" ||
+                        run.text("run_attempt").toIntOrNull()?.let { it > 0 && it.toString() == latest.text("run_attempt") } != true
+                    ) {
+                        continue
+                    }
+                    observed[run.text("id")] = id to run
+                }
+            }
+            val locations = mutableListOf<FailedLocation>()
+            for ((id, receipt) in scoped) {
+                val args = receipt["arguments"] as? JsonObject ?: continue
+                if (args.text("action") !in setOf("jobs", "job") || args.text("expected_head_sha") != revision) continue
+                val runId = args.text("run_id").takeIf { it.toLongOrNull()?.let { number -> number > 0 } == true } ?: continue
+                val (runReceipt, run) = observed[runId] ?: continue
+                val attempt = args.text("run_attempt").takeIf { it == run.text("run_attempt") } ?: continue
+                val workflow = run.text("workflow_id").takeIf { it.toLongOrNull()?.let { number -> number > 0 } == true } ?: continue
+                val event = run.text("event").takeIf { it.isNotBlank() && it.length <= 80 } ?: continue
+                val data = GitHubStatusEvidence.data(receipt) ?: continue
+                val jobs = if (args.text("action") == "jobs") {
+                    if (data.text("run_id") != runId || data.text("run_attempt") != attempt || data.text("head_sha") != revision) continue
+                    (data["jobs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                } else {
+                    if (args.text("job_id") != data.text("id")) continue
+                    listOf(data)
+                }
+                for (job in jobs) {
+                    if (job.text("run_id") != runId ||
+                        job.text("head_sha") != revision ||
+                        job.text("status") != "completed" ||
+                        job.text("conclusion") != "failure" ||
+                        job.text("run_attempt").ifBlank { data.text("run_attempt") } != attempt
+                    ) {
+                        continue
+                    }
+                    val jobId = job.text("id").takeIf { it.toLongOrNull()?.let { number -> number > 0 } == true } ?: continue
+                    val jobName = job.text("name").takeIf { it.isNotBlank() && it.length <= 160 } ?: continue
+                    for (step in (job["steps"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
+                        if (step.text("status") != "completed" || step.text("conclusion") != "failure") continue
+                        val name = step.text("name").takeIf { it.isNotBlank() && it.length <= 160 } ?: continue
+                        locations += FailedLocation(listOf(workflow, event, jobName, name), run.text("name").ifBlank { workflow }, jobName, name, runId, attempt, jobId, runReceipt, id)
+                    }
+                }
+            }
+            return locations.distinctBy { listOf(it.runId, it.attempt, it.jobId) + it.signature }
+        }
+        val baseFailures = failures(base)
+        val headFailures = failures(head)
+        if (baseFailures.isEmpty() && headFailures.isEmpty()) return null
+        val shared = headFailures.mapNotNull { candidate ->
+            baseFailures.firstOrNull { it.signature == candidate.signature }?.let { it to candidate }
+        }.distinctBy { it.second.signature }
+        val baseOnly = baseFailures.map { it.signature }.distinct().count { signature -> headFailures.none { it.signature == signature } }
+        val headOnly = headFailures.map { it.signature }.distinct().count { signature -> baseFailures.none { it.signature == signature } }
+        return buildString {
+            append("**CI failure-location comparison** · Base `").append(base).append("` and head `").append(head).append("`. ")
+            append(shared.size).append(" matching failed workflow/event/job/step location(s); ")
+            append(baseOnly).append(" unmatched observed base location(s), ").append(headOnly).append(" unmatched observed head location(s). ")
+            append("Unmatched observations do not establish absence on the other revision, and matching locations do not establish a common cause.")
+            for ((before, after) in shared.take(4)) {
+                append("\n- ").append(safe(after.workflow)).append(" / ").append(safe(after.job)).append(" / ").append(safe(after.step))
+                append(": base run ").append(before.runId).append(" attempt ").append(before.attempt).append(" job ").append(before.jobId)
+                append(" (receipts `").append(safe(before.runReceipt)).append("`, `").append(safe(before.jobReceipt)).append("`); head run ")
+                append(after.runId).append(" attempt ").append(after.attempt).append(" job ").append(after.jobId)
+                append(" (receipts `").append(safe(after.runReceipt)).append("`, `").append(safe(after.jobReceipt)).append("`).")
+            }
         }
     }
 

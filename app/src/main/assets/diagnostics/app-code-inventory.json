@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8dc71e6272dbf8a14d73759d0e644f8efa2e490f6f11d4e861c2bcb7f86bc08f",
+  "source_digest": "6a034cfcc9fec262afd7602e87b863f3d28ed0620cd954d952606be7cce6de32",
   "file_count": 3458,
   "indexed_line_count": 601179,
   "line_coverage_available": false,
@@ -1999,7 +1999,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "54e9ab155726bdc6328073b3084dc2a4d6aeeb5a442e85db50bd130df20f1d0f",
+      "sha256": "74bd594bcc51854aa393e169c4e93f173127a4f2e446ae78e1801c2d5c7c57de",
       "indexed_lines": 1291
     },
     {

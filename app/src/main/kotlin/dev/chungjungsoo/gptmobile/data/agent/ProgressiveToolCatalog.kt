@@ -1279,8 +1279,8 @@ internal interface ProgressiveCatalogCarrier {
 internal fun AgentTool.argumentCatalog(): ProgressiveToolCatalog? = this as? ProgressiveToolCatalog
     ?: (this as? ProgressiveCatalogCarrier)?.progressiveCatalog
 
-internal fun AgentProviderSession.withToolCatalog(catalog: ProgressiveToolCatalog): AgentProviderSession = object : AgentProviderSession {
-    override val handlesToolsInternally = this@withToolCatalog.handlesToolsInternally
+// Schema projection must not erase the provider's authority, receipt completion or recovery policy.
+internal fun AgentProviderSession.withToolCatalog(catalog: ProgressiveToolCatalog): AgentProviderSession = object : AgentProviderSession by this@withToolCatalog {
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {
         val selected = catalog.selected(tools)
         catalog.recordSelection(tools, selected)

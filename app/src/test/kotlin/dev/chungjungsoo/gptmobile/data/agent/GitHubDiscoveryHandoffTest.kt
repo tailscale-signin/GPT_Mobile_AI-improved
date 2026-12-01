@@ -38,6 +38,65 @@ class GitHubDiscoveryHandoffTest {
         finalResponseReserveTokens = 512
     )
 
+    @Test fun catalogProjectionPreservesProviderReceiptCompletionAndRecoveryOwnership() = runTest {
+        val catalog = ProgressiveToolCatalog(emptyList(), "Test all GitHub tools")
+        val history = listOf(AgentToolExchange(emptyList(), emptyList()))
+        val failure = ProviderEvent.Failed("Interrupted verification", errorCode = "GITHUB_TASK_INCOMPLETE")
+        val savedAnswer = ProviderEvent.TextDelta("Retained verified receipt")
+        var streamRounds = 0
+        var receiptChecks = 0
+        var recoveryChecks = 0
+        var retainedFailures = 0
+        val delegate = object : AgentProviderSession {
+            override val allowsControlJsonText = true
+            override val hasPreparedSearchEvidence = true
+            override val isSourceTranslation = true
+            override val handlesToolResultRecovery = true
+            override val handlesToolsInternally = true
+
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                assertEquals(history, exchanges)
+                streamRounds++
+                emit(ProviderEvent.Completed)
+            }
+
+            override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                assertEquals(history, exchanges)
+                receiptChecks++
+                emit(savedAnswer)
+                emit(ProviderEvent.Completed)
+            }
+
+            override suspend fun awaitRecoveryReady(maxWaitMillis: Long): Boolean {
+                assertEquals(321L, maxWaitMillis)
+                recoveryChecks++
+                return false
+            }
+
+            override fun retainedFailureResponse(failure: ProviderEvent.Failed) = flow<ProviderEvent> {
+                assertEquals("GITHUB_TASK_INCOMPLETE", failure.errorCode)
+                retainedFailures++
+                emit(savedAnswer)
+                emit(failure)
+            }
+        }
+        val wrapped = delegate.withToolCatalog(catalog)
+        assertTrue(wrapped.allowsControlJsonText)
+        assertTrue(wrapped.hasPreparedSearchEvidence)
+        assertTrue(wrapped.isSourceTranslation)
+        assertTrue(wrapped.handlesToolResultRecovery)
+        assertTrue(wrapped.handlesToolsInternally)
+        assertEquals(listOf(savedAnswer, ProviderEvent.Completed), requireNotNull(wrapped.completeFromReceipts(history)).toList())
+        assertEquals(1, receiptChecks)
+        assertFalse(wrapped.awaitRecoveryReady(321L))
+        assertEquals(1, recoveryChecks)
+        assertEquals(listOf(savedAnswer, failure), wrapped.retainedFailureResponse(failure).toList())
+        assertEquals(1, retainedFailures)
+        assertEquals(0, streamRounds)
+        assertEquals(listOf(ProviderEvent.Completed), wrapped.streamRound(listOf(catalog.definition), history).toList())
+        assertEquals(1, streamRounds)
+    }
+
     @Test fun exactSelectedActionTakesPriorityOverDirectoryAndUnrelatedSchemasAtEveryContextSize() {
         for (githubMode in listOf(false, true)) {
             val required = listOf(recovery, action).sumOf { providerSchemaTokens(it, githubMode) }

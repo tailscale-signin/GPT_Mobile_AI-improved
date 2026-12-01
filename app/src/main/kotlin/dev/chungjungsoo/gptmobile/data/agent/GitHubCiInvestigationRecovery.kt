@@ -65,7 +65,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             val scope = result.executionReceipt?.get("resource_context") as? JsonObject
             val resolved = (result.executionReceipt?.get("corrected_arguments") ?: result.executionReceipt?.get("canonical_arguments") ?: result.executionReceipt?.get("resolved_arguments")) as? JsonObject
             val bounded = buildJsonObject {
-                for (key in listOf("commit_sha", "head_sha", "branch", "run_id", "run_attempt", "job_id", "status", "conclusion", "total_lines")) {
+                for (key in listOf("commit_sha", "head_sha", "branch", "run_id", "run_attempt", "job_id", "status", "conclusion", "total_lines", "page", "per_page", "has_more", "pagination_inconsistent", "total_count", "returned")) {
                     (data[key] ?: summary?.get(key)?.takeUnless { historical })?.let { put(key, it) }
                 }
                 if (historical) {
@@ -299,6 +299,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                                 (requested.second ?: selectedRepository.second) == selectedRepository.second
                         } == true &&
                         observation.call.arguments.text("action") == action &&
+                        (selectedValues["page"] ?: JsonPrimitive(1)) == (observation.call.arguments["page"] ?: JsonPrimitive(1)) &&
+                        (selectedValues["page"] == null || selectedValues["page"] == JsonPrimitive(1) || selectedValues["per_page"] == observation.call.arguments["per_page"]) &&
                         selectedValues.filterKeys { it !in setOf("per_page", "page") }.all { (key, value) ->
                             val actual = observation.call.arguments[key]
                             actual == value || key == "commit_sha" && observation.call.arguments["head_sha"] == value
@@ -367,6 +369,36 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 put("page", 1)
             }
         )?.let { return it }
+        // Follow only a positively observed, unfiltered page of this exact revision.
+        // Reserve most of the bounded automatic budget for jobs and log windows.
+        for (page in 1..3) {
+            val receipt = scoped.lastOrNull {
+                val args = it.call.arguments
+                it.call.name == ciName &&
+                    args.text("action") == "runs" &&
+                    args.text("commit_sha").ifBlank { args.text("head_sha") }.equals(head, ignoreCase = true) &&
+                    (args["page"] ?: JsonPrimitive(1)) == JsonPrimitive(page) &&
+                    args["per_page"] == JsonPrimitive(100) &&
+                    listOf("status", "workflow_id", "event", "ref", "branch").none { key -> key in args }
+            } ?: break
+            if (!receipt.successful || bootstrap != null && !receipt.liveRead ||
+                receipt.data["page"] != JsonPrimitive(page) ||
+                receipt.data["per_page"] != JsonPrimitive(100) ||
+                receipt.data["has_more"] != JsonPrimitive(true) ||
+                receipt.data["pagination_inconsistent"] == JsonPrimitive(true)
+            ) {
+                break
+            }
+            call(
+                ciName,
+                buildJsonObject {
+                    put("action", "runs")
+                    put("commit_sha", head)
+                    put("per_page", 100)
+                    put("page", page + 1)
+                }
+            )?.let { return it }
+        }
         val observedRuns = scoped.filter {
             it.successful &&
                 it.call.name == ciName &&

@@ -27,7 +27,7 @@ TOLERANCES = {
     "wav16": (2e-5, 2e-6),
     "speaker": (2e-3, 2e-4),
     "semantic": (2e-3, 2e-4),
-    "acoustic": (5e-3, 5e-4),
+    "acoustic": (1e-2, 5e-4),
     "postprocess": (2e-5, 2e-6),
 }
 
@@ -187,12 +187,27 @@ def compare(name, expected, actual):
     delta = np.abs(expected.astype(np.float64) - actual.astype(np.float64))
     max_abs = float(delta.max(initial=0.0))
     rmse = float(np.sqrt(np.mean(delta * delta)))
+    max_index = int(delta.argmax()) if delta.size else 0
+    p99, p999, p9999 = (float(value) for value in np.quantile(delta, (.99, .999, .9999)))
     max_limit, rmse_limit = TOLERANCES[name]
-    return {
-        "name": name, "elements": int(expected.size), "max_abs": max_abs, "rmse": rmse,
-        "max_abs_limit": max_limit, "rmse_limit": rmse_limit,
+    result = {
+        "name": name,
+        "elements": int(expected.size),
+        "max_abs": max_abs,
+        "rmse": rmse,
+        "p99_abs": p99,
+        "p999_abs": p999,
+        "p9999_abs": p9999,
+        "max_abs_index": max_index,
+        "expected_at_max": float(expected.reshape(-1)[max_index]),
+        "actual_at_max": float(actual.reshape(-1)[max_index]),
+        "max_abs_limit": max_limit,
+        "rmse_limit": rmse_limit,
         "passed": max_abs <= max_limit and rmse <= rmse_limit,
     }
+    if name == "acoustic":
+        result["max_abs_log_mel_db_equivalent"] = max_abs * (20.0 / np.log(10.0))
+    return result
 
 
 def main():

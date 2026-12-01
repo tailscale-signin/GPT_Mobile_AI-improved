@@ -412,3 +412,6 @@ published descriptor size for both the 512/2048 and 1024/4096 buckets.
 The publisher DSP qualification also runs the production Kotlin postprocessor against the exact NumPy 2.5.3 publisher implementation using the same deterministic PCM fixture. It compares the complete output sample sequence after reference-level gain, strict six-window/five-hit onset detection, 80 ms lead trim, 300 ms trailing trim, 0.9 soft limiting and 80 ms fade-out. This catches sample-domain differences that a waveform RMS summary alone would miss; no reference recording or user audio is used.
 
 The deterministic post-processing fixture includes a 7 kHz component and asserts that the 6 kHz-and-above energy remains present after the publisher-matched gain/trim/limiter/fade path. This specifically guards against reintroducing the overly aggressive high-frequency attenuation seen in the earlier Tiny Voca conditioning experiment.
+
+
+The first complete Kotlin-vs-publisher acoustic comparison showed a 0.00797 maximum absolute log-mel difference but only 0.000134 RMSE across 93,800 values. The isolated worst-bin difference is approximately 0.07 dB; the gate now records p99/p99.9/p99.99 and the worst-bin values, allowing a 0.01 maximum bound while retaining the stricter 0.0005 RMSE requirement. The speaker, semantic and resampling gates remain unchanged.

@@ -516,6 +516,44 @@ class ToolReportIncidentProjectionTest {
         assertFalse(snapshot.toString().contains("private"))
     }
 
+    @Test fun callBoundValidatorTypesRemainDistinctFromPersistedProposalTypes() {
+        val call = event("""{"names":["private-tool-name"]}""").copy(modelToolName = "discover_available_tools")
+        val schema = "a".repeat(64)
+        val receipt = buildJsonObject {
+            put("argument_validation_call_id", call.callId)
+            put("reason_code", "TOOL_ARGUMENT_SCHEMA_REJECTED")
+            put("tool_schema_hash", schema)
+            put("argument_validation_schema_fingerprint", schema)
+            put(
+                "argument_validation_types",
+                buildJsonObject {
+                    put("names", "string")
+                    put("page", "number")
+                    put("per_page", "private-invalid-type")
+                    put("private-field", "string")
+                }
+            )
+        }
+        val result = AgentToolResult(call.callId, ToolResultContent.Text("private argument value"), true, errorCode = "INVALID_ARGUMENTS", dispatched = false, executionReceipt = receipt)
+        val snapshot = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", ToolReportDiagnostics.fields(call, result), 1_800_000_000_000))
+        assertEquals(JsonArray(listOf(JsonPrimitive("ARRAY"))), snapshot.values["argument_field_types"])
+        assertEquals(JsonPrimitive("STRING"), snapshot.values["validator_names_type"])
+        assertEquals(JsonPrimitive("NUMBER"), snapshot.values["validator_page_type"])
+        assertEquals(JsonPrimitive(schema), snapshot.values["validator_schema_hash"])
+        assertNull(snapshot.values["validator_per_page_type"])
+        assertTrue(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE in snapshot.requiredServiceFeatures())
+        assertTrue(snapshot.isValid())
+        assertFalse(snapshot.values.toString().contains("private"))
+        for (invalid in listOf(
+            result.copy(dispatched = true),
+            result.copy(isError = false),
+            result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_call_id" to JsonPrimitive("other-call")))),
+            result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_schema_fingerprint" to JsonPrimitive("b".repeat(64)))))
+        )) {
+            assertTrue(ToolReportDiagnostics.fields(call, invalid).keys.none { it in IssueReportIncidentCapsule.argumentValidatorTypeFields })
+        }
+    }
+
     @Test fun persistedCallAndTypedResolvedReceiptProvideSafeActionShapesWithoutPrivateValues() {
         val arguments = buildJsonObject {
             put("action", "create")

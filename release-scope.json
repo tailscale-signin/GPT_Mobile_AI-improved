@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Project exact call-bound validator input types and the matching schema fingerprint separately from persisted proposal shape in redacted diagnostics, negotiate receiver support, and reject private values and mismatched provenance.",
     "Resolve explicit read-only latest-PR comparisons from a verified single open-PR inventory and pin its observed base and head, rather than reusing the selected default branch or a cancelled review; preserve acceptance enforcement and reject ambiguous or mutation target changes.",
     "Prioritize observed failed workflow attempts and exact-head filtered diagnosis over broad workflow history, preserving separately bounded unfiltered inventory continuation and regression coverage.",
     "Recover only bounded flat encoded discovery-name arrays through the authorized local catalog; validate the corrected schema, retain validator input types and schema identity, and recover exact read-only CI pagination without changing the target or invocation.",

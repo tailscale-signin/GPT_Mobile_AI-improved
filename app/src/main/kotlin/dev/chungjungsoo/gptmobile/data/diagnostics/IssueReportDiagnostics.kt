@@ -60,6 +60,9 @@ internal data class IssueReportDiagnostics(
         }
 
     internal fun requiredServiceFeatures(): Set<String> = buildSet {
+        if ((values.keys + omittedFields + unavailableFields).any { it in IssueReportIncidentCapsule.argumentValidatorTypeFields }) {
+            add(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE)
+        }
         if (listOf("causal_failure_code", "voice_chat_failure_code", "gateway_preflight_reason").any {
                 (values[it] as? JsonPrimitive)?.contentOrNull in IssueReportCodes.typedAcceptanceCodes
             } ||

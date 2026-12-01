@@ -822,6 +822,16 @@ COUNTS.update(CAPABILITY_READINESS_FIELDS)
 ENUMS['github_prerequisite_observation'].update({'CATALOG_NO_GITHUB_CAPABILITIES', 'CATALOG_CAPABILITIES_NOT_ADVERTISED'})
 
 
+# The actual validator input shape is separate from the persisted provider proposal.
+# These fields contain only closed JSON type names and a schema digest.
+ARGUMENT_VALIDATOR_TYPE_FIELDS = {
+    'validator_schema_hash', 'validator_names_type', 'validator_page_type', 'validator_per_page_type',
+}
+TOOL_FIELDS.update(ARGUMENT_VALIDATOR_TYPE_FIELDS)
+HASHES.add('validator_schema_hash')
+ENUMS.update({key: TYPES for key in ARGUMENT_VALIDATOR_TYPE_FIELDS if key != 'validator_schema_hash'})
+
+
 def fields_for(area):
     return COMMON | (EXECUTION_COMPLETION_FIELDS if area in {'INCIDENT', 'PROVIDER'} else set()) | {'TOOL': TOOL_FIELDS | REPEAT_HISTORY_FIELDS | {LAST_UNSENT_CODE} | INVENTORY_PAGINATION_FIELDS | PR_CONTEXT_RACE_FIELDS | RECONCILIATION_IDENTITY_FIELDS, 'INCIDENT': CAPABILITY_READINESS_FIELDS | {'github_prerequisite_observation', 'app_search_readiness', 'app_search_settings_scope', 'app_search_user_action', 'app_search_permission_bypass_allowed'} | COMBINED_FIELDS | HANDOFF_RECONCILIATION_FIELDS | CHAT_DELIVERY_FIELDS | TOOL_EVENT_PERSISTENCE_FIELDS | REVIEW_COMPARISON_OBSERVATION_FIELDS, 'APP': {'crash_surface', 'crash_boundary'}, 'ACCEPTANCE': CAPABILITY_READINESS_FIELDS | {'github_prerequisite_observation'} | ACCEPTANCE_FIELDS | ACCEPTANCE_BLOCKER_FIELDS | CLAIM_FRESHNESS_FIELDS | ACCEPTANCE_PUBLICATION_FIELDS | ACCEPTANCE_OBSERVATION_FIELDS | ACCEPTANCE_EXPLANATION_FIELDS | POLICY_RESPONSE_FIELDS, 'GATEWAY': GATEWAY_FIELDS, 'PROVIDER': PROVIDER_FIELDS, 'VOICE': VOICE_FIELDS}.get(area, set())
 

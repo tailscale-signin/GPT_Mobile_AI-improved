@@ -329,6 +329,28 @@ internal object ToolReportDiagnostics {
         ) {
             (pathReceipt["unknown_field_hashes"] as? JsonArray)?.let { put("unknown_field_hashes", it) }
         }
+        // The provider's persisted proposal and the validator input can differ.
+        // Do not infer validator types from result prose or decoded argument text.
+        if (result.isError &&
+            !result.dispatched &&
+            result.errorCode == "INVALID_ARGUMENTS" &&
+            pathReceipt?.get("argument_validation_call_id") == JsonPrimitive(event.callId) &&
+            pathReceipt["reason_code"] == JsonPrimitive("TOOL_ARGUMENT_SCHEMA_REJECTED")
+        ) {
+            val fingerprint = pathReceipt["argument_validation_schema_fingerprint"] as? JsonPrimitive
+            if (fingerprint != null &&
+                fingerprint == pathReceipt["tool_schema_hash"] &&
+                IssueReportIncidentCapsule.validValue("validator_schema_hash", fingerprint) != null
+            ) {
+                put("validator_schema_hash", fingerprint)
+                val observed = pathReceipt["argument_validation_types"] as? JsonObject
+                for (field in listOf("names", "page", "per_page")) {
+                    val kind = (observed?.get(field) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: continue
+                    val key = "validator_${field}_type"
+                    IssueReportIncidentCapsule.validValue(key, JsonPrimitive(kind.uppercase(java.util.Locale.ROOT)))?.let { put(key, it) }
+                }
+            }
+        }
         val missingPathPrecheck = event.modelToolName.substringBefore("__") == "github_read" &&
             result.isError &&
             !result.dispatched &&

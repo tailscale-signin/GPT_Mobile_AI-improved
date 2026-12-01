@@ -972,6 +972,23 @@ class IncidentReportContractTest(unittest.TestCase):
                 self.assertIn(code, issue["title"])
                 self.assertIn(code, issue["body"])
 
+    def test_validator_type_evidence_distinguishes_proposal_shape_from_validation_input(self):
+        values = {
+            "argument_field_names": ["names"],
+            "argument_field_types": ["ARRAY"],
+            "validator_names_type": "STRING",
+            "validator_page_type": "NUMBER",
+            "validator_per_page_type": "STRING",
+            "validator_schema_hash": "a" * 64,
+        }
+        capture = self.capture("TOOL", values)
+        self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+        for field in capsule.ARGUMENT_VALIDATOR_TYPE_FIELDS:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("TOOL", {**values, field: "private argument value"}))
+            with self.subTest(wrong_area=field), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("PROVIDER", {field: values[field]}))
+
     def test_catalog_rejections_and_reader_options_survive_the_report_boundary(self):
         for values in ({"round_catalog_tool_count": 6, "tool_reason_code": "UNKNOWN_TOOL"},
                        {"argument_field_names": ["excludeDomains"], "argument_field_types": ["STRING"],

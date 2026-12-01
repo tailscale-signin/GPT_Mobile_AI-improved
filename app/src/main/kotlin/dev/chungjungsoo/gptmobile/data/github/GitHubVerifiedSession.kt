@@ -2416,6 +2416,8 @@ internal class GitHubVerifiedSession(
                             )
                             rejectedLimit?.let { limit ->
                                 put("retry_at_ms", limit.retryAt)
+                                // Recovery and presentation share the canonical provider deadline field.
+                                put("retry_not_before_ms", limit.retryAt)
                                 put("provider_wait_no_wait_reason", "CLAIM_EXTRACTION_CHECKPOINT_REQUIRED")
                                 put("provider_wait_decision_state", "NOT_SCHEDULED")
                                 put("provider_wait_scheduler_state", "NOT_SCHEDULED")

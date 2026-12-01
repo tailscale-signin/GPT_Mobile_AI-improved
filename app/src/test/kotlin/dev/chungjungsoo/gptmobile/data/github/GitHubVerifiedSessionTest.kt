@@ -2875,45 +2875,92 @@ class GitHubVerifiedSessionTest {
         }
     }
 
-    @Test fun interruptedLargePlanResumesAfterTheLastDurablyVerifiedBatch() = runBlocking {
+    @Test fun interruptedLargePlanResumesOnlyAfterKnownRejectionAndRetainsUncertainAttempt() = runBlocking {
         val task = (1..64).joinToString("\n") { "Requirement $it must remain covered" }
-        val stored = mutableMapOf<String, JsonObject>()
-        val book = GitHubEvidenceBook("resumable", "o/r", "main", emptySet(), load = { stored[it] }, save = { key, value -> stored[key] = value })
-        val initial = mutableListOf<Int>()
-        val resumed = mutableListOf<Int>()
-        fun session(restart: Boolean) = GitHubVerifiedSession(
-            answer("Private draft"),
-            book,
-            task,
-            { 8192 },
-            { prompt ->
-                val request = Json.parseToJsonElement(prompt).jsonObject
-                val batch = (request.getValue("batch") as JsonPrimitive).content.toInt()
-                (if (restart) resumed else initial) += batch
-                if (!restart && batch == 10) {
-                    object : AgentProviderSession {
-                        override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
-                            ProviderEvent.Failed("Interrupted extraction", errorCode = "CONNECTION_ABORTED", transportComplete = false)
-                        )
+        for (knownRejected in listOf(true, false)) {
+            val stored = mutableMapOf<String, JsonObject>()
+            var clock = 1000L
+            fun book() = GitHubEvidenceBook("resumable", "o/r", "main", emptySet(), now = { clock }, load = { stored[it] }, save = { key, value -> stored[key] = value })
+            val initial = mutableListOf<Int>()
+            val resumed = mutableListOf<Int>()
+            val retryAt = 100_000L
+            val interrupted = if (knownRejected) {
+                ProviderEvent.Failed(
+                    "Known rejected rate limit",
+                    errorCode = "429",
+                    providerLimit = dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision("OPENROUTER", "selected", "model", retryAt, "scope", "RATE_LIMIT", true, httpStatus = 429),
+                    failureDetails = buildJsonObject {
+                        put("remote_acceptance", "NO")
+                        put("request_replay_allowed", true)
                     }
-                } else {
-                    answer("""{"claims":[{"kind":"not_measured","subject":"Batch $batch"}]}""")
-                }
-            },
-            {},
-            {},
-            resumeClaimExtraction = restart
-        )
-        val failed = session(false).streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
-        assertEquals("CONNECTION_ABORTED", failed.errorCode)
-        assertEquals((1..10).toList(), initial)
-        assertEquals(JsonPrimitive(10), requireNotNull(book.retainedClaimExtraction())["next_batch"])
-        session(true).streamRound(emptyList(), emptyList()).toList()
-        assertEquals((10..16).toList(), resumed)
-        val retained = requireNotNull(book.retainedClaimExtraction())
-        assertEquals(JsonPrimitive(17), retained["next_batch"])
-        assertEquals(JsonPrimitive(16), retained["completed_batches"])
-        assertEquals(JsonPrimitive(false), retained["pending"])
+                )
+            } else {
+                ProviderEvent.Failed(
+                    "Interrupted extraction",
+                    errorCode = "CONNECTION_ABORTED",
+                    transportComplete = false,
+                    failureDetails = buildJsonObject {
+                        put("remote_acceptance", "UNKNOWN")
+                        put("request_replay_allowed", false)
+                    }
+                )
+            }
+            val noGeneration = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("A restored extraction must not regenerate the draft")
+            }
+            fun session(restart: Boolean) = GitHubVerifiedSession(
+                if (restart) noGeneration else answer("Private draft"),
+                book(),
+                task,
+                { 8192 },
+                { prompt ->
+                    val request = Json.parseToJsonElement(prompt).jsonObject
+                    val batch = (request.getValue("batch") as JsonPrimitive).content.toInt()
+                    (if (restart) resumed else initial) += batch
+                    if (!restart && batch == 10) {
+                        object : AgentProviderSession {
+                            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(interrupted)
+                        }
+                    } else {
+                        answer("""{"claims":[{"kind":"not_measured","subject":"Batch $batch"}]}""")
+                    }
+                },
+                {},
+                {},
+                now = { clock },
+                currentRequest = if (restart) "Continue" else task,
+                resumeClaimExtraction = restart
+            )
+            val failed = session(false).streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
+            assertEquals(interrupted.errorCode, failed.errorCode)
+            assertEquals((1..10).toList(), initial)
+            val saved = requireNotNull(book().retainedClaimExtraction())
+            assertEquals(JsonPrimitive(10), saved["next_batch"])
+            assertEquals(JsonPrimitive(9), saved["completed_batches"])
+            val completed = saved.getValue("batches").jsonArray.take(9)
+            val repair = saved.getValue("batch_repairs").jsonArray[9].jsonObject
+            assertEquals(JsonPrimitive(if (knownRejected) "READY" else "IN_FLIGHT"), repair["attempt_state"])
+            if (knownRejected) {
+                assertEquals(JsonPrimitive(retryAt), failed.failureDetails?.get("retry_not_before_ms"))
+                clock = retryAt
+            }
+            val events = session(true).streamRound(emptyList(), emptyList()).toList()
+            val retained = requireNotNull(book().retainedClaimExtraction())
+            assertEquals(completed, retained.getValue("batches").jsonArray.take(9))
+            if (knownRejected) {
+                assertEquals((10..16).toList(), resumed)
+                assertEquals(JsonPrimitive(17), retained["next_batch"])
+                assertEquals(JsonPrimitive(16), retained["completed_batches"])
+                assertEquals(JsonPrimitive(false), retained["pending"])
+            } else {
+                assertTrue(resumed.isEmpty())
+                assertTrue(events.last() is ProviderEvent.Failed)
+                assertEquals(JsonPrimitive(10), retained["next_batch"])
+                assertEquals(JsonPrimitive(9), retained["completed_batches"])
+                assertEquals(JsonPrimitive(true), retained["pending"])
+                assertEquals(repair, retained.getValue("batch_repairs").jsonArray[9])
+            }
+        }
     }
 
     @Test fun claimBatchesRemapCoverageAfterDeduplicatingSharedFacts() {

@@ -271,7 +271,7 @@ HASH_FIELDS.add("conflict_pending_tool_ids_hash")
 FIELDS_BY_AREA["PROVIDER"].update(CONFLICT_EVIDENCE_FIELDS)
 
 ENUMS["acceptance_capability_scope"] = {"FULL_CATALOG", "OBSERVED_CAPABILITIES"}
-ENUMS["acceptance_pagination_mode"] = {"COMPLETE_INVENTORY_REQUESTED", "BOUNDED_SMOKE_SAMPLE"}
+ENUMS["acceptance_pagination_mode"] = {"COMPLETE_INVENTORY_REQUESTED", "BOUNDED_SMOKE_SAMPLE", "BOUNDED_CONFORMANCE"}
 FIELDS_BY_AREA["ACCEPTANCE"].update({"acceptance_capability_scope", "acceptance_pagination_mode"})
 
 VOICE_INSTALL_EVIDENCE_FIELDS = {

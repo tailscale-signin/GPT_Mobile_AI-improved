@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Preserve bounded conformance pagination scope in current and retained acceptance diagnostics through negotiated Android and issue-reporter contracts; do not relabel it as legacy smoke sampling or change acceptance. Add client and receiver regression fixtures.",
     "Retain the exact LocalVoiceAsset getters used by the separately compiled Sopro Android audition in nativeSmoke only, correcting the observed NoSuchMethodError before inference. Preserve real synthesis, model integrity, receipt assertions and production shrinking.",
     "Recognize narrowly bounded retrospective assistant-failure questions referring to a PR, while preserving independent repository and compound engineering requests; extend continuation regression fixtures.",
     "Keep one provider round open for a host-validated independent read after the first transition to argument repair exhaustion; repeated and restored exhaustion cannot mint a new handoff. Add runner and durable-ledger regression coverage.",
@@ -602,6 +603,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptancePublicationEvidence.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceRecoveryEvidence.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceReportDiagnostics.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnswerPresentation.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiContract.kt",

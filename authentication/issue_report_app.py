@@ -99,6 +99,7 @@ def create_app(public_url, reporter, rate_key):
                 "STAGED_DISPATCH_EVIDENCE_V1",
                 "APPLICATION_FAILURE_CAUSES_V1",
                 "GATEWAY_TYPED_ACCEPTANCE_V1",
+                "ACCEPTANCE_SCOPE_EVIDENCE_V2",
             ])
         return response
 

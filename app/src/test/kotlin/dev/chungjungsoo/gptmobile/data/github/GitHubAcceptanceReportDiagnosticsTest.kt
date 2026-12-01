@@ -77,6 +77,31 @@ class GitHubAcceptanceReportDiagnosticsTest {
         }
     }
 
+    @Test fun boundedConformanceScopeSurvivesPublicProjectionAndRequiresNegotiatedReceiver() {
+        for (mode in listOf("BOUNDED_CONFORMANCE", "BOUNDED_SMOKE_SAMPLE", "COMPLETE_INVENTORY_REQUESTED")) {
+            for (retained in listOf(false, true)) {
+                val verdict = buildJsonObject {
+                    put("acceptance_ledger", buildJsonObject {})
+                    put("completion_verified", false)
+                    put(
+                        "test_checklist",
+                        buildJsonObject {
+                            put("coverage_scope", "FULL_CATALOG")
+                            put("pagination_resume", buildJsonObject { put("mode", mode) })
+                        }
+                    )
+                }
+                val fields = GitHubAcceptanceReportDiagnostics.fields(verdict, retained)
+                val diagnostic = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", fields, 1_800_000_000_000))
+                assertEquals(JsonPrimitive(mode), diagnostic.values["acceptance_pagination_mode"])
+                assertEquals(JsonPrimitive("FULL_CATALOG"), diagnostic.values["acceptance_capability_scope"])
+                assertTrue("ACCEPTANCE_SCOPE_EVIDENCE_V1" in diagnostic.requiredServiceFeatures())
+                assertEquals(mode == "BOUNDED_CONFORMANCE", "ACCEPTANCE_SCOPE_EVIDENCE_V2" in diagnostic.requiredServiceFeatures())
+                assertEquals(JsonPrimitive(false), verdict["completion_verified"])
+            }
+        }
+    }
+
     @Test fun missingChecklistScopeIsNotInferredFromTaskKindOrTopLevelMetadata() {
         for (taskKind in listOf("GENERAL", "INTEGRATION_TEST")) {
             val fields = GitHubAcceptanceReportDiagnostics.fields(

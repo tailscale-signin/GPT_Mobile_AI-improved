@@ -252,6 +252,23 @@ class IssueReportHttpTest(unittest.TestCase):
                 self.assertEqual(200, self.submit(report).status_code)
         self.assertEqual(len(cases), len(self.issued))
 
+    def test_acceptance_pagination_scope_preserves_bounded_conformance_without_relabeling(self):
+        for mode in ("BOUNDED_CONFORMANCE", "BOUNDED_SMOKE_SAMPLE", "COMPLETE_INVENTORY_REQUESTED"):
+            with self.subTest(mode=mode):
+                capture = self.diagnostics("ACCEPTANCE", {"acceptance_pagination_mode": mode,
+                                                         "acceptance_capability_scope": "FULL_CATALOG"})
+                report = {**self.metadata(), "source": "debug", "feature": "chat", "errorCode": "CHAT_FAILED",
+                          "context": self.context(schemaVersion=5, diagnostics=capture)}
+                self.assertEqual(200, self.submit(report).status_code)
+                self.assertIn(f"| acceptance_pagination_mode | `{mode}` |", self.issued[-1]["body"])
+        capture = self.diagnostics("ACCEPTANCE", {"acceptance_pagination_mode": "private-mode"})
+        report = {**self.metadata(), "source": "debug", "feature": "chat", "errorCode": "CHAT_FAILED",
+                  "context": self.context(schemaVersion=5, diagnostics=capture)}
+        rejected = self.submit(report)
+        self.assertEqual(422, rejected.status_code)
+        self.assertNotIn("private-mode", rejected.text)
+        self.assertEqual(3, len(self.issued))
+
     def test_voice_clock_detail_can_remain_local_without_changing_the_report_protocol(self):
         for basis in ("UTTERANCE_START", "PLAYBACK_HEAD"):
             with self.subTest(basis=basis):
@@ -607,6 +624,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.append("STAGED_DISPATCH_EVIDENCE_V1")
         additions.append("APPLICATION_FAILURE_CAUSES_V1")
         additions.append("GATEWAY_TYPED_ACCEPTANCE_V1")
+        additions.append("ACCEPTANCE_SCOPE_EVIDENCE_V2")
         additions.insert(additions.index("GITHUB_VALIDATION_CONTEXT_V1") + 1, "CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1")
         additions.insert(additions.index("CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1") + 1, "CAPABILITY_READINESS_EVIDENCE_V1")
         additions.insert(additions.index("CAPABILITY_READINESS_EVIDENCE_V1") + 1, "RESEARCH_RECOVERY_EVIDENCE_V1")

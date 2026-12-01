@@ -190,6 +190,11 @@ internal data class IssueReportDiagnostics(
         if ((values.keys + omittedFields).any { it in capacityEvidenceFields }) add("CAPACITY_ADMISSION_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in conflictEvidenceFields } || values["conflict_pending_tool_count"] == JsonPrimitive(0)) add("CONVERSATION_CONFLICT_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in acceptanceScopeFields }) add("ACCEPTANCE_SCOPE_EVIDENCE_V1")
+        // Older reporters accept only the legacy pagination values. Do not
+        // relabel bounded conformance as smoke sampling to send a report.
+        if (values["acceptance_pagination_mode"] == JsonPrimitive("BOUNDED_CONFORMANCE") || "acceptance_pagination_mode" in omittedFields) {
+            add("ACCEPTANCE_SCOPE_EVIDENCE_V2")
+        }
         if ((values.keys + omittedFields).any { it in githubPrerequisiteFields }) add("GITHUB_PREREQUISITE_EVIDENCE_V1")
         if ("status_missing_observations" in values || "status_missing_observations" in omittedFields) add("STATUS_COVERAGE_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in GitHubAcceptanceRecoveryEvidence.fields }) add("ACCEPTANCE_RECOVERY_EVIDENCE_V1")
@@ -547,7 +552,7 @@ internal data class IssueReportDiagnostics(
             "task_deadline_clock" to setOf("WALL_CLOCK", "ACTIVE_EXCLUDING_USER_CHOICES"),
             "acceptance_preparation_state" to GitHubAcceptanceRecoveryEvidence.preparationStates,
             "status_policy_recovery_hint" to GitHubAcceptanceRecoveryEvidence.policyRecoveryHints,
-            "acceptance_pagination_mode" to setOf("COMPLETE_INVENTORY_REQUESTED", "BOUNDED_SMOKE_SAMPLE"),
+            "acceptance_pagination_mode" to setOf("COMPLETE_INVENTORY_REQUESTED", "BOUNDED_SMOKE_SAMPLE", "BOUNDED_CONFORMANCE"),
             "repository_graph_observation" to setOf("NOT_INDEXED", "OBSERVED", "UNOBSERVED", "REVISION_MISMATCH", "UNAVAILABLE"),
             "workflow_dependency_observation" to setOf("UNOBSERVED", "READ_FAILED", "OBSERVED_EXECUTED_JOB", "RUN_READ_PENDING", "MISSING_EXECUTED_JOB", "RUN_PAGE_AVAILABLE"),
             "gateway_validation_policy_state" to setOf("NOT_CONFIGURED", "MISSING_OR_OVERSIZED", "REPOSITORY_UNCONFIGURED", "INVALID_DOCUMENT", "INVALID_ENTRY", "UNREADABLE", "VALIDATED"),

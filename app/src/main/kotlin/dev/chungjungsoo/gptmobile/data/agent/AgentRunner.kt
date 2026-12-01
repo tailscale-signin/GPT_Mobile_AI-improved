@@ -2479,10 +2479,13 @@ class AgentRunner(
             consumedCallIds = consumedCallIds,
             deliveredResultDigests = deliveredResultDigests
         ).compactedTokens.toLong()
-        val estimatedPrompt = limits.initialContextTokens.toLong().coerceAtLeast(0) + replayTokens
-        val contextNearLimit = limits.contextTokens != Int.MAX_VALUE &&
-            estimatedPrompt + limits.finalResponseReserveTokens +
-            RequestAdmission.estimateSafety(estimatedPrompt) > limits.contextTokens
+        val contextNearLimit = GitHubIntegrationFinalization.contextRequiresStop(
+            limits,
+            replayTokens,
+            nextAdmissionAvailable = hasActionableGitHubTools && !wasFinalResponseRequested && !roundLimitReached &&
+                replayLimit >= dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLAY &&
+                ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0
+        )
         val repeatLimited = allResults.any { toolResultText(it).contains("reached the per-response repeat limit", ignoreCase = true) }
         val unavailableCallsOnly = noExecutableCalls && calls.isNotEmpty() && !canReadOtherSources
         // A self-validated independent read recipe remains usable for one

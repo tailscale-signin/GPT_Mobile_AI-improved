@@ -25,6 +25,17 @@ internal object GitHubIntegrationFinalization {
         FINAL_RESPONSE_REQUESTED("The runner stopped execution and requested a final response.")
     }
 
+    /** The initial schema window is not a measurement of the next provider request. */
+    fun contextRequiresStop(limits: AgentRunLimits, replayTokens: Long, nextAdmissionAvailable: Boolean): Boolean {
+        if (limits.contextTokens == Int.MAX_VALUE) return false
+        val estimatedPrompt = limits.initialContextTokens.toLong().coerceAtLeast(0) + replayTokens
+        val exceeded = estimatedPrompt + limits.finalResponseReserveTokens +
+            dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimateSafety(estimatedPrompt) > limits.contextTokens
+        // A new action-specific admission can narrow schemas and reproject optional
+        // replay before dispatch. This is not a relaxation of the wire limit.
+        return exceeded && !(limits.githubTask && limits.combined == null && nextAdmissionAvailable)
+    }
+
     fun failureForCheckpoint(failure: ProviderEvent.Failed, checkpoint: JsonObject): ProviderEvent.Failed? {
         val complete = (checkpoint["requirements"] as? JsonArray)?.isNotEmpty() == true &&
             (checkpoint["remaining_requirements"] as? JsonArray)?.isEmpty() == true

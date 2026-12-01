@@ -84,6 +84,14 @@ class ToolCatalogAdmissionTest {
         assertEquals(listOf(definition), plan.tools)
     }
 
+    @Test fun aRecoverableSchemaWindowDoesNotPrematurelyFinalizeGithubWork() {
+        val limits = AgentRunLimits(githubTask = true, contextTokens = 4096, initialContextTokens = 3000, finalResponseReserveTokens = 512)
+        assertTrue(GitHubIntegrationFinalization.contextRequiresStop(limits, 1200, nextAdmissionAvailable = false))
+        assertFalse(GitHubIntegrationFinalization.contextRequiresStop(limits, 1200, nextAdmissionAvailable = true))
+        assertTrue(GitHubIntegrationFinalization.contextRequiresStop(limits.copy(githubTask = false), 1200, nextAdmissionAvailable = true))
+        assertFalse(GitHubIntegrationFinalization.contextRequiresStop(limits.copy(initialContextTokens = 1000), 100, nextAdmissionAvailable = false))
+    }
+
     @Test fun discoveryReconciliationRequiresTheSelectedActionNotJustTheToolName() {
         val original = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_pr", "github_pr__native")
         val reviews = requireNotNull(GitHubActionSchema.project(original, "reviews"))

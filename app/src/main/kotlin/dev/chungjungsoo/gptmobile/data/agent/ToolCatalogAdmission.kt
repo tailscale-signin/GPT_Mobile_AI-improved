@@ -432,9 +432,9 @@ internal fun reconcileDiscoveryResults(calls: List<ProviderEvent.ToolCall>, resu
             val selector = (tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject
             return (selector?.get("enum") as? JsonArray)?.contains(JsonPrimitive(action)) == true
         }
-        val budgetExcluded = available.filter { name(it) !in admitted }
+        val budgetExcluded = available.filter { name(it)?.let(admitted::containsKey) != true }
         val actionExcluded = available.filter { entry ->
-            val tool = admitted[name(entry)] ?: return@filter false
+            val tool = name(entry)?.let(admitted::get) ?: return@filter false
             val action = (selections?.get(tool.name) as? JsonPrimitive)?.contentOrNull ?: return@filter false
             !admitsAction(tool, action)
         }

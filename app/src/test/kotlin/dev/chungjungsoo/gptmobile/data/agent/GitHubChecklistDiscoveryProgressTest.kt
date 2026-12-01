@@ -26,6 +26,8 @@ class GitHubChecklistDiscoveryProgressTest {
             val call = ProviderEvent.ToolCall("directory-$page", catalog.definition.name, arguments)
             val result = catalog.execute(call.callId, call.arguments)
             assertFalse(result.isError)
+            // Catalog coverage and source acquisition have distinct stall guards.
+            assertFalse(DiscoveryArgumentProgress.stalled(result))
             val exchange = AgentToolExchange(listOf(call), listOf(result))
             assertNull(checklist.observe(exchange))
             val ordinary = engineering.observe(exchange)

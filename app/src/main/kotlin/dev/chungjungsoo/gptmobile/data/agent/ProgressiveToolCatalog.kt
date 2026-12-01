@@ -189,6 +189,8 @@ class ProgressiveToolCatalog(
     private val observedCalls = linkedSetOf<String>()
     private var listedInventoryVersion: String? = null
     private val listedInventory = mutableSetOf<String>()
+    // Offsets are issued by this catalog, never reconstructed from the page size.
+    private val issuedInventoryOffsets = mutableSetOf<Int>()
     private var lastSelection: String? = null
     private var unchangedSelections = 0
     private var inventoryRestartIssued = false
@@ -892,6 +894,12 @@ class ProgressiveToolCatalog(
                 )
             }
             if (cursor > inventory.size) return@synchronized invalidInventoryCursor(callId)
+            // A restored catalog may not have its earlier in-memory offsets. A
+            // version-bound resumed page is still partial until all entries have
+            // been observed. Within this catalog reject unissued jumps.
+            if (cursor > 0 && listedInventoryVersion == version && cursor !in issuedInventoryOffsets) {
+                return@synchronized invalidInventoryCursor(callId)
+            }
             // GitHub mode mounts the complete authorized GitHub catalog at admission.
             // Its compact inventory is listed in one bounded batch when possible.
             val items = inventory.drop(cursor).take(if (githubUpfront) 256 else 12)
@@ -899,8 +907,12 @@ class ProgressiveToolCatalog(
             if (listedInventoryVersion != version) {
                 listedInventoryVersion = version
                 listedInventory.clear()
+                issuedInventoryOffsets.clear()
             }
+            val previousListedCount = listedInventory.size
             listedInventory.addAll(items.map { it.name })
+            val newlyListedCount = listedInventory.size - previousListedCount
+            if (next < inventory.size) issuedInventoryOffsets.add(next)
             return@synchronized AgentToolResult(
                 callId,
                 ToolResultContent.Json(
@@ -966,6 +978,8 @@ class ProgressiveToolCatalog(
                         put("inventory_offset", cursor)
                         put("inventory_remaining_after_page", inventory.size - next)
                         put("inventory_entries_not_yet_listed", inventory.size - listedInventory.size)
+                        put("inventory_new_entries", newlyListedCount)
+                        put("inventory_page_advanced", newlyListedCount > 0)
                         put("coverage", coverage())
                         acquisitionState?.invoke()?.let { put("connection_discovery", it.receipt()) }
                         put("has_more", next < inventory.size)
@@ -1001,7 +1015,13 @@ class ProgressiveToolCatalog(
                     }
                 ),
                 false,
-                dispatched = false
+                dispatched = false,
+                executionReceipt = buildJsonObject {
+                    put("inventory_page_advanced", newlyListedCount > 0)
+                    put("inventory_new_entries", newlyListedCount)
+                    put("inventory_version", version)
+                    put("inventory_offset", cursor)
+                }
             )
         }
         val exact = candidates[resolveName(query.trim())]

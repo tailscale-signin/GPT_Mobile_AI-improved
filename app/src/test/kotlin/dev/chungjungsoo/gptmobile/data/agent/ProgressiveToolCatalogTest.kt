@@ -674,6 +674,45 @@ class ProgressiveToolCatalogTest {
         assertEquals(1, count)
     }
 
+    @Test fun inventoryCoverageAdvancesWithAnUnchangedSchemaWindowAndRejectsUnissuedJumps() = runTest {
+        val definitions = (1..49).map { AgentToolDefinition("reader_$it", "Read a document", JsonObject(emptyMap())) }
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect tools")
+        val first = catalog.execute("first", JsonObject(emptyMap()))
+        val body = (first.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(12), body["inventory_new_entries"])
+        assertFalse(DiscoveryArgumentProgress.stalled(first))
+        val continuation = body.getValue("continuation_call").jsonObject.getValue("arguments").jsonObject
+        val skipped = JsonObject(continuation + ("inventory_cursor" to JsonPrimitive(24)))
+        val invalid = catalog.execute("skip", skipped)
+        assertTrue(invalid.isError)
+        assertFalse(invalid.dispatched)
+        assertTrue(DiscoveryArgumentProgress.stalled(invalid))
+
+        var arguments = continuation
+        var result = first
+        repeat(4) { index ->
+            result = catalog.execute("page-$index", arguments)
+            assertFalse(result.toString(), result.isError)
+            val page = (result.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive(true), page["catalog_unchanged"])
+            assertFalse(DiscoveryArgumentProgress.stalled(result))
+            assertEquals(JsonPrimitive(if (index == 3) 1 else 12), page["inventory_new_entries"])
+            val repeated = catalog.execute("repeated-$index", arguments)
+            assertEquals(JsonPrimitive(0), repeated.executionReceipt?.get("inventory_new_entries"))
+            assertTrue(DiscoveryArgumentProgress.stalled(repeated))
+            assertTrue(DiscoveryArgumentProgress.stalled(result.copy(sharedResult = true)))
+            arguments = (page["continuation_call"] as? JsonObject)?.get("arguments") as? JsonObject ?: JsonObject(emptyMap())
+        }
+        val complete = (result.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(0), complete["inventory_entries_not_yet_listed"])
+        assertEquals(JsonPrimitive(false), complete["has_more"])
+
+        val restored = ProgressiveToolCatalog(definitions, "Inspect tools")
+        val resumed = restored.execute("resumed", continuation)
+        assertFalse(resumed.isError)
+        assertEquals(JsonPrimitive(37), (resumed.content as ToolResultContent.Json).value.jsonObject["inventory_entries_not_yet_listed"])
+    }
+
     @Test fun inventoryContinuationRejectsAChangedCatalogAndCarriesContractFingerprints() = runTest {
         val added = AgentToolDefinition("aaa_new", "New tool", JsonObject(emptyMap()))
         val catalog = ProgressiveToolCatalog(tools.take(20), "tools", acquireCold = { query, _ -> if (query == "aaa_new") listOf(added) else emptyList() })
@@ -686,7 +725,13 @@ class ProgressiveToolCatalogTest {
         val stale = catalog.execute("stale", continuation)
         assertTrue(stale.isError)
         assertEquals("STALE_INVENTORY", stale.errorCode)
-        assertTrue(catalog.execute("unversioned", JsonObject(mapOf("inventory_cursor" to JsonPrimitive(12)))).isError)
+        assertFalse(DiscoveryArgumentProgress.stalled(stale))
+        val repeated = catalog.execute("unversioned", JsonObject(mapOf("inventory_cursor" to JsonPrimitive(12))))
+        assertTrue(repeated.isError)
+        assertTrue(DiscoveryArgumentProgress.stalled(repeated))
+        val restarted = catalog.execute("restart", JsonObject(emptyMap()))
+        assertFalse(restarted.isError)
+        assertFalse(DiscoveryArgumentProgress.stalled(restarted))
     }
 
     @Test fun explicitPrAliasMemoryAndStagingDiscoveryLoadAuthorizedSchemas() = runTest {

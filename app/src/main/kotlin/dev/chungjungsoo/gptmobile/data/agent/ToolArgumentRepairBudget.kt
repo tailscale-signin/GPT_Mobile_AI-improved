@@ -101,8 +101,35 @@ internal object DiscoveryArgumentProgress {
         return hasCorrection(payload)
     }
 
+    private fun inventoryAdvanced(result: AgentToolResult): Boolean {
+        if (result.isError || result.dispatched || result.sharedResult) return false
+        val receipt = result.executionReceipt ?: return false
+        val count = (receipt["inventory_new_entries"] as? JsonPrimitive)?.intOrNull ?: return false
+        val version = (receipt["inventory_version"] as? JsonPrimitive)?.contentOrNull ?: return false
+        val offset = (receipt["inventory_offset"] as? JsonPrimitive)?.intOrNull ?: return false
+        return receipt["inventory_page_advanced"] == JsonPrimitive(true) &&
+            count in 1..256 && version.matches(Regex("[a-f0-9]{64}")) && offset >= 0
+    }
+
+    private fun inventoryRestartPending(result: AgentToolResult): Boolean {
+        if (!result.isError || result.dispatched || result.sharedResult ||
+            result.errorCode != "STALE_INVENTORY" || result.inventoryPaginationEvidence == null
+        ) return false
+        val receipt = result.executionReceipt ?: return false
+        val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return false
+        val recipe = payload["correction_call"] as? JsonObject ?: return false
+        return receipt["catalog_pagination_invalidated"] == JsonPrimitive(true) &&
+            receipt["requires_argument_correction"] == JsonPrimitive(true) &&
+            payload["schema"] == JsonPrimitive("tools.inventory-restart.v1") &&
+            payload["restart_offered"] == JsonPrimitive(true) &&
+            recipe["tool"] == JsonPrimitive(ProgressiveToolCatalog.NAME) &&
+            recipe["arguments"] == JsonObject(emptyMap())
+    }
+
     fun stalled(result: AgentToolResult): Boolean {
-        if (pending(result)) return false
+        // Listing new authorized entries is catalog coverage, not source evidence.
+        // It must not be confused with the unchanged advertised schema window.
+        if (pending(result) || inventoryAdvanced(result) || inventoryRestartPending(result)) return false
         val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject
         return result.isError || payload?.get("catalog_unchanged") == JsonPrimitive(true)
     }

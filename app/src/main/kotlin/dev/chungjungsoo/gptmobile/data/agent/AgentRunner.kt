@@ -260,6 +260,88 @@ class AgentRunner(
     }.withGitHubTerminalDelivery(limits.githubTask && limits.combined == null, session::retainedFailureResponse)
         .flowOn(limits.combined?.let(::CombinedRunScope) ?: kotlin.coroutines.EmptyCoroutineContext)
 
+    private data class LoopInitialization(
+        val state: LoopState,
+        val initialSchemaTokens: Long,
+        val retainedUnknownOutcome: Boolean,
+        val ciInvestigation: GitHubCiInvestigationRecovery,
+        val executionToolCallLimit: Int,
+        val completedOperations: MutableSet<String>
+    )
+
+    /**
+     * Keep recovery, capability admission and replay setup outside the hot dispatch loop.
+     * This is also deliberately a separate DEX method: the dispatch loop must remain below
+     * ART's pathological-method threshold as repository recovery grows.
+     */
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.initializeLoop(
+        session: AgentProviderSession,
+        toolByName: Map<String, AgentTool>,
+        initialExecutableToolByName: Map<String, AgentTool>,
+        initialExposedDefinitions: List<AgentToolDefinition>,
+        exchanges: MutableList<AgentToolExchange>,
+        initialRounds: Int,
+        initialToolCallCount: Int,
+        initialToolMayHaveExecuted: Boolean,
+        initialRetriedWithoutTools: Boolean,
+        recovery: ToolBatchRecoverySnapshot?,
+        dynamicTools: () -> List<AgentTool>,
+        selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition>
+    ): LoopInitialization? {
+        prepareToolSelection?.invoke()
+        val initialSelectedDefinitions = selectedForRound(initialExposedDefinitions, selectDefinitions).filter { it.modelVisible }
+        val initialSchemaTokens = limits.initialGitHubSchemaTokens ?: initialSelectedDefinitions.sumOf { providerSchemaTokens(it, limits.githubMode) }
+        val retainedUnknownOutcome = recovery?.unsettledCalls.orEmpty().any { !replayableRead(it, toolByName[it.name]) }
+        val ciInvestigation = GitHubCiInvestigationRecovery(limits.githubTaskRequest)
+        ciInvestigation.restoreAuthorizedHistory(recoveredInvestigationExchanges)
+        val state = LoopState(initialExecutableToolByName, initialExposedDefinitions, initialRounds, initialToolCallCount, initialToolMayHaveExecuted, initialRetriedWithoutTools, recovery, retainedUnknownOutcome, diagnosticRunId, limits.githubTaskRequest.orEmpty(), recoveredInvestigationExchanges)
+        if (state.restoredCalls.isNotEmpty() && recovery != null) {
+            AppLogRecorder.record("Recovery", "TOOL_BATCH_RESTORED · checkpointVersion=1 · pendingCalls=${state.restoredCalls.size} · previouslyDispatched=${state.restoredDispatched.size} · completed=${recovery.completedCount} · failed=${recovery.failedCount} · uncertain=${recovery.unknownCount} · queued=${recovery.queuedCount} · rejected=${recovery.rejectedCount} · snapshotLoadMs=${recovery.loadMillis} · objectiveMs=${recovery.objectiveMillis ?: "none"} · objectiveStatus=${recovery.objectiveStatus} · measurement=checkpoint_load_only")
+        }
+        val executionToolCallLimit = ToolBudgetPolicy.executionLimit(limits)
+        if (!restoreCompletedExchanges(recovery, toolByName, exchanges, state)) return null
+        state.savedResultRecovery.observeDelivered(exchanges, state.deliveredResultDigests, replayRenderCache)
+        exchanges.forEach(ciInvestigation::observe)
+        val completedOperations = linkedSetOf<String>()
+        exchanges.forEach { recordCompletedGitHubOperations(it, completedOperations, restoredJournal = true) }
+        completedOperations.forEach { healthCatalog?.restoreCompletedPhase(it) }
+        if (completeFromReceipts(session, exchanges, state)) return null
+        // A fresh live repository objective must not enter a text-only model
+        // round when the admitted inventory contains no executable repository
+        // operation or discovery route. Preserve the accepted task and checkpoint.
+        if (limits.githubTask &&
+            limits.combined == null &&
+            !session.handlesToolsInternally &&
+            exchanges.isEmpty() &&
+            state.restoredCalls.isEmpty() &&
+            !retainedUnknownOutcome &&
+            !limits.githubTaskRequest.isNullOrBlank() &&
+            IntelligenceIntent.from(limits.githubTaskRequest, selectedRepository = limits.githubMode).repository &&
+            !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(limits.githubTaskRequest)
+        ) {
+            val authorized = (initialExecutableToolByName.values + dynamicTools()).map { it.definition }
+            dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.initialFailure(initialSelectedDefinitions, authorized)?.let { failure ->
+                session.retainedFailureResponse(failure).collect { emit(AgentRunEvent.Provider(it)) }
+                return null
+            }
+        }
+        // Authorization can retain hidden compatibility tools or contracts omitted
+        // from this request. Only selected schemas or queued work need new receipts.
+        if ((initialSelectedDefinitions.isNotEmpty() || state.restoredCalls.isNotEmpty()) && !session.handlesToolsInternally && effectiveReplayTokens <= 0) {
+            emit(replayAdmissionFailure(effectiveReplayTokens))
+            return null
+        }
+        state.replayTokens = prepareReplay(exchanges, effectiveReplayTokens, limits.maxReplayResultTokens, state.consumedCallIds, state.deliveredResultDigests).compactedTokens.toLong()
+        return LoopInitialization(
+            state = state,
+            initialSchemaTokens = initialSchemaTokens,
+            retainedUnknownOutcome = retainedUnknownOutcome,
+            ciInvestigation = ciInvestigation,
+            executionToolCallLimit = executionToolCallLimit,
+            completedOperations = completedOperations
+        )
+    }
+
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.executeLoop(
         session: AgentProviderSession,
         toolByName: Map<String, AgentTool>,
@@ -278,50 +360,17 @@ class AgentRunner(
             verifyRetainedResults(session, toolByName, recovery, exchanges)
             return
         }
-        prepareToolSelection?.invoke()
-        val initialSelectedDefinitions = selectedForRound(initialExposedDefinitions, selectDefinitions).filter { it.modelVisible }
-        val initialSchemaTokens = limits.initialGitHubSchemaTokens ?: initialSelectedDefinitions.sumOf { providerSchemaTokens(it, limits.githubMode) }
-        val retainedUnknownOutcome = recovery?.unsettledCalls.orEmpty().any { !replayableRead(it, toolByName[it.name]) }
-        val ciInvestigation = GitHubCiInvestigationRecovery(limits.githubTaskRequest)
-        ciInvestigation.restoreAuthorizedHistory(recoveredInvestigationExchanges)
-        val state = LoopState(initialExecutableToolByName, initialExposedDefinitions, initialRounds, initialToolCallCount, initialToolMayHaveExecuted, initialRetriedWithoutTools, recovery, retainedUnknownOutcome, diagnosticRunId, limits.githubTaskRequest.orEmpty(), recoveredInvestigationExchanges)
-        if (state.restoredCalls.isNotEmpty() && recovery != null) {
-            AppLogRecorder.record("Recovery", "TOOL_BATCH_RESTORED · checkpointVersion=1 · pendingCalls=${state.restoredCalls.size} · previouslyDispatched=${state.restoredDispatched.size} · completed=${recovery.completedCount} · failed=${recovery.failedCount} · uncertain=${recovery.unknownCount} · queued=${recovery.queuedCount} · rejected=${recovery.rejectedCount} · snapshotLoadMs=${recovery.loadMillis} · objectiveMs=${recovery.objectiveMillis ?: "none"} · objectiveStatus=${recovery.objectiveStatus} · measurement=checkpoint_load_only")
-        }
-        val executionToolCallLimit = ToolBudgetPolicy.executionLimit(limits)
-        if (!restoreCompletedExchanges(recovery, toolByName, exchanges, state)) return
-        state.savedResultRecovery.observeDelivered(exchanges, state.deliveredResultDigests, replayRenderCache)
-        exchanges.forEach(ciInvestigation::observe)
-        val completedOperations = linkedSetOf<String>()
-        exchanges.forEach { recordCompletedGitHubOperations(it, completedOperations, restoredJournal = true) }
-        completedOperations.forEach { healthCatalog?.restoreCompletedPhase(it) }
-        if (completeFromReceipts(session, exchanges, state)) return
-        // A fresh live repository objective must not enter a text-only model
-        // round when the admitted inventory contains no executable repository
-        // operation or discovery route. Preserve the accepted task and checkpoint.
-        if (limits.githubTask &&
-            limits.combined == null &&
-            !session.handlesToolsInternally &&
-            exchanges.isEmpty() &&
-            state.restoredCalls.isEmpty() &&
-            !retainedUnknownOutcome &&
-            !limits.githubTaskRequest.isNullOrBlank() &&
-            IntelligenceIntent.from(limits.githubTaskRequest, selectedRepository = limits.githubMode).repository &&
-            !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(limits.githubTaskRequest)
-        ) {
-            val authorized = (initialExecutableToolByName.values + dynamicTools()).map { it.definition }
-            dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.initialFailure(initialSelectedDefinitions, authorized)?.let { failure ->
-                session.retainedFailureResponse(failure).collect { emit(AgentRunEvent.Provider(it)) }
-                return
-            }
-        }
-        // Authorization can retain hidden compatibility tools or contracts omitted
-        // from this request. Only selected schemas or queued work need new receipts.
-        if ((initialSelectedDefinitions.isNotEmpty() || state.restoredCalls.isNotEmpty()) && !session.handlesToolsInternally && effectiveReplayTokens <= 0) {
-            emit(replayAdmissionFailure(effectiveReplayTokens))
-            return
-        }
-        state.replayTokens = prepareReplay(exchanges, effectiveReplayTokens, limits.maxReplayResultTokens, state.consumedCallIds, state.deliveredResultDigests).compactedTokens.toLong()
+        val initialized = initializeLoop(
+            session, toolByName, initialExecutableToolByName, initialExposedDefinitions,
+            exchanges, initialRounds, initialToolCallCount, initialToolMayHaveExecuted,
+            initialRetriedWithoutTools, recovery, dynamicTools, selectDefinitions
+        ) ?: return
+        val state = initialized.state
+        val initialSchemaTokens = initialized.initialSchemaTokens
+        val retainedUnknownOutcome = initialized.retainedUnknownOutcome
+        val ciInvestigation = initialized.ciInvestigation
+        val executionToolCallLimit = initialized.executionToolCallLimit
+        val completedOperations = initialized.completedOperations
 
         var admittedReplayLimit = effectiveReplayTokens
         var capacityReplans = 0

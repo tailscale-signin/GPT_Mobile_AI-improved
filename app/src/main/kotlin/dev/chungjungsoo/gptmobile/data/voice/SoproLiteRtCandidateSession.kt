@@ -78,7 +78,9 @@ internal class SoproLiteRtCandidateSession private constructor(
                     embeddings.semantic(intArrayOf(SoproArHost.BOS))
                 )
                 val generated = SoproLiteRtAr.open(context, directory, threads, checkActive).use {
-                    it.generate(prefix, embeddings, SoproArHost.MAX_STEPS, checkActive, random::nextDouble)
+                    // Keep the API-31-compatible concrete receiver call rather than a
+                    // method reference that resolves through the newer RandomGenerator API.
+                    it.generate(prefix, embeddings, SoproArHost.MAX_STEPS, checkActive) { random.nextDouble() }
                 }
                 require(generated.endedByEos && generated.tokens.isNotEmpty()) { "SOPRO_INCOMPLETE_GENERATION" }
                 val plan = SoproHostContract.plan(reference.referenceTokens, generated.tokens)

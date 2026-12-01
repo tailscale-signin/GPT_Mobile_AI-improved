@@ -59,7 +59,14 @@ class GitHubPartialReportTest {
             put("failure_signal_scope", "CAPTURED_LOG_ONLY")
             put(
                 "failure_signal_locations",
-                JsonArray(listOf(buildJsonObject { put("category", "CODE"); put("line", 450) }))
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("category", "CODE")
+                            put("line", 450)
+                        }
+                    )
+                )
             )
         }
         val summary = GitHubSemanticSummary.from("github_ci", args, source)
@@ -113,7 +120,10 @@ class GitHubPartialReportTest {
             put("result", data)
         }
         fun runs(revision: String, row: JsonObject) = receipt(
-            buildJsonObject { put("action", "runs"); put("commit_sha", revision) },
+            buildJsonObject {
+                put("action", "runs")
+                put("commit_sha", revision)
+            },
             buildJsonObject { put("workflow_runs", JsonArray(listOf(row))) }
         )
         fun jobs(revision: String, runId: Long, jobId: Long, binding: String = "selected") = receipt(
@@ -129,20 +139,31 @@ class GitHubPartialReportTest {
                 put("run_attempt", 1)
                 put(
                     "jobs",
-                    JsonArray(listOf(buildJsonObject {
-                        put("id", jobId)
-                        put("run_id", runId)
-                        put("run_attempt", 1)
-                        put("head_sha", revision)
-                        put("name", "android")
-                        put("status", "completed")
-                        put("conclusion", "failure")
-                        put("steps", JsonArray(listOf(buildJsonObject {
-                            put("name", "Compile")
-                            put("status", "completed")
-                            put("conclusion", "failure")
-                        })))
-                    }))
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", jobId)
+                                put("run_id", runId)
+                                put("run_attempt", 1)
+                                put("head_sha", revision)
+                                put("name", "android")
+                                put("status", "completed")
+                                put("conclusion", "failure")
+                                put(
+                                    "steps",
+                                    JsonArray(
+                                        listOf(
+                                            buildJsonObject {
+                                                put("name", "Compile")
+                                                put("status", "completed")
+                                                put("conclusion", "failure")
+                                            }
+                                        )
+                                    )
+                                )
+                            }
+                        )
+                    )
                 )
             },
             binding
@@ -174,11 +195,18 @@ class GitHubPartialReportTest {
                 put("run_attempt", 1)
                 put("job_id", jobId)
                 put("total_lines", 100)
-                put("diagnostic_excerpts", JsonArray(listOf(buildJsonObject {
-                    put("line", 42)
-                    put("start_offset", 0)
-                    put("text", message)
-                })))
+                put(
+                    "diagnostic_excerpts",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("line", 42)
+                                put("start_offset", 0)
+                                put("text", message)
+                            }
+                        )
+                    )
+                )
             }
         )
         val withLogs = receipts + mapOf(

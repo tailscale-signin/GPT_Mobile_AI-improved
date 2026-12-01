@@ -167,3 +167,10 @@
     *** validateSubmissionPolicy(...);
     *** completeSubmissionAdmission(...);
 }
+
+# Keep the publication renderer and metadata assembly separate from its Flow state machine.
+-keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession {
+    *** renderPublicationStatus(...);
+    *** renderPublicationCoverage(...);
+    *** buildRetainedPublicationReport(...);
+}

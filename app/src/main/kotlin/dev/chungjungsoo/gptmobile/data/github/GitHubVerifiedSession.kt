@@ -2043,8 +2043,14 @@ internal class GitHubVerifiedSession(
             Publication(fallback.text, true, fallback.report, epoch, saved.keys, fallback.failure)
         }
         deliverPublication(
-            publication, draft, entry, failureCode, originalFailure,
-            continuationTools, continuationExchanges, resumeAcceptance
+            publication,
+            draft,
+            entry,
+            failureCode,
+            originalFailure,
+            continuationTools,
+            continuationExchanges,
+            resumeAcceptance
         ) { restartPublication() }
     }
 

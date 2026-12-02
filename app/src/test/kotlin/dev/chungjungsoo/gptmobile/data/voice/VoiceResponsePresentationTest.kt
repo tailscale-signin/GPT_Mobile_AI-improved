@@ -75,7 +75,7 @@ class VoiceResponsePresentationTest {
     @Test fun conciseAnswerRemainsSeparateFromResearchDetailsDuringStreamingAndReplay() {
         val spoken = "Yes, that setting is supported. Use the recommended option."
         val evidence = "Supporting evidence from the documentation."
-        val answer = "$"+"spoken\n\n<details>\n$"+"evidence\n</details>"
+        val answer = "$spoken\n\n<details>\n$evidence\n</details>"
         assertEquals(spoken, VoiceSpeechText.project(answer).trim())
         assertEquals(spoken, VoiceSpeechText.forPlayback(answer).trim())
         assertTrue(VoiceSpeechText.hasDetails(answer))

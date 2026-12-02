@@ -17,6 +17,98 @@ import org.junit.Test
 /** Background ownership and request policy with controlled, bounded native callbacks. */
 class PocketCaptionWorkerTest {
     @Test
+    fun idlePrewarmOpensWithoutInferenceAndRetainsTheSessionForLiveSpeech() {
+        val opened = CountDownLatch(1)
+        val completed = CountDownLatch(1)
+        val opens = AtomicInteger()
+        val calls = AtomicInteger()
+        val worker = PocketCaptionWorker({
+            opens.incrementAndGet()
+            aligner {
+                calls.incrementAndGet()
+                PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+            }.also { opened.countDown() }
+        }, { error("Unexpected cleanup failure") }, maxPendingWindows = 3)
+        try {
+            worker.updatePlayback(VoiceCaptionPlaybackState(0, 900, true))
+            worker.prewarm { true }
+            assertTrue(opened.await(3, TimeUnit.SECONDS))
+            assertEquals(0, calls.get())
+            worker.prewarm { true }
+            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 900, true))
+            worker.submit(request { completed.countDown() })
+            assertTrue("Warm inference can run before synthesis finishes", completed.await(3, TimeUnit.SECONDS))
+            assertEquals(1, opens.get())
+            assertEquals(1, calls.get())
+        } finally {
+            worker.close()
+        }
+    }
+
+    @Test
+    fun expiredIdleAuthorizationCannotPublishOrPreventLaterRealAlignment() {
+        val inspected = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val completed = CountDownLatch(1)
+        val valid = AtomicBoolean(true)
+        val attempts = AtomicInteger()
+        val calls = AtomicInteger()
+        val worker = PocketCaptionWorker({ checkActive ->
+            if (attempts.incrementAndGet() == 1) {
+                inspected.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                checkActive()
+            }
+            aligner {
+                calls.incrementAndGet()
+                PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+            }
+        }, { error("Unexpected cleanup failure") }, maxPendingWindows = 3)
+        try {
+            worker.prewarm { false }
+            assertEquals(0, attempts.get())
+            worker.prewarm { valid.get() }
+            assertTrue(inspected.await(3, TimeUnit.SECONDS))
+            valid.set(false)
+            worker.cancel()
+            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 900, false))
+            worker.submit(request { completed.countDown() })
+            release.countDown()
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+            assertEquals(2, attempts.get())
+            assertEquals(1, calls.get())
+        } finally {
+            release.countDown()
+            worker.close()
+        }
+    }
+
+    @Test
+    fun optionalColdAllocationFailureDoesNotKillLaterAlignment() {
+        val completed = CountDownLatch(2)
+        val statuses = CopyOnWriteArrayList<PocketCaptionStatus>()
+        val opens = AtomicInteger()
+        val worker = PocketCaptionWorker({
+            if (opens.incrementAndGet() == 1) throw OutOfMemoryError("Controlled allocation failure")
+            aligner { PocketCaptionAlignment(PocketCaptionStatus.ALIGNED) }
+        }, { error("Unexpected cleanup failure") }, maxPendingWindows = 3)
+        try {
+            worker.submit(request { result ->
+                statuses += result.status
+                completed.countDown()
+            })
+            worker.submit(request { result ->
+                statuses += result.status
+                completed.countDown()
+            })
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+            assertEquals(listOf(PocketCaptionStatus.MEMORY_NOT_ADMITTED, PocketCaptionStatus.ALIGNED), statuses)
+        } finally {
+            worker.close()
+        }
+    }
+
+    @Test
     fun multilingualWindowsKeepSpeechOrderWhenReserveRecovers() {
         val inspected = CountDownLatch(1)
         val completed = CountDownLatch(3)

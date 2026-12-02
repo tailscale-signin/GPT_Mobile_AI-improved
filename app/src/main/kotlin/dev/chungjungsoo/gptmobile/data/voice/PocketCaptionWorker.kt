@@ -16,7 +16,8 @@ internal class PocketCaptionWorker(
         val samples: FloatArray,
         val checkActive: () -> Unit,
         val completed: (PocketCaptionAlignment, Long) -> Unit,
-        val discarded: () -> Unit
+        val discarded: () -> Unit,
+        val warmOnly: Boolean = false
     ) {
         val privacy = ConversationPrivacyContext.capture()
     }
@@ -78,6 +79,22 @@ internal class PocketCaptionWorker(
         }
     }
 
+    /** Idle preparation uses the same single owner, with no user audio or alignment receipt. */
+    fun prewarm(current: () -> Boolean) {
+        synchronized(state) {
+            if (stopping || cleanupFailure != null || aligner != null || running != null || pending.isNotEmpty() || !current()) return
+            submit(
+                Request(
+                    "", null, FloatArray(0),
+                    checkActive = { if (!current()) throw CancellationException("Caption prewarm retired") },
+                    completed = { _, _ -> },
+                    discarded = {},
+                    warmOnly = true
+                )
+            )
+        }
+    }
+
     /** Invalidate work without joining native inference or acquiring the speech engine gate. */
     fun cancel() {
         val dropped: List<Request>
@@ -135,12 +152,17 @@ internal class PocketCaptionWorker(
             // ORT construction cannot be interrupted through its inference handle. Let
             // the first speech producer finish before loading this optional model; native
             // SDK captions already follow its PCM while the aligner is still cold.
-            awaitSpeechReserve(request, opening = synchronized(state) { aligner == null })
+            if (request.warmOnly) {
+                checkRequest(request)
+            } else {
+                awaitSpeechReserve(request, opening = synchronized(state) { aligner == null })
+            }
             started = nanoTime()
             val current = synchronized(state) { aligner } ?: openAligner({ checkRequest(request) })?.also { opened ->
                 synchronized(state) { aligner = opened }
             }
             checkRequest(request)
+            if (request.warmOnly) return true
             openingMs = (nanoTime() - started).coerceAtLeast(0) / 1_000_000
             val result = if (current == null) {
                 PocketCaptionAlignment(PocketCaptionStatus.PACK_UNAVAILABLE)
@@ -184,6 +206,10 @@ internal class PocketCaptionWorker(
             return false
         } catch (failure: PocketCaptionUnavailable) {
             completeFailure(request, failure.status, started)
+        } catch (_: OutOfMemoryError) {
+            // Optional cold allocation must not permanently kill the caption worker.
+            if (!retireAligner()) return false
+            completeFailure(request, PocketCaptionStatus.MEMORY_NOT_ADMITTED, started)
         } catch (_: LinkageError) {
             if (!retireAligner()) return false
             completeFailure(request, PocketCaptionStatus.NATIVE_ERROR, started)

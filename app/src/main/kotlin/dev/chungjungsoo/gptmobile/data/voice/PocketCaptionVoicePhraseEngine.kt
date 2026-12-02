@@ -78,6 +78,13 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         attempt?.unavailable(PocketCaptionStatus.DISABLED)
     }
 
+    /** No synthesis-owner wait, no implicit model download, and no playback attempt evidence. */
+    internal fun prewarmCaptionAlignment(current: () -> Boolean) {
+        if (closed || cleanupFailure != null || !wordAlignmentSupported) return
+        val ticket = generation.get()
+        worker.prewarm { !closed && cleanupFailure == null && ticket == generation.get() && current() }
+    }
+
     internal fun prepareDelegate(prepare: (VoicePhraseEngine) -> Unit) = synchronized(owner) {
         check(!closed && cleanupFailure == null)
         prepare(delegate)

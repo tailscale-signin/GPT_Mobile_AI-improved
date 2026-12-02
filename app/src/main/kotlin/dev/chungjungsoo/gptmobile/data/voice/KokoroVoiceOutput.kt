@@ -782,6 +782,7 @@ internal class KokoroVoiceOutput(
                         return@withCaptured
                     }
                     if (warmupGeneration != generation) return@withCaptured
+                    var captionWarmModel: LoadedModel? = null
                     VoiceNativeEngineGate.exclusive {
                         if (!closed && active == null && !calibrating && warmupRequest == key && warmupGeneration == generation) {
                             // Preference hydration precedes this task on the same worker. Resolve
@@ -789,6 +790,25 @@ internal class KokoroVoiceOutput(
                             val resolved = key.model.copy(threads = effectiveThreads(voice, speed))
                             val model = loadModelExclusive(resolved)
                             prepared = !infer || warmFirstInference(model, voice, speed, generation, factory.identity)
+                            captionWarmModel = model
+                        }
+                    }
+                    // Keep explicit benchmark cold/warm modes unchanged. Ordinary
+                    // multilingual preparation can open the optional independent
+                    // acoustic session while awaiting an answer, off the speech gate.
+                    val warmModel = captionWarmModel
+                    if (done == null &&
+                        factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU &&
+                        captionAlignmentEnabled &&
+                        powerManager?.currentThermalStatus in 0..1 &&
+                        warmModel != null
+                    ) {
+                        val hardware = DeviceHardwareGovernor.inspectHardwareState(application)
+                        if (!hardware.isModeratePressure && !hardware.isThrottlingRequired) {
+                            (warmModel.engine as? PocketCaptionVoicePhraseEngine)?.prewarmCaptionAlignment {
+                                !closed && active == null && !calibrating && captionAlignmentEnabled &&
+                                    warmupGeneration == generation && loaded === warmModel
+                            }
                         }
                     }
                 }

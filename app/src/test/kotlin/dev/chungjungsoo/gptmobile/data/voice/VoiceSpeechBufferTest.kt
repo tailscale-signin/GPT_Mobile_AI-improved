@@ -221,7 +221,7 @@ class VoiceSpeechBufferTest {
     }
 
     @Test fun plainSourceListsStaySilentAcrossEveryStreamingBoundaryAndPreserveQualifications() {
-        for (heading in listOf("Sources:", "References:", "Citations:", "**Sources:**")) {
+        for (heading in listOf("Sources:", "References:", "Citations:", "**Sources:**", "**Sources**:", "**Sources**", "Source links:", "### Source links", "## References")) {
             val reply = "Here is the answer.\n\n$heading\n\nManufacturer documentation.\nAnother reference.\n\nSafety: Follow the labeled instructions."
             val expected = VoiceSpeechText.project(reply)
             assertTrue(expected.contains("Here is the answer."))
@@ -238,6 +238,26 @@ class VoiceSpeechBufferTest {
             }
             spoken += requireNotNull(buffer.append(reply, final = true, earlyStart = true))
             assertEquals(expected, spoken.joinToString(""))
+        }
+    }
+
+    @Test fun mixedBibliographyAndSafetyHeadingStylesPreserveLaterQualifications() {
+        for (heading in listOf("## References", "**Sources**:", "### Source links")) {
+            for (safety in listOf("Safety:", "**Safety:**", "**Safety**:", "## Safety")) {
+                val reply = "The main answer.\n\n$heading\n\nPublisher documentation.\n\n$safety\nKeep the important qualification."
+                val projected = VoiceSpeechText.project(reply)
+                assertFalse(projected.contains("Publisher documentation"))
+                assertTrue(projected.contains("Keep the important qualification."))
+                assertTrue(VoiceSpeechText.hasDetails(reply))
+                val buffer = VoiceSpeechBuffer()
+                val spoken = mutableListOf<String>()
+                for (end in 1..reply.length) {
+                    spoken += requireNotNull(buffer.append(reply.take(end), final = false, earlyStart = true))
+                    assertTrue("Mixed heading prefix changed at $end", projected.startsWith(spoken.joinToString("")))
+                }
+                spoken += requireNotNull(buffer.append(reply, final = true, earlyStart = true))
+                assertEquals(projected, spoken.joinToString(""))
+            }
         }
     }
 

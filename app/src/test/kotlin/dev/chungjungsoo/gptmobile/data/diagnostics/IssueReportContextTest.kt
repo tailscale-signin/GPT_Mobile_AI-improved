@@ -17,6 +17,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportContextTest {
+    @Test fun acceptanceHistoryExportsOnlyRecognizedOriginalCauseWithoutCurrentHttpFacts() {
+        val fields = mapOf(
+            "diagnostic_area" to "ACCEPTANCE",
+            "acceptance_original_failure_present" to true,
+            "original_failure_code" to "GITHUB_TRANSIENT_NETWORK",
+            "original_http_status" to 503,
+            "dispatched" to false
+        )
+        val context = IssueReportContext.fromFields("CHAT_FAILURE", fields, 1_700_000_000_000)
+        assertEquals("GITHUB_TRANSIENT_NETWORK", context.originalFailureCode)
+        assertEquals(503, context.originalHttpStatus)
+        assertNull(context.httpStatus)
+        assertNull(context.stage)
+        assertNull(context.invocationIdHash)
+        assertEquals(false, context.dispatched)
+        assertNull(IssueReportContext.fromFields("CHAT_FAILURE", fields - "acceptance_original_failure_present").originalFailureCode)
+        assertNull(IssueReportContext.fromFields("CHAT_FAILURE", fields + ("original_failure_code" to "CHAT_FAILED")).originalFailureCode)
+        assertNull(IssueReportContext.fromFields("CHAT_FAILURE", fields + ("original_failure_code" to "private-provider-text")).originalFailureCode)
+    }
+
     @Test fun exhaustedMinimumClaimBatchRetainsTheManualAllowanceRecoveryAction() {
         val context = IssueReportContext.fromFields(
             "CHAT_FAILURE",

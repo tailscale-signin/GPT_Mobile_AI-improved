@@ -213,24 +213,24 @@ class GitHubProgrammerViewModelTest {
         val lookupStarted = CompletableDeferred<Unit>()
         val releaseLookup = CompletableDeferred<Unit>()
         coEvery { persistence.getChatRoom(42) } coAnswers {
-            lookupStarted.complete(Unit)
-            releaseLookup.await()
+            if (lookupStarted.complete(Unit)) releaseLookup.await()
             rooms[42]
         }
         model.configureSession("coder", newConversation = true)
         withTimeout(5000) { model.state.first { it.draftLoaded && it.conversationResolved } }
         try {
             model.ensureConversation().join()
-            // Creating the room persists a new selected session. Hold its restore
-            // until deletion, rather than observing an earlier ready snapshot.
+            // Hold the saved selection's first Room lookup until deletion.
+            // A same-workspace refresh can retain the already resolved composer.
             withTimeout(5000) { lookupStarted.await() }
-            assertFalse(model.state.value.conversationResolved)
             rooms.remove(42)
-            model.ensureConversation().join()
+            withTimeout(5000) { model.ensureConversation().join() }
             coVerify(exactly = 1) { chats.createDraftChat(any(), any(), any(), any(), any(), any()) }
 
             releaseLookup.complete(Unit)
-            withTimeout(5000) { model.state.first { it.chatId == null && it.conversationResolved } }
+            withTimeout(5000) {
+                model.state.first { it.chatId == null && it.conversationResolved && it.error?.contains("saved GitHub conversation is unavailable") == true }
+            }
             // The screen retries when the pending restore becomes resolved.
             model.ensureConversation().join()
             assertEquals(null, model.state.value.chatId)

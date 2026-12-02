@@ -991,7 +991,14 @@ class GatewayGraphRepositoryTest {
             assertEquals(JsonPrimitive(false), checkpoint["index_outcome_unknown"])
             assertFalse(checkpoint.containsKey("graph_index_attempt_hash"))
             assertFalse(checkpoint.containsKey("confirmed_index_attempt_hash"))
-            assertEquals(null, result.executionReceipt)
+            val receipt = requireNotNull(result.executionReceipt)
+            assertEquals(JsonPrimitive("remote-checkpoint-fields"), receipt["call_id"])
+            assertEquals(JsonPrimitive("gateway"), receipt["map_source"])
+            assertEquals(JsonPrimitive("COMPLETED"), receipt["phase"])
+            assertFalse(receipt.containsKey("graph_index_attempt_hash"))
+            assertFalse(receipt.containsKey("confirmed_index_attempt_hash"))
+            assertFalse(receipt["requires_reconciliation"] == JsonPrimitive(true))
+            assertFalse(receipt.toString().contains(forgedHash))
         }
     }
 

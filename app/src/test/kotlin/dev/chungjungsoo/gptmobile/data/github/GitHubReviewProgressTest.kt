@@ -362,6 +362,44 @@ class GitHubReviewProgressTest {
         assertNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
     }
 
+    @Test fun exhaustedSavedSourceViewDoesNotStarveAnIndependentView() {
+        val compared = comparison(listOf(
+            json("""{"filename":"src/A.kt","status":"added"}"""),
+            json("""{"filename":"src/B.kt","status":"added"}""")
+        ))
+        val rows = linkedMapOf("status" to status(), "compare" to compared)
+        fun withNext(read: JsonObject, cursor: String) = JsonObject(
+            read + ("view" to buildJsonObject {
+                put("continuation_call", json("""{"tool":"github_read","arguments":{"view_cursor":"$cursor"}}"""))
+            })
+        )
+        fun root(path: String, cursor: String) = withNext(
+            receipt("github_read", json("""{"commit_sha":"$head","ranges":[{"path":"$path","start_line":1,"max_lines":160}]}"""), json("{}")),
+            cursor
+        )
+        rows["a-root"] = root("src/A.kt", "view-a:10:8192")
+        rows["b-root"] = root("src/B.kt", "view-b:10:8192")
+        for (page in 1..4) {
+            rows["a-page-$page"] = withNext(
+                receipt("github_read", json("""{"view_cursor":"view-a:${page * 10}:8192"}"""), json("{}")),
+                "view-a:${(page + 1) * 10}:8192"
+            )
+        }
+        fun plan() = GitHubReviewSourceQueue.plan(task, mapOf("compare" to compared), rows, base, head, "owner/repo", "selected")
+        val work = plan()
+        assertEquals(JsonPrimitive(2), work.checkpoint["issued_local_pages_pending"])
+        assertEquals(JsonPrimitive(1), work.checkpoint["local_page_views_at_limit"])
+        assertEquals(JsonPrimitive(1), work.checkpoint["local_page_views_ready"])
+        assertEquals(JsonPrimitive("PER_SAVED_RESULT_VIEW"), work.checkpoint["automatic_local_page_limit_scope"])
+        assertEquals(json("""{"view_cursor":"view-b:10:8192"}"""), work.recipes.single().getValue("arguments"))
+        rows["b-page"] = receipt("github_read", json("""{"view_cursor":"view-b:10:8192"}"""), json("{}"))
+        val exhausted = plan()
+        assertTrue(exhausted.recipes.isEmpty())
+        assertEquals(JsonPrimitive(1), exhausted.checkpoint["issued_local_pages_pending"])
+        assertEquals(JsonPrimitive(0), exhausted.checkpoint["local_page_views_ready"])
+        assertEquals(JsonPrimitive(true), exhausted.checkpoint["automatic_local_page_limit_reached"])
+    }
+
     @Test fun earlierHeadersAndPartialRangesCannotRetireTheChangedSourceWindow() {
         val compared = comparison(listOf(json("""{"filename":"src/A.kt","status":"modified","patch":"@@ -400,4 +500,5 @@"}""")))
         val priorRanges = listOf(

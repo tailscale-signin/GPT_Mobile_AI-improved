@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.GitHubSavedReadProgress
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -107,12 +108,20 @@ internal object GitHubReviewSourceQueue {
         }
         val pending = unattempted.take((maxWindows - previewAttempts).coerceAtLeast(0))
         val selected = (windows.take(maxWindows).filter(::attempted) + pending).takeLast(maxWindows)
-        val localPages = roots.values.count { (it["arguments"] as? JsonObject)?.containsKey("view_cursor") == true }
-        val continuations = if (localPages < MAX_LOCAL_PAGES) {
-            GitHubTestChecklist.pendingPages(roots).filter { recipe -> (recipe["arguments"] as? JsonObject)?.keys == setOf("view_cursor") }.take(if (preview) 1 else MAX_LOCAL_PAGES)
-        } else {
-            emptyList()
+        // The cap bounds a single saved-result chain, not every source result
+        // in the task. A completed or exhausted view must not starve an
+        // independent view. Only exact issued cursors can enter the queue.
+        fun viewKey(row: JsonObject): Pair<String, String>? {
+            val args = row["arguments"] as? JsonObject ?: return null
+            val cursor = GitHubSavedReadProgress.cursor(args) ?: return null
+            return row.text("tool") to cursor.view
         }
+        val localAttempts = roots.values.mapNotNull(::viewKey).groupingBy { it }.eachCount()
+        val localPending = GitHubTestChecklist.pendingPages(roots).filter { viewKey(it) != null }
+        val exhaustedViews = localPending.mapNotNull(::viewKey).distinct().filter { (localAttempts[it] ?: 0) >= MAX_LOCAL_PAGES }.toSet()
+        val continuations = localPending.filter { viewKey(it) !in exhaustedViews }
+            .sortedBy { localAttempts[viewKey(it)] ?: 0 }
+            .take(if (preview) 1 else MAX_LOCAL_PAGES)
         val recipes = continuations + pending.groupBy { it.revision }.map { (revision, ranges) ->
             buildJsonObject {
                 put("tool", "github_read")
@@ -151,8 +160,11 @@ internal object GitHubReviewSourceQueue {
                 put("pending_windows", pending.size)
                 put("selected_paths", JsonArray(selected.map { it.path }.distinct().filter { it.length <= 384 }.map(::JsonPrimitive)))
                 put("selected_path_preview_complete", selected.all { it.path.length <= 384 })
-                put("issued_local_pages_pending", GitHubTestChecklist.pendingPages(roots).count { (it["arguments"] as? JsonObject)?.containsKey("view_cursor") == true })
-                put("automatic_local_page_limit_reached", localPages >= MAX_LOCAL_PAGES)
+                put("issued_local_pages_pending", localPending.size)
+                put("automatic_local_page_limit_reached", exhaustedViews.isNotEmpty())
+                put("automatic_local_page_limit_scope", "PER_SAVED_RESULT_VIEW")
+                put("local_page_views_at_limit", exhaustedViews.size)
+                put("local_page_views_ready", localPending.mapNotNull(::viewKey).distinct().count { it !in exhaustedViews })
                 put("scope", "Next bounded changed-source wave within the accepted task budget. Attempted windows, source observations and correctness review are separate; failed or partial reads remain unverified.")
             }
         )

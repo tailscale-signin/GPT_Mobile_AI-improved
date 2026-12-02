@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.tool.EngineeringFilePatch
 import dev.chungjungsoo.gptmobile.data.agent.tool.EngineeringRunRow
 import dev.chungjungsoo.gptmobile.data.agent.tool.EngineeringTaskRow
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringAuthorization
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringController
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
@@ -32,7 +33,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class GitHubFixturePatchConsentTest {
     private val origin = "a".repeat(40)
     private val first = "b".repeat(40)
@@ -217,6 +223,16 @@ class GitHubFixturePatchConsentTest {
         val key = "fixture:" + GitHubRepositoryStateStore.digest("$root|$branch")
         val saved = requireNotNull(store.read(authority.executionScope, key))
         store.write(authority.executionScope, key, JsonObject(saved + ("cleanup_started" to JsonPrimitive(true))))
+        val corrupt = runCatching { current(grant, store, decisions) }.exceptionOrNull()
+        assertTrue(corrupt?.message.orEmpty().contains("FIXTURE_OWNERSHIP_UNAVAILABLE"))
+        val deleting = JsonObject(
+            saved - "pending_approval" - "pending_commit" + mapOf(
+                "cleanup_started" to JsonPrimitive(true),
+                "status" to JsonPrimitive("DELETE_PENDING")
+            )
+        )
+        assertEquals(GitHubFixtureLifecycle.Phase.DELETION_PENDING, GitHubFixtureLifecycle.phase(deleting))
+        store.write(authority.executionScope, key, deleting)
         assertFalse(current(grant, store, decisions))
         store.write(authority.executionScope, key, saved)
         assertTrue(current(grant, store, decisions))
@@ -414,6 +430,7 @@ class GitHubFixturePatchConsentTest {
                 }
             }
         ).toString()
+        assertEquals(patch().files, GitHubEngineeringAuthorization.files(patchJson))
         val frozen = EngineeringRunRow(patch().taskId, "account", patchJson, patch().patchDigest, patch().message, 0, "main", approvalRevoked = kind == "revoked")
         coEvery { engineering.task(patch().taskId) } returns nativeTask
         coEvery { engineering.run(patch().taskId) } returns frozen

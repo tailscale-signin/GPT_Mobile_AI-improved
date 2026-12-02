@@ -160,7 +160,9 @@ class GitHubStatusAuditRegressionTest {
 
     @Test fun disposableFixtureRequiresOwnershipProofBeforeCleanup() {
         val tools = listOf("github_context", "github_commit").map { GitHubOperationTool.definition(it) }
-        val status = json("""{"receipt_id":"status","binding":"task","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"${"a".repeat(40)}","repository":{"default_branch":"main"}}}""")
+        val ordinary = json("""{"receipt_id":"status","binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"${"a".repeat(40)}","repository":{"default_branch":"main"}}}""")
+        assertNull(GitHubSelfTestFixtures.next("test all tools", tools, mapOf("status" to ordinary)))
+        val status = json("""{"receipt_id":"status","binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"${"a".repeat(40)}","repository":{"full_name":"owner/repo","default_branch":"main","private":true,"topics":["${GitHubFixtureRepositoryPolicy.TOPIC}"]}}}""")
         val create = requireNotNull(GitHubSelfTestFixtures.next("test all tools", tools, mapOf("status" to status)))
         assertEquals(JsonPrimitive("main"), create.arguments["from_branch"])
         assertTrue(ToolArgumentValidator.errors(create.arguments, tools.first { it.name == create.name }.inputSchema).isEmpty())

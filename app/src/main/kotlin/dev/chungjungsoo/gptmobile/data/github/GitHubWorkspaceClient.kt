@@ -3195,12 +3195,12 @@ class GitHubWorkspaceClient(
                     GitHubDispatchAccounting.freshness(path, GitHubReadFreshness.CONDITIONAL_BODY_UNCHANGED, cached.storedAtMillis)
                     responseCache.revalidated(cacheKey, cached, response.headers["Link"])
                     scheduler.recordCacheHit()
-                    return@execute RestResponse(cached.value, response.headers["Link"] ?: cached.link)
+                    return@executeForPath RestResponse(cached.value, response.headers["Link"] ?: cached.link)
                 }
 
                 val text = response.bodyAsText()
                 scheduler.recordBytes(text.encodeToByteArray().size.toLong())
-                if (expectedOwnedRefAbsence && response.status.value == 404) return@execute RestResponse(JsonNull)
+                if (expectedOwnedRefAbsence && response.status.value == 404) return@executeForPath RestResponse(JsonNull)
                 if (GitHubReadRetry.transientStatus(response.status.value)) {
                     throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"], path)
                 }

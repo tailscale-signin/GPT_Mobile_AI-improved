@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Reconcile generated production source inventory, reviewed feature blob identities and exact release allowlist for concurrent revision-bound analysis, operation prioritization and phone graph relationship provenance changes through a962298a. Three new production source files and one regression fixture are included. Existing production logic, authorization boundaries, and required checks unchanged by this metadata-only update; hosted qualification pending.",
     "Refresh source inventory and feature fingerprints for concurrent formatting fix a4cde1e0 addressing exact-head Kotlin lint job 143198696573. Production source and verification gates unchanged in this metadata-only reconciliation. Hosted revalidation pending.",
     "Share the receipt-qualified conformance projection across live progress and final reports. Reject incomplete or ambiguous operation matrices, request mismatches and unqualified revisions; suppress inconsistent aggregate tables and prevent stale completion flags from closing the suite. Add actual-checkpoint regressions for detailed and compact reporting. Hosted verification pending.",
     "Require the same exact request digest and revision qualification in exported conformance diagnostics as in live capability progress. Reject absent, malformed, mismatched or invalidated identity and unqualified revisions; preserve ordinary-task ledger semantics and add negative regression fixtures. Reconcile inventory and feature fingerprints with incoming formatting and voice text commits without altering their source. Hosted execution pending.",
@@ -2600,7 +2601,11 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedCursorReceiptTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePcmCaptionsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityRequestTest.kt",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOperationPriority.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnalysisEvidenceScope.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneGraphRelationshipEvidence.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOperationPriorityTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -23,25 +23,43 @@ import org.junit.Test
 class GitHubContinuityUpgradeTest {
     @Test fun completeAuthorizedApiCoverageCanFinishWithoutInventingDeviceAcceptance() {
         val tool = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("github_context", "Repository reads", Json.parseToJsonElement("""{"type":"object","properties":{"action":{"enum":["status","branches"]}}}""").jsonObject)
+        val head = "a".repeat(40)
         fun receipt(action: String) = buildJsonObject {
+            put("receipt_id", action)
+            put("binding", "integration-task")
+            put("repository", "owner/repo")
+            put("workspace_branch", "main")
+            put("observed_at_ms", 1000)
+            put("epoch", 0)
+            put("api_version", "2026-03-10")
+            put("tool_schema_sha256", "d".repeat(64))
+            put(GitHubPolicyReadRecovery.AUTHORITY, "e".repeat(64))
             put("trusted", true)
             put("success", true)
-            put("dispatched", action == "branches")
-            put("evidence_origin", if (action == "branches") "LIVE" else "LOCAL")
+            put("dispatched", true)
+            put("evidence_origin", "LIVE")
             put("tool", "github_context")
             put("arguments", buildJsonObject { put("action", action) })
-            put("result", JsonObject(emptyMap()))
+            put(
+                "result",
+                if (action == "status") {
+                    Json.parseToJsonElement("""{"branch":"main","commit_sha":"$head","repository":{"full_name":"owner/repo","default_branch":"main"}}""")
+                } else {
+                    Json.parseToJsonElement("""{"items":[{"name":"main","commit":{"sha":"$head"}}],"page":1,"total_count":1,"has_more":false}""")
+                }
+            )
         }
-        val records = mapOf("one" to receipt("status"), "two" to receipt("branches"))
+        val records = mapOf("status" to receipt("status"), "branches" to receipt("branches"))
+        assertEquals(JsonPrimitive(true), GitHubIntegrationRunContext.snapshot(records)["qualification_eligible"])
         val (text, report) = GitHubEvidencePolicy.testing(records, 1000, 0, "Test all GitHub tools", listOf(tool))
         assertEquals(JsonPrimitive(true), report["completion_verified"])
         assertTrue(text.contains("Task outcome: acceptance verified"))
         assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools and Android device behavior", records, listOf(tool)))
         assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools and fix all failures", records, listOf(tool)))
-        assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools", records - "two", listOf(tool)))
-        val withoutProvenance = records + ("two" to JsonObject(records.getValue("two") - "dispatched" - "evidence_origin"))
+        assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools", records - "branches", listOf(tool)))
+        val withoutProvenance = records + ("branches" to JsonObject(records.getValue("branches") - "dispatched" - "evidence_origin"))
         assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools", withoutProvenance, listOf(tool)))
-        val cached = records + ("two" to JsonObject(records.getValue("two") + ("evidence_origin" to JsonPrimitive("CACHED"))))
+        val cached = records + ("branches" to JsonObject(records.getValue("branches") + ("evidence_origin" to JsonPrimitive("CACHED"))))
         assertEquals(JsonPrimitive(false), GitHubEvidencePolicy.testing(cached, 1000, 0, "Test all GitHub tools", listOf(tool)).second["completion_verified"])
     }
 

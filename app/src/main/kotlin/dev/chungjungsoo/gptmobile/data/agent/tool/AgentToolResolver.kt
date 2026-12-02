@@ -399,9 +399,7 @@ class AgentToolResolver @Inject constructor(
                     async {
                         val connection = requireNotNull(mcpBindings.first().connection)
                         try {
-                            val livePreflight = repositoryPreflight &&
-                                connection.isGitHubMcpEndpoint() &&
-                                (chatToolConfig?.github?.connectionUid?.let { it == connection.connectionUid } != false)
+                            val livePreflight = repositoryPreflight && connection.requiresGitHubRepositoryPreflight(chatToolConfig?.github?.connectionUid)
                             resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cachedCataloguesOnly && !livePreflight, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true) to null
                         } catch (error: CancellationException) {
                             throw error
@@ -2505,6 +2503,10 @@ private val READ_ONLY_TOOL_TOKENS = setOf(
 
 private fun Throwable.isUnauthorized(): Boolean = generateSequence(this) { it.cause?.takeUnless { cause -> cause === it } }.take(8)
     .any { error -> error is StreamableHttpError && error.code == 401 }
+
+/** An explicit workspace binding is authoritative for discovery timing, not permission. */
+internal fun ToolConnection.requiresGitHubRepositoryPreflight(selectedConnectionUid: String?): Boolean =
+    type == ToolConnectionType.MCP && (selectedConnectionUid?.let { it == connectionUid } ?: isGitHubMcpEndpoint())
 
 private fun ToolConnection.isGitHubMcpEndpoint(): Boolean {
     val endpoint = endpointUrl?.lowercase().orEmpty()

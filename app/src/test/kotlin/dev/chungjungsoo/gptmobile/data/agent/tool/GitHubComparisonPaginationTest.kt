@@ -399,6 +399,33 @@ class GitHubComparisonPaginationTest {
         assertEquals(JsonPrimitive(100), observed.data.getValue("pagination_progress").jsonObject["unique_records_observed"])
     }
 
+    @Test fun recoveredExplicitHeadAndOriginalImplicitHeadShareOnlyTheObservedPinnedComparison() {
+        val boundary = GitHubPaginationBoundary()
+        val receipts = linkedMapOf<String, JsonObject>()
+        for (page in 1..4) {
+            val args = arguments(page)
+            val observed = boundary.assessPage("github_context", args, result(page))
+            val publicArgs = JsonObject(args + ("action" to JsonPrimitive("changes")))
+            val request = if (page < 3) JsonObject(publicArgs - "commit_sha") else publicArgs
+            receipts["p$page"] = buildJsonObject {
+                put("binding", "task")
+                put("repository", "owner/repository")
+                put("tool", "github_context")
+                put("trusted", true)
+                put("success", true)
+                put("arguments", request)
+                put("result", observed.data)
+            }
+        }
+        val coverage = requireNotNull(GitHubComparisonCoverage.observe(receipts) { (it["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("changes") })
+        assertTrue(coverage.complete)
+        assertEquals(receipts.keys, coverage.receipts.keys)
+        val terminal = receipts.getValue("p4")
+        val changed = JsonObject(terminal + ("result" to JsonObject((terminal["result"] as JsonObject) + ("head_sha" to JsonPrimitive("c".repeat(40))))))
+        val foreign = requireNotNull(GitHubComparisonCoverage.observe(receipts + ("p4" to changed)) { (it["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("changes") })
+        assertFalse(foreign.complete)
+    }
+
     @Test fun retainedCoverageAcceptsLateAggregateCompletionWithoutRelabelingFailedPages() {
         for (order in permutations(listOf(1, 2, 3, 4))) {
             val boundary = GitHubPaginationBoundary()

@@ -511,6 +511,63 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertNotIn('COMMIT', self.backend.calls)
         self.assertIn('reconcile:COMMIT', self.backend.calls)
 
+    def test_restart_reconciliation_restores_original_publication_receipt_from_durable_journal(self):
+        created = self.store.create('owner', self.request)
+        for _ in range(4):
+            self.service.tick(created['id'])
+        job, _, _ = self.store.claim(created['id'])
+        job['data']['execution_integrity'] = 'VERIFIED'
+        self.backend.physical_operation_journal = True
+        operations = self.service.operations
+        head = 'c' * 40
+        operation = operations.prepare(job, 'PATCH', '/repos/owner/repo/git/refs/heads/feature%2Fjob',
+                                       {'sha': head, 'force': False})
+        operations.dispatch(job, operation)
+        # Crash before a stage checkpoint publishes latest_operation.
+        self.assertNotIn('latest_operation', self.store.get(job['id'])['data'])
+        self.store.recover()
+        self.backend.recovered = {'head_sha': head}
+        restored = EngineeringService(self.store, self.backend)
+        restored.tick(job['id'])
+        saved = self.store.get(job['id'])
+        self.assertEqual('OPEN_PR', saved['state'])
+        self.assertEqual(operation['operation_id'], saved['data']['latest_operation']['operation_id'])
+        proof = saved['data']['mutation_reconciliations'][0]
+        self.assertEqual(operation['operation_id'], proof['operation_id'])
+        self.assertEqual('DISPATCHED', proof['original_state'])
+        self.assertEqual(head, proof['verified_head_sha'])
+        self.assertTrue(proof['remote_state_verified'])
+        self.assertFalse(proof['replay_performed'])
+        self.assertEqual('DISPATCHED', restored.operations.page(saved)['operations'][0]['state'])
+        self.assertNotIn('COMMIT', self.backend.calls)
+
+    def test_restart_does_not_attribute_remote_commit_to_tree_or_wrong_ref_intent(self):
+        for kind in ('tree', 'wrong-ref-sha', 'failed-ref'):
+            with self.subTest(kind=kind):
+                created = self.store.create('owner', dict(self.request, request_id='reconcile-' + kind))
+                for _ in range(4):
+                    self.service.tick(created['id'])
+                job, _, _ = self.store.claim(created['id'])
+                job['data']['execution_integrity'] = 'VERIFIED'
+                self.backend.physical_operation_journal = True
+                operations = self.service.operations
+                head = 'c' * 40
+                if kind == 'tree':
+                    operation = operations.prepare(job, 'POST', '/repos/owner/repo/git/trees', {'tree': []})
+                else:
+                    operation = operations.prepare(job, 'PATCH', '/repos/owner/repo/git/refs/heads/feature%2Fjob',
+                                                   {'sha': 'd' * 40 if kind == 'wrong-ref-sha' else head, 'force': False})
+                operations.dispatch(job, operation)
+                if kind == 'failed-ref':
+                    operations.finish(job, operation, {'http_status': 422}, 422)
+                self.store.recover()
+                self.backend.recovered = {'head_sha': head}
+                self.service.tick(job['id'])
+                saved = self.store.get(job['id'])
+                self.assertEqual('NEEDS_INPUT', saved['state'])
+                self.assertFalse(saved['data'].get('mutation_reconciliations'))
+                self.assertNotIn('COMMIT', self.backend.calls)
+
     def test_unknown_mutation_stops_for_reconciliation(self):
         job = self.store.create('owner', self.request)
         for _ in range(4):

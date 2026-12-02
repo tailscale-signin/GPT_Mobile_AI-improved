@@ -1,6 +1,8 @@
 """Durable physical mutation intent and uncertainty, separate from stage leases."""
 import json
+import re
 import time
+from urllib.parse import quote
 
 from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
 from v14.debug import diagnostic_execution_event
@@ -152,6 +154,74 @@ class EngineeringOperations:
             rows = db.execute('SELECT payload FROM engineering_operations WHERE job_id=? AND revision=?', (job['id'], job['revision'])).fetchall()
             return any(json.loads(row[0]).get('dispatched') is True for row in rows)
         return self.store.tx(read)
+
+    def reconciliation_operation(self, job, phase, recovered):
+        """Find the exact durable publication intent, never a volatile last-operation hint.
+
+        Intermediate tree/commit creation is not branch publication. An equivalent
+        remote resource cannot settle an unrelated or explicitly failed dispatch.
+        """
+        if not isinstance(recovered, dict) or not recovered:
+            return None
+        root = '/repos/' + job['request']['repository']
+        branch, base = job['request']['branch'], job['request']['base']
+        data = job['data']
+        head = recovered.get('head_sha') if phase == 'COMMIT' else data.get('head_sha')
+        if not isinstance(head, str) or not re.fullmatch('[a-f0-9]{40}', head):
+            return None
+        pr = data.get('pr')
+        def read(db):
+            self.schema(db)
+            rows = db.execute('SELECT payload FROM engineering_operations WHERE job_id=? AND revision=? ORDER BY rowid',
+                              (job['id'], job['revision'])).fetchall()
+            return [json.loads(row[0]) for row in rows]
+        matches = []
+        for record in self.store.tx(read):
+            if (record.get('job_id') != job['id'] or record.get('revision') != job['revision']
+                    or record.get('binding_id') != job['request'].get('execution_binding_id')
+                    or record.get('dispatched') is not True
+                    or record.get('state') not in {'DISPATCHED', 'UNKNOWN_OUTCOME', 'COMPLETED'}):
+                continue
+            method, path = record.get('method'), record.get('path')
+            candidate = (
+                phase == 'COMMIT' and (method, path) in {
+                    ('POST', root + '/git/refs'), ('PATCH', root + '/git/refs/heads/' + quote(branch, safe=''))}
+                or phase == 'OPEN_PR' and (method, path) == ('POST', root + '/pulls')
+                or phase == 'PROMOTE' and (method, path) == ('POST', '/graphql')
+                or phase == 'MERGE' and type(pr) is int and pr > 0
+                and (method, path) == ('PUT', root + '/pulls/' + str(pr) + '/merge')
+            )
+            if not candidate:
+                continue
+            intent = self.service.artifacts.json_value(job, record['request_ref'])
+            if (not isinstance(intent, dict) or intent.get('method') != method
+                    or intent.get('path') != path or not isinstance(intent.get('body'), dict)):
+                continue
+            body = intent['body']
+            if phase == 'COMMIT':
+                expected = {'ref': 'refs/heads/' + branch, 'sha': head} if method == 'POST' else {'sha': head, 'force': False}
+                verified = body == expected and head != data.get('head_sha')
+            elif phase == 'OPEN_PR':
+                verified = (type(recovered.get('pr')) is int and recovered['pr'] > 0
+                            and body.get('head') == branch and body.get('base') == base
+                            and body.get('draft') is True)
+            elif phase == 'PROMOTE':
+                node = (data.get('readiness') or {}).get('node_id')
+                query = body.get('query')
+                verified = (recovered.get('promoted') is True and isinstance(node, str) and bool(node)
+                            and body.get('variables') == {'id': node} and isinstance(query, str)
+                            and 'markPullRequestReadyForReview' in query)
+            else:
+                approval = job.get('approval') or {}
+                merge_sha = recovered.get('merge_sha')
+                verified = (isinstance(merge_sha, str) and bool(re.fullmatch('[a-f0-9]{40}', merge_sha))
+                            and body == {'sha': head, 'merge_method': data.get('merge_method', 'squash')}
+                            and approval.get('head_sha') == head and approval.get('pr') == pr
+                            and approval.get('repository') == job['request']['repository']
+                            and approval.get('principal') == job['principal'])
+            if verified:
+                matches.append(record)
+        return matches[0] if len(matches) == 1 else None
 
     def dispatched_intent(self, job, method, path):
         def read(db):

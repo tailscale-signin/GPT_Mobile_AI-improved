@@ -43,13 +43,13 @@ class EngineeringControlRejected(ValueError):
     """A control failed its transactional precheck before changing the job."""
 
 
-def record_verified_mutation_reconciliation(job, phase, recovered):
+def record_verified_mutation_reconciliation(job, phase, recovered, *, operation=None):
     """Store proof of a previously uncertain dispatch confirmed by a host read.
 
     Called only after the backend independently checks the exact remote commit,
     pull request or merge identity. Never authorizes a second mutation.
     """
-    operation = job.get('data', {}).get('latest_operation')
+    operation = operation if operation is not None else job.get('data', {}).get('latest_operation')
     if (phase not in MUTATIONS or not isinstance(recovered, dict) or not recovered
             or not isinstance(operation, dict) or operation.get('dispatched') is not True
             or operation.get('state') not in {'DISPATCHED', 'UNKNOWN_OUTCOME'}
@@ -1479,6 +1479,22 @@ class EngineeringService:
                 'stage': job['state'], 'checkpoint_revision': job['revision'] + 1,
                 'job_hash': digest(job['id']), 'binding_hash': digest(job['request'].get('execution_binding_id'))}
 
+    def reconcile_mutation(self, job, phase):
+        recovered = self.backend.reconcile(job, phase)
+        if recovered is None:
+            return None
+        if getattr(self.backend, 'physical_operation_journal', False) and self.operations.dispatched(job):
+            operation = self.operations.reconciliation_operation(job, phase, recovered)
+            if operation is None:
+                # Remote equivalence cannot establish the original publication
+                # when the durable journal has only intermediate or foreign writes.
+                return None
+            job['data']['latest_operation'] = operation
+            record_verified_mutation_reconciliation(job, phase, recovered, operation=operation)
+        # Legacy backends can resume from their original remote checks, but
+        # without a durable physical intent they cannot mint journal proof.
+        return recovered
+
     def _tick_claimed(self, job, lease, recovering):
         phase, output, delay = job['state'], {}, 0
         if phase in {'NEEDS_INPUT', 'MERGE_READY'}:
@@ -1512,13 +1528,12 @@ class EngineeringService:
                 delay = max(1, min(30, agent_progress['next_at'] - self.store.now()))
                 job['message'] = 'The delegated agent is running. Its exact run can be observed or steered from this workspace.'
             elif recovering and phase in MUTATIONS and (job.get('_legacy_dispatch_receipt') or not getattr(self.backend, 'physical_operation_journal', False) or self.operations.dispatched(job)):
-                output = self.backend.reconcile(job, phase)
+                output = self.reconcile_mutation(job, phase)
                 if output is None:
                     output = {}
                     job['message'] = 'An interrupted write has an unknown outcome. Reconciliation is required; the write was not repeated.'
                     phase = 'NEEDS_INPUT'
                 else:
-                    record_verified_mutation_reconciliation(job, phase, output)
                     job['data'].update(output)
                     phase = {'COMMIT': 'OPEN_PR', 'OPEN_PR': 'CI', 'PROMOTE': 'CI', 'MERGE': 'VERIFY'}[phase]
             elif phase == 'MERGE':
@@ -1745,11 +1760,10 @@ class EngineeringService:
             elif mutation and not deferred_write:
                 recovered = None
                 try:
-                    recovered = self.backend.reconcile(job, job['state'])
+                    recovered = self.reconcile_mutation(job, job['state'])
                 except Exception:
                     pass
                 if recovered is not None:
-                    record_verified_mutation_reconciliation(job, job['state'], recovered)
                     job['data'].update(recovered)
                     output = recovered
                     phase = {'COMMIT': 'OPEN_PR', 'OPEN_PR': 'CI', 'PROMOTE': 'CI', 'MERGE': 'VERIFY'}[job['state']]

@@ -44,6 +44,13 @@ import org.robolectric.shadows.ShadowSystemClock
 @Config(sdk = [34], application = Application::class, shadows = [KokoroPlaybackObservationTest.ImmediatePcmTrack::class])
 @LooperMode(LooperMode.Mode.PAUSED)
 class KokoroStreamingOutputTest {
+    @Test fun normalAudioRouteHasOneFinalBoundedFocusRecovery() {
+        assertEquals(1_500L, voiceReplyFocusRetryDelay(3, android.media.AudioManager.MODE_NORMAL))
+        assertEquals(null, voiceReplyFocusRetryDelay(4, android.media.AudioManager.MODE_NORMAL))
+        assertEquals(null, voiceReplyFocusRetryDelay(3, android.media.AudioManager.MODE_IN_COMMUNICATION))
+        assertEquals(null, voiceReplyFocusRetryDelay(3, null))
+    }
+
     @Test
     @Config(shadows = [PausePcmTrack::class])
     fun speechVolumeChangesQueuedPcmWithoutChangingTheSynthesisOrCaptionTimeline() {

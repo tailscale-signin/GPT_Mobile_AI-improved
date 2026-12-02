@@ -186,14 +186,18 @@ class EngineeringQueueControlTests(unittest.TestCase):
             stop.assert_not_called()
 
     def test_leased_stop_stays_pending_and_retains_unknown_physical_operation(self):
-        job = self.store.create('owner', self.request)
+        created = self.store.create('owner', self.request)
+        for _ in range(4):
+            self.service.tick(created['id'])
+        job = self.store.get(created['id'])
+        self.assertEqual('COMMIT', job['state'])
+        setup_calls = list(self.backend.calls)
         claimed, _, _ = self.store.claim(job['id'])
-        intent = self.service.artifacts.put_json(claimed, {'method': 'POST', 'path': '/repos/owner/repo/git/commits', 'body': {'message': 'original'}}, 'operation-intent')
-        operation = dict(operation_id='operation_original', job_id=job['id'], revision=claimed['revision'],
-                         binding_id=claimed['request']['execution_binding_id'], lease_id=claimed['_execution_lease'],
-                         owner_epoch=claimed['_owner_epoch'], method='POST', path='/repos/owner/repo/git/commits',
-                         request_ref=intent, state='DISPATCHED', dispatched=True)
-        self.service.operations.save(claimed, operation)
+        claimed['data']['execution_integrity'] = 'VERIFIED'
+        operation = self.service.operations.prepare(
+            claimed, 'POST', '/repos/owner/repo/git/commits', {'message': 'original'}
+        )
+        self.service.operations.dispatch(claimed, operation)
         self.service.operations.failed(claimed, operation, TimeoutError('Synthetic lost acknowledgement'))
         original = deepcopy(self.service.operations.page(claimed)['operations'])
         control = RetainedWorkControl(self.runtime, self.service)
@@ -216,7 +220,7 @@ class EngineeringQueueControlTests(unittest.TestCase):
         for _ in range(3):
             self.store.recover()
             self.service.tick(job['id'])
-        self.assertEqual([], self.backend.calls)
+        self.assertEqual(setup_calls, self.backend.calls)
         self.assertEqual(original, self.service.operations.page(claimed)['operations'])
 
     def test_lost_final_admin_receipt_reads_observed_stop_without_reissuing_it(self):

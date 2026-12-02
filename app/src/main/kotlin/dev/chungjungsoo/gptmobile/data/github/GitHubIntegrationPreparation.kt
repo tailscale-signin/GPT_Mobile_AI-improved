@@ -63,11 +63,14 @@ internal object GitHubIntegrationPreparation {
         } else {
             emptyList()
         }
-        val canCreate = acquisitionAllowed && isolation["allow_create"] == JsonPrimitive(true) && !GitHubChecklistScope.readOnly(task) && GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, approval) && (remaining == null || remaining >= minimum)
+        val readOnly = GitHubChecklistScope.readOnly(task)
+        val taskApproved = !readOnly && GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, approval)
+        val canCreate = acquisitionAllowed && isolation["allow_create"] == JsonPrimitive(true) && taskApproved && (remaining == null || remaining >= minimum)
         val fixtureCall = if (deadlineReached) null else GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = canCreate, cleanupOnly = !acquisitionAllowed, abortIncomplete = !acquisitionAllowed)
         val reviewPlan = if (fixtureCall == null &&
             acquisitionAllowed &&
-            !GitHubChecklistScope.readOnly(task) &&
+            isolation["allow_create"] == JsonPrimitive(true) &&
+            !readOnly &&
             (approval?.get("state") == JsonPrimitive("CONDITIONAL") || !GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task)) &&
             (remaining == null || remaining >= minimum)
         ) {
@@ -104,6 +107,27 @@ internal object GitHubIntegrationPreparation {
             put("automatic_permission_changes", false)
             put("revision_state", revision)
             put("fixture_repository_preflight", isolation)
+            put(
+                "fixture_mutation_authority",
+                buildJsonObject {
+                    put("schema", "github.fixture-mutation-authority.v1")
+                    put("task_authentication_binding", if (pinned?.text("authentication_identity_sha256")?.matches(Regex("[a-f0-9]{64}")) == true) "BOUND" else "UNVERIFIED")
+                    put("repository_actor_write", isolation.getValue("repository_actor_write"))
+                    put("credential_endpoint_write", "REQUIRES_LIVE_CHECK")
+                    put("branch_policy", "REQUIRES_LIVE_CHECK")
+                    put("task_approval", if (readOnly) "READ_ONLY" else if (taskApproved) "APPROVED" else "NOT_APPROVED")
+                    put("fixture_isolation_verified", isolation.getValue("isolated_repository"))
+                    put("cleanup_and_verification_allowance", when {
+                        !acquisitionAllowed -> "BLOCKED"
+                        remaining == null -> "UNKNOWN"
+                        remaining >= minimum -> "SUFFICIENT"
+                        else -> "INSUFFICIENT"
+                    })
+                    put("creation_plan_admissible", canCreate && fixtureCall?.arguments?.get("action") == JsonPrimitive("branch"))
+                    put("mutation_authorized", false)
+                    put("live_execution_authority_required", true)
+                }
+            )
             put("dependency_plan", GitHubIntegrationPreflight.snapshot(task, capabilities, revision, acquisitionAllowed, fixtureCall, receipts))
             put("automatic_budget_increase", false)
             put("scope", "Prepare exact authorized reads and the supported task-owned content fixture. Missing IDs, approval or cleanup recipes remain explicit prerequisites.")

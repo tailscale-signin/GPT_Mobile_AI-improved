@@ -30,19 +30,35 @@ internal object GitHubFixtureRepositoryPolicy {
             statusReceipt.text("tool").githubOperationFamily() == "github_context" &&
             (statusReceipt["arguments"] as? JsonObject)?.text("action") == "status"
         val isolated = trusted && metadataAllowed(repository, selected)
+        val actor = if (trusted && repository?.text("full_name").equals(selected, ignoreCase = true)) {
+            GitHubRepositoryActorAccess.observe(repository)
+        } else {
+            GitHubRepositoryActorAccess.UNKNOWN
+        }
+        val eligible = isolated && actor != GitHubRepositoryActorAccess.DENIED
         return buildJsonObject {
             put("schema", "github.fixture-repository-policy.v1")
-            put("state", if (isolated) "READY" else "BLOCKED_PREREQUISITE")
-            put("allow_create", isolated)
+            put("state", if (eligible) "READY" else "BLOCKED_PREREQUISITE")
+            put("allow_create", eligible)
+            put("isolated_repository", isolated)
+            put("repository_actor_write", actor.name)
+            put("credential_endpoint_write", "UNVERIFIED")
+            put("branch_policy", "REQUIRES_LIVE_CHECK")
+            put("task_approval_granted", false)
+            put("mutation_authorized", false)
             put("repository", fullName.ifBlank { selected })
             put("required_topic", TOPIC)
-            put("blocker_code", if (isolated) "NONE" else "ISOLATED_FIXTURE_REPOSITORY_REQUIRED")
+            put("blocker_code", when {
+                !isolated -> "ISOLATED_FIXTURE_REPOSITORY_REQUIRED"
+                actor == GitHubRepositoryActorAccess.DENIED -> "AUTHORIZATION_REQUIRED"
+                else -> "NONE"
+            })
             put(
                 "reason",
-                if (isolated) {
-                    "The selected private repository advertises the dedicated fixture topic. Current task approval and cleanup ownership are still required."
-                } else {
-                    "Select a dedicated private test repository carrying the $TOPIC topic and refresh its status before creating fixtures. Existing owned cleanup obligations remain active."
+                when {
+                    !isolated -> "Select a dedicated private test repository carrying the $TOPIC topic and refresh its status before creating fixtures. Existing owned cleanup obligations remain active."
+                    actor == GitHubRepositoryActorAccess.DENIED -> "The observed repository actor lacks write access. Review the current credential and repository permissions; no fixture creation is admitted."
+                    else -> "The selected private repository advertises the dedicated fixture topic. Current credential endpoint permissions, task approval, branch rules and cleanup ownership are still required."
                 }
             )
             put("cleanup_existing_owned_resources", true)

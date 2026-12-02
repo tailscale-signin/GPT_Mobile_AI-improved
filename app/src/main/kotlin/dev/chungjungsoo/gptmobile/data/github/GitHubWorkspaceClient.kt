@@ -231,6 +231,9 @@ class GitHubWorkspaceClient(
             check(GitHubFixtureRepositoryPolicy.metadataAllowed(repository, "$owner/$repo")) {
                 "ISOLATED_FIXTURE_REPOSITORY_REQUIRED: select a dedicated private test repository carrying the ${GitHubFixtureRepositoryPolicy.TOPIC} topic before creating self-test fixtures."
             }
+            check(GitHubRepositoryActorAccess.observe(repository) != GitHubRepositoryActorAccess.DENIED) {
+                "PERMISSION_DENIED: The current repository actor lacks write access. Review repository and credential permissions before creating fixtures."
+            }
         }
         ownedFixtures.prepareCreation(root, arguments)
     }
@@ -797,10 +800,10 @@ class GitHubWorkspaceClient(
             put("can_admin", admin?.let { JsonPrimitive(it) } ?: JsonNull)
             put(
                 "write_capability",
-                when {
-                    push == true || maintain == true || admin == true -> JsonPrimitive("allowed")
-                    push == false && maintain != true && admin != true -> JsonPrimitive("denied")
-                    else -> JsonPrimitive("unknown")
+                when (GitHubRepositoryActorAccess.observe(metadata)) {
+                    GitHubRepositoryActorAccess.ALLOWED -> JsonPrimitive("allowed")
+                    GitHubRepositoryActorAccess.DENIED -> JsonPrimitive("denied")
+                    GitHubRepositoryActorAccess.UNKNOWN -> JsonPrimitive("unknown")
                 }
             )
             put("default_branch", metadata["default_branch"] ?: JsonNull)
@@ -850,7 +853,7 @@ class GitHubWorkspaceClient(
         val issueQuery = segment("repo:$owner/$repo is:issue is:open")
         val issues = runCatching { request("/search/issues?q=$issueQuery&per_page=1").jsonObject }.getOrNull()
         return buildJsonObject {
-            put("repository", selectedRepository(project(metadata, "full_name", "default_branch", "private", "visibility", "pushed_at", "html_url", "topics")))
+            put("repository", selectedRepository(project(metadata, "full_name", "default_branch", "private", "visibility", "pushed_at", "html_url", "topics", "permissions")))
             put("branch", selectedRef)
             put("status_availability", availability)
             selectedSha?.let { put("commit_sha", it) }
@@ -869,6 +872,7 @@ class GitHubWorkspaceClient(
                 nameWithOwner
                 url
                 isPrivate
+                viewerPermission
                 repositoryTopics(first: 100) { nodes { topic { name } } }
                 defaultBranchRef {
                   name
@@ -918,6 +922,7 @@ class GitHubWorkspaceClient(
                     put("full_name", repository["nameWithOwner"] ?: JsonPrimitive("$owner/$repo"))
                     put("url", repository["url"] ?: JsonNull)
                     put("private", repository["isPrivate"] ?: JsonNull)
+                    repository["viewerPermission"]?.let { put("viewer_permission", it) }
                     val topics = (repository["repositoryTopics"] as? JsonObject)?.get("nodes") as? JsonArray
                     if (topics != null) put("topics", JsonArray(topics.mapNotNull { ((it as? JsonObject)?.get("topic") as? JsonObject)?.get("name") }))
                     put("default_branch", defaultRef?.get("name") ?: JsonNull)

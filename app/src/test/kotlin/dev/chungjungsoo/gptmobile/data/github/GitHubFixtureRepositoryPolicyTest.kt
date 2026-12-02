@@ -19,6 +19,33 @@ class GitHubFixtureRepositoryPolicyTest {
         assertEquals(JsonPrimitive("status"), policy["source_receipt"])
     }
 
+    @Test fun explicitActorDenialBlocksFixturePlanningButUnknownEndpointRightsNeverGrantAuthority() {
+        fun status(metadata: String): JsonObject {
+            val original = receipt()
+            val result = original.getValue("result").jsonObject
+            val repository = result.getValue("repository").jsonObject
+            val extra = Json.parseToJsonElement(metadata).jsonObject
+            return JsonObject(original + ("result" to JsonObject(result + ("repository" to JsonObject(repository + extra)))))
+        }
+        val denied = GitHubFixtureRepositoryPolicy.snapshot(status("""{"permissions":{"push":false,"maintain":false,"admin":false}}"""))
+        assertEquals(JsonPrimitive(true), denied["isolated_repository"])
+        assertEquals(JsonPrimitive("DENIED"), denied["repository_actor_write"])
+        assertEquals(JsonPrimitive(false), denied["allow_create"])
+        assertEquals(JsonPrimitive("AUTHORIZATION_REQUIRED"), denied["blocker_code"])
+        assertEquals(JsonPrimitive(true), denied["cleanup_existing_owned_resources"])
+        val graph = GitHubFixtureRepositoryPolicy.snapshot(status("""{"viewer_permission":"READ"}"""))
+        assertEquals(JsonPrimitive(false), graph["allow_create"])
+        val allowed = GitHubFixtureRepositoryPolicy.snapshot(status("""{"permissions":{"push":true}}"""))
+        assertEquals(JsonPrimitive("ALLOWED"), allowed["repository_actor_write"])
+        assertEquals(JsonPrimitive(true), allowed["allow_create"])
+        assertEquals(JsonPrimitive("UNVERIFIED"), allowed["credential_endpoint_write"])
+        assertEquals(JsonPrimitive(false), allowed["task_approval_granted"])
+        assertEquals(JsonPrimitive(false), allowed["mutation_authorized"])
+        val unknown = GitHubFixtureRepositoryPolicy.snapshot(status("""{"permissions":{"push":"true"}}"""))
+        assertEquals(JsonPrimitive("UNKNOWN"), unknown["repository_actor_write"])
+        assertEquals(JsonPrimitive(false), unknown["mutation_authorized"])
+    }
+
     @Test fun productionPublicUnmarkedAndForeignRepositoriesCannotCreateFixtures() {
         listOf(null, receipt(privateRepository = false), receipt(topic = "production"), receipt(fullName = "other/fixtures")).forEach {
             val policy = GitHubFixtureRepositoryPolicy.snapshot(it)

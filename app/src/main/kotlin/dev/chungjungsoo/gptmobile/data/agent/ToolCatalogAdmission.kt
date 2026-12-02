@@ -324,7 +324,7 @@ internal fun planAuthorizedToolContext(
     val plannedOutput = normalized.outputTokens.takeIf { it > 0 } ?: minOf(4096, normalized.contextTokens / 4)
     val initialBudget = GitHubSchemaBudget(normalized.contextTokens, currentCosts.total.toLong(), plannedOutput, minOf(256, normalized.contextTokens / 16), minOf(8192, normalized.contextTokens / 8), currentCosts, wireSafety = true)
     val allRequiredTokens = (required + listOfNotNull(catalog?.definition)).distinctBy { it.name }.sumOf { providerSchemaTokens(it, effectiveGitHubMode) }
-    val staged = required.filter { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) != null }
+    var staged = required.filter { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) != null }
         .takeIf { effectiveGitHubMode && fullGitHubCatalog && normalized.contextTokens != Int.MAX_VALUE && it.size > 1 && allRequiredTokens > initialBudget.available }.orEmpty()
     catalog?.stageRequiredOperations(staged.map { it.name })
     val immediateRequired = if (staged.isEmpty()) required else required - staged.toSet() + staged.first()
@@ -367,20 +367,44 @@ internal fun planAuthorizedToolContext(
         } catch (failure: GitHubToolContextBudgetException) {
             val compact = pinnedSchemas.map(GitHubActionSchema::compactRead)
             val compactTokens = compact.sumOf { providerSchemaTokens(it, githubMode = true) }
-            if (catalog == null || compactTokens >= requiredTokens) throw failure.withRequiredSchemas(pinnedSchemas, true)
+            if (catalog == null) throw failure.withRequiredSchemas(pinnedSchemas, true)
             val budget = try {
-                requestedBudget.fitInitialSchemas(compactTokens, allowOutputReduction)
+                if (compactTokens >= requiredTokens) throw failure
+                requestedBudget.fitInitialSchemas(compactTokens, allowOutputReduction).also { pinnedSchemas = compact }
             } catch (stillTooLarge: GitHubToolContextBudgetException) {
-                throw stillTooLarge.withRequiredSchemas(compact, true)
+                // Status is read-only and can acquire its authorized schemas in
+                // phases. Do not drop a required operation from the inventory
+                // merely because the combined wire declarations exceed this round.
+                if (!scopedGitHubStatus || normalized.contextTokens > 4096 || requiredDiscovery == null) {
+                    throw stillTooLarge.withRequiredSchemas(compact, true)
+                }
+                val order = listOf("github_context", "github_pr", "github_ci")
+                val phases = compact.filter {
+                    dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) in order
+                }.sortedBy { order.indexOf(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
+                if (phases.size < 2 || phases.map { it.name.substringAfter("__", "") }.distinct().size != 1 ||
+                    dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(phases.first().name) != "github_context"
+                ) throw stillTooLarge.withRequiredSchemas(compact, true)
+                val firstPhase = compact.filter { it !in phases || it == phases.first() }
+                val firstCost = firstPhase.sumOf { providerSchemaTokens(it, githubMode = true) }
+                val measured = try {
+                    requestedBudget.fitInitialSchemas(firstCost, allowOutputReduction)
+                } catch (firstTooLarge: GitHubToolContextBudgetException) {
+                    throw firstTooLarge.withRequiredSchemas(firstPhase, true)
+                }
+                staged = phases
+                catalog.stageRequiredOperations(phases.map { it.name })
+                pinnedSchemas = firstPhase
+                measured
             }
             catalog.useConciseReadSchemas()
-            pinnedSchemas = compact
             budget
         }
         admittedGitHubBudget = fitted
         if (fitted.output < output) effectiveLimits = normalized.copy(outputTokens = fitted.output)
     }
-    val prioritized = (pinnedSchemas + advertised.filter { it.name == ProgressiveToolCatalog.NAME } + advertised).distinctBy { it.name }
+    val deferredNames = staged.drop(1).mapTo(hashSetOf()) { it.name }
+    val prioritized = (pinnedSchemas + advertised.filter { it.name == ProgressiveToolCatalog.NAME } + advertised.filter { it.name !in deferredNames }).distinctBy { it.name }
     val plan = ContextBudgetService.plan(
         turns,
         prompt,

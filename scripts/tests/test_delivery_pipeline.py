@@ -229,7 +229,7 @@ class PipelineTest(unittest.TestCase):
             [('kspNativeSmokeKotlin',), ('kaptNativeSmokeKotlin',),
              ('compileNativeSmokeKotlin', 'compileNativeSmokeJavaWithJavac'),
              ('minifyNativeSmokeWithR8',)],
-            job_timeout=50, heap_by_stage=[4096, 4096, 6144, 4096],
+            job_timeout=100, heap_by_stage=[4096, 4096, 6144, 4096],
         )
         for step in steps:
             if 'scripts/gradle_retry.py' in step:

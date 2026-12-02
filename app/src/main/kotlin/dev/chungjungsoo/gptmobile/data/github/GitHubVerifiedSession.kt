@@ -1676,11 +1676,13 @@ internal class GitHubVerifiedSession(
                 put(
                     "original_failure",
                     buildJsonObject {
+                        // Details must not replace the terminal event's identity.
+                        failure.failureDetails?.filterKeys { it !in setOf("code", "message", "transport_complete", "invocation_id") }
+                            ?.forEach { (key, value) -> put(key, value) }
                         put("code", failure.errorCode.orEmpty())
                         failure.invocationId?.let { put("invocation_id", it) }
                         put("message", failure.message)
                         put("transport_complete", failure.transportComplete)
-                        failure.failureDetails?.forEach { (key, value) -> put(key, value) }
                     }
                 )
             }
@@ -2298,15 +2300,13 @@ internal class GitHubVerifiedSession(
                     },
                     failureDetails = if (approvalIsPrimary) {
                         GitHubPendingApproval.failureDetails(publicationApprovals)
-                    } else if (currentFailure?.failureDetails?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) {
-                        JsonObject(GitHubAcceptanceReportDiagnostics.fields(delivered, retainedReport = true) + currentFailure.failureDetails.orEmpty())
-                    } else if (currentFailure?.failureDetails?.get("tools_withheld_for_finalization") == JsonPrimitive(true)) {
-                        // A runner stop remains the primary cause. Preserve this
-                        // delivered verdict's missing requirements as well, so a
-                        // partial inventory does not become a cause-free report.
-                        JsonObject(GitHubAcceptanceReportDiagnostics.fields(delivered, retainedReport = true) + currentFailure.failureDetails.orEmpty())
+                    } else if (currentFailure != null) {
+                        // The current failure owns its invocation and dispatch facts.
+                        // Preserve the delivered verdict's diagnostic projection even
+                        // when the primary event has no structured failure details.
+                        GitHubTaskLifecycle.publicationFailureDetails(delivered, currentFailure)
                     } else {
-                        currentFailure?.failureDetails ?: GitHubTaskLifecycle.acceptanceFailureDetails(delivered, progressCorrections, retainedReport = publication.extractionFailure == null)
+                        GitHubTaskLifecycle.acceptanceFailureDetails(delivered, progressCorrections, retainedReport = publication.extractionFailure == null)
                     }
                 )
             )

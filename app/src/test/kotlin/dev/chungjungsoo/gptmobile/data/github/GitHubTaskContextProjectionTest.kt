@@ -124,6 +124,38 @@ class GitHubTaskContextProjectionTest {
         }
     }
 
+    @Test fun malformedSourceRowsNeverEnterThePinnedProjection() {
+        val original = source()
+        val invalid = listOf(
+            JsonObject(receipt() + ("selected_ranges" to JsonArray(listOf(original, JsonPrimitive("not a range"))))),
+            JsonObject(receipt() + ("selected_ranges" to original)),
+            JsonObject(receipt() + ("source_window" to JsonArray(listOf(original)))),
+            JsonObject(receipt() + ("documents" to JsonArray(listOf(JsonPrimitive("not a document"))))),
+            JsonObject(receipt() + ("documents" to JsonArray(listOf(JsonObject(emptyMap()))))),
+            JsonObject(receipt() + ("source_read_candidates" to JsonArray(listOf(JsonPrimitive(42))))),
+            JsonObject(receipt() + ("source_read_candidates" to JsonArray(listOf(JsonObject(emptyMap()))))),
+            receipt(JsonObject(original + ("excerpt" to JsonPrimitive(42)))),
+            receipt(JsonObject(original + ("content_sha256" to JsonPrimitive(false))))
+        )
+        for (input in invalid) {
+            val fitted = render(input, 4000)
+            assertEquals("", fitted.text)
+            assertFalse(fitted.source)
+            assertFalse(fitted.documents)
+            assertFalse(fitted.candidates)
+        }
+    }
+
+    @Test fun cachedPathHintsAndFullPointersRemainCandidatesNotSourceEvidence() {
+        val pointer = JsonObject(mapOf("path" to JsonPrimitive("src/Unread.kt"), "blob_sha" to JsonPrimitive(blobSha)))
+        val candidates = JsonArray(listOf(JsonPrimitive("src/Cached.kt"), pointer))
+        val fitted = render(buildJsonObject { put("source_read_candidates", candidates) }, 4000)
+        assertTrue(fitted.candidates)
+        assertFalse(fitted.source)
+        assertFalse(fitted.documents)
+        assertEquals(candidates, data(fitted)["source_read_candidates"])
+    }
+
     @Test fun shortenedSourceRecomputesItsHashAndRetainsExplicitRevision() {
         val original = source()
         val range = JsonObject(

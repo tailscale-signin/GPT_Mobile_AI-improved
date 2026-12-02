@@ -544,7 +544,8 @@ class GitHubEvidencePolicyTest {
             } else {
                 val terminal = events.last() as ProviderEvent.Failed
                 assertEquals("PARTIAL", terminal.taskOutcome)
-                assertEquals("GITHUB_EXTRACTION_INVALID_RESPONSE", terminal.errorCode)
+                assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", terminal.errorCode)
+                assertEquals(JsonPrimitive(false), terminal.failureDetails?.get("automatic_retry_allowed"))
                 assertFalse(events.contains(ProviderEvent.Completed))
                 assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("Task incomplete"))
             }
@@ -555,7 +556,7 @@ class GitHubEvidencePolicyTest {
         val cases = listOf(
             Triple(flowOf(ProviderEvent.TextDelta("private broken JSON"), ProviderEvent.Failed("output limit", errorCode = "OUTPUT_LIMIT")), "OUTPUT_LIMIT", listOf(8)),
             Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":")), "GITHUB_EXTRACTION_FAILED", listOf(8)),
-            Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":"), ProviderEvent.Completed), "GITHUB_EXTRACTION_INVALID_RESPONSE", listOf(8, 4, 2, 1))
+            Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":"), ProviderEvent.Completed), "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", listOf(8, 4, 2, 1))
         )
         for ((extractor, code, expectedLimits) in cases) {
             val book = GitHubEvidenceBook("binding", "owner/repo", "main", setOf("github_ci"), { 1000 })
@@ -573,7 +574,11 @@ class GitHubEvidencePolicyTest {
             val terminal = events.last() as ProviderEvent.Failed
             assertEquals("PARTIAL", terminal.taskOutcome)
             assertEquals(code, terminal.errorCode)
-            assertEquals(code == "GITHUB_EXTRACTION_INVALID_RESPONSE", terminal.transportComplete)
+            assertEquals(code == "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", terminal.transportComplete)
+            if (code == "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED") {
+                assertEquals(JsonPrimitive(true), terminal.failureDetails?.get("claim_extraction_repair_exhausted"))
+                assertEquals(JsonPrimitive(false), terminal.failureDetails?.get("retryable_without_new_input"))
+            }
             if (code == "GITHUB_EXTRACTION_FAILED") {
                 val details = requireNotNull(terminal.failureDetails)
                 val retainedFailure = requireNotNull(publication).getValue("verification_failure").jsonObject

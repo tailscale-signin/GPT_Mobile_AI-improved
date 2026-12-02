@@ -88,7 +88,8 @@ class GitHubVerificationRecoveryTest {
         val events = gate.streamRound(emptyList(), emptyList()).toList()
         val terminal = events.last() as ProviderEvent.Failed
         assertEquals("PARTIAL", terminal.taskOutcome)
-        assertEquals("GITHUB_EXTRACTION_INVALID_RESPONSE", terminal.errorCode)
+        assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", terminal.errorCode)
+        assertEquals(JsonPrimitive(false), terminal.failureDetails?.get("logical_continuation_allowed"))
         assertEquals(1, events.filterIsInstance<ProviderEvent.TextDelta>().size)
         assertFalse(events.contains(ProviderEvent.Completed))
     }

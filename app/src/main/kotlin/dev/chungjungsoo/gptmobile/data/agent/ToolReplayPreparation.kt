@@ -99,6 +99,20 @@ internal object ToolReplayPreparation {
         )
     }
 
+    /** A body alone cannot fit a provider request: its original call and result framing are mandatory. */
+    internal fun minimumRequiredPairTokens(
+        exchanges: List<AgentToolExchange>,
+        id: String,
+        expectedDigest: String?,
+        cache: ToolExchangeCompactor.RenderCache
+    ): Int? {
+        val expected = expectedDigest?.takeIf(ToolResultDeliveryProof::valid) ?: return null
+        val call = exchanges.flatMap { it.calls }.singleOrNull { it.callId == id } ?: return null
+        val result = exchanges.flatMap { it.results }.singleOrNull { it.callId == id } ?: return null
+        if (!ToolResultDeliveryProof.matches(result, mapOf(id to expected), cache)) return null
+        return ToolExchangeCompactor.estimateTokens(listOf(AgentToolExchange(listOf(call), listOf(result))), cache)
+    }
+
     internal suspend fun restoreSingleRequiredPage(
         originals: List<AgentToolExchange>,
         current: Pair<List<AgentToolExchange>, Int>,

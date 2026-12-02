@@ -2624,7 +2624,7 @@ class GitHubWorkspaceClient(
         // GraphQL uses POST for queries as well as mutations. Replay the exact
         // read and its opaque cursor only; uncertain mutations keep their journal fence.
         return GitHubReadRetry.run(readOnly = readOnlyQuery && query.trimStart().startsWith("query")) {
-            scheduler.execute(priority = requestPriority) {
+            scheduler.executeForPath("/graphql", priority = requestPriority) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
                     rateLimits.requireAvailable("graphql")
@@ -3133,7 +3133,7 @@ class GitHubWorkspaceClient(
             return consumeRestResponse(RestResponse(cached.value, cached.link), path, credential)
         }
         val observed = GitHubReadRetry.run(readOnly = method == HttpMethod.Get) {
-            scheduler.execute(if (method == HttpMethod.Get && !forceLive) cacheKey else null, priority = requestPriority) {
+            scheduler.executeForPath(path, key = if (method == HttpMethod.Get && !forceLive) cacheKey else null, priority = requestPriority) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
                     // Queued reads may have passed their first check before another

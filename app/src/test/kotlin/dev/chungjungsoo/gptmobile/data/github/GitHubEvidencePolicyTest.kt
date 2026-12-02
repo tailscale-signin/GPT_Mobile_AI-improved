@@ -28,6 +28,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEvidencePolicyTest {
+    @Test fun exactOperationEnvelopePointerAliasCanBeVerifiedWithoutGuessingFields() {
+        val receipt = buildJsonObject {
+            put("tool", "github_ci")
+            put("trusted", true)
+            put("success", true)
+            put("observed_at_ms", 1000)
+            put("epoch", 0)
+            put("result", buildJsonObject {
+                put("schema", "github.operation.v1")
+                put("data", buildJsonObject { put("status", "completed") })
+            })
+        }
+        val claim = buildJsonObject {
+            put("receipt_id", "r")
+            put("pointer", "/status")
+            put("value", "completed")
+        }
+        val verified = GitHubEvidencePolicy.verify(claim, mapOf("r" to receipt), 1000, 0)
+        assertEquals(JsonPrimitive("VERIFIED"), verified["status"])
+        assertEquals(JsonPrimitive("/data/status"), verified["pointer"])
+        assertEquals(JsonPrimitive("/status"), verified["requested_pointer"])
+        for (invalid in listOf(
+            JsonObject(claim + ("pointer" to JsonPrimitive("/conclusion"))),
+            JsonObject(claim + ("value" to JsonPrimitive("failure")))
+        )) {
+            assertEquals(JsonPrimitive("POINTER_NOT_IN_EVIDENCE"), GitHubEvidencePolicy.verify(invalid, mapOf("r" to receipt), 1000, 0)["reason"])
+        }
+        assertEquals(JsonPrimitive("NOT_MEASURED"), GitHubEvidencePolicy.verify(claim, mapOf("r" to JsonObject(receipt + ("trusted" to JsonPrimitive(false)))), 1000, 0)["status"])
+    }
+
     @Test fun incompleteHealthCheckpointRetainsAllKnownMissingObservationsWithoutInventingPolicy() {
         val missing = listOf("Recent commits", "Checks and statuses for the current commit", "Required-check policy")
         val coverage = JsonArray(

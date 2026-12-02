@@ -451,6 +451,9 @@ internal object ToolArgumentValidator {
                 errors(it, schema).isEmpty() && GitHubOperationArguments.errors(operation, it).isEmpty()
             }
         }
+        pinnedRunsReadWithoutCursor(toolName, arguments)?.let { fresh ->
+            return fresh.takeIf { errors(it, schema).isEmpty() && GitHubOperationArguments.errors(operation, it).isEmpty() }
+        }
         if (operation == "github_pr" &&
             arguments["action"] == JsonPrimitive("list") ||
             operation == "github_ci" &&
@@ -568,6 +571,18 @@ internal object ToolArgumentValidator {
             errors(it, schema).isEmpty() &&
                 GitHubOperationArguments.errors("github_search", it).isEmpty()
         }
+    }
+
+    /** A new read proposal preserves explicit immutable filters; it is not permission to consume a saved cursor. */
+    internal fun pinnedRunsReadWithoutCursor(toolName: String, arguments: JsonObject): JsonObject? {
+        if (toolName.githubOperationFamily() != "github_ci" || arguments["action"] != JsonPrimitive("runs") ||
+            arguments.keys.any { it !in setOf("action", "owner", "repo", "head_sha", "status", "per_page", "page", "view_cursor") } ||
+            ("owner" in arguments) != ("repo" in arguments)
+        ) return null
+        val cursor = (arguments["view_cursor"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
+        if (cursor.content.length > 512 || dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(arguments["head_sha"]) == null) return null
+        if (listOf("owner", "repo").any { key -> key in arguments && (arguments[key] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } == null }) return null
+        return JsonObject(arguments - "view_cursor")
     }
 
     /** A fresh jobs proposal keeps the supplied run ID. A cursor alone needs separate proof of issuance. */

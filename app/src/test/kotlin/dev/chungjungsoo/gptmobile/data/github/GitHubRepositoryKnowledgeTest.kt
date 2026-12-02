@@ -112,6 +112,38 @@ class GitHubRepositoryKnowledgeTest {
         assertFalse(rows(rejected, "nodes").any { it["kind"] == JsonPrimitive("SOURCE_RANGE") })
     }
 
+    @Test fun olderRequiredCriterionEvidenceSurvivesUnrelatedRecentReceipts() {
+        val receipts = (1..20).associate { index ->
+            val key = "ev_" + index.toString(16).padStart(24, '0')
+            key to receipt(key)
+        }
+        val older = receipts.keys.first()
+        val ledger = buildJsonObject {
+            put(
+                "requirements",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("id", "required criterion")
+                            put("kind", "REQUIREMENT")
+                            put("required", true)
+                            put("receipt_ids", JsonArray(listOf(JsonPrimitive(older))))
+                        }
+                    )
+                )
+            )
+        }
+        val graph = GitHubRepositoryKnowledge.snapshot(ledger, receipts)
+        val retained = rows(graph, "nodes").mapNotNull { it["receipt_id"] }
+        assertEquals(12, retained.size)
+        assertTrue(JsonPrimitive(older) in retained)
+        assertTrue(JsonPrimitive(receipts.keys.last()) in retained)
+        assertFalse(JsonPrimitive(receipts.keys.elementAt(8)) in retained)
+        assertTrue(rows(graph, "edges").any { it["relation"] == JsonPrimitive("LINKED_CRITERION") })
+        assertEquals(JsonPrimitive(false), graph["acceptance_authority"])
+        assertEquals(JsonPrimitive(true), graph["truncated"])
+    }
+
     @Test fun receiptSelectionIsBoundedAndExposesOmittedCoverage() {
         val receipts = (1..20).associate { index ->
             val key = "ev_" + index.toString(16).padStart(24, '0')

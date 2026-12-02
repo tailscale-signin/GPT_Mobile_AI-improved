@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Prioritize required acceptance-linked repository knowledge over unrelated recent receipts, retaining the existing bounded, non-authoritative projection. Add a regression fixture for old criterion evidence and reconcile the exact new knowledge paths and concurrent voice-caption changes through 486e2b7a. Hosted execution remains pending.",
     "Reconcile exact generated metadata after the fixture lifecycle and repository actor-access changes and concurrent formatting correction at 9815d090. Index both new fixture authority sources, refresh affected production and reviewed feature fingerprints, and explicitly allowlist both paths. Corrects architecture-index and strict release-scope failures in hosted PR Validation jobs 143230208582 and 143230208580. No runtime permission, approval, cleanup or qualification gates are changed.",
     "Repair hosted Gateway intelligence benchmark fixture compatibility: positive comparisons use the actual durable EvidenceLedger and EngineeringService criterion-verification methods, not placeholder receipts. Preserve unknown scores for missing retained evidence and stale terminal checkpoints. Observed exact-head Gateway jobs 143220065647 and 143220065651 reported eight failing test methods across the intelligence and target suites. Production scoring, permissions, workflow requirements and release qualification limits unchanged; corrected hosted execution pending.",
     "Reconcile exact source and package hashes and reviewed regression references for benchmark criterion receipt qualification and durable reconciliation recovery through 27f7ee50. Include the added receipt-qualification fixture in scoped release paths and Gateway payload. No production behavior, signing authority, required workflows or qualification limits changed; complete hosted validation pending.",
@@ -2612,7 +2613,9 @@
     "gateway/tests/test_github_intelligence_receipt_qualification.py",
     "gateway/tests/test_gateway_github_intelligence.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureLifecycle.kt",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryActorAccess.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryActorAccess.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledge.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledgeTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

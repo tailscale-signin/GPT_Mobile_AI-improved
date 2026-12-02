@@ -44,7 +44,25 @@ internal object GitHubRepositoryKnowledge {
 
     fun snapshot(ledger: JsonObject, receipts: Map<String, JsonObject>): JsonObject {
         val eligible = receipts.mapNotNull { (id, receipt) -> observation(id, receipt) }
-        val selected = eligible.takeLast(MAX_RECEIPTS)
+        val criteria = ((ledger["requirements"] as? JsonArray).orEmpty() + (ledger["capabilities"] as? JsonArray).orEmpty())
+            .filterIsInstance<JsonObject>()
+            .filter { it.string("id").isNotBlank() && it.string("kind") in setOf("REQUIREMENT", "CAPABILITY") }
+        val priorities = mutableMapOf<String, Int>()
+        for (row in criteria) {
+            val priority = if (row["required"] == JsonPrimitive(true)) 2 else 1
+            for (reference in (row["receipt_ids"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>()) {
+                if (reference.isString && receiptPattern.matches(reference.content)) {
+                    priorities[reference.content] = maxOf(priority, priorities[reference.content] ?: 0)
+                }
+            }
+        }
+        // Keep acceptance-linked observations ahead of unrelated recent reads.
+        // This ranks retained evidence only; it cannot change receipt eligibility.
+        val selectedIds = eligible.asReversed()
+            .sortedByDescending { priorities[it.id] ?: 0 }
+            .take(MAX_RECEIPTS)
+            .mapTo(mutableSetOf()) { it.id }
+        val selected = eligible.filter { it.id in selectedIds }
         val nodes = linkedMapOf<String, JsonObject>()
         val edges = linkedMapOf<String, JsonObject>()
         fun node(scope: Scope, kind: Kind, key: String, evidence: Evidence, details: JsonObject = JsonObject(emptyMap())): String {
@@ -141,8 +159,7 @@ internal object GitHubRepositoryKnowledge {
         }
         var criterionLinks = 0
         var omittedLinks = 0
-        val criteria = (ledger["requirements"] as? JsonArray).orEmpty() + (ledger["capabilities"] as? JsonArray).orEmpty()
-        for (row in criteria.filterIsInstance<JsonObject>()) {
+        for (row in criteria.sortedByDescending { it["required"] == JsonPrimitive(true) }) {
             val key = row.string("id").takeIf(String::isNotBlank) ?: continue
             val kind = row.string("kind").takeIf { it in setOf("REQUIREMENT", "CAPABILITY") } ?: continue
             for (reference in (row["receipt_ids"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().distinct()) {
@@ -178,6 +195,7 @@ internal object GitHubRepositoryKnowledge {
             put("retained_receipts", selected.size)
             put("scope_unavailable_receipts", receipts.size - eligible.size)
             put("truncated", eligible.size > selected.size || omittedLinks > 0)
+            put("selection_policy", "REQUIRED_CRITERION_THEN_LINKED_THEN_RECENT")
             put("source_range_limit_per_receipt", 1)
             put("nodes", JsonArray(nodes.values.toList()))
             put("edges", JsonArray(edges.values.toList()))

@@ -347,6 +347,7 @@ internal object GitHubTestChecklist {
         val expected = when (family to original.text("action")) {
             "github_pr" to "list", "github_ci" to "workflows" -> JsonObject(original + ("page" to gap))
             "github_pr" to "context" -> GitHubPullFileInventory.recoveryArguments(original, body, gap)
+            "github_context" to "changes" -> GitHubComparisonPage.gapArguments(original, body, gap)
             "github_context" to "commits" -> {
                 // The facade resolves a mutable branch before issuing its gap
                 // recipe. Resume that observed immutable history, preserving

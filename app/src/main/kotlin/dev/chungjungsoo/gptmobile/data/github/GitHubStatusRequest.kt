@@ -26,7 +26,7 @@ internal object GitHubStatusRequest {
         fun fresh(receipt: JsonObject) = GitHubStatusEvidence.fresh(receipt, now, epoch)
         fun connection(name: String) = name.substringAfter("__", "")
         fun sameOperation(left: String, right: String) = GitHubOperationTool.operationName(left) == GitHubOperationTool.operationName(right) && connection(left) == connection(right)
-        val contextTool = tools.firstOrNull { GitHubOperationTool.operationName(it.name) == "github_context" }
+        val contextTool = tools.firstOrNull { it.modelVisible && GitHubOperationTool.operationName(it.name) == "github_context" }
         val context = selectedReceipts.values.toList().asReversed().firstNotNullOfOrNull { receipt ->
             val name = (receipt["tool"] as? JsonPrimitive)?.content.orEmpty()
             if (contextTool == null || !sameOperation(name, contextTool.name) || (receipt["arguments"] as? JsonObject)?.get("action") != JsonPrimitive("status") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt)) return@firstNotNullOfOrNull null
@@ -35,11 +35,12 @@ internal object GitHubStatusRequest {
         val head = (context?.get("commit_sha") as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
         val branch = (context?.get("branch") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
         fun call(operation: String, arguments: JsonObject, afterReceiptId: String? = null): ProviderEvent.ToolCall? {
-            val tool = tools.firstOrNull {
-                GitHubOperationTool.operationName(it.name) == operation &&
-                    (contextTool == null || connection(it.name) == connection(contextTool.name)) &&
-                    ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty()
-            } ?: return null
+            val family = tools.filter {
+                it.modelVisible && GitHubOperationTool.operationName(it.name) == operation &&
+                    (contextTool == null || connection(it.name) == connection(contextTool.name))
+            }
+            val executable = family.firstOrNull { ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty() }
+            val tool = executable ?: family.singleOrNull() ?: return null
             val action = (arguments["action"] as? JsonPrimitive)?.content.orEmpty()
             val candidates = if (afterReceiptId == null) selectedReceipts.values else selectedReceipts.entries.dropWhile { it.key != afterReceiptId }.map { it.value }
             val attempts = candidates.filter {
@@ -79,6 +80,25 @@ internal object GitHubStatusRequest {
                         ?.get("status_availability")?.let { it as? JsonObject }?.get("latest_workflow") == JsonPrimitive("Workflow read was unavailable")
                 val recoverableObservation = truncatedSource || incompleteChecks || workflowUnavailable
                 if (!recoverableObservation && (successful.isNotEmpty() || !retryable)) return null
+            }
+            if (executable == null) {
+                // An action-projected schema can temporarily hide checks,
+                // commits or branch policy even though its connection is admitted.
+                val selector = ((tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject)?.get("enum") as? JsonArray
+                if (selector?.size != 1 || !tool.description.startsWith("$operation action=")) return null
+                val directory = tools.singleOrNull { it.modelVisible && it.name == GitHubAuthorizedCatalog.TOOL } ?: return null
+                val full = GitHubOperationTool.definition(operation, tool.name)
+                val projected = dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(full, action) ?: return null
+                if (ToolArgumentValidator.errors(arguments, projected.inputSchema).isNotEmpty()) return null
+                val acquire = buildJsonObject {
+                    put("names", JsonArray(listOf(JsonPrimitive(tool.name))))
+                    put("action", action)
+                    put("catalog_only", true)
+                }
+                if (ToolArgumentValidator.errors(acquire, directory.inputSchema).isNotEmpty() ||
+                    selectedReceipts.values.any { it["tool"] == JsonPrimitive(directory.name) && it["arguments"] == acquire && it["verification_eligible"] != JsonPrimitive(false) }
+                ) return null
+                return ProviderEvent.ToolCall("status-discovery-$action-${receipts.size}", directory.name, acquire)
             }
             return ProviderEvent.ToolCall(
                 "status-$action-${receipts.size}" + if (attempts.isEmpty()) "" else "-recovery",

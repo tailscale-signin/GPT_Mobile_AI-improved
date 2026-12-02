@@ -16,7 +16,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     private val wordAlignmentSupported: Boolean = true,
     private val captionImplementationId: String? = null,
     private val captionModelSha256: String? = null,
-    private val sourceWordTiming: Boolean = delegate.supportsIncrementalInput
+    private val sourceWordTiming: Boolean = delegate.supportsIncrementalInput,
+    private val acousticContextFrames: Int = 0
 ) : VoicePhraseEngine by delegate {
     constructor(delegate: VoicePhraseEngine, modelStore: PocketCaptionModelStore, onNativeCleanupFailed: (Any) -> Unit = {}) : this(
         delegate,
@@ -125,7 +126,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                         discarded = { current.unavailable(PocketCaptionStatus.BACKLOG) }
                     )
                 )
-            }, current::unavailable)
+            }, current::unavailable, acousticContextFrames)
         } else {
             if (enabled) current.unavailable(PocketCaptionStatus.PHRASE_TIMING)
             null

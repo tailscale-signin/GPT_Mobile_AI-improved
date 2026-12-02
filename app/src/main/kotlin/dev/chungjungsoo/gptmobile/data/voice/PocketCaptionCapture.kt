@@ -8,7 +8,8 @@ import java.util.TreeMap
 internal class PocketCaptionCapture(
     private val sourceWordTiming: Boolean,
     private val submit: (String, Int, Long, FloatArray) -> Unit,
-    private val unavailable: (PocketCaptionStatus) -> Unit
+    private val unavailable: (PocketCaptionStatus) -> Unit,
+    private val acousticContextFrames: Int = 0
 ) : AutoCloseable {
     private val source = CaptionSource()
     private val samples = FloatArray(PocketCaptionPolicy.MAX_PHRASE_FRAMES)
@@ -16,6 +17,10 @@ internal class PocketCaptionCapture(
     private var frames = 0L
     private var submittedByte = 0
     private var submittedFrame = 0L
+
+    init {
+        require(acousticContextFrames in 0..VOICE_PCM_SAMPLE_RATE / 2)
+    }
 
     @Synchronized fun appendText(text: String) {
         val encoded = text.toByteArray(Charsets.UTF_8)
@@ -37,6 +42,16 @@ internal class PocketCaptionCapture(
         for (cue in chunk.wordCues) {
             if (cue.finalEnd && cue.endByte > submittedByte && cue.startByte >= submittedByte) words[cue.startByte] = cue
         }
+        drainReady(final = false)
+        // Corrupt or excessively delayed metadata cannot accumulate an unbounded index.
+        while (words.size > PocketCaptionPolicy.MAX_RECOGNIZED_WORDS) {
+            val dropped = words.pollFirstEntry().value
+            submittedByte = maxOf(submittedByte, dropped.endByte)
+            unavailable(PocketCaptionStatus.AUDIO_LIMIT)
+        }
+    }
+
+    private fun drainReady(final: Boolean) {
         while (words.isNotEmpty()) {
             val available = words.values.takeWhile { it.endFrame <= frames }
             if (available.isEmpty()) break
@@ -49,17 +64,24 @@ internal class PocketCaptionCapture(
                 selected = group[group.indexOf(selected) - 1]
             }
             val enough = group.size == PocketCaptionPolicy.MAX_PHRASE_WORDS || punctuationEnd != null || selected !== group.last()
-            if (!enough) break
-            flush(first.startByte, selected.endByte, maxOf(submittedFrame, first.startFrame), selected.endFrame)
+            if (!enough && !final) break
+            val coreStart = maxOf(submittedFrame, first.startFrame)
+            // The SDK's end is an estimate, not an acoustic cut. Wait only on the
+            // copied analysis path for real trailing PCM, never on the speech path.
+            val contextEnd = selected.endFrame + acousticContextFrames
+            if (!final && contextEnd > frames) break
+            val start = if (acousticContextFrames > 0 && submittedByte == 0) {
+                // Keep the true beginning of the stream, even if the first SDK cue is late.
+                0L
+            } else {
+                (coreStart - acousticContextFrames).coerceAtLeast(0)
+            }
+            val lastGroup = final && selected == words.lastEntry().value
+            val end = if (lastGroup) frames else minOf(frames, contextEnd)
+            flush(first.startByte, selected.endByte, start, end)
             submittedByte = selected.endByte
             submittedFrame = selected.endFrame
             words.headMap(submittedByte).clear()
-        }
-        // Corrupt or excessively delayed metadata cannot accumulate an unbounded index.
-        while (words.size > PocketCaptionPolicy.MAX_RECOGNIZED_WORDS) {
-            val dropped = words.pollFirstEntry().value
-            submittedByte = maxOf(submittedByte, dropped.endByte)
-            unavailable(PocketCaptionStatus.AUDIO_LIMIT)
         }
     }
 
@@ -67,9 +89,7 @@ internal class PocketCaptionCapture(
         val size = synchronized(this) { source.size() }
         if (size <= submittedByte || frames <= submittedFrame) return
         if (sourceWordTiming && words.isNotEmpty()) {
-            val first = words.firstEntry().value
-            val last = words.lastEntry().value
-            flush(first.startByte, last.endByte, maxOf(submittedFrame, first.startFrame), frames)
+            drainReady(final = true)
         } else if (submittedByte == 0) {
             flush(0, size, 0, frames)
         }

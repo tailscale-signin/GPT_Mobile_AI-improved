@@ -159,7 +159,8 @@ internal class MediaPipeVoicePhraseEngineFactory(
                 retain,
                 captionImplementationId = if (forcedAlignment) PocketForcedCaptionAligner.IMPLEMENTATION_ID else PocketCaptionModelStore.IMPLEMENTATION_ID,
                 captionModelSha256 = if (forcedAlignment) PocketForcedAlignmentModelStore.MODEL_SHA256 else PocketCaptionModelStore.MODEL_SHA256,
-                sourceWordTiming = true
+                sourceWordTiming = true,
+            acousticContextFrames = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) VOICE_PCM_SAMPLE_RATE / 4 else 0
             )
         }
         return if (onPlaybackDelegate != null && prepared.configuredBackend.isMediaPipeAccelerator) {

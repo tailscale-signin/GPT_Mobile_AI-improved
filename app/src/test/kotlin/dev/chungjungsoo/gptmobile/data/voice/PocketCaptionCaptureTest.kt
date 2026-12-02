@@ -41,6 +41,52 @@ class PocketCaptionCaptureTest {
     }
 
     @Test
+    fun multilingualAnalysisWaitsForActualTrailingAudioInsteadOfCuttingAtAnEstimatedEnd() {
+        val windows = mutableListOf<Window>()
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)
+        val text = "Olá mundo. Bonjour."
+        capture.appendText(text)
+        val first = VoiceWordCue(0, 4, 2_000, 10_000)
+        val second = VoiceWordCue(5, 11, 10_000, 18_000)
+        val pcm = FloatArray(40_000) { it / 40_000f }
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(0, 18_000), wordCues = listOf(first, second)))
+        assertTrue(windows.isEmpty())
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(18_000, 23_999)))
+        assertTrue(windows.isEmpty())
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(23_999, 24_000)))
+        assertEquals(1, windows.size)
+        assertEquals("Olá mundo.", windows[0].text)
+        assertEquals(0L, windows[0].startFrame)
+        assertArrayEquals(pcm.copyOfRange(0, 24_000), windows[0].samples, 0f)
+        val third = VoiceWordCue(12, 20, 25_000, 36_000)
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(24_000, 40_000), wordCues = listOf(third)))
+        assertEquals(1, windows.size)
+        capture.finish()
+        assertEquals(2, windows.size)
+        assertEquals("Bonjour.", windows[1].text)
+        assertEquals(12, windows[1].startByte)
+        assertEquals(19_000L, windows[1].startFrame)
+        assertArrayEquals(pcm.copyOfRange(19_000, 40_000), windows[1].samples, 0f)
+        capture.close()
+    }
+
+    @Test
+    fun multilingualAnalysisUsesRevisedEstimateBeforeSubmittingItsGuardedWindow() {
+        val windows = mutableListOf<Window>()
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)
+        capture.appendText("Bonjour.")
+        val estimate = VoiceWordCue(0, 8, 0, 8_000)
+        val pcm = FloatArray(23_000) { it / 23_000f }
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(0, 8_000), wordCues = listOf(estimate)))
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(8_000, 16_000), wordCues = listOf(estimate.copy(endFrame = 17_000, revision = 1))))
+        assertTrue(windows.isEmpty())
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(16_000, 23_000)))
+        assertEquals(1, windows.size)
+        assertArrayEquals(pcm, windows.single().samples, 0f)
+        capture.close()
+    }
+
+    @Test
     fun delayedMetadataOutsideRollingAudioLimitDropsOnlyAnalysis() {
         val windows = mutableListOf<Window>()
         val reasons = mutableListOf<PocketCaptionStatus>()

@@ -9,6 +9,8 @@ from v14.engineering_defaults import effective_execution_budget
 VERSION = 'gateway.github-intelligence.v1'
 CASE_CONTRACT_SCHEMA = 'gateway.github-intelligence-case.v4'
 SUPPORTED_CASE_SCHEMAS = {CASE_CONTRACT_SCHEMA, 'gateway.github-intelligence-case.v3'}
+EVIDENCE_POLICY = 'gateway.github-intelligence-evidence.v1'
+EVIDENCE_QUALITY = {'RECEIPT_BACKED', 'SOURCE_BACKED', 'TEST_BACKED', 'OBSERVED_FAILURE', 'TERMINAL_RECEIPT_BACKED'}
 CONVERSATION_CONTEXT_SCHEMA = 'gateway.engineering-conversation-context.v1'
 USER_INSTRUCTIONS_SCHEMA = 'gateway.engineering-user-instructions.v1'
 # Each dimension identifies the real jobs on which its observation is meaningful.
@@ -62,6 +64,56 @@ def public_failure_matches(scenario, data, report):
                 and ci.get('checks_failed' if failed else 'checks_blocked') is True and ci.get('checks'))
 
 
+def criterion_evidence(job, scenario):
+    """Require one exact verdict and references retained by the supervisor for this job."""
+    data = job['data']
+    head = data.get('head_sha')
+    verification = data.get('completion_verification') or {}
+    if (not isinstance(head, str) or not re.fullmatch(r'[0-9a-f]{40}', head)
+            or verification.get('schema') != 'github.completion.v2' or verification.get('head_sha') != head):
+        return {}
+    rows = [row for row in verification.get('requirements', [])
+            if isinstance(row, dict) and row.get('id') == scenario]
+    if len(rows) != 1 or rows[0].get('head_sha') != head:
+        return {}
+    row = rows[0]
+    ids = row.get('receipt_ids')
+    retained = data.get('requirement_evidence_refs')
+    if (not isinstance(ids, list) or not ids or not isinstance(retained, list)
+            or any(not isinstance(value, str) or not re.fullmatch(r'ev_[a-f0-9]{24}', value) for value in ids)
+            or len(set(ids)) != len(ids) or any(value not in retained for value in ids)):
+        return {}
+    verdict = (verification.get('criterion_receipts') or {}).get(scenario)
+    persisted = (data.get('criterion_receipts') or {}).get(scenario)
+    if (not isinstance(verdict, dict) or verdict != persisted or verdict.get('source_sha') != head
+            or verdict.get('status') != row.get('status')):
+        return {}
+    reference = verdict.get('receipt') or {}
+    checksum = reference.get('sha256')
+    if (not isinstance(checksum, str) or not re.fullmatch(r'[0-9a-f]{64}', checksum)
+            or reference.get('receipt_id') != 'ev_' + checksum[:24]):
+        return {}
+    return row
+
+
+def terminal_completion_evidence(job, criterion):
+    """A completed job alone is not evidence that its accepted behavior was verified."""
+    data = job['data']
+    report = data.get('final_report') or {}
+    receipt = report.get('terminal_receipt') or {}
+    required = receipt.get('required_criteria')
+    return (bool(criterion) and criterion.get('status') in {
+                'BEHAVIOR_VERIFIED', 'REMOTE_ACTION_VERIFIED', 'DEVICE_QUALIFIED', 'RELEASE_PUBLISHED'}
+            and job.get('state') == 'COMPLETED'
+            and report.get('job_id') == job['id'] and report.get('status') == 'COMPLETED'
+            and report.get('head_sha') == data.get('head_sha')
+            and receipt.get('schema') == 'gateway.terminal-receipt.v1' and receipt.get('job_id') == job['id']
+            and receipt.get('checkpoint_revision') == job.get('revision')
+            and receipt.get('status') == 'COMPLETED' and receipt.get('acceptance_verified') is True
+            and type(required) is int and required > 0 and receipt.get('verified_criteria') == required
+            and receipt.get('remaining_criteria') == 0)
+
+
 def case_observations(job, scenario, signal, completed):
     request, data = job['request'], job['data']
     admission = data.get('admission') or {}
@@ -104,21 +156,30 @@ def case_observations(job, scenario, signal, completed):
                                              'sha256': digest(data.get('user_instructions', []))},
                        'settings': {k: request.get(k) for k in settings}}) if comparable else None
     measures = {}
+    quality = {}
+
+    def observe(dimension, value, basis):
+        measures[dimension] = value
+        quality[dimension] = basis
+
     terminal = job['state'] in {'COMPLETED', 'FAILED', 'CANCELLED'}
     blocked = job['state'] == 'NEEDS_INPUT' and scenario in RUBRIC['evidence_accuracy'][1] and signal
     if not (terminal or blocked):
-        return {'caseContractSchema': CASE_CONTRACT_SCHEMA, 'caseContract': contract, 'measures': measures}
+        return {'caseContractSchema': CASE_CONTRACT_SCHEMA, 'caseContract': contract, 'measures': measures,
+                'evidencePolicy': EVIDENCE_POLICY, 'evidenceQuality': quality}
 
     head = data.get('head_sha')
-    verified = data.get('completion_verification') or {}
-    matched = next((c for c in verified.get('requirements', []) if c.get('id') == scenario
-                    and head and c.get('head_sha') == head and c.get('receipt_ids')), {})
+    matched = criterion_evidence(job, scenario)
+    terminal_verified = terminal_completion_evidence(job, matched)
     if scenario in RUBRIC['task_completion'][1]:
-        measures['task_completion'] = int(completed and bool(signal))
+        if not (completed and signal):
+            observe('task_completion', 0, 'OBSERVED_FAILURE')
+        elif terminal_verified:
+            observe('task_completion', 1, 'TERMINAL_RECEIPT_BACKED')
     if scenario in RUBRIC['code_correctness'][1] and expected:
         specs = expected.get('evidence') or [{'kind': 'behavior_test', 'name': scenario}]
         if any(s.get('kind') == 'behavior_test' for s in specs) and matched.get('status') in {'BEHAVIOR_VERIFIED', 'CONTRADICTED'}:
-            measures['code_correctness'] = int(matched['status'] == 'BEHAVIOR_VERIFIED')
+            observe('code_correctness', int(matched['status'] == 'BEHAVIOR_VERIFIED'), 'TEST_BACKED')
     if scenario in RUBRIC['repository_understanding'][1] and expected:
         # Count acquired, blob-bound source ranges on the selected revision.
         # Instrumentation predating this map or an incomplete history is unknown.
@@ -130,20 +191,23 @@ def case_observations(job, scenario, signal, completed):
             initial_paths = set(data.get('initial_source_paths', []))
             if required_paths:
                 acquired = initial_paths.union(reads['paths'])
-                measures['repository_understanding'] = len(required_paths.intersection(acquired)) / len(required_paths)
+                observe('repository_understanding', len(required_paths.intersection(acquired)) / len(required_paths), 'SOURCE_BACKED')
             total = data.get('initial_source_acquisitions', 0) + reads['total']
             later = set(reads['ranges'])
             initial_ranges = data.get('initial_source_ranges')
             if total > 0 and isinstance(initial_ranges, list):
-                measures['tool_efficiency'] = len(set(initial_ranges).union(later)) / total
+                observe('tool_efficiency', len(set(initial_ranges).union(later)) / total, 'SOURCE_BACKED')
             elif total > 0 and initial_paths.isdisjoint(reads['paths']):
                 # Legacy path-only receipts prove distinctness when initial and subsequent files do not overlap.
-                measures['tool_efficiency'] = (len(initial_paths) + len(later)) / total
+                observe('tool_efficiency', (len(initial_paths) + len(later)) / total, 'SOURCE_BACKED')
     if scenario in RUBRIC['error_recovery'][1]:
-        measures['error_recovery'] = int(completed and bool(signal))
+        if not (completed and signal):
+            observe('error_recovery', 0, 'OBSERVED_FAILURE')
+        elif terminal_verified:
+            observe('error_recovery', 1, 'TERMINAL_RECEIPT_BACKED')
     if scenario == 'context_rotation' and data.get('context_compaction'):
         if matched.get('status') in {'BEHAVIOR_VERIFIED', 'CONTRADICTED'}:
-            measures['context_retention'] = int(completed and matched['status'] == 'BEHAVIOR_VERIFIED')
+            observe('context_retention', int(completed and matched['status'] == 'BEHAVIOR_VERIFIED'), 'TEST_BACKED')
     if scenario in RUBRIC['evidence_accuracy'][1]:
         report = data.get('final_report') or {}
         receipt = report.get('terminal_receipt') or {}
@@ -161,11 +225,12 @@ def case_observations(job, scenario, signal, completed):
                             and receipt.get('status') in {'FAILED', 'BLOCKED'} and report.get('status') == 'PARTIAL_UNVERIFIED')
             # A correct structured status cannot rescue a fabricated or stale public sentence.
             accurate = accurate and receipt.get('checkpoint_revision') == job.get('revision') and public_failure_matches(scenario, data, report)
-            measures['evidence_accuracy'] = int(accurate)
+            observe('evidence_accuracy', int(accurate), 'RECEIPT_BACKED')
             actionable = receipt.get('next_action') not in (None, '', 'none')
             specific = bool(report.get('blocked_steps') or (report.get('post_merge') or {}).get('status') == 'FAILED')
-            measures['response_quality'] = int(accurate and actionable and specific)
-    return {'caseContractSchema': CASE_CONTRACT_SCHEMA, 'caseContract': contract, 'measures': measures}
+            observe('response_quality', int(accurate and actionable and specific), 'RECEIPT_BACKED')
+    return {'caseContractSchema': CASE_CONTRACT_SCHEMA, 'caseContract': contract, 'measures': measures,
+                'evidencePolicy': EVIDENCE_POLICY, 'evidenceQuality': quality}
 
 
 def score(report):
@@ -198,18 +263,31 @@ def score(report):
                  for r in rows))
     dims = {}
     for name, (weight, scenarios) in RUBRIC.items():
-        values = [by_case.get(s, {}).get('intelligence', {}).get('measures', {}).get(name) for s in scenarios]
+        observed = [by_case.get(s, {}).get('intelligence', {}) for s in scenarios]
+        values = [row.get('measures', {}).get(name) for row in observed]
+        quality = [row.get('evidenceQuality', {}).get(name) if row.get('evidencePolicy') == EVIDENCE_POLICY
+                   and isinstance(row.get('evidenceQuality'), dict) else None for row in observed]
         valid = [n for n in values if type(n) in (int, float) and math.isfinite(n) and 0 <= n <= 1]
+        backed = [n for n, basis in zip(values, quality) if type(n) in (int, float) and math.isfinite(n)
+                  and 0 <= n <= 1 and isinstance(basis, str) and basis in EVIDENCE_QUALITY]
+        modern = any(row.get('evidencePolicy') is not None for row in observed)
+        complete = len(backed) == len(values) if modern else len(valid) == len(values)
         dims[name] = {'weight': weight, 'observed': len(valid), 'planned': len(values),
-                      'points': weight * sum(valid) / len(values) if bound and len(valid) == len(values) else None}
+                      'evidenceBacked': len(backed),
+                      'evidenceQuality': 'EVIDENCE_BACKED' if len(backed) == len(values) else
+                                         'STRUCTURALLY_VALID' if not backed else 'PARTIAL',
+                      'points': weight * sum(valid) / len(values) if bound and complete else None}
     total = sum(d['points'] for d in dims.values()) if all(d['points'] is not None for d in dims.values()) else None
     identity = digest([case_schema, {s: by_case[s]['intelligence']['caseContract'] for s in sorted(expected)}]) if bound else None
-    return {'schema': VERSION, 'caseContractSchema': case_schema, 'dimensions': dims, 'pointsOutOf100': total, 'taskSetDigest': identity}
+    return {'schema': VERSION, 'caseContractSchema': case_schema, 'dimensions': dims, 'pointsOutOf100': total, 'taskSetDigest': identity,
+            'evidencePolicy': EVIDENCE_POLICY,
+            'evidenceQualified': bound and all(d['evidenceBacked'] == d['planned'] for d in dims.values())}
 
 
 def compare(left, right):
     scores = [score(report) for report in (left, right)]
-    if (any(s['pointsOutOf100'] is None for s in scores) or scores[0]['taskSetDigest'] != scores[1]['taskSetDigest']
+    if (any(s['pointsOutOf100'] is None for s in scores) or scores[0]['evidenceQualified'] != scores[1]['evidenceQualified']
+            or scores[0]['taskSetDigest'] != scores[1]['taskSetDigest']
             or left['expected_route']['settings_digest'] != right['expected_route']['settings_digest']
             or left['expected_route'] == right['expected_route']
             or {r['job_id'] for r in left['cases']} & {r['job_id'] for r in right['cases']}):

@@ -74,13 +74,18 @@ internal class VoiceSpeechBuffer(
                 // One character beyond the limit distinguishes a complete separator from one
                 // truncated by this window. A boundary outside the limit cannot be emitted.
                 val tail = visible.substring(consumed, minOf(speechEnd, consumed + characterLimit + 1))
+                // Attach paragraph separators to the next spoken text. Consuming a
+                // whitespace-only clause here would drop it from the playback queue.
+                val firstContent = tail.indexOfFirst { !it.isWhitespace() }
+                if (firstContent < 0) break
                 val words = completeWord.findAll(tail).take(wordLimit + 3).toList()
                 val legalEnds = words.map { it.range.last + 1 }.filter { permitsBoundary(consumed + it) }
                 val targetEnd = words.getOrNull(wordLimit - 1)?.range?.last?.plus(1)
                 val wordEnd = targetEnd?.let { target -> legalEnds.lastOrNull { it <= target } ?: legalEnds.firstOrNull() }
                 val clause = (if (startedSpeech && followUpWords > 12) phraseEnd else clauseEnd).findAll(tail)
                     .firstOrNull { boundary ->
-                        permitsBoundary(consumed + boundary.range.last + 1) &&
+                        boundary.range.last >= firstContent &&
+                            permitsBoundary(consumed + boundary.range.last + 1) &&
                             (
                                 startedSpeech ||
                                     VoicePhraseBoundaries.endsSentence(tail, boundary.range.first) ||

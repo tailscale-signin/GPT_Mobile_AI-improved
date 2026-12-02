@@ -51,6 +51,10 @@ internal object GitHubEffectiveRecovery {
             failure.text("error_code"),
             failure.text("reason_code")
         ).filter(String::isNotBlank)
+        // Final synthesis may wrap a typed transport failure in a generic incomplete-task verdict.
+        // Only a current typed cause can select transport recovery; never infer one from prose.
+        val transportCode = code.takeIf { it in GitHubTransportRecovery.codes }
+            ?: codeCandidates.firstOrNull { it in GitHubTransportRecovery.codes }.takeIf { code == "GITHUB_TASK_INCOMPLETE" }
         val blockedExtractionAction = (listOf(report.text("current_failure_code"), report.text("failure_code"), report.text("reason_code"), failure.text("code")) + codeCandidates)
             .firstNotNullOfOrNull(blockedExtractionActions::get)
         val stop = report["stop_reason"] as? JsonObject
@@ -118,7 +122,9 @@ internal object GitHubEffectiveRecovery {
             // A retained earlier extraction failure cannot renew a current blocked
             // repair or replace its concrete next action with generic verification.
             blockedExtractionAction != null -> inspection(blockedExtractionAction)
-            retryAt != null || action == "WAIT_PROVIDER_DEADLINE" || code in setOf("PROVIDER_RATE_LIMITED", "GITHUB_RATE_LIMITED", "GITHUB_CIRCUIT_OPEN") ->
+            transportCode != null && (retryAt != null || transportCode == "GITHUB_CIRCUIT_OPEN") ->
+                Decision(Kind.WAIT_FOR_PROVIDER, "WAIT_PROVIDER_DEADLINE", "Review GitHub transport cooldown", retryAt)
+            retryAt != null || action == "WAIT_PROVIDER_DEADLINE" || code in setOf("PROVIDER_RATE_LIMITED", "GITHUB_RATE_LIMITED") ->
                 Decision(Kind.WAIT_FOR_PROVIDER, "WAIT_PROVIDER_DEADLINE", "Review provider deadline", retryAt)
             anyTrue("user_input_required") ||
                 anyFalse("evidence_retention_complete") ||
@@ -132,6 +138,8 @@ internal object GitHubEffectiveRecovery {
                 // Explicit user action starts one verifier-only pass. This never permits
                 // automatic provider replay or reopening tool acquisition.
                 Decision(Kind.VERIFY_SAVED_RESULTS, "RESUME_VERIFICATION", "Resume verification")
+            transportCode != null && (action != "RESUME_UNFINISHED_WORK" || anyFalse("resume_allowed") || anyFalse("retryable_without_new_input") || anyFalse("logical_continuation_allowed")) ->
+                Decision(Kind.INSPECT_FAILURE, "INSPECT_EXECUTION_FAILURE", "Restore GitHub connectivity and review saved work")
             anyFalse("resume_allowed") || anyFalse("retryable_without_new_input") || anyFalse("logical_continuation_allowed") ->
                 inspection(action)
             action == "RESUME_UNFINISHED_WORK" ->

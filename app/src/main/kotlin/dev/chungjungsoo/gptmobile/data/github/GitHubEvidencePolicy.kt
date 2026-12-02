@@ -98,7 +98,7 @@ internal object GitHubEvidencePolicy {
         val requestedPath = claim.string("pointer")
         val receipt = receipts[id]
         val result = receipt?.get("result")
-        val retainedFacts = if (observations == null) result?.let(::facts).orEmpty() else emptyMap()
+        val retainedFacts = if (observations == null) result?.let { facts(it) }.orEmpty() else emptyMap()
         fun lookup(pointer: String): JsonElement? = if (observations != null) {
             observations[pointer]
         } else {
@@ -107,11 +107,13 @@ internal object GitHubEvidencePolicy {
         // Correct only the known operation envelope's /data wrapper. Never
         // search by coincidentally matching values or select another receipt.
         val envelope = result as? JsonObject
-        val alias = if (requestedPath.startsWith("/data/")) requestedPath.removePrefix("/data") else "/data$requestedPath"
-        val observedAlias = if (requestedPath.startsWith('/') &&
-            envelope?.get("schema") == JsonPrimitive("github.operation.v1") &&
+        val original = lookup(requestedPath)
+        val alias = "/data$requestedPath"
+        val observedAlias = if (original == null && requestedPath.startsWith('/') &&
+            requestedPath != "/data" && !requestedPath.startsWith("/data/") &&
+            envelope != null && envelope["schema"] == JsonPrimitive("github.operation.v1") &&
             envelope["data"] is JsonObject &&
-            receipt?.get("trusted") == JsonPrimitive(true) &&
+            receipt != null && receipt["trusted"] == JsonPrimitive(true) &&
             receipt["success"] == JsonPrimitive(true) &&
             receipt["verification_eligible"] != JsonPrimitive(false) &&
             semanticType(receipt, requestedPath) == semanticType(receipt, alias)
@@ -120,7 +122,6 @@ internal object GitHubEvidencePolicy {
         } else {
             null
         }
-        val original = lookup(requestedPath)
         val path = if (original == null && observedAlias != null && observedAlias == claim["value"]) alias else requestedPath
         val observed = if (path == requestedPath) original else observedAlias
         val timestamp = receipt?.get("observed_at_ms")?.let { (it as? JsonPrimitive)?.longOrNull } ?: 0

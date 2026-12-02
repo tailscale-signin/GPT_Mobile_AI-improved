@@ -238,12 +238,7 @@ class GatewayGraphRepository @Inject constructor(
                 val saved = client.graph(frozenConfig, boundRequest(context, buildJsonObject { put("action", "status") }))
                 previousStatus = saved
                 verifyResult(context, saved)
-                val job = saved["index_job"] as? JsonObject
-                if (payload.text("job_id").isNullOrBlank() || payload.text("job_id") != job?.text("id")) {
-                    throw GatewayGraphIntegrityException("GRAPH_JOB_CHANGED", "The saved indexing job changed. Refresh its status before changing it.")
-                }
-                val jobGeneration = (payload["job_generation"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
-                if (jobGeneration == null || jobGeneration < 1 || payload["job_generation"] != job?.get("generation")) throw GatewayGraphIntegrityException("GRAPH_JOB_CHANGED", "The saved indexing job was replaced. Refresh its status before controlling the current job.")
+                verifySavedJobControl(payload, saved)
                 verifyAdmission(context, expectedGatewayProfileUid, admitted)
             }
             if (action == "index" && !cancelJob) {
@@ -304,17 +299,7 @@ class GatewayGraphRepository @Inject constructor(
             }
             currentCoroutineContext().ensureActive()
             verifyResult(context, result)
-            if (action == "index") {
-                if (background || cancelJob) {
-                    val job = result["index_job"] as? JsonObject
-                    if (job?.text("id").isNullOrBlank() || job?.text("state").isNullOrBlank()) throw GatewayGraphIntegrityException("GRAPH_JOB_ACK_MISSING", "The gateway did not confirm its saved indexing job. Check the saved status before continuing.")
-                    if (controlJob && job?.text("id") != payload.text("job_id")) throw GatewayGraphIntegrityException("GRAPH_JOB_CHANGED", "The indexing reply belongs to a different saved job. Check its status before continuing.")
-                    if (background && !cancelJob && attempt != job?.text("request_id") && (job?.get("accepted_request_ids") as? JsonArray).orEmpty().none { (it as? JsonPrimitive)?.contentOrNull == attempt }) throw GatewayGraphIntegrityException("GRAPH_JOB_ACK_MISSING", "The saved job has not acknowledged this request. Check its status before continuing.")
-                } else {
-                    check(result["has_more"] in setOf(JsonPrimitive(true), JsonPrimitive(false))) { "The gateway did not confirm the index batch outcome. Check the saved index before continuing." }
-                    check(result["has_more"] != JsonPrimitive(true) || !result.text("index_cursor").isNullOrBlank()) { "The gateway did not return the next indexing cursor. Check the saved index before continuing." }
-                }
-            }
+            if (action == "index") verifyIndexAcknowledgement(result, payload, background, cancelJob, controlJob, attempt)
             try {
                 verifyAdmission(context, expectedGatewayProfileUid, admitted)
             } catch (changed: GatewayGraphAdmissionException) {
@@ -394,6 +379,34 @@ class GatewayGraphRepository @Inject constructor(
     }
 
     private data class Admission(val connection: ToolConnection, val profile: PlatformV2, val gateway: PlatformV2, val preferences: GitHubChatProfileOverride)
+
+    private fun verifyIndexAcknowledgement(
+        result: JsonObject,
+        payload: JsonObject,
+        background: Boolean,
+        cancelJob: Boolean,
+        controlJob: Boolean,
+        attempt: String?
+    ) {
+        if (background || cancelJob) {
+            val job = result["index_job"] as? JsonObject
+            if (job?.text("id").isNullOrBlank() || job?.text("state").isNullOrBlank()) throw GatewayGraphIntegrityException("GRAPH_JOB_ACK_MISSING", "The gateway did not confirm its saved indexing job. Check the saved status before continuing.")
+            if (controlJob && job?.text("id") != payload.text("job_id")) throw GatewayGraphIntegrityException("GRAPH_JOB_CHANGED", "The indexing reply belongs to a different saved job. Check its status before continuing.")
+            if (background && !cancelJob && attempt != job?.text("request_id") && (job?.get("accepted_request_ids") as? JsonArray).orEmpty().none { (it as? JsonPrimitive)?.contentOrNull == attempt }) throw GatewayGraphIntegrityException("GRAPH_JOB_ACK_MISSING", "The saved job has not acknowledged this request. Check its status before continuing.")
+        } else {
+            check(result["has_more"] in setOf(JsonPrimitive(true), JsonPrimitive(false))) { "The gateway did not confirm the index batch outcome. Check the saved index before continuing." }
+            check(result["has_more"] != JsonPrimitive(true) || !result.text("index_cursor").isNullOrBlank()) { "The gateway did not return the next indexing cursor. Check the saved index before continuing." }
+        }
+    }
+
+    private fun verifySavedJobControl(payload: JsonObject, saved: JsonObject) {
+        val job = saved["index_job"] as? JsonObject
+        if (payload.text("job_id").isNullOrBlank() || payload.text("job_id") != job?.text("id")) {
+            throw GatewayGraphIntegrityException("GRAPH_JOB_CHANGED", "The saved indexing job changed. Refresh its status before changing it.")
+        }
+        val jobGeneration = (payload["job_generation"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        if (jobGeneration == null || jobGeneration < 1 || payload["job_generation"] != job?.get("generation")) throw GatewayGraphIntegrityException("GRAPH_JOB_CHANGED", "The saved indexing job was replaced. Refresh its status before controlling the current job.")
+    }
 
     private suspend fun admission(context: GitHubConversationContext, expectedGatewayProfileUid: String?, requirePersistentMemory: Boolean = true): Admission {
         val connection = connections.getConnection(context.connectionUid)

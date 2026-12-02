@@ -143,10 +143,14 @@ internal object ToolReplayPreparation {
         )
         val finalCalls = fitted.first.flatMap { it.calls }.associateBy { it.callId }
         val finalResults = fitted.first.flatMap { it.results }.associateBy { it.callId }
-        if (fitted.second > allowance || finalCalls[id] != originalCall ||
+        if (
+            fitted.second > allowance ||
+            finalCalls[id] != originalCall ||
             finalResults[id]?.let { ToolResultDeliveryProof.matches(it, expected, cache) } != true ||
             pendingIds.any { finalCalls[it] != callsById[it] && it != id }
-        ) return current
+        ) {
+            return current
+        }
         return fitted
     }
 

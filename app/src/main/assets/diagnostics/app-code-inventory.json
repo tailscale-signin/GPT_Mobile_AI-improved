@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "7d0e1dcb0539f95ced76fde64144d2d75653d33b69b94d054bcc76d75672d5eb",
+  "source_digest": "64b22a60ee6a75a68b84446aee0b3d4721c111d50d9127c60f9076552825db9b",
   "file_count": 3464,
-  "indexed_line_count": 602752,
+  "indexed_line_count": 602844,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 289,
-      "indexed_line_count": 53341
+      "indexed_line_count": 53400
     },
     {
       "id": "agent_tools",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 375,
-      "indexed_line_count": 72363
+      "indexed_line_count": 72396
     },
     {
       "id": "research",
@@ -2517,8 +2517,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "2407fdb1d7f92a609d9edf1e80204918a5334c012fa191862a3458294ec23ee4",
-      "indexed_lines": 118
+      "sha256": "2dfb3fefb5b9e892a62e475b31ee5235fa852f4638847cf768d1fb3c947520b7",
+      "indexed_lines": 177
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplaySafety.kt",
@@ -7809,7 +7809,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogReader.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "d59d39c9b37a5b0ed8391751732ef80be8dfa7ffb0b91e19511bea7baa032df0",
+      "sha256": "46e23ba6f3a0c202c2462ce1e04a631324167044ebc73dbba38fa67c2f6f20df",
       "indexed_lines": 129
     },
     {
@@ -8089,8 +8089,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "7bfd059642e831c7d1729fd834e5d23fdb9321a15c6eaf136d38007b65d83d92",
-      "indexed_lines": 280
+      "sha256": "3bf224829ad3aba053ee87933b26350a825218aa05233562120c0615a596c2b5",
+      "indexed_lines": 288
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubElapsedTime.kt",
@@ -8747,8 +8747,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "dc3c5ce588f5d8ffe3087c99fc2cbb959700058113e65bee590b9b51b4236218",
-      "indexed_lines": 109
+      "sha256": "35c59f067f74e72275be805a8c523766650ac5506faf4bee5a57749a45b7c33d",
+      "indexed_lines": 111
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadValidation.kt",
@@ -8880,8 +8880,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "10936ee510c8d1a246ca65f70badf325716b701ff35c9f57199e56464163337b",
-      "indexed_lines": 223
+      "sha256": "c201065d718183ae583b97cdd52ef24c13fbb07b5147fbafa9de6c4b23f900a4",
+      "indexed_lines": 240
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt",
@@ -9265,8 +9265,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "06326380daa664989056a4f0e8322645228f0db2d563abecd56551ac52264501",
-      "indexed_lines": 187
+      "sha256": "9858d97bd31acdd33031841585d975c3c8e1d6d72d7f1e7c083ea2b861891fe0",
+      "indexed_lines": 193
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
@@ -9440,7 +9440,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "7fb44da061fa732c569921a8ebd5cb2a8efb6e435af4ac305bf14d2a073730c1",
+      "sha256": "050408d3a85f78241c7ad3bd32fc657e731def330695149cb87c14b970f8d0db",
       "indexed_lines": 3354
     },
     {

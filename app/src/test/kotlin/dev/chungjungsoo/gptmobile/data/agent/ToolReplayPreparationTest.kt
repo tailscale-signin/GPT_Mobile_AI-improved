@@ -24,8 +24,13 @@ class ToolReplayPreparationTest {
         val current = listOf(omitted, pending)
         val allowance = SavedPageReading.projectionTokens(original, cache)
         val fitted = ToolReplayPreparation.restoreSingleRequiredPage(
-            original, current to SavedPageReading.projectionTokens(current, cache), expected, allowance, cache,
-            setOf(pageCall.callId) + pending.calls.map { it.callId }, ReplayControl(null, listOf(required))
+            original,
+            current to SavedPageReading.projectionTokens(current, cache),
+            expected,
+            allowance,
+            cache,
+            setOf(pageCall.callId) + pending.calls.map { it.callId },
+            ReplayControl(null, listOf(required))
         )
         assertTrue(fitted.second <= allowance)
         assertEquals(pageCall, fitted.first.flatMap { it.calls }.single { it.callId == pageCall.callId })
@@ -43,7 +48,13 @@ class ToolReplayPreparationTest {
         val exact = ToolResultDeliveryProof.capture(page.results, cache)
         for ((expected, allowance) in listOf(mapOf(id to "0".repeat(64)) to 10_000, exact to projection.second)) {
             val fitted = ToolReplayPreparation.restoreSingleRequiredPage(
-                listOf(page), projection, expected, allowance, cache, setOf(id), ReplayControl(null, emptyList())
+                listOf(page),
+                projection,
+                expected,
+                allowance,
+                cache,
+                setOf(id),
+                ReplayControl(null, emptyList())
             )
             assertEquals(projection, fitted)
         }

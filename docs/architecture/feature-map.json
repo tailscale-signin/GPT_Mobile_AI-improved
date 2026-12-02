@@ -5241,9 +5241,9 @@
       "sha256": "4326fd1bb5623724b42ff45ea8b41db93b0ec5ec8438b81113b41a8faa60228c"
     },
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt": {
-      "blob_sha": "23f2b1ee2cbb8b3d3c8ba65849fcb3e890a46242",
-      "bytes": 53208,
-      "sha256": "aac8c36141c24694afa0566af1e3d76b133314ad5ecec3653cdec3e25f20d14c"
+      "blob_sha": "0ebedde145e87a88d909bb0a7e8f4394609d0f47",
+      "bytes": 53328,
+      "sha256": "7ed503a3037b34a3f7b168f1a32e243f244dda92c3542340f1311424cac074c1"
     },
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureCleanupScope.kt": {
       "blob_sha": "594708308d1f29304a358573150bee8bfba9546f",

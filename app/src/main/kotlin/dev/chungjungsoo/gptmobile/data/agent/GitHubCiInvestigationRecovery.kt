@@ -496,8 +496,11 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         val runs = observedRuns.filter {
             !GitHubCiReadProgress.utility(it) &&
                 (
-                    it.text("status") == "completed" && (!diagnosisOnly || it.text("conclusion") in FAILED_CONCLUSIONS) ||
-                        diagnosisOnly && it.text("status") == "in_progress" && it.positiveLong("id") in checkRunIds
+                    it.text("status") == "completed" &&
+                        (!diagnosisOnly || it.text("conclusion") in FAILED_CONCLUSIONS) ||
+                        diagnosisOnly &&
+                        it.text("status") == "in_progress" &&
+                        it.positiveLong("id") in checkRunIds
                     )
         }.sortedBy { it.text("conclusion") !in FAILED_CONCLUSIONS }
         // Diagnosis and inventory are distinct. Use a known failing attempt first,

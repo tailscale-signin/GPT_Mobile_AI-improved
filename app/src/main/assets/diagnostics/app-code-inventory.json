@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "2637961779b80e2513115feb4a80732a1c9f40009922230fa9df04745eec363a",
+  "source_digest": "4eeb989a39ce65181ab47549f3aa15d01a38a56c1c98997769fd096b53728981",
   "file_count": 3464,
-  "indexed_line_count": 604146,
+  "indexed_line_count": 604159,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 289,
-      "indexed_line_count": 53601
+      "indexed_line_count": 53604
     },
     {
       "id": "agent_tools",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 375,
-      "indexed_line_count": 72805
+      "indexed_line_count": 72815
     },
     {
       "id": "research",
@@ -1649,8 +1649,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiInvestigationRecovery.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "38d147e29ca2ed7a28843df6332e3ab0ccc9730e9d03fbd5197f668d94d99c4c",
-      "indexed_lines": 859
+      "sha256": "292140157d0184eaf9f8397c4e445b0479645bc97b5307b413961c9b605fe594",
+      "indexed_lines": 862
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiReadProgress.kt",
@@ -8208,8 +8208,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "aac8c36141c24694afa0566af1e3d76b133314ad5ecec3653cdec3e25f20d14c",
-      "indexed_lines": 734
+      "sha256": "7ed503a3037b34a3f7b168f1a32e243f244dda92c3542340f1311424cac074c1",
+      "indexed_lines": 744
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt",

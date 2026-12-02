@@ -428,10 +428,12 @@ class GitHubProgressContinuationTest {
             put("execution", requireNotNull(GitHubComparisonPage.withGeneration(null, generation)))
             put("result", data)
         }
-        val verdict = JsonObject(report() + buildJsonObject {
-            put("binding", "selected")
-            put("stage_budget", buildJsonObject { put("acquisition_allowed", true) })
-        })
+        val verdict = JsonObject(
+            report() + buildJsonObject {
+                put("binding", "selected")
+                put("stage_budget", buildJsonObject { put("acquisition_allowed", true) })
+            }
+        )
         val tools = listOf(GitHubOperationTool.definition("github_context"))
         val observations = mapOf("gap" to failure)
         fun next(rows: Map<String, JsonObject> = observations, candidate: JsonObject = verdict, available: List<AgentToolDefinition> = tools, calls: Int = 30, millis: Long = 1000) =

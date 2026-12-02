@@ -24,9 +24,15 @@ internal object GitHubRequestCompletion {
     private val sessionReviewSource = Regex("(?i)\\b(?:sessions?|captures?|diagnostic exports?|(?:this|current|github)\\s+interactions?|(?:app|diagnostic|saved|retained|attached|this|these)\\s+(?:logs?|traces?))\\b")
 
     /** Shared routing view; the original request remains unchanged in the acceptance contract. */
-    fun intentText(task: String): String = GitHubRequestMaterial.project(GitHubTaskContinuity.request(task)).intent
-        .lineSequence().filterNot(GitHubIntegrationTestMode::metadataLine).joinToString("\n")
-        .replaceFirst(Regex("(?i)^(?:please[, ]+|i (?:want|need|would like) you to |can you |could you )+"), "").trim()
+    fun intentText(task: String): String {
+        val request = GitHubTaskContinuity.request(task)
+        // A recognized interface question must retain its modality. Stripping
+        // "can you" first turns a capability inquiry into an execution command.
+        if (GitHubCapabilityRequest.from(request) != null) return request
+        return GitHubRequestMaterial.project(request).intent
+            .lineSequence().filterNot(GitHubIntegrationTestMode::metadataLine).joinToString("\n")
+            .replaceFirst(Regex("(?i)^(?:please[, ]+|i (?:want|need|would like) you to |can you |could you )+"), "").trim()
+    }
 
     fun requestsExecution(task: String): Boolean = requestsAction(intentText(task))
 

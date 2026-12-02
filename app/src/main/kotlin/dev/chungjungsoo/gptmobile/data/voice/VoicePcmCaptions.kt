@@ -12,7 +12,8 @@ internal data class VoicePcmCue(
     val streamStart: Long = -1,
     val startByte: Int = -1,
     val endByte: Int = -1,
-    val revision: Int = 0
+    val revision: Int = 0,
+    val deferredOnset: Boolean = false
 )
 
 /** The pinned pack produces 600 PCM samples per predicted duration unit, at the requested speed. */
@@ -119,7 +120,8 @@ internal class VoicePcmCaptions {
     /**
      * Replace only caption events in a validated acoustic window. The update cannot change
      * produced PCM, the presentation watermark, AudioTrack state, or a native-duration cue.
-     * Late completed words are omitted; the active word keeps its already-presented onset.
+     * Late completed words are omitted. A corrected onset still ahead of presentation
+     * must not keep an estimated word highlighted before its actual speech.
      */
     @Synchronized fun replaceStream(streamStart: Long, startByte: Int, endByte: Int, cues: List<VoicePcmCue>): Boolean {
         if (streamStart !in 0..produced || startByte < 0 || endByte <= startByte || cues.isEmpty() || cues.size > VoiceStreamFrames.MAX_CUES) return false
@@ -156,15 +158,18 @@ internal class VoicePcmCaptions {
         acousticWindows.removeAll { it.streamStart == streamStart && it.startByte >= startByte && it.endByte <= endByte }
         acousticWindows.addLast(AcousticWindow(streamStart, startByte, endByte))
         val sourceWatermark = presentedSource[streamStart] ?: 0
+        fun sameActiveWord(cue: VoicePcmCue): Boolean = active != null &&
+            !active.range.isEmpty() &&
+            affected(active) &&
+            active.startByte == cue.startByte &&
+            active.endByte == cue.endByte &&
+            active.segment == cue.segment &&
+            active.range == cue.range
         val future = cues.filter { it.endFrame > lastConsumed && it.startByte >= sourceWatermark }.map { cue ->
             if (active != null &&
-                !active.range.isEmpty() &&
-                affected(active) &&
-                active.startByte == cue.startByte &&
-                active.endByte == cue.endByte &&
-                active.segment == cue.segment &&
-                active.range == cue.range &&
+                sameActiveWord(cue) &&
                 active.frame <= lastConsumed &&
+                cue.frame <= lastConsumed &&
                 cue.endFrame > active.frame
             ) {
                 cue.copy(frame = active.frame)
@@ -174,9 +179,10 @@ internal class VoicePcmCaptions {
         }
         pending.removeAll(::affected)
         if (active != null && !active.range.isEmpty() && affected(active) && future.none { it.frame <= lastConsumed && it.endFrame > lastConsumed }) {
-            // Do not mutate the visible word while focus is paused. The next advancing
-            // presentation clears it before the next valid acoustic word can appear.
-            pending.addLast(active.copy(frame = minOf(active.endFrame, lastConsumed), range = IntRange.EMPTY))
+            // Clear premature emphasis on the next advancing presentation. A deferred
+            // onset is not a completed word, so its source end must stay uncommitted.
+            val deferred = future.any { sameActiveWord(it) && it.frame > lastConsumed }
+            pending.addLast(active.copy(frame = minOf(active.endFrame, lastConsumed), range = IntRange.EMPTY, deferredOnset = deferred))
         }
         for (cue in future) {
             pending.addLast(cue)
@@ -385,7 +391,7 @@ internal class VoicePcmCaptions {
 
     private fun commitSource(cue: VoicePcmCue) {
         if (cue.streamStart < 0 || cue.startByte < 0) return
-        val boundary = if (cue.range.isEmpty()) cue.endByte else cue.startByte
+        val boundary = if (cue.range.isEmpty() && !cue.deferredOnset) cue.endByte else cue.startByte
         presentedSource[cue.streamStart] = maxOf(presentedSource[cue.streamStart] ?: 0, boundary)
     }
 

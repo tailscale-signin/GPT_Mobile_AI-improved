@@ -221,7 +221,7 @@ class PocketForcedCaptionIntegrationTest {
         engine.close()
     }
 
-    @Test fun acousticRevisionCannotReviveAnEarlierWordAfterTheReaderAlreadyReachedTheNextWord() {
+    @Test fun aCorrectedFutureOnsetClearsPrematureEmphasisWithoutRevivingEarlierWords() {
         val text = "Hello world"
         val frames = VoiceStreamFrames(text)
         val captions = VoicePcmCaptions()
@@ -237,7 +237,7 @@ class PocketForcedCaptionIntegrationTest {
         assertEquals(1_000L, captions.active()?.frame)
 
         // The old word now overlaps the clock and the current word moves into the future.
-        // Neither acoustic correction may rewind a source position already presented.
+        // Do not replay the earlier word or keep highlighting the prematurely displayed one.
         val update = checkNotNull(
             frames.captionUpdate(
                 VoiceCaptionUpdate(
@@ -262,10 +262,18 @@ class PocketForcedCaptionIntegrationTest {
                 }
             )
         )
-        for (frame in listOf(1_500L, 1_700L, 1_800L, 2_799L)) {
+        // A pause cannot consume new events. As soon as presentation resumes, the
+        // premature word clears, and only the acoustically measured onset restores it.
+        assertEquals(null, captions.consumed(1_500, advancing = false))
+        assertEquals(6..10, captions.active()?.range)
+        captions.consumed(1_501)
+        assertEquals(IntRange.EMPTY, captions.active()?.range)
+        captions.consumed(1_799)
+        assertEquals(IntRange.EMPTY, captions.active()?.range)
+        for (frame in listOf(1_800L, 2_799L)) {
             captions.consumed(frame)
             assertEquals(6..10, captions.active()?.range)
-            assertEquals(1_000L, captions.active()?.frame)
+            assertEquals(1_800L, captions.active()?.frame)
         }
         captions.consumed(2_800)
         assertEquals(IntRange.EMPTY, captions.active()?.range)

@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringApi
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringApiFactory
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepository
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRequestRejected
 import dev.chungjungsoo.gptmobile.data.github.GatewayOwnedTurnPolicy
@@ -46,7 +47,7 @@ class GatewayChatSubmission @Inject constructor(
         if (!chats.researchPersistenceAllowed(request.chatId)) return null
         if (GitHubTaskContinuity.localAuditTopic(request.userMessages, tools, request.platform.uid, staged = request.stage != null) != null) {
             // A resumed run may already belong to the Gateway even if its text now qualifies for a local report.
-            val bound = engineering.bindingHeaders(request.chatId).firstOrNull { it.request.requestId == request.runId || it.localRunId == request.runId }
+            val bound = retainedCommand(request, engineering.bindingHeaders(request.chatId))
             return bound?.let { GatewayChatHandoff(it.job != null) }
         }
         val repair = tools?.githubDraftRepair
@@ -54,7 +55,7 @@ class GatewayChatSubmission @Inject constructor(
         // Repair admission must reconcile its retained command before any new work,
         // but ordinary Gateway conversations are not engineering jobs and must not
         // probe the engineering binding store merely because GitHub context exists.
-        var existing = if (repair == null || context == null) null else engineering.bindings(request.chatId).singleOrNull { it.request.requestId == request.runId }
+        var existing = if (repair == null || context == null) null else retainedCommand(request, engineering.bindings(request.chatId))
         if (repair != null) {
             if (existing == null) {
                 workspace.verifyRepair(requireNotNull(context), repair)
@@ -82,7 +83,7 @@ class GatewayChatSubmission @Inject constructor(
             return null
         }
         if (existing == null && repair == null && context != null) {
-            existing = engineering.bindings(request.chatId).singleOrNull { it.request.requestId == request.runId }
+            existing = retainedCommand(request, engineering.bindings(request.chatId))
         }
         if (request.stage == null && tools?.combined == null) {
             engineering.conversationWriteBlocker(request.chatId)?.let { error(it) }
@@ -148,8 +149,29 @@ class GatewayChatSubmission @Inject constructor(
         }
     }
 
+    /** A local handoff must enforce the same ownership boundary as server admission. */
+    private fun retainedCommand(request: AgentRunRequest, bindings: List<GatewayEngineeringBinding>): GatewayEngineeringBinding? {
+        val matches = bindings.filter { it.request.requestId == request.runId || it.localRunId == request.runId }
+        check(matches.size <= 1) { "GATEWAY_COMMAND_OWNERSHIP_AMBIGUOUS: Reconcile the saved command before submitting another turn." }
+        val binding = matches.singleOrNull() ?: return null
+        val retainedProfile = binding.request.profileId ?: binding.executionSelection?.profileUid
+        check(retainedProfile == request.platform.uid && (binding.executionSelection == null || binding.executionSelection.profileUid == request.platform.uid)) {
+            "GATEWAY_COMMAND_PROFILE_MISMATCH: Reconnect to the original saved execution profile."
+        }
+        val user = request.userMessages.lastOrNull()
+        check(
+            binding.chatId == request.chatId &&
+                binding.localRunId == request.runId &&
+                binding.localUserMessageId == user?.id &&
+                binding.localAssistantMessageId == request.assistantMessage.id &&
+                binding.request.objective == user?.content &&
+                binding.request.model == request.platform.model
+        ) { "GATEWAY_COMMAND_TURN_MISMATCH: Reconcile the original saved turn before continuing." }
+        return binding
+    }
+
     private suspend fun retainedHandoff(request: AgentRunRequest, failure: Exception): GatewayChatHandoff {
-        val retained = engineering.bindings(request.chatId).singleOrNull { it.request.requestId == request.runId }
+        val retained = retainedCommand(request, engineering.bindings(request.chatId))
         if (retained?.job != null) return GatewayChatHandoff(true)
         if (failure is GatewayEngineeringRequestRejected && !failure.commandOutcomeUnknown) throw failure
         return if (retained != null) GatewayChatHandoff(false) else throw failure

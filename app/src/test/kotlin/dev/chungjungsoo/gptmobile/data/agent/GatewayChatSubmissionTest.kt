@@ -49,7 +49,7 @@ class GatewayChatSubmissionTest {
     private val binding = GatewayEngineeringBinding(
         "profile",
         request.platform.apiUrl,
-        GatewayEngineeringRequest("owner/repo", "fix/selected", "trunk", request.userMessages.single().content, "chat-selected-model", chatId = 4, requestId = "stable-command"),
+        GatewayEngineeringRequest("owner/repo", "fix/selected", "trunk", request.userMessages.single().content, "chat-selected-model", chatId = 4, requestId = "stable-command", profileId = "profile"),
         localUserMessageId = 8,
         localAssistantMessageId = 9,
         localRunId = "stable-command"
@@ -104,20 +104,49 @@ class GatewayChatSubmissionTest {
 
     @Test fun auditFollowUpReconcilesOnlyItsOwnSavedCommandBeforeLocalReporting() = runTest {
         val topic = request.userMessages.single().copy(content = "Audit this GitHub session")
-        val followUp = topic.copy(id = topic.id + 1, content = "Please analyze and report.")
-        val report = request.copy(userMessages = listOf(topic, followUp))
+        val followUp = topic.copy(id = 10, content = "Please analyze and report.")
+        val report = request.copy(userMessages = listOf(topic, followUp), assistantMessage = request.assistantMessage.copy(id = 11, linkedMessageId = 10))
+        val reportBinding = binding.copy(request = binding.request.copy(objective = followUp.content), localUserMessageId = 10, localAssistantMessageId = 11)
         coEvery { chats.researchPersistenceAllowed(4) } returns true
         coEvery { engineering.bindingHeaders(4) } returns emptyList()
         assertNull(service.submitIfSupported(report))
-        coEvery { engineering.bindingHeaders(4) } returns listOf(binding.copy(localRunId = "another", request = binding.request.copy(requestId = "another")))
+        coEvery { engineering.bindingHeaders(4) } returns listOf(reportBinding.copy(localRunId = "another", request = reportBinding.request.copy(requestId = "another")))
         assertNull(service.submitIfSupported(report))
-        coEvery { engineering.bindingHeaders(4) } returns listOf(binding)
+        coEvery { engineering.bindingHeaders(4) } returns listOf(reportBinding)
         assertFalse(requireNotNull(service.submitIfSupported(report)).accepted)
         val job = GatewayEngineeringJob("job", "owner/repo", "fix/selected", state = "RUNNING", revision = 1, createdAt = 1.0, deadline = 2.0, message = "Working")
-        coEvery { engineering.bindingHeaders(4) } returns listOf(binding.copy(job = job))
+        coEvery { engineering.bindingHeaders(4) } returns listOf(reportBinding.copy(job = job))
         assertTrue(requireNotNull(service.submitIfSupported(report)).accepted)
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
         coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun ambiguousOrForeignRetainedCommandsCannotBecomeLocalHandoffs() = runTest {
+        supported()
+        val foreign = binding.copy(request = binding.request.copy(profileId = "foreign"))
+        val stale = binding.copy(request = binding.request.copy(objective = "Old task"))
+        val wrongModel = binding.copy(request = binding.request.copy(model = "old-model"))
+        for ((records, code) in listOf(
+            listOf(binding, binding) to "GATEWAY_COMMAND_OWNERSHIP_AMBIGUOUS",
+            listOf(foreign) to "GATEWAY_COMMAND_PROFILE_MISMATCH",
+            listOf(stale) to "GATEWAY_COMMAND_TURN_MISMATCH",
+            listOf(wrongModel) to "GATEWAY_COMMAND_TURN_MISMATCH"
+        )) {
+            coEvery { engineering.bindings(4) } returns records
+            val failure = runCatching { service.submitIfSupported(request) }.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().contains(code))
+        }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun rejectedSubmissionCannotAdoptAForeignReceiptDuringRecovery() = runTest {
+        supported()
+        val foreign = binding.copy(request = binding.request.copy(profileId = "foreign"))
+        coEvery { engineering.bindings(4) } returnsMany listOf(emptyList(), listOf(foreign))
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws IllegalStateException("reply lost")
+        val failure = runCatching { service.submitIfSupported(request) }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("GATEWAY_COMMAND_PROFILE_MISMATCH"))
     }
 
     @Test

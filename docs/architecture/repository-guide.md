@@ -76,6 +76,11 @@ several accounts are available, new chats require an explicit account/host
 selection. A lost or disabled selection cannot fall through to another account;
 saved conversations keep their existing connection binding.
 
+The proposed [Intelligence Engine 5.0 complete feature architecture](intelligence-engine-5.0-complete-feature-architecture.md)
+defines the 50-feature target across execution, reasoning, repository intelligence,
+evidence, and qualification. It is a specification, not proof that every feature
+is implemented or qualified.
+
 GitHub chat opens on the selected repository and branch. The empty composer offers editable starting questions. The expanded chat header shows the branch and live progress, with actions for repository files, checks, maps, task details and staged changes. Its saved collapse preference removes all header content except a 48 dp expand arrow; hidden controls leave touch and accessibility traversal. Header changes do not refresh the repository or restart generation.
 
 A selected GitHub plugin in ordinary chat and the dedicated GitHub screen use

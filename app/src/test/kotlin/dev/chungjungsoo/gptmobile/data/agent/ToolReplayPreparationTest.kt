@@ -12,6 +12,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolReplayPreparationTest {
+    @Test fun exactSinglePageRefitRecoversACompactedOwedBodyWithinTheOriginalAllowance() = runTest {
+        val cache = ToolExchangeCompactor.RenderCache()
+        val required = instruction()
+        val pageCall = ProviderEvent.ToolCall("owed-page", "github_context", buildJsonObject { put("action", "commits") })
+        val page = AgentToolExchange(listOf(pageCall), listOf(AgentToolResult(pageCall.callId, ToolResultContent.Text("original page ".repeat(100)), false)))
+        val pending = exchange("Pending result remains intact.", listOf(required))
+        val original = listOf(page, pending)
+        val expected = ToolResultDeliveryProof.capture(page.results, cache)
+        val omitted = page.copy(results = page.results.map { it.copy(content = ToolResultContent.Text("compacted")) })
+        val current = listOf(omitted, pending)
+        val allowance = SavedPageReading.projectionTokens(original, cache)
+        val fitted = ToolReplayPreparation.restoreSingleRequiredPage(
+            original, current to SavedPageReading.projectionTokens(current, cache), expected, allowance, cache,
+            setOf(pageCall.callId) + pending.calls.map { it.callId }, ReplayControl(null, listOf(required))
+        )
+        assertTrue(fitted.second <= allowance)
+        assertEquals(pageCall, fitted.first.flatMap { it.calls }.single { it.callId == pageCall.callId })
+        assertEquals(expected, ToolResultDeliveryProof.capture(fitted.first.flatMap { it.results }.filter { it.callId == pageCall.callId }, cache))
+        assertTrue(required in fitted.first.flatMap { it.results }.flatMap { it.assistMetadata })
+        assertEquals(pending.results.single().content, fitted.first.flatMap { it.results }.single { it.callId == pending.results.single().callId }.content)
+    }
+
+    @Test fun exactSinglePageRefitCannotInventDigestOrRaiseAllowance() = runTest {
+        val cache = ToolExchangeCompactor.RenderCache()
+        val page = exchange("original page ".repeat(100), emptyList())
+        val id = page.calls.single().callId
+        val current = listOf(page.copy(results = page.results.map { it.copy(content = ToolResultContent.Text("compacted")) }))
+        val projection = current to SavedPageReading.projectionTokens(current, cache)
+        val exact = ToolResultDeliveryProof.capture(page.results, cache)
+        for ((expected, allowance) in listOf(mapOf(id to "0".repeat(64)) to 10_000, exact to projection.second)) {
+            val fitted = ToolReplayPreparation.restoreSingleRequiredPage(
+                listOf(page), projection, expected, allowance, cache, setOf(id), ReplayControl(null, emptyList())
+            )
+            assertEquals(projection, fitted)
+        }
+    }
+
     @Test fun measuredRefitFitsTheReportedTenTokenOverrunWithoutRaisingTheCeiling() = runTest {
         assertReportedBudgetFits(2998, 10)
     }

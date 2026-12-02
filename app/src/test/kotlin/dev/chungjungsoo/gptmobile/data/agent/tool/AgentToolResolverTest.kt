@@ -57,6 +57,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentToolResolverTest {
+    @Test fun explicitGitHubMcpWorkspaceReceivesLivePreflightEvenWithACustomEndpoint() {
+        val custom = connection("selected", ToolConnectionType.MCP, "https://gateway.example.invalid/mcp")
+        val other = connection("other", ToolConnectionType.MCP, "https://api.githubcopilot.com/mcp/")
+        assertTrue(custom.requiresGitHubRepositoryPreflight("selected"))
+        assertFalse(custom.requiresGitHubRepositoryPreflight(null))
+        assertFalse(other.requiresGitHubRepositoryPreflight("selected"))
+        assertTrue(other.requiresGitHubRepositoryPreflight(null))
+        assertFalse(connection("selected", ToolConnectionType.GITHUB).requiresGitHubRepositoryPreflight("selected"))
+    }
+
     @Test fun voiceDiscoversEveryEnabledConnectionOnceAndReleasesThePreparedSchemas() = runBlocking {
         val profile = PlatformV2(uid = "voice", name = "Voice", enabled = true)
         val dao = ResolverFakeToolConnectionDao()

@@ -114,8 +114,18 @@ internal object GitHubTestChecklist {
             } else {
                 (arguments["per_page"] as? JsonPrimitive)?.intOrNull ?: issuingSize ?: GitHubComparisonPage.DEFAULT_SIZE
             }
-            val expected = comparisonPageArguments(recipe.text("tool"), arguments, issuer?.text("repository"), issuedSize)
-            val observed = comparisonPageArguments(receipt.text("tool"), actual, issuer?.text("repository"), observedSize)
+            val observedData = data(receipt)
+            // Explicit continuation pins and implicit workspace selectors can describe
+            // the same immutable comparison. Do not let either hide a different pair.
+            if (issuingData != null && observedData != null &&
+                listOf("base_sha", "head_sha").any { key ->
+                    val expectedPin = GitHubInventoryQuery.commitSha(issuingData[key])
+                    val observedPin = GitHubInventoryQuery.commitSha(observedData[key])
+                    expectedPin != null && observedPin != null && expectedPin != observedPin
+                }
+            ) return false
+            val expected = comparisonPageArguments(recipe.text("tool"), arguments, issuer?.text("repository"), issuedSize, issuingData)
+            val observed = comparisonPageArguments(receipt.text("tool"), actual, issuer?.text("repository"), observedSize, observedData)
             return observed == expected ||
                 observed["verify_live"] == JsonPrimitive(true) &&
                 expected["verify_live"] != JsonPrimitive(true) &&
@@ -128,14 +138,26 @@ internal object GitHubTestChecklist {
     }
 
     /** Receipts use their observed size; legacy native comparisons explicitly retain their fixed 100 rows. */
-    internal fun comparisonPageArguments(tool: String, arguments: JsonObject, repository: String? = null, effectivePageSize: Int? = null): JsonObject {
+    internal fun comparisonPageArguments(tool: String, arguments: JsonObject, repository: String? = null, effectivePageSize: Int? = null, observedComparison: JsonObject? = null): JsonObject {
         if (tool.githubOperationFamily() != "github_context" || arguments["action"] != JsonPrimitive("changes") || "view_cursor" in arguments) return arguments
         val target = repository?.lowercase(java.util.Locale.ROOT)?.split('/')?.takeIf { it.size == 2 && it.all(String::isNotBlank) }
         val sameTarget = target != null &&
             ("owner" !in arguments && "repo" !in arguments || arguments.text("owner").lowercase(java.util.Locale.ROOT) == target[0] && arguments.text("repo").lowercase(java.util.Locale.ROOT) == target[1])
         val scope = if (sameTarget) mapOf("owner" to JsonPrimitive(requireNotNull(target)[0]), "repo" to JsonPrimitive(target[1])) else emptyMap()
+        val base = GitHubInventoryQuery.commitSha(observedComparison?.get("base_sha"))
+        val head = GitHubInventoryQuery.commitSha(observedComparison?.get("head_sha"))
+        // Normalize only an omitted selector or an exact full-SHA alias. A mutable
+        // branch name or conflicting pin remains part of its original identity.
+        fun compatible(keys: List<String>, pin: JsonPrimitive?) = pin != null && keys.all { key ->
+            key !in arguments || GitHubInventoryQuery.commitSha(arguments[key]) == pin
+        }
+        val pinned = if (compatible(listOf("base_sha", "base"), base) && compatible(listOf("commit_sha", "ref", "branch"), head)) {
+            (arguments - setOf("base", "ref", "branch")) + mapOf("base_sha" to requireNotNull(base), "commit_sha" to requireNotNull(head))
+        } else {
+            arguments
+        }
         return JsonObject(
-            arguments + scope + mapOf(
+            pinned + scope + mapOf(
                 "page" to (arguments["page"] ?: JsonPrimitive(1)),
                 "per_page" to (effectivePageSize?.let(::JsonPrimitive) ?: arguments["per_page"] ?: JsonPrimitive(GitHubComparisonPage.DEFAULT_SIZE)),
                 "include_patches" to (arguments["include_patches"] ?: JsonPrimitive(false)),

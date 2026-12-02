@@ -414,8 +414,11 @@ internal object GitHubReviewComparison {
                     }
                     if (previewCall != null) return state("COMPARISON_PAGES_PENDING", "Read a bounded changed-source sample at the pinned revisions before continuing the incomplete file inventory.", previewCall)
                 }
-                val pending = coverage.pending.firstOrNull()
-                if (pending != null) return state("COMPARISON_PAGES_PENDING", "The comparison has unread changed-file pages; retain the exact pair while following its continuation.", (pending["arguments"] as? JsonObject)?.let { call(pending.text("tool").githubOperationFamily(), it, issuedToolName = pending.text("tool")) })
+                val pendingCall = coverage.pending.firstNotNullOfOrNull { pending ->
+                    val arguments = pending["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
+                    call(pending.text("tool").githubOperationFamily(), arguments, issuedToolName = pending.text("tool"))
+                }
+                if (pendingCall != null) return state("COMPARISON_PAGES_PENDING", "The comparison has unread changed-file pages; retain the exact pair while following its continuation.", pendingCall)
                 if (!coverage.complete) return state("COMPARISON_PAGES_PENDING", "The comparison has unread or unverified changed-file pages; restore its exact continuation before asserting coverage.")
                 val work = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding)
                 sourceWork = work

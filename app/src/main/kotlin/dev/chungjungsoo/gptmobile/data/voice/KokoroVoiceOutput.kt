@@ -604,7 +604,19 @@ internal class KokoroVoiceOutput(
     ) {
         val id = UUID.randomUUID().toString()
         val startedAt = SystemClock.elapsedRealtime()
-        val captions = VoicePcmCaptions(preferAcousticCorrections = key.factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU)
+        val captionDiagnosticEpoch = AppLogRecorder.operationCaptureEpoch().takeIf {
+            key.factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU && privacy?.enabled != true
+        }
+        val captions = VoicePcmCaptions(
+            preferAcousticCorrections = key.factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU,
+            observeCorrections = captionDiagnosticEpoch != null
+        )
+        val captionWindowObservations = AtomicLong()
+        val captionWindowsAccepted = AtomicLong()
+        val captionWordsScheduled = AtomicLong()
+        val captionWordsExpired = AtomicLong()
+        val estimatedCueCrossings = AtomicLong()
+        val acousticCueCrossings = AtomicLong()
         val segments = VoiceReplyTextQueue(MAX_SEGMENTS)
         val pcm = ArrayBlockingQueue<VoicePcmSlice>(KokoroPcmBatches.QUEUE_BATCHES)
         val firstPcmOrTerminal = CountDownLatch(1)
@@ -615,7 +627,8 @@ internal class KokoroVoiceOutput(
         @Volatile var nativePhrase: NativePhraseInFlight? = null
         val enqueuedFrames = AtomicLong()
         val consumedFrames = AtomicLong()
-        var presentedFrames = 0L
+
+        @Volatile var presentedFrames = 0L
         var lastCaptionFrame = 0L
         var lastCaptionUpdate = 0L
         var captionPlaying: Boolean? = null
@@ -1505,25 +1518,82 @@ internal class KokoroVoiceOutput(
         if (active !== playback || closed) return
         // Only the small frame-history read shares the producer's stream monitor.
         // Projection, replacement and observer callbacks cannot hold the next PCM packet.
-        val mapped = stream.captionUpdate(update) ?: return
+        val mapped = stream.captionUpdate(update)
+        if (mapped == null) {
+            captionWindowDiagnostic(playback, update, if (update.wordCues.isEmpty()) "NO_ACOUSTIC_CUES" else "FRAME_MAP_REJECTED")
+            return
+        }
         val captions = try {
             project(mapped.cues)
         } catch (_: IllegalArgumentException) {
+            captionWindowDiagnostic(playback, update, "SOURCE_MAP_REJECTED")
             return
         } catch (_: IllegalStateException) {
+            captionWindowDiagnostic(playback, update, "SOURCE_MAP_REJECTED")
             return
         }
         val replacement = captions.map { (segment, text, cue) ->
             VoicePcmCue(streamStart + cue.startFrame, segment, text, cue.range, streamStart + cue.endFrame, cue.provenance, streamStart, cue.startByte, cue.endByte)
         }
         if (active !== playback || closed) return
-        if (!playback.captions.replaceStream(streamStart, mapped.startByte, mapped.endByte, replacement)) return
+        val observation = playback.captions.replaceStreamObserved(streamStart, mapped.startByte, mapped.endByte, replacement)
+        if (observation == null) {
+            captionWindowDiagnostic(playback, update, "QUEUE_REJECTED")
+            return
+        }
+        captionWindowDiagnostic(playback, update, "QUEUE_ACCEPTED", observation)
         runCatching {
             for ((segment, _, cue) in captions) {
                 playback.measurements?.captionsPrepared(segment, listOf(cue.range))
                 playback.measurements?.captionTimingObserved(segment, cue.range, cue.provenance)
             }
         }
+    }
+
+    /** Opt-in bounded diagnostics; never include reply text, audio or source bytes. */
+    private fun captionWindowDiagnostic(playback: Playback, update: VoiceCaptionUpdate, outcome: String, observation: VoiceCaptionReplacementObservation? = null) {
+        val epoch = playback.captionDiagnosticEpoch ?: return
+        if (active !== playback || !AppLogRecorder.operationCaptureCurrent(epoch)) return
+        val ordinal = playback.captionWindowObservations.incrementAndGet()
+        if (observation != null) {
+            playback.captionWindowsAccepted.incrementAndGet()
+            playback.captionWordsScheduled.addAndGet(observation.queuedWords.toLong())
+            playback.captionWordsExpired.addAndGet(observation.expiredWords.toLong())
+        }
+        if (ordinal > 32) return
+        val status = update.alignmentEvidence?.status?.takeIf { value -> PocketCaptionStatus.entries.any { it.name == value } } ?: "UNOBSERVED"
+        val compared = observation?.comparedEstimates ?: 0
+        val minimum = observation?.minimumOnsetShiftFrames
+        val maximum = observation?.maximumOnsetShiftFrames
+        AppLogRecorder.recordCaptured(
+            epoch,
+            "VoiceTiming",
+            "kokoro_caption_window · playbackId=${playback.id} · window=$ordinal · outcome=$outcome · alignmentStatus=$status" +
+                " · measuredWords=${update.wordCues.size} · captionFrameAtApply=${observation?.captionFrame ?: "unobserved"}" +
+                " · presentedFrameAtObservation=${playback.presentedFrames} · scheduledWords=${observation?.queuedWords ?: "unobserved"}" +
+                " · expiredWords=${observation?.expiredWords ?: "unobserved"} · sourceBlockedWords=${observation?.sourceBlockedWords ?: "unobserved"}" +
+                " · recoveredWords=${observation?.recoveredWords ?: "unobserved"} · comparedEstimates=$compared" +
+                " · minimumOnsetShiftMs=${minimum?.let { it * 1_000 / VOICE_PCM_SAMPLE_RATE } ?: "unobserved"}" +
+                " · maximumOnsetShiftMs=${maximum?.let { it * 1_000 / VOICE_PCM_SAMPLE_RATE } ?: "unobserved"}" +
+                " · alignmentElapsedMs=${update.alignmentEvidence?.elapsedMs ?: "unobserved"}"
+        )
+    }
+
+    private fun captionTerminalDiagnostic(playback: Playback) {
+        val epoch = playback.captionDiagnosticEpoch ?: return
+        if (!AppLogRecorder.operationCaptureCurrent(epoch)) return
+        val evidence = playback.captionEngine?.captionAlignmentEvidence
+        val status = evidence?.status?.takeIf { value -> PocketCaptionStatus.entries.any { it.name == value } } ?: "UNOBSERVED"
+        AppLogRecorder.recordCaptured(
+            epoch,
+            "VoiceTiming",
+            "kokoro_caption_summary · playbackId=${playback.id} · alignmentStatus=$status" +
+                " · windowsObserved=${playback.captionWindowObservations.get()} · windowsAccepted=${playback.captionWindowsAccepted.get()}" +
+                " · scheduledWords=${playback.captionWordsScheduled.get()} · expiredWords=${playback.captionWordsExpired.get()}" +
+                " · estimatedCueCrossings=${playback.estimatedCueCrossings.get()} · acousticCueCrossings=${playback.acousticCueCrossings.get()}" +
+                " · modelAlignedWords=${evidence?.alignedWords ?: "unobserved"} · alignmentElapsedMs=${evidence?.elapsedMs ?: "unobserved"}" +
+                " · captionOffsetMs=${playback.captionOffsetMs} · clockBasis=${playback.clockBasis} · presentedFrames=${playback.presentedFrames}"
+        )
     }
 
     /** The synthesis worker owns the phrase. A full queue applies backpressure off main. */
@@ -2032,7 +2102,21 @@ internal class KokoroVoiceOutput(
         // Neither an ahead calibration offset nor newly generated PCM may move a
         // paused word. A refill may only clear an already-presented finalized word;
         // an explicit focus pause retains its current caption until focus returns.
-        val onWordCrossed: ((VoicePcmCue) -> Unit)? = playback.measurements?.let { observer -> { cue -> observer.captionClockCrossed(cue.segment, cue.range) } }
+        val onWordCrossed: ((VoicePcmCue) -> Unit)? = if (playback.measurements != null || playback.captionDiagnosticEpoch != null) {
+            { cue ->
+                playback.measurements?.captionClockCrossed(cue.segment, cue.range)
+                if (playback.captionDiagnosticEpoch != null) {
+                    when (cue.provenance) {
+                        VoiceWordCueProvenance.ESTIMATED -> playback.estimatedCueCrossings.incrementAndGet()
+                        VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT -> playback.acousticCueCrossings.incrementAndGet()
+                        else -> Unit
+                    }
+                }
+                Unit
+            }
+        } else {
+            null
+        }
         val changedCue = if (!advancing && reconcilePresentedCue) {
             playback.captions.reconcilePresented(captionFrames, presented, onWordCrossed)
         } else {
@@ -2202,6 +2286,7 @@ internal class KokoroVoiceOutput(
             playback.underruns
         }
         runCatching { playback.measurements?.terminal(underruns, playback.bufferRestarts, playback.longestRefillMs, playback.clockBasis, playback.route) }
+        runCatching { captionTerminalDiagnostic(playback) }
         if (cancelPreparation) cancelPendingPreparation(playback.key.factory, if (reason == "session_closed") VoicePreparationCancellationOrigin.OUTPUT_CLOSED else VoicePreparationCancellationOrigin.PLAYBACK_ENDED)
         runCatching { loaded?.engine?.cancel() }
         runCatching { audioManager?.abandonAudioFocusRequest(playback.focus) }

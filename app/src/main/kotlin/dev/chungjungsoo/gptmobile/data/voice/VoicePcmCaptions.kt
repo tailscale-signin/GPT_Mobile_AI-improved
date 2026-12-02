@@ -33,8 +33,24 @@ internal fun kokoroWordFrames(durations: LongArray, wordTokens: IntArray, wordCo
     }
 }
 
+/** Queue-local evidence, not a measurement of actual acoustic boundary accuracy. */
+internal data class VoiceCaptionReplacementObservation(
+    val captionFrame: Long,
+    val measuredWords: Int,
+    val queuedWords: Int,
+    val expiredWords: Int,
+    val sourceBlockedWords: Int,
+    val recoveredWords: Int,
+    val comparedEstimates: Int,
+    val minimumOnsetShiftFrames: Long?,
+    val maximumOnsetShiftFrames: Long?
+)
+
 /** PCM owns the clock. Synthesis cues and asynchronous acoustic corrections only observe it. */
-internal class VoicePcmCaptions(private val preferAcousticCorrections: Boolean = false) {
+internal class VoicePcmCaptions(
+    private val preferAcousticCorrections: Boolean = false,
+    private val observeCorrections: Boolean = false
+) {
     private val pending = ArrayDeque<VoicePcmCue>()
     private var produced = 0L
     private var current: VoicePcmCue? = null
@@ -47,6 +63,8 @@ internal class VoicePcmCaptions(private val preferAcousticCorrections: Boolean =
     private val acousticWindows = ArrayDeque<AcousticWindow>()
     private val presentedSource = mutableMapOf<Long, Int>()
     private val presentedAcousticSource = mutableMapOf<Long, Int>()
+    private data class EstimatedBoundary(val endByte: Int, val frame: Long)
+    private val presentedEstimates = linkedMapOf<Pair<Long, Int>, EstimatedBoundary>()
 
     @Synchronized fun streamStart(): Long = produced
 
@@ -125,8 +143,11 @@ internal class VoicePcmCaptions(private val preferAcousticCorrections: Boolean =
      * Late completed words are omitted. A corrected onset still ahead of presentation
      * must not keep an estimated word highlighted before its actual speech.
      */
-    @Synchronized fun replaceStream(streamStart: Long, startByte: Int, endByte: Int, cues: List<VoicePcmCue>): Boolean {
-        if (streamStart !in 0..produced || startByte < 0 || endByte <= startByte || cues.isEmpty() || cues.size > VoiceStreamFrames.MAX_CUES) return false
+    fun replaceStream(streamStart: Long, startByte: Int, endByte: Int, cues: List<VoicePcmCue>): Boolean =
+        replaceStreamObserved(streamStart, startByte, endByte, cues) != null
+
+    @Synchronized fun replaceStreamObserved(streamStart: Long, startByte: Int, endByte: Int, cues: List<VoicePcmCue>): VoiceCaptionReplacementObservation? {
+        if (streamStart !in 0..produced || startByte < 0 || endByte <= startByte || cues.isEmpty() || cues.size > VoiceStreamFrames.MAX_CUES) return null
         var previousByte = startByte
         var previousFrame = streamStart
         for (cue in cues) {
@@ -142,7 +163,7 @@ internal class VoicePcmCaptions(private val preferAcousticCorrections: Boolean =
                 cue.range.last >= cue.text.length ||
                 cue.provenance !in ACOUSTIC_PROVENANCE
             ) {
-                return false
+                return null
             }
             previousByte = cue.endByte
             previousFrame = cue.endFrame
@@ -153,10 +174,10 @@ internal class VoicePcmCaptions(private val preferAcousticCorrections: Boolean =
         if (active?.let { affected(it) && it.provenance == VoiceWordCueProvenance.NATIVE_DURATION } == true ||
             pending.any { affected(it) && it.provenance == VoiceWordCueProvenance.NATIVE_DURATION }
         ) {
-            return false
+            return null
         }
         // The bounded set also suppresses future provisional SDK updates in corrected windows.
-        if (acousticWindows.size >= VoiceIncrementalStreamLimits.MAX_CUES) return false
+        if (acousticWindows.size >= VoiceIncrementalStreamLimits.MAX_CUES) return null
         acousticWindows.removeAll { it.streamStart == streamStart && it.startByte >= startByte && it.endByte <= endByte }
         acousticWindows.addLast(AcousticWindow(streamStart, startByte, endByte))
         val provisionalWatermark = presentedSource[streamStart] ?: 0
@@ -198,6 +219,35 @@ internal class VoicePcmCaptions(private val preferAcousticCorrections: Boolean =
                 cue
             }
         }
+        // Compare only exact source identities. Prefer a cue the clock actually
+        // crossed to an estimate still waiting in the queue. Retain no source text.
+        val shifts = if (observeCorrections) {
+            cues.mapNotNull { cue ->
+                val estimated = presentedEstimates[streamStart to cue.startByte]?.takeIf { it.endByte == cue.endByte }?.frame
+                    ?: pending.firstOrNull {
+                        !it.range.isEmpty() &&
+                            it.provenance == VoiceWordCueProvenance.ESTIMATED &&
+                            it.streamStart == streamStart &&
+                            it.startByte == cue.startByte &&
+                            it.endByte == cue.endByte
+                    }?.frame
+                estimated?.let { cue.frame - it }
+            }
+        } else {
+            emptyList()
+        }
+        val expired = cues.count { it.endFrame <= lastConsumed }
+        val observation = VoiceCaptionReplacementObservation(
+            lastConsumed,
+            cues.size,
+            future.size,
+            expired,
+            cues.size - expired - future.size,
+            future.count { it.reconcilesEstimate },
+            shifts.size,
+            shifts.minOrNull(),
+            shifts.maxOrNull()
+        )
         pending.removeAll(::affected)
         if (active != null && !active.range.isEmpty() && affected(active) && future.none { it.frame <= lastConsumed && it.endFrame > lastConsumed }) {
             // Clear premature emphasis on the next advancing presentation. A deferred
@@ -212,7 +262,7 @@ internal class VoicePcmCaptions(private val preferAcousticCorrections: Boolean =
         val ordered = pending.sortedWith(compareBy<VoicePcmCue> { it.frame }.thenBy { if (it.range.isEmpty()) 0 else 1 })
         pending.clear()
         pending.addAll(ordered)
-        return true
+        return observation
     }
 
     /**
@@ -434,7 +484,15 @@ internal class VoicePcmCaptions(private val preferAcousticCorrections: Boolean =
             ) {
                 continue
             }
-            if (!next.range.isEmpty()) onWordCrossed?.invoke(next)
+            if (!next.range.isEmpty()) {
+                if (observeCorrections && next.provenance == VoiceWordCueProvenance.ESTIMATED && next.streamStart >= 0 && next.startByte >= 0) {
+                    val identity = next.streamStart to next.startByte
+                    presentedEstimates.remove(identity)
+                    presentedEstimates[identity] = EstimatedBoundary(next.endByte, next.frame)
+                    while (presentedEstimates.size > 128) presentedEstimates.remove(presentedEstimates.keys.first())
+                }
+                onWordCrossed?.invoke(next)
+            }
             commitSource(next)
             cue = next
         }

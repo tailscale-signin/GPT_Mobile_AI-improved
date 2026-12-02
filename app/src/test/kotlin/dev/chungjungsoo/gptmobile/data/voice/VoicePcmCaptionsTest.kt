@@ -8,6 +8,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePcmCaptionsTest {
+    @Test fun correctionDiagnosticsDistinguishExpiredQueuedAndPreviouslyEstimatedWords() {
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true, observeCorrections = true)
+        val text = "one two three"
+        captions.appendStream(
+            0,
+            text,
+            0,
+            listOf(
+                VoiceStreamCue(0..2, 0, 100, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3),
+                VoiceStreamCue(4..6, 100, 200, VoiceWordCueProvenance.ESTIMATED, startByte = 4, endByte = 7),
+                VoiceStreamCue(8..12, 200, 300, VoiceWordCueProvenance.ESTIMATED, startByte = 8, endByte = 13)
+            ),
+            1_000
+        )
+        captions.consumed(250)
+        val observation = requireNotNull(
+            captions.replaceStreamObserved(
+                0,
+                0,
+                13,
+                listOf(
+                    VoicePcmCue(50, 0, text, 0..2, 200, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 3),
+                    VoicePcmCue(200, 0, text, 4..6, 600, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 4, 7),
+                    VoicePcmCue(600, 0, text, 8..12, 900, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 8, 13)
+                )
+            )
+        )
+        assertEquals(250L, observation.captionFrame)
+        assertEquals(3, observation.measuredWords)
+        assertEquals(2, observation.queuedWords)
+        assertEquals(1, observation.expiredWords)
+        assertEquals(0, observation.sourceBlockedWords)
+        assertEquals(1, observation.recoveredWords)
+        assertEquals(3, observation.comparedEstimates)
+        assertEquals(50L, observation.minimumOnsetShiftFrames)
+        assertEquals(400L, observation.maximumOnsetShiftFrames)
+        assertEquals(4..6, captions.consumed(251)?.range)
+    }
+
+    @Test fun diagnosticsNeverTreatUnmatchedOrRejectedCuesAsMeasuredEstimateDifferences() {
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true, observeCorrections = true)
+        captions.appendStream(0, "", 0, emptyList(), 1_000)
+        val measured = VoicePcmCue(100, 0, "Olá", 0..2, 600, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 4)
+        assertNull(captions.replaceStreamObserved(0, 0, 4, listOf(measured.copy(endFrame = 1_001))))
+        val observation = requireNotNull(captions.replaceStreamObserved(0, 0, 4, listOf(measured)))
+        assertEquals(1, observation.queuedWords)
+        assertEquals(0, observation.comparedEstimates)
+        assertNull(observation.minimumOnsetShiftFrames)
+        assertNull(observation.maximumOnsetShiftFrames)
+    }
+
     @Test fun multilingualAcousticEvidenceCanRecoverWordsSkippedByFastSdkEstimates() {
         val text = "one two three"
         val captions = VoicePcmCaptions(preferAcousticCorrections = true)

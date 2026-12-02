@@ -31,13 +31,20 @@ class VoicePcmCaptionsTest {
         assertEquals(4..6, captions.consumed(410)?.range)
         assertEquals(8..12, captions.consumed(610)?.range)
         // Once actual acoustic progress is committed, a second result cannot rewind it.
-        assertTrue(captions.replaceStream(0, 0, 13, measured.mapIndexed { index, cue ->
-            when (index) {
-                0 -> cue.copy(endFrame = 650)
-                1 -> cue.copy(frame = 650, endFrame = 750)
-                else -> cue.copy(frame = 750)
-            }
-        }))
+        assertTrue(
+            captions.replaceStream(
+                0,
+                0,
+                13,
+                measured.mapIndexed { index, cue ->
+                    when (index) {
+                        0 -> cue.copy(endFrame = 650)
+                        1 -> cue.copy(frame = 650, endFrame = 750)
+                        else -> cue.copy(frame = 750)
+                    }
+                }
+            )
+        )
         captions.consumed(611)
         assertTrue(captions.active()?.range != 0..2)
     }

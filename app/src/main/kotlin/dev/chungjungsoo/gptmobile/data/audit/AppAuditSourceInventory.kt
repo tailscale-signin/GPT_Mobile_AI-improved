@@ -9,9 +9,9 @@ data class AppAuditSourceArea(val id: String, val label: String, val fileCount: 
 object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "0708110f44217f4bdb12f4738088b10b2969f4a0baa9e6d656d1ac160f27f608"
+    val sourceDigest: String = "b38aea4684f5edad8446de21731cc2468f74d62b85030d96b2e51dfab64f5ae8"
     val fileCount: Int = 3464
-    val lineCount: Int = 603696
+    val lineCount: Int = 603774
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -36,17 +36,17 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("local_inference", "Local inference and admission", 111, 14900),
         AppAuditSourceArea("gateway_client", "Android gateway client", 40, 7468),
         AppAuditSourceArea("network", "Networking and readiness", 119, 12360),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 375, 72694),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 375, 72707),
         AppAuditSourceArea("research", "Research and source acquisition", 115, 14259),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 47, 5095),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 111, 15363),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 113, 18242),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 159, 27286),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 56, 8339),
-        AppAuditSourceArea("voice_and_media", "Voice and media", 262, 44885),
+        AppAuditSourceArea("voice_and_media", "Voice and media", 262, 44924),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 2, 68),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
-        AppAuditSourceArea("gateway_software", "Companion gateway software", 301, 111340),
+        AppAuditSourceArea("gateway_software", "Companion gateway software", 301, 111366),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3067),
         AppAuditSourceArea("external_integrations", "External integration servers", 63, 6507),
         AppAuditSourceArea("other_production", "Additional production source", 62, 2875)

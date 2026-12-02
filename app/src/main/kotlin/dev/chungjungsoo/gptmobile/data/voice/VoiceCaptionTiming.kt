@@ -25,7 +25,8 @@ data class VoiceCaptionTiming(
     /** A source correction must describe the word at the observed presentation position. */
     internal fun authorizesSourceCorrection(): Boolean = reconcilesEstimate &&
         cueProvenance in setOf(VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT) &&
-        presentedFrame >= wordStartFrame && presentedFrame < wordEndFrame
+        presentedFrame >= wordStartFrame &&
+        presentedFrame < wordEndFrame
 
     /** Cosmetic interpolation cannot enter a later word or run on a stale observation. */
     fun frameAt(nowNanos: Long): Long {

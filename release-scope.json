@@ -329,7 +329,8 @@
     "Reconcile durable phone graph source frontiers after bounded index deadlines using a separately authorized revision-pinned status read, so productive partial batches continue instead of exhausting the transient-failure pause threshold.",
     "Add an x86-64 emulator-only Sopro smoke with exact APK and commit digests, synthetic reference audio, bounded receipts, and explicit refusal of physical-device ADB targets; it does not replace handset qualification.",
     "Add pinned Sopro host DSP parity tooling, Kotlin reference-frontend comparison, regression tests and its hash-locked CI dependency. These deterministic host checks do not qualify audible output or physical-device execution.",
-    "Register exact CI diagnostic evidence, acceptance-ledger and partial-report regression sources and registry-resolved cross-spawn security lockfile repairs in the scoped candidate; retain all existing verification and publication prerequisites."
+    "Register exact CI diagnostic evidence, acceptance-ledger and partial-report regression sources and registry-resolved cross-spawn security lockfile repairs in the scoped candidate; retain all existing verification and publication prerequisites.",
+    "Preserve concurrent durable lost-mutation benchmark evidence and multilingual Pocket caption recovery, add their exact regression sources to the release inventory, and refresh generated app and Gateway identities without changing qualification gates."
   ],
   "limitations": [
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
@@ -2639,7 +2640,10 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScore.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubQualificationPanel.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScoreTest.kt",
-    "scripts/tests/test_gateway_check.py"
+    "scripts/tests/test_gateway_check.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionTest.kt",
+    "gateway/benchmarks/engineering_qualification.py",
+    "gateway/tests/test_gateway_recovery_benchmark_evidence.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

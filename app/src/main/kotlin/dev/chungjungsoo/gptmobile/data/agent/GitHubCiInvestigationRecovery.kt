@@ -21,6 +21,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
     private val enabled = diagnosisOnly || task != null && GitHubCiReadProgress.requiresValidation(task)
     private var active = false
     val isActive get() = active
+
     // Ordinary tasks must not acquire dynamic contracts for an inactive CI planner.
     val needsCatalog get() = active || diagnosisOnly
     private val observations = linkedMapOf<String, Observation>()

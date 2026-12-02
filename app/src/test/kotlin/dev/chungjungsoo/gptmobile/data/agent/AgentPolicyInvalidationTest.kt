@@ -66,8 +66,12 @@ class AgentPolicyInvalidationTest {
         val checkpoint = ToolBatchCheckpoint(null, "same-selected-profile")
         val session = session {
             when (rounds++) {
-                0 -> listOf(ProviderEvent.ToolCall("confirmed", read.definition.name, args), ProviderEvent.Completed)
+                0 -> {
+                    assertEquals("No speculative discovery before the first ordinary read", 0, discoveries)
+                    listOf(ProviderEvent.ToolCall("confirmed", read.definition.name, args), ProviderEvent.Completed)
+                }
                 1 -> {
+                    assertEquals("Only post-read discovery is needed before the next round", 1, discoveries)
                     stale = true
                     listOf(ProviderEvent.ToolCall("stale", read.definition.name, args), ProviderEvent.ToolCall("queued-write", write.definition.name, args), ProviderEvent.Completed)
                 }
@@ -107,6 +111,7 @@ class AgentPolicyInvalidationTest {
             val checkpoint = ToolBatchCheckpoint(null, "same-profile-$github")
             val session = session {
                 check(rounds++ == 0) { "No finalization using invalidated authority" }
+                assertEquals("No speculative discovery before the mutation batch", 0, discoveries)
                 // Distinct operations exercise the authority latch; identical writes
                 // are already blocked by the independent unknown-outcome replay fence.
                 (1..3).map { ProviderEvent.ToolCall("write-$it", write.definition.name, buildJsonObject { put("operation_id", it) }) } + ProviderEvent.Completed

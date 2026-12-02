@@ -653,7 +653,8 @@ class AgentRunner(
             !retainedUnknownOutcome &&
             unknownOutcomes.isEmpty() &&
             limits.combined?.requested?.singlePass != true &&
-            !finalResponseRequested
+            !finalResponseRequested &&
+            (ciInvestigation.needsCatalog || sessionPreflightRequired(exchanges))
         ) {
             val authorized = investigationTools(state, dynamicTools())
             val definitions = authorized.map { it.definition }

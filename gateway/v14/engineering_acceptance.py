@@ -55,6 +55,12 @@ def producers(policy):
 
 def recovered_intent(service, job, operation):
     """Reopen the original request and host observation; flags alone are not proof."""
+    if (not isinstance(operation, dict) or not isinstance(operation.get('operation_id'), str)
+            or operation.get('job_id') != job['id']
+            or operation.get('binding_id') != job['request'].get('execution_binding_id')
+            or operation.get('dispatched') is not True
+            or operation.get('state') not in {'DISPATCHED', 'UNKNOWN_OUTCOME'}):
+        return None
     proofs = job['data'].get('mutation_reconciliations', [])
     if not isinstance(proofs, list):
         return None
@@ -74,13 +80,66 @@ def recovered_intent(service, job, operation):
             or proof.get('original_dispatch_observed') is not True
             or proof.get('remote_state_verified') is not True or proof.get('replay_performed') is not False):
         return None
-    intent = service.artifacts.json_value(job, reference)
-    recovered = service.artifacts.json_value(job, result_ref)
+    try:
+        intent = service.artifacts.json_value(job, reference)
+        recovered = service.artifacts.json_value(job, result_ref)
+    except (ValueError, KeyError, TypeError, OSError):
+        # A missing or corrupt artifact is missing evidence, not a pass.
+        return None
     if (not isinstance(intent, dict) or intent.get('method') != operation.get('method')
             or intent.get('path') != operation.get('path') or not isinstance(intent.get('body'), dict)
             or not isinstance(recovered, dict) or fingerprint(recovered) != proof.get('remote_result_sha256')):
         return None
     return proof, intent['body'], recovered
+
+
+def recovered_publication(service, job, operation):
+    """Classify a recovered physical mutation using the frozen request and result.
+
+    Historical recovery can prove the recovery scenario even if a later verified
+    publication advances the working head. Current acceptance separately requires
+    the receipt's target revision to match the current head.
+    """
+    retained = recovered_intent(service, job, operation)
+    if retained is None:
+        return None
+    proof, body, recovered = retained
+    root = '/repos/' + job['request']['repository']
+    branch, base = job['request']['branch'], job['request']['base']
+    head = proof.get('verified_head_sha')
+    source = proof.get('source_head_sha')
+    if any(not isinstance(value, str) or not re.fullmatch('[a-f0-9]{40}', value) for value in (head, source)):
+        return None
+    method, path, phase = operation.get('method'), operation.get('path'), proof.get('phase')
+    pr = proof.get('verified_pr')
+    if phase == 'COMMIT':
+        verified = (head != source and recovered.get('head_sha') == head
+                    and ((method == 'POST' and path == root + '/git/refs'
+                          and body == {'ref': 'refs/heads/' + branch, 'sha': head})
+                         or (method == 'PATCH' and path == root + '/git/refs/heads/' + quote(branch, safe='')
+                             and body == {'sha': head, 'force': False})))
+        return {'action': 'publish_commit', 'target_sha': head, 'proof': proof} if verified else None
+    if head != source or type(pr) is not int or pr <= 0 or pr != job['data'].get('pr'):
+        return None
+    if phase == 'OPEN_PR':
+        verified = (method == 'POST' and path == root + '/pulls' and recovered.get('pr') == pr
+                    and body.get('head') == branch and body.get('base') == base and body.get('draft') is True)
+        return {'action': 'publish_pull_request', 'target_sha': head, 'proof': proof} if verified else None
+    if phase == 'PROMOTE':
+        node = (job['data'].get('readiness') or {}).get('node_id')
+        query = body.get('query')
+        verified = (method == 'POST' and path == '/graphql' and recovered.get('promoted') is True
+                    and isinstance(node, str) and bool(node) and body.get('variables') == {'id': node}
+                    and isinstance(query, str) and 'markPullRequestReadyForReview' in query)
+        return {'action': 'promote_pull_request', 'target_sha': head, 'proof': proof} if verified else None
+    if phase == 'MERGE':
+        merged = proof.get('verified_merge_sha')
+        verified = (isinstance(merged, str) and bool(re.fullmatch('[a-f0-9]{40}', merged))
+                    and merged == recovered.get('merge_sha') == job['data'].get('merge_sha')
+                    and method == 'PUT' and path == root + '/pulls/' + str(pr) + '/merge'
+                    and body == {'sha': head, 'merge_method': job['data'].get('merge_method', 'squash')})
+        return {'action': 'merge_pull_request', 'target_sha': merged, 'proof': proof} if verified else None
+    return None
 
 
 def journal_receipts(service, job):
@@ -99,38 +158,16 @@ def journal_receipts(service, job):
                     or operation.get('dispatched') is not True):
                 continue
             if operation.get('state') in {'DISPATCHED', 'UNKNOWN_OUTCOME'}:
-                retained = recovered_intent(service, job, operation)
-                if retained is None:
-                    continue
-                proof, body, recovered = retained
-                if proof.get('verified_head_sha') != head:
+                recovered = recovered_publication(service, job, operation)
+                if recovered is None or recovered['proof'].get('verified_head_sha') != head:
                     continue
                 for producer in wanted:
                     name = producer['name']
-                    method, path = operation.get('method'), operation.get('path')
-                    verified = (
-                        name == 'publish_commit' and proof.get('phase') == 'COMMIT'
-                        and recovered.get('head_sha') == head and head != proof.get('source_head_sha')
-                        and ((method == 'POST' and path == root + '/git/refs'
-                              and body == {'ref': 'refs/heads/' + branch, 'sha': head})
-                             or (method == 'PATCH' and path == root + '/git/refs/heads/' + quote(branch, safe='')
-                                 and body == {'sha': head, 'force': False}))
-                        or name == 'publish_pull_request' and proof.get('phase') == 'OPEN_PR'
-                        and type(pr) is int and pr > 0 and proof.get('verified_pr') == pr == recovered.get('pr')
-                        and method == 'POST' and path == root + '/pulls'
-                        and body.get('head') == branch and body.get('base') == job['request']['base'] and body.get('draft') is True
-                        or name == 'merge_pull_request' and proof.get('phase') == 'MERGE'
-                        and type(pr) is int and pr > 0 and proof.get('verified_pr') == pr
-                        and proof.get('verified_merge_sha') == merged == recovered.get('merge_sha')
-                        and method == 'PUT' and path == root + '/pulls/' + str(pr) + '/merge'
-                        and body == {'sha': head, 'merge_method': job['data'].get('merge_method', 'squash')}
-                    )
-                    target = merged if name == 'merge_pull_request' else head
-                    if verified and re.fullmatch('[a-f0-9]{40}', str(target)):
+                    if name == recovered['action']:
                         rows.append(dict(requirement_id=producer['requirement_id'], kind='api_receipt', name=name,
                             scope='remote_action', status='PASSED', source='GITHUB_OPERATION_JOURNAL', trusted=True,
-                            target_sha=target, operation_id=operation['operation_id'], authorized=True, outcome='CONFIRMED',
-                            dispatch_observed=True, remote_state_verified=True, reconciled=True))
+                            target_sha=recovered['target_sha'], operation_id=operation['operation_id'], authorized=True,
+                            outcome='CONFIRMED', dispatch_observed=True, remote_state_verified=True, reconciled=True))
                 continue
             if operation.get('state') != 'COMPLETED' or not 200 <= operation.get('http_status', 0) < 300 or not operation.get('response_ref'):
                 continue

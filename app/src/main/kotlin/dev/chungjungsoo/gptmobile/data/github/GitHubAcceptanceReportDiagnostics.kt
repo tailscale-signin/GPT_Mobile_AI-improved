@@ -42,7 +42,8 @@ internal object GitHubAcceptanceReportDiagnostics {
         recordedFreshnessPredicates(verdict)?.let { put("acceptance_claim_freshness_predicates", it) }
         val requirements = (ledger["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         val unmetRequirements = requirements.filter { it["required"] == JsonPrimitive(true) && it["state"] != JsonPrimitive("PASS") }
-        val capabilities = (ledger["capabilities"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }
+        val checklist = verdict["test_checklist"] as? JsonObject
+        val capabilities = diagnosticCapabilities(ledger, checklist)
         if (ledger["capabilities"] is JsonArray) {
             put("required_capability_count", capabilities.size)
             put("verified_capability_count", capabilities.count { it["state"] == JsonPrimitive("PASS") })
@@ -68,15 +69,11 @@ internal object GitHubAcceptanceReportDiagnostics {
         (verdict["stop_reason"] as? JsonObject)?.number("pending_remote_continuations")?.let {
             put("acceptance_pending_remote_continuations", it)
         }
-        val unmet = listOf("requirements", "capabilities").asSequence()
-            .flatMap { (ledger[it] as? JsonArray).orEmpty().asSequence() }.filterIsInstance<JsonObject>()
-            .filter { it["required"] == JsonPrimitive(true) && it["state"] != JsonPrimitive("PASS") }
-            .toList()
+        val unmetCapabilities = capabilities.filter { it["state"] != JsonPrimitive("PASS") }
+        val unmet = unmetRequirements + unmetCapabilities
         put("unmet_criterion_count", unmet.size)
-        for ((section, target) in listOf("requirements" to "unmet_requirement_count", "capabilities" to "unmet_capability_count")) {
-            val rows = ledger[section] as? JsonArray ?: continue
-            put(target, rows.filterIsInstance<JsonObject>().count { it["required"] == JsonPrimitive(true) && it["state"] != JsonPrimitive("PASS") })
-        }
+        if (ledger["requirements"] is JsonArray) put("unmet_requirement_count", unmetRequirements.size)
+        if (ledger["capabilities"] is JsonArray) put("unmet_capability_count", unmetCapabilities.size)
         // Counts describe recorded blocker codes, including rows omitted from the compact sample.
         val blockers = unmet.map { it.text("blocker_code") }
         put("acceptance_approval_blocked_total", blockers.count { it in setOf("FIXTURE_APPROVAL_MODE_REQUIRED", "FIXTURE_APPROVAL_STATE_UNKNOWN", "APPROVAL_REQUIRED", "AUTHORIZATION_REQUIRED") })
@@ -120,7 +117,6 @@ internal object GitHubAcceptanceReportDiagnostics {
                     coverage.number(key)?.takeIf { it in 100..599 }?.let { put(key, it) }
                 }
             }
-        val checklist = verdict["test_checklist"] as? JsonObject
         val graphInputs = (checklist?.get("capabilities") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter {
             it["required"] == JsonPrimitive(true) && it.text("id").startsWith("repository_graph:") && it.text("blocker_code") in GitHubSelfTestPrerequisites.graphInputBlockerCodes
         }
@@ -163,9 +159,64 @@ internal object GitHubAcceptanceReportDiagnostics {
         (verdict["execution_ledger"] as? JsonObject)?.number("unresolved_remote_outcomes")?.let { put("unresolved_outcomes", it) }
         val checkpoint = buildJsonObject {
             put("acceptance_ledger", ledger)
+            if (checklist?.containsKey("conformance_report") == true) put("conformance_capabilities", JsonArray(capabilities))
             budget?.let { put("stage_budget", it) }
         }
         put("checkpoint_hash", GitHubEvidenceBook.digest(checkpoint.toString()))
+    }
+
+    /**
+     * Integration receipt acceptance and authoritative suite qualification are distinct.
+     * Do not promote a response observation when the same checkpoint cannot qualify it.
+     * Older non-conformance ledgers keep their recorded meaning and are never rewritten.
+     */
+    private fun diagnosticCapabilities(ledger: JsonObject, checklist: JsonObject?): List<JsonObject> {
+        val rows = (ledger["capabilities"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }
+        if (checklist == null || !checklist.containsKey("conformance_report")) return rows
+        val report = checklist["conformance_report"] as? JsonObject
+        val request = ledger.text("request_digest")
+        val matrix = (report?.get("per_operation_results") as? JsonArray)?.takeIf {
+            report?.text("schema") == "github.capability-conformance-report.v1" &&
+                (request.isBlank() || request == checklist.text("request_digest")) &&
+                it.all { entry -> entry is JsonObject }
+        }.orEmpty().filterIsInstance<JsonObject>().groupBy { it.text("operation") }
+        return rows.map { row ->
+            val proof = matrix[row.text("id")]?.singleOrNull()?.takeIf {
+                row.text("id").isNotBlank() && it["required"] == JsonPrimitive(true) && it["terminal"] == JsonPrimitive(true)
+            }
+            val observed = proof?.get("execution_observed") == JsonPrimitive(true)
+            val linked = (row["receipt_ids"] as? JsonArray).orEmpty()
+            val qualifying = (proof?.get("qualifying_receipt_ids") as? JsonArray).orEmpty()
+            val pass = proof?.text("status") == "PASSED" && observed && qualifying.isNotEmpty() &&
+                qualifying.all { it is JsonPrimitive && it.isString && it.content.isNotBlank() && it in linked }
+            // A conformance report can constrain acceptance, but cannot supply a
+            // missing ledger pass or qualify unrelated receipts.
+            val state = when {
+                pass -> row.text("state")
+                proof?.text("status") == "FAILED" && observed || proof?.text("status") == "CLEANUP_FAILED" -> "FAIL"
+                proof?.text("status") in setOf("BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "PARTIAL") -> "BLOCKED"
+                proof?.text("status") == "INCONCLUSIVE" -> if (observed) "BLOCKED" else "NOT_TESTED"
+                row.text("state") == "PASS" -> "BLOCKED"
+                else -> row.text("state")
+            }
+            if (state == row.text("state")) {
+                row
+            } else {
+                val blocker = when {
+                    state == "FAIL" -> GitHubCriterionBlocker.OPERATION_FAILED
+                    proof?.text("status") == "NOT_AUTHORIZED" -> GitHubCriterionBlocker.AUTHORIZATION_REQUIRED
+                    else -> GitHubCriterionBlocker.from(proof?.text("blocker_code").orEmpty())
+                        ?: GitHubCriterionBlocker.BLOCKER_DETAIL_NOT_RECORDED
+                }
+                JsonObject(
+                    (row - "reason" - "blocker_code") + buildJsonObject {
+                        put("state", state)
+                        put("blocker_code", blocker.name)
+                        proof?.text("prerequisite")?.takeIf(String::isNotBlank)?.let { put("reason", it) }
+                    }
+                )
+            }
+        }
     }
 
     private fun recordedFreshnessPredicates(verdict: JsonObject): JsonArray? {

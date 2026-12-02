@@ -268,6 +268,35 @@ class GitHubComparisonPaginationTest {
         }
     }
 
+    @Test fun terminalComparisonGapRecoveryRetainsBothRevisionsAndExactPageSize() {
+        val boundary = GitHubPaginationBoundary()
+        for (page in listOf(1, 2, 5)) boundary.assessPage("github_context", arguments(page), result(page, total = 2227))
+        val missing = boundary.assessPage("github_context", arguments(23), result(23, total = 2227))
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", missing.errorCode)
+        val publicArgs = JsonObject(arguments(23) + ("action" to JsonPrimitive("changes")))
+        val correction = requireNotNull(GitHubComparisonPage.gapArguments(publicArgs, missing.data, JsonPrimitive(3)))
+        assertEquals(JsonPrimitive(base), correction["base_sha"])
+        assertEquals(JsonPrimitive(head), correction["commit_sha"])
+        assertEquals(JsonPrimitive(100), correction["per_page"])
+        assertEquals(JsonPrimitive(3), correction["page"])
+        assertEquals(null, GitHubComparisonPage.gapArguments(publicArgs, missing.data, JsonPrimitive(4)))
+        assertEquals(null, GitHubComparisonPage.gapArguments(JsonObject(publicArgs + ("commit_sha" to JsonPrimitive("c".repeat(40)))), missing.data, JsonPrimitive(3)))
+        val receipt = buildJsonObject {
+            put("binding", "task")
+            put("repository", "owner/repository")
+            put("tool", "github_context")
+            put("trusted", true)
+            put("success", false)
+            put("error_code", "GITHUB_PAGINATION_INCOMPLETE")
+            put("arguments", publicArgs)
+            put("result", JsonObject(missing.data + ("correction_call" to buildJsonObject {
+                put("tool", "github_context")
+                put("arguments", correction)
+            })))
+        }
+        assertEquals(listOf(correction), dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.issuedPages(receipt).map { it["arguments"] })
+    }
+
     @Test fun aLateUnscheduledGapClearsThePriorIncompleteTerminalState() {
         val boundary = GitHubPaginationBoundary()
         boundary.assessPage("github_context", arguments(1), result(1))

@@ -74,6 +74,38 @@ class GatewayIndexSyncObservationTest {
         assertFalse(failed.toString().contains("private path"))
     }
 
+    @Test fun committedPagesRequireMatchingRetainedRevisionAndDoNotMaskRealFailure() {
+        val revision = "a".repeat(40)
+        val mirror = GatewayRepositoryIndexMirror.RecoveryObservation(
+            snapshotState = GatewayRepositoryIndexMirror.SnapshotObservation.ABSENT,
+            transferState = GatewayRepositoryIndexMirror.TransferObservation.RETAINED,
+            transferRevision = revision,
+            transferOffset = 12,
+            transferCursorHash = "b".repeat(64)
+        )
+        val recovery = GatewayIndexSyncObservation.Recovery(
+            mirror,
+            GatewayIndexSyncObservation.Remote(),
+            committedPages = 2,
+            committedRevision = revision
+        )
+        val progress = GatewayIndexSyncObservation.deferred(recovery = recovery)
+        assertEquals("PROGRESS_COMMITTED", progress["reason"])
+        assertEquals("CONTINUE_SAVED_INDEX_TRANSFER", progress["repair_action"])
+        assertEquals(2, progress["committed_pages_this_slice"])
+        assertEquals(false, progress["sync_complete"])
+        assertEquals("NOT_ESTABLISHED", progress["coverage"])
+        assertEquals("SYNC_TIMEOUT", GatewayIndexSyncObservation.deferred(recovery = recovery.copy(committedPages = 0))["reason"])
+        assertEquals("SYNC_TIMEOUT", GatewayIndexSyncObservation.deferred(recovery = recovery.copy(committedRevision = "c".repeat(40)))["reason"])
+        assertEquals("SYNC_TIMEOUT", GatewayIndexSyncObservation.deferred(recovery = recovery.copy(mirror = mirror.copy(transferState = GatewayRepositoryIndexMirror.TransferObservation.UNAVAILABLE)))["reason"])
+        val unknown = recovery.copy(remote = GatewayIndexSyncObservation.Remote(GatewayIndexSyncObservation.RemoteAcceptance.UNKNOWN))
+        assertEquals("CHECK_SAVED_INDEX", GatewayIndexSyncObservation.deferred(recovery = unknown)["repair_action"])
+        assertEquals("SYNC_TIMEOUT", GatewayIndexSyncObservation.deferred(recovery = unknown)["reason"])
+        val failed = GatewayIndexSyncObservation.deferred(failure = GatewayGraphHttpFailure(503), recovery = recovery)
+        assertEquals("GRAPH_HTTP_REJECTED", failed["reason"])
+        assertEquals(2, failed["committed_pages_this_slice"])
+    }
+
     @Test fun missingObservationNeverPromotesTheTargetToLastGoodOrAssumesRemoteAcceptance() {
         val context = GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "profile")
         val missing = GatewayIndexSyncObservation.deferred(context = context)

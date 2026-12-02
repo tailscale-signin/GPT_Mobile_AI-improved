@@ -9,9 +9,9 @@ data class AppAuditSourceArea(val id: String, val label: String, val fileCount: 
 object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "728ffa8d59c87fe0ba4b09fd7550a6d66fc8c4456721be1d957b3cc8486c2028"
+    val sourceDigest: String = "9e1432c9ecaf945ee2c6a22cb84b8165585695f0f134f2a91e1d8768a953c288"
     val fileCount: Int = 3464
-    val lineCount: Int = 603047
+    val lineCount: Int = 603057
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -36,14 +36,14 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("local_inference", "Local inference and admission", 111, 14900),
         AppAuditSourceArea("gateway_client", "Android gateway client", 40, 7468),
         AppAuditSourceArea("network", "Networking and readiness", 119, 12360),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 375, 72396),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 375, 72403),
         AppAuditSourceArea("research", "Research and source acquisition", 115, 14259),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 47, 5095),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 111, 15363),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 113, 18234),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 159, 27286),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 56, 8339),
-        AppAuditSourceArea("voice_and_media", "Voice and media", 262, 44811),
+        AppAuditSourceArea("voice_and_media", "Voice and media", 262, 44814),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 2, 68),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
         AppAuditSourceArea("gateway_software", "Companion gateway software", 301, 111139),

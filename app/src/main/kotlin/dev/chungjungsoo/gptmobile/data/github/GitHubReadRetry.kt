@@ -66,8 +66,15 @@ internal object GitHubReadRetry {
         var completed = false
         try {
             val result = withContext(scope) {
-                retry(readOnly, request, scope::nextAttempt) { recovered = true }
-            }
+                // Carry terminal failures as values across the context boundary.
+                // Coroutine stack recovery can otherwise copy an IOException wrapper.
+                try {
+                    Result.success(retry(readOnly, request, scope::nextAttempt) { recovered = true })
+                } catch (failure: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    Result.failure(failure)
+                }
+            }.getOrThrow()
             completed = true
             return result
         } finally {

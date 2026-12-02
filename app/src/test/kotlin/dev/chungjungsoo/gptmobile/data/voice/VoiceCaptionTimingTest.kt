@@ -68,6 +68,17 @@ class VoiceCaptionTimingTest {
         assertEquals(0..2, resumed?.range)
     }
 
+    @Test fun presentedTailCanCompleteBeforeEnqueueAccountingCatchesUp() {
+        val captions = VoicePcmCaptions()
+        captions.append(0, "one", listOf(0..2), intArrayOf(0, 1_000), 1_000)
+        assertEquals(0..2, captions.consumed(900)?.range)
+        val caughtUp = VoicePlaybackClock.captionFrames(1_000, 1_000, 0, acceptedFrames = 900)
+        assertEquals(1_000L, caughtUp)
+        assertEquals(IntRange.EMPTY, captions.consumed(caughtUp)?.range)
+        assertEquals(1_000L, VoicePlaybackClock.captionFrames(1_000, 1_000, -150, acceptedFrames = 900))
+        assertEquals(950L, VoicePlaybackClock.captionFrames(1_000, 1_000, 50, acceptedFrames = 900))
+    }
+
     @Test fun stationaryMetadataReconciliationNeverStartsAnUnpresentedWord() {
         val captions = VoicePcmCaptions()
         captions.append(0, "one", listOf(0..2), intArrayOf(0, 1_000), 1_000)

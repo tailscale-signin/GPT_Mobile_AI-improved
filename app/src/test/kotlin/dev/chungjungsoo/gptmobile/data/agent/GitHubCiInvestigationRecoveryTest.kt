@@ -156,6 +156,63 @@ class GitHubCiInvestigationRecoveryTest {
         }
     }
 
+    @Test fun bootstrapDoesNotUseNonLiveSignalLocationsFromAnotherLogWindow() {
+        for (liveSignal in listOf(false, true)) {
+            val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+            assertTrue(plan.bootstrap(selectedTools))
+            observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+            observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+            val jobId = 5_000_000_002L
+            observe(
+                plan,
+                requireNotNull(plan.nextCall(selectedTools)),
+                buildJsonObject {
+                    put("run_id", 4_000_000_001L)
+                    put("run_attempt", 2)
+                    put("head_sha", head)
+                    put("jobs", JsonArray(listOf(run(id = jobId))))
+                }
+            )
+            val log = requireNotNull(plan.nextCall(selectedTools))
+            val identity = buildJsonObject {
+                put("run_id", 4_000_000_001L)
+                put("run_attempt", 2)
+                put("head_sha", head)
+                put("job_id", jobId)
+                put("total_lines", 900)
+            }
+            observe(plan, log, identity)
+            val other = log.copy(
+                callId = "additional-window",
+                arguments = JsonObject(log.arguments + ("start_line" to JsonPrimitive(300)) + ("end_line" to JsonPrimitive(500)))
+            )
+            observe(
+                plan,
+                other,
+                JsonObject(
+                    identity + buildJsonObject {
+                        put("failure_signal_scope", "CAPTURED_LOG_ONLY")
+                        put(
+                            "failure_signal_locations",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("category", "CODE")
+                                        put("line", 450)
+                                    }
+                                )
+                            )
+                        )
+                    }
+                ),
+                liveRead = liveSignal
+            )
+            val next = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive(if (liveSignal) 435 else 701), next.arguments["start_line"])
+            assertEquals(JsonPrimitive(if (liveSignal) 465 else 900), next.arguments["end_line"])
+        }
+    }
+
     @Test fun shorthandDiagnosisStartsSelectedTargetBootstrap() {
         for (task in listOf("Diagnose CI", "Please investigate CI on the current branch.")) {
             val plan = GitHubCiInvestigationRecovery(task)

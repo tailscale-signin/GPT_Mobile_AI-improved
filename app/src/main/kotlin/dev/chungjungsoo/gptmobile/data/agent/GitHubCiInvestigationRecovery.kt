@@ -610,6 +610,14 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                         val gate = observation.data["apk_size_failure"] as? JsonObject
                         observation.successful &&
                             observation.call.name == ciName &&
+                            (
+                                bootstrap == null ||
+                                    observation.liveRead &&
+                                    matchesAttempt(observation, "logs") &&
+                                    observation.call.arguments.positiveLong("job_id") == jobId &&
+                                    observation.data.positiveLong("job_id") == jobId &&
+                                    observation.data.text("head_sha").equals(head, ignoreCase = true)
+                                ) &&
                             gate?.get("run_id") == JsonPrimitive(runId) &&
                             gate["run_attempt"] == JsonPrimitive(attempt) &&
                             gate["job_id"] == JsonPrimitive(jobId) &&
@@ -664,6 +672,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 // Do not treat a marker as a diagnosis or expose unrequested log text.
                 val signals = logObservations.filter {
                     it.successful &&
+                        (bootstrap == null || it.liveRead) &&
                         matchesAttempt(it, "logs") &&
                         it.data.positiveLong("job_id") == jobId &&
                         it.data.text("head_sha").equals(head, ignoreCase = true) &&

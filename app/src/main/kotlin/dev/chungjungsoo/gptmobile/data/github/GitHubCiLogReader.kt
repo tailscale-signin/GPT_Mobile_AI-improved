@@ -27,7 +27,7 @@ internal class GitHubCiLogReader(private val client: HttpClient, private val tok
                 return Log(it.content, it.content.encodeToByteArray().size, true)
             }
         }
-        return scheduler.execute(if (immutable) cacheKey else null, priority = requestPriority) {
+        return scheduler.executeForPath(path, key = if (immutable) cacheKey else null, priority = requestPriority) {
             GitHubReadRetry.run {
                 download(path, immutable, cacheKey, archiveEntry, archiveDigest)
             }

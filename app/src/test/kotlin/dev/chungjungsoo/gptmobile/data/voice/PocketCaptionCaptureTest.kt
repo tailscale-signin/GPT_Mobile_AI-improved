@@ -41,6 +41,56 @@ class PocketCaptionCaptureTest {
     }
 
     @Test
+    fun multilingualAnalysisSubmitsAUsefulPrefixWithoutWaitingForEightWords() {
+        val windows = mutableListOf<Window>()
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)
+        val text = "Olá mundo aqui vamos continuar"
+        capture.appendText(text)
+        val pcm = FloatArray(48_000) { it / 48_000f }
+        val cues = Regex("\\S+").findAll(text).mapIndexed { index, word ->
+            VoiceWordCue(
+                text.substring(0, word.range.first).toByteArray().size,
+                text.substring(0, word.range.last + 1).toByteArray().size,
+                index * 8_000L,
+                (index + 1) * 8_000L
+            )
+        }.toList()
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(0, 24_000), wordCues = cues.take(3)))
+        assertTrue(windows.isEmpty())
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(24_000, 29_999)))
+        assertTrue(windows.isEmpty())
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(29_999, 30_000)))
+        assertEquals(1, windows.size)
+        assertEquals("Olá mundo aqui", windows.single().text)
+        assertEquals(0L, windows.single().startFrame)
+        assertArrayEquals(pcm.copyOfRange(0, 30_000), windows.single().samples, 0f)
+        capture.accept(VoicePcmChunk(pcm.copyOfRange(30_000, 48_000), wordCues = cues.drop(3)))
+        capture.finish()
+        assertEquals(listOf("Olá mundo aqui", "vamos continuar"), windows.map { it.text })
+        assertEquals(text.substringBefore("vamos").toByteArray().size, windows.last().startByte)
+        assertEquals(18_000L, windows.last().startFrame)
+        assertArrayEquals(pcm.copyOfRange(18_000, 48_000), windows.last().samples, 0f)
+        capture.close()
+    }
+
+    @Test
+    fun anEnglishWindowDoesNotUseTheMultilingualEarlyFlushPolicy() {
+        val windows = mutableListOf<Window>()
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) })
+        capture.appendText("one two three")
+        val cues = listOf(
+            VoiceWordCue(0, 3, 0, 8_000),
+            VoiceWordCue(4, 7, 8_000, 16_000),
+            VoiceWordCue(8, 13, 16_000, 24_000)
+        )
+        capture.accept(VoicePcmChunk(FloatArray(30_000), wordCues = cues))
+        assertTrue(windows.isEmpty())
+        capture.finish()
+        assertEquals("one two three", windows.single().text)
+        capture.close()
+    }
+
+    @Test
     fun multilingualAnalysisWaitsForActualTrailingAudioInsteadOfCuttingAtAnEstimatedEnd() {
         val windows = mutableListOf<Window>()
         val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)

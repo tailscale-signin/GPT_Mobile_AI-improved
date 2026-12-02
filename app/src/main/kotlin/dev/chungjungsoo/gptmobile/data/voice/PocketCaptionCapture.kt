@@ -60,10 +60,22 @@ internal class PocketCaptionCapture(
             var selected = group.last()
             val punctuationEnd = group.firstOrNull { cue -> text(cue.startByte, cue.endByte)?.lastOrNull()?.let { it in ".!?。！？" } == true }
             if (punctuationEnd != null) selected = punctuationEnd
+            // With multilingual acoustic context, do not hold a long clause until
+            // eight SDK words arrive. Submit the first complete, useful prefix
+            // once its real surrounding PCM exists. Never split a source word.
+            val earlyEnd = if (acousticContextFrames > 0) {
+                group.drop(2).firstOrNull { cue ->
+                    cue.endFrame - first.startFrame >= VOICE_PCM_SAMPLE_RATE &&
+                        cue.endFrame + acousticContextFrames <= frames
+                }
+            } else {
+                null
+            }
+            if (earlyEnd != null && earlyEnd.endByte < selected.endByte) selected = earlyEnd
             while (selected !== first && (text(first.startByte, selected.endByte)?.length ?: Int.MAX_VALUE) > PocketCaptionPolicy.MAX_PHRASE_CHARACTERS) {
                 selected = group[group.indexOf(selected) - 1]
             }
-            val enough = group.size == PocketCaptionPolicy.MAX_PHRASE_WORDS || punctuationEnd != null || selected !== group.last()
+            val enough = group.size == PocketCaptionPolicy.MAX_PHRASE_WORDS || punctuationEnd != null || earlyEnd != null || selected !== group.last()
             if (!enough && !final) break
             val coreStart = maxOf(submittedFrame, first.startFrame)
             // The SDK's end is an estimate, not an acoustic cut. Wait only on the

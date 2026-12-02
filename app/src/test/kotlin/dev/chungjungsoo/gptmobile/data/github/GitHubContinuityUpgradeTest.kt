@@ -49,11 +49,38 @@ class GitHubContinuityUpgradeTest {
                 }
             )
         }
-        val records = mapOf("status" to receipt("status"), "branches" to receipt("branches"))
+        val catalog = JsonObject(
+            receipt("status") + mapOf(
+                "receipt_id" to JsonPrimitive("catalog"),
+                "tool" to JsonPrimitive(GitHubAuthorizedCatalog.TOOL),
+                "arguments" to buildJsonObject {},
+                "result" to buildJsonObject {
+                    put("inventory_version", "catalog-v1")
+                    put("authorized_tool_count", 1)
+                    put("inventory_offset", 0)
+                    put("returned", 1)
+                    put("has_more", false)
+                    put(
+                        "authorized_inventory",
+                        JsonArray(
+                            listOf(
+                                buildJsonObject {
+                                    put("name", tool.name)
+                                    put("schema_fingerprint", GitHubEvidenceBook.digest(tool.contractSchema.toString()))
+                                }
+                            )
+                        )
+                    )
+                }
+            )
+        )
+        val records = mapOf("status" to receipt("status"), "branches" to receipt("branches"), "catalog" to catalog)
         assertEquals(JsonPrimitive(true), GitHubIntegrationRunContext.snapshot(records)["qualification_eligible"])
         val (text, report) = GitHubEvidencePolicy.testing(records, 1000, 0, "Test all GitHub tools", listOf(tool))
         assertEquals(JsonPrimitive(true), report["completion_verified"])
         assertTrue(text.contains("Task outcome: acceptance verified"))
+        val withoutCatalog = GitHubEvidencePolicy.testing(records - "catalog", 1000, 0, "Test all GitHub tools", listOf(tool)).second
+        assertEquals(JsonPrimitive(false), withoutCatalog["completion_verified"])
         assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools and Android device behavior", records, listOf(tool)))
         assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools and fix all failures", records, listOf(tool)))
         assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools", records - "branches", listOf(tool)))

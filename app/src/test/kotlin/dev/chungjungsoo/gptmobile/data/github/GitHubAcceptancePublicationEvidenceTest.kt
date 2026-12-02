@@ -371,7 +371,8 @@ class GitHubAcceptancePublicationEvidenceTest {
         }
             .streamRound(emptyList(), emptyList()).toList()
 
-        assertEquals(2, limits)
+        // Verify the planning and admission samples, plus a fresh limit check before each provider request.
+        assertEquals(2 + requests.size, limits)
         assertEquals((1..9).map(::JsonPrimitive), requests.map { it["batch"] })
         assertEquals(List(8) { JsonPrimitive(1) } + JsonPrimitive(2), requests.map { it["window"] })
         assertTrue(requests.all { it["batches"] == JsonPrimitive(9) && it["windows"] == JsonPrimitive(2) })

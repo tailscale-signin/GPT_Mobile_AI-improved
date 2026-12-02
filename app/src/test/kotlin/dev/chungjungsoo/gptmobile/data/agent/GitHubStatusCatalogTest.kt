@@ -198,6 +198,31 @@ class GitHubStatusCatalogTest {
         assertEquals(ci, catalog.selected(definitions + catalog.definition).single { it.name == ci.name })
     }
 
+    @Test fun tightStatusAdmissionRetainsAuthorizedReadPhases() = runTest {
+        val task = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
+        val catalog = ProgressiveToolCatalog(definitions, task, githubMode = true)
+        val tools = definitions.map { source ->
+            val tool = object : AgentTool {
+                override val definition = source
+                override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): AgentToolResult = error("Planning only")
+            }
+            ResolvedAgentTool(tool, null, "GitHub", source.name, source.name)
+        } + ResolvedAgentTool(catalog, null, "GitHub", catalog.definition.name, catalog.definition.name, progressiveCatalog = catalog)
+        val turn = ConversationTurn(MessageV2(content = task, platformType = null), null, true)
+        val plan = planAuthorizedToolContext(listOf(turn), "s".repeat(727 * 3), tools, TokenBudgetSettings(contextTokens = 4096, outputTokens = 512), externalTools = true, githubMode = true, allowOutputReduction = true)
+        val authorized = plan.authorizedTools.map { it.name }.toSet()
+        assertTrue("github_context_inspect__github_api" in authorized)
+        assertTrue("github_pr_inspect__github_api" in authorized)
+        assertTrue("github_ci__github_api" in authorized)
+        assertTrue(plan.tools.any { it.name == "github_context_inspect__github_api" })
+        assertTrue(plan.tools.any { it.name == ProgressiveToolCatalog.NAME })
+        assertTrue(plan.stagedGitHubOperations.all { it in authorized })
+        if (plan.stagedGitHubOperations.isNotEmpty()) {
+            assertEquals("github_context_inspect__github_api", plan.stagedGitHubOperations.first())
+            assertFalse(plan.tools.any { it.name in plan.stagedGitHubOperations.drop(1) })
+        }
+    }
+
     @Test fun optionalRoundSchemasCannotEvictRequiredHealthCiReads() {
         val task = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
         val required = definitions.filter { GitHubOperationTool.operationName(it.name) in setOf("github_context", "github_pr", "github_ci") }

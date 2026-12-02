@@ -50,7 +50,14 @@ class GitHubRequestScheduler(
     private val queueWaitNanos = AtomicLong()
     private val maximumQueueWaitNanos = AtomicLong()
 
-    suspend fun <T> execute(key: String? = null, priority: Int = 0, block: suspend () -> T): T {
+    suspend fun <T> execute(key: String? = null, priority: Int = 0, block: suspend () -> T): T =
+        executeScoped(key, priority, circuitScope(key), block)
+
+    /** Route health is independent of singleflight eligibility and arbitrary query text. */
+    internal suspend fun <T> executeForPath(path: String, key: String? = null, priority: Int = 0, block: suspend () -> T): T =
+        executeScoped(key, priority, circuitScopeForPath(path), block)
+
+    private suspend fun <T> executeScoped(key: String?, priority: Int, scope: String, block: suspend () -> T): T {
         currentCoroutineContext().ensureActive()
         var owner = true
         val shared = key?.let {
@@ -84,7 +91,7 @@ class GitHubRequestScheduler(
             maximumQueueWaitNanos.updateAndGet { maxOf(it, elapsed) }
             try {
                 currentCoroutineContext().ensureActive()
-                val circuit = synchronized(lock) { circuits.getOrPut(circuitScope(key)) { GitHubRequestCircuit() } }
+                val circuit = synchronized(lock) { circuits.getOrPut(scope) { GitHubRequestCircuit() } }
                 val permit = circuit.admit()
                 try {
                     return block().also {
@@ -175,6 +182,16 @@ class GitHubRequestScheduler(
             circuits.values.maxOfOrNull(GitHubRequestCircuit::retryAfterMillis) ?: 0L
         } else {
             circuits[circuitScope(scopeHint)]?.retryAfterMillis() ?: 0L
+        }
+    }
+
+    private fun circuitScopeForPath(path: String): String {
+        val route = path.substringBefore('?').substringBefore('#')
+        return when {
+            route == "/graphql" -> "graphql"
+            route.startsWith("/search/") -> "search"
+            Regex("^/repos/[^/]+/[^/]+/actions(?:/|$)").containsMatchIn(route) -> "actions"
+            else -> "core"
         }
     }
 

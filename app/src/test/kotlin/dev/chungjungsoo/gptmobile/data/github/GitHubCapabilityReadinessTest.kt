@@ -56,6 +56,7 @@ class GitHubCapabilityReadinessTest {
         val failure = requireNotNull(GitHubCapabilityReadiness.initialFailure(listOf(decision), listOf(decision)))
         assertEquals("REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", failure.errorCode)
         assertEquals("BLOCKED", failure.taskOutcome)
+        assertEquals(JsonPrimitive("APPLICATION"), failure.failureDetails?.get("failure_origin"))
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
         assertEquals(JsonPrimitive("NO"), failure.failureDetails?.get("remote_acceptance"))
         assertEquals(JsonPrimitive(0), failure.failureDetails?.get("github_authorized_tool_count"))

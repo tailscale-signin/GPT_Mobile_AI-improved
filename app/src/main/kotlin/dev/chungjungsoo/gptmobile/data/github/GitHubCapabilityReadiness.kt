@@ -125,6 +125,7 @@ internal object GitHubCapabilityReadiness {
             failureDetails = buildJsonObject {
                 evidence.forEach { (key, value) -> put(key, value) }
                 put("failed_stage", "tool_readiness")
+                put("failure_origin", "APPLICATION")
                 put("dispatched", false)
                 put("remote_acceptance", "NO")
                 put("resume_from_checkpoint", true)

@@ -58,7 +58,9 @@ internal object GitHubReadRetry {
 
     suspend fun <T> run(readOnly: Boolean = true, request: suspend () -> T): T {
         val accounting = currentCoroutineContext()[GitHubDispatchAccounting]
-        if (!readOnly || accounting == null) return retry(readOnly, request)
+        if (!readOnly) return retry(readOnly, request)
+        // Circuit admission is independent of diagnostic accounting. Background
+        // reads must also count all physical retries as one logical operation.
         val scope = Scope()
         var recovered = false
         var completed = false
@@ -69,7 +71,7 @@ internal object GitHubReadRetry {
             completed = true
             return result
         } finally {
-            accounting.completeReadRetry(scope, recovered && completed)
+            accounting?.completeReadRetry(scope, recovered && completed)
         }
     }
 
@@ -82,7 +84,7 @@ internal object GitHubReadRetry {
                 onAttempt()
                 val result = request()
                 currentCoroutineContext().ensureActive()
-                if (retries > 0) onRecovered()
+                if (retries > 0 || circuitWaited) onRecovered()
                 return result
             } catch (cancelled: CancellationException) {
                 throw cancelled

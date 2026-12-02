@@ -398,7 +398,15 @@ class GatewayEngineeringRepository @Inject constructor(
         requireGatewayCommitPermission(objective, taskScope, options.acceptance)
         require(taskScope != "implement" || branch != base || sourceBranch == branch && sourceSha?.matches(Regex("(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})")) == true) { "Implementing from the base branch requires its pinned source commit so the gateway can create a separate owned working branch." }
         require(commandId.isNotBlank() && commandId.length <= 128)
-        bindings().singleOrNull { it.request.requestId == commandId }?.let { existing ->
+        val retainedCommands = bindings().filter { it.request.requestId == commandId }
+        check(retainedCommands.size <= 1) { "GATEWAY_COMMAND_OWNERSHIP_AMBIGUOUS: Reconcile the saved command before submitting another turn." }
+        retainedCommands.singleOrNull()?.let { existing ->
+            // The Gateway transport profile is not the selected inference profile.
+            // A duplicate command cannot adopt a different model/profile authority.
+            val retainedProfile = existing.request.profileId ?: existing.executionSelection?.profileUid
+            check(retainedProfile == profileUid && (existing.executionSelection == null || existing.executionSelection.profileUid == profileUid)) {
+                "GATEWAY_COMMAND_PROFILE_MISMATCH: Reconnect to the original saved execution profile."
+            }
             check(existing.request.draftRepair == draftRepair) { "This command belongs to a different repair target." }
             check(existing.chatId == chatId && existing.request.objective == objective && existing.request.taskScope == taskScope && existing.request.repository == repository && existing.request.base == base && existing.request.branch == branch && existing.localUserMessageId == userMessageId && existing.localAssistantMessageId == assistantMessageId && existing.localRunId == runId && (selectedModel == null || existing.request.model == selectedModel)) { "This command already belongs to a different saved turn." }
             return@withLock reconnect(commandId, admissionAllowed)

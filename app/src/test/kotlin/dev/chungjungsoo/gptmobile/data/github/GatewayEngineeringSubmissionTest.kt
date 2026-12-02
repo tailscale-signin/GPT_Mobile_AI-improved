@@ -170,6 +170,33 @@ class GatewayEngineeringSubmissionTest {
         coVerify(exactly = 0) { client.create(any(), any()) }
     }
 
+    @Test fun duplicateCommandCannotAdoptAnotherExecutionProfileOrAmbiguousSavedOwner() = runTest {
+        val binding = retainedBinding().copy(localUserMessageId = 11, localAssistantMessageId = 12, localRunId = "run")
+        val snapshot = GatewayConversationSnapshot(
+            gatewayId = "gateway", principalId = "owner", conversationId = "canonical",
+            profileId = selected.uid, model = selected.model, repository = "owner/repo",
+            branch = "work", base = "main", revision = 42, sourceBranch = "work", sourceSha = "a".repeat(40)
+        )
+        val local = GatewayConversationRecord("key", "gateway", "owner", "canonical", originalGateway.uid, originalGateway.apiUrl, selected.uid, 8, Json.encodeToString(snapshot))
+        coEvery { conversations.boundSnapshot(8, any(), selected.model) } returns (local to snapshot)
+        coEvery { store.bindings(null) } returns listOf(binding)
+        val repository = repository()
+
+        val wrongProfile = runCatching { repository.submitBoundTurn(8, "different-profile", selected.model, "Inspect", "command", 11, 12, "run", "read") }.exceptionOrNull()
+        assertTrue(wrongProfile?.message.orEmpty().contains("GATEWAY_COMMAND_PROFILE_MISMATCH"))
+
+        coEvery { store.bindings(null) } returns listOf(binding, binding.copy(profileUid = "another-gateway"))
+        val ambiguous = runCatching { repository.submitBoundTurn(8, selected.uid, selected.model, "Inspect", "command", 11, 12, "run", "read") }.exceptionOrNull()
+        assertTrue(ambiguous?.message.orEmpty().contains("GATEWAY_COMMAND_OWNERSHIP_AMBIGUOUS"))
+
+        coVerify(exactly = 0) {
+            store.add(any())
+            client.create(any(), any())
+            client.capabilities(any(), any())
+            history.command(any(), any())
+        }
+    }
+
     @Test fun capabilitySupportDoesNotDisappearWhenTheGatewayIsTemporarilyUnavailable() = runTest {
         coEvery { settings.fetchPlatformV2s() } returns listOf(selected, originalGateway)
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf(selected.uid to GitHubChatProfileOverride(engineeringGatewayProfileUid = originalGateway.uid)))

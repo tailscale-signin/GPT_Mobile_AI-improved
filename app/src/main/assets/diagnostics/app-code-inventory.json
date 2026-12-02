@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d876e941cf9165521baa016fd555b79a1ff4d3873e3198eb9437e59d6c7beae6",
+  "source_digest": "8ab8ec000a3e56e1fafb53f7b40536afffac3d30312d835022494f5d71030c05",
   "file_count": 3464,
-  "indexed_line_count": 602616,
+  "indexed_line_count": 602636,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 262,
-      "indexed_line_count": 44741
+      "indexed_line_count": 44761
     },
     {
       "id": "portable_domain",
@@ -14200,8 +14200,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "701db397076efe68c812a1e5c511aaa89096e7d799ff097aa9ecc88560663c31",
-      "indexed_lines": 2246
+      "sha256": "527c2f1ef81d0de0458c10a87b02ec4e30fb6d8194f7579e4f165d94d633328c",
+      "indexed_lines": 2252
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt",
@@ -14984,8 +14984,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePcmCaptions.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "e7bc5d4df41ed8c629368601b512aab138d0ac8bba980c2411c5ab47cf9d8065",
-      "indexed_lines": 430
+      "sha256": "7e16271808513501bfbadc4bd438c64b031920ed915af93411b4d2471d6623b7",
+      "indexed_lines": 442
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceExport.kt",
@@ -15019,8 +15019,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClock.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "92818c01040d855bed3e076efd577544511db4b35e859f4db04e888cabcbfbd7",
-      "indexed_lines": 75
+      "sha256": "d995f6211390f7302afae12612a2db5da9bdbc1456a582adcdff397856f214be",
+      "indexed_lines": 77
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackControl.kt",

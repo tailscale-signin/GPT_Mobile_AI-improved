@@ -1992,16 +1992,22 @@ internal class KokoroVoiceOutput(
         playback.lastCaptionFrame = captionFrames
         // A late cue can describe audio already presented at a stationary playhead.
         // Reconcile only within that observed position, outside focus pauses and refills.
-        val reconcilePresentedCue = trackPlaying && !interrupted && !playback.focusState.paused && !playback.refilling && captionFrames in 1L..presented
+        val reconcilePresentedCue = trackPlaying && !interrupted && !playback.focusState.paused && !playback.refilling &&
+            playback.clock.hasPresentedSinceInterruption() && captionFrames in 1L..presented
         // Neither an ahead calibration offset nor newly generated PCM may move a
         // paused word. A refill may only clear an already-presented finalized word;
         // an explicit focus pause retains its current caption until focus returns.
-        val changedCue = playback.captions.consumed(
-            captionFrames,
-            advancing || reconcilePresentedCue,
-            completedThrough = minOf(captionFrames, presented).takeIf { playback.refilling && !playback.focusState.paused },
-            onWordCrossed = playback.measurements?.let { observer -> { cue -> observer.captionClockCrossed(cue.segment, cue.range) } }
-        )
+        val onWordCrossed: ((VoicePcmCue) -> Unit)? = playback.measurements?.let { observer -> { cue -> observer.captionClockCrossed(cue.segment, cue.range) } }
+        val changedCue = if (!advancing && reconcilePresentedCue) {
+            playback.captions.reconcilePresented(captionFrames, presented, onWordCrossed)
+        } else {
+            playback.captions.consumed(
+                captionFrames,
+                advancing,
+                completedThrough = minOf(captionFrames, presented).takeIf { playback.refilling && !playback.focusState.paused },
+                onWordCrossed = onWordCrossed
+            )
+        }
         val canAdvance = VoicePlaybackClock.captionsAdvancing(position.presenting, presented, captionFrames, accepted, playback.drain.startedAt != null)
         val refresh = changedCue != null || playback.captionPlaying != canAdvance || canAdvance && now - playback.lastCaptionUpdate >= VOICE_CAPTION_REFRESH_INTERVAL_MS
         playback.captionPlaying = canAdvance

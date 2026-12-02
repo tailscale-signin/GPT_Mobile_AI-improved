@@ -28,6 +28,8 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         return VoicePlaybackPosition(current, if (valid && playing) "audio_timestamp" else "playback_head", playing && current > resumeAfter && recentProgress)
     }
 
+    fun hasPresentedSinceInterruption(): Boolean = last > resumeAfter
+
     fun routeChanged() {
         // A new route invalidates the timestamp anchor, not words already presented.
         // A new playback owns a new clock; only that boundary may reset progress.

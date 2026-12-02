@@ -383,10 +383,22 @@ internal class VoicePcmCaptions {
             currentRevised = false
             return end
         }
+        return consumeAdvancing(frames, onWordCrossed)
+    }
+
+    /** Reconcile metadata at an existing watermark without starting audio at its unplayed edge. */
+    @Synchronized fun reconcilePresented(frames: Long, presented: Long, onWordCrossed: ((VoicePcmCue) -> Unit)? = null): VoicePcmCue? {
+        if (frames != lastConsumed || frames !in 1L..presented) return null
+        return consumeAdvancing(frames, onWordCrossed, reconcileBefore = presented)
+    }
+
+    private fun consumeAdvancing(frames: Long, onWordCrossed: ((VoicePcmCue) -> Unit)?, reconcileBefore: Long? = null): VoicePcmCue? {
         lastConsumed = maxOf(lastConsumed, frames)
         var cue: VoicePcmCue? = current.takeIf { currentRevised }
         currentRevised = false
         while (pending.isNotEmpty() && pending.first().frame <= lastConsumed) {
+            val first = pending.first()
+            if (reconcileBefore != null && !first.range.isEmpty() && first.frame >= reconcileBefore) break
             val next = pending.removeFirst()
             val visible = cue ?: current
             if (next.range.isEmpty() &&

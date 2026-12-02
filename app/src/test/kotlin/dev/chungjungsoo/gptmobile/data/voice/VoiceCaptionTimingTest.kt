@@ -68,6 +68,18 @@ class VoiceCaptionTimingTest {
         assertEquals(0..2, resumed?.range)
     }
 
+    @Test fun stationaryMetadataReconciliationNeverStartsAnUnpresentedWord() {
+        val captions = VoicePcmCaptions()
+        captions.append(0, "one", listOf(0..2), intArrayOf(0, 1_000), 1_000)
+        captions.consumed(1_000)
+        captions.append(1, "two", listOf(0..2), intArrayOf(0, 200), 300)
+        assertNull(captions.reconcilePresented(1_000, 1_000))
+        assertEquals(IntRange.EMPTY, captions.active()?.range)
+        assertNull(captions.reconcilePresented(1_001, 1_000))
+        assertNull(captions.reconcilePresented(1_001, 1_002))
+        assertEquals(1, captions.consumed(1_001)?.segment)
+    }
+
     @Test fun aResumedTrackWaitsForItsFirstNewPresentedFrameBeforeAdvancingAnAheadCaption() {
         val clock = VoicePlaybackClock(1_000)
         val captions = VoicePcmCaptions()
@@ -77,15 +89,19 @@ class VoiceCaptionTimingTest {
         // The focus loss and gain can both occur between clock polls.
         val primed = clock.position(1_000, null, null, 2_000_000, true, interrupted = true)
         assertFalse(primed.presenting)
+        assertFalse(clock.hasPresentedSinceInterruption())
         val ahead = VoicePlaybackClock.captionFrames(primed.frames, 1_000, -150, acceptedFrames = 1_300)
         assertNull(captions.consumed(ahead, advancing = primed.presenting))
         assertFalse(clock.position(1_000, null, null, 5_000_000, true).presenting)
         val resumed = clock.position(1_001, null, null, 6_000_000, true)
         assertTrue(resumed.presenting)
+        assertTrue(clock.hasPresentedSinceInterruption())
         assertEquals(1, captions.consumed(VoicePlaybackClock.captionFrames(resumed.frames, 1_000, -150), resumed.presenting)?.segment)
         clock.routeChanged()
         assertFalse(clock.position(1_001, null, null, 7_000_000, true).presenting)
+        assertFalse(clock.hasPresentedSinceInterruption())
         assertTrue(clock.position(1_002, null, null, 8_000_000, true).presenting)
+        assertTrue(clock.hasPresentedSinceInterruption())
     }
 
     @Test fun aSealedShortTailCanRestartAfterUnderrunAndCompleteOnPresentationTime() {

@@ -1996,50 +1996,7 @@ internal class GitHubVerifiedSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            val causes = failureCauses(failure)
-            causes.filterIsInstance<CancellationException>().firstOrNull()?.let { throw it }
-            val persistence = causes.filterIsInstance<dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict>().firstOrNull()
-            if (persistence != null) {
-                // A local save failure must not hide an already uncertain remote
-                // operation or be mislabeled as a provider/verification failure.
-                val local = persistence.event()
-                emit(originalFailure?.copy(failureDetails = JsonObject(originalFailure.failureDetails.orEmpty() + ("persistence_failure" to requireNotNull(local.failureDetails)))) ?: local)
-                return@flow
-            }
-            causes.firstOrNull {
-                it is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
-                    it is dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied
-            }?.let { throw it }
-            val policy = causes.filterIsInstance<dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException>().firstOrNull()
-            if (policy != null) {
-                evidence.retainVerdict(
-                    buildJsonObject {
-                        put("task_outcome", "CONFIGURATION_INVALIDATED")
-                        put("changed_policy_fields", JsonArray(policy.fields.map { kotlinx.serialization.json.JsonPrimitive(it) }))
-                        put("resume_required", true)
-                        put("receipt_count", evidence.snapshot().first.size)
-                        put("recovery", "Rebuild using the current authorized catalog and resume the first unfinished requirement; never replay a mutation without reconciliation.")
-                    }
-                )
-                throw policy
-            }
-            // Revalidate access before reading/publishing even the minimal saved
-            // evidence report. Do not call the failed renderer a second time.
-            try {
-                validatePublication()
-            } catch (refused: Exception) {
-                failureCauses(refused).firstOrNull {
-                    it is CancellationException ||
-                        it is dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException ||
-                        it is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
-                        it is dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied
-                }?.let { throw it }
-                emit(GitHubVerificationFault.publicationDenied(refused, originalFailure))
-                return@flow
-            }
-            val (saved, epoch) = evidence.snapshot()
-            val fallback = GitHubVerificationFault.partial(failure, verificationPhase, saved, originalFailure)
-            Publication(fallback.text, true, fallback.report, epoch, saved.keys, fallback.failure)
+            recoverPublicationFailure(failure, verificationPhase, originalFailure) ?: return@flow
         }
         deliverPublication(
             publication,
@@ -2051,6 +2008,57 @@ internal class GitHubVerifiedSession(
             continuationExchanges,
             resumeAcceptance
         ) { restartPublication() }
+    }
+
+    private suspend fun FlowCollector<ProviderEvent>.recoverPublicationFailure(
+        failure: Exception,
+        verificationPhase: GitHubVerificationFault.Phase,
+        originalFailure: ProviderEvent.Failed?
+    ): Publication? {
+        val causes = failureCauses(failure)
+        causes.filterIsInstance<CancellationException>().firstOrNull()?.let { throw it }
+        val persistence = causes.filterIsInstance<dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict>().firstOrNull()
+        if (persistence != null) {
+            // A local save failure must not hide an already uncertain remote
+            // operation or be mislabeled as a provider/verification failure.
+            val local = persistence.event()
+            emit(originalFailure?.copy(failureDetails = JsonObject(originalFailure.failureDetails.orEmpty() + ("persistence_failure" to requireNotNull(local.failureDetails)))) ?: local)
+            return null
+        }
+        causes.firstOrNull {
+            it is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
+                it is dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied
+        }?.let { throw it }
+        val policy = causes.filterIsInstance<dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException>().firstOrNull()
+        if (policy != null) {
+            evidence.retainVerdict(
+                buildJsonObject {
+                    put("task_outcome", "CONFIGURATION_INVALIDATED")
+                    put("changed_policy_fields", JsonArray(policy.fields.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                    put("resume_required", true)
+                    put("receipt_count", evidence.snapshot().first.size)
+                    put("recovery", "Rebuild using the current authorized catalog and resume the first unfinished requirement; never replay a mutation without reconciliation.")
+                }
+            )
+            throw policy
+        }
+        // Revalidate access before reading/publishing even the minimal saved
+        // evidence report. Do not call the failed renderer a second time.
+        try {
+            validatePublication()
+        } catch (refused: Exception) {
+            failureCauses(refused).firstOrNull {
+                it is CancellationException ||
+                    it is dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException ||
+                    it is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
+                    it is dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied
+            }?.let { throw it }
+            emit(GitHubVerificationFault.publicationDenied(refused, originalFailure))
+            return null
+        }
+        val (saved, epoch) = evidence.snapshot()
+        val fallback = GitHubVerificationFault.partial(failure, verificationPhase, saved, originalFailure)
+        return Publication(fallback.text, true, fallback.report, epoch, saved.keys, fallback.failure)
     }
 
     /** Deliver the captured verdict outside the renderer's exception boundary and coroutine state machine. */

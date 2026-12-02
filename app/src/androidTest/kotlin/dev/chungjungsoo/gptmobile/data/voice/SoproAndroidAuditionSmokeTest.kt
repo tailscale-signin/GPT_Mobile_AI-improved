@@ -178,6 +178,8 @@ class SoproAndroidAuditionSmokeTest {
                 val output = File(resultDir, "$phraseId.wav")
                 output.writeBytes(audio.wav)
                 exportShell(output.name, audio.wav)
+                // PCM16 amplitudes and deltas are exact binary fractions. Preserve
+                // their precision when Android serializes them for the independent audit.
                 cases.put(
                     JSONObject()
                         .put("id", phraseId)
@@ -192,9 +194,9 @@ class SoproAndroidAuditionSmokeTest {
                         .put("rms", metrics.rms)
                         .put("ac_rms", metrics.acRms)
                         .put("dc", metrics.dc)
-                        .put("peak", metrics.peak)
+                        .put("peak", metrics.peak.toDouble())
                         .put("near_clipped_frames", metrics.nearClippedFrames)
-                        .put("max_sample_jump", metrics.maxSampleJump)
+                        .put("max_sample_jump", metrics.maxSampleJump.toDouble())
                         .put("internal_quiet_frames", metrics.internalQuietFrames)
                         .put("longest_internal_quiet_frames", metrics.longestInternalQuietFrames)
                         .put(

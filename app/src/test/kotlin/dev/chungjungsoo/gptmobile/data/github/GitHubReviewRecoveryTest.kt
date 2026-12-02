@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -34,16 +35,28 @@ class GitHubReviewRecoveryTest {
         liveReview.observe(scenario.call, scenario.result)
         val id = liveBook.snapshot().first.keys.single()
         var extractions = 0
+        var clock = 1_000L
+        val retryAt = 20_000L
         fun verified(book: GitHubEvidenceBook, review: GitHubReviewEvidence, resume: Boolean = false) = GitHubVerifiedSession(
             scenario.gate(review), book, scenario.task, { 8192 },
             {
                 extractions++
                 if (extractions == 1) {
-                    response(ProviderEvent.Failed("Formatter unavailable", errorCode = "PROVIDER_UNAVAILABLE"))
+                    response(
+                        ProviderEvent.Failed(
+                            "Verifier rate limited before accepting the batch",
+                            errorCode = "429",
+                            providerLimit = ProviderLimitDecision("OPENROUTER", "selected", "model", retryAt, "scope", "RATE_LIMIT", true, httpStatus = 429),
+                            failureDetails = buildJsonObject {
+                                put("remote_acceptance", "NO")
+                                put("request_replay_allowed", true)
+                            }
+                        )
+                    )
                 } else {
                     response(ProviderEvent.TextDelta("""{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":3}]}"""), ProviderEvent.Completed)
                 }
-            }, {}, {}, now = { 1000L },
+            }, {}, {}, now = { clock },
             currentRequest = if (resume) "Continue" else scenario.task,
             resumeClaimExtraction = resume,
             onPublication = { report ->
@@ -51,14 +64,19 @@ class GitHubReviewRecoveryTest {
             }
         )
         val first = verified(liveBook, liveReview).streamRound(emptyList(), emptyList()).toList()
-        assertTrue(first.last() is ProviderEvent.Failed)
+        assertEquals("429", (first.last() as ProviderEvent.Failed).errorCode)
+        assertEquals(1, extractions)
         assertTrue(scenario.checkpoint().load()?.reviewed == true)
 
         val restoredBook = scenario.book().also { it.restore() }
         val restoredReview = GitHubReviewEvidence().also { it.restoreValidated(restoredBook.checkpointBinding(), restoredBook.snapshot().first) }
         // Live review uses a compact projection; recovery preserves the original provenance.
         assertNotEquals(liveReview.snapshot(), restoredReview.snapshot())
-        assertEquals(JsonPrimitive(true), restoredBook.retainedClaimExtraction()?.get("pending"))
+        val saved = requireNotNull(restoredBook.retainedClaimExtraction())
+        assertEquals(JsonPrimitive(true), saved["pending"])
+        val repair = saved.getValue("batch_repairs").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("READY"), repair["attempt_state"])
+        clock = retryAt
         val resumed = verified(restoredBook, restoredReview, resume = true).streamRound(emptyList(), emptyList()).toList()
         assertTrue(resumed.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("3"))
         assertEquals(1, scenario.generations)

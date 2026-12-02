@@ -203,6 +203,39 @@ internal class GitHubOutputContinuationSession(
         return SegmentBoundary(continuationPermitted, safeBoundary)
     }
 
+    private suspend fun FlowCollector<ProviderEvent>.stopAtSavedCheckpoint(
+        previous: JsonObject?,
+        sameEvidence: Boolean,
+        revised: Boolean,
+        handoff: JsonObject?,
+        handoffEvidence: JsonObject?
+    ): Boolean {
+        if (sameEvidence &&
+            !revised &&
+            previous?.get("resume_allowed") == JsonPrimitive(false) &&
+            previous["state"] in setOf(JsonPrimitive("OUTPUT_LIMIT"), JsonPrimitive("INTERRUPTED"), JsonPrimitive("BLOCKED_CONTEXT_CAPACITY"))
+        ) {
+            emit(
+                ProviderEvent.Failed(
+                    "The saved provider request requires its recorded recovery action before continuation. Saved text and tool receipts remain available.",
+                    errorCode = (previous["failure_code"] as? JsonPrimitive)?.contentOrNull ?: "OUTPUT_CONTINUATION_UNAVAILABLE",
+                    taskOutcome = "BLOCKED",
+                    failureDetails = previous["failure_details"] as? JsonObject
+                )
+            )
+            return true
+        }
+        if (sameEvidence && previous?.get("state") == JsonPrimitive("BLOCKED_NO_PROGRESS") && !revised) {
+            emit(GitHubNoOutputProgress.savedFailure(previous))
+            return true
+        }
+        if (handoff != null && !handoffResolved(handoff)) {
+            emit(pendingToolHandoffFailure(handoff, handoffEvidence))
+            return true
+        }
+        return false
+    }
+
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         if (delegate.handlesToolsInternally) {
             emitAll(delegate.streamRound(tools, exchanges))
@@ -220,32 +253,10 @@ internal class GitHubOutputContinuationSession(
             previous?.get("evidence_digest") == JsonPrimitive(evidenceDigest)
         }
         val revised = previous != null && (previous["continuation_revision"] ?: JsonPrimitive("")) != JsonPrimitive(continuationRevision)
-        if (sameEvidence &&
-            !revised &&
-            previous?.get("resume_allowed") == JsonPrimitive(false) &&
-            previous["state"] in setOf(JsonPrimitive("OUTPUT_LIMIT"), JsonPrimitive("INTERRUPTED"), JsonPrimitive("BLOCKED_CONTEXT_CAPACITY"))
-        ) {
-            emit(
-                ProviderEvent.Failed(
-                    "The saved provider request requires its recorded recovery action before continuation. Saved text and tool receipts remain available.",
-                    errorCode = (previous["failure_code"] as? JsonPrimitive)?.contentOrNull ?: "OUTPUT_CONTINUATION_UNAVAILABLE",
-                    taskOutcome = "BLOCKED",
-                    failureDetails = previous["failure_details"] as? JsonObject
-                )
-            )
-            return@flow
-        }
-        if (sameEvidence && previous?.get("state") == JsonPrimitive("BLOCKED_NO_PROGRESS") && !revised) {
-            emit(GitHubNoOutputProgress.savedFailure(previous))
-            return@flow
-        }
         val handoff = previous?.takeIf {
             it["state"] in GitHubToolHandoff.states
         }
-        if (handoff != null && !handoffResolved(handoff)) {
-            emit(pendingToolHandoffFailure(handoff, loaded.handoffEvidence))
-            return@flow
-        }
+        if (stopAtSavedCheckpoint(previous, sameEvidence, revised, handoff, loaded.handoffEvidence)) return@flow
 
         // A normal first tool round has no answer draft to continue. Its next
         // round must still use the original session with the now-confirmed results.

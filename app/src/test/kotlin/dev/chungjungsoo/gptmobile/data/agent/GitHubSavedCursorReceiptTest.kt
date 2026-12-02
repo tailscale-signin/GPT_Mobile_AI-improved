@@ -31,6 +31,11 @@ class GitHubSavedCursorReceiptTest {
                 assertEquals("SAVED_VIEW_CURSOR_ALTERED", result.errorCode)
                 val correction = (result.content as ToolResultContent.Json).value.jsonObject.getValue("correction_call").jsonObject
                 assertEquals(JsonPrimitive(fixture.cursor), correction.getValue("arguments").jsonObject["view_cursor"])
+                assertEquals(JsonPrimitive("SAVED_VIEW_CURSOR_ALTERED"), result.executionReceipt?.get("reason_code"))
+                assertEquals(
+                    JsonPrimitive(GitHubRepositoryStateStore.digest("github.saved-view.cursor.v1\u0000${fixture.cursor}")),
+                    result.executionReceipt?.get("saved_view_correction_cursor_hash")
+                )
             }
             fixture.assertUnconsumed(call, listOf(result))
         }

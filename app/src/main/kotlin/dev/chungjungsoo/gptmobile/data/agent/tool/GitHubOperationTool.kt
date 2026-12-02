@@ -836,6 +836,9 @@ internal class GitHubOperationTool(
                     } else {
                         null
                     }
+                } else if (operation == "github_context" && effectiveArguments["action"] == JsonPrimitive("changes")) {
+                    dev.chungjungsoo.gptmobile.data.github.GitHubComparisonPage.gapArguments(effectiveArguments, assessment.data, gap)
+                        ?.takeIf { candidate -> ToolArgumentValidator.errors(candidate, definition.inputSchema).isEmpty() }
                 } else if (operation == "github_pr" && resolved["action"] == JsonPrimitive("pr_context")) {
                     dev.chungjungsoo.gptmobile.data.github.GitHubPullFileInventory.recoveryArguments(effectiveArguments, assessment.data, gap)
                         ?.takeIf { candidate -> ToolArgumentValidator.errors(candidate, definition.inputSchema).isEmpty() }

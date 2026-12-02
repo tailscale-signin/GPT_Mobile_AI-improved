@@ -450,7 +450,12 @@ class RepositoryMapToolTest {
                     put("options", buildJsonObject { put(key, "gateway") })
                 }
             )
-            assertEquals("INVALID_ARGUMENTS", result.errorCode)
+            if (key == "commit_sha") {
+                assertEquals("GITHUB_VALIDATION_FAILED", result.errorCode)
+                assertEquals(JsonPrimitive("EVIDENCE_REVISION_MISMATCH"), result.executionReceipt?.get("reason_code"))
+            } else {
+                assertEquals("INVALID_ARGUMENTS", result.errorCode)
+            }
             assertFalse(result.dispatched)
         }
         assertEquals(0, calls)

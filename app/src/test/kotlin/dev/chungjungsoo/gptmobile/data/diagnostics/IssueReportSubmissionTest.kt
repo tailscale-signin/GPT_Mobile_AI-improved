@@ -111,6 +111,7 @@ class IssueReportSubmissionTest {
             val approved = report.copy(source = "debug", feature = "chat", errorCode = "GITHUB_TASK_INCOMPLETE", title = null, description = null, context = context)
             val payload = approved.approvedPayload()
             val needed = context.diagnostics?.requiredServiceFeatures().orEmpty() + if (needsUpdate) setOf(feature) else emptySet()
+            val needsExtendedReadiness = needsUpdate || IssueReportDiagnostics.GITHUB_VALIDATION_CONTEXT_FEATURE in needed
             var supported = false
             var dispatched = 0
             val methods = mutableListOf<String>()
@@ -119,8 +120,9 @@ class IssueReportSubmissionTest {
                 val request = chain.request()
                 methods += request.method
                 if (request.method == "GET") {
-                    if (needsUpdate) assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
-                    val features = (legacyReadyFeatures + needed.filter { supported || it != feature }).distinct()
+                    val url = if (needsExtendedReadiness) "$origin/health/ready?capabilities=extended" else "$origin/health/ready"
+                    assertEquals(url, request.url.toString())
+                    val features = (legacyReadyFeatures + if (needsExtendedReadiness) needed.filter { supported || it != feature } else emptyList()).distinct()
                     response(
                         request,
                         200,

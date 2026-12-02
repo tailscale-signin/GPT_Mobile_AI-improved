@@ -130,6 +130,7 @@ internal class IssueReportSubmission(
         private val EXTENDED_READINESS_FEATURES = setOf(
             "ACCEPTANCE_SCOPE_EVIDENCE_V2",
             IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE,
+            IssueReportDiagnostics.GITHUB_VALIDATION_CONTEXT_FEATURE,
             IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE,
             IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE,
             RepositoryOperationReportContract.FEATURE,

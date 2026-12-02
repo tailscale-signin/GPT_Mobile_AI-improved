@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "72ad4e749f7c9de76b907ed3f81a1688e8c659c32a5dd4742508b9f5b0262feb",
+  "source_digest": "86077716e26cb2bb5877127fb16a564379deab30eccc8cdd3a6bc36b252a23c9",
   "file_count": 3464,
-  "indexed_line_count": 602605,
+  "indexed_line_count": 602607,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -131,7 +131,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 113,
-      "indexed_line_count": 18232
+      "indexed_line_count": 18234
     },
     {
       "id": "benchmark",
@@ -6430,8 +6430,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "ac67f93a737edd31067960e1899d6938a3a5e1dd37a61ebc7f6b57ee5478788a",
-      "indexed_lines": 932
+      "sha256": "3ed382388691f87db1eb925fe17a59ac1be72960ce5ed2f02306ee6bf182685f",
+      "indexed_lines": 933
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportGitHubSubmission.kt",
@@ -6486,8 +6486,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "4ea6f1da431f45cd16a41adbf775be4a3966cce44d39216258ad91d64361752c",
-      "indexed_lines": 316
+      "sha256": "455819093016665365cde2adb5b33d43d110dd4ab6e5e248c7a22785348564d8",
+      "indexed_lines": 317
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportWorker.kt",

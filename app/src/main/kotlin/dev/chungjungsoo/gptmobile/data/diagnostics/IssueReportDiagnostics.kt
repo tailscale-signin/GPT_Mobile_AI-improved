@@ -219,7 +219,7 @@ internal data class IssueReportDiagnostics(
         if (VoiceExecutionDiagnostics.requiresPortugueseSupport(values)) add(VoiceExecutionDiagnostics.PORTUGUESE_FEATURE)
         if (values["voice_selected_backend"] in setOf(JsonPrimitive("LITERT_KOKORO_GPU_OPTIMIZED"), JsonPrimitive("LITERT_KOKORO_SM8750"))) add(VoiceExecutionDiagnostics.STREAMING_PACK_FEATURE)
         if (values["voice_selected_backend"] == JsonPrimitive("LITERT_KOKORO_NPU")) add(VoiceExecutionDiagnostics.STREAMING_NPU_FEATURE)
-        if ((values.keys + omittedFields + unavailableFields).any { it == "claim_extraction_validation_stage" || it == "github_prerequisite_observation" }) add("GITHUB_VALIDATION_CONTEXT_V1")
+        if ((values.keys + omittedFields + unavailableFields).any { it == "claim_extraction_validation_stage" || it == "github_prerequisite_observation" }) add(GITHUB_VALIDATION_CONTEXT_FEATURE)
         if ((values["claim_extraction_validation_stage"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.claimRepairStages) {
             add(IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE)
         }
@@ -445,6 +445,7 @@ internal data class IssueReportDiagnostics(
         const val MAX_CRITERIA = 8
         const val PAGINATION_AND_PROVIDER_LIMIT_FEATURE = "PAGINATION_AND_PROVIDER_LIMIT_EVIDENCE_V1"
         const val GITHUB_READ_REVISION_FEATURE = "GITHUB_READ_REVISION_EVIDENCE_V1"
+        const val GITHUB_VALIDATION_CONTEXT_FEATURE = "GITHUB_VALIDATION_CONTEXT_V1"
         const val MODEL_PREPARATION_FEATURE = "GATEWAY_MODEL_PREPARATION_V1"
         val areas = setOf("PROVIDER", "TOOL", "ACCEPTANCE", "VOICE", "GATEWAY", "APP", "INCIDENT")
         private val captureModes = setOf("INCIDENT", "SELECTED_CAPTURE", "NO_CAPTURE")

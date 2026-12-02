@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "50940465d63027bf09654df51c13283baeb1cff0fb8f2d6e655f807298c0cc97",
+  "source_digest": "911c2de9524c7699fb1a733c0fbff272234c22e2649a3ab52d4ec220babc8ee8",
   "file_count": 3464,
-  "indexed_line_count": 602736,
+  "indexed_line_count": 602751,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 301,
-      "indexed_line_count": 110987
+      "indexed_line_count": 111002
     },
     {
       "id": "authentication_service",
@@ -22033,8 +22033,8 @@
       "path": "gateway/check_gateway.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "80ee89ba2ee438f2d31e4bcb50dec441dcab8e277197a2e61983eb2d6faf6dac",
-      "indexed_lines": 82
+      "sha256": "f492e2e30a549f0621ed615bdd6255b08f6a860712fdba8fc64b4d8d2651a5f8",
+      "indexed_lines": 97
     },
     {
       "path": "gateway/desktop/Firewall.ps1",

@@ -1,10 +1,12 @@
 """Run isolated legacy suites, v14 integration/fault tests and browser checks."""
 import subprocess
 import os
+import re
 import sys
 from pathlib import Path
 
 STRESS_SUITE = 'test_gateway_diagnostic_stress.py'
+RECEIPT_QUALIFICATION_SUITE = 'test_github_intelligence_receipt_qualification.py'
 WINDOWS_ENGINEERING_SUITE = 'test_gateway_v14_engineering.py'
 WINDOWS_GRAPH_INDEX_SUITE = 'test_gateway_graph_index_jobs.py'
 
@@ -51,9 +53,25 @@ def run_suite(root, pattern, timeout=120):
     summary = [line for line in result.stdout.splitlines()
                if line.startswith(('Ran ', 'OK', 'FAILED')) or 'Durable diagnostic stress:' in line]
     print(pattern + ': ' + '; '.join(summary), flush=True)
-    if result.returncode:
+    # unittest discovery exits successfully even when the pattern matches no
+    # tests. A required suite is not qualified by an empty execution.
+    executed = any(re.match(r'^Ran [1-9][0-9]* tests?\b', line) for line in summary)
+    if result.returncode or not executed:
+        if not executed:
+            print(f'{pattern}: FAILED (no executed tests reported)', flush=True)
         print(result.stdout, flush=True)
-    return result.returncode == 0
+    return result.returncode == 0 and executed
+
+
+def suite_patterns(root):
+    suites = [p.name for p in sorted((root / 'tests').glob('test_gateway_*.py'))
+              if p.name != STRESS_SUITE]
+    # Keep explicitly required suites outside the legacy naming convention
+    # in the same isolated, fail-closed execution gate.
+    suites.extend(name for name in ('test_private_inference.py', RECEIPT_QUALIFICATION_SUITE)
+                  if name not in suites)
+    suites.append(STRESS_SUITE)
+    return suites
 
 
 def main():
@@ -64,10 +82,7 @@ def main():
     # Apply the existing per-file deadline to v14 too. Bundling its 294 cases
     # into one subprocess makes cumulative Windows I/O compete for one 120s
     # deadline even when every individual test continues making progress.
-    suites = [p.name for p in sorted((root / 'tests').glob('test_gateway_*.py'))
-              if p.name != STRESS_SUITE]
-    suites.extend(["test_private_inference.py", STRESS_SUITE])
-    for pattern in suites:
+    for pattern in suite_patterns(root):
         # Disk-heavy durability and endurance workloads retain finite, platform-appropriate watchdogs.
         # Ordinary suites still fail if they run longer than 120 seconds.
         if not run_suite(root, pattern, timeout=suite_timeout(pattern)):

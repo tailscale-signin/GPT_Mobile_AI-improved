@@ -618,7 +618,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.append("CATALOG_MISSING_TOOL_IDENTITY_V1")
         additions.append("TOOL_PRECHECK_GROUP_V1")
         additions.append("PROVIDER_QUOTA_GROUP_V1")
-        additions.extend(["GITHUB_POLICY_SELECTION_FIELDS_V1", "VOICE_FOCUS_RETRY_COUNT_V1", "FAILED_EVENT_OUTPUT_FIELDS_V1"])
+        additions.extend(["GITHUB_POLICY_SELECTION_FIELDS_V1", "VOICE_FOCUS_RETRY_COUNT_V1", "VOICE_FOCUS_RETRY_COUNT_V2", "FAILED_EVENT_OUTPUT_FIELDS_V1"])
         additions.append("DEVICE_PRIVACY_POLICY_CHANGE_V1")
         additions.append("VOICE_FALLBACK_CAUSES_V1")
         additions.append("STAGED_DISPATCH_EVIDENCE_V1")

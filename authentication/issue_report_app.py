@@ -93,6 +93,7 @@ def create_app(public_url, reporter, rate_key):
                 "PROVIDER_QUOTA_GROUP_V1",
                 "GITHUB_POLICY_SELECTION_FIELDS_V1",
                 "VOICE_FOCUS_RETRY_COUNT_V1",
+                "VOICE_FOCUS_RETRY_COUNT_V2",
                 "FAILED_EVENT_OUTPUT_FIELDS_V1",
                 "DEVICE_PRIVACY_POLICY_CHANGE_V1",
                 "VOICE_FALLBACK_CAUSES_V1",

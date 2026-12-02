@@ -9,9 +9,9 @@ data class AppAuditSourceArea(val id: String, val label: String, val fileCount: 
 object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "5182664b9596f21067afd5cb6615c8356ff8520f59f080b2d1473f40e3d36b6c"
+    val sourceDigest: String = "dfbc9d720c491a1577b740d3a71d8ee6907824133188b21f24673e238a4b459a"
     val fileCount: Int = 3464
-    val lineCount: Int = 603949
+    val lineCount: Int = 603953
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -40,14 +40,14 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("research", "Research and source acquisition", 115, 14259),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 47, 5095),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 111, 15363),
-        AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 113, 18242),
+        AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 113, 18245),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 159, 27286),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 56, 8339),
         AppAuditSourceArea("voice_and_media", "Voice and media", 262, 45067),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 2, 68),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
         AppAuditSourceArea("gateway_software", "Companion gateway software", 301, 111366),
-        AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3067),
+        AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3068),
         AppAuditSourceArea("external_integrations", "External integration servers", 63, 6507),
         AppAuditSourceArea("other_production", "Additional production source", 62, 2875)
     )

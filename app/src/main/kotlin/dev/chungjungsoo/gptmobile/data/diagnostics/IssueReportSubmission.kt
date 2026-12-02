@@ -169,6 +169,7 @@ internal class IssueReportSubmission(
             IssueReportDiagnostics.DEVICE_PRIVACY_POLICY_FEATURE,
             "AUDIO_FOCUS_MODE_V1",
             IssueReportDiagnostics.VOICE_FOCUS_RETRIES_FEATURE,
+            IssueReportDiagnostics.VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE,
             IssueReportIncidentCapsule.FAILED_EVENT_OUTPUT_FEATURE,
             "CLAIM_EXTRACTION_SCHEMA_HASH_V1",
             GitHubAcceptancePublicationEvidence.FEATURE,

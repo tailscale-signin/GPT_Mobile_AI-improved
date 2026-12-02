@@ -2390,6 +2390,16 @@ class IncidentReportContractTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_diagnostics(self.capture("VOICE", {key: "raw recorder or speech text"}))
 
+    def test_voice_focus_attempts_accept_exact_four_and_reject_out_of_range_or_wrong_types(self):
+        for attempts in (1, 2, 3, 4):
+            capture = self.capture("VOICE", {"voice_playback_focus_attempts": attempts})
+            self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+        for invalid in (0, 5, "4", 4.0, True, None):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("VOICE", {"voice_playback_focus_attempts": invalid}))
+        with self.assertRaises(ValueError):
+            validate_diagnostics(self.capture("PROVIDER", {"voice_playback_focus_attempts": 4}))
+
     def test_kokoro_pronunciation_focus_receipt_is_bounded_and_contains_no_spoken_text(self):
         values = {
             "voice_playback_audio_mode": "IN_COMMUNICATION",

@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Repair voice audio-focus diagnostic compatibility after the four-attempt normal-route retry policy caused hosted regression failures in jobs 143638740588 and 143639445266. Preserve the observed fourth attempt through Android capture, serialization, restored report submission and receiver validation. Require the new VOICE_FOCUS_RETRY_COUNT_V2 receiver capability before sending fourth-attempt reports; older counts keep their existing negotiation. Extend playback, receiver-boundary and approved-byte regression controls. No change to Android focus policy, privacy or signing gates. Hosted qualification remains pending.",
     "Reconcile the exact-head Gateway CI failures in merge and mutation recovery fixtures with the strengthened durable evidence contract. Preserve the concurrent mutation-qualification fixture repair, require the original approval, same-repository PR, exact tree and parent topology, destination reachability and final revalidation in squash recovery regressions, and cover foreign, stale and unreachable evidence. Refresh package manifest and release scope; hosted execution and publication remain pending.",
     "After a live exact-head workflow inventory explicitly returns an empty first page, independently read check runs and allow one bounded failure-filtered run probe. Require current scoped live evidence, never synthesize run/attempt/job identities, and preserve no-retry behavior for rejected, foreign, inconsistent, or non-live results. Add two native recovery regressions. Refresh the exact app source inventory against the reconciled live parent. Hosted execution and release qualification remain pending.",
     "Reject malformed explicit page, page-size and revision selector types before reconstructing a retained immutable comparison gap. Preserve valid legacy page sizes and symbolic aliases resolved to the exact observed pair. Extend native recovery regression coverage and reconcile changed source inventory and reviewed feature blob identities against the live parent. Hosted Kotlin and release qualification remain pending.",
@@ -335,6 +336,7 @@
     "Preserve concurrent durable lost-mutation benchmark evidence and multilingual Pocket caption recovery, add their exact regression sources to the release inventory, and refresh generated app and Gateway identities without changing qualification gates."
   ],
   "limitations": [
+    "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
     "Unified Reliability v2 is not complete; this scoped release does not certify the broader milestone or unexecuted scenarios.",
     "Physical Android frame timing, export latency, model behavior and Windows-to-phone networking still require measurements on the target device and services. Automated regressions establish their tested behavior only.",
     "Provider balances, account/project/key limits, external rate limits and unavailable servers remain external conditions. Recovery controls do not replenish quota or override a provider rejection.",
@@ -1561,6 +1563,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceModelResidencyTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceExportTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackFailureTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackFailureReportingTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackStartTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudioTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstallSelectionTest.kt",

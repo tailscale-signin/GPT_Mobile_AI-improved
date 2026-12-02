@@ -237,8 +237,9 @@ class IssueReportSubmissionTest {
     }
 
     @Test fun audioFocusRetryCountsNegotiateBeforePostingRestoredApprovedBytes() {
-        val feature = IssueReportDiagnostics.VOICE_FOCUS_RETRIES_FEATURE
-        for (attempts in listOf(3, 1, 2)) {
+        for (attempts in listOf(4, 3, 1, 2)) {
+            val feature = if (attempts == 4) IssueReportDiagnostics.VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE else IssueReportDiagnostics.VOICE_FOCUS_RETRIES_FEATURE
+            val legacyFeatures = if (attempts == 4) setOf(IssueReportDiagnostics.VOICE_FOCUS_RETRIES_FEATURE) else emptySet()
             val captured = requireNotNull(
                 IssueReportDiagnostics.fromFields(
                     "VOICE_STATE",
@@ -258,11 +259,13 @@ class IssueReportSubmissionTest {
             val approved = report.copy(feature = "voice", errorCode = "VOICE_PLAYBACK_FAILED", context = context)
             val payload = approved.approvedPayload()
             val needed = restored.requiredServiceFeatures()
-            val needsUpdate = attempts == 3
+            val needsUpdate = attempts >= 3
+            assertEquals(attempts == 3, IssueReportDiagnostics.VOICE_FOCUS_RETRIES_FEATURE in needed)
+            assertEquals(attempts == 4, IssueReportDiagnostics.VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE in needed)
             assertEquals(needsUpdate, feature in needed)
             assertTrue("AUDIO_FOCUS_MODE_V1" in needed)
             assertTrue("VOICE_CAPTURE_PLAYBACK_EVIDENCE_V1" in needed)
-            var supportsThirdAttempt = false
+            var supportsRequiredAttemptCount = false
             var dispatched = 0
             val methods = mutableListOf<String>()
             val posted = mutableListOf<ByteArray>()
@@ -271,8 +274,8 @@ class IssueReportSubmissionTest {
                 methods += request.method
                 if (request.method == "GET") {
                     assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
-                    // Older extended readiness already supports the mode and one/two attempts.
-                    val features = if (supportsThirdAttempt) needed else needed - feature
+                    // A V1 receiver accepts three attempts but not the fourth.
+                    val features = if (supportsRequiredAttemptCount) needed else (needed - feature) + legacyFeatures
                     val readiness = buildJsonObject {
                         put("service", "gpt-mobile-issue-reporter")
                         put("version", 2)
@@ -302,7 +305,7 @@ class IssueReportSubmissionTest {
                 assertEquals(listOf("GET"), methods)
                 assertEquals(0, dispatched)
                 assertTrue(posted.isEmpty())
-                supportsThirdAttempt = true
+                supportsRequiredAttemptCount = true
             }
             assertEquals(IssueReportSubmission.Confirmed(941), submission.send(approved.reportId, payload) { dispatched++ })
             assertEquals(if (needsUpdate) listOf("GET", "GET", "POST") else listOf("GET", "POST"), methods)

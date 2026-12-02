@@ -668,6 +668,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaborationFixture.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubComparisonCoverage.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubComparisonPage.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceSummary.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContentFixture.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContinuationBudget.kt",

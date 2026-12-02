@@ -806,8 +806,12 @@ internal class KokoroVoiceOutput(
                         val hardware = DeviceHardwareGovernor.inspectHardwareState(application)
                         if (!hardware.isModeratePressure && !hardware.isThrottlingRequired) {
                             (warmModel.engine as? PocketCaptionVoicePhraseEngine)?.prewarmCaptionAlignment {
-                                !closed && active == null && !calibrating && captionAlignmentEnabled &&
-                                    warmupGeneration == generation && loaded === warmModel
+                                !closed &&
+                                    active == null &&
+                                    !calibrating &&
+                                    captionAlignmentEnabled &&
+                                    warmupGeneration == generation &&
+                                    loaded === warmModel
                             }
                         }
                     }

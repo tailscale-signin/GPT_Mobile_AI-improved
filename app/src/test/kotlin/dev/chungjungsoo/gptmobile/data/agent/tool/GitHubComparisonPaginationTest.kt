@@ -289,10 +289,17 @@ class GitHubComparisonPaginationTest {
             put("success", false)
             put("error_code", "GITHUB_PAGINATION_INCOMPLETE")
             put("arguments", publicArgs)
-            put("result", JsonObject(missing.data + ("correction_call" to buildJsonObject {
-                put("tool", "github_context")
-                put("arguments", correction)
-            })))
+            put(
+                "result",
+                JsonObject(
+                    missing.data + (
+                        "correction_call" to buildJsonObject {
+                            put("tool", "github_context")
+                            put("arguments", correction)
+                        }
+                        )
+                )
+            )
         }
         assertEquals(listOf(correction), dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.issuedPages(receipt).map { it["arguments"] })
     }

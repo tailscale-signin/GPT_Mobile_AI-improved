@@ -85,7 +85,9 @@ internal class PocketCaptionWorker(
             if (stopping || cleanupFailure != null || aligner != null || running != null || pending.isNotEmpty() || !current()) return
             submit(
                 Request(
-                    "", null, FloatArray(0),
+                    "",
+                    null,
+                    FloatArray(0),
                     checkActive = { if (!current()) throw CancellationException("Caption prewarm retired") },
                     completed = { _, _ -> },
                     discarded = {},

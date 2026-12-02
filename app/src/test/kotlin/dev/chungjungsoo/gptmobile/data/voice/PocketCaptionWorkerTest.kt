@@ -93,14 +93,18 @@ class PocketCaptionWorkerTest {
             aligner { PocketCaptionAlignment(PocketCaptionStatus.ALIGNED) }
         }, { error("Unexpected cleanup failure") }, maxPendingWindows = 3)
         try {
-            worker.submit(request { result ->
-                statuses += result.status
-                completed.countDown()
-            })
-            worker.submit(request { result ->
-                statuses += result.status
-                completed.countDown()
-            })
+            worker.submit(
+                request { result ->
+                    statuses += result.status
+                    completed.countDown()
+                }
+            )
+            worker.submit(
+                request { result ->
+                    statuses += result.status
+                    completed.countDown()
+                }
+            )
             assertTrue(completed.await(3, TimeUnit.SECONDS))
             assertEquals(listOf(PocketCaptionStatus.MEMORY_NOT_ADMITTED, PocketCaptionStatus.ALIGNED), statuses)
         } finally {

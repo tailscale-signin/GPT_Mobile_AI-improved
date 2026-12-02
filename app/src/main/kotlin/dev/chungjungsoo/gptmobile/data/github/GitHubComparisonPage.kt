@@ -129,10 +129,14 @@ internal object GitHubComparisonPage {
 
     /** A gap is recoverable only from the same observed immutable comparison. */
     fun gapArguments(arguments: JsonObject, result: JsonObject, gap: kotlinx.serialization.json.JsonElement): JsonObject? {
-        if (arguments["action"] != JsonPrimitive("changes") || "view_cursor" in arguments ||
+        if (arguments["action"] != JsonPrimitive("changes") ||
+            "view_cursor" in arguments ||
             result["reason"] != JsonPrimitive("PAGINATION_CONTINUATION_OMITTED") ||
-            result["tree_complete"] != JsonPrimitive(true) || result["complete"] != JsonPrimitive(false)
-        ) return null
+            result["tree_complete"] != JsonPrimitive(true) ||
+            result["complete"] != JsonPrimitive(false)
+        ) {
+            return null
+        }
         val progress = result["pagination_progress"] as? JsonObject ?: return null
         if (progress["schema"] != JsonPrimitive("github.pagination-progress.v1") ||
             progress["complete"] != JsonPrimitive(false) ||
@@ -140,7 +144,9 @@ internal object GitHubComparisonPage {
             progress["upstream_changed_during_traversal"] != JsonPrimitive(false) ||
             progress["coverage_limit_reached"] == JsonPrimitive(true) ||
             progress["first_unobserved_page"] != gap
-        ) return null
+        ) {
+            return null
+        }
         fun integer(value: kotlinx.serialization.json.JsonElement?) = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
         val missing = integer(gap) ?: return null
         val total = integer(result["files_total"]) ?: return null
@@ -148,19 +154,31 @@ internal object GitHubComparisonPage {
         val size = observedSize(result) ?: return null
         val number = integer(result["page"]) ?: return null
         val last = ((total.toLong() + size - 1) / size).toInt()
-        if (last !in 1..MAX_COVERAGE_PAGES || missing !in 1..last || number !in 1..last ||
-            integer(progress["remote_page"]) != number || integer(progress["terminal_page"]) != last ||
+        if (last !in 1..MAX_COVERAGE_PAGES ||
+            missing !in 1..last ||
+            number !in 1..last ||
+            integer(progress["remote_page"]) != number ||
+            integer(progress["terminal_page"]) != last ||
             (arguments["page"]?.let(::integer) ?: 1) != number
-        ) return null
+        ) {
+            return null
+        }
         val pages = (progress["remote_pages_observed"] as? JsonArray)?.map { integer(it) ?: return null } ?: return null
-        if (pages.size != pages.toSet().size || pages.any { it !in 1..last } ||
-            number !in pages || last !in pages || (1..last).firstOrNull { it !in pages } != missing
-        ) return null
+        if (pages.size != pages.toSet().size ||
+            pages.any { it !in 1..last } ||
+            number !in pages ||
+            last !in pages ||
+            (1..last).firstOrNull { it !in pages } != missing
+        ) {
+            return null
+        }
         val base = GitHubInventoryQuery.commitSha(result["base_sha"]) ?: return null
         val head = GitHubInventoryQuery.commitSha(result["head_sha"]) ?: return null
         if (listOf("base", "base_sha").mapNotNull { GitHubInventoryQuery.commitSha(arguments[it]) }.any { it != base } ||
             listOf("commit_sha", "ref", "branch").mapNotNull { GitHubInventoryQuery.commitSha(arguments[it]) }.any { it != head }
-        ) return null
+        ) {
+            return null
+        }
         val owner = (result["owner"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
         val repo = (result["repo"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
         for ((field, observed) in listOf("owner" to owner, "repo" to repo)) {

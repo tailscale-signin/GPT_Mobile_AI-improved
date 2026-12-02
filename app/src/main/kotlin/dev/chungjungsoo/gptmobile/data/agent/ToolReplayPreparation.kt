@@ -85,6 +85,10 @@ internal object ToolReplayPreparation {
             sourceBudget = nextBudget
             refits++
         }
+        // The body allocator can compact a required page before the final
+        // serializer has evicted optional history. Try one exact, measured refit
+        // without adding a provider round or discarding the pending handoff.
+        result = restoreSingleRequiredPage(exchanges, result, requiredSavedPageDigests, maxReplayTokens, cache, protectedCallIds, ReplayControl(memory, requiredAnnotations))
         return ReplayProjection(
             exchanges = result.first,
             rawTokens = rawTokens,
@@ -93,6 +97,57 @@ internal object ToolReplayPreparation {
             continuationMemory = memory,
             requiredAnnotations = requiredAnnotations
         )
+    }
+
+    internal suspend fun restoreSingleRequiredPage(
+        originals: List<AgentToolExchange>,
+        current: Pair<List<AgentToolExchange>, Int>,
+        required: Map<String, String?>,
+        allowance: Int,
+        cache: ToolExchangeCompactor.RenderCache,
+        protectedCallIds: Set<String>,
+        control: ReplayControl
+    ): Pair<List<AgentToolExchange>, Int> {
+        val entry = required.entries.singleOrNull() ?: return current
+        val digest = entry.value?.takeIf(ToolResultDeliveryProof::valid) ?: return current
+        val id = entry.key
+        val expected = mapOf(id to digest)
+        val originalResult = originals.flatMap { it.results }.singleOrNull { it.callId == id } ?: return current
+        val originalCall = originals.flatMap { it.calls }.singleOrNull { it.callId == id } ?: return current
+        if (!ToolResultDeliveryProof.matches(originalResult, expected, cache)) return current
+        val currentCalls = current.first.flatMap { it.calls }
+        val currentResults = current.first.flatMap { it.results }
+        val callsById = currentCalls.associateBy { it.callId }
+        val resultsById = currentResults.associateBy { it.callId }
+        if (callsById.size != currentCalls.size || resultsById.size != currentResults.size || callsById.keys != resultsById.keys) return current
+        if (resultsById[id]?.let { ToolResultDeliveryProof.matches(it, expected, cache) } == true) return current
+        val pendingIds = ToolReplayEnvelopeBudget.pendingCallIds(originals)
+        if (!(callsById.keys + id).containsAll(pendingIds)) return current
+        val candidate = originals.mapNotNull { exchange ->
+            val calls = exchange.calls.mapNotNull { call -> if (call.callId == id) originalCall else callsById[call.callId] }
+            if (calls.isEmpty()) return@mapNotNull null
+            val results = calls.map { call -> if (call.callId == id) originalResult else resultsById.getValue(call.callId) }
+            AgentToolExchange(calls, results)
+        }
+        val candidateIds = candidate.flatMap { it.calls }.map { it.callId }
+        if (candidateIds.size != candidateIds.distinct().size || candidateIds.toSet() != callsById.keys + id) return current
+        val fitted = SavedPageReading.providerProjection(
+            retainRequiredAnnotations(candidate, control.requiredAnnotations),
+            reading = null,
+            noteBytes = null,
+            allowance = allowance,
+            cache = cache,
+            protectedCallIds = protectedCallIds + pendingIds + id,
+            continuationMemory = control.continuationMemory,
+            ready = { it }
+        )
+        val finalCalls = fitted.first.flatMap { it.calls }.associateBy { it.callId }
+        val finalResults = fitted.first.flatMap { it.results }.associateBy { it.callId }
+        if (fitted.second > allowance || finalCalls[id] != originalCall ||
+            finalResults[id]?.let { ToolResultDeliveryProof.matches(it, expected, cache) } != true ||
+            pendingIds.any { finalCalls[it] != callsById[it] && it != id }
+        ) return current
+        return fitted
     }
 
     /** Source-pair eviction cannot discard accepted task choices or app instructions. */

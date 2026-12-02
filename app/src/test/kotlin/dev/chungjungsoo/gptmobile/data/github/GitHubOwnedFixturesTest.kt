@@ -335,6 +335,64 @@ class GitHubOwnedFixturesTest {
         }
     }
 
+    @Test fun completedFixtureCannotBeReopenedByAStaleCreationReceiptAfterRestart() = runBlocking {
+        val directory = Files.createTempDirectory("github-fixture-terminal").toFile()
+        try {
+            val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(directory), "task")
+            val remote = Remote()
+            ledger.prepareCreation(root, creation())
+            ledger.register(root, creation(), created())
+            assertEquals(JsonPrimitive(true), remote.clean(ledger, origin)["absence_verified"])
+            val restored = GitHubOwnedFixtures(GitHubRepositoryStateStore(directory), "task")
+            assertTrue(runCatching { restored.prepareCreation(root, creation()) }.isFailure)
+            assertTrue(runCatching { restored.register(root, creation(), created()) }.isFailure)
+            assertTrue(runCatching { restored.prepareCommit(root, args(origin, false)) }.isFailure)
+            assertEquals(JsonPrimitive(true), remote.clean(restored, origin)["absence_verified"])
+            assertEquals(1, remote.deletes)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun repeatedWorkflowAcknowledgmentCannotReplaceOrLoseTheOwnedRun() = runBlocking {
+        val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(), "task")
+        val intent = workflowCreation()
+        ledger.register(root, intent, created())
+        val plan = requireNotNull(GitHubCiFixture.plan(intent))
+        val dispatch = GitHubCiFixture.dispatch(plan, branch, origin)
+        ledger.prepareWorkflow(root, dispatch)
+        ledger.acceptWorkflow(root, dispatch, workflowAccepted())
+        ledger.acceptWorkflow(root, dispatch, JsonObject(emptyMap()))
+        val changed = JsonObject(workflowAccepted() + mapOf(
+            "receipt" to buildJsonObject { put("workflow_run_id", 8_000_000_124L) },
+            "continuation" to buildJsonObject { put("run_id", 8_000_000_124L) }
+        ))
+        assertTrue(runCatching { ledger.acceptWorkflow(root, dispatch, changed) }.isFailure)
+        assertEquals(plan, ledger.workflowPlan(root, GitHubCiFixture.cancellation(plan, branch, origin, 8_000_000_123L), cancelling = true))
+        assertTrue(runCatching { ledger.prepareCommit(root, args(origin, false)) }.isFailure)
+    }
+
+    @Test fun pendingApprovalCannotBeReplacedOrAcceptAReceiptForDifferentIntent() = runBlocking {
+        val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(), "task")
+        val remote = Remote()
+        ledger.register(root, creation(), created())
+        val intent = args(origin, false)
+        ledger.prepareCommit(root, intent)
+        fun approval(id: String) = buildJsonObject {
+            put("engineering_task_id", id)
+            put("status", "AWAITING_APPROVAL")
+            put("committed", false)
+        }
+        ledger.awaitApproval(root, intent, approval("original"))
+        assertTrue(runCatching { ledger.awaitApproval(root, intent, approval("other")) }.isFailure)
+        assertTrue(runCatching { ledger.prepareCommit(root, intent) }.isFailure)
+        val receipt = remote.publish(intent, first)
+        val altered = JsonObject(intent + ("message" to JsonPrimitive("unrelated")))
+        assertTrue(runCatching { ledger.acceptCommit(root, altered, receipt) }.isFailure)
+        ledger.acceptCommit(root, intent, receipt)
+        assertEquals(JsonPrimitive(true), remote.clean(ledger, first)["absence_verified"])
+    }
+
     @Test fun circuitRejectionBeforeDeleteReleasesOnlyTheUnsentIntent() = runBlocking {
         val ledger = GitHubOwnedFixtures(GitHubRepositoryStateStore(), "account:connection:conversation:task")
         val remote = Remote()

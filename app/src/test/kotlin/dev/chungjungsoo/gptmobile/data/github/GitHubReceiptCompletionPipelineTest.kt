@@ -97,7 +97,12 @@ class GitHubReceiptCompletionPipelineTest {
         val requested = mutableListOf<ProviderEvent.ToolCall>()
         val tools = listOf("github_context_inspect__fixture", "github_ci__fixture").map { name ->
             object : AgentTool {
-                override val definition = AgentToolDefinition(name, "Read captured CI observations", JsonObject(emptyMap()))
+                private val action = if (name == "github_context_inspect__fixture") "resolve" else "runs"
+                override val definition = AgentToolDefinition(
+                    name,
+                    "Read captured CI observations",
+                    Json.parseToJsonElement("""{"type":"object","properties":{"action":{"enum":["$action"]}},"required":["action"]}""").jsonObject
+                )
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                     requested += ProviderEvent.ToolCall(callId, name, arguments)
                     val value = when (arguments["action"]) {
@@ -150,7 +155,9 @@ class GitHubReceiptCompletionPipelineTest {
         val events = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = task, maxConcurrentTools = 1))
             .run(session, tools).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
         assertEquals(1, rounds)
-        assertEquals(2, requested.size)
+        assertEquals(listOf(JsonPrimitive("resolve"), JsonPrimitive("runs")), requested.map { it.arguments["action"] })
+        assertEquals(JsonPrimitive(head), requested.last().arguments["head_sha"])
+        assertEquals(JsonPrimitive("failure"), requested.last().arguments["status"])
         assertEquals(ProviderEvent.Completed, events.last())
         assertEquals(JsonPrimitive(head), report?.get("head_sha"))
         assertEquals(JsonPrimitive(true), report?.get("failure_query_complete"))

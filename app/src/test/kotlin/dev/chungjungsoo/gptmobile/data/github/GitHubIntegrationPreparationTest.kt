@@ -178,7 +178,8 @@ class GitHubIntegrationPreparationTest {
 
     @Test fun manualApprovalAndUnsupportedResourceLifecyclesExposeExactPrerequisitesWithoutMutations() {
         val preflight = GitHubTestChecklist.fixtureApprovalPreflight(GitHubDecisionMode.ASK, "task", "owner/repo", "main", JsonObject(emptyMap()))
-        val checkpoint = GitHubTestChecklist.checkpoint(task, mapOf("source" to source()), tools, 64, preflight)
+        val available = tools + tool("github_pr", "merge")
+        val checkpoint = GitHubTestChecklist.checkpoint(task, mapOf("source" to source()), available, 64, preflight)
         val preparation = checkpoint.getValue("preparation").jsonObject
         assertEquals(JsonPrimitive(false), preparation["automatic_permission_changes"])
         assertEquals(JsonPrimitive(false), preparation["owned_fixture_creation_admissible"])
@@ -187,7 +188,7 @@ class GitHubIntegrationPreparationTest {
         assertEquals(JsonPrimitive("branch"), proposal["action"])
         assertEquals(JsonPrimitive(fixture), proposal["branch"])
         assertEquals(JsonPrimitive(sha), proposal["expected_head_sha"])
-        val reserved = GitHubTestChecklist.checkpoint(task, mapOf("source" to source()), tools, 1, preflight)
+        val reserved = GitHubTestChecklist.checkpoint(task, mapOf("source" to source()), available, 1, preflight)
         assertNull(reserved.getValue("preparation").jsonObject["fixture_approval_proposal"])
         val blockers = preparation.getValue("blockers").jsonArray.map { it.jsonObject }
         val approval = blockers.single { it["code"] == JsonPrimitive("FIXTURE_APPROVAL_MODE_REQUIRED") }
@@ -195,6 +196,7 @@ class GitHubIntegrationPreparationTest {
         assertTrue(approval.getValue("required_inputs").toString().contains("Chat decisions > Fixture-only auto-approval"))
         assertTrue(approval.getValue("required_inputs").toString().contains("retained task approval preflight"))
         val owned = blockers.single { it["code"] == JsonPrimitive("OWNED_FIXTURE_REQUIRED") }
+        assertEquals(JsonArray(listOf(JsonPrimitive("github_pr:merge"))), owned["capability_ids"])
         assertTrue(owned.getValue("required_inputs").jsonArray.any { it.toString().contains("cleanup") })
         assertTrue(owned.getValue("supported_preparation_ids").jsonArray.isEmpty())
     }

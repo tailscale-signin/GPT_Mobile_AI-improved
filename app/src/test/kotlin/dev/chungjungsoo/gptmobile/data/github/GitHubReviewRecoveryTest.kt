@@ -34,7 +34,7 @@ class GitHubReviewRecoveryTest {
         liveReview.observe(scenario.call, scenario.result)
         val id = liveBook.snapshot().first.keys.single()
         var extractions = 0
-        fun verified(book: GitHubEvidenceBook, review: GitHubReviewEvidence) = GitHubVerifiedSession(
+        fun verified(book: GitHubEvidenceBook, review: GitHubReviewEvidence, resume: Boolean = false) = GitHubVerifiedSession(
             scenario.gate(review), book, scenario.task, { 8192 },
             {
                 extractions++
@@ -44,6 +44,8 @@ class GitHubReviewRecoveryTest {
                     response(ProviderEvent.TextDelta("""{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":3}]}"""), ProviderEvent.Completed)
                 }
             }, {}, {}, now = { 1000L },
+            currentRequest = if (resume) "Continue" else scenario.task,
+            resumeClaimExtraction = resume,
             onPublication = { report ->
                 if (report["completion_verified"] == JsonPrimitive(true) || report["verification_failure"] == JsonPrimitive("GITHUB_TASK_INCOMPLETE")) scenario.checkpoint().completed()
             }
@@ -56,7 +58,8 @@ class GitHubReviewRecoveryTest {
         val restoredReview = GitHubReviewEvidence().also { it.restoreValidated(restoredBook.checkpointBinding(), restoredBook.snapshot().first) }
         // Live review uses a compact projection; recovery preserves the original provenance.
         assertNotEquals(liveReview.snapshot(), restoredReview.snapshot())
-        val resumed = verified(restoredBook, restoredReview).streamRound(emptyList(), emptyList()).toList()
+        assertEquals(JsonPrimitive(true), restoredBook.retainedClaimExtraction()?.get("pending"))
+        val resumed = verified(restoredBook, restoredReview, resume = true).streamRound(emptyList(), emptyList()).toList()
         assertTrue(resumed.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("3"))
         assertEquals(1, scenario.generations)
         assertEquals(1, scenario.reviews)

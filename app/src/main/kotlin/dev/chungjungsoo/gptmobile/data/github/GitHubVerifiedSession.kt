@@ -825,22 +825,21 @@ internal class GitHubVerifiedSession(
             return
         }
         if (GitHubReviewComparison.matches(task)) {
-            val sourceAllowed = withContext(computationDispatcher) {
+            val (comparison, sourceAllowed) = withContext(computationDispatcher) {
                 val receipts = evidence.snapshot().first
-                GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic())))
+                val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
+                val allowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), reserve)
+                GitHubReviewComparison.plan(task, tools, receipts, authorizedTools) to allowed
             }
             // The comparison planner can emit status, PR, baseline and pagination
             // reads as well as source reads. They must all respect the reserve.
-            // Use the ordinary reserve handler, which can collect exact test
-            // proof or publish a retained partial report without another read.
-            if (!sourceAllowed) {
+            // A known missing baseline can be reported without a tool call.
+            // Otherwise use the reserve handler for exact proof or a partial report.
+            if (!sourceAllowed && comparison?.checkpoint?.get("state") != JsonPrimitive("BASELINE_REQUIRED")) {
                 runEvidenceRound(tools, exchanges)
                 return
             }
-            val comparison = withContext(computationDispatcher) {
-                GitHubReviewComparison.plan(task, tools, evidence.snapshot().first, authorizedTools)
-            }
-            comparison?.nextCall?.let { next ->
+            comparison?.nextCall?.takeIf { sourceAllowed }?.let { next ->
                 progress(
                     when {
                         next.name == "github_decide" -> "Waiting for your review baseline"

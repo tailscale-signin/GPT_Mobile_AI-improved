@@ -22,17 +22,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReplayPlanningTest {
+    private suspend fun GitHubEvidenceBook.observePinnedStatus(callId: String) {
+        observe(
+            ProviderEvent.ToolCall(callId, "github_context", buildJsonObject { put("action", "status") }),
+            AgentToolResult(
+                callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("branch", "main")
+                        put("commit_sha", "a".repeat(40))
+                    }
+                ),
+                false,
+                dispatched = true
+            )
+        )
+    }
+
     @Test fun verifiedLastAllowedOperationCompletesWithoutRequestingAnotherAllowance() = runBlocking {
         val definition = AgentToolDefinition(
             "github_context",
             "Read repository status",
             buildJsonObject { put("properties", buildJsonObject { put("action", buildJsonObject { put("const", "status") }) }) }
         )
-        val book = GitHubEvidenceBook("task", "owner/repo", "main", setOf(definition.name), now = { 100 })
-        book.observe(
-            ProviderEvent.ToolCall("last-allowed-status", definition.name, buildJsonObject { put("action", "status") }),
-            AgentToolResult("last-allowed-status", ToolResultContent.Json(buildJsonObject { put("commit_sha", "a".repeat(40)) }), false)
+        val book = GitHubEvidenceBook(
+            "task",
+            "owner/repo",
+            "main",
+            setOf(definition.name),
+            now = { 100 },
+            currentToolContracts = mapOf(definition.name to definition.inputSchema),
+            authorizationRevision = "fixture-authorization"
         )
+        book.observePinnedStatus("last-allowed-status")
         val delegate = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("The final receipt already satisfies the requested scope")
         }
@@ -111,7 +133,12 @@ class GitHubReplayPlanningTest {
                         put(
                             "properties",
                             buildJsonObject {
-                                put("action", buildJsonObject { put("const", action) })
+                                put(
+                                    "action",
+                                    buildJsonObject {
+                                        if (name == "github_context") put("enum", JsonArray(listOf("status", action).map(::JsonPrimitive))) else put("const", action)
+                                    }
+                                )
                                 put("view_cursor", buildJsonObject { put("type", "string") })
                                 put("per_page", buildJsonObject { put("type", "integer") })
                                 put("state", buildJsonObject { put("type", "string") })
@@ -136,7 +163,9 @@ class GitHubReplayPlanningTest {
                 }
             }
         }
-        val book = GitHubEvidenceBook("task", "owner/repo", "main", tools.mapTo(mutableSetOf()) { it.definition.name })
+        val contracts = tools.associate { it.definition.name to it.definition.inputSchema }
+        val book = GitHubEvidenceBook("task", "owner/repo", "main", contracts.keys, currentToolContracts = contracts, authorizationRevision = "fixture-authorization")
+        book.observePinnedStatus("initial-repository-status")
         val delegate = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("The integration checklist plans from retained receipts")
         }
@@ -151,7 +180,9 @@ class GitHubReplayPlanningTest {
 
         assertEquals(listOf("github_context", "github_pr", "github_ci"), calls.map { it.name })
         assertTrue(calls.none { "view_cursor" in it.arguments })
-        assertTrue(book.snapshot().first.values.all { it["retained_result_complete"] == JsonPrimitive(true) })
+        val operationReceipts = book.snapshot().first.values.filter { it["call_id"] in calls.map { call -> JsonPrimitive(call.callId) } }
+        assertEquals(calls.size, operationReceipts.size)
+        assertTrue(operationReceipts.all { it["retained_result_complete"] == JsonPrimitive(true) })
         assertTrue(events.filterIsInstance<AgentRunEvent.Provider>().any { it.event is ProviderEvent.TextDelta })
         assertTrue(session.handlesToolResultRecovery)
     }

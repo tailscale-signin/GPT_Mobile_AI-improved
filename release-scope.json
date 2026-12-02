@@ -1131,6 +1131,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubDiscoveryHandoffTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubFreshProgressRunnerTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubFullToolVisibilityTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayPlanningTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubGraphReadProgressTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgressTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPartialReadProgressTest.kt",

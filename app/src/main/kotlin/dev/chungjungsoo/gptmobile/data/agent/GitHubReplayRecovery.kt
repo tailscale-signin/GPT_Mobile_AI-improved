@@ -225,6 +225,18 @@ internal object GitHubReplayRecovery {
                     continue
                 }
                 val original = read.call.arguments
+                // A verified native page can be reopened by the exact cursor alone.
+                // Legacy carried selectors are unnecessary when the same admitted
+                // handle has a source/scope/consumed-cursor witness.
+                val witness = read.resultIdentity["execution_receipt"] as? JsonObject ?: continue
+                val cursorOnly = buildJsonObject { put("view_cursor", identity[1]) }
+                val cursorHash = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000${identity[1]}")
+                if (witness["saved_view_cursor_issued"] == JsonPrimitive(true) &&
+                    witness["saved_view_cursor_hash"] == JsonPrimitive(cursorHash) &&
+                    ToolArgumentValidator.errors(cursorOnly, tool.inputSchema).isEmpty()
+                ) {
+                    return ProviderEvent.ToolCall(retryId, tool.name, cursorOnly)
+                }
                 if (ToolArgumentValidator.errors(original, tool.inputSchema).isEmpty()) {
                     return ProviderEvent.ToolCall(retryId, tool.name, original)
                 }
@@ -232,7 +244,6 @@ internal object GitHubReplayRecovery {
                 // mixed request only when its exact selectors were admitted by this native read.
                 val receipt = read.resultIdentity["execution_receipt"] as? JsonObject ?: continue
                 if (original.size == 1 || "saved_view_selectors_hash" !in receipt) continue
-                val cursorOnly = buildJsonObject { put("view_cursor", identity[1]) }
                 if (ToolArgumentValidator.errors(cursorOnly, tool.inputSchema).isEmpty()) {
                     return ProviderEvent.ToolCall(retryId, tool.name, cursorOnly)
                 }

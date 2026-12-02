@@ -63,6 +63,8 @@ internal object PhoneRepositoryGraph {
             put("source", "phone")
             put("analysis_kind", "lexical")
             put("compiler_resolution", false)
+            put("executed_test_evidence", false)
+            put("relationship_evidence_schema", "github.relationship-evidence.v1")
             put("inventory_available", true)
             put("tree_complete", !treeIncomplete)
             put("expected_files", eligible)
@@ -495,7 +497,7 @@ internal object PhoneRepositoryGraph {
                 base.forEach { (key, value) -> put(key, value) }
                 safeExtra.forEach { (key, value) -> put(key, value) }
                 put("nodes", JsonArray(selected))
-                put("edges", JsonArray(visibleEdges.take(edgeLimit)))
+                put("edges", JsonArray(visibleEdges.take(edgeLimit).map { PhoneGraphRelationshipEvidence.bind(it, base) }))
                 put("total_matches", nodes.size)
                 put("total_links", edges.size)
                 put("external_connections", external)

@@ -50,6 +50,9 @@ class PhoneRepositoryGraphTest {
         val result = PhoneRepositoryGraph.execute(next, tree, emptyMap(), buildJsonObject {}, args, retained) { error("The shared map was rebuilt") }
         assertEquals(initial["nodes"], result["nodes"])
         assertEquals(next.commitSha, result.getValue("graph").jsonObject.text("commit_sha"))
+        assertTrue(initial.objects("edges").isNotEmpty())
+        assertTrue(initial.objects("edges").all { it.text("source_sha") == context.commitSha })
+        assertTrue(result.objects("edges").all { it.text("source_sha") == next.commitSha })
         assertNotEquals(key, PhoneMapTopology.key(next.copy(connectionUid = "other"), emptyMap(), null))
         assertNotEquals(key, PhoneMapTopology.key(next.copy(treeSha = "d".repeat(40)), emptyMap(), null))
         store.remove(scope, "$key:nodes:0")
@@ -66,6 +69,7 @@ class PhoneRepositoryGraphTest {
         assertEquals(setOf("src", "src/A.kt", "src/B.kt"), map.objects("nodes").map { it.text("id") }.toSet())
         assertEquals(2, map.objects("edges").size)
         assertTrue(map.objects("edges").all { it.text("relation") == "contains" && it.text("confidence") == "tree" })
+        assertTrue(map.objects("edges").all { it.text("evidence_kind") == "TREE_OBSERVED" && it.text("mutation_authority") == "false" && it.text("source_sha") == context.commitSha })
     }
 
     @Test fun kotlinCallsUseRealCodeAndRetainCandidateQualifications() {
@@ -88,7 +92,11 @@ class PhoneRepositoryGraphTest {
         assertEquals(symbols.single { it.text("name") == "callee" }.text("id"), call.text("target"))
         assertEquals("candidate", call.text("confidence"))
         assertEquals("false", call.text("compiler_resolved"))
+        assertEquals("LEXICAL", call.text("evidence_kind"))
+        assertEquals(context.commitSha, call.text("source_sha"))
+        assertEquals("false", call.text("mutation_authority"))
         assertEquals("false", map.text("compiler_resolution"))
+        assertEquals("false", map.getValue("graph").jsonObject.text("executed_test_evidence"))
     }
 
     @Test fun queryFindsSpokenDescriptionsAndRecoversOneMisspelledSymbol() {

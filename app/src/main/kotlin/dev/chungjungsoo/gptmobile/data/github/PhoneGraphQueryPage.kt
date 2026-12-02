@@ -44,7 +44,7 @@ internal object PhoneGraphQueryPage {
             val ids = pageNodes.mapTo(mutableSetOf()) { it.text("id") }
             val pageEdges = selectedEdges.subList(edgeOffset, edgeEnd)
             put("nodes", JsonArray(if (fields == null) pageNodes else pageNodes.map { node -> JsonObject(node.filterKeys { it == "id" || it in fields }) }))
-            put("edges", JsonArray(pageEdges))
+            put("edges", JsonArray(pageEdges.map { PhoneGraphRelationshipEvidence.bind(it, base) }))
             put("total_matches", nodes.size)
             put("total_links", edges.size)
             put("result_offset", nodeOffset)

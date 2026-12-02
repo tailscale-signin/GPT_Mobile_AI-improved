@@ -116,6 +116,12 @@ internal object GitHubTaskLifecycle {
         val recovery = if (unresolved) JsonPrimitive("RECONCILE_REMOTE_OUTCOME") else originalFailure?.get("recovery_action") ?: originalFailure?.get("next_action") ?: extractionRecovery ?: stop?.get("recovery_action") ?: ledger?.get("recovery")
         if (recovery != null) put("recorded_recovery_action", recovery)
         val effective = GitHubEffectiveRecovery.resolve(verdict)
+        // The acceptance wrapper must not erase a recorded primary transport cause.
+        // A cooldown is a recovery observation, not evidence of another dispatch.
+        (originalFailure?.get("code") as? JsonPrimitive)?.takeIf {
+            it.isString && it.content in GitHubTransportRecovery.codes
+        }?.let { put("original_failure_code", it) }
+        effective.retryAtMillis?.let { put("retry_not_before_ms", it) }
         put("effective_recovery", effective.json())
         put("recovery_action", effective.action)
         put("resume_allowed", effective.continueWork)

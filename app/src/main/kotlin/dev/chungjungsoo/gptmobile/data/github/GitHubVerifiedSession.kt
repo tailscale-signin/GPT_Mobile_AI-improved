@@ -2042,6 +2042,24 @@ internal class GitHubVerifiedSession(
             val fallback = GitHubVerificationFault.partial(failure, verificationPhase, saved, originalFailure)
             Publication(fallback.text, true, fallback.report, epoch, saved.keys, fallback.failure)
         }
+        deliverPublication(
+            publication, draft, entry, failureCode, originalFailure,
+            continuationTools, continuationExchanges, resumeAcceptance
+        ) { restartPublication() }
+    }
+
+    /** Deliver the captured verdict outside the renderer's exception boundary and coroutine state machine. */
+    private suspend fun FlowCollector<ProviderEvent>.deliverPublication(
+        publication: Publication,
+        draft: String?,
+        entry: GitHubAcceptancePublicationEvidence.Entry,
+        failureCode: String?,
+        originalFailure: ProviderEvent.Failed?,
+        continuationTools: List<AgentToolDefinition>,
+        continuationExchanges: List<AgentToolExchange>,
+        resumeAcceptance: Boolean,
+        restartPublication: suspend () -> Boolean
+    ) {
         // Collector exceptions must propagate unchanged; they are not formatter failures.
         val (text, partial, rawReport) = publication
         val retained = evidence.snapshot().first
@@ -2078,7 +2096,7 @@ internal class GitHubVerifiedSession(
             publication.extractionFailure == null &&
             refreshStaleClaim(draft, report, retained, staleReceiptIds, continuationTools)
         ) {
-            return@flow
+            return
         }
         // The verifier can discover a missing proof after the model has already finished its first draft.
         if (partial &&
@@ -2100,7 +2118,7 @@ internal class GitHubVerifiedSession(
                 lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
                 emit(next)
                 emit(ProviderEvent.Completed)
-                return@flow
+                return
             }
         }
         val newEvidenceProgress = (currentProgress - correctionProgress).isNotEmpty()
@@ -2160,11 +2178,11 @@ internal class GitHubVerifiedSession(
             )
             if (correction.failed || !correction.completed) {
                 emit(correction.failure ?: ProviderEvent.Failed("Task continuation was interrupted. Its saved checkpoint is retained.", errorCode = "GITHUB_TASK_INCOMPLETE", taskOutcome = "PARTIAL"))
-                return@flow
+                return
             }
             if (correction.calls) {
                 emit(ProviderEvent.Completed)
-                return@flow
+                return
             }
             // A second prose-only answer is not progress, evidence or a reason to spend another round.
         }
@@ -2180,9 +2198,9 @@ internal class GitHubVerifiedSession(
                 // A stale emergency snapshot cannot re-enter the failed normal
                 // renderer. Preserve the typed fault without publishing old facts.
                 emit(advancedInternalFault(responseDelivered = false))
-                return@flow
+                return
             }
-            if (restartPublication()) return@flow
+            if (restartPublication()) return
             emit(
                 ProviderEvent.Failed(
                     "GitHub evidence continued changing before the verified answer could be delivered. All operation receipts remain durable; resume verification after the owned work settles.",
@@ -2190,7 +2208,7 @@ internal class GitHubVerifiedSession(
                     taskOutcome = "PARTIAL"
                 )
             )
-            return@flow
+            return
         }
         emit(ProviderEvent.TextDelta(text, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
         val delivered = evidence.retainVerdictIfCurrent(
@@ -2206,7 +2224,7 @@ internal class GitHubVerifiedSession(
         if (delivered == null) {
             if (internalFault) {
                 emit(advancedInternalFault(responseDelivered = true))
-                return@flow
+                return
             }
             emit(
                 ProviderEvent.Failed(
@@ -2215,7 +2233,7 @@ internal class GitHubVerifiedSession(
                     taskOutcome = "PARTIAL"
                 )
             )
-            return@flow
+            return
         }
         onPublication(delivered)
         val unresolved = ((delivered["execution_ledger"] as? JsonObject)?.get("unresolved_remote_outcomes") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()?.let { it > 0 } == true
@@ -2236,7 +2254,7 @@ internal class GitHubVerifiedSession(
         if (monitoring) {
             // The interactive observation is delivered. The durable background watch owns further polls.
             emit(ProviderEvent.Completed)
-            return@flow
+            return
         }
         if (partial || delivered["completion_verified"] != kotlinx.serialization.json.JsonPrimitive(true)) {
             lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.VERIFICATION_REJECTED)

@@ -2086,7 +2086,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageCapacityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubStatusCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestProjectionTest.kt",
-        "gateway/tests/test_github_intelligence_receipt_qualification.py"
+        "gateway/tests/test_github_intelligence_receipt_qualification.py",
+        "gateway/tests/test_gateway_github_intelligence.py"
       ],
       "documents": [
         "gateway/benchmarks/README.md",

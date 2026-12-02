@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Repair hosted Gateway intelligence benchmark fixture compatibility: positive comparisons use the actual durable EvidenceLedger and EngineeringService criterion-verification methods, not placeholder receipts. Preserve unknown scores for missing retained evidence and stale terminal checkpoints. Observed exact-head Gateway jobs 143220065647 and 143220065651 reported eight failing test methods across the intelligence and target suites. Production scoring, permissions, workflow requirements and release qualification limits unchanged; corrected hosted execution pending.",
     "Reconcile exact source and package hashes and reviewed regression references for benchmark criterion receipt qualification and durable reconciliation recovery through 27f7ee50. Include the added receipt-qualification fixture in scoped release paths and Gateway payload. No production behavior, signing authority, required workflows or qualification limits changed; complete hosted validation pending.",
     "Reconcile generated production source inventory, reviewed feature blob identities and exact release allowlist for concurrent revision-bound analysis, operation prioritization and phone graph relationship provenance changes through a962298a. Three new production source files and one regression fixture are included. Existing production logic, authorization boundaries, and required checks unchanged by this metadata-only update; hosted qualification pending.",
     "Refresh source inventory and feature fingerprints for concurrent formatting fix a4cde1e0 addressing exact-head Kotlin lint job 143198696573. Production source and verification gates unchanged in this metadata-only reconciliation. Hosted revalidation pending.",
@@ -2607,7 +2608,8 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnalysisEvidenceScope.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneGraphRelationshipEvidence.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOperationPriorityTest.kt",
-    "gateway/tests/test_github_intelligence_receipt_qualification.py"
+    "gateway/tests/test_github_intelligence_receipt_qualification.py",
+    "gateway/tests/test_gateway_github_intelligence.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

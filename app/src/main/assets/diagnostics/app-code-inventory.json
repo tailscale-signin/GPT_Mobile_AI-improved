@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4d88357c52025a7b6697b7cf1ddfac010c4cc0b48a636b609584553ea2c86443",
+  "source_digest": "22fee9c1a24894776aba7df56d1aa5a94b1a91b7359b72d275f4c74a82d6af7b",
   "file_count": 3464,
-  "indexed_line_count": 602897,
+  "indexed_line_count": 602919,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 262,
-      "indexed_line_count": 44765
+      "indexed_line_count": 44787
     },
     {
       "id": "portable_domain",
@@ -14277,8 +14277,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "a5f4016e5a81151db7c5471144c16e5d21ab1e253f6055c9f3a3676c0837804a",
-      "indexed_lines": 272
+      "sha256": "ae480122a6c4f69ef7e745de32420838f55e9502eab48ce871bbf553c2295a95",
+      "indexed_lines": 273
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeWordCueMapper.kt",
@@ -14312,8 +14312,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCapture.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "c05a0a6db51e554d1abeee247051e1755c50b03449c5dd54d36bca51bcf38349",
-      "indexed_lines": 120
+      "sha256": "cb620fdfe0040c36f5a70721ffc4929c5da1f11a7fc5271374b5db5e7d81d0a7",
+      "indexed_lines": 140
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionModelStore.kt",
@@ -14340,8 +14340,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "f5db98882e6086fd72617d517de22ac626d01577bb0f620176365a23c3edc6e3",
-      "indexed_lines": 269
+      "sha256": "41b5ebd0b16e81bada5719186f5d44ab952083ca85211d47d5be9781a2b1c7e5",
+      "indexed_lines": 270
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt",

@@ -2,7 +2,10 @@
 import copy
 import unittest
 
-from benchmarks.github_intelligence import criterion_evidence, terminal_completion_evidence
+from benchmarks.github_intelligence import (
+    CASE_CONTRACT_SCHEMA, EVIDENCE_POLICY, RUBRIC, criterion_evidence,
+    score, terminal_completion_evidence,
+)
 
 
 class IntelligenceReceiptQualificationTest(unittest.TestCase):
@@ -59,6 +62,67 @@ class IntelligenceReceiptQualificationTest(unittest.TestCase):
                 criterion = criterion_evidence(job, 'unfamiliar_bug')
                 job['data']['final_report']['terminal_receipt'][field] = value
                 self.assertFalse(terminal_completion_evidence(job, criterion))
+
+
+class IntelligenceEvidencePolicyTest(unittest.TestCase):
+    def report(self, modern=True):
+        route = {'model': 'model', 'profile_uid': 'profile', 'profile_revision': 'revision',
+                 'binding_id': 'binding', 'endpoint_identity': 'endpoint',
+                 'base_sha': 'a' * 40, 'settings_digest': 'b' * 64}
+        cases = {}
+        for dimension, (_, scenarios) in RUBRIC.items():
+            basis = ('TERMINAL_RECEIPT_BACKED' if dimension in {'task_completion', 'error_recovery'}
+                     else 'TEST_BACKED' if dimension in {'code_correctness', 'context_retention'}
+                     else 'SOURCE_BACKED' if dimension in {'repository_understanding', 'tool_efficiency'}
+                     else 'RECEIPT_BACKED')
+            for scenario in scenarios:
+                row = cases.setdefault(scenario, {
+                    'scenario': scenario, 'job_id': 'job-' + scenario, 'repository': 'owner/fixture',
+                    'source_sha': route['base_sha'], 'selected_route_verified': True,
+                    'measurement_complete': True, 'comparison_route': route,
+                    'intelligence': {'caseContractSchema': CASE_CONTRACT_SCHEMA,
+                                     'caseContract': 'c' * 64, 'measures': {}},
+                })
+                intelligence = row['intelligence']
+                intelligence['measures'][dimension] = 1
+                if modern:
+                    intelligence['evidencePolicy'] = EVIDENCE_POLICY
+                    intelligence.setdefault('evidenceQuality', {})[dimension] = basis
+        return {'schema': 'gateway.production-qualification.v1', 'execution_scope': 'PRODUCTION_JOBS',
+                'fixture_results_included': False, 'comparisonEligible': True,
+                'expected_route': route, 'test_repository': 'owner/fixture', 'cases': list(cases.values())}
+
+    def test_complete_modern_and_historical_reports_remain_distinct(self):
+        modern = score(self.report())
+        self.assertEqual(100, modern['pointsOutOf100'])
+        self.assertTrue(modern['evidenceQualified'])
+        legacy = score(self.report(modern=False))
+        self.assertEqual(100, legacy['pointsOutOf100'])
+        self.assertFalse(legacy['evidenceQualified'])
+        self.assertTrue(all(row['evidenceBacked'] == 0 for row in legacy['dimensions'].values()))
+
+    def test_evidence_basis_must_match_dimension_and_value(self):
+        report = self.report()
+        row = next(row for row in report['cases'] if row['scenario'] == 'unfamiliar_bug')['intelligence']
+        row['evidenceQuality']['task_completion'] = 'OBSERVED_FAILURE'
+        row['evidenceQuality']['code_correctness'] = 'SOURCE_BACKED'
+        result = score(report)
+        self.assertFalse(result['evidenceQualified'])
+        self.assertIsNone(result['pointsOutOf100'])
+        self.assertIsNone(result['dimensions']['task_completion']['points'])
+        self.assertIsNone(result['dimensions']['code_correctness']['points'])
+        row['measures']['task_completion'] = 0
+        self.assertIsNotNone(score(report)['dimensions']['task_completion']['points'])
+
+    def test_partial_upgrade_cannot_fall_back_to_legacy_by_dimension(self):
+        report = self.report(modern=False)
+        row = report['cases'][0]['intelligence']
+        row['evidencePolicy'] = EVIDENCE_POLICY
+        row['evidenceQuality'] = {}
+        result = score(report)
+        self.assertFalse(result['evidenceQualified'])
+        self.assertIsNone(result['pointsOutOf100'])
+        self.assertTrue(all(row['points'] is None for row in result['dimensions'].values()))
 
 
 if __name__ == '__main__':

@@ -233,6 +233,22 @@ def case_observations(job, scenario, signal, completed):
                 'evidencePolicy': EVIDENCE_POLICY, 'evidenceQuality': quality}
 
 
+def evidence_matches(dimension, value, basis):
+    """A receipt classification must be appropriate for this particular measurement."""
+    if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 1:
+        return False
+    if dimension in {'task_completion', 'error_recovery'}:
+        return ((value == 0 and basis == 'OBSERVED_FAILURE')
+                or (value == 1 and basis == 'TERMINAL_RECEIPT_BACKED'))
+    if dimension in {'code_correctness', 'context_retention'}:
+        return value in (0, 1) and basis == 'TEST_BACKED'
+    if dimension in {'repository_understanding', 'tool_efficiency'}:
+        return basis == 'SOURCE_BACKED'
+    if dimension in {'evidence_accuracy', 'response_quality'}:
+        return value in (0, 1) and basis == 'RECEIPT_BACKED'
+    return False
+
+
 def score(report):
     if not isinstance(report, dict):
         raise ValueError('Expected a production qualification report object')
@@ -261,6 +277,10 @@ def score(report):
                  r.get('intelligence', {}).get('caseContractSchema') == case_schema and
                  re.fullmatch(r'[0-9a-f]{64}', str(r.get('intelligence', {}).get('caseContract')))
                  for r in rows))
+    # A partially upgraded report cannot fall back to legacy scoring for
+    # dimensions whose producer metadata is missing.
+    modern = any('evidencePolicy' in row.get('intelligence', {})
+                 or 'evidenceQuality' in row.get('intelligence', {}) for row in rows)
     dims = {}
     for name, (weight, scenarios) in RUBRIC.items():
         observed = [by_case.get(s, {}).get('intelligence', {}) for s in scenarios]
@@ -268,9 +288,7 @@ def score(report):
         quality = [row.get('evidenceQuality', {}).get(name) if row.get('evidencePolicy') == EVIDENCE_POLICY
                    and isinstance(row.get('evidenceQuality'), dict) else None for row in observed]
         valid = [n for n in values if type(n) in (int, float) and math.isfinite(n) and 0 <= n <= 1]
-        backed = [n for n, basis in zip(values, quality) if type(n) in (int, float) and math.isfinite(n)
-                  and 0 <= n <= 1 and isinstance(basis, str) and basis in EVIDENCE_QUALITY]
-        modern = any(row.get('evidencePolicy') is not None for row in observed)
+        backed = [n for n, basis in zip(values, quality) if evidence_matches(name, n, basis)]
         complete = len(backed) == len(values) if modern else len(valid) == len(values)
         dims[name] = {'weight': weight, 'observed': len(valid), 'planned': len(values),
                       'evidenceBacked': len(backed),

@@ -43,6 +43,8 @@ class GatewayGraphRepository @Inject constructor(
         val identity = mirrorScope(capability, principal, context)
         val mirror = GatewayRepositoryIndexMirror(state, identity)
         var remote = GatewayIndexSyncObservation.Remote()
+        var committedPages = 0
+        var committedRevision: String? = null
         try {
             val statusResponse = executeForMap(context, buildJsonObject { put("action", "status") }, admitted.gateway.uid, refreshReadiness = false)
             remote = GatewayIndexSyncObservation.remote(statusResponse, context.commitSha)
@@ -75,6 +77,8 @@ class GatewayGraphRepository @Inject constructor(
                 ) {
                     return@withLock true
                 }
+                committedPages++
+                committedRevision = selected.commitSha
             }
             false // The durable cursor resumes on the next connection/maintenance slice.
         } finally {
@@ -88,7 +92,7 @@ class GatewayGraphRepository @Inject constructor(
                             val retained = mirror.recoveryObservation()
                             if (admissionAllowed()) {
                                 verifyAdmission(context, admitted.gateway.uid, admitted)
-                                observe(GatewayIndexSyncObservation.Recovery(retained, remote))
+                                observe(GatewayIndexSyncObservation.Recovery(retained, remote, committedPages, committedRevision))
                             }
                         }
                     } catch (cancelled: CancellationException) {

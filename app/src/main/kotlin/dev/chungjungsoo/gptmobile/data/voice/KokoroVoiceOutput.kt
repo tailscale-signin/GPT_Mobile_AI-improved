@@ -1949,6 +1949,7 @@ internal class KokoroVoiceOutput(
             interrupted
         )
         playback.clockBasis = position.basis
+        val previousPresented = playback.presentedFrames
         val presented = position.frames
         playback.presentedFrames = presented
         observeUnderruns(track, playback)
@@ -1973,7 +1974,7 @@ internal class KokoroVoiceOutput(
             }
         }
         val accepted = playback.enqueuedFrames.get()
-        val advancing = position.presenting || playback.drain.startedAt != null
+        val advancing = VoicePlaybackClock.captionsMayConsume(position, previousPresented, playback.drain.startedAt != null)
         val captionFrames = if (advancing) {
             maxOf(
                 playback.lastCaptionFrame,
@@ -1999,7 +2000,7 @@ internal class KokoroVoiceOutput(
             onWordCrossed = playback.measurements?.let { observer -> { cue -> observer.captionClockCrossed(cue.segment, cue.range) } }
         )
         val canAdvance = VoicePlaybackClock.captionsAdvancing(position.presenting, presented, captionFrames, accepted, playback.drain.startedAt != null)
-        val refresh = changedCue != null || playback.captionPlaying != canAdvance || canAdvance && now - playback.lastCaptionUpdate >= 100
+        val refresh = changedCue != null || playback.captionPlaying != canAdvance || canAdvance && now - playback.lastCaptionUpdate >= VOICE_CAPTION_OBSERVATION_INTERVAL_NANOS / 1_000_000
         playback.captionPlaying = canAdvance
         if (refresh) {
             playback.captions.active()?.let { cue ->

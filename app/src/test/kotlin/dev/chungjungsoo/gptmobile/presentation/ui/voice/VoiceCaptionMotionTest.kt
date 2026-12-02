@@ -7,6 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionMotionTest {
+    @Test fun staleObservationCannotAccelerateWordColourAgainstQueuedAudio() {
+        val onset = captionWordOnsetNanos(1_000, 5_000, 1_100, 4_000, 1_000, 1_000_000_000, 2_000_000_000, true)
+        assertEquals(1_800_000_000L, onset)
+    }
+
     @Test fun fastSpeechUsesItsRemainingWordTimeForLineMotion() {
         assertEquals(100, captionWordMotionDurationMs(0, 2_400, 0, 24_000))
         assertEquals(60, captionWordMotionDurationMs(0, 2_400, 2_000, 24_000))

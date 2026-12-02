@@ -7,12 +7,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionTimingTest {
-    @Test fun interpolationStopsAtAcceptedAudioAndFreezesDuringRefill() {
+    @Test fun interpolationStopsAtCurrentWordAndExpiresWithStalePlaybackObservations() {
         val timing = VoiceCaptionTiming("one", 100, 400, 150, 1_000, 1_000_000_000, true, bufferedEndFrame = 600)
-        assertEquals(350, timing.frameAt(1_200_000_000))
-        assertEquals(600, timing.frameAt(2_000_000_000))
+        assertEquals(200L, timing.frameAt(1_050_000_000))
+        assertEquals(250L, timing.frameAt(1_200_000_000))
+        assertEquals(250L, timing.frameAt(2_000_000_000))
+        assertEquals(400L, timing.copy(presentedFrame = 380).frameAt(2_000_000_000))
+        assertEquals(180L, timing.copy(bufferedEndFrame = 180).frameAt(2_000_000_000))
         assertEquals(150, timing.copy(playing = false).frameAt(2_000_000_000))
         assertEquals(150, timing.frameAt(900_000_000))
+    }
+
+    @Test fun aPlayingButStarvedTrackCannotAdvanceCaptionsFromNewlyQueuedAudio() {
+        val clock = VoicePlaybackClock(1_000)
+        val first = clock.position(100, null, null, 1_000_000_000, true)
+        assertTrue(first.presenting)
+        assertTrue(VoicePlaybackClock.captionsMayConsume(first, 0, false))
+        val held = clock.position(100, null, null, 1_050_000_000, true)
+        assertTrue(held.presenting)
+        assertFalse(VoicePlaybackClock.captionsMayConsume(held, 100, false))
+        val stalled = clock.position(100, null, null, 1_101_000_000, true)
+        assertFalse(stalled.presenting)
+        assertFalse(VoicePlaybackClock.captionsMayConsume(stalled, 100, false))
+        assertTrue(VoicePlaybackClock.captionsMayConsume(stalled, 100, true))
+        val resumed = clock.position(101, null, null, 1_102_000_000, true)
+        assertTrue(resumed.presenting)
+        assertTrue(VoicePlaybackClock.captionsMayConsume(resumed, 100, false))
     }
 
     @Test fun cueRetainsExactWordDurationAndCannotRewindAcrossRouteCorrection() {

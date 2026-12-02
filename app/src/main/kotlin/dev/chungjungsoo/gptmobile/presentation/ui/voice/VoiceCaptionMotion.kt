@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.VOICE_CAPTION_OBSERVATION_INTERVAL_NANOS
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -213,7 +214,7 @@ internal class VoiceCaptionHighlights {
 internal fun captionWordOnsetNanos(startFrame: Long, endFrame: Long, presentedFrame: Long, bufferedEndFrame: Long, sampleRate: Int, observedAtNanos: Long, nowNanos: Long, playing: Boolean): Long {
     if (sampleRate <= 0 || startFrame < 0 || endFrame <= startFrame || observedAtNanos <= 0) return nowNanos
     val available = minOf(endFrame, bufferedEndFrame).coerceAtLeast(startFrame)
-    val elapsed = if (playing) (nowNanos - observedAtNanos).coerceIn(0, 500_000_000L) else 0L
+    val elapsed = if (playing) (nowNanos - observedAtNanos).coerceIn(0, VOICE_CAPTION_OBSERVATION_INTERVAL_NANOS) else 0L
     val extraFrames = elapsed * sampleRate / 1_000_000_000L
     val presented = (presentedFrame.coerceAtLeast(0) + extraFrames).coerceIn(startFrame, available)
     return nowNanos - (presented - startFrame) * 1_000_000_000L / sampleRate

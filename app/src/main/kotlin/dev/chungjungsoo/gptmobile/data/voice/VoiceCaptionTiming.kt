@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+// Match the producer's caption refresh interval, not the duration of queued PCM.
+internal const val VOICE_CAPTION_OBSERVATION_INTERVAL_NANOS = 100_000_000L
+
 /** An immutable observation of the caption clock; monotonic nanoseconds share System.nanoTime's domain. */
 data class VoiceCaptionTiming(
     val playbackId: String,
@@ -17,11 +20,12 @@ data class VoiceCaptionTiming(
         require(sampleRate > 0 && wordStartFrame >= 0 && wordEndFrame >= wordStartFrame && presentedFrame >= 0)
     }
 
-    /** UI interpolation never invents PCM beyond the producer's accepted buffer or advances a paused clock. */
+    /** Cosmetic interpolation cannot enter a later word or run on a stale observation. */
     fun frameAt(nowNanos: Long): Long {
         if (!playing) return presentedFrame
-        val elapsed = (nowNanos - observedAtNanos).coerceIn(0, 1_000_000_000L)
-        return (presentedFrame + elapsed * sampleRate / 1_000_000_000L).coerceAtMost(maxOf(presentedFrame, bufferedEndFrame))
+        val elapsed = (nowNanos - observedAtNanos).coerceIn(0, VOICE_CAPTION_OBSERVATION_INTERVAL_NANOS)
+        val limit = maxOf(presentedFrame, minOf(wordEndFrame, bufferedEndFrame))
+        return (presentedFrame + elapsed * sampleRate / 1_000_000_000L).coerceAtMost(limit)
     }
 }
 

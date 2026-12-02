@@ -406,7 +406,7 @@ internal fun planAuthorizedToolContext(
         admittedGitHubBudget = fitted
         if (fitted.output < output) effectiveLimits = normalized.copy(outputTokens = fitted.output)
     }
-    val deferredNames = staged.drop(1).mapTo(hashSetOf()) { it.name }
+    val deferredNames = if (scopedGitHubStatus) staged.drop(1).mapTo(hashSetOf()) { it.name } else emptySet()
     val prioritized = (pinnedSchemas + advertised.filter { it.name == ProgressiveToolCatalog.NAME } + advertised.filter { it.name !in deferredNames }).distinctBy { it.name }
     val plan = ContextBudgetService.plan(
         turns,

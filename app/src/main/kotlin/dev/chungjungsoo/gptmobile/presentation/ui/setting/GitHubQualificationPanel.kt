@@ -40,12 +40,25 @@ internal fun GitHubQualificationPanel(profile: PlatformV2, viewModel: ProfileBen
                     } else {
                         read.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         Text("Total · ${score?.total?.let { "%.1f / 100".format(Locale.getDefault(), it) } ?: "Unavailable"}", style = MaterialTheme.typography.titleSmall)
-                        score?.let { Text("Tested revision ${it.revision.take(12)} · ${it.reportId}", style = MaterialTheme.typography.bodySmall) }
+                        score?.let {
+                            val qualification = when (it.evidenceQualified) {
+                                true -> "Evidence-qualified production score"
+                                false -> "Not evidence-qualified · historical or incomplete evidence"
+                                null -> "Evidence qualification not reported"
+                            }
+                            Text(qualification, style = MaterialTheme.typography.bodySmall)
+                            Text("Reported base revision ${it.revision.take(12)} · ${it.reportId}", style = MaterialTheme.typography.bodySmall)
+                        }
                         for (dimension in score?.dimensions ?: GitHubIntelligenceScore.unmeasured) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column(Modifier.weight(1f)) {
                                     Text(dimension.label, style = MaterialTheme.typography.bodyMedium)
-                                    if (dimension.planned > 0) Text("${dimension.observed} of ${dimension.planned} observations", style = MaterialTheme.typography.bodySmall)
+                                    if (dimension.planned > 0) {
+                                        Text("${dimension.observed} of ${dimension.planned} observations", style = MaterialTheme.typography.bodySmall)
+                                        dimension.evidenceBacked?.let {
+                                            Text("$it of ${dimension.planned} evidence-backed", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
                                 }
                                 Text(dimension.points?.let { "%.1f / %d".format(Locale.getDefault(), it, dimension.weight) } ?: "Unavailable", style = MaterialTheme.typography.bodyMedium)
                             }

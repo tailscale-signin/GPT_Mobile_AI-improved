@@ -487,13 +487,45 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         // An empty or unsuccessful run inventory does not establish green CI.
         // Bootstrap can still read the independent exact-head check endpoint.
         if (bootstrap != null && runs.isEmpty()) {
-            return call(
+            call(
                 contextName,
                 buildJsonObject {
                     put("action", "checks")
                     put("commit_sha", head)
                 }
-            )
+            )?.let { return it }
+            // A repository-wide run listing and the independent check endpoint can
+            // disagree. An explicitly empty live first page permits one targeted
+            // failure probe, not a green verdict or speculative run/job IDs.
+            val initialInventory = scoped.lastOrNull {
+                val args = it.call.arguments
+                it.call.name == ciName &&
+                    args.text("action") == "runs" &&
+                    args.text("commit_sha").ifBlank { args.text("head_sha") }.equals(head, ignoreCase = true) &&
+                    args["verify_live"] == JsonPrimitive(true) &&
+                    (args["page"] ?: JsonPrimitive(1)) == JsonPrimitive(1) &&
+                    args["per_page"] == JsonPrimitive(100) &&
+                    listOf("status", "workflow_id", "event", "ref", "branch").none { key -> key in args }
+            }
+            if (observedRuns.isEmpty() &&
+                initialInventory?.successful == true &&
+                initialInventory.liveRead &&
+                initialInventory.data["workflow_runs"] == JsonArray(emptyList()) &&
+                initialInventory.data["has_more"] != JsonPrimitive(true) &&
+                initialInventory.data["pagination_inconsistent"] != JsonPrimitive(true)
+            ) {
+                return call(
+                    ciName,
+                    buildJsonObject {
+                        put("action", "runs")
+                        put("commit_sha", head)
+                        put("status", "failure")
+                        put("per_page", 100)
+                        put("page", 1)
+                    }
+                )
+            }
+            return null
         }
         // Only after a current live status and a current exact-attempt run
         // observation can earlier-turn immutable job/log results guide reads.

@@ -602,6 +602,74 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive(head), checks.arguments["commit_sha"])
     }
 
+    @Test fun emptyLiveRunInventoryUsesChecksThenOneExactFailureProbe() {
+        for (foundFailure in listOf(false, true)) {
+            val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+            assertTrue(plan.bootstrap(selectedTools))
+            observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+            observe(
+                plan,
+                requireNotNull(plan.nextCall(selectedTools)),
+                buildJsonObject {
+                    put("workflow_runs", JsonArray(emptyList()))
+                    put("has_more", false)
+                }
+            )
+            val checks = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(context, checks.name)
+            assertEquals(JsonPrimitive("checks"), checks.arguments["action"])
+            assertEquals(JsonPrimitive(head), checks.arguments["commit_sha"])
+            observe(plan, checks, buildJsonObject { put("commit_sha", head) })
+            val probe = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(ci, probe.name)
+            assertEquals(JsonPrimitive("runs"), probe.arguments["action"])
+            assertEquals(JsonPrimitive("failure"), probe.arguments["status"])
+            assertEquals(JsonPrimitive(head), probe.arguments["commit_sha"])
+            assertEquals(JsonPrimitive(true), probe.arguments["verify_live"])
+            observe(
+                plan,
+                probe,
+                buildJsonObject {
+                    put("workflow_runs", JsonArray(if (foundFailure) listOf(run()) else emptyList()))
+                    put("has_more", false)
+                }
+            )
+            if (foundFailure) {
+                val jobs = requireNotNull(plan.nextCall(selectedTools))
+                assertEquals(JsonPrimitive("jobs"), jobs.arguments["action"])
+                assertEquals(JsonPrimitive(4_000_000_001L), jobs.arguments["run_id"])
+                assertEquals(JsonPrimitive(2), jobs.arguments["run_attempt"])
+                assertEquals(JsonPrimitive(head), jobs.arguments["expected_head_sha"])
+            } else {
+                assertNull(plan.nextCall(selectedTools))
+            }
+        }
+    }
+
+    @Test fun rejectedOrUnverifiedEmptyInventoryDoesNotAuthorizeFailureProbe() {
+        for (case in listOf("denied", "nonlive", "foreign", "missing", "inconsistent")) {
+            val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+            assertTrue(plan.bootstrap(selectedTools))
+            observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+            val runs = requireNotNull(plan.nextCall(selectedTools))
+            observe(
+                plan,
+                runs,
+                buildJsonObject {
+                    if (case != "missing") put("workflow_runs", JsonArray(emptyList()))
+                    if (case == "inconsistent") put("pagination_inconsistent", true)
+                },
+                error = case == "denied",
+                observedScope = if (case == "foreign") JsonObject(scope + ("repo" to JsonPrimitive("foreign"))) else scope,
+                liveRead = case != "nonlive"
+            )
+            val checks = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive("checks"), checks.arguments["action"])
+            observe(plan, checks, buildJsonObject { put("commit_sha", head) })
+            assertNull(case, plan.nextCall(selectedTools))
+        }
+    }
+
     @Test fun observedFailedAttemptTakesPriorityOverUnfinishedRunInventory() {
         val plan = pinned()
         val initial = requireNotNull(plan.nextCall(tools))

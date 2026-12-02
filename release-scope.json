@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Reconcile two hosted evidence-delivery regressions with the explicit structural-projection and exact admitted-byte accounting contracts. Require complete retained originals, unchanged visible identities and qualifications, marked partial excerpts, byte-exact debit, consumption of any unused reservation, and a blocked non-dispatched call after exhaustion. Runtime budgets, redaction and evidence admission unchanged. Evidence: job 142931874691 and JUnit artifact 15536091602. New hosted execution pending.",
     "Avoid speculative dynamic catalog acquisition for inactive CI planners during ordinary tool rounds. Require active CI recovery, explicit CI-diagnosis bootstrap intent, or a genuine repository preflight before reading the catalog. Preserve authorized post-batch discovery and policy invalidation fencing; strengthen the two failed policy-invalidation fixtures with pre-round discovery counts. Hosted failure: run 46728120175, job 142931874691, artifact 15536091602. New hosted verification pending.",
     "Require live job observations and exact live log-response identity before bootstrapped CI diagnosis can select a failed job or follow its log tail. Add positive and negative recovery fixtures; hosted execution remains required.",
     "Preserve the exact expected workflow head and explicit live-read selection during missing CI job discovery. A run-list proposal uses the same head as a filter; a known run retains its exact head assertion and attempt. Reject conflicting heads, zero placeholders and unbound attempts. Add validator regression fixtures and regenerate reviewed source inventory; hosted execution remains required.",
@@ -1089,6 +1090,7 @@
     "app/src/main/res/values/themes.xml",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedgerTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ProviderCallReceiptTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AcademicToolRetentionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveToolCatalogContextTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentFailureEvidenceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentPolicyInvalidationTest.kt",
@@ -1133,6 +1135,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubToolBudgetTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntentTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatchTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalToolIntegrityTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexInterruptionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexReadDeadlineTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexWitnessReuseTest.kt",

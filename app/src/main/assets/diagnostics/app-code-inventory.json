@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "59ba3451ddae663c7a0feb05f0d2554586f8727e8c38a806e466ac08047054d4",
+  "source_digest": "30f04b8badfe7238f7cf462ff38c671fbf940e36d3459e7e7ad2e750cb643a7b",
   "file_count": 3461,
-  "indexed_line_count": 601847,
+  "indexed_line_count": 601927,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 289,
-      "indexed_line_count": 53263
+      "indexed_line_count": 53265
     },
     {
       "id": "agent_tools",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 301,
-      "indexed_line_count": 110823
+      "indexed_line_count": 110901
     },
     {
       "id": "authentication_service",
@@ -2321,8 +2321,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "c25959d562edbb14b2bef0f0fcdcb13cfdd022cbbcd18d2fcd08b590b2c9823c",
-      "indexed_lines": 683
+      "sha256": "62e2bd703c2cf0ee7faeecb75b95e68422c7dfe3d4fc45d96fac0307f5e46ef3",
+      "indexed_lines": 685
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchPlan.kt",
@@ -21851,8 +21851,8 @@
       "path": "gateway/benchmarks/github_intelligence.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "1ac6191e28452318c5ffab0a128c7bb76260c8fa72efa67ec670c9b61fb53064",
-      "indexed_lines": 219
+      "sha256": "7d9b4445f3f1904c6afbf0d8b5ad4cb92a535a100af57c9ef9abc8ff4067f407",
+      "indexed_lines": 297
     },
     {
       "path": "gateway/benchmarks/github_intelligence_targets.py",

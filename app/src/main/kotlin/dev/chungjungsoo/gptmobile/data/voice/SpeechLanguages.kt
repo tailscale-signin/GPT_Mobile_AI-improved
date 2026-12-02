@@ -26,8 +26,12 @@ internal object SpeechLanguages {
 
     fun forLocale(tag: String): SpeechLanguage? {
         val locale = Locale.forLanguageTag(tag)
-        return synthesis.firstOrNull { it.tag.equals(locale.toLanguageTag(), ignoreCase = true) }
-            ?: synthesis.firstOrNull { Locale.forLanguageTag(it.tag).language == locale.language }
+        synthesis.firstOrNull { it.tag.equals(locale.toLanguageTag(), ignoreCase = true) }?.let { return it }
+        // The multilingual Pocket voice is Brazilian Portuguese. Never treat it as an
+        // equivalent for an explicit Portugal request; pt-PT is routed to the dedicated
+        // mainland Portuguese profile by VoiceReplyLanguages/VoiceBackendViewModel.
+        if (locale.language == "pt" && locale.country.isNotEmpty()) return null
+        return synthesis.firstOrNull { Locale.forLanguageTag(it.tag).language == locale.language }
     }
 
     fun availableVoice(requested: String, available: Set<String>, sameLanguageFallback: Boolean): String? {

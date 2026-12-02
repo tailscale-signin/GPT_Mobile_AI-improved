@@ -304,6 +304,24 @@ class AndroidVoiceCaptureTest {
         }
     }
 
+    @Test fun transientSilencingDuringFirstReadDiscardsThatBufferAndKeepsTheRecorder() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        try {
+            fixture.capture.start()
+            var observations = 0
+            fixture.beforeRead = {
+                fixture.beforeRead = null
+                fixture.observeSilence = { ++observations == 1 }
+            }
+            assertTrue(fixture.capture.read().isEmpty())
+            assertArrayEquals(FloatArray(1600) { .5f }, fixture.capture.read(), 0f)
+            assertEquals(1, fixture.recorderCreations)
+            verify(fixture.record, never()).stop()
+        } finally {
+            fixture.capture.close()
+        }
+    }
+
     @Test fun inputSilencedDuringReadNeverReachesTheSpeechDecoder() {
         val fixture = Fixture()
         val trace = VoiceDiagnosticTrace({ 10 }, { 1000 }, { true }, {})

@@ -40,13 +40,17 @@ class GitHubRequestSchedulerStressTest {
         val scheduler = GitHubRequestScheduler()
         for (path in listOf("/graphql", "/repos/o/r/actions/runs")) {
             repeat(3) {
-                assertTrue(runCatching {
-                    scheduler.executeForPath<String>(path) { throw java.net.UnknownHostException("api.github.com") }
-                }.isFailure)
+                assertTrue(
+                    runCatching {
+                        scheduler.executeForPath<String>(path) { throw java.net.UnknownHostException("api.github.com") }
+                    }.isFailure
+                )
             }
-            assertTrue(runCatching {
-                scheduler.executeForPath(path) { "blocked" }
-            }.exceptionOrNull() is GitHubRequestCircuit.Open)
+            assertTrue(
+                runCatching {
+                    scheduler.executeForPath(path) { "blocked" }
+                }.exceptionOrNull() is GitHubRequestCircuit.Open
+            )
         }
         assertEquals("ok", scheduler.executeForPath("/repos/search/workflow/branches?search=actions") { "ok" })
         val circuits = scheduler.metrics()["circuits"]!!.jsonObject

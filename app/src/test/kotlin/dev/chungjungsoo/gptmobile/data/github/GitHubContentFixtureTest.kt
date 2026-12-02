@@ -714,7 +714,8 @@ class GitHubContentFixtureTest {
             assertTrue(cleanup > 0)
             assertNull(GitHubTestChecklist.nextIndependentRead(task, definitions, records, cleanup))
             if (action != "checks") {
-                assertNull(GitHubTestChecklist.nextIndependentRead(task, definitions, records, cleanup + GitHubChecklistBudget.VERIFICATION_RESERVE))
+                val verification = GitHubChecklistBudget.VERIFICATION_RESERVE
+                assertNull(GitHubTestChecklist.nextIndependentRead(task, definitions, records, cleanup + verification, verificationReserve = verification))
             }
         }
     }

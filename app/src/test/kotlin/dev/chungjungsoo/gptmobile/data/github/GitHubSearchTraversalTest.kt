@@ -282,6 +282,14 @@ class GitHubSearchTraversalTest {
         val filtered = fixture.session.execute("search_repository", "owner", "repo", JsonObject(narrow + ("file_extension" to JsonPrimitive("java")))).jsonObject
         assertFalse("outside_scope_path_hints" in filtered)
         assertEquals(0, fixture.blobs.get())
+
+        val incomplete = fixture(10, truncated = true)
+        repeat(2) {
+            val partial = incomplete.session.execute("search_repository", "owner", "repo", narrow).jsonObject
+            assertEquals(JsonPrimitive(false), partial["complete"])
+            assertEquals(JsonPrimitive(false), partial["cache_hit"])
+        }
+        assertEquals(0, incomplete.blobs.get())
     }
 
     @Test fun pathPagesTraverseOnceWithoutDownloadingBlobs() = runBlocking {

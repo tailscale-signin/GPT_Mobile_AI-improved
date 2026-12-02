@@ -121,7 +121,7 @@ class GitHubToolCompletenessTest {
 
     @Test fun branchDeletionRequiresCompleteDependenciesAndFreshHead() = runTest {
         val sha = "a".repeat(40)
-        for (obstacle in listOf("none", "rules", "pulls", "runs", "unmerged", "moved", "recreated", "later_ref", "complete_pages", "repeated_page", "malformed_page", "invalid_link")) {
+        for (obstacle in listOf("none", "rules", "pulls", "runs", "malformed_runs", "unmerged", "moved", "recreated", "later_ref", "complete_pages", "repeated_page", "malformed_page", "invalid_link")) {
             var deletes = 0
             var matchingPages = 0
             val http = HttpClient(
@@ -136,7 +136,11 @@ class GitHubToolCompletenessTest {
                         path.endsWith("/branches/topic") && "/rules/" !in path -> """{"protected":false}"""
                         "/rules/" in path -> if (obstacle == "rules") """[{"type":"deletion"}]""" else "[]"
                         path.endsWith("/pulls") -> if (obstacle == "pulls") """[{"number":7}]""" else "[]"
-                        path.endsWith("/actions/runs") -> if (obstacle == "runs") """{"total_count":1}""" else """{"total_count":0}"""
+                        path.endsWith("/actions/runs") -> when (obstacle) {
+                            "runs" -> """{"total_count":1,"workflow_runs":[{"id":1,"status":"queued"}]}"""
+                            "malformed_runs" -> """{"total_count":0}"""
+                            else -> """{"total_count":0,"workflow_runs":[]}"""
+                        }
                         path.endsWith("/commits/main") -> """{"sha":"${"b".repeat(40)}"}"""
                         "/compare/" in path -> if (obstacle == "unmerged") """{"status":"diverged"}""" else """{"status":"behind"}"""
                         "/git/matching-refs/" in path -> {

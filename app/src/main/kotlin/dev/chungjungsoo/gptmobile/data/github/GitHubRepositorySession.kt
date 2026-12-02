@@ -1891,8 +1891,10 @@ internal class GitHubRepositorySession(
                 }
             )
         }
-        // Do not freeze a transport timeout into a permanent empty cached page.
-        if (!progress.readDeadline && progress.next > request.cursor) {
+        // A complete pinned tree can prove an empty path scope without visiting
+        // any candidates. A transport timeout or truncated tree cannot.
+        val completeEmptyPathScope = request.mode == "paths" && request.all.isEmpty() && result["complete"] == JsonPrimitive(true)
+        if (!progress.readDeadline && (progress.next > request.cursor || completeEmptyPathScope)) {
             store.write(scope, request.cacheKey, result)
             val evicted = mutableListOf<String>()
             store.update(scope, "search-page-keys") { old ->

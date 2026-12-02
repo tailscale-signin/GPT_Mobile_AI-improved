@@ -1990,12 +1990,15 @@ internal class KokoroVoiceOutput(
             playback.lastCaptionFrame
         }
         playback.lastCaptionFrame = captionFrames
+        // A late cue can describe audio already presented at a stationary playhead.
+        // Reconcile only within that observed position, outside focus pauses and refills.
+        val reconcilePresentedCue = trackPlaying && !interrupted && !playback.focusState.paused && !playback.refilling && captionFrames in 1L..presented
         // Neither an ahead calibration offset nor newly generated PCM may move a
         // paused word. A refill may only clear an already-presented finalized word;
         // an explicit focus pause retains its current caption until focus returns.
         val changedCue = playback.captions.consumed(
             captionFrames,
-            advancing,
+            advancing || reconcilePresentedCue,
             completedThrough = minOf(captionFrames, presented).takeIf { playback.refilling && !playback.focusState.paused },
             onWordCrossed = playback.measurements?.let { observer -> { cue -> observer.captionClockCrossed(cue.segment, cue.range) } }
         )

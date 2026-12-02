@@ -133,6 +133,7 @@ class KokoroStreamingOutputTest {
                 assertEquals("A word already heard retains its onset", 0L, corrected.second.wordStartFrame)
                 assertEquals(2_800L, corrected.second.wordEndFrame)
                 assertEquals(1_200L, corrected.second.presentedFrame)
+                assertTrue("A stationary playhead must not publish the next word", timings.none { it.first == 6..10 })
                 assertEquals(listOf(observed), evidence)
                 assertEquals(4_800, PausePcmTrack.writes.sumOf { it.size })
                 output.stop("user_stop")

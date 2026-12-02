@@ -263,7 +263,21 @@ internal object GitHubTestChecklist {
             "INVALID_ARGUMENTS" -> {
                 val rejected = receipt["arguments"] as? JsonObject ?: return null
                 val cursor = rejected["view_cursor"] as? JsonPrimitive ?: return null
-                if (receipt["dispatched"] != JsonPrimitive(false) ||
+                val execution = receipt["execution"] as? JsonObject
+                val correctedCursor = args["view_cursor"] as? JsonPrimitive
+                val nativeAltered = execution?.get("reason_code") == JsonPrimitive("SAVED_VIEW_CURSOR_ALTERED") &&
+                    execution["saved_view_cursor_issued"] == JsonPrimitive(false) &&
+                    execution["saved_view_expired"] == JsonPrimitive(false) &&
+                    execution["saved_view_owner_operation"] == JsonPrimitive(receipt.text("tool").githubOperationFamily()) &&
+                    correctedCursor?.isString == true &&
+                    execution["saved_view_cursor_hash"] == JsonPrimitive(GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000${cursor.content}")) &&
+                    execution["saved_view_correction_cursor_hash"] == JsonPrimitive(GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000${correctedCursor.content}")) &&
+                    cursor.content.split(':').take(2) == correctedCursor.content.split(':').take(2)
+                if (nativeAltered) {
+                    if (receipt["dispatched"] != JsonPrimitive(false) || root["correction_call"] != recovery ||
+                        name != receipt.text("tool") || args.keys != setOf("view_cursor")
+                    ) return null
+                } else if (receipt["dispatched"] != JsonPrimitive(false) ||
                     root.text("schema") != "github.arguments.v1" ||
                     root.text("operation") != receipt.text("tool").githubOperationFamily() ||
                     root["correction_call"] != recovery ||

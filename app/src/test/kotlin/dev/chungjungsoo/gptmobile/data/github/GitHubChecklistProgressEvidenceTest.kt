@@ -36,6 +36,10 @@ class GitHubChecklistProgressEvidenceTest {
         val valid = withProof(listOf(proof))
         assertTrue(GitHubTestChecklist.progressSummary(valid, null).contains("Checks: 1/1 verified"))
         assertTrue(GitHubTestChecklist.progressSummary(valid, null).contains("All requested criteria are verified"))
+        val invalidatedRevision = JsonObject(
+            valid.getValue("conformance_report").jsonObject +
+                ("revision_state" to json("""{"state":"INVALIDATED","qualification_eligible":false}"""))
+        )
         val invalid = listOf(
             withProof(emptyList()),
             withProof(listOf(proof, proof)),
@@ -45,12 +49,7 @@ class GitHubChecklistProgressEvidenceTest {
             JsonObject(valid - "request_digest"),
             JsonObject(valid + ("request_digest" to JsonPrimitive("b".repeat(64)))),
             JsonObject(valid + ("conformance_report" to JsonPrimitive("malformed"))),
-            JsonObject(
-                valid + ("conformance_report" to JsonObject(
-                    valid.getValue("conformance_report").jsonObject +
-                        ("revision_state" to json("""{"state":"INVALIDATED","qualification_eligible":false}"""))
-                ))
-            )
+            JsonObject(valid + ("conformance_report" to invalidatedRevision))
         )
         invalid.forEach { entry ->
             val summary = GitHubTestChecklist.progressSummary(entry, null)

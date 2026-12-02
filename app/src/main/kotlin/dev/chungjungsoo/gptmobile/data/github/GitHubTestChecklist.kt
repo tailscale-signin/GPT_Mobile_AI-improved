@@ -1172,7 +1172,8 @@ internal object GitHubTestChecklist {
         val revision = conformance?.get("revision_state") as? JsonObject
         val matrix = (conformance?.get("per_operation_results") as? JsonArray)?.takeIf {
             conformance?.text("schema") == "github.capability-conformance-report.v1" &&
-                request.matches(Regex("[a-f0-9]{64}")) && request == ledger?.text("request_digest") &&
+                request.matches(Regex("[a-f0-9]{64}")) &&
+                request == ledger?.text("request_digest") &&
                 it.all { entry -> entry is JsonObject }
         }.orEmpty().filterIsInstance<JsonObject>().groupBy { it.text("operation") }
         fun qualifiedState(row: JsonObject): String {
@@ -1206,7 +1207,8 @@ internal object GitHubTestChecklist {
             val criteria = (checkpoint["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] != JsonPrimitive(false) }
             when {
                 (conformance?.get("revision_state") as? JsonObject)?.get("state") == JsonPrimitive("INVALIDATED") -> "The suite revision changed. Reconcile cleanup and start a new run."
-                criteria.isNotEmpty() && criteria.all { it.text("acceptance_state") == "PASS" } &&
+                criteria.isNotEmpty() &&
+                    criteria.all { it.text("acceptance_state") == "PASS" } &&
                     (!requiresConformance || rows.isNotEmpty() && completed == rows.size && conformance?.get("completion_verified") == JsonPrimitive(true)) -> "All requested criteria are verified."
                 rows.isNotEmpty() && completed == rows.size -> "Review the remaining task criteria."
                 publishingFixture > 0 && waiting == 0 -> "The approved fixture resumes after native publication verification."

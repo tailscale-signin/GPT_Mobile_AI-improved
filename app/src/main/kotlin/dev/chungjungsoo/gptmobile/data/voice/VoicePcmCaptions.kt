@@ -165,6 +165,7 @@ internal class VoicePcmCaptions {
             active.endByte == cue.endByte &&
             active.segment == cue.segment &&
             active.range == cue.range
+
         // The latest SDK-estimated end can have been committed before acoustic
         // evidence arrives. Admit only that exact word if its corrected audio is
         // not finished, without rewinding the source watermark or replaying older words.

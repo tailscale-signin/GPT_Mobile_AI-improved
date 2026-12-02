@@ -15,7 +15,23 @@ internal object GitHubComparisonCoverage {
     fun observe(receipts: Map<String, JsonObject>, root: (JsonObject) -> Boolean): Coverage? {
         val observations = receipts.filterValues { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
         val roots = observations.filterValues { it["success"] == JsonPrimitive(true) && root(it) }
-        val anchor = roots.values.lastOrNull { page(it) == 1 } ?: roots.values.firstOrNull() ?: return null
+        // A resumed review may retain only the terminal gap receipt. It can
+        // anchor recovery of the exact immutable inventory, but never certify
+        // completion without independently successful coverage observations.
+        val recoveryAnchor = if (roots.isEmpty()) {
+            observations.values.lastOrNull { row ->
+                root(row) &&
+                    row["success"] == JsonPrimitive(false) &&
+                    row["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
+                    row["shared_result"] != JsonPrimitive(true) &&
+                    row["source_observation_receipt_id"] == null &&
+                    retainedGapPage(row) &&
+                    GitHubTestChecklist.issuedPages(row).isNotEmpty()
+            }
+        } else {
+            null
+        }
+        val anchor = roots.values.lastOrNull { page(it) == 1 } ?: roots.values.firstOrNull() ?: recoveryAnchor ?: return null
         val identity = identity(anchor)
         val entries = observations.entries.toList()
         val refresh = entries.indexOfLast { (_, row) ->

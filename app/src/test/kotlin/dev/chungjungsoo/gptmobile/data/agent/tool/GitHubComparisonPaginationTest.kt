@@ -302,6 +302,29 @@ class GitHubComparisonPaginationTest {
             )
         }
         assertEquals(listOf(correction), dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.issuedPages(receipt).map { it["arguments"] })
+
+        // A resumed task may have lost every earlier successful receipt but
+        // retained this exact incomplete page and its authorized repair.
+        val retained = mapOf("terminal-gap" to receipt)
+        fun coverage(rows: Map<String, JsonObject>) = GitHubComparisonCoverage.observe(rows) {
+            (it["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("changes")
+        }
+        val recovery = requireNotNull(coverage(retained))
+        assertFalse(recovery.complete)
+        assertEquals(retained.keys, recovery.receipts.keys)
+        assertEquals(listOf(correction), recovery.pending.map { it["arguments"] })
+        val body = receipt.getValue("result").jsonObject
+        val altered = JsonObject(
+            body + (
+                "correction_call" to buildJsonObject {
+                    put("tool", "github_context")
+                    put("arguments", JsonObject(correction + ("commit_sha" to JsonPrimitive("c".repeat(40)))))
+                }
+                )
+        )
+        assertEquals(null, coverage(mapOf("foreign-gap" to JsonObject(receipt + ("result" to altered)))))
+        assertEquals(null, coverage(mapOf("shared-gap" to JsonObject(receipt + ("shared_result" to JsonPrimitive(true))))))
+        assertEquals(null, coverage(mapOf("untrusted-gap" to JsonObject(receipt + ("trusted" to JsonPrimitive(false))))))
     }
 
     @Test fun aLateUnscheduledGapClearsThePriorIncompleteTerminalState() {

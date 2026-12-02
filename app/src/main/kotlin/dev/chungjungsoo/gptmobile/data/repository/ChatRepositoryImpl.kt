@@ -5235,7 +5235,7 @@ class ChatRepositoryImpl(
                         if (tools.any { it.realToolName == "delegate_to_model" }) "Use enabled reviewers for material edits. Only report independent review with a receipt." else ""
                 )
         } else {
-            buildPrimarySystemPrompt(platform, tools, resolvedTools.isNotEmpty(), localResearch, processingOwnership, synthesisRun, config?.combined, user, contextTokens, quickRepliesEnabled, projectInstructions, recovery, reviewUnavailable, config?.research?.researchToggle == true, workspace != null)
+            buildPrimarySystemPrompt(platform, tools, resolvedTools.isNotEmpty(), localResearch, processingOwnership, synthesisRun, config?.combined, user, contextTokens, quickRepliesEnabled && config?.voiceResponsePolicy == null, projectInstructions, recovery, reviewUnavailable, config?.research?.researchToggle == true, workspace != null)
         }
         val prompt = buildString {
             append(core)
@@ -6685,8 +6685,15 @@ class ChatRepositoryImpl(
                 chatToolConfig?.combined?.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR -> "research-contributor-brief"
                 else -> "research-report-initial"
             }
-            val compiled = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.planFullInput(baseTurns, requestPlatform.systemPrompt.orEmpty() + "\n" + instruction, limits.copy(outputTokens = resolvedOutputCap ?: limits.outputTokens))
-            val initial = openPrimarySession(compiled.turns, role, textOnly = textOnly, extraInstruction = instruction)
+            // Preserve the report contract, but give voice turns a distinct spoken lead.
+            // Section repair and contributor protocols must keep their exact output formats.
+            val writerInstruction = if (role == "research-report-initial" && chatToolConfig?.voiceResponsePolicy?.translationOnly == false) {
+                instruction + "\nFor this voice reply, first give the direct answer in one to three natural sentences, with material safety limitations and uncertainty. Then put the complete required report and citations inside <details>...</details> on separate lines. Preserve all report sections, inline source IDs and evidence requirements, including attribution of the spoken lead. Do not repeat the lead in the report. If the user explicitly requests detailed spoken narration or exact formatting, honor that request instead."
+            } else {
+                instruction
+            }
+            val compiled = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.planFullInput(baseTurns, requestPlatform.systemPrompt.orEmpty() + "\n" + writerInstruction, limits.copy(outputTokens = resolvedOutputCap ?: limits.outputTokens))
+            val initial = openPrimarySession(compiled.turns, role, textOnly = textOnly, extraInstruction = writerInstruction)
             return dev.chungjungsoo.gptmobile.data.agent.OutputLimitRecoverySession(
                 initial,
                 maxContinuations = minOf(continuationLimit, 2),

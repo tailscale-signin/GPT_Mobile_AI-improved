@@ -2910,9 +2910,13 @@ class AgentRunner(
                         ?.let { replayRenderCache.measure(it.content).tokens }
                 }
                 val smallest = measured.minOrNull()
+                val pairCosts = owed.mapNotNull { (id, digest) ->
+                    ToolReplayPreparation.minimumRequiredPairTokens(exchanges, id, digest, replayRenderCache)
+                }
+                val smallestPair = pairCosts.minOrNull()
                 val state = when {
                     owed.any { (id, digest) -> digest == null || originalResults[id] == null } -> "SAVED_PAGE_BODY_UNAVAILABLE"
-                    measured.size == owed.size && smallest != null && smallest > sourceAllowance -> "SAVED_PAGE_EXCEEDS_ALLOWANCE"
+                    pairCosts.size == owed.size && smallestPair != null && smallestPair > sourceAllowance -> "SAVED_PAGE_EXCEEDS_ALLOWANCE"
                     else -> "SAVED_PAGE_DELIVERY_MISMATCH"
                 }
                 val pageIds = owed.keys.take(3).filter { it.matches(Regex("[A-Za-z0-9_.:-]{1,96}")) }.joinToString(", ")
@@ -2927,7 +2931,7 @@ class AgentRunner(
                             "The original saved page body is unavailable. Its pinned source could not be verified against the authorized checkpoint."
                         }
                     }
-                    "SAVED_PAGE_EXCEEDS_ALLOWANCE" -> "The smallest outstanding page needs at least $smallest estimated body tokens and the source allowance is $sourceAllowance. Narrow the requested range or authorize more context."
+                    "SAVED_PAGE_EXCEEDS_ALLOWANCE" -> "The smallest outstanding page needs at least $smallestPair estimated tokens including its original call and result framing, and the source allowance is $sourceAllowance. Narrow the requested range or authorize more context."
                     else -> "The delivered saved page does not match its expected body. Restore the exact page from the saved checkpoint before continuing."
                 }
                 emit(

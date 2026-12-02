@@ -57,6 +57,24 @@ internal object GitHubTaskLifecycle {
         }
     )
 
+    /** Keep the historical event identity separate from the report delivery's current execution. */
+    internal fun originalFailureIdentity(verdict: JsonObject): JsonObject = buildJsonObject {
+        val original = verdict["original_failure"] as? JsonObject ?: return@buildJsonObject
+        val code = (original["code"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            ?.let(dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes::known)
+            ?.takeUnless { it == "CHAT_FAILED" }
+        if (code != null) put("original_failure_code", code)
+        val status = (original["http_status"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        if (status != null && status in 100..599) put("original_http_status", status)
+    }
+
+    /** Retain only the current event's operational facts plus the delivered verdict's bounded diagnostics. */
+    internal fun publicationFailureDetails(verdict: JsonObject, current: ProviderEvent.Failed): JsonObject =
+        JsonObject(
+            GitHubAcceptanceReportDiagnostics.fields(verdict, retainedReport = true) +
+                originalFailureIdentity(verdict) + current.failureDetails.orEmpty()
+        )
+
     /** Use this exact delivered verdict for fresh and retained reports; never borrow another run. */
     fun acceptanceFailureDetails(verdict: JsonObject, automaticContinuations: Int? = null, retainedReport: Boolean = false): JsonObject = buildJsonObject {
         val originalFailure = verdict["original_failure"] as? JsonObject
@@ -118,9 +136,7 @@ internal object GitHubTaskLifecycle {
         val effective = GitHubEffectiveRecovery.resolve(verdict)
         // The acceptance wrapper must not erase a recorded primary transport cause.
         // A cooldown is a recovery observation, not evidence of another dispatch.
-        (originalFailure?.get("code") as? JsonPrimitive)?.takeIf {
-            it.isString && it.content in GitHubTransportRecovery.codes
-        }?.let { put("original_failure_code", it) }
+        originalFailureIdentity(verdict).forEach { (key, value) -> put(key, value) }
         effective.retryAtMillis?.let { put("retry_not_before_ms", it) }
         put("effective_recovery", effective.json())
         put("recovery_action", effective.action)

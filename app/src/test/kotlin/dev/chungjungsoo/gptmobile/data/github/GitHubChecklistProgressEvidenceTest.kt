@@ -3,11 +3,14 @@ package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubChecklistProgressEvidenceTest {
@@ -16,6 +19,46 @@ class GitHubChecklistProgressEvidenceTest {
     private val source = json("""{"receipt_id":"source","binding":"task","repository":"o/r","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$sha"}}""")
     private fun graph(position: Int, timestamp: Int = 0) = json("""{"receipt_id":"graph-$position-$timestamp","call_id":"call-$position-$timestamp","binding":"task","repository":"o/r","trusted":true,"success":true,"tool":"repository_graph","arguments":{"action":"index"},"execution":{"schema":"gptmobile.repository-graph.v1","call_id":"call-$position-$timestamp","action":"index","phase":"COMPLETED","map_source":"phone","repository_scope":"o/r","scope_hash":"${"b".repeat(64)}","source_head_sha":"$sha"},"result":{"graph":{"repository":"o/r","commit_sha":"$sha","tree_sha":"${"d".repeat(40)}"},"prepared_through":$position,"total_paths":100,"index_cursor":"phone-index:${"c".repeat(32)}:$position","has_more":true,"observed_at_ms":$timestamp}}""")
     private fun snapshot(vararg rows: JsonObject) = GitHubChecklistProgressEvidence.snapshot(mapOf("source" to source) + rows.associateBy { it.getValue("receipt_id").toString() }, emptyList())
+
+    @Test fun conformanceProgressRequiresBoundUniqueTerminalExecutionEvidence() {
+        val digest = GitHubEvidenceBook.digest("test all tools read only")
+        val operation = json("""{"id":"github_context:status","required":true,"status":"PASSED","acceptance_state":"PASS","successful_receipt_ids":["source"]}""")
+        val proof = json("""{"operation":"github_context:status","required":true,"terminal":true,"status":"PASSED","execution_observed":true,"qualifying_receipt_ids":["source"]}""")
+        val report = json("""{"schema":"github.capability-conformance-report.v1","revision_state":{"qualification_eligible":true},"completion_verified":true}""")
+        val checkpoint = json("""{"request_digest":"$digest","acceptance_ledger":{"request_digest":"$digest"},"requirements":[{"required":true,"acceptance_state":"PASS"}]}""")
+        fun withProof(proofs: List<JsonObject>) = JsonObject(
+            checkpoint + mapOf(
+                "capabilities" to JsonArray(listOf(operation)),
+                "conformance_report" to JsonObject(report + ("per_operation_results" to JsonArray(proofs)))
+            )
+        )
+
+        val valid = withProof(listOf(proof))
+        assertTrue(GitHubTestChecklist.progressSummary(valid, null).contains("Checks: 1/1 verified"))
+        assertTrue(GitHubTestChecklist.progressSummary(valid, null).contains("All requested criteria are verified"))
+        val invalid = listOf(
+            withProof(emptyList()),
+            withProof(listOf(proof, proof)),
+            withProof(listOf(JsonObject(proof - "terminal"))),
+            withProof(listOf(JsonObject(proof + ("execution_observed" to JsonPrimitive(false))))),
+            withProof(listOf(JsonObject(proof + ("qualifying_receipt_ids" to JsonArray(listOf(JsonPrimitive("foreign"))))))),
+            JsonObject(valid - "request_digest"),
+            JsonObject(valid + ("request_digest" to JsonPrimitive("b".repeat(64)))),
+            JsonObject(valid + ("conformance_report" to JsonPrimitive("malformed"))),
+            JsonObject(
+                valid + ("conformance_report" to JsonObject(
+                    valid.getValue("conformance_report").jsonObject +
+                        ("revision_state" to json("""{"state":"INVALIDATED","qualification_eligible":false}"""))
+                ))
+            )
+        )
+        invalid.forEach { entry ->
+            val summary = GitHubTestChecklist.progressSummary(entry, null)
+            assertTrue(summary, summary.contains("Checks: 0/1 verified"))
+            assertFalse(summary, summary.contains("All requested criteria are verified"))
+        }
+        assertTrue(GitHubTestChecklist.progressSummary(JsonObject(valid - "conformance_report"), null).contains("Checks: 1/1 verified"))
+    }
 
     @Test fun advancedGraphPreparationChangesDurableProgressButReplaysAndEvictionDoNot() {
         val initial = snapshot(graph(1))

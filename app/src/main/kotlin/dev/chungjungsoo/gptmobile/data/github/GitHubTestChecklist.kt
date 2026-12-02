@@ -1166,7 +1166,34 @@ internal object GitHubTestChecklist {
         val rows = catalog.filter { it["required"] != JsonPrimitive(false) && it.text("status") !in setOf("OUT_OF_SCOPE", "NOT_REQUESTED") }
         val excluded = catalog.size - rows.size
         val conformance = checkpoint["conformance_report"] as? JsonObject
-        val terminal = (conformance?.get("per_operation_results") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().associate { it.text("operation") to it.text("status") }
+        val requiresConformance = checkpoint.containsKey("conformance_report")
+        val request = checkpoint.text("request_digest")
+        val ledger = checkpoint["acceptance_ledger"] as? JsonObject
+        val revision = conformance?.get("revision_state") as? JsonObject
+        val matrix = (conformance?.get("per_operation_results") as? JsonArray)?.takeIf {
+            conformance?.text("schema") == "github.capability-conformance-report.v1" &&
+                request.matches(Regex("[a-f0-9]{64}")) && request == ledger?.text("request_digest") &&
+                it.all { entry -> entry is JsonObject }
+        }.orEmpty().filterIsInstance<JsonObject>().groupBy { it.text("operation") }
+        fun qualifiedState(row: JsonObject): String {
+            if (revision?.get("state") == JsonPrimitive("INVALIDATED")) return "INCONCLUSIVE"
+            val id = row.text("id")
+            val proof = matrix[id]?.singleOrNull()?.takeIf {
+                id.isNotBlank() && it["required"] == JsonPrimitive(true) && it["terminal"] == JsonPrimitive(true)
+            } ?: return "INCONCLUSIVE"
+            val status = proof.text("status")
+            if (status == "PASSED") {
+                val linked = (row["successful_receipt_ids"] as? JsonArray).orEmpty()
+                val qualifying = (proof["qualifying_receipt_ids"] as? JsonArray).orEmpty()
+                if (revision?.get("qualification_eligible") != JsonPrimitive(true)) return "INCONCLUSIVE"
+                if (proof["execution_observed"] != JsonPrimitive(true) || qualifying.isEmpty()) return "INCONCLUSIVE"
+                if (qualifying.any { it !is JsonPrimitive || !it.isString || it.content.isBlank() || it !in linked }) return "INCONCLUSIVE"
+            }
+            if (status == "FAILED" && proof["execution_observed"] != JsonPrimitive(true)) return "INCONCLUSIVE"
+            return status.takeIf { it in setOf("PASSED", "FAILED", "CLEANUP_FAILED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "SKIPPED_UNSAFE", "PARTIAL", "INCONCLUSIVE") } ?: "INCONCLUSIVE"
+        }
+        // A response-only pass cannot fill a missing or ambiguous conformance row.
+        val terminal = if (requiresConformance) rows.associate { it.text("id") to qualifiedState(it) } else emptyMap()
         val completed = rows.count { row -> if (row.text("id") in terminal) terminal[row.text("id")] == "PASSED" else row.text("acceptance_state").ifBlank { GitHubAcceptanceLedger.state(row.text("status")).name } == "PASS" }
         val inconclusive = rows.count { terminal[it.text("id")] == "INCONCLUSIVE" }
         val partial = rows.count { terminal[it.text("id")] == "PARTIAL" }
@@ -1179,7 +1206,8 @@ internal object GitHubTestChecklist {
             val criteria = (checkpoint["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] != JsonPrimitive(false) }
             when {
                 (conformance?.get("revision_state") as? JsonObject)?.get("state") == JsonPrimitive("INVALIDATED") -> "The suite revision changed. Reconcile cleanup and start a new run."
-                criteria.isNotEmpty() && criteria.all { it.text("acceptance_state") == "PASS" } && (conformance == null || conformance["completion_verified"] == JsonPrimitive(true)) -> "All requested criteria are verified."
+                criteria.isNotEmpty() && criteria.all { it.text("acceptance_state") == "PASS" } &&
+                    (!requiresConformance || rows.isNotEmpty() && completed == rows.size && conformance?.get("completion_verified") == JsonPrimitive(true)) -> "All requested criteria are verified."
                 rows.isNotEmpty() && completed == rows.size -> "Review the remaining task criteria."
                 publishingFixture > 0 && waiting == 0 -> "The approved fixture resumes after native publication verification."
                 else -> "Review required inputs and approvals in the results."

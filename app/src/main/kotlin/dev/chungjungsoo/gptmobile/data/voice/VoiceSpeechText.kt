@@ -515,7 +515,7 @@ internal object VoiceSpeechText {
             val end = text.indexOf('\n', index).let { if (it < 0) text.length else it }
             val line = text.substring(index, end).trimStart()
             if (heading.matches(line) && (level == 0 || line.takeWhile { it == '#' }.length <= level)) return index
-            if (level == 0 && plainSectionBoundary.containsMatchIn(line)) return index
+            if (plainSectionBoundary.containsMatchIn(line)) return index
             index = (end + 1).coerceAtMost(text.length)
         }
         return text.length
@@ -666,12 +666,14 @@ internal object VoiceSpeechText {
     private val displayContainers = detailTags - "table" + answerTags
     private val detailOpening = Regex("<(?:details|voice_details|sources|references|table)(?:\\s|>)", RegexOption.IGNORE_CASE)
     private val tableOpening = Regex("(?m)^\\s*\\|[^\\n]+\\n[ \\t]*\\|?[ \\t]*:?-{3,}")
-    private val sourceHeading = Regex("(?im)^#{1,6}[ \\t]+(?:sources|references|citations)[ \\t]*:?[ \\t]*$")
-    private val plainSourceHeading = Regex("""(?im)^[ \t]*(?:(?:sources|references|citations)[ \t]*:|\*\*(?:sources|references|citations)[ \t]*:\*\*)[ \t]*$""")
-    private val plainSourcePrefixes = listOf("sources:", "references:", "citations:", "**sources:**", "**references:**", "**citations:**")
+    private val sourceHeading = Regex("""(?im)^#{1,6}[ \t]+(?:sources|references|citations|source[ \t]+links)[ \t]*:?[ \t]*\r?$""")
+    private val plainSourceHeading = Regex("""(?im)^[ \t]*(?:(?:sources|references|citations|source[ \t]+links)[ \t]*:|\*\*(?:sources|references|citations|source[ \t]+links)[ \t]*:?\*\*[ \t]*:?)[ \t]*\r?$""")
+    private val plainSourcePrefixes = listOf("sources", "references", "citations", "sourcelinks").flatMap { name ->
+        listOf("$name:", "**$name**", "**$name:**", "**$name**:")
+    }
 
     // Do not consume a later qualification or conclusion as bibliography.
-    private val plainSectionBoundary = Regex("""(?i)^(?:\*\*)?(?:confidence|gaps|limitations|safety|warnings?|next questions|bottom line|summary|conclusion|recommendations?|what to do next)[ \t]*:""")
+    private val plainSectionBoundary = Regex("""(?i)^(?:confidence|gaps|limitations|safety|warnings?|next questions|bottom line|summary|conclusion|recommendations?|what to do next)[ \t]*:|^\*\*(?:confidence|gaps|limitations|safety|warnings?|next questions|bottom line|summary|conclusion|recommendations?|what to do next)[ \t]*(?::\*\*|\*\*[ \t]*:)""")
     private val heading = Regex("^#{1,6}[ \\t]+.*")
     private val fenceOpening = Regex("(?m)^[ \\t]*(`{3,}|~{3,})")
     private val htmlTagName = Regex("^/?([A-Za-z][A-Za-z0-9_-]*)(?=\\s|/|$)")

@@ -1190,7 +1190,11 @@ internal class AndroidVoiceCapture(
             Thread.sleep(10)
             return FloatArray(0)
         }
-        requireCaptureNotSilenced(record, "capture_read")
+        // The platform can change input policy during a nonblocking read.
+        // If the first route settles, discard that buffer and read again on
+        // the same recorder; it is not evidence of valid user speech.
+        if (!requireCaptureNotSilenced(record, "capture_read", beforeRead = true)) return FloatArray(0)
+        if (stopped) return FloatArray(0)
         capturedSamples += count
         filled += count
         if (stopped) return FloatArray(0)
@@ -1208,13 +1212,15 @@ internal class AndroidVoiceCapture(
         return FloatArray(count) { index -> buffer[index] / 32768f }
     }
 
-    private fun requireCaptureNotSilenced(record: AudioRecord, phase: String, beforeRead: Boolean = false) {
+    /** False means this observation was interrupted, even if the route subsequently recovered. */
+    private fun requireCaptureNotSilenced(record: AudioRecord, phase: String, beforeRead: Boolean = false): Boolean {
         // A missing configuration is unknown, not evidence of permission or silencing.
         val silenced = record.activeRecordingConfiguration?.isClientSilenced
         if (!stopped && silenced != null) diagnosticProbe?.inputSilenced(silenced)
-        if (silenced != true || stopped) return
+        if (stopped) return false
+        if (silenced != true) return true
         // Android can briefly silence a newly opened input while it transfers the normal
-        // recording route. Keep the same recorder and wait once, before reading any PCM.
+        // recording route. Wait once before accepting any PCM from this recorder.
         if (beforeRead &&
             !waitedForInputRoute &&
             capturedSamples == 0L &&
@@ -1223,12 +1229,14 @@ internal class AndroidVoiceCapture(
         ) {
             waitedForInputRoute = true
             repeat(8) {
-                if (stopped) return
+                if (stopped) return false
                 Thread.sleep(25)
-                if (stopped) return
+                if (stopped) return false
+                // Do not wait through a newly activated call or system mute.
+                if (manager.mode != AudioManager.MODE_NORMAL || manager.isMicrophoneMute) return@repeat
                 if (record.activeRecordingConfiguration?.isClientSilenced == false) {
                     diagnosticProbe?.inputSilenced(false)
-                    return
+                    return false
                 }
             }
         }

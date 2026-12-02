@@ -187,7 +187,9 @@ internal object GitHubAcceptanceReportDiagnostics {
             val observed = proof?.get("execution_observed") == JsonPrimitive(true)
             val linked = (row["receipt_ids"] as? JsonArray).orEmpty()
             val qualifying = (proof?.get("qualifying_receipt_ids") as? JsonArray).orEmpty()
-            val pass = proof?.text("status") == "PASSED" && observed && qualifying.isNotEmpty() &&
+            val pass = proof?.text("status") == "PASSED" &&
+                observed &&
+                qualifying.isNotEmpty() &&
                 qualifying.all { it is JsonPrimitive && it.isString && it.content.isNotBlank() && it in linked }
             // A conformance report can constrain acceptance, but cannot supply a
             // missing ledger pass or qualify unrelated receipts.

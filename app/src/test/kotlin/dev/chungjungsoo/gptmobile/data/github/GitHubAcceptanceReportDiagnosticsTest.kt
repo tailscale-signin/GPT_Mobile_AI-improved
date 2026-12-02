@@ -521,10 +521,13 @@ class GitHubAcceptanceReportDiagnosticsTest {
                 "test_checklist",
                 buildJsonObject {
                     put("request_digest", request)
-                    put("conformance_report", buildJsonObject {
-                        put("schema", "github.capability-conformance-report.v1")
-                        put("per_operation_results", JsonArray(rows))
-                    })
+                    put(
+                        "conformance_report",
+                        buildJsonObject {
+                            put("schema", "github.capability-conformance-report.v1")
+                            put("per_operation_results", JsonArray(rows))
+                        }
+                    )
                 }
             )
         }

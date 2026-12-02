@@ -16,6 +16,8 @@ The desktop Piper bridge is a separate experimental evaluation tool, not the And
 
 ## GitHub conformance, transport and repository preparation
 
+Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.
+
 - Register authenticated offline snapshots of exact terminal engineering jobs to release admission slots without deleting original identities or evidence; reject active, changed, leased, foreign-installation and duplicate archival credit.
 - Archive registration is local stopped-host maintenance and admission accounting only. It preserves live records, does not reclaim physical disk space, and enforces an absolute 16,384 retained-job ceiling alongside the 4,096 uncredited-job ceiling.
 

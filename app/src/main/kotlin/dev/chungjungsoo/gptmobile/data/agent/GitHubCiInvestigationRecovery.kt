@@ -418,7 +418,11 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             it.successful &&
                 it.call.name == ciName &&
                 it.call.arguments.text("action") == "runs" &&
-                (bootstrap == null || it.liveRead)
+                (
+                    bootstrap == null ||
+                        it.liveRead &&
+                        it.call.arguments.text("commit_sha").ifBlank { it.call.arguments.text("head_sha") }.equals(head, ignoreCase = true)
+                    )
         }
             .flatMap { (it.data["workflow_runs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
             .filter { it.text("head_sha").equals(head, ignoreCase = true) && it.positiveLong("id") != null && it.positiveInt("run_attempt") != null }
@@ -578,7 +582,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             val jobObservations = if (currentJobAttempt) scoped else scoped + retainedJobPages.takeLast(1)
             val jobs = jobObservations.filter {
                 it.successful &&
-                    (bootstrap == null || it.liveRead) &&
+                    (bootstrap == null || it.liveRead && matchesAttempt(it, "jobs")) &&
                     it.call.name == ciName &&
                     it.call.arguments.text("action") == "jobs" &&
                     it.data.positiveLong("run_id") == runId &&

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4c2c2f3a2dc8aa97ad8f6442d15cfe7d85b4e27ed9ef53e94152a89701b83c84",
+  "source_digest": "487f5640467fa5ec4e2ebb7206272fdd4c6e05cac617ac3f6e8ae17f2ad7c995",
   "file_count": 3458,
-  "indexed_line_count": 601475,
+  "indexed_line_count": 601479,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 288,
-      "indexed_line_count": 53210
+      "indexed_line_count": 53214
     },
     {
       "id": "agent_tools",
@@ -1649,8 +1649,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiInvestigationRecovery.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "64e3e0f86cd4643dab91d547df9e9d30cbf03a7fb2eba4b1d4f2be168d09937e",
-      "indexed_lines": 725
+      "sha256": "3acbe2834b8d68471ddd909f591fd4edb1a5e21c3350689eb4c613e79de95052",
+      "indexed_lines": 729
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiReadProgress.kt",

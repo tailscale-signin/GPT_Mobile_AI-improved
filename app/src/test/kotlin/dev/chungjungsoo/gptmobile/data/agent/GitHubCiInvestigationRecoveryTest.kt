@@ -156,6 +156,58 @@ class GitHubCiInvestigationRecoveryTest {
         }
     }
 
+    @Test fun bootstrapRejectsLiveRunRowsFromAnotherRequestedRevision() {
+        val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        assertTrue(plan.bootstrap(selectedTools))
+        observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+        val runs = requireNotNull(plan.nextCall(selectedTools))
+        observe(plan, runs, buildJsonObject { put("workflow_runs", JsonArray(emptyList())) })
+        observe(
+            plan,
+            runs.copy(
+                callId = "different-requested-revision",
+                arguments = JsonObject(runs.arguments + ("commit_sha" to JsonPrimitive("b".repeat(40))))
+            ),
+            buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) }
+        )
+        val checks = requireNotNull(plan.nextCall(selectedTools))
+        assertEquals(context, checks.name)
+        assertEquals(JsonPrimitive("checks"), checks.arguments["action"])
+        assertEquals(JsonPrimitive(head), checks.arguments["commit_sha"])
+    }
+
+    @Test fun bootstrapRejectsLiveJobRowsFromAnotherRequestedAttempt() {
+        val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        assertTrue(plan.bootstrap(selectedTools))
+        observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+        observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+        val jobs = requireNotNull(plan.nextCall(selectedTools))
+        observe(
+            plan,
+            jobs,
+            buildJsonObject {
+                put("run_id", 4_000_000_001L)
+                put("run_attempt", 2)
+                put("head_sha", head)
+                put("jobs", JsonArray(emptyList()))
+            }
+        )
+        observe(
+            plan,
+            jobs.copy(
+                callId = "different-requested-attempt",
+                arguments = JsonObject(jobs.arguments + ("run_attempt" to JsonPrimitive(1)))
+            ),
+            buildJsonObject {
+                put("run_id", 4_000_000_001L)
+                put("run_attempt", 2)
+                put("head_sha", head)
+                put("jobs", JsonArray(listOf(run(id = 5_000_000_002L))))
+            }
+        )
+        assertNull(plan.nextCall(selectedTools))
+    }
+
     @Test fun bootstrapDoesNotUseNonLiveSignalLocationsFromAnotherLogWindow() {
         for (liveSignal in listOf(false, true)) {
             val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")

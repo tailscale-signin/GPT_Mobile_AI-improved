@@ -71,6 +71,13 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 for (key in listOf("commit_sha", "head_sha", "branch", "run_id", "run_attempt", "job_id", "status", "conclusion", "total_lines", "page", "per_page", "has_more", "pagination_inconsistent", "total_count", "returned")) {
                     (data[key] ?: summary?.get(key)?.takeUnless { historical })?.let { put(key, it) }
                 }
+                if (arguments.text("action") == "checks" && operation.substringBefore("__") == "github_context") {
+                    val locators = failedCheckRunIds(arguments, JsonObject(data), scope)
+                    if (locators.isNotEmpty()) put("failed_check_run_ids", JsonArray(locators.map { JsonPrimitive(it) }))
+                }
+                if (arguments.text("action") == "run") {
+                    put("direct_run", JsonObject(data.filterKeys { it in setOf("id", "head_sha", "run_attempt", "status", "conclusion", "name", "path", "workflow_name") }))
+                }
                 if (historical) {
                     put("retained_jobs_page_complete", completeJobPage(arguments, JsonObject(data)))
                     put("retained_log_window_complete", completeLogWindow(arguments, JsonObject(data)))
@@ -247,7 +254,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         val seed = observations.values.firstOrNull { it.successful && it.call.name.substringBefore("__") == "github_ci" && it.call.arguments.text("action") == "workflows" }
             ?: observations.values.firstOrNull { observation ->
                 observation.call.name.substringBefore("__") == "github_ci" &&
-                    observation.call.arguments.text("action") in setOf("runs", "jobs", "job", "logs", "status") &&
+                    observation.call.arguments.text("action") in setOf("runs", "run", "jobs", "job", "logs", "status") &&
                     observation.requestedRepository?.let { requested ->
                         listOf("owner" to requested.first, "repo" to requested.second).all { (key, expected) ->
                             expected == null || observation.scope.text(key).equals(expected, ignoreCase = true)
@@ -290,7 +297,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         }
         fun call(name: String, values: JsonObject): ProviderEvent.ToolCall? {
             val action = values.text("action")
-            val selectedValues = if (bootstrap != null && action in setOf("runs", "jobs", "logs", "checks", "workflows")) {
+            val selectedValues = if (bootstrap != null && action in setOf("runs", "run", "jobs", "logs", "checks", "workflows")) {
                 JsonObject(values + ("verify_live" to JsonPrimitive(true)))
             } else {
                 values
@@ -417,25 +424,82 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             }
             return null
         }
-        val observedRuns = scoped.filter {
-            it.successful &&
-                it.call.name == ciName &&
-                it.call.arguments.text("action") == "runs" &&
-                (
-                    bootstrap == null ||
-                        it.liveRead &&
-                        it.call.arguments.text("commit_sha").ifBlank { it.call.arguments.text("head_sha") }.equals(head, ignoreCase = true)
-                    )
+        // Check URLs are bounded locators, not run/attempt evidence.
+        val targetRepository = repository(seedScope)
+        val checkRunIds = if (bootstrap != null && diagnosisOnly && targetRepository != null) {
+            val latest = observations.values.lastOrNull { observation ->
+                val requested = observation.requestedRepository
+                observation.call.name == contextName &&
+                    observation.call.arguments.text("action") == "checks" &&
+                    observation.call.arguments.text("commit_sha").equals(head, ignoreCase = true) &&
+                    observation.call.arguments["verify_live"] == JsonPrimitive(true) &&
+                    requested != null &&
+                    (requested.first ?: targetRepository.first) == targetRepository.first &&
+                    (requested.second ?: targetRepository.second) == targetRepository.second
+            }?.takeIf { it in scoped && it.successful && it.liveRead && it.boundResource }
+            (latest?.data?.get("failed_check_run_ids") as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.longOrNull?.takeIf { id -> id > 0 } }.distinct().take(2)
+        } else {
+            emptyList()
         }
-            .flatMap { (it.data["workflow_runs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+        val observedRuns = scoped.filter { it.successful && it.call.name == ciName }
+            .flatMap { observation ->
+                val args = observation.call.arguments
+                when (args.text("action")) {
+                    "runs" -> {
+                        if (bootstrap != null &&
+                            (!observation.liveRead || !args.text("commit_sha").ifBlank { args.text("head_sha") }.equals(head, ignoreCase = true))
+                        ) {
+                            emptyList()
+                        } else {
+                            (observation.data["workflow_runs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                        }
+                    }
+                    "run" -> {
+                        val run = observation.data["direct_run"] as? JsonObject
+                        if (run != null &&
+                            observation.liveRead &&
+                            observation.boundResource &&
+                            args.text("expected_head_sha").equals(head, ignoreCase = true) &&
+                            args.positiveLong("run_id") != null &&
+                            args.positiveLong("run_id") == run.positiveLong("id") &&
+                            (args["run_attempt"] == null || args.positiveInt("run_attempt") == run.positiveInt("run_attempt"))
+                        ) {
+                            listOf(run)
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    else -> emptyList()
+                }
+            }
             .filter { it.text("head_sha").equals(head, ignoreCase = true) && it.positiveLong("id") != null && it.positiveInt("run_attempt") != null }
             .groupBy { it.positiveLong("id") }
             .values.mapNotNull { attempts ->
                 val latestAttempt = attempts.maxOf { requireNotNull(it.positiveInt("run_attempt")) }
                 attempts.lastOrNull { it.positiveInt("run_attempt") == latestAttempt }
             }
-        val runs = observedRuns.filter { !GitHubCiReadProgress.utility(it) && it.text("status") == "completed" && (!diagnosisOnly || it.text("conclusion") in FAILED_CONCLUSIONS) }
-            .sortedBy { it.text("conclusion") !in FAILED_CONCLUSIONS }
+        fun nextCheckRun(): ProviderEvent.ToolCall? {
+            for (runId in checkRunIds) {
+                if (observedRuns.any { it.positiveLong("id") == runId }) continue
+                call(
+                    ciName,
+                    buildJsonObject {
+                        put("action", "run")
+                        put("run_id", runId)
+                        put("expected_head_sha", head)
+                    }
+                )?.let { return it }
+            }
+            return null
+        }
+        val runs = observedRuns.filter {
+            !GitHubCiReadProgress.utility(it) &&
+                (
+                    it.text("status") == "completed" && (!diagnosisOnly || it.text("conclusion") in FAILED_CONCLUSIONS) ||
+                        diagnosisOnly && it.text("status") == "in_progress" && it.positiveLong("id") in checkRunIds
+                    )
+        }.sortedBy { it.text("conclusion") !in FAILED_CONCLUSIONS }
         // Diagnosis and inventory are distinct. Use a known failing attempt first,
         // or probe exact-head failures when utility runs obscure useful evidence.
         // Continue the unfiltered inventory once targeted work has drained.
@@ -494,6 +558,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     put("commit_sha", head)
                 }
             )?.let { return it }
+            nextCheckRun()?.let { return it }
             // A repository-wide run listing and the independent check endpoint can
             // disagree. An explicitly empty live first page permits one targeted
             // failure probe, not a green verdict or speculative run/job IDs.
@@ -729,7 +794,36 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             }
             if (diagnosisOnly && jobs.isNotEmpty()) nextJobPage()?.let { return it }
         }
+        if (diagnosisOnly) nextCheckRun()?.let { return it }
         return if (diagnosisOnly && runs.isNotEmpty()) nextRunPage() else null
+    }
+
+    private fun failedCheckRunIds(arguments: JsonObject, data: JsonObject, scope: JsonObject?): List<Long> {
+        val head = arguments.text("commit_sha").takeIf(SHA::matches) ?: return emptyList()
+        if (!data.text("commit_sha").equals(head, ignoreCase = true)) return emptyList()
+        val observedRepository = scope?.let(::repository) ?: return emptyList()
+        val owner = observedRepository.first ?: return emptyList()
+        val repo = observedRepository.second ?: return emptyList()
+        val checks = data["check_details"] as? JsonObject ?: data
+        val rows = checks["check_runs"] as? JsonArray ?: return emptyList()
+        return rows.take(100).filterIsInstance<JsonObject>().mapNotNull { row ->
+            if (row.text("status") != "completed" ||
+                row.text("conclusion") !in FAILED_CONCLUSIONS ||
+                !row.text("head_sha").equals(head, ignoreCase = true) ||
+                (row["app"] as? JsonObject)?.text("slug") != "github-actions"
+            ) {
+                return@mapNotNull null
+            }
+            val match = CHECK_JOB_URL.matchEntire(row.text("details_url")) ?: return@mapNotNull null
+            val jobId = row.positiveLong("id") ?: return@mapNotNull null
+            if (!match.groupValues[1].equals(owner, ignoreCase = true) ||
+                !match.groupValues[2].equals(repo, ignoreCase = true) ||
+                jobId != match.groupValues[4].toLongOrNull()
+            ) {
+                return@mapNotNull null
+            }
+            match.groupValues[3].toLongOrNull()?.takeIf { it > 0 }
+        }.distinct().take(2)
     }
 
     private fun operationIdentity(name: String): String? {
@@ -759,6 +853,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
 
         private const val MAX_AUTOMATIC_READS = 12
         private val SHA = Regex("[a-fA-F0-9]{40}")
+        private val CHECK_JOB_URL = Regex("""https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/actions/runs/([1-9][0-9]{0,18})/job/([1-9][0-9]{0,18})""")
         private val FAILED_CONCLUSIONS = setOf("failure", "timed_out", "action_required", "startup_failure")
     }
 }

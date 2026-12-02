@@ -646,6 +646,115 @@ class GitHubCiInvestigationRecoveryTest {
         }
     }
 
+    private fun checkRunLocator(
+        sha: String = head,
+        slug: String = "github-actions",
+        url: String = "https://github.com/owner/repo/actions/runs/4000000001/job/5000000002"
+    ) = buildJsonObject {
+        put("commit_sha", head)
+        put(
+            "check_details",
+            buildJsonObject {
+                put(
+                    "check_runs",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", 5_000_000_002L)
+                                put("head_sha", sha)
+                                put("status", "completed")
+                                put("conclusion", "failure")
+                                put("details_url", url)
+                                put("app", buildJsonObject { put("slug", slug) })
+                            }
+                        )
+                    )
+                )
+            }
+        )
+    }
+
+    private fun emptyInventoryPlan(): GitHubCiInvestigationRecovery =
+        GitHubCiInvestigationRecovery("Diagnose CI failures").also { plan ->
+            assertTrue(plan.bootstrap(selectedTools))
+            observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+            observe(
+                plan,
+                requireNotNull(plan.nextCall(selectedTools)),
+                buildJsonObject {
+                    put("workflow_runs", JsonArray(emptyList()))
+                    put("has_more", false)
+                }
+            )
+        }
+
+    @Test fun failedActionsCheckLocatesRunButJobsRequireIndependentExactAttempt() {
+        for (inProgress in listOf(false, true)) {
+            val plan = emptyInventoryPlan()
+            val checks = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive("checks"), checks.arguments["action"])
+            observe(plan, checks, checkRunLocator())
+            val detail = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive("run"), detail.arguments["action"])
+            assertEquals(JsonPrimitive(4_000_000_001L), detail.arguments["run_id"])
+            assertEquals(JsonPrimitive(head), detail.arguments["expected_head_sha"])
+            assertEquals(JsonPrimitive(true), detail.arguments["verify_live"])
+            assertNull(detail.arguments["run_attempt"])
+            assertNull(detail.arguments["job_id"])
+            val observed = if (inProgress) JsonObject(run() + ("status" to JsonPrimitive("in_progress"))) else run()
+            observe(plan, detail, observed)
+            val jobs = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive("jobs"), jobs.arguments["action"])
+            assertEquals(JsonPrimitive(4_000_000_001L), jobs.arguments["run_id"])
+            assertEquals(JsonPrimitive(2), jobs.arguments["run_attempt"])
+            assertEquals(JsonPrimitive(head), jobs.arguments["expected_head_sha"])
+        }
+    }
+
+    @Test fun checkLocatorCannotAuthorizeForeignMalformedOrNonliveRunDiscovery() {
+        for (case in listOf("foreign", "job-mismatch", "foreign-host", "non-actions", "wrong-head", "nonlive", "denied")) {
+            val plan = emptyInventoryPlan()
+            val checks = requireNotNull(plan.nextCall(selectedTools))
+            val data = when (case) {
+                "foreign" -> checkRunLocator(url = "https://github.com/other/repo/actions/runs/4000000001/job/5000000002")
+                "job-mismatch" -> checkRunLocator(url = "https://github.com/owner/repo/actions/runs/4000000001/job/5000000003")
+                "foreign-host" -> checkRunLocator(url = "https://example.com/owner/repo/actions/runs/4000000001/job/5000000002")
+                "non-actions" -> checkRunLocator(slug = "external-ci")
+                "wrong-head" -> checkRunLocator(sha = "b".repeat(40))
+                else -> checkRunLocator()
+            }
+            observe(plan, checks, data, error = case == "denied", liveRead = case != "nonlive")
+            val next = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(case, JsonPrimitive("runs"), next.arguments["action"])
+            assertEquals(case, JsonPrimitive("failure"), next.arguments["status"])
+        }
+    }
+
+    @Test fun checkLocatedRunWithWrongIdentityOrNoLiveEvidenceCannotAuthorizeJobs() {
+        for (case in listOf("wrong-run", "wrong-head", "missing-attempt", "nonlive", "foreign")) {
+            val plan = emptyInventoryPlan()
+            observe(plan, requireNotNull(plan.nextCall(selectedTools)), checkRunLocator())
+            val detail = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive("run"), detail.arguments["action"])
+            val data = when (case) {
+                "wrong-run" -> run(id = 4_000_000_002L)
+                "wrong-head" -> run(sha = "b".repeat(40))
+                "missing-attempt" -> JsonObject(run().filterKeys { it != "run_attempt" })
+                else -> run()
+            }
+            observe(
+                plan,
+                detail,
+                data,
+                observedScope = if (case == "foreign") JsonObject(scope + ("repo" to JsonPrimitive("other"))) else scope,
+                liveRead = case != "nonlive"
+            )
+            val next = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(case, JsonPrimitive("runs"), next.arguments["action"])
+            assertEquals(case, JsonPrimitive("failure"), next.arguments["status"])
+        }
+    }
+
     @Test fun rejectedOrUnverifiedEmptyInventoryDoesNotAuthorizeFailureProbe() {
         for (case in listOf("denied", "nonlive", "foreign", "missing", "inconsistent")) {
             val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")

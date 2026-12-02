@@ -214,7 +214,11 @@ internal class GitHubResultViews(
             offset != null &&
             (parts.size == 2 || requestedBytes != null && requestedBytes in 1024..entry.pageBytes)
         ) {
-            val issued = entry.issuedCursors.firstOrNull { it.split(':').getOrNull(1)?.toIntOrNull() == offset }
+            // A malformed page size must never arbitrarily select between multiple
+            // issued alternatives. Prefer the unique same-offset candidate, or
+            // the smallest already-issued window for a missing/altered size.
+            val issued = entry.issuedCursors.filter { it.split(':').getOrNull(1)?.toIntOrNull() == offset }
+                .minByOrNull { it.split(':').getOrNull(2)?.toIntOrNull() ?: entry.pageBytes }
             if (issued != null) {
                 return AgentToolResult(
                     callId,
@@ -230,7 +234,10 @@ internal class GitHubResultViews(
                     true,
                     errorCode = "SAVED_VIEW_CURSOR_ALTERED",
                     dispatched = false,
-                    executionReceipt = savedViewDiagnostics(scope, cursor, entry.operation, false, false, entry.sourceSha256)
+                    executionReceipt = JsonObject(savedViewDiagnostics(scope, cursor, entry.operation, false, false, entry.sourceSha256) + buildJsonObject {
+                        put("reason_code", "SAVED_VIEW_CURSOR_ALTERED")
+                        put("saved_view_correction_cursor_hash", GitHubRepositoryStateStore.digest("github.saved-view.cursor.v1\u0000$issued"))
+                    })
                 )
             }
         }

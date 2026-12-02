@@ -278,19 +278,26 @@ internal data class IssueReportContext(
             // current incident's stage, HTTP status, invocation or retry facts.
             val original = value("original_interruption") as? Map<*, *>
             val originalDetails = original?.get("details") as? Map<*, *>
-            val originalCode = when (val code = original?.get("code")) {
+            val acceptanceHistory = source == "CHAT_FAILURE" &&
+                text("diagnostic_area") == "ACCEPTANCE" && flag("acceptance_original_failure_present") == true
+            val interruptionCode = when (val code = original?.get("code")) {
                 is String -> code.takeIf { it.length <= 96 }
                 is Int -> "429".takeIf { code == 429 }
                 is Long -> "429".takeIf { code == 429L }
                 is JsonPrimitive -> if (code.isString) code.contentOrNull?.takeIf { it.length <= 96 } else "429".takeIf { code.longOrNull == 429L }
                 else -> null
             }?.uppercase(Locale.ROOT)?.let { if (it == "429") "PROVIDER_RATE_LIMITED" else IssueReportCodes.known(it) }
-            val originalStatus = when (val status = originalDetails?.get("http_status")) {
+            val originalCode = interruptionCode ?: text("original_failure_code")
+                ?.takeIf { acceptanceHistory }
+                ?.uppercase(Locale.ROOT)?.let(IssueReportCodes::known)?.takeUnless { it == "CHAT_FAILED" }
+            val interruptionStatus = when (val status = originalDetails?.get("http_status")) {
                 is Int -> status.toLong()
                 is Long -> status
                 is JsonPrimitive -> status.takeUnless { it.isString }?.longOrNull
                 else -> null
             }?.takeIf { it in 100..599 }?.toInt()
+            val originalStatus = interruptionStatus ?: number("original_http_status")
+                ?.takeIf { acceptanceHistory && it in 100..599 }?.toInt()
             fun recoveryHash(key: String, kind: String, pattern: Regex): String? = text(key)?.lowercase(Locale.ROOT)
                 ?.takeIf { localRecovery != null && pattern.matches(it) }?.let { identifierHash(kind, it) }
             fun criterionCount(key: String): Int? = number(key)?.takeIf { it in 0..100_000 }?.toInt()

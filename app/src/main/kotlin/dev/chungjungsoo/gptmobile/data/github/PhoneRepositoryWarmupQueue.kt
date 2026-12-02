@@ -19,10 +19,10 @@ internal class PhoneRepositoryWarmupQueue(
     private val authority: suspend (GitHubConversationContext, Int) -> String?,
     private val foregroundBusy: () -> Boolean,
     private val index: suspend (GitHubConversationContext) -> JsonObject,
-    private val schedule: (String, String, Boolean, Boolean) -> Unit,
+    private val schedule: suspend (String, String, Boolean, Boolean) -> Unit,
     private val cancel: (String) -> Unit,
     private val cachedIndex: (suspend (GitHubConversationContext) -> JsonObject?)? = null,
-    private val scheduleCached: ((String, String, Boolean, Boolean) -> Unit)? = null,
+    private val scheduleCached: (suspend (String, String, Boolean, Boolean) -> Unit)? = null,
     private val status: (suspend (GitHubConversationContext) -> JsonObject)? = null
 ) {
     enum class Next { STOP, CONTINUE, NETWORK, RETRY }

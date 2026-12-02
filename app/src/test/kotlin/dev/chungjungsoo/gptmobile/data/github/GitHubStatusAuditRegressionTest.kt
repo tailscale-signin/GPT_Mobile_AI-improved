@@ -174,6 +174,18 @@ class GitHubStatusAuditRegressionTest {
         assertEquals(null, GitHubSelfTestFixtures.next("test all tools read-only", tools, mapOf("status" to status)))
     }
 
+    @Test fun statusAcquiresMissingChecksContractWhenStatusOnlySchemaIsAdvertised() {
+        val full = GitHubOperationTool.definition("github_context")
+        val status = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(full, "status"))
+        val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(listOf(full), "status", githubMode = true).definition
+        val observed = json("""{"tool":"github_context","trusted":true,"success":true,"observed_at_ms":1000,"arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"${"a".repeat(40)}"}}""")
+        val next = requireNotNull(GitHubStatusRequest.nextCall(listOf(status, directory), mapOf("status" to observed), 1000L))
+        assertEquals(directory.name, next.name)
+        assertEquals(JsonPrimitive("checks"), next.arguments["action"])
+        assertEquals(JsonPrimitive(true), next.arguments["catalog_only"])
+        assertEquals(null, GitHubStatusRequest.nextCall(listOf(status), mapOf("status" to observed), 1000L))
+    }
+
     @Test fun statusRefreshesOnlyExpiredMutableObservation() {
         val tool = GitHubOperationTool.definition("github_context")
         val old = json("""{"tool":"github_context","trusted":true,"success":true,"observed_at_ms":1000,"arguments":{"action":"status"},"result":{"commit_sha":"${"a".repeat(40)}"}}""")

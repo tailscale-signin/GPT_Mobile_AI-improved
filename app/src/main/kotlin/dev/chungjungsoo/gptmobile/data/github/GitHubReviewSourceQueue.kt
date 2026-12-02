@@ -70,8 +70,24 @@ internal object GitHubReviewSourceQueue {
                 }
             }
         }
-        val windows = (0 until (byFile.maxOfOrNull { it.size } ?: 0))
-            .flatMap { index -> byFile.flatMap { it.getOrNull(index).orEmpty() } }.distinct()
+        // Bucket actual windows into fair waves rather than scanning every
+        // file for the largest file's hunk count. Index by immutable revision
+        // and exact path so unrelated receipts never trigger full-window scans.
+        val waves = mutableListOf<MutableList<Window>>()
+        for (file in byFile) {
+            file.forEachIndexed { index, windows ->
+                if (index == waves.size) waves.add(mutableListOf())
+                waves[index].addAll(windows)
+            }
+        }
+        val windows = waves.flatten().distinct()
+        val windowsByPath = windows.groupBy { it.revision to it.path }
+        fun matchingWindows(args: JsonObject): Sequence<Window> {
+            val revision = args.text("commit_sha")
+            return (args["ranges"] as? JsonArray).orEmpty().asSequence().filterIsInstance<JsonObject>().flatMap { range ->
+                windowsByPath[revision to range.text("path")].orEmpty().asSequence().filter { requestedWindow(range, it, windowLines) }
+            }
+        }
         val roots = GitHubTestChecklist.paginationReceipts(receipts) { row ->
             val args = row["arguments"] as? JsonObject ?: JsonObject(emptyMap())
             row.text("tool").githubOperationFamily() == "github_read" &&
@@ -79,13 +95,10 @@ internal object GitHubReviewSourceQueue {
                 (binding == null || row.text("binding") == binding) &&
                 row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
                 args.text("commit_sha") in setOf(base, head) &&
-                (args["ranges"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { range -> windows.any { it.revision == args.text("commit_sha") && requestedWindow(range, it, windowLines) } }
+                matchingWindows(args).any()
         }
-        fun attempted(window: Window) = roots.values.any { row ->
-            val args = row["arguments"] as? JsonObject ?: return@any false
-            args.text("commit_sha") == window.revision &&
-                (args["ranges"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { requestedWindow(it, window, windowLines) }
-        }
+        val attemptedWindows = roots.values.asSequence().mapNotNull { it["arguments"] as? JsonObject }.flatMap(::matchingWindows).toSet()
+        fun attempted(window: Window) = window in attemptedWindows
         val unattempted = windows.filterNot(::attempted)
         // Advance past the initial seed while retaining the same task, revision pair
         // and caller-owned budget. A failed window stays a separate unresolved item.
@@ -157,7 +170,7 @@ internal object GitHubReviewSourceQueue {
                 put("window_selection", if (preview) "FIRST_HUNK_PREVIEW" else "SEPARATED_HUNKS_FAIR_FILE_ORDER")
                 put("window_coverage_scope", "Observed patch hunk starts or file headers; not full changed-line or correctness coverage.")
                 put("remaining_windows", unattempted.size)
-                put("attempted_windows", windows.count(::attempted))
+                put("attempted_windows", attemptedWindows.size)
                 put("pending_windows", pending.size)
                 put("selected_paths", JsonArray(selected.map { it.path }.distinct().filter { it.length <= 384 }.map(::JsonPrimitive)))
                 put("selected_path_preview_complete", selected.all { it.path.length <= 384 })

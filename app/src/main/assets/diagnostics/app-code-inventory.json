@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "7f9266b13de072872d1af11d8444908a331823b20d809cd135bfeccb25c794ef",
+  "source_digest": "0f2fd811a2d7dd4764780b214d2a2aa370ba135189d8e5e38fabeccee0903fd4",
   "file_count": 3464,
-  "indexed_line_count": 602595,
+  "indexed_line_count": 602605,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 289,
-      "indexed_line_count": 53320
+      "indexed_line_count": 53330
     },
     {
       "id": "agent_tools",
@@ -1572,8 +1572,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayChatSubmission.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "629626d84d7f5ff395dea479aadae05ce06c8a86098547dee4ce8853a7fceabf",
-      "indexed_lines": 317
+      "sha256": "85ebc42675b8655624a4c1e79f83baf57279905027e92953381fd90e78d0f571",
+      "indexed_lines": 327
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayEfficiency.kt",

@@ -175,9 +175,12 @@ internal object GitHubAcceptanceReportDiagnostics {
         if (checklist == null || !checklist.containsKey("conformance_report")) return rows
         val report = checklist["conformance_report"] as? JsonObject
         val request = ledger.text("request_digest")
+        val revision = report?.get("revision_state") as? JsonObject
         val matrix = (report?.get("per_operation_results") as? JsonArray)?.takeIf {
             report?.text("schema") == "github.capability-conformance-report.v1" &&
-                (request.isBlank() || request == checklist.text("request_digest")) &&
+                request.matches(Regex("[a-f0-9]{64}")) &&
+                request == checklist.text("request_digest") &&
+                revision?.get("state") != JsonPrimitive("INVALIDATED") &&
                 it.all { entry -> entry is JsonObject }
         }.orEmpty().filterIsInstance<JsonObject>().groupBy { it.text("operation") }
         return rows.map { row ->
@@ -188,6 +191,7 @@ internal object GitHubAcceptanceReportDiagnostics {
             val linked = (row["receipt_ids"] as? JsonArray).orEmpty()
             val qualifying = (proof?.get("qualifying_receipt_ids") as? JsonArray).orEmpty()
             val pass = proof?.text("status") == "PASSED" &&
+                revision?.get("qualification_eligible") == JsonPrimitive(true) &&
                 observed &&
                 qualifying.isNotEmpty() &&
                 qualifying.all { it is JsonPrimitive && it.isString && it.content.isNotBlank() && it in linked }

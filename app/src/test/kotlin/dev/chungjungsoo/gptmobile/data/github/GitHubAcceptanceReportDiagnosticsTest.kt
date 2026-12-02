@@ -515,8 +515,23 @@ class GitHubAcceptanceReportDiagnosticsTest {
             put("execution_observed", true)
             put("qualifying_receipt_ids", JsonArray(listOf(receipt)))
         }
-        fun verdict(rows: List<JsonObject>, request: String = digest) = buildJsonObject {
-            put("acceptance_ledger", ledger)
+        val qualifiedRevision = buildJsonObject {
+            put("state", "LOCKED")
+            put("qualification_eligible", true)
+        }
+        fun verdict(
+            rows: List<JsonObject>,
+            request: String = digest,
+            ledgerRequest: String? = digest,
+            revision: JsonObject? = qualifiedRevision
+        ) = buildJsonObject {
+            put(
+                "acceptance_ledger",
+                buildJsonObject {
+                    ledger.forEach { (key, value) -> if (key != "request_digest") put(key, value) }
+                    ledgerRequest?.let { put("request_digest", it) }
+                }
+            )
             put(
                 "test_checklist",
                 buildJsonObject {
@@ -525,6 +540,7 @@ class GitHubAcceptanceReportDiagnosticsTest {
                         "conformance_report",
                         buildJsonObject {
                             put("schema", "github.capability-conformance-report.v1")
+                            revision?.let { put("revision_state", it) }
                             put("per_operation_results", JsonArray(rows))
                         }
                     )
@@ -538,6 +554,13 @@ class GitHubAcceptanceReportDiagnosticsTest {
             verdict(emptyList()),
             verdict(listOf(proof, proof)),
             verdict(listOf(proof), request = "unrelated"),
+            verdict(listOf(proof), ledgerRequest = null),
+            verdict(listOf(proof), request = "", ledgerRequest = ""),
+            verdict(listOf(proof), request = "malformed", ledgerRequest = "malformed"),
+            verdict(listOf(proof), revision = null),
+            verdict(listOf(proof), revision = buildJsonObject { put("state", "LOCKED") }),
+            verdict(listOf(proof), revision = JsonObject(qualifiedRevision + ("qualification_eligible" to JsonPrimitive(false)))),
+            verdict(listOf(proof), revision = JsonObject(qualifiedRevision + ("state" to JsonPrimitive("INVALIDATED")))),
             verdict(listOf(JsonObject(proof + ("operation" to JsonPrimitive("github_ci:jobs"))))),
             verdict(listOf(JsonObject(proof + ("execution_observed" to JsonPrimitive(false))))),
             verdict(listOf(JsonObject(proof + ("terminal" to JsonPrimitive(false))))),

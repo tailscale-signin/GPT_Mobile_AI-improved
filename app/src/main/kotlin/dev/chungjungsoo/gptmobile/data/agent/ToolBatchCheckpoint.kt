@@ -74,7 +74,11 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     }
 
     @Serializable private data class Result(val body: String, val json: Boolean, val error: Boolean, val dispatched: Boolean, val code: String?, val callLimit: Boolean, val outputLimit: Boolean, val execution: JsonObject? = null, val sourceResultSha256: String? = null, val projectionSha256: String? = null) {
-        fun canProveDelivery(): Boolean = !error && code !in ToolResultEnvelope.unknownOutcomeCodes && execution?.get("requires_reconciliation") != JsonPrimitive(true)
+        fun requiresReconciliation(): Boolean = code in ToolResultEnvelope.unknownOutcomeCodes ||
+            execution?.get("requires_reconciliation") == JsonPrimitive(true) ||
+            GatewayOutcomeRecovery.requiresReconciliation("", code)
+
+        fun canProveDelivery(): Boolean = !error && !requiresReconciliation()
 
         fun hasValidProjection(): Boolean = projectionSha256 == null || projectionSha256 == dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(body)
 
@@ -209,7 +213,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                         entry.call.name,
                         entry.call.arguments,
                         runCatching { Json.parseToJsonElement(result.body) }.getOrNull(),
-                        !result.error && result.code == null
+                        !result.error && result.code == null && !result.requiresReconciliation()
                     )?.branch == initialJob.branch
                 }
             require(destinationVerified) {
@@ -329,9 +333,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             result.projectionSha256 ?: dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(result.body),
             result.dispatched,
             result.code,
-            result.code in ToolResultEnvelope.unknownOutcomeCodes ||
-                result.execution?.get("requires_reconciliation") == JsonPrimitive(true) ||
-                GatewayOutcomeRecovery.requiresReconciliation("", result.code),
+            result.requiresReconciliation(),
             "TOOL_BATCH_CHECKPOINT",
             result.projectionSha256 ?: dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(result.body),
             result.semanticsDigest(),
@@ -408,7 +410,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         state.pending.forEach { id ->
             val entry = entries.getValue(id)
             val result = entry.result ?: return@forEach
-            entries[id] = if (result.error && !result.dispatched && result.code in setOf("BUDGET_EXHAUSTED", "DEPENDENCY_DEFERRED")) {
+            entries[id] = if (result.error && !result.dispatched && !result.requiresReconciliation() && result.code in setOf("BUDGET_EXHAUSTED", "DEPENDENCY_DEFERRED")) {
                 // Keep the old refusal for audit, but let ordinary admission decide
                 // whether this still-unexecuted call fits the current allowance.
                 entry.copy(started = false, result = null, priorBudgetRejection = result)
@@ -452,11 +454,11 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 loadMillis = elapsed,
                 objectiveMillis = objective?.maximumMillis,
                 objectiveStatus = objective?.assess(elapsed) ?: "NOT_CONFIGURED",
-                completedCount = state.entries.values.count { it.result?.let { result -> !result.error && result.code !in ToolResultEnvelope.unknownOutcomeCodes } == true },
-                unsettledCalls = state.entries.values.filter { it.started && it.result == null || it.result?.code in ToolResultEnvelope.unknownOutcomeCodes }.map { it.call.event() },
+                completedCount = state.entries.values.count { it.result?.canProveDelivery() == true },
+                unsettledCalls = state.entries.values.filter { it.started && it.result == null || it.result?.requiresReconciliation() == true }.map { it.call.event() },
                 queuedCount = state.entries.values.count { !it.started && it.result == null },
-                rejectedCount = state.entries.values.count { it.result?.let { result -> result.error && !result.dispatched && result.code !in ToolResultEnvelope.unknownOutcomeCodes } == true },
-                failedCount = state.entries.values.count { it.result?.let { result -> result.error && result.dispatched && result.code !in ToolResultEnvelope.unknownOutcomeCodes } == true },
+                rejectedCount = state.entries.values.count { it.result?.let { result -> result.error && !result.dispatched && !result.requiresReconciliation() } == true },
+                failedCount = state.entries.values.count { it.result?.let { result -> result.error && result.dispatched && !result.requiresReconciliation() } == true },
                 jobContext = state.jobContext,
                 completedExchanges = state.settledExchanges(pendingIds.toSet()),
                 consumedCallIds = state.consumedCallIds,
@@ -575,7 +577,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             // Revalidate ownership after preparation. A concurrent receipt, deletion
             // or unclaimed completion must never replace the first durable result.
             if (entry.result != null || (entry.started && !claimed)) return@locked
-            val observed = if (!result.isError && result.dispatched && result.errorCode !in ToolResultEnvelope.unknownOutcomeCodes) result.executionReceipt else null
+            val observed = if (saved.canProveDelivery() && saved.dispatched) result.executionReceipt else null
             val operation = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(call.name)
             val action = (call.arguments["action"] as? JsonPrimitive)?.content
             val prSource = operation == "github_pr" || call.name == "github" && action in setOf("create_pull_request", "get_pull_request", "update_pull_request")

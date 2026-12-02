@@ -719,6 +719,43 @@ class ToolBatchCheckpointTest {
         assertEquals(0, metrics.completedCount)
     }
 
+    @Test fun explicitReconciliationFlagSurvivesRestartWithoutCompletionOrBudgetReplay() = runBlocking {
+        val file = File.createTempFile("reconciliation-receipt", ".json").apply { delete() }
+        try {
+            val job = ToolBatchJobContext("Verify repository change", "GITHUB_ENGINEERING", "owner/repo", "main", "a".repeat(40))
+            val journal = ToolBatchCheckpoint(file, "grant", job)
+            val verified = ProviderEvent.ToolCall("verified", "github_pr", JsonObject(emptyMap()))
+            val uncertain = ProviderEvent.ToolCall("uncertain", "github_write", JsonObject(emptyMap()))
+            val blocked = ProviderEvent.ToolCall("blocked", "github_write", JsonObject(emptyMap()))
+            val flag = buildJsonObject { put("requires_reconciliation", true) }
+            journal.enqueue(listOf(verified, uncertain, blocked))
+            journal.execute(verified) {
+                AgentToolResult(verified.callId, ToolResultContent.Json(buildJsonObject { put("number", 22) }), false, executionReceipt = buildJsonObject { put("phase", "OBSERVED") })
+            }
+            journal.execute(uncertain) {
+                AgentToolResult(uncertain.callId, ToolResultContent.Text("uncertain"), false, executionReceipt = flag)
+            }
+            journal.execute(blocked) {
+                AgentToolResult(blocked.callId, ToolResultContent.Text("uncertain rejection"), true, errorCode = "BUDGET_EXHAUSTED", dispatched = false, executionReceipt = flag)
+            }
+            val restored = ToolBatchCheckpoint(file, "grant")
+            restored.prepareExplicitBudgetRetry()
+            val snapshot = restored.recoverySnapshot()
+            assertEquals(1, snapshot.completedCount)
+            assertEquals(2, snapshot.unknownCount)
+            assertEquals(0, snapshot.queuedCount)
+            assertEquals(0, snapshot.rejectedCount)
+            assertEquals(0, snapshot.failedCount)
+            assertEquals(JsonPrimitive(verified.callId), snapshot.jobContext?.lastVerifiedReceipt?.get("callId"))
+            for (call in listOf(uncertain, blocked)) {
+                val result = restored.execute(call) { error("Uncertain receipts must never replay") }
+                assertEquals(JsonPrimitive(true), result.executionReceipt?.get("requires_reconciliation"))
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun backupOnlyCheckpointRestoresClaimsInsteadOfDispatchingThemAgain() = runBlocking {
         val directory = kotlin.io.path.createTempDirectory("checkpoint-backup").toFile()
         val file = File(directory, "batch.json")

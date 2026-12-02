@@ -25,6 +25,26 @@ class ToolArgumentRepairBudgetTest {
     }
     private val definition = AgentToolDefinition("github_issue__account", "Issue fixture", schema)
 
+    @Test fun mixedCiRunsCursorOffersOnlyASeparatePinnedReadProposal() {
+        val head = "a".repeat(40)
+        val definition = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci")
+        val mixed = buildJsonObject {
+            put("action", "runs")
+            put("owner", "owner")
+            put("repo", "repo")
+            put("head_sha", head)
+            put("view_cursor", "unissued:1:2048")
+        }
+        val rejection = ToolArgumentValidator.rejection("mixed", definition.name, mixed, definition.inputSchema)
+        assertFalse(rejection.dispatched)
+        val content = (rejection.content as ToolResultContent.Json).value as JsonObject
+        val recipe = content["correction_call"] as JsonObject
+        assertEquals(JsonObject(mixed - "view_cursor"), recipe["arguments"])
+        assertEquals(null, ToolArgumentValidator.pinnedRunsReadWithoutCursor(definition.name, JsonObject(mixed - "head_sha")))
+        assertEquals(null, ToolArgumentValidator.pinnedRunsReadWithoutCursor(definition.name, JsonObject(mixed + ("job_id" to JsonPrimitive(12)))))
+        assertEquals(null, ToolArgumentValidator.pinnedRunsReadWithoutCursor(definition.name, JsonObject(mixed - "repo")))
+    }
+
     @Test fun repeatedConstraintIsBoundedAcrossDifferentArgumentsAndNewCallIds() {
         val budget = ToolArgumentRepairBudget()
         val signatures = mutableSetOf<kotlinx.serialization.json.JsonElement?>()

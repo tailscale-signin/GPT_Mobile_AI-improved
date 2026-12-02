@@ -363,15 +363,19 @@ class GitHubReviewProgressTest {
     }
 
     @Test fun exhaustedSavedSourceViewDoesNotStarveAnIndependentView() {
-        val compared = comparison(listOf(
-            json("""{"filename":"src/A.kt","status":"added"}"""),
-            json("""{"filename":"src/B.kt","status":"added"}""")
-        ))
+        val compared = comparison(
+            listOf(
+                json("""{"filename":"src/A.kt","status":"added"}"""),
+                json("""{"filename":"src/B.kt","status":"added"}""")
+            )
+        )
         val rows = linkedMapOf("status" to status(), "compare" to compared)
         fun withNext(read: JsonObject, cursor: String) = JsonObject(
-            read + ("view" to buildJsonObject {
-                put("continuation_call", json("""{"tool":"github_read","arguments":{"view_cursor":"$cursor"}}"""))
-            })
+            read + (
+                "view" to buildJsonObject {
+                    put("continuation_call", json("""{"tool":"github_read","arguments":{"view_cursor":"$cursor"}}"""))
+                }
+                )
         )
         fun root(path: String, cursor: String) = withNext(
             receipt("github_read", json("""{"commit_sha":"$head","ranges":[{"path":"$path","start_line":1,"max_lines":160}]}"""), json("{}")),

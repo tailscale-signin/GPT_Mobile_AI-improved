@@ -108,6 +108,7 @@ internal object GitHubReviewSourceQueue {
         }
         val pending = unattempted.take((maxWindows - previewAttempts).coerceAtLeast(0))
         val selected = (windows.take(maxWindows).filter(::attempted) + pending).takeLast(maxWindows)
+
         // The cap bounds a single saved-result chain, not every source result
         // in the task. A completed or exhausted view must not starve an
         // independent view. Only exact issued cursors can enter the queue.

@@ -279,7 +279,8 @@ internal data class IssueReportContext(
             val original = value("original_interruption") as? Map<*, *>
             val originalDetails = original?.get("details") as? Map<*, *>
             val acceptanceHistory = source == "CHAT_FAILURE" &&
-                text("diagnostic_area") == "ACCEPTANCE" && flag("acceptance_original_failure_present") == true
+                text("diagnostic_area") == "ACCEPTANCE" &&
+                flag("acceptance_original_failure_present") == true
             val interruptionCode = when (val code = original?.get("code")) {
                 is String -> code.takeIf { it.length <= 96 }
                 is Int -> "429".takeIf { code == 429 }

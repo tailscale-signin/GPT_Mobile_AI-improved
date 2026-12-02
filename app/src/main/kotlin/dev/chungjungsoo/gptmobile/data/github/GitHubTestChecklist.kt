@@ -117,13 +117,16 @@ internal object GitHubTestChecklist {
             val observedData = data(receipt)
             // Explicit continuation pins and implicit workspace selectors can describe
             // the same immutable comparison. Do not let either hide a different pair.
-            if (issuingData != null && observedData != null &&
+            if (issuingData != null &&
+                observedData != null &&
                 listOf("base_sha", "head_sha").any { key ->
                     val expectedPin = GitHubInventoryQuery.commitSha(issuingData[key])
                     val observedPin = GitHubInventoryQuery.commitSha(observedData[key])
                     expectedPin != null && observedPin != null && expectedPin != observedPin
                 }
-            ) return false
+            ) {
+                return false
+            }
             val expected = comparisonPageArguments(recipe.text("tool"), arguments, issuer?.text("repository"), issuedSize, issuingData)
             val observed = comparisonPageArguments(receipt.text("tool"), actual, issuer?.text("repository"), observedSize, observedData)
             return observed == expected ||
@@ -146,11 +149,13 @@ internal object GitHubTestChecklist {
         val scope = if (sameTarget) mapOf("owner" to JsonPrimitive(requireNotNull(target)[0]), "repo" to JsonPrimitive(target[1])) else emptyMap()
         val base = GitHubInventoryQuery.commitSha(observedComparison?.get("base_sha"))
         val head = GitHubInventoryQuery.commitSha(observedComparison?.get("head_sha"))
+
         // Normalize only an omitted selector or an exact full-SHA alias. A mutable
         // branch name or conflicting pin remains part of its original identity.
-        fun compatible(keys: List<String>, pin: JsonPrimitive?) = pin != null && keys.all { key ->
-            key !in arguments || GitHubInventoryQuery.commitSha(arguments[key]) == pin
-        }
+        fun compatible(keys: List<String>, pin: JsonPrimitive?) = pin != null &&
+            keys.all { key ->
+                key !in arguments || GitHubInventoryQuery.commitSha(arguments[key]) == pin
+            }
         val pinned = if (compatible(listOf("base_sha", "base"), base) && compatible(listOf("commit_sha", "ref", "branch"), head)) {
             (arguments - setOf("base", "ref", "branch")) + mapOf("base_sha" to requireNotNull(base), "commit_sha" to requireNotNull(head))
         } else {
@@ -375,7 +380,8 @@ internal object GitHubTestChecklist {
         val progress = body["pagination_progress"] as? JsonObject ?: return null
         val gap = (progress["first_unobserved_page"] as? JsonPrimitive)?.takeIf { !it.isString && it.intOrNull in 1..1000 } ?: return null
         val repair = body["correction_call"] as? JsonObject
-        if ("correction_call" in body && repair?.text("tool") != name ||
+        if ("correction_call" in body &&
+            repair?.text("tool") != name ||
             progress.text("schema") != "github.pagination-progress.v1" ||
             progress["complete"] != JsonPrimitive(false) ||
             progress["upstream_changed_during_traversal"] == JsonPrimitive(true) ||
@@ -410,7 +416,9 @@ internal object GitHubTestChecklist {
             receipt.text("binding").isBlank() ||
             !receipt.text("repository").equals("${body.text("owner")}/${body.text("repo")}", true) ||
             !GitHubComparisonCoverage.retainedGapPage(receipt)
-        ) return null
+        ) {
+            return null
+        }
         val generation = GitHubComparisonPage.generation(receipt["execution"] as? JsonObject) ?: return null
         if (progress["operation_id"] != JsonPrimitive(generation.identity)) return null
         return buildJsonObject {

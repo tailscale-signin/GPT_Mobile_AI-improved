@@ -348,9 +348,11 @@ class GitHubComparisonPaginationTest {
         }
         fun pages(row: JsonObject) = dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.issuedPages(row)
         assertEquals(listOf(expected), pages(receipt).map { it["arguments"] })
-        val coverage = requireNotNull(GitHubComparisonCoverage.observe(mapOf("gap" to receipt)) {
-            (it["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("changes")
-        })
+        val coverage = requireNotNull(
+            GitHubComparisonCoverage.observe(mapOf("gap" to receipt)) {
+                (it["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("changes")
+            }
+        )
         assertFalse(coverage.complete)
         assertEquals(listOf(expected), coverage.pending.map { it["arguments"] })
         val wrongGeneration = requireNotNull(GitHubComparisonPage.withGeneration(null, GitHubComparisonPage.newGeneration(false)))

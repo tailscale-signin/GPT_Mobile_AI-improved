@@ -24,12 +24,15 @@ class GitHubTaskLifecycleTest {
     @Test fun publicationPreservesHistoricalCauseWithoutTreatingItAsCurrentDispatch() {
         val verdict = buildJsonObject {
             put("acceptance_ledger", buildJsonObject { put("requirements", JsonArray(emptyList())) })
-            put("original_failure", buildJsonObject {
-                put("code", "GITHUB_TRANSIENT_NETWORK")
-                put("http_status", 503)
-                put("dispatched", true)
-                put("invocation_id", "historical-invocation")
-            })
+            put(
+                "original_failure",
+                buildJsonObject {
+                    put("code", "GITHUB_TRANSIENT_NETWORK")
+                    put("http_status", 503)
+                    put("dispatched", true)
+                    put("invocation_id", "historical-invocation")
+                }
+            )
         }
         val current = ProviderEvent.Failed(
             "Current local failure",

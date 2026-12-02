@@ -102,7 +102,9 @@ internal object GitHubReviewComparison {
             result["pagination_inconsistent"] == JsonPrimitive(true) ||
             result["complete"] == JsonPrimitive(false) ||
             (result["total_count"] as? JsonPrimitive)?.intOrNull?.let { it != items.size } == true
-        ) return null
+        ) {
+            return null
+        }
         val rows = items.map { it as? JsonObject ?: return null }
         val numbers = rows.map { row ->
             (row["number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it > 0 } ?: return null

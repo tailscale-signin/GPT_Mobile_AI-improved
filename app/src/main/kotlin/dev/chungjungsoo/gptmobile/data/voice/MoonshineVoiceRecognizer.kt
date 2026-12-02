@@ -1228,12 +1228,12 @@ internal class AndroidVoiceCapture(
             !manager.isMicrophoneMute
         ) {
             waitedForInputRoute = true
-            repeat(8) {
+            for (attempt in 0 until 8) {
                 if (stopped) return false
                 Thread.sleep(25)
                 if (stopped) return false
                 // Do not wait through a newly activated call or system mute.
-                if (manager.mode != AudioManager.MODE_NORMAL || manager.isMicrophoneMute) return@repeat
+                if (manager.mode != AudioManager.MODE_NORMAL || manager.isMicrophoneMute) break
                 if (record.activeRecordingConfiguration?.isClientSilenced == false) {
                     diagnosticProbe?.inputSilenced(false)
                     return false

@@ -8,6 +8,49 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePcmCaptionsTest {
+    @Test fun multilingualAcousticEvidenceCanRecoverWordsSkippedByFastSdkEstimates() {
+        val text = "one two three"
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+        val estimates = listOf(
+            VoiceStreamCue(0..2, 0, 100, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3),
+            VoiceStreamCue(4..6, 100, 200, VoiceWordCueProvenance.ESTIMATED, startByte = 4, endByte = 7),
+            VoiceStreamCue(8..12, 200, 300, VoiceWordCueProvenance.ESTIMATED, startByte = 8, endByte = 13)
+        )
+        captions.appendStream(0, text, 0, estimates, 1_000)
+        assertEquals(8..12, captions.consumed(250)?.range)
+        val measured = listOf(
+            VoicePcmCue(200, 0, text, 0..2, 400, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 3),
+            VoicePcmCue(400, 0, text, 4..6, 600, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 4, 7),
+            VoicePcmCue(600, 0, text, 8..12, 900, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 8, 13)
+        )
+        assertTrue(captions.replaceStream(0, 0, 13, measured))
+        val recovered = requireNotNull(captions.consumed(251))
+        assertEquals(0..2, recovered.range)
+        assertEquals(200L, recovered.frame)
+        assertTrue(recovered.reconcilesEstimate)
+        assertEquals(4..6, captions.consumed(410)?.range)
+        assertEquals(8..12, captions.consumed(610)?.range)
+        // Once actual acoustic progress is committed, a second result cannot rewind it.
+        assertTrue(captions.replaceStream(0, 0, 13, measured.mapIndexed { index, cue ->
+            when (index) {
+                0 -> cue.copy(endFrame = 650)
+                1 -> cue.copy(frame = 650, endFrame = 750)
+                else -> cue.copy(frame = 750)
+            }
+        }))
+        captions.consumed(611)
+        assertTrue(captions.active()?.range != 0..2)
+    }
+
+    @Test fun multilingualAcousticOnsetReplacesTheOriginalEstimatedOnset() {
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+        captions.appendStream(0, "Olá", 0, listOf(VoiceStreamCue(0..2, 0, 400, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 4)), 1_000)
+        captions.consumed(250)
+        val aligned = VoicePcmCue(200, 0, "Olá", 0..2, 800, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 4)
+        assertTrue(captions.replaceStream(0, 0, 4, listOf(aligned)))
+        assertEquals(200L, captions.consumed(251)?.frame)
+    }
+
     @Test fun revisedSdkOnsetWithdrawsPrematureHighlightAndWaitsForTheCorrectedWord() {
         val captions = VoicePcmCaptions()
         val text = "one two"

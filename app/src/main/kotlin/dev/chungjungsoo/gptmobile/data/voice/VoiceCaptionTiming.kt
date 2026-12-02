@@ -15,11 +15,17 @@ data class VoiceCaptionTiming(
     val playing: Boolean,
     val routeEpoch: Long = 0,
     val bufferedEndFrame: Long = wordEndFrame,
-    val cueProvenance: VoiceWordCueProvenance = VoiceWordCueProvenance.NATIVE_DURATION
+    val cueProvenance: VoiceWordCueProvenance = VoiceWordCueProvenance.NATIVE_DURATION,
+    val reconcilesEstimate: Boolean = false
 ) {
     init {
         require(sampleRate > 0 && wordStartFrame >= 0 && wordEndFrame >= wordStartFrame && presentedFrame >= 0)
     }
+
+    /** A source correction must describe the word at the observed presentation position. */
+    internal fun authorizesSourceCorrection(): Boolean = reconcilesEstimate &&
+        cueProvenance in setOf(VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT) &&
+        presentedFrame >= wordStartFrame && presentedFrame < wordEndFrame
 
     /** Cosmetic interpolation cannot enter a later word or run on a stale observation. */
     fun frameAt(nowNanos: Long): Long {

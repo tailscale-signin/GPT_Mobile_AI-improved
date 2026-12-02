@@ -1009,6 +1009,8 @@ class VoiceSession(
         var playbackCaption: String? = null
         var activeUtterance = -1
         var lastRangeStart = -1
+        var lastTiming: VoiceCaptionTiming? = null
+        val mappedUtterances = mutableMapOf<Int, Pair<String, Int>>()
         update(state.copy(phase = if (audio.reportsPlaybackStart) VoicePhase.PREPARING else VoicePhase.SPEAKING, level = 0f, notice = null, spokenRange = null))
         audio.bindPlaybackStarted {
             if (ticket == generation && sequence == playbackSequence && state.phase == VoicePhase.PREPARING) {
@@ -1024,16 +1026,27 @@ class VoiceSession(
                     }
                     return
                 }
-                if (index < activeUtterance || index == activeUtterance && range.first < lastRangeStart) return
+                val backward = index < activeUtterance || index == activeUtterance && range.first < lastRangeStart
+                val previousTiming = lastTiming
+                val reconciled = timing != null &&
+                    timing.authorizesSourceCorrection() &&
+                    previousTiming != null &&
+                    previousTiming.playbackId == timing.playbackId &&
+                    timing.presentedFrame >= previousTiming.presentedFrame
+                if (backward && (!reconciled || mappedUtterances[index]?.first != utterance)) return
                 // Require an exact visible-text match. Pronunciation and Markdown transforms can change the source.
                 if (index != activeUtterance) {
                     val final = streamComplete || !waiting
                     val original = VoiceSpeechText.forPlayback(state.reply, final = final, includeDetails = includeSpeechDetails)
                     val projected = speechBuffer.spokenLead(original, final)
                     playbackCaption = projected.takeIf { it != state.reply }
-                    utteranceStart = projected.indexOf(utterance, startIndex = captionSearchFrom).takeIf {
+                    val prior = mappedUtterances[index]?.takeIf { it.first == utterance && projected.regionMatches(it.second, utterance, 0, utterance.length) }
+                    val start = prior?.second ?: projected.indexOf(utterance, startIndex = captionSearchFrom).takeIf {
                         it >= captionSearchFrom && projected.substring(captionSearchFrom, it).all(Char::isWhitespace)
                     } ?: -1
+                    if (backward && start < 0) return
+                    utteranceStart = start
+                    if (start >= 0) mappedUtterances[index] = utterance to start
                     activeUtterance = index
                 }
                 lastRangeStart = range.first
@@ -1042,8 +1055,9 @@ class VoiceSession(
                 } else {
                     null
                 }
-                if (mapped != null) captionSearchFrom = utteranceStart + utterance.length
+                if (mapped != null) captionSearchFrom = maxOf(captionSearchFrom, utteranceStart + utterance.length)
                 captionTiming = timing.takeIf { mapped != null }
+                if (mapped != null) lastTiming = timing
                 if (mapped == state.spokenRange && playbackCaption == state.playbackCaption) {
                     // Only the light presentation stream sees clock refreshes. No transcript
                     // projection, durable draft write or diagnostic event runs per refresh.

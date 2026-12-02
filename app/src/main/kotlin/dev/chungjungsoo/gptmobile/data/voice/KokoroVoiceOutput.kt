@@ -604,7 +604,7 @@ internal class KokoroVoiceOutput(
     ) {
         val id = UUID.randomUUID().toString()
         val startedAt = SystemClock.elapsedRealtime()
-        val captions = VoicePcmCaptions()
+        val captions = VoicePcmCaptions(preferAcousticCorrections = key.factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU)
         val segments = VoiceReplyTextQueue(MAX_SEGMENTS)
         val pcm = ArrayBlockingQueue<VoicePcmSlice>(KokoroPcmBatches.QUEUE_BATCHES)
         val firstPcmOrTerminal = CountDownLatch(1)
@@ -2052,7 +2052,7 @@ internal class KokoroVoiceOutput(
                 val snapshot = VoiceCaptionTiming(
                     playback.id, cue.frame, cue.endFrame, captionFrames, VOICE_PCM_SAMPLE_RATE,
                     observedAtNanos, canAdvance, playback.clock.routeEpoch,
-                    maxOf(captionFrames, accepted), cue.provenance
+                    maxOf(captionFrames, accepted), cue.provenance, cue.reconcilesEstimate
                 )
                 main.post {
                     if (active === playback && !closed) {

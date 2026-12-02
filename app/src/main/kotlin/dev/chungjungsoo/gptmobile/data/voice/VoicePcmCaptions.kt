@@ -13,7 +13,8 @@ internal data class VoicePcmCue(
     val startByte: Int = -1,
     val endByte: Int = -1,
     val revision: Int = 0,
-    val deferredOnset: Boolean = false
+    val deferredOnset: Boolean = false,
+    val reconcilesEstimate: Boolean = false
 )
 
 /** The pinned pack produces 600 PCM samples per predicted duration unit, at the requested speed. */
@@ -33,7 +34,7 @@ internal fun kokoroWordFrames(durations: LongArray, wordTokens: IntArray, wordCo
 }
 
 /** PCM owns the clock. Synthesis cues and asynchronous acoustic corrections only observe it. */
-internal class VoicePcmCaptions {
+internal class VoicePcmCaptions(private val preferAcousticCorrections: Boolean = false) {
     private val pending = ArrayDeque<VoicePcmCue>()
     private var produced = 0L
     private var current: VoicePcmCue? = null
@@ -45,6 +46,7 @@ internal class VoicePcmCaptions {
     private data class AcousticWindow(val streamStart: Long, val startByte: Int, val endByte: Int)
     private val acousticWindows = ArrayDeque<AcousticWindow>()
     private val presentedSource = mutableMapOf<Long, Int>()
+    private val presentedAcousticSource = mutableMapOf<Long, Int>()
 
     @Synchronized fun streamStart(): Long = produced
 
@@ -157,7 +159,8 @@ internal class VoicePcmCaptions {
         if (acousticWindows.size >= VoiceIncrementalStreamLimits.MAX_CUES) return false
         acousticWindows.removeAll { it.streamStart == streamStart && it.startByte >= startByte && it.endByte <= endByte }
         acousticWindows.addLast(AcousticWindow(streamStart, startByte, endByte))
-        val sourceWatermark = presentedSource[streamStart] ?: 0
+        val provisionalWatermark = presentedSource[streamStart] ?: 0
+        val sourceWatermark = if (preferAcousticCorrections) presentedAcousticSource[streamStart] ?: 0 else provisionalWatermark
         fun sameActiveWord(cue: VoicePcmCue): Boolean = active != null &&
             !active.range.isEmpty() &&
             affected(active) &&
@@ -178,9 +181,13 @@ internal class VoicePcmCaptions {
             active.endByte == sourceWatermark &&
             (active.provenance == VoiceWordCueProvenance.ESTIMATED || !active.range.isEmpty())
         val future = cues.filter {
-            it.endFrame > lastConsumed && (it.startByte >= sourceWatermark || latestUnfinishedWord(it))
+            it.endFrame > lastConsumed && (it.startByte >= sourceWatermark || !preferAcousticCorrections && latestUnfinishedWord(it))
         }.map { cue ->
-            if (active != null &&
+            if (preferAcousticCorrections) {
+                // Estimated source progress is not evidence that these words were heard.
+                // Use the actual acoustic onset and allow a bounded source correction.
+                cue.copy(reconcilesEstimate = cue.startByte < provisionalWatermark)
+            } else if (active != null &&
                 sameActiveWord(cue) &&
                 active.frame <= lastConsumed &&
                 cue.frame <= lastConsumed &&
@@ -419,6 +426,14 @@ internal class VoicePcmCaptions {
             ) {
                 continue
             }
+            if (preferAcousticCorrections &&
+                next.provenance == VoiceWordCueProvenance.ESTIMATED &&
+                next.streamStart >= 0 &&
+                next.startByte >= 0 &&
+                next.startByte < (presentedAcousticSource[next.streamStart] ?: 0)
+            ) {
+                continue
+            }
             if (!next.range.isEmpty()) onWordCrossed?.invoke(next)
             commitSource(next)
             cue = next
@@ -431,6 +446,9 @@ internal class VoicePcmCaptions {
         if (cue.streamStart < 0 || cue.startByte < 0) return
         val boundary = if (cue.range.isEmpty() && !cue.deferredOnset) cue.endByte else cue.startByte
         presentedSource[cue.streamStart] = maxOf(presentedSource[cue.streamStart] ?: 0, boundary)
+        if (preferAcousticCorrections && (cue.provenance in ACOUSTIC_PROVENANCE || cue.provenance == VoiceWordCueProvenance.NATIVE_DURATION)) {
+            presentedAcousticSource[cue.streamStart] = maxOf(presentedAcousticSource[cue.streamStart] ?: 0, boundary)
+        }
     }
 
     private companion object {

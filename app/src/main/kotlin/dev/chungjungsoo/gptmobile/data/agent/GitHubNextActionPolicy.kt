@@ -86,7 +86,7 @@ internal object GitHubNextActionPolicy {
 
     /** Current-run telemetry tied to an authorized schema and one declared action. */
     data class RouteMeasurement(val samples: Int, val succeeded: Int, val latencyMillis: Long?) {
-        val successPermille get() = if (samples > 0) (1000L * succeeded / samples).toInt() else 0
+        val successPermille get() = if (samples > 0) (1000L * succeeded.coerceIn(0, samples) / samples).toInt() else 0
     }
 
     data class Decision(
@@ -97,7 +97,8 @@ internal object GitHubNextActionPolicy {
         val deferredCount: Int = 0,
         val unavailableCount: Int = 0,
         val measurement: RouteMeasurement? = null,
-        val verificationOnly: Boolean = false
+        val verificationOnly: Boolean = false,
+        val weightedPriority: Long? = null
     ) {
         fun snapshot(mode: GitHubNextActionMode, legacy: GitHubRequirementToolFocus.Focus?): JsonObject = buildJsonObject {
             put("schema", "github.next-action.v1")
@@ -106,6 +107,10 @@ internal object GitHubNextActionPolicy {
             put("reason", reason)
             if (verificationOnly) put("verification_only", true)
             put("dependent_criteria", dependentCount)
+            weightedPriority?.let {
+                put("estimated_information_priority", it)
+                put("information_priority_basis", "DEPENDENCY_GAIN_ROUTE_RELIABILITY_LATENCY_RISK_ESTIMATE")
+            }
             measurement?.let {
                 put("route_samples", it.samples)
                 put("route_success_permille", it.successPermille)
@@ -151,7 +156,8 @@ internal object GitHubNextActionPolicy {
         val downstream: Int,
         val blocked: Boolean,
         val retainsEvidence: Boolean,
-        val measurement: RouteMeasurement?
+        val measurement: RouteMeasurement?,
+        val weightedPriority: Long
     )
 
     fun activeDecision(report: JsonObject?): JsonObject? = (report?.get("next_action_decision") as? JsonObject)?.takeIf {
@@ -282,10 +288,13 @@ internal object GitHubNextActionPolicy {
             }
             val exact = selected.actions.entries.singleOrNull()
             val measuredRoute = exact?.let { measured(it.key, it.value) }?.takeIf { it.samples >= 3 }
-            Candidate(selected, rank, unlocks, downstream(focus.criterion), blocked && !proofRecovery && focus.stage != "PREREQUISITE", reuse, measuredRoute)
+            val downstreamCount = downstream(focus.criterion)
+            val readOnly = selected.operations.isNotEmpty() && selected.operations.all { proofReadRoute(it, selected.actions[it]) }
+            val priority = GitHubOperationPriority.estimate(downstreamCount, measuredRoute, readOnly)
+            Candidate(selected, rank, unlocks, downstreamCount, blocked && !proofRecovery && focus.stage != "PREREQUISITE", reuse, measuredRoute, priority)
         }
         val next = candidates.minWithOrNull(
-            compareBy<Candidate> { it.blocked }.thenBy { it.rank }.thenByDescending { it.downstream }.thenByDescending { it.unlocks }
+            compareBy<Candidate> { it.blocked }.thenBy { it.rank }.thenByDescending { it.weightedPriority }.thenByDescending { it.downstream }.thenByDescending { it.unlocks }
                 .thenBy {
                     when {
                         it.measurement == null -> 1
@@ -316,7 +325,7 @@ internal object GitHubNextActionPolicy {
             next.unlocks > 0 -> "UNBLOCKS_DEPENDENTS"
             else -> next.focus.stage.substringBefore(':')
         }
-        return Decision(action, reason, next.focus, next.unlocks, deferred + blockedCount, unavailable, next.measurement, verificationOnly = reserveOnly)
+        return Decision(action, reason, next.focus, next.unlocks, deferred + blockedCount, unavailable, next.measurement, verificationOnly = reserveOnly, weightedPriority = next.weightedPriority)
     }
 
     private fun JsonObject?.text(key: String) = (this?.get(key) as? JsonPrimitive)?.content.orEmpty()

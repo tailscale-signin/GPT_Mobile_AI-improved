@@ -299,6 +299,135 @@ internal class CombinedDeliverySession(
         }
     }
 
+    /** Finish the selected revision in a separate suspend state machine to bound release DEX methods. */
+    private suspend fun FlowCollector<ProviderEvent>.finalizeCandidate(
+        initialCandidate: Candidate,
+        initialAssessment: CombinedFinalAssessment,
+        initialViolations: List<String>,
+        initialCorrectionRequired: Boolean,
+        policy: CombinedAnswerPolicy,
+        currentEvidence: CombinedEvidenceLedger,
+        currentRevision: String,
+        coverage: CombinedContentCoverage,
+        progressive: Boolean,
+        repairs: Int,
+        repairAccepted: Int,
+        repairRejected: Int,
+        repairSkippedReason: String?,
+        rejections: List<String>,
+        singlePass: Boolean
+    ) {
+        var accepted = initialCandidate
+        var assessment = initialAssessment
+        var violations = initialViolations
+        var correctionRequired = initialCorrectionRequired
+        val writerText = accepted.text
+        val relevantClaimIds = coverage.units.mapTo(linkedSetOf()) { it.claimId }
+        val writerMapping = withContext(Dispatchers.Default) { CombinedAnswerMappings.get(writerText, sources, relevantClaimIds) }
+        val writerAssessment = CombinedAssessmentSnapshot(
+            researchHash(writerText),
+            currentRevision,
+            visibleWordCount(writerText),
+            assessment.checks,
+            assessment.decisions,
+            writerMapping.claims.count { it.status in setOf("UNMATCHED", "NOT_EVALUATED") },
+            writerMapping.claims.count { it.status == "PARTIAL" },
+            assessment.verificationNeeds
+        )
+        var deterministicFallback = false
+        if (accepted.text.isBlank() && committedPrefix.isEmpty()) {
+            validateAccess()
+            val fallback = withContext(Dispatchers.Default) { deterministicCombinedFallback(sources, maxCharacters, policy.maximumWords) }
+            if (fallback != null) {
+                accepted = accepted.copy(text = fallback, decoder = null, assembledLocally = true)
+                assessment = assessCandidate(accepted, policy, currentEvidence, currentRevision)
+                violations = withContext(Dispatchers.Default) { policy.violations(fallback) }
+                correctionRequired = true
+                deterministicFallback = true
+            }
+        }
+        if (!progressive && committedPrefix.isEmpty()) {
+            val cleaned = withContext(Dispatchers.Default) { CombinedTextDeduplicator.removeRepeatedParagraphs(accepted.text) }
+            if (cleaned != accepted.text) {
+                // Ignore old passage offsets during reassessment, but retain protocol
+                // errors and decisions: editing text cannot repair malformed framing.
+                accepted = accepted.copy(text = cleaned, assembledLocally = true)
+                violations = policy.violations(cleaned)
+                assessment = assessCandidate(accepted, policy, currentEvidence, currentRevision)
+                correctionRequired = assessment.correctionRequired || assessment.requiredFailures.isNotEmpty()
+            }
+        }
+        var ceilingEnforced = false
+        val ceiling = policy.maximumWords
+        if (!progressive && committedPrefix.isEmpty() && ceiling != null && visibleWordCount(accepted.text) > ceiling) {
+            val bounded = withContext(Dispatchers.Default) { enforceCombinedWordCeiling(accepted.text, ceiling) }
+            accepted = accepted.copy(text = bounded, assembledLocally = true)
+            violations = policy.violations(bounded)
+            assessment = assessCandidate(accepted, policy, currentEvidence, currentRevision)
+            correctionRequired = assessment.correctionRequired || assessment.requiredFailures.isNotEmpty()
+            ceilingEnforced = true
+        }
+        val coverageResult = withContext(Dispatchers.Default) { coverage.check(accepted.text) }
+        onCoverage(coverageResult, repairAccepted > 0)
+        var finalReport = buildCandidateReport(
+            accepted, assessment, true, coverage, currentEvidence, currentRevision,
+            correctionRequired, violations, coverageResult, repairs, repairAccepted, repairRejected,
+            repairSkippedReason, rejections, singlePass
+        ).copy(
+            writerAssessment = writerAssessment,
+            writerAnswerDigest = researchHash(writerText),
+            writerCharacters = writerText.length,
+            locallyAddedCharacters = (accepted.text.length - writerText.length).coerceAtLeast(0),
+            locallyRemovedCharacters = (writerText.length - accepted.text.length).coerceAtLeast(0)
+        )
+        // A historical survey must not be marked complete if the displayed answer
+        // omits periods required by the same outline used to plan synthesis.
+        if (policy.task?.historicalSurvey == true && accepted.text.isNotBlank()) {
+            val expectedPeriods = sources.flatMap { CombinedContentCoverage.sentences(it.content) }
+                .filter(CombinedHistoryOutline::substantive)
+                .flatMap { CombinedHistoryOutline.periods(it) }
+                .toSet()
+            val coveredPeriods = CombinedHistoryOutline.periods(accepted.text).toSet()
+            val missingPeriods = expectedPeriods - coveredPeriods
+            if (missingPeriods.isNotEmpty()) {
+                finalReport = finalReport.copy(
+                    complete = false,
+                    status = "CORRECTION_REQUIRED",
+                    deliveredScopeStatus = "PARTIAL",
+                    correctionRequired = true,
+                    topicCoverage = "UNRESOLVED",
+                    issues = (finalReport.issues + "HISTORICAL_PERIOD_COVERAGE_INCOMPLETE").distinct()
+                )
+                AppLogRecorder.record(
+                    "CombinedSynthesis",
+                    "HISTORICAL_PERIOD_COVERAGE_INCOMPLETE · revision=$currentRevision · missingPeriods=${missingPeriods.sorted().map { CombinedHistoryOutline.labels[it] }}"
+                )
+            }
+        }
+        if (deterministicFallback) {
+            finalReport = finalReport.copy(
+                complete = false,
+                status = "FALLBACK_SOURCE_COMPILATION",
+                deliveredScopeStatus = "PARTIAL",
+                correctionRequired = true,
+                issues = (finalReport.issues + "WRITER_FAILED_SOURCE_COMPILATION" + "NO_FINAL_OUTPUT_FROM_WRITER").distinct()
+            )
+        }
+        if (ceilingEnforced) finalReport = finalReport.copy(issues = (finalReport.issues + "WORD_CEILING_ENFORCED_AFTER_REPAIR").distinct())
+        if (preserveSourceContent) {
+            val accounting = withContext(Dispatchers.Default) { CombinedSourcePreservation.account(accepted.text, sources) }
+            finalReport = finalReport.copy(
+                sourceDispositions = accounting.dispositions,
+                sourceAccountingStatus = "IMMUTABLE_ORIGINALS_AND_CLAIM_LINKS_V4"
+            )
+        }
+        AppLogRecorder.record("CombinedSynthesis", "SYNTHESIS_QUALITY · status=${finalReport.status} · delivered=${finalReport.deliveredScopeStatus} · verification=${finalReport.verificationStatus} · revision=${finalReport.revisionId} · assessedDigest=${finalReport.answerDigest} · assessmentStage=${finalReport.assessmentStage} · wordCounter=${finalReport.wordCounterVersion} · words=${finalReport.wordCount} · writerDigest=${finalReport.writerAnswerDigest} · writerCharacters=${finalReport.writerCharacters} · locallyAddedCharacters=${finalReport.locallyAddedCharacters} · locallyRemovedCharacters=${finalReport.locallyRemovedCharacters} · displayedCharacters=${finalReport.displayedCharacters} · fullyLinkedClaims=${finalReport.fullyLinkedClaims} · partialSourceLinks=${finalReport.partialSourceLinks} · unresolvedSourceLinks=${finalReport.unresolvedSourceLinks} · repairs=$repairs · accepted=$repairAccepted · rejected=$repairRejected · rejectionReasons=${rejections.joinToString(";")} · stoppingReason=$repairSkippedReason · semanticCoverageVerified=${finalReport.semanticCoverageVerified} · factualAccuracyVerified=${finalReport.factualAccuracyVerified}")
+        onStage(CombinedDeliveryPhase.PUBLISHING)
+        emit(ProviderEvent.Notice(CombinedDeliveryPhase.PUBLISHING.label))
+        validateAccess()
+        publishFinalCandidate(accepted, finalReport, assessment, violations, deterministicFallback)
+    }
+
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         val policy = answerContract ?: CombinedAnswerPolicy.from(originalRequest)
         var currentEvidence = evidence
@@ -546,106 +675,10 @@ internal class CombinedDeliverySession(
                 break
             }
         }
-        val writerText = accepted.text
-        val relevantClaimIds = coverage.units.mapTo(linkedSetOf()) { it.claimId }
-        val writerMapping = withContext(Dispatchers.Default) { CombinedAnswerMappings.get(writerText, sources, relevantClaimIds) }
-        val writerAssessment = CombinedAssessmentSnapshot(
-            researchHash(writerText),
-            currentRevision,
-            visibleWordCount(writerText),
-            assessment.checks,
-            assessment.decisions,
-            writerMapping.claims.count { it.status in setOf("UNMATCHED", "NOT_EVALUATED") },
-            writerMapping.claims.count { it.status == "PARTIAL" },
-            assessment.verificationNeeds
+        finalizeCandidate(
+            accepted, assessment, violations, correctionRequired, policy, currentEvidence, currentRevision,
+            coverage, progressive, repairs, repairAccepted, repairRejected, repairSkippedReason, rejections, singlePass
         )
-        var deterministicFallback = false
-        if (accepted.text.isBlank() && committedPrefix.isEmpty()) {
-            validateAccess()
-            val fallback = withContext(Dispatchers.Default) { deterministicCombinedFallback(sources, maxCharacters, policy.maximumWords) }
-            if (fallback != null) {
-                accepted = accepted.copy(text = fallback, decoder = null, assembledLocally = true)
-                assessment = assess(accepted)
-                violations = withContext(Dispatchers.Default) { policy.violations(fallback) }
-                correctionRequired = true
-                deterministicFallback = true
-            }
-        }
-        if (!progressive && committedPrefix.isEmpty()) {
-            val cleaned = withContext(Dispatchers.Default) { CombinedTextDeduplicator.removeRepeatedParagraphs(accepted.text) }
-            if (cleaned != accepted.text) {
-                // Ignore old passage offsets during reassessment, but retain protocol
-                // errors and decisions: editing text cannot repair malformed framing.
-                accepted = accepted.copy(text = cleaned, assembledLocally = true)
-                violations = policy.violations(cleaned)
-                assessment = assess(accepted)
-                correctionRequired = assessment.correctionRequired || assessment.requiredFailures.isNotEmpty()
-            }
-        }
-        var ceilingEnforced = false
-        val ceiling = policy.maximumWords
-        if (!progressive && committedPrefix.isEmpty() && ceiling != null && visibleWordCount(accepted.text) > ceiling) {
-            val bounded = withContext(Dispatchers.Default) { enforceCombinedWordCeiling(accepted.text, ceiling) }
-            accepted = accepted.copy(text = bounded, assembledLocally = true)
-            violations = policy.violations(bounded)
-            assessment = assess(accepted)
-            correctionRequired = assessment.correctionRequired || assessment.requiredFailures.isNotEmpty()
-            ceilingEnforced = true
-        }
-        coverageResult = withContext(Dispatchers.Default) { coverage.check(accepted.text) }
-        onCoverage(coverageResult, repairAccepted > 0)
-        var finalReport = report(accepted, assessment, true).copy(
-            writerAssessment = writerAssessment,
-            writerAnswerDigest = researchHash(writerText),
-            writerCharacters = writerText.length,
-            locallyAddedCharacters = (accepted.text.length - writerText.length).coerceAtLeast(0),
-            locallyRemovedCharacters = (writerText.length - accepted.text.length).coerceAtLeast(0)
-        )
-        // A historical survey must not be marked complete if the displayed answer
-        // omits periods required by the same outline used to plan synthesis.
-        if (policy.task?.historicalSurvey == true && accepted.text.isNotBlank()) {
-            val expectedPeriods = sources.flatMap { CombinedContentCoverage.sentences(it.content) }
-                .filter(CombinedHistoryOutline::substantive)
-                .flatMap { CombinedHistoryOutline.periods(it) }
-                .toSet()
-            val coveredPeriods = CombinedHistoryOutline.periods(accepted.text).toSet()
-            val missingPeriods = expectedPeriods - coveredPeriods
-            if (missingPeriods.isNotEmpty()) {
-                finalReport = finalReport.copy(
-                    complete = false,
-                    status = "CORRECTION_REQUIRED",
-                    deliveredScopeStatus = "PARTIAL",
-                    correctionRequired = true,
-                    topicCoverage = "UNRESOLVED",
-                    issues = (finalReport.issues + "HISTORICAL_PERIOD_COVERAGE_INCOMPLETE").distinct()
-                )
-                AppLogRecorder.record(
-                    "CombinedSynthesis",
-                    "HISTORICAL_PERIOD_COVERAGE_INCOMPLETE · revision=$currentRevision · missingPeriods=${missingPeriods.sorted().map { CombinedHistoryOutline.labels[it] }}"
-                )
-            }
-        }
-        if (deterministicFallback) {
-            finalReport = finalReport.copy(
-                complete = false,
-                status = "FALLBACK_SOURCE_COMPILATION",
-                deliveredScopeStatus = "PARTIAL",
-                correctionRequired = true,
-                issues = (finalReport.issues + "WRITER_FAILED_SOURCE_COMPILATION" + "NO_FINAL_OUTPUT_FROM_WRITER").distinct()
-            )
-        }
-        if (ceilingEnforced) finalReport = finalReport.copy(issues = (finalReport.issues + "WORD_CEILING_ENFORCED_AFTER_REPAIR").distinct())
-        if (preserveSourceContent) {
-            val accounting = withContext(Dispatchers.Default) { CombinedSourcePreservation.account(accepted.text, sources) }
-            finalReport = finalReport.copy(
-                sourceDispositions = accounting.dispositions,
-                sourceAccountingStatus = "IMMUTABLE_ORIGINALS_AND_CLAIM_LINKS_V4"
-            )
-        }
-        AppLogRecorder.record("CombinedSynthesis", "SYNTHESIS_QUALITY · status=${finalReport.status} · delivered=${finalReport.deliveredScopeStatus} · verification=${finalReport.verificationStatus} · revision=${finalReport.revisionId} · assessedDigest=${finalReport.answerDigest} · assessmentStage=${finalReport.assessmentStage} · wordCounter=${finalReport.wordCounterVersion} · words=${finalReport.wordCount} · writerDigest=${finalReport.writerAnswerDigest} · writerCharacters=${finalReport.writerCharacters} · locallyAddedCharacters=${finalReport.locallyAddedCharacters} · locallyRemovedCharacters=${finalReport.locallyRemovedCharacters} · displayedCharacters=${finalReport.displayedCharacters} · fullyLinkedClaims=${finalReport.fullyLinkedClaims} · partialSourceLinks=${finalReport.partialSourceLinks} · unresolvedSourceLinks=${finalReport.unresolvedSourceLinks} · repairs=$repairs · accepted=$repairAccepted · rejected=$repairRejected · rejectionReasons=${rejections.joinToString(";")} · stoppingReason=$repairSkippedReason · semanticCoverageVerified=${finalReport.semanticCoverageVerified} · factualAccuracyVerified=${finalReport.factualAccuracyVerified}")
-        phase(CombinedDeliveryPhase.PUBLISHING)
-        validateAccess()
-        publishFinalCandidate(accepted, finalReport, assessment, violations, deterministicFallback)
     }
 }
 

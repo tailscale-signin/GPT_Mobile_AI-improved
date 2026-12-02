@@ -125,6 +125,79 @@ class EngineeringCredentialTests(unittest.TestCase):
         responses[commit_path]['message'] += '\nUnapproved change'
         self.assertIsNone(self.backend.reconcile(job, 'COMMIT'))
 
+    def merge_reconciliation_fixture(self, method='squash'):
+        head, base, merged, tree = 'a' * 40, 'b' * 40, 'c' * 40, 'd' * 40
+        job = {'id': 'job', 'principal': 'owner',
+               'request': {'repository': 'owner/repo', 'branch': 'work', 'base': 'main'},
+               'data': {'head_sha': head, 'pr': 7, 'merge_method': method},
+               'approval': {'head_sha': head, 'base_sha': base, 'pr': 7, 'repository': 'owner/repo',
+                            'principal': 'owner'}}
+        pr = {'number': 7, 'state': 'closed', 'merged': True, 'merge_commit_sha': merged,
+              'head': {'sha': head, 'ref': 'work', 'repo': {'full_name': 'owner/repo'}},
+              'base': {'sha': merged, 'ref': 'main', 'repo': {'full_name': 'owner/repo'}}}
+        commit = {'sha': merged, 'tree': {'sha': tree},
+                  'parents': [{'sha': base}] + ([{'sha': head}] if method == 'merge' else [])}
+        intent = {'method': 'PUT', 'path': '/repos/owner/repo/pulls/7/merge',
+                  'body': {'sha': head, 'merge_method': method},
+                  'context': {'base_sha': base, 'expected_tree': tree}}
+        responses = {'/repos/owner/repo/pulls/7': pr, '/repos/owner/repo/git/commits/' + merged: commit}
+        self.backend.identity = Mock()
+        self.backend.ref = Mock(return_value=merged)
+        self.backend.operations = SimpleNamespace(dispatched_intent=Mock(return_value=intent))
+        self.backend.api = Mock(side_effect=lambda path, **kwargs: copy.deepcopy(responses[path]))
+        return job, pr, commit, intent, responses
+
+    def test_recovered_merge_verifies_approved_tree_and_parent_topology(self):
+        for method in ('squash', 'merge'):
+            with self.subTest(method=method):
+                job, _, _, _, _ = self.merge_reconciliation_fixture(method)
+                result = self.backend.reconcile(job, 'MERGE')
+                self.assertEqual('c' * 40, result['merge_sha'])
+                self.assertEqual(method, result['merge_method_receipt']['method'])
+                self.assertFalse(result['merge_method_receipt']['actor_attribution_verified'])
+                self.assertTrue(result['merge_reconciliation']['destination_reachable'])
+                self.assertTrue(result['merge_reconciliation']['pr_revalidated'])
+                self.backend.operations.dispatched_intent.assert_called_once_with(job, 'PUT', '/repos/owner/repo/pulls/7/merge')
+                self.assertEqual(2, self.backend.ref.call_count)
+
+    def test_merge_reconciliation_rejects_missing_or_contradictory_proof(self):
+        for kind in ('wrong-repo', 'wrong-pr', 'wrong-head', 'wrong-tree', 'wrong-parent',
+                     'missing-intent', 'wrong-approval', 'wrong-base', 'wrong-method', 'rebase'):
+            with self.subTest(kind=kind):
+                job, pr, commit, intent, _ = self.merge_reconciliation_fixture('rebase' if kind == 'rebase' else 'squash')
+                if kind == 'wrong-repo':
+                    pr['head']['repo']['full_name'] = 'other/repo'
+                elif kind == 'wrong-pr':
+                    pr['number'] = 8
+                elif kind == 'wrong-head':
+                    pr['head']['sha'] = 'e' * 40
+                elif kind == 'wrong-tree':
+                    commit['tree']['sha'] = 'e' * 40
+                elif kind == 'wrong-parent':
+                    commit['parents'] = [{'sha': 'e' * 40}]
+                elif kind == 'missing-intent':
+                    self.backend.operations.dispatched_intent.return_value = None
+                elif kind == 'wrong-approval':
+                    job['approval']['principal'] = 'other'
+                elif kind == 'wrong-base':
+                    intent['context']['base_sha'] = 'e' * 40
+                elif kind == 'wrong-method':
+                    intent['body']['merge_method'] = 'merge'
+                self.assertIsNone(self.backend.reconcile(job, 'MERGE'))
+
+    def test_recovered_merge_allows_proved_descendant_but_not_divergent_or_moving_destination(self):
+        job, _, _, _, responses = self.merge_reconciliation_fixture()
+        destination = 'e' * 40
+        self.backend.ref.return_value = destination
+        comparison = {'status': 'ahead', 'merge_base_commit': {'sha': 'c' * 40}}
+        responses['/repos/owner/repo/compare/' + 'c' * 40 + '...' + destination] = comparison
+        self.assertEqual(destination, self.backend.reconcile(job, 'MERGE')['merge_reconciliation']['destination_head_sha'])
+        comparison['status'] = 'diverged'
+        self.assertIsNone(self.backend.reconcile(job, 'MERGE'))
+        comparison['status'] = 'ahead'
+        self.backend.ref.side_effect = [destination, 'f' * 40]
+        self.assertIsNone(self.backend.reconcile(job, 'MERGE'))
+
     def test_single_enabled_host_github_connection_is_the_default_and_is_reloaded(self):
         self.config['github-official'] = self.connection()
         self.assertTrue(self.backend.available())

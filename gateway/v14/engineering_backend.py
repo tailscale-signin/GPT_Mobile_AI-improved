@@ -1476,24 +1476,42 @@ class GitHubEngineeringBackend:
                         return logs
         return logs
 
+    @staticmethod
+    def merge_pr_identity(job, pr):
+        """Exact same-repository PR identity, not a branch-name-only match."""
+        if not isinstance(pr, dict) or type(pr.get('number')) is not int or pr['number'] != job['data'].get('pr'):
+            return False
+        request = job['request']
+        for side, branch in (('head', request['branch']), ('base', request['base'])):
+            row = pr.get(side)
+            repository = row.get('repo') if isinstance(row, dict) else None
+            if (not isinstance(row, dict) or row.get('ref') != branch
+                    or not isinstance(repository, dict) or not isinstance(repository.get('full_name'), str)
+                    or repository['full_name'].lower() != request['repository'].lower()):
+                return False
+        return pr['head'].get('sha') == job['data'].get('head_sha')
+
     def merge(self, job, evidence):
         self.identity(job)
         root = self.root(job)
         path = root + '/pulls/' + str(evidence['pr'])
         method = job['data'].get('merge_method', 'squash')
         kwargs = {}
-        if self.operations is not None and method == 'squash':
+        if self.operations is not None:
             pr = self.api(path, job=job)
             head, base = evidence['head_sha'], evidence['base_sha']
-            if (pr.get('head', {}).get('sha') != head or pr.get('base', {}).get('sha') != base
-                    or pr.get('state') != 'open'):
-                raise ValueError('Approved merge head or base changed before dispatch')
+            if (not self.merge_pr_identity(job, pr) or pr['head'].get('sha') != head
+                    or pr['base'].get('sha') != base or pr.get('state') != 'open'
+                    or pr.get('draft') is not False):
+                raise ValueError('Approved merge identity, head or base changed before dispatch')
             context = {'base_sha': base, 'expected_tree': None}
             test_merge = pr.get('merge_commit_sha')
-            if isinstance(test_merge, str) and re.fullmatch('[0-9a-f]{40}', test_merge):
+            if method in {'squash', 'merge'} and isinstance(test_merge, str) and re.fullmatch('[0-9a-f]{40}', test_merge):
                 candidate = self.api(root + '/git/commits/' + test_merge, job=job)
-                if candidate.get('sha') == test_merge and [row['sha'] for row in candidate.get('parents', [])] == [base, head]:
-                    context['expected_tree'] = candidate.get('tree', {}).get('sha')
+                tree = candidate.get('tree', {}).get('sha')
+                if (candidate.get('sha') == test_merge and [row['sha'] for row in candidate.get('parents', [])] == [base, head]
+                        and isinstance(tree, str) and re.fullmatch('[0-9a-f]{40}', tree)):
+                    context['expected_tree'] = tree
             kwargs['operation_context'] = context
         result = self.api(path + '/merge', 'PUT', {'sha': evidence['head_sha'], 'merge_method': method}, job, **kwargs)
         if result.get('merged') is not True or not re.fullmatch('[0-9a-f]{40}', result.get('sha', '')):
@@ -1586,6 +1604,68 @@ class GitHubEngineeringBackend:
                                           'complete_tree_verified': True, 'ref_revalidated': True,
                                           'changed_path_count': len(changes), 'tree_entry_count': len(observed)}}
 
+    def reconcile_merge(self, job, pr):
+        """Settle a lost merge only with the retained approval and immutable topology.
+
+        Matching a single-parent tree is consistent with squash; it cannot
+        independently identify the actor or distinguish every equivalent Git operation.
+        """
+        if (not self.merge_pr_identity(job, pr) or pr.get('merged') is not True
+                or pr.get('state') != 'closed' or self.operations is None):
+            return None
+        data, request = job['data'], job['request']
+        approval = job.get('approval') or {}
+        head, base, sha = data.get('head_sha'), approval.get('base_sha'), pr.get('merge_commit_sha')
+        if (any(not isinstance(value, str) or not re.fullmatch('[a-f0-9]{40}', value)
+                for value in (head, base, sha)) or approval.get('head_sha') != head
+                or approval.get('pr') != data.get('pr') or approval.get('repository') != request['repository']
+                or approval.get('principal') != job.get('principal')):
+            return None
+        method = data.get('merge_method', 'squash')
+        if method not in {'squash', 'merge'}:
+            # An uncertain rebase needs a separately verified rewritten chain.
+            return None
+        path = self.root(job) + '/pulls/' + str(data['pr'])
+        intent = self.operations.dispatched_intent(job, 'PUT', path + '/merge')
+        if not isinstance(intent, dict) or intent.get('body') != {'sha': head, 'merge_method': method}:
+            return None
+        context = intent.get('context')
+        tree = context.get('expected_tree') if isinstance(context, dict) else None
+        if (not isinstance(tree, str) or not re.fullmatch('[a-f0-9]{40}', tree)
+                or context.get('base_sha') != base):
+            return None
+        observed = self.api(self.root(job) + '/git/commits/' + sha, job=job)
+        parents = observed.get('parents') if isinstance(observed, dict) else None
+        expected_parents = [base] if method == 'squash' else [base, head]
+        if (not isinstance(parents, list) or any(not isinstance(row, dict) for row in parents)
+                or [row.get('sha') for row in parents] != expected_parents
+                or observed.get('sha') != sha or (observed.get('tree') or {}).get('sha') != tree):
+            return None
+        # Confirm the merged revision is actually reachable on the approved
+        # destination, even when another writer has advanced that branch.
+        destination = self.ref(job, request['base'])
+        if not isinstance(destination, str) or not re.fullmatch('[a-f0-9]{40}', destination):
+            return None
+        if destination != sha:
+            comparison = self.api(self.root(job) + '/compare/' + sha + '...' + destination, job=job)
+            if (comparison.get('status') != 'ahead'
+                    or (comparison.get('merge_base_commit') or {}).get('sha') != sha):
+                return None
+        latest = self.api(path, job=job)
+        if (not self.merge_pr_identity(job, latest) or latest.get('merged') is not True
+                or latest.get('state') != 'closed' or latest.get('merge_commit_sha') != sha
+                or self.ref(job, request['base']) != destination):
+            return None
+        return {'merge_sha': sha,
+                'merge_method_receipt': {'method': method, 'merge_sha': sha, 'confirmed': True,
+                                         'proof_scope': 'APPROVED_TREE_AND_PARENT_TOPOLOGY',
+                                         'actor_attribution_verified': False},
+                'merge_reconciliation': {'schema': 'gateway.merge-reconciliation.v1',
+                                         'pr': data['pr'], 'approved_head_sha': head,
+                                         'approved_base_sha': base, 'merge_sha': sha,
+                                         'tree_sha': tree, 'destination_head_sha': destination,
+                                         'destination_reachable': True, 'pr_revalidated': True}}
+
     def reconcile(self, job, phase):
         self.identity(job)
         if phase == 'COMMIT':
@@ -1594,26 +1674,8 @@ class GitHubEngineeringBackend:
             return self.find_pr(job)
         if phase in {'MERGE', 'PROMOTE'}:
             pr = self.api(self.root(job) + '/pulls/' + str(job['data']['pr']), job=job)
-            if pr['base']['ref'] != job['request']['base'] or pr['head']['ref'] != job['request']['branch']:
-                return None
-            if phase == 'PROMOTE' and pr.get('draft') is False and pr['head']['sha'] == job['data']['head_sha']:
+            if phase == 'MERGE':
+                return self.reconcile_merge(job, pr)
+            if self.merge_pr_identity(job, pr) and pr.get('state') == 'open' and pr.get('draft') is False:
                 return {'promoted': True}
-            sha = pr.get('merge_commit_sha')
-            if (phase == 'MERGE' and pr.get('merged') is True and pr['head']['sha'] == job['data']['head_sha']
-                    and isinstance(sha, str) and re.fullmatch('[0-9a-f]{40}', sha)):
-                result = {'merge_sha': sha}
-                path = self.root(job) + '/pulls/' + str(job['data']['pr']) + '/merge'
-                intent = self.operations.dispatched_intent(job, 'PUT', path) if self.operations is not None else None
-                approval = job.get('approval') or {}
-                context = (intent or {}).get('context') or {}
-                tree = context.get('expected_tree')
-                if (isinstance(tree, str) and re.fullmatch('[0-9a-f]{40}', tree)
-                        and intent.get('body') == {'sha': approval.get('head_sha'), 'merge_method': 'squash'}
-                        and approval.get('head_sha') == pr['head']['sha']
-                        and context.get('base_sha') == approval.get('base_sha')):
-                    observed = self.api(self.root(job) + '/git/commits/' + sha, job=job)
-                    if (observed.get('sha') == sha and observed.get('tree', {}).get('sha') == tree
-                            and [row['sha'] for row in observed.get('parents', [])] == [context['base_sha']]):
-                        result['merge_method_receipt'] = {'method': 'squash', 'merge_sha': sha, 'confirmed': True}
-                return result
         return None

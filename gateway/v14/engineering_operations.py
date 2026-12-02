@@ -230,10 +230,14 @@ class EngineeringOperations:
                               (job['id'], job['revision'])).fetchall()
             records = [json.loads(row[0]) for row in rows]
             matches = [record for record in records if record.get('dispatched') is True
+                       and record.get('state') in {'DISPATCHED', 'UNKNOWN_OUTCOME', 'COMPLETED'}
+                       and record.get('job_id') == job['id'] and record.get('revision') == job['revision']
                        and record.get('method') == method and record.get('path') == path
                        and record.get('binding_id') == job['request'].get('execution_binding_id')]
             return matches[0] if len(matches) == 1 else None
         record = self.store.tx(read)
         if record:
-            return self.service.artifacts.json_value(job, record['request_ref'])
+            intent = self.service.artifacts.json_value(job, record['request_ref'])
+            if isinstance(intent, dict) and intent.get('method') == method and intent.get('path') == path:
+                return intent
         return None

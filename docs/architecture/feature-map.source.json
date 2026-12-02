@@ -2066,7 +2066,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimExtraction.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsent.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledge.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScoreTest.kt",
@@ -2087,7 +2089,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubStatusCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestProjectionTest.kt",
         "gateway/tests/test_github_intelligence_receipt_qualification.py",
-        "gateway/tests/test_gateway_github_intelligence.py"
+        "gateway/tests/test_gateway_github_intelligence.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledgeTest.kt"
       ],
       "documents": [
         "gateway/benchmarks/README.md",

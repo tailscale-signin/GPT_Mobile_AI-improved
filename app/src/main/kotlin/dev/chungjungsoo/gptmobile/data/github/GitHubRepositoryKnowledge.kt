@@ -56,12 +56,25 @@ internal object GitHubRepositoryKnowledge {
                 }
             }
         }
-        // Keep acceptance-linked observations ahead of unrelated recent reads.
-        // This ranks retained evidence only; it cannot change receipt eligibility.
-        val selectedIds = eligible.asReversed()
-            .sortedByDescending { priorities[it.id] ?: 0 }
-            .take(MAX_RECEIPTS)
-            .mapTo(mutableSetOf()) { it.id }
+        // First preserve coverage of distinct required criteria, so a noisy
+        // criterion cannot consume the entire bounded projection. This is
+        // observation coverage only; it does not change acceptance eligibility.
+        val ranked = eligible.asReversed().sortedByDescending { priorities[it.id] ?: 0 }
+        val selectedIds = linkedSetOf<String>()
+        val required = criteria.filter { it["required"] == JsonPrimitive(true) }
+            .sortedByDescending { it.string("kind") == "REQUIREMENT" }
+        for (row in required) {
+            if (selectedIds.size >= MAX_RECEIPTS) break
+            val references = (row["receipt_ids"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>()
+                .filter { it.isString && receiptPattern.matches(it.content) }
+                .map { it.content }.toSet()
+            if (references.any { it in selectedIds }) continue
+            ranked.firstOrNull { it.id in references }?.let { selectedIds.add(it.id) }
+        }
+        for (observation in ranked) {
+            if (selectedIds.size >= MAX_RECEIPTS) break
+            selectedIds.add(observation.id)
+        }
         val selected = eligible.filter { it.id in selectedIds }
         val nodes = linkedMapOf<String, JsonObject>()
         val edges = linkedMapOf<String, JsonObject>()
@@ -195,7 +208,7 @@ internal object GitHubRepositoryKnowledge {
             put("retained_receipts", selected.size)
             put("scope_unavailable_receipts", receipts.size - eligible.size)
             put("truncated", eligible.size > selected.size || omittedLinks > 0)
-            put("selection_policy", "REQUIRED_CRITERION_THEN_LINKED_THEN_RECENT")
+            put("selection_policy", "REQUIRED_CRITERION_COVERAGE_THEN_LINKED_THEN_RECENT")
             put("source_range_limit_per_receipt", 1)
             put("nodes", JsonArray(nodes.values.toList()))
             put("edges", JsonArray(edges.values.toList()))

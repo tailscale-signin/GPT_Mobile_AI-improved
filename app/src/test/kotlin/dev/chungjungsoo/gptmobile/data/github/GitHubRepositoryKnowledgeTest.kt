@@ -144,6 +144,40 @@ class GitHubRepositoryKnowledgeTest {
         assertEquals(JsonPrimitive(true), graph["truncated"])
     }
 
+    @Test fun noisyRequiredCriterionCannotDisplaceOtherRequiredCriterionEvidence() {
+        val receipts = (1..20).associate { index ->
+            val key = "ev_" + index.toString(16).padStart(24, '0')
+            key to receipt(key)
+        }
+        val keys = receipts.keys.toList()
+        fun criterion(id: String, references: List<String>) = buildJsonObject {
+            put("id", id)
+            put("kind", "REQUIREMENT")
+            put("required", true)
+            put("receipt_ids", JsonArray(references.map(::JsonPrimitive)))
+        }
+        val ledger = buildJsonObject {
+            put(
+                "requirements",
+                JsonArray(
+                    listOf(
+                        criterion("noisy", keys.drop(2)),
+                        criterion("quiet-a", listOf(keys[0])),
+                        criterion("quiet-b", listOf(keys[1]))
+                    )
+                )
+            )
+        }
+        val graph = GitHubRepositoryKnowledge.snapshot(ledger, receipts)
+        val retained = rows(graph, "nodes").mapNotNull { it["receipt_id"] }
+        assertEquals(12, retained.size)
+        assertTrue(JsonPrimitive(keys[0]) in retained)
+        assertTrue(JsonPrimitive(keys[1]) in retained)
+        assertTrue(JsonPrimitive(keys.last()) in retained)
+        assertEquals(3, rows(graph, "nodes").count { it["kind"] == JsonPrimitive("CRITERION") })
+        assertEquals(JsonPrimitive(false), graph["acceptance_authority"])
+    }
+
     @Test fun receiptSelectionIsBoundedAndExposesOmittedCoverage() {
         val receipts = (1..20).associate { index ->
             val key = "ev_" + index.toString(16).padStart(24, '0')

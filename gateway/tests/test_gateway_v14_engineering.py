@@ -945,6 +945,72 @@ class DurableEngineeringTests(unittest.TestCase):
                 self.assertEqual(['PLAN'], calls)
                 self.assertFalse(self.store.get(job['id'])['data']['blocked_reason']['retryable'])
 
+    def test_physical_operation_dispatch_has_one_atomic_winner(self):
+        created = self.store.create('owner', self.request)
+        for _ in range(4):
+            self.service.tick(created['id'])
+        job, _, _ = self.store.claim(created['id'])
+        job['data']['execution_integrity'] = 'VERIFIED'
+        operations = self.service.operations
+        path = '/repos/owner/repo/git/refs/heads/feature/job'
+        body = {'sha': 'a' * 40}
+        first = operations.prepare(job, 'PATCH', path, body)
+        second = operations.prepare(job, 'PATCH', path, body)
+        self.assertEqual(first['operation_id'], second['operation_id'])
+        operations.dispatch(job, first)
+        with self.assertRaises(ExecutionBindingError) as rejected:
+            operations.dispatch(job, second)
+        self.assertEqual('EXECUTION_OPERATION_UNKNOWN_OUTCOME', rejected.exception.code)
+        self.assertTrue(rejected.exception.dispatched)
+        self.assertFalse(second['dispatched'])
+        operations.failed(job, second, RuntimeError('loser must not overwrite the winner'))
+        operations.finish(job, first, {'sha': 'a' * 40}, 200)
+        saved = operations.page(job)['operations']
+        self.assertEqual(1, len(saved))
+        self.assertEqual('COMPLETED', saved[0]['state'])
+        self.assertEqual({'sha': 'a' * 40}, self.service.artifacts.json_value(job, saved[0]['response_ref']))
+        replay = operations.prepare(job, 'PATCH', path, body)
+        self.assertEqual(saved[0], replay)
+
+    def test_physical_operation_freezes_context_and_terminal_response(self):
+        created = self.store.create('owner', self.request)
+        for _ in range(4):
+            self.service.tick(created['id'])
+        job, _, _ = self.store.claim(created['id'])
+        job['data']['execution_integrity'] = 'VERIFIED'
+        operations = self.service.operations
+        path = '/repos/owner/repo/git/refs/heads/feature/job'
+        body = {'sha': 'a' * 40}
+        original = operations.prepare(job, 'PATCH', path, body, context={'base': 'b' * 40})
+        with self.assertRaises(ExecutionBindingError):
+            operations.prepare(job, 'PATCH', path, body, context={'base': 'c' * 40})
+        operations.dispatch(job, original)
+        stale = copy.deepcopy(original)
+        operations.finish(job, original, {'sha': 'a' * 40}, 200)
+        with self.assertRaises(ExecutionBindingError):
+            operations.finish(job, stale, {'sha': 'c' * 40}, 200)
+        with self.assertRaises(ExecutionBindingError):
+            operations.prepare(job, 'PATCH', path, body, context={'base': 'c' * 40})
+        self.assertEqual(original, operations.page(job)['operations'][0])
+
+    def test_http_timeout_receipt_is_uncertain_and_not_replay_authority(self):
+        created = self.store.create('owner', self.request)
+        for _ in range(4):
+            self.service.tick(created['id'])
+        job, _, _ = self.store.claim(created['id'])
+        job['data']['execution_integrity'] = 'VERIFIED'
+        operations = self.service.operations
+        path = '/repos/owner/repo/git/refs/heads/feature/job'
+        body = {'sha': 'a' * 40}
+        operation = operations.prepare(job, 'PATCH', path, body)
+        operations.dispatch(job, operation)
+        operations.finish(job, operation, {'http_status': 408}, 408)
+        self.assertEqual('UNKNOWN_OUTCOME', operation['state'])
+        with self.assertRaises(ExecutionBindingError) as rejected:
+            operations.prepare(job, 'PATCH', path, body)
+        self.assertEqual('EXECUTION_OPERATION_UNKNOWN_OUTCOME', rejected.exception.code)
+        self.assertEqual(operation, operations.page(job)['operations'][0])
+
     def test_api_cooldown_before_dispatch_preserves_the_mutation_stage(self):
         job = self.store.create('owner', self.request)
         for _ in range(4):

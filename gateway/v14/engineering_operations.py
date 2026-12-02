@@ -7,6 +7,27 @@ from v14.debug import diagnostic_execution_event
 
 
 class EngineeringOperations:
+    # COMPLETED denotes an acknowledged HTTP response, not feature acceptance.
+    # Reconciliation remains a separate, independently verified observation.
+    TRANSITIONS = {
+        None: {'PREPARED'},
+        'PREPARED': {'PREPARED', 'PRECHECK_REJECTED', 'DISPATCHED'},
+        'PRECHECK_REJECTED': {'PREPARED'},
+        'DISPATCHED': {'COMPLETED', 'FAILED', 'UNKNOWN_OUTCOME'},
+        'COMPLETED': set(),
+        'FAILED': set(),
+        'UNKNOWN_OUTCOME': set(),
+    }
+
+    @staticmethod
+    def transition_error(previous):
+        dispatched = previous is not None and previous.get('dispatched') is True
+        code = ('EXECUTION_OPERATION_ALREADY_COMPLETED' if previous and previous.get('state') == 'COMPLETED'
+                else 'EXECUTION_OPERATION_UNKNOWN_OUTCOME' if dispatched else 'EXECUTION_OPERATION_PHASE_INVALID')
+        error = ExecutionBindingError(code, 'The durable mutation transition is no longer admissible. Retain and inspect the existing receipt; no operation was dispatched again.')
+        error.dispatched = dispatched
+        return error
+
     def __init__(self, service):
         self.service, self.store = service, service.store
 
@@ -22,14 +43,17 @@ class EngineeringOperations:
             row = db.execute('SELECT payload FROM engineering_operations WHERE id=? AND job_id=?', (identity, job['id'])).fetchone()
             return json.loads(row[0]) if row else None
         existing = self.store.tx(read)
+        request = {'method': method, 'path': path, 'body': body, 'context': context}
         if existing:
+            # The operation ID predates contextual intent. Verify the complete
+            # frozen request before returning a saved response or renewing a lease.
+            if canonical(self.service.artifacts.json_value(job, existing['request_ref'])) != canonical(request):
+                raise self.transition_error(existing)
             if existing['state'] == 'COMPLETED':
                 return existing
             if existing['dispatched']:
-                error = ExecutionBindingError('EXECUTION_OPERATION_UNKNOWN_OUTCOME', 'This exact mutation was dispatched. Reconcile its remote outcome before any retry.')
-                error.dispatched = True
-                raise error
-        request_ref = self.service.artifacts.put_json(job, {'method': method, 'path': path, 'body': body, 'context': context}, 'operation-intent')
+                raise self.transition_error(existing)
+        request_ref = self.service.artifacts.put_json(job, request, 'operation-intent')
         record = {'schema_version': 1, 'operation_id': identity, 'job_id': job['id'], 'revision': job['revision'],
                   'binding_id': job['request'].get('execution_binding_id'), 'lease_id': job['_execution_lease'],
                   'owner_epoch': job['_owner_epoch'], 'method': method, 'path': path,
@@ -42,14 +66,31 @@ class EngineeringOperations:
         def write(db):
             self.schema(db)
             previous = db.execute('SELECT payload FROM engineering_operations WHERE id=?', (record['operation_id'],)).fetchone()
+            previous = json.loads(previous[0]) if previous else None
+            prior_state = previous['state'] if previous else None
+            state = record['state']
+            if state not in self.TRANSITIONS.get(prior_state, set()):
+                raise self.transition_error(previous)
+            # A single physical dispatch must own all subsequent response
+            # receipts. A prepared record can renew its lease, but cannot
+            # change its immutable request, job, revision or binding.
+            if (record.get('job_id') != job['id'] or record.get('revision') != job['revision']
+                    or record.get('binding_id') != job['request'].get('execution_binding_id')
+                    or record.get('lease_id') != job['_execution_lease']
+                    or record.get('owner_epoch') != job['_owner_epoch']
+                    or record.get('dispatched') is not (state in {'DISPATCHED', 'COMPLETED', 'FAILED', 'UNKNOWN_OUTCOME'})):
+                raise self.transition_error(previous)
             if previous:
-                previous = json.loads(previous[0])
-                if previous.get('dispatched') and not record.get('dispatched'):
-                    raise ExecutionBindingError('EXECUTION_OPERATION_UNKNOWN_OUTCOME', 'A prior physical dispatch cannot be erased by a stale owner or precheck rejection.')
-                if previous['state'] == 'COMPLETED' and record['state'] != 'COMPLETED':
-                    raise ExecutionBindingError('EXECUTION_OPERATION_ALREADY_COMPLETED', 'Confirmed mutation evidence cannot be downgraded by a late failure.')
-            if record['state'] == 'DISPATCHED':
-                row = db.execute('SELECT state,revision,lease FROM engineering_jobs WHERE id=?', (job['id'],)).fetchone()
+                identity_fields = ('job_id', 'revision', 'binding_id', 'method', 'path', 'request_ref')
+                if any(previous.get(key) != record.get(key) for key in identity_fields):
+                    raise self.transition_error(previous)
+                if state != 'PREPARED' and any(previous.get(key) != record.get(key) for key in ('lease_id', 'owner_epoch')):
+                    raise self.transition_error(previous)
+                if prior_state == 'DISPATCHED' and previous.get('dispatched_at_ms') != record.get('dispatched_at_ms'):
+                    raise self.transition_error(previous)
+            if state in {'PREPARED', 'DISPATCHED'}:
+                row = db.execute('SELECT state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?',
+                                 (job['id'], job['principal'])).fetchone()
                 epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job['id'],)).fetchone()
                 if not row or tuple(row) != (job['state'], job['revision'], job['_execution_lease']) or not epoch or epoch[0] != job['_owner_epoch']:
                     raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The operation owner changed before mutation dispatch.')
@@ -68,23 +109,35 @@ class EngineeringOperations:
             raise error
         try:
             self.service.validate_mutation(job)
-            record.update(state='DISPATCHED', dispatched=True, dispatched_at_ms=int(time.time() * 1000))
-            self.save(job, record)
         except Exception as error:
-            record.update(state='PRECHECK_REJECTED', dispatched=False, error_code=getattr(error, 'code', type(error).__name__))
-            self.save(job, record)
+            rejected = dict(record, state='PRECHECK_REJECTED', dispatched=False,
+                            error_code=getattr(error, 'code', type(error).__name__))
+            self.save(job, rejected)
+            record.update(rejected)
             raise
+        # Do not change the caller's copy until the atomic transition succeeds.
+        # In particular, a lost admission race must not be recorded as a
+        # dispatched failure by the enclosing HTTP error handler.
+        dispatched = dict(record, state='DISPATCHED', dispatched=True, dispatched_at_ms=int(time.time() * 1000))
+        self.save(job, dispatched)
+        record.update(dispatched)
 
     def finish(self, job, record, value, status):
+        if record['state'] != 'DISPATCHED':
+            raise self.transition_error(record)
         reference = self.service.artifacts.put_json(job, value, 'operation-result')
-        record.update(state='COMPLETED' if 200 <= status < 300 else 'FAILED' if 400 <= status < 500 else 'UNKNOWN_OUTCOME',
-                      response_ref=reference, http_status=status, completed_at_ms=int(time.time() * 1000))
-        self.save(job, record)
+        state = ('COMPLETED' if 200 <= status < 300 else
+                 'FAILED' if 400 <= status < 500 and status != 408 else 'UNKNOWN_OUTCOME')
+        completed = dict(record, state=state, response_ref=reference, http_status=status,
+                         completed_at_ms=int(time.time() * 1000))
+        self.save(job, completed)
+        record.update(completed)
 
     def failed(self, job, record, error):
         if record['state'] == 'DISPATCHED':
-            record.update(state='UNKNOWN_OUTCOME', error_code=getattr(error, 'code', type(error).__name__))
-            self.save(job, record)
+            unknown = dict(record, state='UNKNOWN_OUTCOME', error_code=getattr(error, 'code', type(error).__name__))
+            self.save(job, unknown)
+            record.update(unknown)
 
     def page(self, job, after=0):
         def read(db):

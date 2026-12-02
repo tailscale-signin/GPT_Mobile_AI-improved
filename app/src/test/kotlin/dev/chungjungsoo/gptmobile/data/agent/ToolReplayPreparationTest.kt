@@ -12,6 +12,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolReplayPreparationTest {
+    @Test fun owedPageRequiresOriginalCallAndResultFramingAsWellAsItsBody() {
+        val cache = ToolExchangeCompactor.RenderCache()
+        val page = exchange("x".repeat(1527), emptyList())
+        val result = page.results.single()
+        val digest = ToolResultDeliveryProof.capture(page.results, cache).getValue(result.callId)
+        val bodyTokens = cache.measure(result.content).tokens
+        assertEquals(509, bodyTokens)
+        val pairTokens = requireNotNull(ToolReplayPreparation.minimumRequiredPairTokens(listOf(page), result.callId, digest, cache))
+        assertTrue(pairTokens > 544)
+        assertTrue(pairTokens > bodyTokens)
+        assertEquals(null, ToolReplayPreparation.minimumRequiredPairTokens(listOf(page), result.callId, "0".repeat(64), cache))
+        assertEquals(null, ToolReplayPreparation.minimumRequiredPairTokens(listOf(page, page), result.callId, digest, cache))
+    }
+
     @Test fun exactSinglePageRefitRecoversACompactedOwedBodyWithinTheOriginalAllowance() = runTest {
         val cache = ToolExchangeCompactor.RenderCache()
         val required = instruction()

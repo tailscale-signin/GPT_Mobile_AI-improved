@@ -140,6 +140,34 @@ class GatewayChatSubmissionTest {
         coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
+    @Test fun retainedCommandCannotCrossTheSelectedRepositoryBranchOrConnection() = runTest {
+        supported()
+        val original = binding.copy(originalContext = context)
+        val foreignRepository = original.copy(request = original.request.copy(repository = "owner/other"))
+        val foreignBranch = original.copy(request = original.request.copy(sourceBranch = "other"))
+        val foreignConnection = original.copy(originalContext = context.copy(connectionUid = "other"))
+        for (record in listOf(foreignRepository, foreignBranch, foreignConnection)) {
+            coEvery { engineering.bindings(4) } returns listOf(record)
+            val failure = runCatching { service.submitIfSupported(request) }.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().contains("GATEWAY_COMMAND_WORKSPACE_MISMATCH"))
+        }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun retainedCommandAllowsAnAdvancedSourceHeadAndServerOwnedWorkingBranch() = runTest {
+        supported()
+        val advanced = context.copy(commitSha = "b".repeat(40))
+        val retained = binding.copy(
+            originalContext = context,
+            request = binding.request.copy(branch = "codex/gateway-owned", sourceBranch = context.ref, sourceSha = context.commitSha)
+        )
+        coEvery { engineering.bindings(4) } returns listOf(retained)
+        val updated = request.copy(chatToolConfig = ChatMcpToolConfig(github = advanced))
+        assertNotNull(service.submitIfSupported(updated))
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
     @Test fun rejectedSubmissionCannotAdoptAForeignReceiptDuringRecovery() = runTest {
         supported()
         val foreign = binding.copy(request = binding.request.copy(profileId = "foreign"))

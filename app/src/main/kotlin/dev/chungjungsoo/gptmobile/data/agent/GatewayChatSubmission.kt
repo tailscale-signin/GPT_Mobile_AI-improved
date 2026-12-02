@@ -167,6 +167,16 @@ class GatewayChatSubmission @Inject constructor(
                 binding.request.objective == user?.content &&
                 binding.request.model == request.platform.model
         ) { "GATEWAY_COMMAND_TURN_MISMATCH: Reconcile the original saved turn before continuing." }
+        request.chatToolConfig?.github?.let { selected ->
+            // A server-owned working branch may differ from its selected source branch.
+            // Refreshing the selected SHA alone must not invalidate an existing command.
+            val sourceBranch = binding.request.sourceBranch ?: binding.originalContext?.ref ?: binding.request.branch
+            check(
+                binding.request.repository.equals("${selected.owner}/${selected.repo}", ignoreCase = true) &&
+                    sourceBranch == selected.ref &&
+                    (binding.originalContext?.sameWorkspace(selected) != false)
+            ) { "GATEWAY_COMMAND_WORKSPACE_MISMATCH: Restore the original repository, branch and connection before continuing." }
+        }
         return binding
     }
 

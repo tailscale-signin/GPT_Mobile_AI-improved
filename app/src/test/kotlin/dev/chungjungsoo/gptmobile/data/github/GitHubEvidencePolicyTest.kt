@@ -35,10 +35,13 @@ class GitHubEvidencePolicyTest {
             put("success", true)
             put("observed_at_ms", 1000)
             put("epoch", 0)
-            put("result", buildJsonObject {
-                put("schema", "github.operation.v1")
-                put("data", buildJsonObject { put("status", "completed") })
-            })
+            put(
+                "result",
+                buildJsonObject {
+                    put("schema", "github.operation.v1")
+                    put("data", buildJsonObject { put("status", "completed") })
+                }
+            )
         }
         val claim = buildJsonObject {
             put("receipt_id", "r")

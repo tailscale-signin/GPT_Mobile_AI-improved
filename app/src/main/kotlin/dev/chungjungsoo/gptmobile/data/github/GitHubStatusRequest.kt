@@ -36,7 +36,8 @@ internal object GitHubStatusRequest {
         val branch = (context?.get("branch") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
         fun call(operation: String, arguments: JsonObject, afterReceiptId: String? = null): ProviderEvent.ToolCall? {
             val family = tools.filter {
-                it.modelVisible && GitHubOperationTool.operationName(it.name) == operation &&
+                it.modelVisible &&
+                    GitHubOperationTool.operationName(it.name) == operation &&
                     (contextTool == null || connection(it.name) == connection(contextTool.name))
             }
             val executable = family.firstOrNull { ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty() }
@@ -97,7 +98,9 @@ internal object GitHubStatusRequest {
                 }
                 if (ToolArgumentValidator.errors(acquire, directory.inputSchema).isNotEmpty() ||
                     selectedReceipts.values.any { it["tool"] == JsonPrimitive(directory.name) && it["arguments"] == acquire && it["verification_eligible"] != JsonPrimitive(false) }
-                ) return null
+                ) {
+                    return null
+                }
                 return ProviderEvent.ToolCall("status-discovery-$action-${receipts.size}", directory.name, acquire)
             }
             return ProviderEvent.ToolCall(

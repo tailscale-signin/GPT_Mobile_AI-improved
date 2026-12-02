@@ -115,7 +115,11 @@ internal object GitHubEvidencePolicy {
             receipt["success"] == JsonPrimitive(true) &&
             receipt["verification_eligible"] != JsonPrimitive(false) &&
             semanticType(receipt, requestedPath) == semanticType(receipt, alias)
-        ) lookup(alias) else null
+        ) {
+            lookup(alias)
+        } else {
+            null
+        }
         val original = lookup(requestedPath)
         val path = if (original == null && observedAlias != null && observedAlias == claim["value"]) alias else requestedPath
         val observed = if (path == requestedPath) original else observedAlias

@@ -382,9 +382,12 @@ internal fun planAuthorizedToolContext(
                 val phases = compact.filter {
                     dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) in order
                 }.sortedBy { order.indexOf(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
-                if (phases.size < 2 || phases.map { it.name.substringAfter("__", "") }.distinct().size != 1 ||
+                if (phases.size < 2 ||
+                    phases.map { it.name.substringAfter("__", "") }.distinct().size != 1 ||
                     dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(phases.first().name) != "github_context"
-                ) throw stillTooLarge.withRequiredSchemas(compact, true)
+                ) {
+                    throw stillTooLarge.withRequiredSchemas(compact, true)
+                }
                 val firstPhase = compact.filter { it !in phases || it == phases.first() }
                 val firstCost = firstPhase.sumOf { providerSchemaTokens(it, githubMode = true) }
                 val measured = try {

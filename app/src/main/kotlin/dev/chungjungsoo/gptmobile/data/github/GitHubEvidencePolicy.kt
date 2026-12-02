@@ -95,14 +95,30 @@ internal object GitHubEvidencePolicy {
 
     fun verify(claim: JsonObject, receipts: Map<String, JsonObject>, now: Long, currentEpoch: Long, observations: Map<String, JsonElement>? = null, allowHistorical: Boolean = false): JsonObject {
         val id = claim.string("receipt_id")
-        val path = claim.string("pointer")
+        val requestedPath = claim.string("pointer")
         val receipt = receipts[id]
-        val observed = if (observations != null) {
-            observations[path]
+        val result = receipt?.get("result")
+        val retainedFacts = if (observations == null) result?.let(::facts).orEmpty() else emptyMap()
+        fun lookup(pointer: String): JsonElement? = if (observations != null) {
+            observations[pointer]
         } else {
-            receipt?.get("result")?.let { facts(it)[path] }
-                ?: receipt?.let { GitHubEvidenceExcerpts.collect(it)[path]?.get("value") }
+            retainedFacts[pointer] ?: receipt?.let { GitHubEvidenceExcerpts.collect(it)[pointer]?.get("value") }
         }
+        // Correct only the known operation envelope's /data wrapper. Never
+        // search by coincidentally matching values or select another receipt.
+        val envelope = result as? JsonObject
+        val alias = if (requestedPath.startsWith("/data/")) requestedPath.removePrefix("/data") else "/data$requestedPath"
+        val observedAlias = if (requestedPath.startsWith('/') &&
+            envelope?.get("schema") == JsonPrimitive("github.operation.v1") &&
+            envelope["data"] is JsonObject &&
+            receipt?.get("trusted") == JsonPrimitive(true) &&
+            receipt["success"] == JsonPrimitive(true) &&
+            receipt["verification_eligible"] != JsonPrimitive(false) &&
+            semanticType(receipt, requestedPath) == semanticType(receipt, alias)
+        ) lookup(alias) else null
+        val original = lookup(requestedPath)
+        val path = if (original == null && observedAlias != null && observedAlias == claim["value"]) alias else requestedPath
+        val observed = if (path == requestedPath) original else observedAlias
         val timestamp = receipt?.get("observed_at_ms")?.let { (it as? JsonPrimitive)?.longOrNull } ?: 0
         val (resourceType, fieldType) = semanticType(receipt, path)
         val stableResourceNumber = fieldType in setOf("pull_request.number", "issue.number") &&
@@ -165,6 +181,10 @@ internal object GitHubEvidencePolicy {
             )
             put("receipt_id", id)
             put("pointer", path)
+            if (path != requestedPath) {
+                put("requested_pointer", requestedPath)
+                put("pointer_normalization", "EXACT_OPERATION_ENVELOPE_ALIAS")
+            }
             put("resource_type", resourceType)
             put("field_type", fieldType)
             put("observed_at_ms", timestamp.takeIf { it > 0 }?.let(::JsonPrimitive) ?: JsonNull)

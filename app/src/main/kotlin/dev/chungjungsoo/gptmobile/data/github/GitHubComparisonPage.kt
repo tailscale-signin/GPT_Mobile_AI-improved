@@ -153,13 +153,25 @@ internal object GitHubComparisonPage {
         if (total <= 0 || integer(progress["reported_total"]) != total) return null
         val size = observedSize(result) ?: return null
         val number = integer(result["page"]) ?: return null
+        // Retained arguments are evidence, not a new model proposal.
+        // Do not silently replace malformed explicit selectors.
+        val requestedPage = if ("page" in arguments) integer(arguments["page"]) ?: return null else 1
+        if ("per_page" in arguments) {
+            val requestedSize = integer(arguments["per_page"]) ?: return null
+            if (requestedSize !in 1..100) return null
+        }
+        for (key in listOf("base", "base_sha", "commit_sha", "ref", "branch")) {
+            if (key !in arguments) continue
+            val selector = arguments[key] as? JsonPrimitive ?: return null
+            if (!selector.isString || selector.content.isBlank()) return null
+        }
         val last = ((total.toLong() + size - 1) / size).toInt()
         if (last !in 1..MAX_COVERAGE_PAGES ||
             missing !in 1..last ||
             number !in 1..last ||
             integer(progress["remote_page"]) != number ||
             integer(progress["terminal_page"]) != last ||
-            (arguments["page"]?.let(::integer) ?: 1) != number
+            requestedPage != number
         ) {
             return null
         }

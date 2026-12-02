@@ -369,6 +369,26 @@ class GitHubComparisonPaginationTest {
             JsonObject(receipt + ("result" to JsonObject(body + ("files" to JsonArray(emptyList())))))
         )
         controls.forEach { assertTrue(pages(it).isEmpty()) }
+        val malformedSelectors = listOf(
+            "page" to JsonPrimitive("23"),
+            "per_page" to JsonPrimitive("100"),
+            "per_page" to JsonPrimitive(0),
+            "per_page" to JsonPrimitive(101),
+            "base_sha" to JsonPrimitive(123),
+            "commit_sha" to JsonPrimitive(""),
+            "ref" to JsonPrimitive(false),
+            "branch" to JsonObject(emptyMap())
+        )
+        for ((key, value) in malformedSelectors) {
+            val invalid = JsonObject(publicArgs + (key to value))
+            assertEquals(null, GitHubComparisonPage.gapArguments(invalid, missing.data, JsonPrimitive(3)))
+            assertTrue(pages(JsonObject(receipt + ("arguments" to invalid))).isEmpty())
+        }
+        // Legitimate symbolic aliases can resolve to the observed immutable pair.
+        val symbolic = JsonObject(publicArgs - setOf("base_sha", "commit_sha") + mapOf("base" to JsonPrimitive("main"), "ref" to JsonPrimitive("feature")))
+        assertEquals(expected, GitHubComparisonPage.gapArguments(symbolic, missing.data, JsonPrimitive(3)))
+        val legacySize = JsonObject(publicArgs + ("per_page" to JsonPrimitive(50)))
+        assertEquals(expected, GitHubComparisonPage.gapArguments(legacySize, missing.data, JsonPrimitive(3)))
     }
 
     @Test fun aLateUnscheduledGapClearsThePriorIncompleteTerminalState() {

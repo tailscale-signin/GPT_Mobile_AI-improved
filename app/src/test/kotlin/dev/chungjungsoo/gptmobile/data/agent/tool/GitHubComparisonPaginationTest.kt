@@ -327,6 +327,50 @@ class GitHubComparisonPaginationTest {
         assertEquals(null, coverage(mapOf("untrusted-gap" to JsonObject(receipt + ("trusted" to JsonPrimitive(false))))))
     }
 
+    @Test fun lostComparisonRecipeReconstructsOnlyFromDirectMatchingNativeGeneration() {
+        val boundary = GitHubPaginationBoundary()
+        for (page in listOf(1, 2, 5)) boundary.assessPage("github_context", arguments(page), result(page, total = 2227))
+        val missing = boundary.assessPage("github_context", arguments(23), result(23, total = 2227))
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", missing.errorCode)
+        val publicArgs = JsonObject(arguments(23) + ("action" to JsonPrimitive("changes")))
+        val expected = requireNotNull(GitHubComparisonPage.gapArguments(publicArgs, missing.data, JsonPrimitive(3)))
+        val body = JsonObject(missing.data - "correction_call")
+        val receipt = buildJsonObject {
+            put("binding", "task")
+            put("repository", "owner/repository")
+            put("tool", "github_context")
+            put("trusted", true)
+            put("success", false)
+            put("error_code", "GITHUB_PAGINATION_INCOMPLETE")
+            put("arguments", publicArgs)
+            put("execution", requireNotNull(GitHubComparisonPage.withGeneration(null, missing.generation)))
+            put("result", body)
+        }
+        fun pages(row: JsonObject) = dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.issuedPages(row)
+        assertEquals(listOf(expected), pages(receipt).map { it["arguments"] })
+        val coverage = requireNotNull(GitHubComparisonCoverage.observe(mapOf("gap" to receipt)) {
+            (it["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("changes")
+        })
+        assertFalse(coverage.complete)
+        assertEquals(listOf(expected), coverage.pending.map { it["arguments"] })
+        val wrongGeneration = requireNotNull(GitHubComparisonPage.withGeneration(null, GitHubComparisonPage.newGeneration(false)))
+        val alteredRecipe = buildJsonObject {
+            put("tool", "github_context")
+            put("arguments", JsonObject(expected + ("commit_sha" to JsonPrimitive("c".repeat(40)))))
+        }
+        val controls = listOf(
+            JsonObject(receipt - "execution"),
+            JsonObject(receipt + ("execution" to wrongGeneration)),
+            JsonObject(receipt + ("repository" to JsonPrimitive("foreign/repository"))),
+            JsonObject(receipt + ("shared_result" to JsonPrimitive(true))),
+            JsonObject(receipt + ("source_observation_receipt_id" to JsonPrimitive("foreign"))),
+            JsonObject(receipt + ("trusted" to JsonPrimitive(false))),
+            JsonObject(receipt + ("result" to JsonObject(body + ("correction_call" to alteredRecipe)))),
+            JsonObject(receipt + ("result" to JsonObject(body + ("files" to JsonArray(emptyList())))))
+        )
+        controls.forEach { assertTrue(pages(it).isEmpty()) }
+    }
+
     @Test fun aLateUnscheduledGapClearsThePriorIncompleteTerminalState() {
         val boundary = GitHubPaginationBoundary()
         boundary.assessPage("github_context", arguments(1), result(1))

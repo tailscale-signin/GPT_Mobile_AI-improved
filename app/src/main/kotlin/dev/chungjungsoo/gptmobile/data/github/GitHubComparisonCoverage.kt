@@ -131,7 +131,7 @@ internal object GitHubComparisonCoverage {
      * toward a later independently completed aggregate. Keep the failure
      * receipt unchanged and never treat a truncated or stale tree as coverage.
      */
-    private fun retainedGapPage(row: JsonObject): Boolean {
+    internal fun retainedGapPage(row: JsonObject): Boolean {
         val result = data(row)
         if (result["reason"] != JsonPrimitive("PAGINATION_CONTINUATION_OMITTED") ||
             result["complete"] != JsonPrimitive(false) ||

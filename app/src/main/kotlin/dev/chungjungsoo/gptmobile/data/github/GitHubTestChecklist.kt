@@ -374,8 +374,8 @@ internal object GitHubTestChecklist {
         val body = data(receipt) ?: return null
         val progress = body["pagination_progress"] as? JsonObject ?: return null
         val gap = (progress["first_unobserved_page"] as? JsonPrimitive)?.takeIf { !it.isString && it.intOrNull in 1..1000 } ?: return null
-        val repair = body["correction_call"] as? JsonObject ?: return null
-        if (repair.text("tool") != name ||
+        val repair = body["correction_call"] as? JsonObject
+        if ("correction_call" in body && repair?.text("tool") != name ||
             progress.text("schema") != "github.pagination-progress.v1" ||
             progress["complete"] != JsonPrimitive(false) ||
             progress["upstream_changed_during_traversal"] == JsonPrimitive(true) ||
@@ -399,7 +399,24 @@ internal object GitHubTestChecklist {
             }
             else -> null
         } ?: return null
-        return repair.takeIf { it["arguments"] == expected }
+        if (repair != null) return repair.takeIf { it["arguments"] == expected }
+        // Only a directly observed native comparison can reconstruct an omitted
+        // recipe. Mutable inventories and malformed supplied recipes never use
+        // this path. Generation and repository evidence must match the receipt.
+        if (family != "github_context" ||
+            original.text("action") != "changes" ||
+            receipt["shared_result"] == JsonPrimitive(true) ||
+            receipt["source_observation_receipt_id"] != null ||
+            receipt.text("binding").isBlank() ||
+            !receipt.text("repository").equals("${body.text("owner")}/${body.text("repo")}", true) ||
+            !GitHubComparisonCoverage.retainedGapPage(receipt)
+        ) return null
+        val generation = GitHubComparisonPage.generation(receipt["execution"] as? JsonObject) ?: return null
+        if (progress["operation_id"] != JsonPrimitive(generation.identity)) return null
+        return buildJsonObject {
+            put("tool", name)
+            put("arguments", expected)
+        }
     }
 
     /**

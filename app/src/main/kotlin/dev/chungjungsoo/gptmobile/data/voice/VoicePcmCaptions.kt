@@ -210,8 +210,9 @@ internal class VoicePcmCaptions {
 
     /**
      * The presented-frame watermark commits a word's identity and onset. Delayed
-     * SDK estimates can repair queued words and an active word's end, but cannot
-     * move its heard onset or replay completed words. Native duration cues remain
+     * SDK estimates can repair queued words and an active word's end, or defer a
+     * premature onset that now lies ahead of presentation. They cannot replay
+     * completed words. Native duration cues remain
      * authoritative for their stream.
      */
     private fun reviseEstimated(mapped: VoicePcmCue) {
@@ -246,6 +247,17 @@ internal class VoicePcmCaptions {
             if (!marker.range.isEmpty() || marker.startByte != previous.startByte || marker.streamStart != previous.streamStart) return
             val following = pending.getOrNull(1)?.frame ?: Long.MAX_VALUE
             if (mapped.endFrame > following) return
+            if (mapped.frame > lastConsumed) {
+                // A revised estimate can prove that the displayed word has not yet
+                // started. Withdraw its emphasis on the next advancing poll, then
+                // queue the new onset without declaring the source word completed.
+                val wasTail = pending.size == 1 && openStreamCue == null
+                pending[0] = previous.copy(frame = lastConsumed, endFrame = lastConsumed, range = IntRange.EMPTY, deferredOnset = true)
+                pending.add(1, mapped)
+                pending.add(2, mapped.copy(frame = mapped.endFrame, range = IntRange.EMPTY))
+                if (wasTail) lastStreamEnd = mapped.endFrame
+                return
+            }
             if (mapped.endFrame <= previous.frame || marker.frame <= previous.frame) {
                 // The revised interval ended before this word's committed onset. Do
                 // not invent a replacement interval or revive it on a later revision.

@@ -8,6 +8,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePcmCaptionsTest {
+    @Test fun revisedSdkOnsetWithdrawsPrematureHighlightAndWaitsForTheCorrectedWord() {
+        val captions = VoicePcmCaptions()
+        val text = "one two"
+        val first = VoiceStreamCue(0..2, 0, 100, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3)
+        val second = VoiceStreamCue(4..6, 250, 350, VoiceWordCueProvenance.ESTIMATED, startByte = 4, endByte = 7)
+        captions.appendStream(0, text, 0, listOf(first, second), 400)
+        assertEquals(0..2, captions.consumed(40)?.range)
+        captions.appendStream(0, text, 0, listOf(first.copy(startFrame = 120, endFrame = 200, revision = 1)), 0)
+        // The correction is not allowed to advance a paused display.
+        assertNull(captions.consumed(40, advancing = false))
+        assertEquals(0..2, captions.active()?.range)
+        // A second SDK correction before the clear event remains a valid queued revision.
+        captions.appendStream(0, text, 0, listOf(first.copy(startFrame = 140, endFrame = 210, revision = 2)), 0)
+        assertEquals(IntRange.EMPTY, captions.consumed(41)?.range)
+        assertNull(captions.consumed(139))
+        assertEquals(0..2, captions.consumed(140)?.range)
+        assertEquals(140L, captions.active()?.frame)
+        assertEquals(2, captions.active()?.revision)
+        assertEquals(IntRange.EMPTY, captions.consumed(210)?.range)
+        assertEquals(4..6, captions.consumed(250)?.range)
+        assertEquals(IntRange.EMPTY, captions.consumed(350)?.range)
+    }
+
+    @Test fun deferredTailReleasesTheCorrectedBoundaryForTheNextSdkWord() {
+        val captions = VoicePcmCaptions()
+        val text = "one two"
+        val first = VoiceStreamCue(0..2, 0, 100, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3)
+        captions.appendStream(0, text, 0, listOf(first), 400)
+        assertEquals(0..2, captions.consumed(40)?.range)
+        captions.appendStream(0, text, 0, listOf(first.copy(startFrame = 120, endFrame = 200, revision = 1)), 0)
+        val second = VoiceStreamCue(4..6, 200, 350, VoiceWordCueProvenance.ESTIMATED, startByte = 4, endByte = 7)
+        captions.appendStream(0, text, 0, listOf(second), 0)
+        assertEquals(IntRange.EMPTY, captions.consumed(119)?.range)
+        assertEquals(0..2, captions.consumed(120)?.range)
+        assertEquals(4..6, captions.consumed(200)?.range)
+        assertEquals(IntRange.EMPTY, captions.consumed(350)?.range)
+    }
+
     @Test fun acousticCorrectionCanRestoreOnlyTheLatestPrematurelyEndedEstimate() {
         val text = "one two three"
         val estimated = listOf(

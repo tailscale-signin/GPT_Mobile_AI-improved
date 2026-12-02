@@ -44,6 +44,40 @@ class GatewayCheckTest(unittest.TestCase):
             self.assertIn('no executed tests reported', captured.getvalue())
             self.assertIn('Ran 0 tests', captured.getvalue())
 
+    def test_required_receipt_suite_rejects_skips_and_expected_failures(self):
+        for decorator, body in (("@unittest.skip('unqualified')", 'pass'),
+                                ('@unittest.expectedFailure', 'self.fail()')):
+            for include_pass in (False, True):
+                with self.subTest(decorator=decorator, include_pass=include_pass), tempfile.TemporaryDirectory() as folder:
+                    root = pathlib.Path(folder)
+                    tests = root / 'tests'
+                    tests.mkdir()
+                    source = ('import unittest\nclass Example(unittest.TestCase):\n'
+                              f'    {decorator}\n    def test_unqualified(self):\n        {body}\n')
+                    if include_pass:
+                        source += '    def test_pass(self):\n        pass\n'
+                    (tests / check_gateway.RECEIPT_QUALIFICATION_SUITE).write_text(source, encoding='utf-8')
+                    with contextlib.redirect_stdout(io.StringIO()) as captured:
+                        passed = check_gateway.run_suite(root, check_gateway.RECEIPT_QUALIFICATION_SUITE)
+                    self.assertFalse(passed)
+                    self.assertIn('required receipt tests did not all pass', captured.getvalue())
+
+    def test_required_receipt_pass_and_optional_suite_skip_keep_their_contract(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            tests = root / 'tests'
+            tests.mkdir()
+            (tests / check_gateway.RECEIPT_QUALIFICATION_SUITE).write_text(
+                'import unittest\nclass Example(unittest.TestCase):\n    def test_pass(self):\n        pass\n',
+                encoding='utf-8')
+            (tests / 'test_gateway_optional.py').write_text(
+                'import unittest\nclass Example(unittest.TestCase):\n'
+                '    @unittest.skip("platform")\n    def test_optional(self):\n        pass\n',
+                encoding='utf-8')
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(check_gateway.run_suite(root, check_gateway.RECEIPT_QUALIFICATION_SUITE))
+                self.assertTrue(check_gateway.run_suite(root, 'test_gateway_optional.py'))
+
     def test_nonempty_real_suite_remains_successful(self):
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)

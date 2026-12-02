@@ -56,11 +56,17 @@ def run_suite(root, pattern, timeout=120):
     # unittest discovery exits successfully even when the pattern matches no
     # tests. A required suite is not qualified by an empty execution.
     executed = any(re.match(r'^Ran [1-9][0-9]* tests?\b', line) for line in summary)
-    if result.returncode or not executed:
+    # The hermetic receipt qualification suite must execute every case;
+    # unittest also returns zero for skips and expected failures. Preserve
+    # legitimate environment-dependent skips in the other Gateway suites.
+    receipt_complete = pattern != RECEIPT_QUALIFICATION_SUITE or (bool(summary) and summary[-1] == 'OK')
+    if result.returncode or not executed or not receipt_complete:
         if not executed:
             print(f'{pattern}: FAILED (no executed tests reported)', flush=True)
+        elif not receipt_complete:
+            print(f'{pattern}: FAILED (required receipt tests did not all pass)', flush=True)
         print(result.stdout, flush=True)
-    return result.returncode == 0 and executed
+    return result.returncode == 0 and executed and receipt_complete
 
 
 def suite_patterns(root):

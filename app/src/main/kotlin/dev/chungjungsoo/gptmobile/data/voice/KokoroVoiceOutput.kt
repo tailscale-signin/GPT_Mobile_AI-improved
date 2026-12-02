@@ -29,6 +29,10 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.flow.update
 
+/** One final settling opportunity on the normal audio route; never bypass platform focus. */
+internal fun voiceReplyFocusRetryDelay(attempt: Int, mode: Int?): Long? =
+    kokoroFocusRetryDelay(attempt, mode) ?: 1_500L.takeIf { attempt == 3 && mode == AudioManager.MODE_NORMAL }
+
 internal fun createKokoroVoiceOutput(
     context: Context,
     models: LocalVoiceModelStore,
@@ -870,7 +874,10 @@ internal class KokoroVoiceOutput(
         val speed = rate().takeIf(Float::isFinite)?.coerceIn(.5f, 2f) ?: 1f
         lateinit var playback: Playback
         var delayedAttempt: Int? = null
+        var synthesisStarted = false
         fun startSynthesis(attempt: Int) {
+            if (active !== playback || synthesisStarted) return
+            synthesisStarted = true
             delayedAttempt = null
             playback.diagnostics?.playbackFocus(VoiceDiagnosticTrace.Focus.GRANTED, attempt)
             playback.lastProgress = SystemClock.elapsedRealtime()
@@ -986,7 +993,7 @@ internal class KokoroVoiceOutput(
         )
         playback.diagnostics?.selectedSpeechBackend(playback.key.factory.selectedBackend.name)
         fun acquireFocus(attempt: Int) {
-            if (active !== playback) return
+            if (active !== playback || synthesisStarted) return
             val focusRequest = runCatching { audioManager?.requestAudioFocus(focus) }
             val focusResult = focusRequest.getOrNull()
             when (focusResult) {
@@ -1003,7 +1010,7 @@ internal class KokoroVoiceOutput(
                         attempt,
                         VoiceDiagnosticTrace.PlaybackAudioMode.observed(mode)
                     )
-                    val retryDelay = kokoroFocusRetryDelay(attempt, mode)
+                    val retryDelay = voiceReplyFocusRetryDelay(attempt, mode)
                     if (focusResult == AudioManager.AUDIOFOCUS_REQUEST_FAILED && retryDelay != null) {
                         main.postDelayed({ acquireFocus(attempt + 1) }, retryDelay)
                     } else {

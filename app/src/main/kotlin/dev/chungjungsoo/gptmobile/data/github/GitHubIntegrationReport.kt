@@ -50,9 +50,10 @@ internal object GitHubIntegrationReport {
         val deadlineReached = (checklist["stage_budget"] as? JsonObject)?.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED"
         val conformance = checklist["conformance_report"] as? JsonObject
         val revision = conformance?.get("revision_state") as? JsonObject
+        val qualified = GitHubTestChecklist.conformanceComplete(checklist, GitHubEvidenceBook.digest(task))
         val reason = when {
             integration && revision?.get("state") == JsonPrimitive("INVALIDATED") -> "REVISION_CONTEXT_INVALIDATED" to revision.text("reason")
-            integration && requirements.isNotEmpty() && requirements.all { it.text("acceptance_state") == "PASS" } && conformance?.get("completion_verified") != JsonPrimitive(true) ->
+            integration && requirements.isNotEmpty() && requirements.all { it.text("acceptance_state") == "PASS" } && !qualified ->
                 "CAPABILITY_CONFORMANCE_INCOMPLETE" to (revision?.text("reason").takeUnless { revision?.get("qualification_eligible") == JsonPrimitive(true) } ?: "The authoritative matrix still contains unverified operation results, incomplete traversal or a provisional catalog denominator.")
             integration && requirements.isNotEmpty() && requirements.all { it.text("acceptance_state") == "PASS" } -> "ACCEPTANCE_COMPLETE" to "Every requested criterion and capability has qualifying evidence at the immutable suite revision."
             GitHubPendingApproval.snapshot(receipts).isNotEmpty() -> "WAITING_FOR_APPROVAL" to "The existing native Approve & Commit card must be resolved. Its exact patch, task identity and fixture are retained; another Continue does not approve the commit."
@@ -152,12 +153,14 @@ internal object GitHubIntegrationReport {
         val catalog = checkpoint["authorized_catalog"] as JsonObject
         val requiredCriteria = criteria.filter { it["required"] != JsonPrimitive(false) }
         val requiredCapabilities = capabilities.filter { it["required"] == JsonPrimitive(true) }
-        val statuses = terminalStatuses(checkpoint)
+        val statuses = terminalStatuses(checkpoint, task)
+        val detailsConsistent = conformanceDetailsConsistent(checkpoint, task, statuses)
         fun status(row: JsonObject) = statuses[row.text("id")] ?: row.text("status")
         val passedCapabilities = requiredCapabilities.filter { status(it) in setOf("PASSED", "RECOVERED") }
         val accepted = requiredCriteria.count { it.text("acceptance_state") == "PASS" }
         val conformance = checkpoint["conformance_report"] as? JsonObject
-        val complete = requiredCriteria.isNotEmpty() && accepted == requiredCriteria.size && conformance?.get("completion_verified") == JsonPrimitive(true)
+        val complete = requiredCriteria.isNotEmpty() && accepted == requiredCriteria.size &&
+            GitHubTestChecklist.conformanceComplete(checkpoint, GitHubEvidenceBook.digest(task))
         val activeNames = tools.filter { it.modelVisible && (it.name.substringBefore("__").startsWith("github_") || it.name.isGatewayRepositoryTool()) }.map { it.name }.toSet()
         val activeFamilies = activeNames.map { it.githubOperationFamily() }.toSet()
         val observations = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
@@ -175,14 +178,16 @@ internal object GitHubIntegrationReport {
         val budget = checkpoint["stage_budget"] as JsonObject
         val stop = stopReason(task, receipts, tools, budget.number("remaining_calls"), checkpoint)
         if (concise && !complete) {
-            appendCompact(checkpoint, receipts, stop)
+            appendCompact(checkpoint, receipts, stop, statuses, detailsConsistent)
             return@buildString
         }
-        appendStatusSummary(checkpoint)
+        if (detailsConsistent) appendStatusSummary(checkpoint) else appendUnqualifiedDetails()
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** $accepted/${requiredCriteria.size} required task criteria verified. ")
         append("${passedCapabilities.size}/${requiredCapabilities.size} required API capabilities verified; ${capabilities.size - requiredCapabilities.size} capability rows are excluded from that denominator. Task criteria and API capabilities are independent counts.\n\n")
-        appendConformance(checkpoint)
-        appendHealthDimensions(checkpoint)
+        if (detailsConsistent) {
+            appendConformance(checkpoint)
+            appendHealthDimensions(checkpoint)
+        }
         appendPreflightPlan(checkpoint)
         val qualification = GitHubQualificationSummary.snapshot(task, JsonArray(capabilities))
         append("**Qualification scope: ${qualification.text("scope_label")}.** ")
@@ -358,19 +363,24 @@ internal object GitHubIntegrationReport {
     }
 
     /** Small visible report; the unchanged checklist retains every capability, recipe and receipt. */
-    private fun StringBuilder.appendCompact(checkpoint: JsonObject, receipts: Map<String, JsonObject>, stop: JsonObject) {
+    private fun StringBuilder.appendCompact(
+        checkpoint: JsonObject,
+        receipts: Map<String, JsonObject>,
+        stop: JsonObject,
+        statuses: Map<String, String>,
+        detailsConsistent: Boolean
+    ) {
         val capabilities = checkpoint.array("capabilities")
         val required = capabilities.filter { it["required"] == JsonPrimitive(true) }
         val criteria = checkpoint.array("requirements").filter { it["required"] != JsonPrimitive(false) }
-        val statuses = terminalStatuses(checkpoint)
         val passed = required.count { (statuses[it.text("id")] ?: it.text("status")) in setOf("PASSED", "RECOVERED") }
         val observations = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
         val budget = checkpoint["stage_budget"] as JsonObject
         val catalog = checkpoint["authorized_catalog"] as JsonObject
-        appendStatusSummary(checkpoint)
+        if (detailsConsistent) appendStatusSummary(checkpoint) else appendUnqualifiedDetails()
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** ${criteria.count { it.text("acceptance_state") == "PASS" }}/${criteria.size} required task criteria verified. ")
         append("$passed/${required.size} required API capabilities verified; ${capabilities.size - required.size} capability rows are excluded from that denominator.\n\n")
-        appendConformance(checkpoint)
+        if (detailsConsistent) appendConformance(checkpoint)
         append("**${stop.text("code")}**: ${safe(stop.text("detail").take(1000))}\n\n")
         append("**Next action** · ${safe(nextAction(checkpoint, stop))}\n\n")
         append("### Verification details\n\n")
@@ -426,7 +436,50 @@ internal object GitHubIntegrationReport {
         append("**Overall integration health: Not measured.** API coverage does not establish newly executed CI, current-device tests or Gateway execution.\n")
     }
 
-    private fun terminalStatuses(checkpoint: JsonObject): Map<String, String> = (checkpoint["conformance_report"] as? JsonObject)?.array("per_operation_results").orEmpty().associate { it.text("operation") to it.text("status") }
+    private fun terminalStatuses(checkpoint: JsonObject, task: String): Map<String, String> {
+        if (!GitHubTestChecklist.integration(task) && !checkpoint.containsKey("conformance_report")) return emptyMap()
+        val report = checkpoint["conformance_report"] as? JsonObject
+        val matrix = report?.array("per_operation_results").orEmpty().groupBy { it.text("operation") }
+        val excluded = checkpoint.array("capabilities").filter { it["required"] == JsonPrimitive(false) }.associate { row ->
+            val id = row.text("id")
+            val proof = matrix[id]?.singleOrNull()?.takeIf {
+                it["required"] == JsonPrimitive(false) && it["terminal"] == JsonPrimitive(true)
+            }
+            id to (proof?.text("status")?.takeIf { it in setOf("OUT_OF_SCOPE", "SKIPPED_UNSAFE") } ?: "OUT_OF_SCOPE")
+        }
+        return excluded + GitHubTestChecklist.qualifiedConformanceStatuses(checkpoint, GitHubEvidenceBook.digest(task))
+    }
+
+    /** Do not present stale aggregate tables beside a corrected receipt-qualified denominator. */
+    private fun conformanceDetailsConsistent(checkpoint: JsonObject, task: String, statuses: Map<String, String>): Boolean {
+        if (!GitHubTestChecklist.integration(task) && !checkpoint.containsKey("conformance_report")) return true
+        val report = checkpoint["conformance_report"] as? JsonObject ?: return false
+        val ledger = checkpoint["acceptance_ledger"] as? JsonObject ?: return false
+        val digest = JsonPrimitive(GitHubEvidenceBook.digest(task))
+        if (checkpoint["request_digest"] != digest ||
+            ledger["request_digest"] != digest ||
+            report["schema"] != JsonPrimitive("github.capability-conformance-report.v1")
+        ) {
+            return false
+        }
+        val raw = report["per_operation_results"] as? JsonArray ?: return false
+        val rows = raw.filterIsInstance<JsonObject>()
+        if (rows.size != raw.size ||
+            rows.size != statuses.size ||
+            rows.map { it.text("operation") }.distinct().size != rows.size ||
+            rows.any { statuses[it.text("operation")] != it.text("status") || it["terminal"] != JsonPrimitive(true) }
+        ) {
+            return false
+        }
+        val summary = report["verification_summary"] as? JsonObject ?: return false
+        val required = checkpoint.array("capabilities").count { it["required"] == JsonPrimitive(true) }
+        return summary["requested"] == JsonPrimitive(required) &&
+            summary["verified"] == JsonPrimitive(statuses.values.count { it == "PASSED" })
+    }
+
+    private fun StringBuilder.appendUnqualifiedDetails() {
+        append("Conformance details are missing or inconsistent with the receipt-qualified operation results. Cached aggregate claims are not used.\n\n")
+    }
 
     private fun StringBuilder.appendStatusSummary(checkpoint: JsonObject) {
         val report = checkpoint["conformance_report"] as? JsonObject ?: return

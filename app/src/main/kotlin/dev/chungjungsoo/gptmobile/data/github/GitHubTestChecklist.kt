@@ -1160,27 +1160,27 @@ internal object GitHubTestChecklist {
         return true
     }
 
-    /** Compact public progress uses evaluated outcomes, never receipt or call counts. */
-    fun progressSummary(checkpoint: JsonObject, next: ProviderEvent.ToolCall?): String {
-        val catalog = (checkpoint["capabilities"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-        val rows = catalog.filter { it["required"] != JsonPrimitive(false) && it.text("status") !in setOf("OUT_OF_SCOPE", "NOT_REQUESTED") }
-        val excluded = catalog.size - rows.size
+    /** Shared receipt-qualified operation projection for progress and integration reports. */
+    internal fun qualifiedConformanceStatuses(checkpoint: JsonObject, expectedRequestDigest: String? = null): Map<String, String> {
+        val rows = (checkpoint["capabilities"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { it["required"] != JsonPrimitive(false) && it.text("status") !in setOf("OUT_OF_SCOPE", "NOT_REQUESTED") }
         val conformance = checkpoint["conformance_report"] as? JsonObject
-        val requiresConformance = checkpoint.containsKey("conformance_report")
         val request = checkpoint.text("request_digest")
+        val counts = rows.groupingBy { it.text("id") }.eachCount()
         val ledger = checkpoint["acceptance_ledger"] as? JsonObject
         val revision = conformance?.get("revision_state") as? JsonObject
         val matrix = (conformance?.get("per_operation_results") as? JsonArray)?.takeIf {
             conformance?.text("schema") == "github.capability-conformance-report.v1" &&
                 request.matches(Regex("[a-f0-9]{64}")) &&
                 request == ledger?.text("request_digest") &&
+                (expectedRequestDigest == null || request == expectedRequestDigest) &&
                 it.all { entry -> entry is JsonObject }
         }.orEmpty().filterIsInstance<JsonObject>().groupBy { it.text("operation") }
         fun qualifiedState(row: JsonObject): String {
             if (revision?.get("state") == JsonPrimitive("INVALIDATED")) return "INCONCLUSIVE"
             val id = row.text("id")
             val proof = matrix[id]?.singleOrNull()?.takeIf {
-                id.isNotBlank() && it["required"] == JsonPrimitive(true) && it["terminal"] == JsonPrimitive(true)
+                id.isNotBlank() && counts[id] == 1 && it["required"] == JsonPrimitive(true) && it["terminal"] == JsonPrimitive(true)
             } ?: return "INCONCLUSIVE"
             val status = proof.text("status")
             if (status == "PASSED") {
@@ -1194,7 +1194,29 @@ internal object GitHubTestChecklist {
             return status.takeIf { it in setOf("PASSED", "FAILED", "CLEANUP_FAILED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "SKIPPED_UNSAFE", "PARTIAL", "INCONCLUSIVE") } ?: "INCONCLUSIVE"
         }
         // A response-only pass cannot fill a missing or ambiguous conformance row.
-        val terminal = if (requiresConformance) rows.associate { it.text("id") to qualifiedState(it) } else emptyMap()
+        return rows.associate { it.text("id") to qualifiedState(it) }
+    }
+
+    internal fun conformanceComplete(checkpoint: JsonObject, expectedRequestDigest: String? = null): Boolean {
+        val report = checkpoint["conformance_report"] as? JsonObject ?: return false
+        val statuses = qualifiedConformanceStatuses(checkpoint, expectedRequestDigest)
+        val required = (report["per_operation_results"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { it["required"] == JsonPrimitive(true) }
+        return report["completion_verified"] == JsonPrimitive(true) &&
+            statuses.isNotEmpty() &&
+            statuses.values.all { it == "PASSED" } &&
+            required.size == statuses.size &&
+            required.all { statuses[it.text("operation")] == "PASSED" }
+    }
+
+    /** Compact public progress uses evaluated outcomes, never receipt or call counts. */
+    fun progressSummary(checkpoint: JsonObject, next: ProviderEvent.ToolCall?): String {
+        val catalog = (checkpoint["capabilities"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val rows = catalog.filter { it["required"] != JsonPrimitive(false) && it.text("status") !in setOf("OUT_OF_SCOPE", "NOT_REQUESTED") }
+        val excluded = catalog.size - rows.size
+        val conformance = checkpoint["conformance_report"] as? JsonObject
+        val requiresConformance = checkpoint.containsKey("conformance_report")
+        val terminal = if (requiresConformance) qualifiedConformanceStatuses(checkpoint) else emptyMap()
         val completed = rows.count { row -> if (row.text("id") in terminal) terminal[row.text("id")] == "PASSED" else row.text("acceptance_state").ifBlank { GitHubAcceptanceLedger.state(row.text("status")).name } == "PASS" }
         val inconclusive = rows.count { terminal[it.text("id")] == "INCONCLUSIVE" }
         val partial = rows.count { terminal[it.text("id")] == "PARTIAL" }
@@ -1209,7 +1231,7 @@ internal object GitHubTestChecklist {
                 (conformance?.get("revision_state") as? JsonObject)?.get("state") == JsonPrimitive("INVALIDATED") -> "The suite revision changed. Reconcile cleanup and start a new run."
                 criteria.isNotEmpty() &&
                     criteria.all { it.text("acceptance_state") == "PASS" } &&
-                    (!requiresConformance || rows.isNotEmpty() && completed == rows.size && conformance?.get("completion_verified") == JsonPrimitive(true)) -> "All requested criteria are verified."
+                    (!requiresConformance || conformanceComplete(checkpoint)) -> "All requested criteria are verified."
                 rows.isNotEmpty() && completed == rows.size -> "Review the remaining task criteria."
                 publishingFixture > 0 && waiting == 0 -> "The approved fixture resumes after native publication verification."
                 else -> "Review required inputs and approvals in the results."

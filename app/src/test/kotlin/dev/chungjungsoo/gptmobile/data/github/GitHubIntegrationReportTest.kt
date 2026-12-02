@@ -88,6 +88,45 @@ class GitHubIntegrationReportTest {
         assertEquals(JsonPrimitive("CAPABILITY_CONFORMANCE_INCOMPLETE"), GitHubIntegrationReport.stopReason(request, records, available, 200, checklist)["code"])
     }
 
+    @Test fun finalReportCannotPromoteMissingOrAmbiguousConformanceEvidence() {
+        val request = "Test all authorized GitHub integration tools read only."
+        val available = listOf(tool("github_context", "status"))
+        val records = mapOf("source" to source())
+        val checkpoint = GitHubTestChecklist.checkpoint(request, records, available, 200)
+        val report = checkpoint.getValue("conformance_report").jsonObject
+        val proof = (report.getValue("per_operation_results") as JsonArray).single().jsonObject
+        assertEquals(JsonPrimitive(true), report["completion_verified"])
+        assertTrue(GitHubTestChecklist.conformanceComplete(checkpoint, GitHubEvidenceBook.digest(request)))
+
+        fun withRows(vararg rows: JsonObject) = JsonObject(
+            checkpoint + ("conformance_report" to JsonObject(report + ("per_operation_results" to JsonArray(rows.toList()))))
+        )
+
+        val foreignDigest = JsonPrimitive("b".repeat(64))
+        val invalid = listOf(
+            JsonObject(checkpoint - "conformance_report"),
+            withRows(),
+            withRows(proof, proof),
+            withRows(JsonObject(proof - "terminal")),
+            withRows(JsonObject(proof + ("execution_observed" to JsonPrimitive(false)))),
+            withRows(JsonObject(proof + ("qualifying_receipt_ids" to JsonArray(listOf(JsonPrimitive("foreign")))))),
+            JsonObject(checkpoint + ("conformance_report" to JsonObject(report - "revision_state"))),
+            JsonObject(checkpoint + ("conformance_report" to JsonObject(report + ("revision_state" to json("""{"state":"INVALIDATED","qualification_eligible":false}"""))))),
+            JsonObject(checkpoint + mapOf("request_digest" to foreignDigest, "acceptance_ledger" to JsonObject(checkpoint.getValue("acceptance_ledger").jsonObject + ("request_digest" to foreignDigest))))
+        )
+        for (entry in invalid) {
+            assertFalse(GitHubTestChecklist.conformanceComplete(entry, GitHubEvidenceBook.digest(request)))
+            assertFalse(GitHubIntegrationReport.stopReason(request, records, available, 200, entry)["code"] == JsonPrimitive("ACCEPTANCE_COMPLETE"))
+            for (concise in listOf(false, true)) {
+                val rendered = GitHubIntegrationReport.render(request, records, available, 200, checkpoint = entry, concise = concise)
+                assertTrue(rendered, rendered.contains("0/1 required API capabilities verified"))
+                assertTrue(rendered, rendered.contains("Cached aggregate claims are not used"))
+                assertFalse(rendered, rendered.contains("Task outcome: acceptance verified"))
+                assertFalse(rendered, rendered.contains("**Verified:** 1"))
+            }
+        }
+    }
+
     @Test fun branchMovementStopsBothPrimaryAndIndependentScheduledAcquisition() {
         val request = "Test all GitHub integration tools read only."
         val available = listOf(tool("github_context", "status", "branches", "resolve"))

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "81cbcc5adab7a5c6afd0d179455206c4a35bbbdc743f863c99b707f5b939afe2",
+  "source_digest": "69decedb69f774b98f6579753e61253231f9c0524003dd3919ae90ec3c0594cf",
   "file_count": 3458,
-  "indexed_line_count": 601646,
+  "indexed_line_count": 601721,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 370,
-      "indexed_line_count": 71716
+      "indexed_line_count": 71791
     },
     {
       "id": "research",
@@ -8159,7 +8159,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "5bb78ff7f6083ef97d9aeff1199f82dce900dc04d1aeb02812191ece9e2bb0b8",
+      "sha256": "2039b25f7e462b5f953c26b20e1e80838fc20ed2c3b84d5867913a579cde710a",
       "indexed_lines": 1025
     },
     {
@@ -8341,8 +8341,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "324f825cbb72e52913642a1e2836e0a257d0d0133513aad99893d5613a06ba50",
-      "indexed_lines": 598
+      "sha256": "b9d52d0cefa4e4d5ec73a50c706a55f2a58df77134d65c6053daa791e06f1004",
+      "indexed_lines": 651
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationRunContext.kt",
@@ -9237,8 +9237,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "03d4309262d834233287961b27658e1baa60159c799bd344a8a8b44906a4cac1",
-      "indexed_lines": 1713
+      "sha256": "4afcba05e247a71ddba45c6478e710e9a265d2a18d8198881f8f9dd075186e4b",
+      "indexed_lines": 1735
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt",

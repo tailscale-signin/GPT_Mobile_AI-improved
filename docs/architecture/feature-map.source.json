@@ -261,7 +261,7 @@
         "admission": "Active playback/output identity",
         "decline": "Freeze captions during refill",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackStartTest.kt#captionsHighlightOnlyAnObservedRangeFromTheCurrentUtterance",
-        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTimingTest.kt#interpolationStopsAtAcceptedAudioAndFreezesDuringRefill",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTimingTest.kt#newlyProducedWordCannotAdvanceDuringRefillEvenAtThePreviousCueBoundary",
         "plugins": [
           "voice_chat"
         ],

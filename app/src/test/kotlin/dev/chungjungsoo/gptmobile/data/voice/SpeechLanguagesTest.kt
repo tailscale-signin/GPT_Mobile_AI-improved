@@ -61,6 +61,12 @@ class SpeechLanguagesTest {
         assertTrue(VoiceResponsePolicy.forLanguage("fr").instruction().contains("Use French"))
     }
 
+    @Test fun explicitPortugalPortugueseNeverFallsBackToBrazilianVoiceCatalog() {
+        assertEquals(null, SpeechLanguages.forLocale("pt-PT"))
+        assertEquals(null, SpeechLanguages.forLocale("pt-AO"))
+        assertEquals("pt-BR", SpeechLanguages.forLocale("pt")?.tag)
+    }
+
     @Test fun unavailableVoicesCanOnlyFallBackWithinTheRequestedLanguage() {
         val available = setOf("jf_alpha", "af_heart")
         assertEquals("jf_alpha", SpeechLanguages.availableVoice("jm_kumo", available, true))

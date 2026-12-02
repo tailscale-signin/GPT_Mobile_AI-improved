@@ -1201,6 +1201,8 @@ internal class GitHubRepositorySession(
     }
 
     /** Foreground and background preparation share bounded, immutable source checkpoints. */
+    private enum class IndexPreparationResult { PREPARED, MISSING_CACHED, BATCH_LIMIT }
+
     private suspend fun buildIndex(
         context: GitHubTaskSnapshot,
         args: JsonObject,
@@ -1269,6 +1271,81 @@ internal class GitHubRepositorySession(
             store.write(scope, "index-preparation:${context.commitSha}", progress)
             onCheckpoint?.invoke(progress)
         }
+        suspend fun prepareSource(item: JsonObject, size: Long, byteLimit: Long): IndexPreparationResult {
+            val prepared = alreadyPrepared?.invoke(item) ?: (
+                store.contains(blobScope(context), "blob:${item.s("sha")}") &&
+                    store.contains(blobScope(context), GitHubLiteralCandidateIndex.key(item.s("sha")))
+                )
+            if (forceLiveReads() || !prepared) {
+                if (warmup?.cachedOnly == true && !store.contains(blobScope(context), "blob:${item.s("sha")}")) {
+                    missingCached++
+                    return IndexPreparationResult.MISSING_CACHED
+                }
+                if (bytes + size > byteLimit) return IndexPreparationResult.BATCH_LIMIT
+                attempted++
+                val retained = readBlob(context, item)
+                onBlob?.invoke(item, retained.content)
+                bytes += retained.content.s("content").toByteArray(Charsets.UTF_8).size
+                if (retained.cacheHit) parsedCached++ else fetched++
+            } else {
+                reused++
+            }
+            return IndexPreparationResult.PREPARED
+        }
+
+        suspend fun prepareEntry(item: JsonObject, byteLimit: Long): Boolean {
+            val size = item["size"]?.jsonPrimitive?.longOrNull ?: MAX_BLOB_BYTES.toLong()
+            if (size > MAX_BLOB_BYTES || size < 0 || item.s("mode") in setOf("120000", "160000")) {
+                next++
+                skipped++
+                retainProgress()
+                return true
+            }
+            var readInFlight = false
+            try {
+                val blobBudgetMs = minOf(indexBlobTimeoutMs, (budget.remainingMs - 250).coerceAtLeast(1))
+                val completed = budget.run(blobBudgetMs) {
+                    readInFlight = true
+                    prepareSource(item, size, byteLimit)
+                }
+                if (completed == IndexPreparationResult.BATCH_LIMIT) {
+                    readInFlight = false
+                    return false
+                }
+                if (completed == null) {
+                    deadline = true
+                    deadlineItem = item.takeIf { readInFlight }
+                    deadlineScope = if (blobBudgetMs < indexBlobTimeoutMs) "OPERATION" else "BLOB"
+                    return false
+                }
+                readInFlight = false
+                val identity = GitHubSearchFileFailures.identity(context, item.s("path"), item.s("sha"))
+                if (completed == IndexPreparationResult.PREPARED && failedIdentities.remove(identity)) store.update(blobScope(context), failureKey) { GitHubSearchFileFailures.update(it, setOf(identity), null) }
+                next++
+                retainProgress()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                if (readInFlight && cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                    deadline = true
+                    deadlineItem = item
+                    deadlineScope = "OPERATION"
+                }
+                throw cancelled
+            } catch (_: GitHubBlobContentFailure) {
+                skipped++
+                next++
+                retainProgress()
+            } catch (_: java.nio.charset.CharacterCodingException) {
+                skipped++
+                next++
+                retainProgress()
+            } catch (_: PhoneRepositoryCachedSourceUnavailable) {
+                missingCached++
+                next++
+                retainProgress()
+            }
+            return true
+        }
+
         suspend fun prepareEntries() {
             val attemptLimit = if (warmup != null) PhoneRepositoryWarmupBudget.MAX_ATTEMPTS else 24
             val byteLimit = if (warmup != null) PhoneRepositoryWarmupBudget.MAX_BYTES else 4L * 1024 * 1024
@@ -1280,76 +1357,7 @@ internal class GitHubRepositorySession(
                     deadline = true
                     break
                 }
-                val item = eligible[next]
-                val size = item["size"]?.jsonPrimitive?.longOrNull ?: MAX_BLOB_BYTES.toLong()
-                if (size > MAX_BLOB_BYTES || size < 0 || item.s("mode") in setOf("120000", "160000")) {
-                    next++
-                    skipped++
-                    retainProgress()
-                    continue
-                }
-                var readInFlight = false
-                var preparedSource = false
-                try {
-                    val blobBudgetMs = minOf(indexBlobTimeoutMs, (budget.remainingMs - 250).coerceAtLeast(1))
-                    val completed = budget.run(blobBudgetMs) {
-                        readInFlight = true
-                        val prepared = alreadyPrepared?.invoke(item) ?: (
-                            store.contains(blobScope(context), "blob:${item.s("sha")}") &&
-                                store.contains(blobScope(context), GitHubLiteralCandidateIndex.key(item.s("sha")))
-                            )
-                        if (forceLiveReads() || !prepared) {
-                            if (warmup?.cachedOnly == true && !store.contains(blobScope(context), "blob:${item.s("sha")}")) {
-                                missingCached++
-                                return@run true
-                            }
-                            if (bytes + size > byteLimit) return@run false
-                            attempted++
-                            val retained = readBlob(context, item)
-                            onBlob?.invoke(item, retained.content)
-                            bytes += retained.content.s("content").toByteArray(Charsets.UTF_8).size
-                            if (retained.cacheHit) parsedCached++ else fetched++
-                        } else {
-                            reused++
-                        }
-                        preparedSource = true
-                        true
-                    }
-                    if (completed == false) {
-                        readInFlight = false
-                        break
-                    }
-                    if (completed == null) {
-                        deadline = true
-                        deadlineItem = item.takeIf { readInFlight }
-                        deadlineScope = if (blobBudgetMs < indexBlobTimeoutMs) "OPERATION" else "BLOB"
-                        break
-                    }
-                    readInFlight = false
-                    val identity = GitHubSearchFileFailures.identity(context, item.s("path"), item.s("sha"))
-                    if (preparedSource && failedIdentities.remove(identity)) store.update(blobScope(context), failureKey) { GitHubSearchFileFailures.update(it, setOf(identity), null) }
-                    next++
-                    retainProgress()
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    if (readInFlight && cancelled is kotlinx.coroutines.TimeoutCancellationException) {
-                        deadline = true
-                        deadlineItem = item
-                        deadlineScope = "OPERATION"
-                    }
-                    throw cancelled
-                } catch (_: GitHubBlobContentFailure) {
-                    skipped++
-                    next++
-                    retainProgress()
-                } catch (_: java.nio.charset.CharacterCodingException) {
-                    skipped++
-                    next++
-                    retainProgress()
-                } catch (_: PhoneRepositoryCachedSourceUnavailable) {
-                    missingCached++
-                    next++
-                    retainProgress()
-                }
+                if (!prepareEntry(eligible[next], byteLimit)) break
             }
         }
         try {

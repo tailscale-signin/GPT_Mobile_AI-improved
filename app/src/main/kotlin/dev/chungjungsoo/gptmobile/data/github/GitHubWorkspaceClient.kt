@@ -308,50 +308,7 @@ class GitHubWorkspaceClient(
         fun required(name: String): String = field(name).also { require(it.isNotBlank()) { "$name is required." } }
 
         if (action == "plan_change") return GitHubOperationPlanner.plan(field("query"))
-        if (action in GitHubRepositoryLifecycle.actions) {
-            // Repository creation has no existing-repository admission dependency.
-            // Retain exact payload fences across recovery turns in this conversation.
-            val scope = "$durableIdentity:$connectionUid:$conversationId:repository-lifecycle"
-            val journal = GitHubExecutionJournal(repositoryState, scope)
-            fun planKey(key: String) = "execution:" + GitHubRepositoryStateStore.digest("repository-plan:$key")
-            return GitHubRepositoryLifecycle(
-                read = { path ->
-                    // A retained create/fork receipt can precede repository visibility.
-                    // Explicit lifecycle verification rechecks only that exact target.
-                    if (Regex("/repos/[^/]+/[^/]+").matches(path)) refAvailability.revalidateRepository(path)
-                    requestUntracked(path, HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
-                },
-                gateway = repositoryGateway?.let { transfer ->
-                    { payload ->
-                        if (payload["action"] == JsonPrimitive("repository_lifecycle_capabilities") || payload["action"] == JsonPrimitive("repository_lifecycle_status")) {
-                            transfer(payload)
-                        } else {
-                            val actor = requestUntracked("/user", HttpMethod.Get, null, true, forceLiveRead = true).jsonObject["id"]
-                            require((actor as? JsonPrimitive)?.content?.toLongOrNull()?.let { it > 0 } == true) { "Verify the selected GitHub account before starting a gateway repository transfer." }
-                            transfer(JsonObject(payload + ("expected_actor_id" to requireNotNull(actor))))
-                        }
-                    }
-                },
-                write = { method, path, body ->
-                    val identity = buildJsonObject {
-                        put("path", path)
-                        put("body", body)
-                    }
-                    val result = journal.run("http.$method", identity, singleHttpRequest = true) {
-                        requestUntracked(path, HttpMethod.parse(method), body, true)
-                    }.jsonObject
-                    if ((result["execution"] as? JsonObject)?.get("status") != JsonPrimitive("COMPLETED")) throw GitHubExecutionBlocked(result)
-                    result
-                },
-                loadPlan = { repositoryState.read(scope, planKey(it)) },
-                savePlan = { key, value ->
-                    repositoryState.update(scope, planKey(key)) { previous ->
-                        check(previous == null || previous == value) { "Import plan changed during recovery." }
-                        previous ?: value
-                    }
-                }
-            ).execute(action, args)
-        }
+        if (action in GitHubRepositoryLifecycle.actions) return executeRepositoryLifecycle(action, args)
         if (action == "rate_limit_status") return rateLimitStatus()
         if (action == "efficiency") {
             return buildJsonObject {
@@ -428,62 +385,7 @@ class GitHubWorkspaceClient(
             return GitHubHeaderQuery.normalize(response, pullRequest, args)
         }
         val ref = field("commit_sha").ifBlank { field("ref").ifBlank { field("branch") } }
-        if (action == "recovery_context" && args["engineering_task_id"] != null) {
-            val id = field("engineering_task_id")
-            require(id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Use the exact engineering_task_id from the saved approval receipt." }
-            val status = requireNotNull(engineeringStatus?.invoke(root, id)) { "APPROVAL_STATE_UNAVAILABLE: The saved native approval could not be loaded. Keep its patch and fixture; no mutation was repeated." }
-            ownedFixtures.recoverApproval(
-                root,
-                status,
-                read = { requestUntracked(it, HttpMethod.Get, null, false, forceLiveRead = true) },
-                expectedAbsence = { requestUntracked(it, HttpMethod.Get, null, false, forceLiveRead = true, expectedOwnedRefAbsence = true) == JsonNull },
-                reconcile = { reconcileCommit(root, it, forceLiveRead = true) }
-            )?.let { return it }
-            val intent = requireNotNull(status["publication_intent"] as? JsonObject)
-            val waiting = status["state"] == JsonPrimitive("AWAITING_APPROVAL")
-            val cancelled = status["cancelled_before_publication"] == JsonPrimitive(true)
-            val approvedUnsent = status["state"] == JsonPrimitive("COMMITTING") && status["publication_may_have_started"] == JsonPrimitive(false)
-            if (waiting || cancelled || approvedUnsent) {
-                return buildJsonObject {
-                    put("engineering_task_id", id)
-                    put("branch", intent.getValue("branch"))
-                    put("expected_head_sha", intent.getValue("expected_head_sha"))
-                    put("committed", false)
-                    put("remote_mutation_performed", false)
-                    put("status", status["state"] ?: JsonNull)
-                    put("native_state", status["state"] ?: JsonNull)
-                    put(
-                        "approval_state",
-                        when {
-                            waiting -> "WAITING_FOR_APPROVAL"
-                            approvedUnsent -> "APPROVED_AWAITING_DISPATCH"
-                            else -> "CANCELLED_BEFORE_PUBLICATION"
-                        }
-                    )
-                    put("user_input_required", waiting || approvedUnsent)
-                    put("card_id", "github-approval-$id")
-                }
-            }
-            val recordedCommit = status["published_commit_sha"]
-            val proofArguments = if (recordedCommit != null) JsonObject(intent + ("published_commit_sha" to recordedCommit)) else intent
-            val proof = reconcileCommit(root, proofArguments, forceLiveRead = true) ?: return buildJsonObject {
-                put("engineering_task_id", id)
-                put("branch", intent.getValue("branch"))
-                put("expected_head_sha", intent.getValue("expected_head_sha"))
-                put("native_state", status["state"] ?: JsonNull)
-                put("approval_state", "PUBLICATION_AWAITING_REMOTE_VERIFICATION")
-                put("remote_state_verified", false)
-                put("card_id", "github-approval-$id")
-            }
-            return JsonObject(
-                proof + buildJsonObject {
-                    put("engineering_task_id", id)
-                    put("approval_state", "PUBLISHED")
-                    put("native_state", status["state"] ?: JsonNull)
-                    put("remote_state_verified", true)
-                }
-            )
-        }
+        if (action == "recovery_context" && args["engineering_task_id"] != null) return recoverEngineeringTask(root, field("engineering_task_id"))
         if (action == "recovery_context" && args["fixture_plan"] != null) {
             return ownedFixtures.reconcile(
                 root,
@@ -720,6 +622,107 @@ class GitHubWorkspaceClient(
             "commit_files" -> commitFiles(root, args)
             else -> error("Unsupported workspace action: $action")
         }
+    }
+
+    private suspend fun executeRepositoryLifecycle(action: String, args: JsonObject): JsonElement {
+        // Repository creation has no existing-repository admission dependency.
+        // Retain exact payload fences across recovery turns in this conversation.
+        val scope = "$durableIdentity:$connectionUid:$conversationId:repository-lifecycle"
+        val journal = GitHubExecutionJournal(repositoryState, scope)
+        fun planKey(key: String) = "execution:" + GitHubRepositoryStateStore.digest("repository-plan:$key")
+        return GitHubRepositoryLifecycle(
+            read = { path ->
+                // A retained create/fork receipt can precede repository visibility.
+                // Explicit lifecycle verification rechecks only that exact target.
+                if (Regex("/repos/[^/]+/[^/]+").matches(path)) refAvailability.revalidateRepository(path)
+                requestUntracked(path, HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
+            },
+            gateway = repositoryGateway?.let { transfer ->
+                { payload ->
+                    if (payload["action"] == JsonPrimitive("repository_lifecycle_capabilities") || payload["action"] == JsonPrimitive("repository_lifecycle_status")) {
+                        transfer(payload)
+                    } else {
+                        val actor = requestUntracked("/user", HttpMethod.Get, null, true, forceLiveRead = true).jsonObject["id"]
+                        require((actor as? JsonPrimitive)?.content?.toLongOrNull()?.let { it > 0 } == true) { "Verify the selected GitHub account before starting a gateway repository transfer." }
+                        transfer(JsonObject(payload + ("expected_actor_id" to requireNotNull(actor))))
+                    }
+                }
+            },
+            write = { method, path, body ->
+                val identity = buildJsonObject {
+                    put("path", path)
+                    put("body", body)
+                }
+                val result = journal.run("http.$method", identity, singleHttpRequest = true) {
+                    requestUntracked(path, HttpMethod.parse(method), body, true)
+                }.jsonObject
+                if ((result["execution"] as? JsonObject)?.get("status") != JsonPrimitive("COMPLETED")) throw GitHubExecutionBlocked(result)
+                result
+            },
+            loadPlan = { repositoryState.read(scope, planKey(it)) },
+            savePlan = { key, value ->
+                repositoryState.update(scope, planKey(key)) { previous ->
+                    check(previous == null || previous == value) { "Import plan changed during recovery." }
+                    previous ?: value
+                }
+            }
+        ).execute(action, args)
+    }
+
+    private suspend fun recoverEngineeringTask(root: String, id: String): JsonElement {
+        require(id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Use the exact engineering_task_id from the saved approval receipt." }
+        val status = requireNotNull(engineeringStatus?.invoke(root, id)) { "APPROVAL_STATE_UNAVAILABLE: The saved native approval could not be loaded. Keep its patch and fixture; no mutation was repeated." }
+        ownedFixtures.recoverApproval(
+            root,
+            status,
+            read = { requestUntracked(it, HttpMethod.Get, null, false, forceLiveRead = true) },
+            expectedAbsence = { requestUntracked(it, HttpMethod.Get, null, false, forceLiveRead = true, expectedOwnedRefAbsence = true) == JsonNull },
+            reconcile = { reconcileCommit(root, it, forceLiveRead = true) }
+        )?.let { return it }
+        val intent = requireNotNull(status["publication_intent"] as? JsonObject)
+        val waiting = status["state"] == JsonPrimitive("AWAITING_APPROVAL")
+        val cancelled = status["cancelled_before_publication"] == JsonPrimitive(true)
+        val approvedUnsent = status["state"] == JsonPrimitive("COMMITTING") && status["publication_may_have_started"] == JsonPrimitive(false)
+        if (waiting || cancelled || approvedUnsent) {
+            return buildJsonObject {
+                put("engineering_task_id", id)
+                put("branch", intent.getValue("branch"))
+                put("expected_head_sha", intent.getValue("expected_head_sha"))
+                put("committed", false)
+                put("remote_mutation_performed", false)
+                put("status", status["state"] ?: JsonNull)
+                put("native_state", status["state"] ?: JsonNull)
+                put(
+                    "approval_state",
+                    when {
+                        waiting -> "WAITING_FOR_APPROVAL"
+                        approvedUnsent -> "APPROVED_AWAITING_DISPATCH"
+                        else -> "CANCELLED_BEFORE_PUBLICATION"
+                    }
+                )
+                put("user_input_required", waiting || approvedUnsent)
+                put("card_id", "github-approval-$id")
+            }
+        }
+        val recordedCommit = status["published_commit_sha"]
+        val proofArguments = if (recordedCommit != null) JsonObject(intent + ("published_commit_sha" to recordedCommit)) else intent
+        val proof = reconcileCommit(root, proofArguments, forceLiveRead = true) ?: return buildJsonObject {
+            put("engineering_task_id", id)
+            put("branch", intent.getValue("branch"))
+            put("expected_head_sha", intent.getValue("expected_head_sha"))
+            put("native_state", status["state"] ?: JsonNull)
+            put("approval_state", "PUBLICATION_AWAITING_REMOTE_VERIFICATION")
+            put("remote_state_verified", false)
+            put("card_id", "github-approval-$id")
+        }
+        return JsonObject(
+            proof + buildJsonObject {
+                put("engineering_task_id", id)
+                put("approval_state", "PUBLISHED")
+                put("native_state", status["state"] ?: JsonNull)
+                put("remote_state_verified", true)
+            }
+        )
     }
 
     private suspend fun browseFiles(root: String, refQuery: String, rawPath: String, page: Int): JsonObject {

@@ -50,6 +50,43 @@ class VoiceResponsePresentationTest {
         assertFalse(policy.instruction().contains("first breath"))
     }
 
+    @Test fun allNonTranslationVoicePoliciesRequestConciseHumanSpeechEvenAfterResearch() {
+        for (mode in VoiceResponsePolicy.entries) {
+            val instruction = mode.instruction()
+            if (mode.translationOnly) {
+                assertFalse(instruction.contains("Conversational answer format"))
+            } else {
+                assertTrue(instruction.contains("one to three short sentences"))
+                assertTrue(instruction.contains("including after research or tool use"))
+                assertTrue(instruction.contains("acknowledge briefly without repeating"))
+                assertTrue(instruction.contains("single <details>...</details> block"))
+                assertTrue(instruction.contains("Brevity is a preference, not a hard limit"))
+                assertTrue(instruction.contains("safety-critical qualifications"))
+                assertTrue(instruction.contains("If the user explicitly requests depth"))
+            }
+        }
+        val profile = "Research thoroughly and retain a written report with sources."
+        val combined = requireNotNull(VoiceResponsePresentation.compose(profile, VoiceResponsePolicy.RESPONSIVE))
+        assertTrue(combined.startsWith(profile))
+        assertTrue(combined.contains("retain useful supporting material in the written details"))
+        assertEquals(profile, VoiceResponsePresentation.compose(profile, null))
+    }
+
+    @Test fun conciseAnswerRemainsSeparateFromResearchDetailsDuringStreamingAndReplay() {
+        val spoken = "Yes, that setting is supported. Use the recommended option."
+        val evidence = "Supporting evidence from the documentation."
+        val answer = "$"+"spoken\n\n<details>\n$"+"evidence\n</details>"
+        assertEquals(spoken, VoiceSpeechText.project(answer).trim())
+        assertEquals(spoken, VoiceSpeechText.forPlayback(answer).trim())
+        assertTrue(VoiceSpeechText.hasDetails(answer))
+        assertTrue(VoiceSpeechText.richDetails(answer).contains(evidence))
+        assertTrue(VoiceSpeechText.project(answer, includeDetails = true).contains(evidence))
+        for (end in 1..answer.length) {
+            val partial = VoiceSpeechText.project(answer.take(end), final = false)
+            assertFalse(partial.contains("Supporting evidence"))
+        }
+    }
+
     @Test fun everyVoiceLanguageFreezesADistinctReplyAndTranslationInstruction() {
         for (language in SpeechLanguages.synthesis) {
             val reply = VoiceResponsePolicy.forLanguage(language.tag)

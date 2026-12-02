@@ -110,7 +110,7 @@ internal object GitHubAcceptanceLedger {
                         "repository_knowledge" to knowledge
                     )
                 )
-            )
+                )
         )
     }
 

@@ -234,10 +234,12 @@ internal class GitHubResultViews(
                     true,
                     errorCode = "SAVED_VIEW_CURSOR_ALTERED",
                     dispatched = false,
-                    executionReceipt = JsonObject(savedViewDiagnostics(scope, cursor, entry.operation, false, false, entry.sourceSha256) + buildJsonObject {
-                        put("reason_code", "SAVED_VIEW_CURSOR_ALTERED")
-                        put("saved_view_correction_cursor_hash", GitHubRepositoryStateStore.digest("github.saved-view.cursor.v1\u0000$issued"))
-                    })
+                    executionReceipt = JsonObject(
+                        savedViewDiagnostics(scope, cursor, entry.operation, false, false, entry.sourceSha256) + buildJsonObject {
+                            put("reason_code", "SAVED_VIEW_CURSOR_ALTERED")
+                            put("saved_view_correction_cursor_hash", GitHubRepositoryStateStore.digest("github.saved-view.cursor.v1\u0000$issued"))
+                        }
+                    )
                 )
             }
         }

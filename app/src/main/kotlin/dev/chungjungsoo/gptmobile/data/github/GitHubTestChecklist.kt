@@ -274,9 +274,13 @@ internal object GitHubTestChecklist {
                     execution["saved_view_correction_cursor_hash"] == JsonPrimitive(GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000${correctedCursor.content}")) &&
                     cursor.content.split(':').take(2) == correctedCursor.content.split(':').take(2)
                 if (nativeAltered) {
-                    if (receipt["dispatched"] != JsonPrimitive(false) || root["correction_call"] != recovery ||
-                        name != receipt.text("tool") || args.keys != setOf("view_cursor")
-                    ) return null
+                    if (receipt["dispatched"] != JsonPrimitive(false) ||
+                        root["correction_call"] != recovery ||
+                        name != receipt.text("tool") ||
+                        args.keys != setOf("view_cursor")
+                    ) {
+                        return null
+                    }
                 } else if (receipt["dispatched"] != JsonPrimitive(false) ||
                     root.text("schema") != "github.arguments.v1" ||
                     root.text("operation") != receipt.text("tool").githubOperationFamily() ||

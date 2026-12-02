@@ -575,10 +575,13 @@ internal object ToolArgumentValidator {
 
     /** A new read proposal preserves explicit immutable filters; it is not permission to consume a saved cursor. */
     internal fun pinnedRunsReadWithoutCursor(toolName: String, arguments: JsonObject): JsonObject? {
-        if (toolName.githubOperationFamily() != "github_ci" || arguments["action"] != JsonPrimitive("runs") ||
+        if (toolName.githubOperationFamily() != "github_ci" ||
+            arguments["action"] != JsonPrimitive("runs") ||
             arguments.keys.any { it !in setOf("action", "owner", "repo", "head_sha", "status", "per_page", "page", "view_cursor") } ||
             ("owner" in arguments) != ("repo" in arguments)
-        ) return null
+        ) {
+            return null
+        }
         val cursor = (arguments["view_cursor"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
         if (cursor.content.length > 512 || dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(arguments["head_sha"]) == null) return null
         if (listOf("owner", "repo").any { key -> key in arguments && (arguments[key] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } == null }) return null

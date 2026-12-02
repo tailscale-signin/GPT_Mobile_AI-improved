@@ -10,11 +10,13 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Android owns retries; only opaque hashes are stored in its unencrypted work database. */
 @HiltWorker
@@ -52,7 +54,7 @@ class PhoneRepositoryWarmupWorker @AssistedInject constructor(
     }
 
     companion object {
-        internal fun schedule(context: Context, key: String, plan: String, replace: Boolean, continuation: Boolean, cachedOnly: Boolean = false) {
+        internal suspend fun schedule(context: Context, key: String, plan: String, replace: Boolean, continuation: Boolean, cachedOnly: Boolean = false) {
             val constraints = Constraints.Builder().setRequiredNetworkType(if (cachedOnly) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build()
             val policy = when {
                 replace -> ExistingWorkPolicy.REPLACE
@@ -65,7 +67,10 @@ class PhoneRepositoryWarmupWorker @AssistedInject constructor(
                 .setInitialDelay(if (cachedOnly || !continuation) 0 else 1, TimeUnit.SECONDS)
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("github-phone-source-$key", policy, work).result.get(10, TimeUnit.SECONDS)
+            val accepted = withTimeoutOrNull(10_000L) {
+                WorkManager.getInstance(context).enqueueUniqueWork("github-phone-source-$key", policy, work).await()
+            }
+            check(accepted != null) { "Repository warmup scheduling was not acknowledged within its budget." }
         }
 
         internal fun cancel(context: Context, key: String) {

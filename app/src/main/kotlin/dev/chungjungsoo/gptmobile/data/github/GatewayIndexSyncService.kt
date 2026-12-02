@@ -50,7 +50,16 @@ class GatewayIndexSyncService @Inject constructor(
                             live.conversationGitHub[roomId] == selected
                     }
                 }
-                if (completed != true && capture != null) AppLogRecorder.recordCaptured(capture, "RepositoryIndex", structuredDiagnosticEventMessage("SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(completed, context = selected, recovery = recovery)), "W")
+                if (completed != true && capture != null) {
+                    val observation = GatewayIndexSyncObservation.deferred(completed, context = selected, recovery = recovery)
+                    val progressed = observation["reason"] == "PROGRESS_COMMITTED"
+                    AppLogRecorder.recordCaptured(
+                        capture,
+                        "RepositoryIndex",
+                        structuredDiagnosticEventMessage(if (progressed) "SYNC_PROGRESS" else "SYNC_DEFERRED", observation),
+                        if (progressed) "I" else "W"
+                    )
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -67,7 +76,20 @@ internal object GatewayIndexSyncObservation {
     enum class RemoteAcceptance { NOT_OBSERVED, UNKNOWN, CONFIRMED }
 
     data class Remote(val acceptance: RemoteAcceptance = RemoteAcceptance.NOT_OBSERVED, val revision: String? = null, val attemptHash: String? = null)
-    data class Recovery(val mirror: GatewayRepositoryIndexMirror.RecoveryObservation, val remote: Remote)
+    data class Recovery(
+        val mirror: GatewayRepositoryIndexMirror.RecoveryObservation,
+        val remote: Remote,
+        val committedPages: Int = 0,
+        val committedRevision: String? = null
+    ) {
+        val hasCommittedProgress: Boolean
+            get() = committedPages > 0 &&
+                committedRevision?.matches(Regex("[a-f0-9]{40}")) == true &&
+                mirror.transferRevision == committedRevision &&
+                mirror.transferState == GatewayRepositoryIndexMirror.TransferObservation.RETAINED &&
+                (mirror.transferOffset ?: 0) > 0 &&
+                mirror.transferCursorHash?.matches(Regex("[a-f0-9]{64}")) == true
+    }
 
     /** Only an original checkpoint confirmation proves acceptance; a successful status read does not. */
     fun remote(response: GatewayGraphResponse, revision: String): Remote = when {
@@ -116,8 +138,13 @@ internal object GatewayIndexSyncObservation {
                 repair = "CHECK_SAVED_INDEX"
             }
             null -> {
-                reason = if (completed == null) "SYNC_TIMEOUT" else "SYNC_NOT_COMPLETED"
-                repair = "INSPECT_SELECTED_REPOSITORY_INDEX"
+                val progressed = !reconcile && completed != true && recovery?.hasCommittedProgress == true
+                reason = when {
+                    progressed -> "PROGRESS_COMMITTED"
+                    completed == null -> "SYNC_TIMEOUT"
+                    else -> "SYNC_NOT_COMPLETED"
+                }
+                repair = if (progressed) "CONTINUE_SAVED_INDEX_TRANSFER" else "INSPECT_SELECTED_REPOSITORY_INDEX"
             }
             else -> {
                 reason = "SYNC_FAILED"
@@ -138,6 +165,7 @@ internal object GatewayIndexSyncObservation {
             put("snapshot_observation", recovery?.mirror?.snapshotState?.name ?: "NOT_OBSERVED")
             put("source_shards_observation", "NOT_RECHECKED")
             put("transfer_observation", recovery?.mirror?.transferState?.name ?: "NOT_OBSERVED")
+            if (recovery?.hasCommittedProgress == true) put("committed_pages_this_slice", recovery.committedPages)
             recovery?.mirror?.let { mirror ->
                 mirror.lastGoodRevision?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }?.let { put("last_good_revision", it) }
                 mirror.manifestRetained?.let { put("last_good_manifest_retained", it) }

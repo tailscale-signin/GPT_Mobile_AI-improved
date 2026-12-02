@@ -17,7 +17,7 @@ internal object GitHubTaskContextProjection {
     data class Result(val text: String, val source: Boolean, val documents: Boolean, val candidates: Boolean)
 
     fun render(repository: String, branch: String, sourceSha: String, receipt: JsonObject, availableTokens: Int): Result {
-        if (availableTokens <= 0) return Result("", false, false, false)
+        if (availableTokens <= 0 || !GitHubAnalysisEvidenceScope.matches(repository, sourceSha, receipt)) return Result("", false, false, false)
         val fields = buildJsonObject {
             put("repository", repository)
             put("branch", branch)
@@ -29,7 +29,7 @@ internal object GitHubTaskContextProjection {
             }
             (receipt["coverage"] as? JsonObject)?.let { coverage ->
                 coverage["tree_complete"]?.let { put("tree_complete", it) }
-                put("selection_coverage", JsonObject(coverage.filterKeys { it in setOf("selected_files", "selected_source_bytes", "selected_source_lines", "caller_files", "configuration_files", "exhaustive", "compiler_resolution") }))
+                put("selection_coverage", JsonObject(coverage.filterKeys { it in setOf("eligible_files", "indexed_files", "loaded_files", "selected_files", "selected_source_bytes", "selected_source_lines", "caller_files", "configuration_files", "selection_only", "exhaustive", "compiler_resolution") }))
             }
         }.toMutableMap()
         fun rows(key: String) = (fields[key] as? JsonArray).orEmpty()
@@ -58,7 +58,9 @@ internal object GitHubTaskContextProjection {
             }
             val ranges = deliveredSources()
             if (hadSelectionCoverage) {
+                val inventory = (fields["selection_coverage"] as? JsonObject).orEmpty().filterKeys { it in setOf("eligible_files", "indexed_files", "loaded_files", "selection_only") }
                 fields["selection_coverage"] = buildJsonObject {
+                    inventory.forEach { (key, value) -> put(key, value) }
                     put("selected_files", ranges.map { it["path"] }.distinct().size)
                     put("selected_source_bytes", ranges.sumOf { it.text("excerpt").toByteArray(Charsets.UTF_8).size })
                     put("selected_source_lines", ranges.sumOf { (it.integer("end_line") - it.integer("start_line") + 1).coerceAtLeast(0) })
@@ -92,11 +94,14 @@ internal object GitHubTaskContextProjection {
             if (remaining.isEmpty()) return false
             shortened++
             fun range(count: Int) = JsonObject(
-                original.filterKeys { it in setOf("path", "blob_sha", "total_lines", "matched_line", "source_data_only") } + buildJsonObject {
+                original.filterKeys { it in setOf("path", "blob_sha", "total_lines", "matched_line", "source_data_only", "source_sha", "commit_sha", "repository", "confidence") } + buildJsonObject {
                     put("start_line", original.integer("start_line") + offset)
                     put("end_line", original.integer("start_line") + offset + count - 1)
-                    put("excerpt", remaining.take(count).joinToString("\n"))
+                    val excerpt = remaining.take(count).joinToString("\n")
+                    put("excerpt", excerpt)
+                    put("content_sha256", GitHubRepositoryStateStore.digest(excerpt))
                     put("range_complete", false)
+                    put("window_truncated", true)
                     if (key == "documents") put("section_complete", false)
                 }
             )
@@ -142,7 +147,7 @@ internal object GitHubTaskContextProjection {
                     fields.remove(key)
                     omitted++
                     original?.takeIf { it.text("path").isNotBlank() && it.text("blob_sha").isNotBlank() }?.let {
-                        fields["source_read_candidates"] = JsonArray(listOf(JsonObject(it.filterKeys { key -> key in setOf("path", "blob_sha", "start_line", "end_line", "matched_line", "read_required") } + ("deferred_reason" to JsonPrimitive("REQUEST_CONTEXT_BUDGET")))))
+                        fields["source_read_candidates"] = JsonArray(listOf(JsonObject(it.filterKeys { key -> key in setOf("path", "blob_sha", "start_line", "end_line", "matched_line", "source_sha", "commit_sha", "repository") } + mapOf("deferred_reason" to JsonPrimitive("REQUEST_CONTEXT_BUDGET"), "read_required" to JsonPrimitive(true)))))
                     }
                 }
                 else -> return Result("", false, false, false)

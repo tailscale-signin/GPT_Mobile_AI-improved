@@ -52,6 +52,13 @@ class GitHubTaskContextPacketTest {
         assertEquals(JsonPrimitive("UTF8_BYTES_DIVIDED_BY_THREE"), packet["token_estimate_basis"])
     }
 
+    @Test fun trimmedPacketCannotClaimCompleteDeliveredSelection() = runBlocking {
+        val packet = bundle(4096)
+        assertEquals(JsonPrimitive(true), packet["selection_truncated"])
+        assertEquals(JsonPrimitive(false), packet["source_complete"])
+        assertEquals(JsonPrimitive("DELIVERED_TASK_SELECTION"), packet["source_completeness_scope"])
+    }
+
     @Test fun fullDetailRetainsDiagnosticsWithoutChangingSourceIdentity() = runBlocking {
         val full = bundle(24_000, verbose = true)
         assertEquals(JsonPrimitive("FULL"), full["projection"])

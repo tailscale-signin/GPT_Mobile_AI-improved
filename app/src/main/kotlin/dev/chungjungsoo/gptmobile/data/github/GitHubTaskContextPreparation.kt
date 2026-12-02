@@ -116,7 +116,9 @@ class GitHubTaskContextPreparation @Inject constructor(
         if (accessChanged) return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_CHANGED)
         if (receipt == null) return PreparedRepositoryContext(RepositoryContextAvailability.DEADLINE)
         if (connections.getConnection(context.connectionUid) != connection) return PreparedRepositoryContext(RepositoryContextAvailability.ACCESS_CHANGED)
-        if (!(receipt["source_sha"] as? JsonPrimitive)?.contentOrNull.equals(context.commitSha, ignoreCase = true)) {
+        if (!(receipt["source_sha"] as? JsonPrimitive)?.contentOrNull.equals(context.commitSha, ignoreCase = true) ||
+            !GitHubAnalysisEvidenceScope.matches(context.repository.fullName, context.commitSha, receipt)
+        ) {
             return PreparedRepositoryContext(RepositoryContextAvailability.FAILED)
         }
         val paths = receipt["source_read_candidates"] as? JsonArray

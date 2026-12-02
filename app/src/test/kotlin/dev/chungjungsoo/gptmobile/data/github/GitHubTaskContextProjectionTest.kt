@@ -108,6 +108,37 @@ class GitHubTaskContextProjectionTest {
         assertEquals(JsonPrimitive(false), range["range_complete"])
     }
 
+    @Test fun contradictoryPacketOrRowRevisionAndContentHashAreRejected() {
+        val conflicting = "c".repeat(40)
+        val original = source()
+        val invalid = listOf(
+            JsonObject(receipt() + ("commit_sha" to JsonPrimitive(conflicting))),
+            receipt(JsonObject(original + ("source_sha" to JsonPrimitive(conflicting)))),
+            receipt(JsonObject(original + ("repository" to JsonPrimitive("other/repo")))),
+            receipt(JsonObject(original + ("content_sha256" to JsonPrimitive("0".repeat(64)))))
+        )
+        for (input in invalid) {
+            val fitted = render(input, 4000)
+            assertFalse(fitted.source)
+            assertEquals("", fitted.text)
+        }
+    }
+
+    @Test fun shortenedSourceRecomputesItsHashAndRetainsExplicitRevision() {
+        val original = source()
+        val range = JsonObject(
+            original + mapOf(
+                "source_sha" to JsonPrimitive(sourceSha),
+                "content_sha256" to JsonPrimitive(GitHubRepositoryStateStore.digest((original["excerpt"] as JsonPrimitive).content))
+            )
+        )
+        val fitted = render(receipt(range), 500)
+        assertTrue(fitted.source)
+        val delivered = (data(fitted)["selected_ranges"] as JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive(sourceSha), delivered["source_sha"])
+        assertEquals(JsonPrimitive(GitHubRepositoryStateStore.digest((delivered["excerpt"] as JsonPrimitive).content)), delivered["content_sha256"])
+    }
+
     @Test fun unfitSourceRemainsAnUnreadPointerAndTinyAllowancesRemainEmpty() {
         val oversizedLine = source(listOf("x".repeat(3000)))
         val fitted = render(receipt(oversizedLine), 450)

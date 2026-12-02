@@ -46,6 +46,10 @@ internal object GitHubTaskContextPacket {
             val source = ranges.filter { it["excerpt"] is JsonPrimitive && it["read_required"] != JsonPrimitive(true) }
             fields["selected_paths"] = JsonArray(ranges.mapNotNull { it["path"] }.distinct())
             fields["selection_truncated"] = JsonPrimitive(selectionTruncated)
+            if (selectionTruncated && "source_complete" in fields) {
+                fields["source_complete"] = JsonPrimitive(false)
+                fields["source_completeness_scope"] = JsonPrimitive("DELIVERED_TASK_SELECTION")
+            }
             fields["coverage"] = JsonObject(
                 (fields["coverage"] as? JsonObject).orEmpty() + buildJsonObject {
                     put("selected_files", source.map { it["path"] }.distinct().size)
@@ -97,7 +101,7 @@ internal object GitHubTaskContextPacket {
             val originals = rows(key).toList()
             val row = originals.last() as? JsonObject
             val excerpt = row?.text("excerpt").orEmpty()
-            val lines = excerpt.split('\n')
+            val lines = excerpt.split('\n').let { if (row?.get("range_complete") == JsonPrimitive(false)) it.dropLast(1) else it }
             val start = row?.number("start_line") ?: 0
             val matched = row?.number("matched_line")?.takeIf { it > 0 }
             val offset = matched?.minus(start) ?: 0
@@ -137,7 +141,7 @@ internal object GitHubTaskContextPacket {
             fields[key] = JsonArray(originals.dropLast(1))
             if (originals.size == 1 && row != null) {
                 val pointer = JsonObject(
-                    row.filterKeys { it in setOf("path", "blob_sha", "start_line", "end_line", "matched_line") } + buildJsonObject {
+                    row.filterKeys { it in setOf("path", "blob_sha", "start_line", "end_line", "matched_line", "source_sha", "commit_sha", "repository") } + buildJsonObject {
                         put("source_loaded", true)
                         put("source_delivered", false)
                         put("read_required", true)

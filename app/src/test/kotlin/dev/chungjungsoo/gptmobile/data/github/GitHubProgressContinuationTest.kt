@@ -409,6 +409,59 @@ class GitHubProgressContinuationTest {
         }
     }
 
+    @Test fun nativeComparisonGapCanResumeOnlyItsExactAuthorizedReadWithoutModelReplay() {
+        val base = "a".repeat(40)
+        val head = "b".repeat(40)
+        val generation = GitHubComparisonPage.newGeneration(false)
+        val args = Json.parseToJsonElement("""{"action":"changes","owner":"owner","repo":"repo","base_sha":"$base","commit_sha":"$head","page":4,"per_page":2}""").jsonObject
+        val data = Json.parseToJsonElement("""{"owner":"owner","repo":"repo","base_sha":"$base","head_sha":"$head","reason":"PAGINATION_CONTINUATION_OMITTED","tree_complete":true,"complete":false,"has_more":false,"upstream_has_more":false,"page":4,"effective_per_page":2,"files_total":7,"files":[{"filename":"src/Last.kt"}],"pagination_progress":{"schema":"github.pagination-progress.v1","complete":false,"contiguous_from_first_page":false,"upstream_changed_during_traversal":false,"remote_page":4,"terminal_page":4,"reported_total":7,"first_unobserved_page":2,"remote_pages_observed":[1,3,4],"upstream_rows_returned":1,"operation_id":"${generation.identity}"}}""").jsonObject
+        val expected = requireNotNull(GitHubComparisonPage.gapArguments(args, data, JsonPrimitive(2)))
+        val failure = buildJsonObject {
+            put("tool", "github_context")
+            put("trusted", true)
+            put("binding", "selected")
+            put("repository", "owner/repo")
+            put("dispatched", true)
+            put("success", false)
+            put("error_code", "GITHUB_PAGINATION_INCOMPLETE")
+            put("arguments", args)
+            put("execution", requireNotNull(GitHubComparisonPage.withGeneration(null, generation)))
+            put("result", data)
+        }
+        val verdict = JsonObject(report() + buildJsonObject {
+            put("binding", "selected")
+            put("stage_budget", buildJsonObject { put("acquisition_allowed", true) })
+        })
+        val tools = listOf(GitHubOperationTool.definition("github_context"))
+        val observations = mapOf("gap" to failure)
+        fun next(rows: Map<String, JsonObject> = observations, candidate: JsonObject = verdict, available: List<AgentToolDefinition> = tools, calls: Int = 30, millis: Long = 1000) =
+            GitHubExecutionContinuation.nextComparisonGapRead(candidate, rows, available, calls, millis)
+        val call = requireNotNull(next())
+        assertEquals("github_context", call.name)
+        assertEquals(expected, call.arguments)
+        assertEquals(call.callId, requireNotNull(next()).callId)
+        assertFalse(GitHubExecutionContinuation.canResume(verdict, observations, 30, 1000))
+        assertTrue(GitHubExecutionContinuation.progressKeys(observations).isEmpty())
+        assertEquals(null, next(available = emptyList()))
+        assertEquals(null, next(calls = 1))
+        assertEquals(null, next(millis = 0))
+        assertEquals(null, next(candidate = JsonObject(verdict + ("binding" to JsonPrimitive("foreign")))))
+        assertEquals(null, next(candidate = JsonObject(verdict + ("task_outcome" to JsonPrimitive("BLOCKED")))))
+        assertEquals(null, next(candidate = JsonObject(verdict + ("stage_budget" to buildJsonObject { put("acquisition_allowed", false) }))))
+        val attempted = JsonObject(failure + ("arguments" to expected))
+        assertEquals(null, next(rows = linkedMapOf("attempted" to attempted, "gap" to failure)))
+        for (change in listOf(
+            mapOf("trusted" to JsonPrimitive(false)),
+            mapOf("verification_eligible" to JsonPrimitive(false)),
+            mapOf("shared_result" to JsonPrimitive(true)),
+            mapOf("repository" to JsonPrimitive("foreign/repo")),
+            mapOf("repository_role" to JsonPrimitive("READ_SOURCE")),
+            mapOf("execution" to requireNotNull(GitHubComparisonPage.withGeneration(null, GitHubComparisonPage.newGeneration(false))))
+        )) {
+            assertEquals(null, next(rows = mapOf("gap" to JsonObject(failure + change))))
+        }
+    }
+
     @Test fun budgetApprovalAndUncertainOutcomesCannotAutomaticallyContinue() {
         val receipts = mapOf("one" to receipt())
         assertTrue(GitHubExecutionContinuation.canResume(report(), receipts, 10, 1000))

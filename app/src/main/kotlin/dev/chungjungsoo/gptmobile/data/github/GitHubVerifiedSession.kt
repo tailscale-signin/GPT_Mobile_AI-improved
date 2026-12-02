@@ -2146,6 +2146,34 @@ internal class GitHubVerifiedSession(
             ((report["stage_budget"] as? JsonObject)?.get("acquisition_allowed") == JsonPrimitive(true) || verificationRead)
         val currentSessionReview = GitHubRequestCompletion.requiresLiveSessionReviewRefresh(task)
         if (partial &&
+            originalFailure == null &&
+            publication.extractionFailure == null &&
+            !delegate.handlesToolsInternally &&
+            (GitHubRequestCompletion.requiresRepositoryEvidence(task) || currentSessionReview)
+        ) {
+            val next = GitHubExecutionContinuation.nextComparisonGapRead(
+                report,
+                retained,
+                continuationTools.filter { evidence.trustsTool(it.name) },
+                remainingToolCalls(),
+                evidence.remainingTaskMillis()
+            )
+            if (next != null) {
+                validatePublication()
+                evidence.retainVerdict(JsonObject(report + ("response_delivered" to JsonPrimitive(false))))
+                correctionProgress = currentProgress
+                progressCorrections++
+                refreshVerificationCriteria(report)
+                reservedVerificationReads = verificationRead
+                readOnlyEvidenceRecovery = true
+                lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+                progress("Recovering the exact unread comparison page from retained native evidence")
+                emit(next)
+                emit(ProviderEvent.Completed)
+                return
+            }
+        }
+        if (partial &&
             (
                 report["observation_state"] != JsonPrimitive("WAITING_FOR_CI") ||
                     dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.activeDecision(report)?.get("reason") == JsonPrimitive("INDEPENDENT_DURING_CI")

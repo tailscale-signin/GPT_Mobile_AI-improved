@@ -488,6 +488,75 @@ internal object GitHubExecutionContinuation {
         remainingMillis: Long?,
         allowVerificationResume: Boolean = false,
         initialRead: Boolean = false
+    ): Boolean = canResumeInternal(report, receipts, remainingCalls, remainingMillis, allowVerificationResume, initialRead)
+
+    /**
+     * A failed comparison is not progress or success, but its validated native
+     * gap can supply one exact read. Do not reopen model-driven execution or
+     * authorize a new write merely because a pagination correction exists.
+     */
+    fun nextComparisonGapRead(
+        report: JsonObject,
+        receipts: Map<String, JsonObject>,
+        tools: List<AgentToolDefinition>,
+        remainingCalls: Int?,
+        remainingMillis: Long?
+    ): ProviderEvent.ToolCall? {
+        if (report["observation_state"] == JsonPrimitive("WAITING_FOR_CI")) return null
+        val budget = report["stage_budget"] as? JsonObject ?: return null
+        if (budget["acquisition_allowed"] != JsonPrimitive(true) && !GitHubNextActionPolicy.verificationOnly(report)) return null
+        val latest = receipts.values.lastOrNull() ?: return null
+        val name = (latest["tool"] as? JsonPrimitive)?.content ?: return null
+        val binding = (latest["binding"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank) ?: return null
+        if (report["binding"]?.let { it != JsonPrimitive(binding) } == true ||
+            latest["trusted"] != JsonPrimitive(true) ||
+            latest["verification_eligible"] == JsonPrimitive(false) ||
+            latest["success"] != JsonPrimitive(false) ||
+            latest["shared_result"] == JsonPrimitive(true) ||
+            latest["source_observation_receipt_id"] != null ||
+            latest["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+            latest["error_code"] != JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") ||
+            name.githubOperationFamily() != "github_context" ||
+            !GitHubComparisonCoverage.retainedGapPage(latest)
+        ) return null
+        val generation = GitHubComparisonPage.generation(latest["execution"] as? JsonObject) ?: return null
+        val data = GitHubSemanticSummary.data(latest["result"] as? JsonObject ?: return null)
+        val progress = data["pagination_progress"] as? JsonObject ?: return null
+        if (progress["operation_id"] != JsonPrimitive(generation.identity) ||
+            latest["repository"] != JsonPrimitive("${(data["owner"] as? JsonPrimitive)?.content}/${(data["repo"] as? JsonPrimitive)?.content}")
+        ) return null
+        val recipe = GitHubTestChecklist.issuedPages(latest).singleOrNull() ?: return null
+        val args = recipe["arguments"] as? JsonObject ?: return null
+        if (recipe["tool"] != JsonPrimitive(name) ||
+            !dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.immutableRead(name, args) ||
+            !GitHubAuthorizationBoundary.isReplayableRead(name, args) ||
+            GitHubAuthorizationBoundary.isBranchSelection(name, args)
+        ) return null
+        val tool = tools.singleOrNull { it.modelVisible && it.name == name } ?: return null
+        if (ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty()) return null
+        if (receipts.values.any { row ->
+                row["trusted"] == JsonPrimitive(true) &&
+                    row["binding"] == latest["binding"] &&
+                    row["repository"] == latest["repository"] &&
+                    row["tool"] == JsonPrimitive(name) &&
+                    (row["arguments"] == args || GitHubTestChecklist.sameCall(row, recipe, latest))
+            } ||
+            GitHubPendingApproval.snapshot(receipts).isNotEmpty() ||
+            receipts.values.any { GitHubExecutionLedger.receiptState(it) == GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME }
+        ) return null
+        if (!canResumeInternal(report, receipts, remainingCalls, remainingMillis, allowBoundReadRecovery = true)) return null
+        val key = GitHubEvidenceBook.digest("$binding|${generation.identity}|$recipe").take(24)
+        return ProviderEvent.ToolCall("acceptance-comparison-gap-$key", name, args)
+    }
+
+    private fun canResumeInternal(
+        report: JsonObject,
+        receipts: Map<String, JsonObject>,
+        remainingCalls: Int?,
+        remainingMillis: Long?,
+        allowVerificationResume: Boolean = false,
+        initialRead: Boolean = false,
+        allowBoundReadRecovery: Boolean = false
     ): Boolean {
         val ledger = report["execution_ledger"] as? JsonObject ?: return false
         val decision = GitHubNextActionPolicy.activeDecision(report)
@@ -522,7 +591,8 @@ internal object GitHubExecutionContinuation {
             (latest["tool"] == JsonPrimitive(GitHubAuthorizedCatalog.TOOL) || ciSelectorRecovery(latest) != null) &&
             latest["dispatched"] == JsonPrimitive(false) &&
             latest["error_code"] == JsonPrimitive("INVALID_ARGUMENTS")
-        return lastState == GitHubExecutionLedger.ReceiptState.COMPLETED || rejectedDiscovery
+        return lastState == GitHubExecutionLedger.ReceiptState.COMPLETED || rejectedDiscovery ||
+            allowBoundReadRecovery && lastState in setOf(GitHubExecutionLedger.ReceiptState.FAILED, GitHubExecutionLedger.ReceiptState.PRECHECK_REJECTED)
     }
 
     fun incompleteMessage(report: JsonObject, receipts: Map<String, JsonObject>): String {

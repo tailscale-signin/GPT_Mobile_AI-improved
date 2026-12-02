@@ -298,6 +298,31 @@ class GitHubReviewProgressTest {
         assertNotNull(GitHubReviewComparison.incompleteReason(task, rows))
     }
 
+    @Test fun separatedHunksRemainPendingAfterTheFirstChangedRegionAndNearbyHunksShareAWindow() {
+        val files = listOf(
+            json("""{"filename":"src/A.kt","status":"modified","patch":"@@ -400,4 +500,5 @@\n@@ -430,2 +540,2 @@\n@@ -1000,3 +1300,4 @@"}"""),
+            json("""{"filename":"src/B.kt","status":"modified","patch":"@@ -10,3 +20,5 @@"}""")
+        )
+        val rows = linkedMapOf("status" to status(), "compare" to comparison(files))
+        val first = GitHubReviewSourceQueue.plan(task, mapOf("compare" to rows.getValue("compare")), rows, base, head, "owner/repo", "selected")
+        assertEquals(JsonPrimitive(6), first.checkpoint["total_windows"])
+        assertEquals(JsonPrimitive("SEPARATED_HUNKS_FAIR_FILE_ORDER"), first.checkpoint["window_selection"])
+        val headRead = first.recipes.single { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(head) }.getValue("arguments").jsonObject
+        val baseRead = first.recipes.single { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(base) }.getValue("arguments").jsonObject
+        fun starts(args: JsonObject) = (args["ranges"] as JsonArray).map { it.jsonObject["path"] to it.jsonObject["start_line"] }
+        assertEquals(listOf("src/A.kt" to 480, "src/B.kt" to 1, "src/A.kt" to 1280).map { JsonPrimitive(it.first) to JsonPrimitive(it.second) }, starts(headRead))
+        assertEquals(listOf("src/A.kt" to 380, "src/B.kt" to 1, "src/A.kt" to 980).map { JsonPrimitive(it.first) to JsonPrimitive(it.second) }, starts(baseRead))
+        rows["first-head"] = receipt("github_read", JsonObject(headRead + ("ranges" to JsonArray((headRead["ranges"] as JsonArray).take(1)))), json("{}"))
+        val remaining = GitHubReviewSourceQueue.plan(task, mapOf("compare" to rows.getValue("compare")), rows, base, head, "owner/repo", "selected")
+        assertEquals(JsonPrimitive(1), remaining.checkpoint["attempted_windows"])
+        assertEquals(JsonPrimitive(5), remaining.checkpoint["remaining_windows"])
+        val nextHead = remaining.recipes.single { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(head) }.getValue("arguments").jsonObject
+        assertEquals(listOf("src/B.kt" to 1, "src/A.kt" to 1280).map { JsonPrimitive(it.first) to JsonPrimitive(it.second) }, starts(nextHead))
+        val preview = GitHubReviewSourceQueue.plan(task, mapOf("compare" to rows.getValue("compare")), emptyMap(), base, head, "owner/repo", "selected", preview = true)
+        assertEquals(JsonPrimitive(2), preview.checkpoint["total_windows"])
+        assertEquals(JsonPrimitive("FIRST_HUNK_PREVIEW"), preview.checkpoint["window_selection"])
+    }
+
     @Test fun restoredReviewReplenishesAllWavesWithoutAcceptingForeignReadsOrClaimingCompletion() {
         val files = (1..12).map { json("""{"filename":"src/File$it.kt","status":"modified"}""") }
         val rows = linkedMapOf("status" to status(), "compare" to comparison(files))

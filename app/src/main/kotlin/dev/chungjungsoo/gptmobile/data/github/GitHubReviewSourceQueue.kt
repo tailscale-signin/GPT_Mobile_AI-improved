@@ -44,17 +44,33 @@ internal object GitHubReviewSourceQueue {
         } else {
             (ranked.take(2) + listOfNotNull(ranked.firstOrNull { test.containsMatchIn(it.text("filename")) }) + ranked).distinctBy { it.text("filename") }
         }
-        val windows = ordered.flatMap { row ->
-            val match = hunk.find(row.text("patch"))
-            fun start(group: Int) = ((match?.groupValues?.get(group)?.toIntOrNull() ?: 1) - 20).coerceAtLeast(1)
-            buildList {
-                if (row.text("status") != "removed") add(Window(head, row.text("filename"), start(2)))
-                if (row.text("status") != "added") {
-                    val previous = row.text("previous_filename").takeIf(::validPath) ?: row.text("filename")
-                    add(Window(base, previous, start(1)))
+        // Read the first changed region of each ranked file before later
+        // separated hunks. Nearby hunks share a window; the early preview
+        // remains one small paired sample and never exhausts the inventory.
+        val byFile = ordered.map { row ->
+            val matches = if (preview) listOfNotNull(hunk.find(row.text("patch"))) else hunk.findAll(row.text("patch")).toList()
+            fun starts(group: Int): List<Int> {
+                val lines = matches.mapNotNull { it.groupValues[group].toIntOrNull() }.distinct().sorted()
+                if (lines.isEmpty()) return listOf(1)
+                val selected = mutableListOf<Int>()
+                for (line in lines) {
+                    val start = (line - 20).coerceAtLeast(1)
+                    if (selected.lastOrNull()?.let { line.toLong() < it.toLong() + windowLines } != true) selected += start
+                }
+                return selected
+            }
+            val headStarts = if (row.text("status") == "removed") emptyList() else starts(2)
+            val baseStarts = if (row.text("status") == "added") emptyList() else starts(1)
+            val previous = row.text("previous_filename").takeIf(::validPath) ?: row.text("filename")
+            (0 until maxOf(headStarts.size, baseStarts.size)).map { index ->
+                buildList {
+                    headStarts.getOrNull(index)?.let { add(Window(head, row.text("filename"), it)) }
+                    baseStarts.getOrNull(index)?.let { add(Window(base, previous, it)) }
                 }
             }
-        }.distinct()
+        }
+        val windows = (0 until (byFile.maxOfOrNull { it.size } ?: 0))
+            .flatMap { index -> byFile.flatMap { it.getOrNull(index).orEmpty() } }.distinct()
         val roots = GitHubTestChecklist.paginationReceipts(receipts) { row ->
             val args = row["arguments"] as? JsonObject ?: JsonObject(emptyMap())
             row.text("tool").githubOperationFamily() == "github_read" &&
@@ -128,6 +144,8 @@ internal object GitHubReviewSourceQueue {
                 put("window_lines", windowLines)
                 put("selected_windows", selected.size)
                 put("total_windows", windows.size)
+                put("window_selection", if (preview) "FIRST_HUNK_PREVIEW" else "SEPARATED_HUNKS_FAIR_FILE_ORDER")
+                put("window_coverage_scope", "Observed patch hunk starts or file headers; not full changed-line or correctness coverage.")
                 put("remaining_windows", unattempted.size)
                 put("attempted_windows", windows.count(::attempted))
                 put("pending_windows", pending.size)

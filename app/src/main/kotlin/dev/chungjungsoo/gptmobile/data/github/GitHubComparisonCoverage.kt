@@ -176,7 +176,8 @@ internal object GitHubComparisonCoverage {
     }
 
     private fun identity(row: JsonObject): String {
-        val query = GitHubTestChecklist.comparisonPageArguments(row.text("tool"), arguments(row), row.text("repository"), GitHubComparisonPage.observedSize(data(row)) ?: -1)
+        val observed = data(row)
+        val query = GitHubTestChecklist.comparisonPageArguments(row.text("tool"), arguments(row), row.text("repository"), GitHubComparisonPage.observedSize(observed) ?: -1, observed)
             .filterKeys { it !in setOf("page", "verify_live", "refresh", "response_detail") }
         return GitHubEvidenceBook.digest(
             buildJsonObject {

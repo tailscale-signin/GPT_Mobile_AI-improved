@@ -7,7 +7,8 @@ import java.util.concurrent.CancellationException
 internal class PocketCaptionWorker(
     private val openAligner: (() -> Unit) -> PocketCaptionAlignmentEngine?,
     private val onCleanupFailed: (Throwable) -> Unit,
-    private val nanoTime: () -> Long = System::nanoTime
+    private val nanoTime: () -> Long = System::nanoTime,
+    private val maxPendingWindows: Int = 1
 ) : AutoCloseable {
     internal class Request(
         val text: String,
@@ -22,7 +23,7 @@ internal class PocketCaptionWorker(
 
     private val state = Object()
     private var thread: Thread? = null
-    private var pending: Request? = null
+    private val pending = ArrayDeque<Request>()
     private var running: Request? = null
     private var stopping = false
     private var aligner: PocketCaptionAlignmentEngine? = null
@@ -32,6 +33,10 @@ internal class PocketCaptionWorker(
     private var interrupted = false
     private var yielded = false
     private var recentWorkMs = 750L
+
+    init {
+        require(maxPendingWindows in 1..3)
+    }
 
     /** The existing AudioTrack poll preempts inference before optional work drains speech's reserve. */
     fun updatePlayback(state: VoiceCaptionPlaybackState) {
@@ -47,7 +52,7 @@ internal class PocketCaptionWorker(
         }
     }
 
-    /** At most one running and one pending window. Old pending metadata yields to current speech. */
+    /** Bounded PCM copies in source order. Under overload, discard the oldest waiting window. */
     fun submit(request: Request) {
         val dropped: Request?
         synchronized(state) {
@@ -56,8 +61,8 @@ internal class PocketCaptionWorker(
                 request.discarded()
                 return
             }
-            dropped = pending
-            pending = request
+            dropped = if (pending.size == maxPendingWindows) pending.removeFirst() else null
+            pending.addLast(request)
             if (thread == null) {
                 thread = Thread(::run, "PocketCaptionAlignment").apply {
                     isDaemon = true
@@ -75,29 +80,28 @@ internal class PocketCaptionWorker(
 
     /** Invalidate work without joining native inference or acquiring the speech engine gate. */
     fun cancel() {
-        val dropped: Request?
+        val dropped: List<Request>
         synchronized(state) {
-            dropped = pending
-            pending = null
+            dropped = pending.toList()
+            pending.clear()
             interrupted = true
             // The native owner cannot complete, retire or start another invocation between
             // this ownership check and cancel. cancel() itself never waits for inference.
             activeAlignment?.cancel()
             state.notifyAll()
         }
-        dropped?.samples?.fill(0f)
+        dropped.forEach { it.samples.fill(0f) }
     }
 
     private fun run() {
         try {
             while (true) {
                 val request = synchronized(state) {
-                    while (pending == null && !stopping) state.wait()
+                    while (pending.isEmpty() && !stopping) state.wait()
                     if (stopping) {
                         null
                     } else {
-                        checkNotNull(pending).also {
-                            pending = null
+                        pending.removeFirst().also {
                             running = it
                             interrupted = false
                             yielded = false
@@ -116,8 +120,8 @@ internal class PocketCaptionWorker(
     private fun finishWorker() {
         if (synchronized(state) { cleanupFailure == null }) retireAligner()
         synchronized(state) {
-            pending?.samples?.fill(0f)
-            pending = null
+            pending.forEach { it.samples.fill(0f) }
+            pending.clear()
             running = null
             state.notifyAll()
         }
@@ -205,12 +209,15 @@ internal class PocketCaptionWorker(
         while (true) {
             checkRequest(request)
             synchronized(state) {
-                if (pending != null) {
+                // Multilingual windows must be processed in speech order whenever the
+                // reserve permits it. A newer window alone is not a reason to abandon
+                // the earlier words. Under sustained pressure, advance to fresher work.
+                if (maxPendingWindows > 1 && hasSpeechReserve(opening)) return
+                if (pending.size >= maxPendingWindows) {
                     yielded = true
                     throw CancellationException("Newer Pocket caption window is ready")
                 }
-                // No artificial audio delay: only this optional worker waits. A completed
-                // speech producer can spend its remaining playback time on the final cues.
+                // No artificial audio delay: only this optional worker waits.
                 if (hasSpeechReserve(opening)) return
                 state.wait(25)
             }

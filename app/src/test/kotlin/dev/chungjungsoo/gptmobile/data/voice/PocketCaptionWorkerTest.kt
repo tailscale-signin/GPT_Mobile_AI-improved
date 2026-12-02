@@ -17,6 +17,75 @@ import org.junit.Test
 /** Background ownership and request policy with controlled, bounded native callbacks. */
 class PocketCaptionWorkerTest {
     @Test
+    fun multilingualWindowsKeepSpeechOrderWhenReserveRecovers() {
+        val inspected = CountDownLatch(1)
+        val completed = CountDownLatch(3)
+        val inferred = CopyOnWriteArrayList<Float>()
+        val discarded = AtomicInteger()
+        val worker = PocketCaptionWorker({
+            object : PocketCaptionAlignmentEngine {
+                override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment {
+                    inferred += samples.first()
+                    return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+                }
+
+                override fun close() = Unit
+            }
+        }, { error("Unexpected cleanup failure") }, maxPendingWindows = 3)
+        val samples = (1..3).map { value -> FloatArray(4_000) { value.toFloat() } }
+        try {
+            worker.updatePlayback(VoiceCaptionPlaybackState(100, 900, true))
+            worker.submit(request(samples[0], checkActive = { inspected.countDown() }, discarded = { discarded.incrementAndGet() }) { completed.countDown() })
+            assertTrue(inspected.await(3, TimeUnit.SECONDS))
+            for (index in 1..2) {
+                worker.submit(request(samples[index], discarded = { discarded.incrementAndGet() }) { completed.countDown() })
+            }
+            assertEquals(0, discarded.get())
+            assertTrue(inferred.isEmpty())
+            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 900, false))
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+        } finally {
+            worker.close()
+        }
+        assertEquals(listOf(1f, 2f, 3f), inferred)
+        assertEquals(0, discarded.get())
+        assertTrue(samples.all { it.all { sample -> sample == 0f } })
+    }
+
+    @Test
+    fun multilingualQueueRemainsBoundedAndCancellationWipesEveryPendingWindow() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val discarded = AtomicInteger()
+        val completed = AtomicInteger()
+        val samples = (1..5).map { value -> FloatArray(4_000) { value.toFloat() } }
+        val worker = PocketCaptionWorker({
+            aligner {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+            }
+        }, { error("Unexpected cleanup failure") }, maxPendingWindows = 3)
+        try {
+            worker.submit(request(samples[0]) { completed.incrementAndGet() })
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            for (index in 1..4) {
+                worker.submit(request(samples[index], discarded = { discarded.incrementAndGet() }) { completed.incrementAndGet() })
+            }
+            assertEquals(1, discarded.get())
+            assertTrue(samples[1].all { it == 0f })
+            assertTrue(samples[0].all { it == 1f })
+            worker.cancel()
+            assertTrue(samples.drop(1).all { it.all { sample -> sample == 0f } })
+        } finally {
+            release.countDown()
+            worker.close()
+        }
+        assertEquals(0, completed.get())
+        assertTrue(samples.all { it.all { sample -> sample == 0f } })
+    }
+
+    @Test
     fun lowSpeechReserveDefersModelOpeningAndKeepsOnlyTheNewestWindow() {
         val inspected = CountDownLatch(1)
         val completed = CountDownLatch(1)

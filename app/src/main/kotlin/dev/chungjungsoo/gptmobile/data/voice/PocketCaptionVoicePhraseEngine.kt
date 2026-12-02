@@ -17,7 +17,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     private val captionImplementationId: String? = null,
     private val captionModelSha256: String? = null,
     private val sourceWordTiming: Boolean = delegate.supportsIncrementalInput,
-    private val acousticContextFrames: Int = 0
+    private val acousticContextFrames: Int = 0,
+    private val maxPendingCaptionWindows: Int = 1
 ) : VoicePhraseEngine by delegate {
     constructor(delegate: VoicePhraseEngine, modelStore: PocketCaptionModelStore, onNativeCleanupFailed: (Any) -> Unit = {}) : this(
         delegate,
@@ -40,7 +41,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
 
     @Volatile private var attempt: CaptionAttempt? = null
 
-    private val worker = PocketCaptionWorker(openAligner, ::quarantine, nanoTime)
+    private val worker = PocketCaptionWorker(openAligner, ::quarantine, nanoTime, maxPendingCaptionWindows)
 
     override val supportsIncrementalInput: Boolean get() = delegate.supportsIncrementalInput
     override val executionProgress: VoiceSpeechProgress? get() = delegate.executionProgress

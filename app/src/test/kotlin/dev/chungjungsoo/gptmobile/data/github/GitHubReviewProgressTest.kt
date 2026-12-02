@@ -88,6 +88,23 @@ class GitHubReviewProgressTest {
             assertNull(ambiguous.nextCall)
             assertEquals(JsonPrimitive("PR_SELECTION_REQUIRED"), ambiguous.checkpoint["state"])
         }
+        // Creation time, not last update or list order, resolves an explicit
+        // newest-PR request when the complete inventory has multiple open PRs.
+        val complete = json("""{"items":[{"number":2652,"state":"open","created_at":"2026-11-27T10:00:00Z","updated_at":"2026-12-02T10:00:00Z"},{"number":2653,"state":"open","created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-01T10:00:00Z"}],"total_count":2,"has_more":false}""")
+        val newest = requireNotNull(GitHubReviewComparison.plan(request, authorized, mapOf("list" to receipt(pull.name, initial.arguments, complete)))?.nextCall)
+        assertEquals(JsonPrimitive("context"), newest.arguments["action"])
+        assertEquals(JsonPrimitive(2653), newest.arguments["pull_number"])
+        for (invalid in listOf(
+            """{"items":[{"number":2652,"state":"open","created_at":"2026-12-01T10:00:00Z"},{"number":2653,"state":"open","created_at":"2026-12-01T10:00:00Z"}],"has_more":false}""",
+            """{"items":[{"number":2652,"state":"open","created_at":"2026-11-27T10:00:00Z"},{"number":2652,"state":"open","created_at":"2026-12-01T10:00:00Z"}],"has_more":false}""",
+            """{"items":[{"number":2652,"state":"open","created_at":"2026-11-27T10:00:00Z"},{"number":2653,"state":"open","created_at":"not-a-date"}],"has_more":false}""",
+            """{"items":[{"number":2652,"state":"open","created_at":"2026-11-27T10:00:00Z"},{"number":2653,"state":"open","created_at":"2026-12-01T10:00:00Z"}],"total_count":3,"has_more":false}""",
+            """{"items":[{"number":2652,"state":"open","created_at":"2026-11-27T10:00:00Z"},{"number":2653,"state":"closed","created_at":"2026-12-01T10:00:00Z"}],"has_more":false}"""
+        )) {
+            val unresolved = requireNotNull(GitHubReviewComparison.plan(request, authorized, mapOf("list" to receipt(pull.name, initial.arguments, json(invalid)))))
+            assertNull(unresolved.nextCall)
+            assertEquals(JsonPrimitive("PR_SELECTION_REQUIRED"), unresolved.checkpoint["state"])
+        }
         assertTrue(GitHubReviewComparison.latestPullRequested("Review the latest open PR"))
         assertFalse(GitHubReviewComparison.latestPullRequested("Implement changes on the latest PR branch"))
         assertFalse(GitHubReviewComparison.latestPullRequested("The previous logs say: \"Review the latest PR\""))

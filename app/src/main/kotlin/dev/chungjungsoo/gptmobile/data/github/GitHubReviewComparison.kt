@@ -90,6 +90,35 @@ internal object GitHubReviewComparison {
         return if (refs.size == 1) BaselineSelection(refs.single()) else BaselineSelection(invalid = true)
     }
 
+    /**
+     * Select the newest created open PR only from a complete, unfiltered inventory.
+     * An old single-item receipt need not contain a timestamp. Multiple items
+     * must each carry valid creation evidence, with no duplicate IDs or ties.
+     * This is read-only selection, not authorization to modify the selected PR.
+     */
+    private fun latestOpenPullNumber(result: JsonObject, items: JsonArray?): Int? {
+        if (items.isNullOrEmpty() ||
+            result["has_more"] != JsonPrimitive(false) ||
+            result["pagination_inconsistent"] == JsonPrimitive(true) ||
+            result["complete"] == JsonPrimitive(false) ||
+            (result["total_count"] as? JsonPrimitive)?.intOrNull?.let { it != items.size } == true
+        ) return null
+        val rows = items.map { it as? JsonObject ?: return null }
+        val numbers = rows.map { row ->
+            (row["number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it > 0 } ?: return null
+        }
+        if (numbers.distinct().size != numbers.size) return null
+        if (rows.any { row -> row.text("state").let { it.isNotBlank() && !it.equals("open", true) } }) return null
+        if (rows.size == 1) return numbers.single()
+        if (rows.any { !it.text("state").equals("open", true) }) return null
+        val dated = rows.mapIndexed { index, row ->
+            val created = runCatching { java.time.Instant.parse(row.text("created_at")) }.getOrNull() ?: return null
+            numbers[index] to created
+        }
+        val newest = dated.maxByOrNull { it.second } ?: return null
+        return newest.first.takeIf { dated.count { candidate -> candidate.second == newest.second } == 1 }
+    }
+
     /** Resolve an explicit read-only latest-PR comparison, never an incidental mention or mutation target. */
     fun latestPullRequested(task: String): Boolean {
         if (GitHubTaskContinuity.offlineEvidence(task) || GitHubRequestCompletion.requestsExecution(task)) return false
@@ -485,15 +514,9 @@ internal object GitHubReviewComparison {
             }
             val result = data(prior)
             val items = (result["items"] ?: result["pull_requests"]) as? JsonArray
-            val row = items?.singleOrNull() as? JsonObject
-            val number = (row?.get("number") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
-            if (result["has_more"] != JsonPrimitive(false) ||
-                result["pagination_inconsistent"] == JsonPrimitive(true) ||
-                (result["total_count"] as? JsonPrimitive)?.intOrNull?.let { it != 1 } == true ||
-                number == null ||
-                row?.text("state").orEmpty().let { it.isNotBlank() && !it.equals("open", true) }
-            ) {
-                return state("PR_SELECTION_REQUIRED", "The latest-PR selector did not establish one unambiguous open PR. Specify the intended PR number; no branch or baseline was guessed.")
+            val number = latestOpenPullNumber(result, items)
+            if (number == null) {
+                return state("PR_SELECTION_REQUIRED", "The latest-PR selector could not establish the newest open PR from a complete inventory. Specify the intended PR number; no branch or baseline was guessed.")
             }
             selectedPull = PullReview(number, null)
             targetRepository = prior.text("repository")

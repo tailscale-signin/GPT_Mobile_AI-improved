@@ -29,22 +29,83 @@ class CompletionTests(unittest.TestCase):
                     'request': {'repository': 'owner/repo', 'branch': 'feature', 'base': 'main'},
                     'data': {'head_sha': 'a' * 40, 'actor_id': 1, 'merge_sha': 'b' * 40}}
 
-    def test_lost_squash_response_recovers_pinned_test_merge_tree_without_write(self):
+    def squash_reconciliation_fixture(self):
         base, head, merged, tree = 'c' * 40, 'a' * 40, 'b' * 40, 'd' * 40
         self.job['data']['pr'] = 7
-        self.job['approval'] = {'base_sha': base, 'head_sha': head}
+        self.job['approval'] = {'base_sha': base, 'head_sha': head, 'pr': 7,
+                                'repository': 'owner/repo', 'principal': 'owner'}
         self.backend.identity = Mock()
         self.backend.operations = Mock()
         self.backend.operations.dispatched_intent.return_value = {
             'body': {'sha': head, 'merge_method': 'squash'},
             'context': {'base_sha': base, 'expected_tree': tree}}
-        pr = {'merged': True, 'head': {'sha': head, 'ref': 'feature'}, 'base': {'ref': 'main'}, 'merge_commit_sha': merged}
+        repo = {'full_name': 'owner/repo'}
+        pr = {'number': 7, 'state': 'closed', 'merged': True,
+              'head': {'sha': head, 'ref': 'feature', 'repo': repo},
+              'base': {'ref': 'main', 'repo': repo}, 'merge_commit_sha': merged}
         commit = {'sha': merged, 'parents': [{'sha': base}], 'tree': {'sha': tree}}
-        self.backend.api = Mock(side_effect=[pr, commit, pr, dict(commit, tree={'sha': 'e' * 40})])
+        self.backend.ref = Mock(return_value=merged)
+        return pr, commit
+
+    def test_lost_squash_response_recovers_pinned_test_merge_tree_without_write(self):
+        pr, commit = self.squash_reconciliation_fixture()
+        self.backend.api = Mock(side_effect=[pr, commit, pr])
         receipt = self.backend.reconcile(self.job, 'MERGE')
-        self.assertEqual({'method': 'squash', 'merge_sha': merged, 'confirmed': True}, receipt['merge_method_receipt'])
-        self.assertNotIn('merge_method_receipt', self.backend.reconcile(self.job, 'MERGE'))
-        self.assertTrue(all(len(call.args) == 1 for call in self.backend.api.call_args_list))
+        self.assertIsNotNone(receipt)
+        self.assertEqual({'method': 'squash', 'merge_sha': commit['sha'], 'confirmed': True,
+                          'proof_scope': 'APPROVED_TREE_AND_PARENT_TOPOLOGY',
+                          'actor_attribution_verified': False}, receipt['merge_method_receipt'])
+        self.assertTrue(receipt['merge_reconciliation']['destination_reachable'])
+        self.assertTrue(receipt['merge_reconciliation']['pr_revalidated'])
+        self.assertEqual(2, self.backend.ref.call_count)
+        self.backend.operations.dispatched_intent.assert_called_once_with(
+            self.job, 'PUT', '/repos/owner/repo/pulls/7/merge')
+        self.assertTrue(all(len(call.args) == 1 and set(call.kwargs) == {'job'}
+                            for call in self.backend.api.call_args_list))
+
+    def test_lost_squash_response_rejects_unapproved_or_changed_evidence(self):
+        for case in ('wrong_tree', 'wrong_parent', 'foreign_repo', 'wrong_pr',
+                     'missing_approval', 'unreachable_destination', 'changed_pr', 'moved_destination'):
+            with self.subTest(case=case):
+                pr, commit = self.squash_reconciliation_fixture()
+                latest = deepcopy(pr)
+                if case == 'wrong_tree':
+                    commit['tree'] = {'sha': 'e' * 40}
+                elif case == 'wrong_parent':
+                    commit['parents'] = [{'sha': 'e' * 40}]
+                elif case == 'foreign_repo':
+                    pr['head']['repo'] = {'full_name': 'foreign/repo'}
+                elif case == 'wrong_pr':
+                    pr['number'] = 8
+                elif case == 'missing_approval':
+                    self.job['approval'].pop('principal')
+                elif case == 'changed_pr':
+                    latest['merge_commit_sha'] = 'e' * 40
+                elif case == 'moved_destination':
+                    self.backend.ref.side_effect = [commit['sha'], 'e' * 40]
+                if case == 'unreachable_destination':
+                    self.backend.ref.return_value = 'e' * 40
+                    responses = [pr, commit, {'status': 'diverged'}]
+                else:
+                    responses = [pr, commit, latest]
+                self.backend.api = Mock(side_effect=responses)
+                self.assertIsNone(self.backend.reconcile(self.job, 'MERGE'))
+                self.assertTrue(all(len(call.args) == 1 and set(call.kwargs) == {'job'}
+                                    for call in self.backend.api.call_args_list))
+
+    def test_lost_squash_response_accepts_proven_destination_descendant(self):
+        pr, commit = self.squash_reconciliation_fixture()
+        destination = 'e' * 40
+        self.backend.ref.return_value = destination
+        self.backend.api = Mock(side_effect=[
+            pr, commit, {'status': 'ahead', 'merge_base_commit': {'sha': commit['sha']}}, pr])
+        receipt = self.backend.reconcile(self.job, 'MERGE')
+        self.assertIsNotNone(receipt)
+        self.assertEqual(destination, receipt['merge_reconciliation']['destination_head_sha'])
+        self.assertTrue(receipt['merge_reconciliation']['destination_reachable'])
+        self.assertFalse(receipt['merge_method_receipt']['actor_attribution_verified'])
+        self.assertTrue(all(len(call.args) == 1 and set(call.kwargs) == {'job'}
+                            for call in self.backend.api.call_args_list))
 
     def test_latest_workspace_pages_survive_compaction_ahead_of_twenty_file_prefixes(self):
         from v14.inference_budget import fit_engineering_payload

@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Reconcile the exact-head Gateway CI failures in merge and mutation recovery fixtures with the strengthened durable evidence contract. Preserve the concurrent mutation-qualification fixture repair, require the original approval, same-repository PR, exact tree and parent topology, destination reachability and final revalidation in squash recovery regressions, and cover foreign, stale and unreachable evidence. Refresh package manifest and release scope; hosted execution and publication remain pending.",
     "After a live exact-head workflow inventory explicitly returns an empty first page, independently read check runs and allow one bounded failure-filtered run probe. Require current scoped live evidence, never synthesize run/attempt/job identities, and preserve no-retry behavior for rejected, foreign, inconsistent, or non-live results. Add two native recovery regressions. Refresh the exact app source inventory against the reconciled live parent. Hosted execution and release qualification remain pending.",
     "Reject malformed explicit page, page-size and revision selector types before reconstructing a retained immutable comparison gap. Preserve valid legacy page sizes and symbolic aliases resolved to the exact observed pair. Extend native recovery regression coverage and reconcile changed source inventory and reviewed feature blob identities against the live parent. Hosted Kotlin and release qualification remain pending.",
     "Require an unqualified unittest success for the mandatory hermetic GitHub intelligence receipt-qualification suite; skipped or expected-failure cases cannot certify that suite, while other suites retain their existing skip policy. Exact original runner and test blobs matched locally; four injected false-success cases reproduced on the original runner and all seven focused runner tests passed after correction. Full hosted Gateway and release qualification remain pending.",
@@ -2644,7 +2645,9 @@
     "scripts/tests/test_gateway_check.py",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionTest.kt",
     "gateway/benchmarks/engineering_qualification.py",
-    "gateway/tests/test_gateway_recovery_benchmark_evidence.py"
+    "gateway/tests/test_gateway_recovery_benchmark_evidence.py",
+    "gateway/tests/test_gateway_engineering_completion.py",
+    "gateway/tests/test_gateway_engineering_qualification_measurements.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -4,9 +4,48 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoicePcmCaptionsTest {
+    @Test fun acousticCorrectionCanRestoreOnlyTheLatestPrematurelyEndedEstimate() {
+        val text = "one two three"
+        val estimated = listOf(
+            VoiceStreamCue(0..2, 0, 100, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3),
+            VoiceStreamCue(4..6, 100, 200, VoiceWordCueProvenance.ESTIMATED, startByte = 4, endByte = 7),
+            VoiceStreamCue(8..12, 500, 700, VoiceWordCueProvenance.ESTIMATED, startByte = 8, endByte = 13)
+        )
+        val corrected = listOf(
+            VoicePcmCue(0, 0, text, 0..2, 260, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 3),
+            VoicePcmCue(260, 0, text, 4..6, 480, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 4, 7)
+        )
+        for (watermark in listOf(250L, 300L)) {
+            val captions = VoicePcmCaptions()
+            captions.appendStream(0, text, 0, estimated, 700)
+            captions.consumed(watermark)
+            assertEquals(IntRange.EMPTY, captions.active()?.range)
+            assertTrue(captions.replaceStream(0, 0, 7, corrected))
+            if (watermark < 260) {
+                captions.consumed(259)
+                assertEquals(IntRange.EMPTY, captions.active()?.range)
+            }
+            captions.consumed(maxOf(watermark + 1, 260))
+            assertEquals(4..6, captions.active()?.range)
+            assertEquals(260L, captions.active()?.frame)
+            captions.consumed(480)
+            assertEquals(IntRange.EMPTY, captions.active()?.range)
+            captions.consumed(500)
+            assertEquals(8..12, captions.active()?.range)
+        }
+        val advanced = VoicePcmCaptions()
+        advanced.appendStream(0, text, 0, estimated, 700)
+        advanced.consumed(510)
+        val late = corrected.mapIndexed { index, cue -> if (index == 1) cue.copy(endFrame = 600) else cue }
+        assertTrue(advanced.replaceStream(0, 0, 7, late))
+        advanced.consumed(520)
+        assertEquals(8..12, advanced.active()?.range)
+    }
+
     @Test fun aDelayedClockPollCrossesAll47FixtureWordsAndRendersOnlyTheCurrentWord() {
         val source = VoiceSpeechBenchmarkFixture.LONG.text
         val manifest = VoiceSpeechCaptionManifest.from(listOf(source))

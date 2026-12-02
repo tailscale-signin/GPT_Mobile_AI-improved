@@ -165,7 +165,20 @@ internal class VoicePcmCaptions {
             active.endByte == cue.endByte &&
             active.segment == cue.segment &&
             active.range == cue.range
-        val future = cues.filter { it.endFrame > lastConsumed && it.startByte >= sourceWatermark }.map { cue ->
+        // The latest SDK-estimated end can have been committed before acoustic
+        // evidence arrives. Admit only that exact word if its corrected audio is
+        // not finished, without rewinding the source watermark or replaying older words.
+        fun latestUnfinishedWord(cue: VoicePcmCue): Boolean = active != null &&
+            affected(active) &&
+            active.startByte == cue.startByte &&
+            active.endByte == cue.endByte &&
+            active.segment == cue.segment &&
+            active.text == cue.text &&
+            active.endByte == sourceWatermark &&
+            (active.provenance == VoiceWordCueProvenance.ESTIMATED || !active.range.isEmpty())
+        val future = cues.filter {
+            it.endFrame > lastConsumed && (it.startByte >= sourceWatermark || latestUnfinishedWord(it))
+        }.map { cue ->
             if (active != null &&
                 sameActiveWord(cue) &&
                 active.frame <= lastConsumed &&

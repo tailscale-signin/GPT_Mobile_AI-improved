@@ -11,6 +11,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEffectiveRecoveryTest {
+    @Test fun incompleteAcceptanceRetainsTypedCircuitRecoveryWithoutReplayingRequests() {
+        val report = json("""{"failure_code":"GITHUB_TASK_INCOMPLETE","task_outcome":"PARTIAL","original_failure":{"code":"GITHUB_CIRCUIT_OPEN","retry_not_before_ms":5000},"evidence_retention_complete":true}""")
+        val decision = GitHubEffectiveRecovery.resolve(report)
+        assertEquals(GitHubEffectiveRecovery.Kind.WAIT_FOR_PROVIDER, decision.kind)
+        assertEquals(5000L, decision.retryAtMillis)
+        assertEquals("Review GitHub transport cooldown", decision.label)
+        assertFalse(decision.continueWork)
+        assertEquals(JsonPrimitive(false), decision.json()["request_replay_allowed"])
+        val details = GitHubTaskLifecycle.acceptanceFailureDetails(report)
+        assertEquals(JsonPrimitive("GITHUB_CIRCUIT_OPEN"), details["original_failure_code"])
+        assertEquals(JsonPrimitive(5000L), details["retry_not_before_ms"])
+        val uncertain = JsonObject(report + ("requires_reconciliation" to JsonPrimitive(true)))
+        assertEquals(GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME, GitHubEffectiveRecovery.resolve(uncertain).kind)
+    }
+
+    @Test fun nestedCircuitAndDnsFailuresRemainRecoverableWithoutClaimingAcceptance() {
+        val nested = json("""{"failure_code":"GITHUB_TASK_INCOMPLETE","task_outcome":"PARTIAL","verification_failure":{"code":"GITHUB_CIRCUIT_OPEN"}}""")
+        assertEquals(GitHubEffectiveRecovery.Kind.WAIT_FOR_PROVIDER, GitHubEffectiveRecovery.resolve(nested).kind)
+        val dns = json("""{"failure_code":"GITHUB_TASK_INCOMPLETE","task_outcome":"PARTIAL","original_failure":{"code":"GITHUB_TRANSIENT_NETWORK"},"resume_allowed":false}""")
+        val decision = GitHubEffectiveRecovery.resolve(dns)
+        assertEquals(GitHubEffectiveRecovery.Kind.INSPECT_FAILURE, decision.kind)
+        assertEquals("Restore GitHub connectivity and review saved work", decision.label)
+        assertFalse(decision.continueWork)
+        assertEquals(JsonPrimitive(false), decision.json()["request_replay_allowed"])
+    }
+
     @Test fun completedClaimExtractionLimitAllowsSmallerBatchResumeWithoutReplayingProviderRequest() {
         val action = "RESUME_THIS_BATCH_WITH_A_SMALLER_CLAIM_LIMIT"
         val decision = GitHubEffectiveRecovery.resolve(

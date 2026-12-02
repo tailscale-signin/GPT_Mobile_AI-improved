@@ -712,7 +712,8 @@ internal object GitHubEvidencePolicy {
             GitHubIntegrationAcceptance.requirements(task, receipts, tools)
         }
         val complete = GitHubTestChecklist.integration(task) &&
-            checklist != null && GitHubTestChecklist.conformanceComplete(checklist, GitHubEvidenceBook.digest(task)) &&
+            checklist != null &&
+            GitHubTestChecklist.conformanceComplete(checklist, GitHubEvidenceBook.digest(task)) &&
             requirements.isNotEmpty() &&
             requirements.all { (it as JsonObject)["acceptance_state"] == JsonPrimitive("PASS") }
         return text to JsonObject(

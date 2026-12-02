@@ -159,7 +159,8 @@ internal object GitHubIntegrationReport {
         val passedCapabilities = requiredCapabilities.filter { status(it) in setOf("PASSED", "RECOVERED") }
         val accepted = requiredCriteria.count { it.text("acceptance_state") == "PASS" }
         val conformance = checkpoint["conformance_report"] as? JsonObject
-        val complete = requiredCriteria.isNotEmpty() && accepted == requiredCriteria.size &&
+        val complete = requiredCriteria.isNotEmpty() &&
+            accepted == requiredCriteria.size &&
             GitHubTestChecklist.conformanceComplete(checkpoint, GitHubEvidenceBook.digest(task))
         val activeNames = tools.filter { it.modelVisible && (it.name.substringBefore("__").startsWith("github_") || it.name.isGatewayRepositoryTool()) }.map { it.name }.toSet()
         val activeFamilies = activeNames.map { it.githubOperationFamily() }.toSet()

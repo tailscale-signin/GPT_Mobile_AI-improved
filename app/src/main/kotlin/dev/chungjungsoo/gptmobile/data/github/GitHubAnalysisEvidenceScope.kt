@@ -48,7 +48,8 @@ internal object GitHubAnalysisEvidenceScope {
 
         // Cached path hints intentionally use strings; full packets use pointers.
         val candidates = receipt["source_read_candidates"] ?: return true
-        return candidates is JsonArray && candidates.all { candidate ->
+        if (candidates !is JsonArray) return false
+        return candidates.all { candidate ->
             when (candidate) {
                 is JsonObject -> scoped(candidate) && (candidate["path"] as? JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true
                 is JsonPrimitive -> candidate.isString && candidate.content.isNotBlank()

@@ -47,6 +47,15 @@ class GitHubIntelligenceTargetsTests(unittest.TestCase):
         self.assertIsNone(accepted_provider_posts(job, posts, None))
         self.assertIsNone(accepted_provider_posts(dict(job, revision=5), posts, scan))
 
+    def test_inconsistent_completion_evidence_keeps_target_unavailable(self):
+        observed = report()
+        case = next(row for row in observed['cases'] if row['scenario'] == 'ci_repair')
+        case['intelligence']['measures']['task_completion'] = 0
+        self.assertEqual('TERMINAL_RECEIPT_BACKED', case['intelligence']['evidenceQuality']['task_completion'])
+        observed['githubIntelligenceScore'] = score(observed)
+        metric = measure(observed)['metrics']['supported_task_completion']
+        self.assertEqual(('UNAVAILABLE', None), (metric['status'], metric['value']))
+
     def test_bound_sample_reports_measured_rates_and_keeps_repeated_reads_as_a_proxy(self):
         observed = report()
         observed.update(execution_scope='PRODUCTION_JOBS', fixture_results_included=False)
@@ -55,6 +64,8 @@ class GitHubIntelligenceTargetsTests(unittest.TestCase):
         by_case['lost_mutation']['lost_mutation_reconciliation_observed'] = True
         by_case['gateway_restart']['required_scenario_signal_observed'] = True
         by_case['ci_repair']['intelligence']['measures']['task_completion'] = 0
+        # A synthetic failure cannot retain the successful terminal evidence basis.
+        by_case['ci_repair']['intelligence']['evidenceQuality']['task_completion'] = 'OBSERVED_FAILURE'
         observed['githubIntelligenceScore'] = score(observed)
         targets = measure(observed)
         self.assertEqual(87.5, targets['metrics']['supported_task_completion']['value'])

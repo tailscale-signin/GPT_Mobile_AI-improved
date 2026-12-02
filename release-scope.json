@@ -2461,6 +2461,7 @@
     "gateway/v14/engineering_crypto.py",
     "gateway/v14/engineering_defaults.py",
     "gateway/v14/engineering_memory.py",
+    "gateway/v14/engineering_operations.py",
     "gateway/v14/engineering_preflight.py",
     "gateway/v14/engineering_release_checks.py",
     "gateway/v14/engineering_report.py",

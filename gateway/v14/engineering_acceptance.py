@@ -20,6 +20,8 @@ import re
 import zipfile
 from urllib.parse import quote
 
+from v14.execution_binding import fingerprint
+
 def producers(policy):
     values = policy.get('acceptance_producers', [])
     if not isinstance(values, list) or len(values) > 256:
@@ -51,6 +53,36 @@ def producers(policy):
     return json.loads(json.dumps(values))
 
 
+def recovered_intent(service, job, operation):
+    """Reopen the original request and host observation; flags alone are not proof."""
+    proofs = job['data'].get('mutation_reconciliations', [])
+    if not isinstance(proofs, list):
+        return None
+    matches = [row for row in proofs if isinstance(row, dict) and row.get('operation_id') == operation['operation_id']]
+    if len(matches) != 1:
+        return None
+    proof = matches[0]
+    reference = operation.get('request_ref')
+    result_ref = proof.get('remote_result_ref')
+    if (proof.get('schema') != 'gateway.mutation-reconciliation.v2'
+            or proof.get('job_id') != job['id'] or type(operation.get('revision')) is not int
+            or proof.get('operation_revision') != operation['revision']
+            or proof.get('binding_sha256') != fingerprint(operation['binding_id'])
+            or not isinstance(reference, dict) or proof.get('request_ref_sha256') != fingerprint(reference)
+            or not isinstance(result_ref, dict)
+            or proof.get('original_state') not in {'DISPATCHED', 'UNKNOWN_OUTCOME'}
+            or proof.get('original_dispatch_observed') is not True
+            or proof.get('remote_state_verified') is not True or proof.get('replay_performed') is not False):
+        return None
+    intent = service.artifacts.json_value(job, reference)
+    recovered = service.artifacts.json_value(job, result_ref)
+    if (not isinstance(intent, dict) or intent.get('method') != operation.get('method')
+            or intent.get('path') != operation.get('path') or not isinstance(intent.get('body'), dict)
+            or not isinstance(recovered, dict) or fingerprint(recovered) != proof.get('remote_result_sha256')):
+        return None
+    return proof, intent['body'], recovered
+
+
 def journal_receipts(service, job):
     """Read original authorized physical operations; a 2xx handler alone proves nothing."""
     wanted = [item for item in job['data'].get('admission', {}).get('typed_acceptance_producers', []) if item['type'] == 'REMOTE_ACTION']
@@ -67,34 +99,45 @@ def journal_receipts(service, job):
                     or operation.get('dispatched') is not True):
                 continue
             if operation.get('state') in {'DISPATCHED', 'UNKNOWN_OUTCOME'}:
-                # The host reconciler verified the exact original operation. Its
-                # receipt settles this criterion without changing or repeating a write.
-                for proof in job['data'].get('mutation_reconciliations', []):
-                    if (proof.get('operation_id') != operation['operation_id'] or proof.get('job_id') != job['id']
-                            or proof.get('original_dispatch_observed') is not True or proof.get('remote_state_verified') is not True
-                            or proof.get('replay_performed') is not False or proof.get('verified_head_sha') != head):
-                        continue
-                    for producer in wanted:
-                        name = producer['name']
-                        verified = (name == 'publish_commit' and proof.get('phase') == 'COMMIT'
-                                    and operation.get('method') in {'POST', 'PATCH'} and operation.get('path') in {
-                                        root + '/git/refs', root + '/git/refs/heads/' + quote(branch, safe='')}
-                                    or name == 'publish_pull_request' and proof.get('phase') == 'OPEN_PR' and proof.get('verified_pr') == pr
-                                    and operation.get('method') == 'POST' and operation.get('path') == root + '/pulls'
-                                    or name == 'merge_pull_request' and proof.get('phase') == 'MERGE' and proof.get('verified_merge_sha') == merged
-                                    and operation.get('method') == 'PUT' and operation.get('path') == root + '/pulls/' + str(pr) + '/merge')
-                        target = merged if name == 'merge_pull_request' else head
-                        if verified and re.fullmatch('[a-f0-9]{40}', str(target)):
-                            rows.append(dict(requirement_id=producer['requirement_id'], kind='api_receipt', name=name,
-                                scope='remote_action', status='PASSED', source='GITHUB_OPERATION_JOURNAL', trusted=True,
-                                target_sha=target, operation_id=operation['operation_id'], authorized=True, outcome='CONFIRMED',
-                                dispatch_observed=True, remote_state_verified=True, reconciled=True))
+                retained = recovered_intent(service, job, operation)
+                if retained is None:
+                    continue
+                proof, body, recovered = retained
+                if proof.get('verified_head_sha') != head:
+                    continue
+                for producer in wanted:
+                    name = producer['name']
+                    method, path = operation.get('method'), operation.get('path')
+                    verified = (
+                        name == 'publish_commit' and proof.get('phase') == 'COMMIT'
+                        and recovered.get('head_sha') == head and head != proof.get('source_head_sha')
+                        and ((method == 'POST' and path == root + '/git/refs'
+                              and body == {'ref': 'refs/heads/' + branch, 'sha': head})
+                             or (method == 'PATCH' and path == root + '/git/refs/heads/' + quote(branch, safe='')
+                                 and body == {'sha': head, 'force': False}))
+                        or name == 'publish_pull_request' and proof.get('phase') == 'OPEN_PR'
+                        and type(pr) is int and pr > 0 and proof.get('verified_pr') == pr == recovered.get('pr')
+                        and method == 'POST' and path == root + '/pulls'
+                        and body.get('head') == branch and body.get('base') == job['request']['base'] and body.get('draft') is True
+                        or name == 'merge_pull_request' and proof.get('phase') == 'MERGE'
+                        and type(pr) is int and pr > 0 and proof.get('verified_pr') == pr
+                        and proof.get('verified_merge_sha') == merged == recovered.get('merge_sha')
+                        and method == 'PUT' and path == root + '/pulls/' + str(pr) + '/merge'
+                        and body == {'sha': head, 'merge_method': job['data'].get('merge_method', 'squash')}
+                    )
+                    target = merged if name == 'merge_pull_request' else head
+                    if verified and re.fullmatch('[a-f0-9]{40}', str(target)):
+                        rows.append(dict(requirement_id=producer['requirement_id'], kind='api_receipt', name=name,
+                            scope='remote_action', status='PASSED', source='GITHUB_OPERATION_JOURNAL', trusted=True,
+                            target_sha=target, operation_id=operation['operation_id'], authorized=True, outcome='CONFIRMED',
+                            dispatch_observed=True, remote_state_verified=True, reconciled=True))
                 continue
             if operation.get('state') != 'COMPLETED' or not 200 <= operation.get('http_status', 0) < 300 or not operation.get('response_ref'):
                 continue
             intent = service.artifacts.json_value(job, operation['request_ref'])
             result = service.artifacts.json_value(job, operation['response_ref'])
-            if not isinstance(result, dict) or not isinstance(intent, dict) or not isinstance(intent.get('body'), dict):
+            if (not isinstance(result, dict) or not isinstance(intent, dict) or not isinstance(intent.get('body'), dict)
+                    or intent.get('method') != operation.get('method') or intent.get('path') != operation.get('path')):
                 continue
             path, method, body = operation['path'], operation['method'], intent['body']
             for producer in wanted:
@@ -106,10 +149,13 @@ def journal_receipts(service, job):
                     and body.get('sha') == head and body.get('force') is not True and result.get('object', {}).get('sha') == head
                     and result.get('ref') == 'refs/heads/' + branch
                     or name == 'publish_pull_request' and method == 'POST' and path == root + '/pulls'
-                    and result.get('number') == pr and result.get('head', {}).get('sha') == head
+                    and body.get('head') == branch and body.get('base') == job['request']['base'] and body.get('draft') is True
+                    and type(pr) is int and pr > 0 and result.get('number') == pr and result.get('head', {}).get('sha') == head
                     and result.get('head', {}).get('ref') == branch and result.get('base', {}).get('ref') == job['request']['base']
                     or name == 'merge_pull_request' and method == 'PUT' and path == root + '/pulls/' + str(pr) + '/merge'
-                    and body.get('sha') == head and result.get('merged') is True and result.get('sha') == merged)
+                    and type(pr) is int and pr > 0
+                    and body == {'sha': head, 'merge_method': job['data'].get('merge_method', 'squash')}
+                    and result.get('merged') is True and result.get('sha') == merged)
                 if verified and re.fullmatch('[a-f0-9]{40}', str(target)):
                     rows.append(dict(requirement_id=producer['requirement_id'], kind='api_receipt', name=name,
                         scope='remote_action', status='PASSED', source='GITHUB_OPERATION_JOURNAL', trusted=True,

@@ -43,22 +43,28 @@ class EngineeringControlRejected(ValueError):
     """A control failed its transactional precheck before changing the job."""
 
 
-def record_verified_mutation_reconciliation(job, phase, recovered, *, operation=None):
+def record_verified_mutation_reconciliation(job, phase, recovered, *, operation, result_ref):
     """Store proof of a previously uncertain dispatch confirmed by a host read.
 
     Called only after the backend independently checks the exact remote commit,
     pull request or merge identity. Never authorizes a second mutation.
     """
-    operation = operation if operation is not None else job.get('data', {}).get('latest_operation')
     if (phase not in MUTATIONS or not isinstance(recovered, dict) or not recovered
             or not isinstance(operation, dict) or operation.get('dispatched') is not True
             or operation.get('state') not in {'DISPATCHED', 'UNKNOWN_OUTCOME'}
             or operation.get('job_id') != job.get('id')
             or operation.get('binding_id') != job.get('request', {}).get('execution_binding_id')
+            or type(operation.get('revision')) is not int or operation['revision'] != job.get('revision')
+            or not isinstance(operation.get('request_ref'), dict)
+            or not isinstance(result_ref, dict)
             or not isinstance(operation.get('operation_id'), str)):
         return None
-    row = {'schema': 'gateway.mutation-reconciliation.v1',
+    row = {'schema': 'gateway.mutation-reconciliation.v2',
            'job_id': job['id'], 'operation_id': operation['operation_id'], 'phase': phase,
+           'operation_revision': operation['revision'],
+           'binding_sha256': fingerprint(operation['binding_id']),
+           'request_ref_sha256': fingerprint(operation['request_ref']),
+           'remote_result_ref': result_ref,
            'original_state': operation['state'], 'original_dispatch_observed': True,
            'remote_state_verified': True, 'replay_performed': False,
            'source_head_sha': job['data'].get('head_sha'),
@@ -1490,7 +1496,9 @@ class EngineeringService:
                 # when the durable journal has only intermediate or foreign writes.
                 return None
             job['data']['latest_operation'] = operation
-            record_verified_mutation_reconciliation(job, phase, recovered, operation=operation)
+            if operation['state'] in {'DISPATCHED', 'UNKNOWN_OUTCOME'}:
+                result_ref = self.artifacts.put_json(job, recovered, 'operation-reconciliation')
+                record_verified_mutation_reconciliation(job, phase, recovered, operation=operation, result_ref=result_ref)
         # Legacy backends can resume from their original remote checks, but
         # without a durable physical intent they cannot mint journal proof.
         return recovered

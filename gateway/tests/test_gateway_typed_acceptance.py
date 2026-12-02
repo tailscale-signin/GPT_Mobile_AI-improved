@@ -108,7 +108,8 @@ class TypedAcceptanceTests(unittest.TestCase):
                   'state': 'COMPLETED', 'dispatched': True, 'http_status': 201, 'method': 'POST', 'path': '/repos/owner/repo/pulls',
                   'request_ref': 'intent', 'response_ref': 'response'}
         result = {'number': 9, 'head': {'sha': 'a' * 40, 'ref': 'feature'}, 'base': {'ref': 'main'}}
-        values = {'intent': {'body': {'head': 'feature', 'base': 'main'}}, 'response': result}
+        values = {'intent': {'method': 'POST', 'path': record['path'],
+                             'body': {'head': 'feature', 'base': 'main', 'draft': True}}, 'response': result}
         service = SimpleNamespace(operations=SimpleNamespace(page=lambda *_: {'operations': [record], 'has_more': False}),
                                   artifacts=SimpleNamespace(json_value=lambda _job, ref: values[ref]))
         self.assertEqual('operation_original', journal_receipts(service, self.job)[0]['operation_id'])
@@ -123,18 +124,40 @@ class TypedAcceptanceTests(unittest.TestCase):
     def test_lost_remote_write_uses_its_matched_host_reconciliation_without_replay(self):
         from v14.engineering import record_verified_mutation_reconciliation
         producer = {'requirement_id': 'published', 'type': 'REMOTE_ACTION', 'name': 'publish_commit', 'phase': 'PRE_MERGE'}
+        self.job['revision'] = 7
         record = {'operation_id': 'operation_original', 'job_id': 'job', 'binding_id': self.job['request']['execution_binding_id'],
+                  'revision': 7, 'request_ref': {'result_ref': 'intent'},
                   'state': 'UNKNOWN_OUTCOME', 'dispatched': True, 'method': 'PATCH', 'path': '/repos/owner/repo/git/refs/heads/feature'}
         self.job['data'].update(admission={'typed_acceptance_producers': [producer]}, latest_operation=record)
-        service = SimpleNamespace(operations=SimpleNamespace(page=lambda *_: {'operations': [record], 'has_more': False}), artifacts=Mock())
+        recovered = {'head_sha': 'c' * 40}
+        values = {'intent': {'method': 'PATCH', 'path': record['path'], 'body': {'sha': 'c' * 40, 'force': False}},
+                  'recovered': recovered}
+        service = SimpleNamespace(operations=SimpleNamespace(page=lambda *_: {'operations': [record], 'has_more': False}),
+                                  artifacts=SimpleNamespace(json_value=lambda _job, ref: values[ref['result_ref']]))
         self.assertEqual([], journal_receipts(service, self.job))
-        record_verified_mutation_reconciliation(self.job, 'COMMIT', {'head_sha': 'c' * 40})
+        record_verified_mutation_reconciliation(self.job, 'COMMIT', recovered, operation=record,
+                                                result_ref={'result_ref': 'recovered'})
         self.job['data']['head_sha'] = 'c' * 40
         receipt = journal_receipts(service, self.job)[0]
         self.assertTrue(receipt['reconciled'])
         self.assertEqual('operation_original', receipt['operation_id'])
         self.assertEqual('UNKNOWN_OUTCOME', record['state'])
-        service.artifacts.json_value.assert_not_called()
+        proof = self.job['data']['mutation_reconciliations'][0]
+        for change in ({'schema': 'gateway.mutation-reconciliation.v1'}, {'operation_revision': 8},
+                       {'binding_sha256': 'wrong'}, {'request_ref_sha256': 'wrong'},
+                       {'remote_result_sha256': 'wrong'}, {'replay_performed': True}):
+            with self.subTest(change=change):
+                self.job['data']['mutation_reconciliations'] = [dict(proof, **change)]
+                self.assertEqual([], journal_receipts(service, self.job))
+        self.job['data']['mutation_reconciliations'] = [proof, copy.deepcopy(proof)]
+        self.assertEqual([], journal_receipts(service, self.job))
+        self.job['data']['mutation_reconciliations'] = [proof]
+        values['intent']['body']['force'] = True
+        self.assertEqual([], journal_receipts(service, self.job))
+        values['intent']['body']['force'] = False
+        recovered['head_sha'] = 'd' * 40
+        self.assertEqual([], journal_receipts(service, self.job))
+        recovered['head_sha'] = 'c' * 40
         self.job['data']['head_sha'] = 'd' * 40
         self.assertEqual([], journal_receipts(service, self.job))
 

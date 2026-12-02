@@ -533,6 +533,9 @@ class DurableEngineeringTests(unittest.TestCase):
         self.assertEqual('OPEN_PR', saved['state'])
         self.assertEqual(operation['operation_id'], saved['data']['latest_operation']['operation_id'])
         proof = saved['data']['mutation_reconciliations'][0]
+        self.assertEqual('gateway.mutation-reconciliation.v2', proof['schema'])
+        self.assertEqual(operation['revision'], proof['operation_revision'])
+        self.assertEqual({'head_sha': head}, restored.artifacts.json_value(saved, proof['remote_result_ref']))
         self.assertEqual(operation['operation_id'], proof['operation_id'])
         self.assertEqual('DISPATCHED', proof['original_state'])
         self.assertEqual(head, proof['verified_head_sha'])

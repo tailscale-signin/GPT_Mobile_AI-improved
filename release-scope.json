@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Measure target precision, source-anchor recall, and revision mismatches against frozen source question fixtures. Include the focused regression in the scoped release and refresh the Gateway package manifest.",
     "Retain coverage of distinct required acceptance criteria before filling the bounded repository knowledge projection with additional linked and recent receipts. Add a noisy-criterion starvation regression, reviewed source references, and reconcile concurrent benchmark evidence, pinned context and PCM-caption changes through d52ab8c9. No verification authority or receipt capacity is changed; hosted execution pending.",
     "Prioritize required acceptance-linked repository knowledge over unrelated recent receipts, retaining the existing bounded, non-authoritative projection. Add a regression fixture for old criterion evidence and reconcile the exact new knowledge paths and concurrent voice-caption changes through 486e2b7a. Hosted execution remains pending.",
     "Reconcile exact generated metadata after the fixture lifecycle and repository actor-access changes and concurrent formatting correction at 9815d090. Index both new fixture authority sources, refresh affected production and reviewed feature fingerprints, and explicitly allowlist both paths. Corrects architecture-index and strict release-scope failures in hosted PR Validation jobs 143230208582 and 143230208580. No runtime permission, approval, cleanup or qualification gates are changed.",
@@ -2421,6 +2422,7 @@
     "gateway/tests/test_gateway_repository_index_sync.py",
     "gateway/tests/test_gateway_repository_validation_setup.py",
     "gateway/tests/test_gateway_scheduler_recovery.py",
+    "gateway/tests/test_gateway_source_qa_quality.py",
     "gateway/tests/test_gateway_task_context.py",
     "gateway/tests/test_gateway_typed_acceptance.py",
     "gateway/tests/test_gateway_v14_batch.py",

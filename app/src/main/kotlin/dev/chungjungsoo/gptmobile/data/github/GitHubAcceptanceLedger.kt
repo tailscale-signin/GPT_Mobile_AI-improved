@@ -98,7 +98,20 @@ internal object GitHubAcceptanceLedger {
         val ledger = snapshot(requirements, capabilities, value.text("request_digest").takeIf(String::isNotBlank))
         val pages = GitHubAcceptanceDiagnostics.pages(ledger, receipts)
         val diagnostics = pages.firstOrNull() ?: GitHubAcceptanceDiagnostics.snapshot(ledger, receipts)
-        return JsonObject(value + ("acceptance_ledger" to JsonObject(ledger + mapOf("diagnostic_projection" to diagnostics, "diagnostic_pages" to JsonArray(pages), "revision_evidence" to revisionEvidence(receipts), "ci_diagnostic_evidence" to GitHubCiDiagnosticEvidence.ledger(receipts)))))
+        val knowledge = GitHubRepositoryKnowledge.snapshot(ledger, receipts)
+        return JsonObject(
+            value + (
+                "acceptance_ledger" to JsonObject(
+                    ledger + mapOf(
+                        "diagnostic_projection" to diagnostics,
+                        "diagnostic_pages" to JsonArray(pages),
+                        "revision_evidence" to revisionEvidence(receipts),
+                        "ci_diagnostic_evidence" to GitHubCiDiagnosticEvidence.ledger(receipts),
+                        "repository_knowledge" to knowledge
+                    )
+                )
+            )
+        )
     }
 
     /** Receipt-linked revisions survive cache expiry; observation alone is never a test pass. */

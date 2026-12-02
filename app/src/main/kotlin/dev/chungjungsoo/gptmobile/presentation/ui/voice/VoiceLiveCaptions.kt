@@ -144,6 +144,8 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         val target = reader.position(liveLine, lastLine)
         val motion = remember { VoiceCaptionMotion(target) }
         val highlights = remember { VoiceCaptionHighlights() }
+        val motionLease = remember(motion) { VoiceCaptionAnimationLease(motion::playing) }
+        val highlightLease = remember(highlights) { VoiceCaptionAnimationLease(highlights::playing) }
         val drawnPosition = remember { mutableFloatStateOf(target) }
         val frameNanos = remember { mutableLongStateOf(0L) }
         var previousLines by remember { mutableStateOf(emptyList<VoiceCaptionLine>()) }
@@ -163,6 +165,14 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         val scrolling = rememberScrollableState(::move)
         LaunchedEffect(lines, target, active, speaking, animate, reader.following, returningToLive, timing) {
             var now = withFrameNanos { it }
+            val manualMotion = !reader.following || returningToLive
+            val playbackMoving = when {
+                manualMotion -> true
+                caption.speaker == "AI reply" && lastSpoken >= 0 && !speaking -> false
+                else -> timing?.playing != false
+            }
+            motionLease.observe(playbackMoving, timing?.observedAtNanos?.takeUnless { manualMotion }, now)
+            highlightLease.observe(timing?.playing != false, timing?.observedAtNanos, now)
             if (previousLines !== lines) {
                 val current = motion.sample(now).position
                 val mapped = captionReflowPosition(previousLines, lines, current)
@@ -170,12 +180,6 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                 reader = reader.reanchor(mapped)
                 previousLines = lines
             }
-            val playbackMoving = when {
-                !reader.following || returningToLive -> true
-                caption.speaker == "AI reply" && lastSpoken >= 0 && !speaking -> false
-                else -> timing?.playing != false
-            }
-            motion.playing(playbackMoving, now)
             val wordMs = timing?.let { captionWordMotionDurationMs(it.wordStartFrame, it.wordEndFrame, it.frameAt(now), it.sampleRate) } ?: 320
             motion.retarget(reader.position(liveLine, lastLine), now, animate && reader.following, wordMs)
             if (timing != null && reader.following && animate) motion.refreshClock(now, wordMs)
@@ -184,10 +188,11 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
             } ?: now
             val wordNanos = timing?.takeIf { it.sampleRate > 0 && it.wordEndFrame > it.wordStartFrame }
                 ?.let { (it.wordEndFrame - it.wordStartFrame) * 1_000_000_000L / it.sampleRate }
-            highlights.playing(timing?.playing != false, now)
             highlights.update(active, onset, now, animate, wordNanos)
             if (timing != null) highlights.refreshClock(active, onset, now)
             do {
+                motionLease.frame(now)
+                highlightLease.frame(now)
                 frameNanos.longValue = now
                 drawnPosition.floatValue = motion.sample(now).position.coerceIn(0f, lastLine.toFloat())
                 if (!motion.moving(now) && !highlights.animating(now)) break

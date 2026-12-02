@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
-// Match the producer's caption refresh interval, not the duration of queued PCM.
+// Refresh faster than the interpolation lease to absorb normal UI scheduling jitter.
+internal const val VOICE_CAPTION_REFRESH_INTERVAL_MS = 50L
 internal const val VOICE_CAPTION_OBSERVATION_INTERVAL_NANOS = 100_000_000L
 
 /** An immutable observation of the caption clock; monotonic nanoseconds share System.nanoTime's domain. */

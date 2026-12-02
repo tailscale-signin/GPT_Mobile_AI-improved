@@ -7,6 +7,77 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionMotionTest {
+    @Test fun expiredAudioObservationFreezesScrollAndColourAtTheSameBoundary() {
+        val motion = VoiceCaptionMotion(0f)
+        val highlights = VoiceCaptionHighlights()
+        val motionLease = VoiceCaptionAnimationLease(motion::playing)
+        val highlightLease = VoiceCaptionAnimationLease(highlights::playing)
+        val start = 1_000_000_000L
+        val deadline = start + 100_000_000L
+        motionLease.observe(true, start, start)
+        highlightLease.observe(true, start, start)
+        motion.retarget(1f, start, animate = true, durationMs = 320)
+        highlights.update(0..2, start, start, animate = true)
+        val expectedPosition = motion.sample(deadline)
+        val expectedColour = highlights.visible(deadline)
+        val stalled = start + 900_000_000L
+        motionLease.frame(stalled)
+        highlightLease.frame(stalled)
+        assertEquals(expectedPosition, motion.sample(stalled))
+        assertEquals(expectedColour, highlights.visible(stalled))
+        assertFalse(motion.moving(stalled))
+        assertFalse(highlights.animating(stalled))
+        motionLease.observe(true, stalled, stalled)
+        highlightLease.observe(true, stalled, stalled)
+        assertEquals(expectedPosition, motion.sample(stalled))
+        assertEquals(expectedColour, highlights.visible(stalled))
+        assertTrue(motion.moving(stalled))
+    }
+
+    @Test fun freshCallbackAfterMissedUiFramesDoesNotSpendTheExpiredLease() {
+        val motion = VoiceCaptionMotion(0f)
+        val lease = VoiceCaptionAnimationLease(motion::playing)
+        val start = 1_000_000_000L
+        lease.observe(true, start, start)
+        motion.retarget(1f, start, animate = true, durationMs = 320)
+        val expected = motion.sample(start + 100_000_000L)
+        val resumed = start + 500_000_000L
+        lease.observe(true, resumed, resumed)
+        assertEquals(expected, motion.sample(resumed))
+        assertTrue(motion.moving(resumed))
+    }
+
+    @Test fun manualScrollCanMoveWithoutRenewingTheWordHighlightLease() {
+        val motion = VoiceCaptionMotion(0f)
+        val highlights = VoiceCaptionHighlights()
+        val motionLease = VoiceCaptionAnimationLease(motion::playing)
+        val highlightLease = VoiceCaptionAnimationLease(highlights::playing)
+        val start = 1_000_000_000L
+        motionLease.observe(true, null, start)
+        highlightLease.observe(true, start, start)
+        motion.retarget(1f, start, animate = true)
+        highlights.update(0..2, start, start, animate = true)
+        val later = start + 400_000_000L
+        motionLease.frame(later)
+        highlightLease.frame(later)
+        assertEquals(1f, motion.sample(later).position, 0f)
+        assertEquals(.4f, highlights.visible(later).single().colour, .0001f)
+        assertFalse(highlights.animating(later))
+    }
+
+    @Test fun aLatePauseCannotRewindAnAlreadyRenderedFrame() {
+        val motion = VoiceCaptionMotion(0f)
+        val lease = VoiceCaptionAnimationLease(motion::playing)
+        val start = 1_000_000_000L
+        lease.observe(true, start, start)
+        motion.retarget(1f, start, animate = true)
+        val rendered = start + 80_000_000L
+        lease.frame(rendered)
+        val expected = motion.sample(rendered)
+        lease.observe(false, start + 20_000_000L, start + 90_000_000L)
+        assertEquals(expected, motion.sample(start + 500_000_000L))
+    }
+
     @Test fun staleObservationCannotAccelerateWordColourAgainstQueuedAudio() {
         val onset = captionWordOnsetNanos(1_000, 5_000, 1_100, 4_000, 1_000, 1_000_000_000, 2_000_000_000, true)
         assertEquals(1_800_000_000L, onset)

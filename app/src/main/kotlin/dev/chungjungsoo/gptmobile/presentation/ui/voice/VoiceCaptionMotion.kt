@@ -23,6 +23,40 @@ internal fun captionLineDisplacement(distance: Float): Float {
 
 internal data class VoiceCaptionMotionSample(val position: Float, val velocity: Float)
 
+/** Live animation cannot use an expired audio observation as permission to keep moving. */
+internal class VoiceCaptionAnimationLease(private val setPlaying: (Boolean, Long) -> Unit) {
+    private var deadlineNanos: Long? = null
+    private var lastFrameNanos: Long? = null
+
+    fun observe(playing: Boolean, observedAtNanos: Long?, nowNanos: Long) {
+        // A fresh callback may arrive after a UI stall. Settle the old lease first so
+        // missed wall-clock time is not added to either the scroll or colour envelope.
+        expire(nowNanos)
+        deadlineNanos = if (playing) observedAtNanos?.plus(VOICE_CAPTION_OBSERVATION_INTERVAL_NANOS) else null
+        val deadline = deadlineNanos
+        when {
+            !playing -> pauseAt(observedAtNanos ?: nowNanos, nowNanos)
+            deadline != null && nowNanos >= deadline -> pauseAt(deadline, nowNanos)
+            else -> setPlaying(true, nowNanos)
+        }
+    }
+
+    fun frame(nowNanos: Long) {
+        expire(nowNanos)
+        lastFrameNanos = nowNanos
+    }
+
+    private fun expire(nowNanos: Long) {
+        val deadline = deadlineNanos ?: return
+        if (nowNanos >= deadline) pauseAt(deadline, nowNanos)
+    }
+
+    private fun pauseAt(boundaryNanos: Long, nowNanos: Long) {
+        // A late pause cannot rewind a frame already presented to the reader.
+        setPlaying(false, maxOf(lastFrameNanos ?: Long.MIN_VALUE, minOf(boundaryNanos, nowNanos)))
+    }
+}
+
 /** A retargetable Hermite trajectory. Velocity is in lines/second; no row is replaced mid-flight. */
 internal class VoiceCaptionMotion(position: Float) {
     private var from = position

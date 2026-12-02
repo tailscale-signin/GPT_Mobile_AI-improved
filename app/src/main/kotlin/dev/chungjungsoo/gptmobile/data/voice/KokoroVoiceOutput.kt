@@ -2000,7 +2000,7 @@ internal class KokoroVoiceOutput(
             onWordCrossed = playback.measurements?.let { observer -> { cue -> observer.captionClockCrossed(cue.segment, cue.range) } }
         )
         val canAdvance = VoicePlaybackClock.captionsAdvancing(position.presenting, presented, captionFrames, accepted, playback.drain.startedAt != null)
-        val refresh = changedCue != null || playback.captionPlaying != canAdvance || canAdvance && now - playback.lastCaptionUpdate >= VOICE_CAPTION_OBSERVATION_INTERVAL_NANOS / 1_000_000
+        val refresh = changedCue != null || playback.captionPlaying != canAdvance || canAdvance && now - playback.lastCaptionUpdate >= VOICE_CAPTION_REFRESH_INTERVAL_MS
         playback.captionPlaying = canAdvance
         if (refresh) {
             playback.captions.active()?.let { cue ->

@@ -109,11 +109,15 @@ internal object GitHubEvidencePolicy {
         val envelope = result as? JsonObject
         val original = lookup(requestedPath)
         val alias = "/data$requestedPath"
-        val observedAlias = if (original == null && requestedPath.startsWith('/') &&
-            requestedPath != "/data" && !requestedPath.startsWith("/data/") &&
-            envelope != null && envelope["schema"] == JsonPrimitive("github.operation.v1") &&
+        val observedAlias = if (original == null &&
+            requestedPath.startsWith('/') &&
+            requestedPath != "/data" &&
+            !requestedPath.startsWith("/data/") &&
+            envelope != null &&
+            envelope["schema"] == JsonPrimitive("github.operation.v1") &&
             envelope["data"] is JsonObject &&
-            receipt != null && receipt["trusted"] == JsonPrimitive(true) &&
+            receipt != null &&
+            receipt["trusted"] == JsonPrimitive(true) &&
             receipt["success"] == JsonPrimitive(true) &&
             receipt["verification_eligible"] != JsonPrimitive(false) &&
             semanticType(receipt, requestedPath) == semanticType(receipt, alias)

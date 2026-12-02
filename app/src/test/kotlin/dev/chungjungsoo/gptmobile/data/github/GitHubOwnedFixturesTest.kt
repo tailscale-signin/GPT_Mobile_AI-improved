@@ -363,10 +363,12 @@ class GitHubOwnedFixturesTest {
         ledger.prepareWorkflow(root, dispatch)
         ledger.acceptWorkflow(root, dispatch, workflowAccepted())
         ledger.acceptWorkflow(root, dispatch, JsonObject(emptyMap()))
-        val changed = JsonObject(workflowAccepted() + mapOf(
-            "receipt" to buildJsonObject { put("workflow_run_id", 8_000_000_124L) },
-            "continuation" to buildJsonObject { put("run_id", 8_000_000_124L) }
-        ))
+        val changed = JsonObject(
+            workflowAccepted() + mapOf(
+                "receipt" to buildJsonObject { put("workflow_run_id", 8_000_000_124L) },
+                "continuation" to buildJsonObject { put("run_id", 8_000_000_124L) }
+            )
+        )
         assertTrue(runCatching { ledger.acceptWorkflow(root, dispatch, changed) }.isFailure)
         assertEquals(plan, ledger.workflowPlan(root, GitHubCiFixture.cancellation(plan, branch, origin, 8_000_000_123L), cancelling = true))
         assertTrue(runCatching { ledger.prepareCommit(root, args(origin, false)) }.isFailure)

@@ -48,11 +48,14 @@ internal object GitHubFixtureRepositoryPolicy {
             put("mutation_authorized", false)
             put("repository", fullName.ifBlank { selected })
             put("required_topic", TOPIC)
-            put("blocker_code", when {
-                !isolated -> "ISOLATED_FIXTURE_REPOSITORY_REQUIRED"
-                actor == GitHubRepositoryActorAccess.DENIED -> "AUTHORIZATION_REQUIRED"
-                else -> "NONE"
-            })
+            put(
+                "blocker_code",
+                when {
+                    !isolated -> "ISOLATED_FIXTURE_REPOSITORY_REQUIRED"
+                    actor == GitHubRepositoryActorAccess.DENIED -> "AUTHORIZATION_REQUIRED"
+                    else -> "NONE"
+                }
+            )
             put(
                 "reason",
                 when {

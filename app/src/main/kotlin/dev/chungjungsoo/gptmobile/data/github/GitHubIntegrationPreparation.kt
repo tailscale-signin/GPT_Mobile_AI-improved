@@ -115,14 +115,24 @@ internal object GitHubIntegrationPreparation {
                     put("repository_actor_write", isolation.getValue("repository_actor_write"))
                     put("credential_endpoint_write", "REQUIRES_LIVE_CHECK")
                     put("branch_policy", "REQUIRES_LIVE_CHECK")
-                    put("task_approval", if (readOnly) "READ_ONLY" else if (taskApproved) "APPROVED" else "NOT_APPROVED")
+                    put(
+                        "task_approval",
+                        when {
+                            readOnly -> "READ_ONLY"
+                            taskApproved -> "APPROVED"
+                            else -> "NOT_APPROVED"
+                        }
+                    )
                     put("fixture_isolation_verified", isolation.getValue("isolated_repository"))
-                    put("cleanup_and_verification_allowance", when {
-                        !acquisitionAllowed -> "BLOCKED"
-                        remaining == null -> "UNKNOWN"
-                        remaining >= minimum -> "SUFFICIENT"
-                        else -> "INSUFFICIENT"
-                    })
+                    put(
+                        "cleanup_and_verification_allowance",
+                        when {
+                            !acquisitionAllowed -> "BLOCKED"
+                            remaining == null -> "UNKNOWN"
+                            remaining >= minimum -> "SUFFICIENT"
+                            else -> "INSUFFICIENT"
+                        }
+                    )
                     put("creation_plan_admissible", canCreate && fixtureCall?.arguments?.get("action") == JsonPrimitive("branch"))
                     put("mutation_authorized", false)
                     put("live_execution_authority_required", true)

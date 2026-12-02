@@ -25,19 +25,26 @@ internal object GitHubFixtureLifecycle {
         val publication = record["pending_commit"]
         val approval = record["pending_approval"]
         val workflow = record["workflow_dispatch"]
-        if (publication != null && publication !is JsonObject ||
-            approval != null && approval !is JsonObject ||
-            workflow != null && workflow !is JsonObject ||
-            approval != null && publication == null ||
-            workflow != null && publication != null
-        ) return Phase.INVALID
+        val invalidPublication = publication != null && publication !is JsonObject
+        val invalidApproval = approval != null && approval !is JsonObject
+        val invalidWorkflow = workflow != null && workflow !is JsonObject
+        val orphanedApproval = approval != null && publication == null
+        val overlappingMutation = workflow != null && publication != null
+        if (invalidPublication || invalidApproval || invalidWorkflow || orphanedApproval || overlappingMutation) return Phase.INVALID
         return when (record["status"]) {
             JsonPrimitive("CREATION_PENDING") ->
                 if (ownership == JsonPrimitive(false) && !cleanup && publication == null && workflow == null) Phase.CREATION_PENDING else Phase.INVALID
             JsonPrimitive("COMPLETED") ->
-                if (ownership == JsonPrimitive(true) && cleanup && publication == null &&
+                if (
+                    ownership == JsonPrimitive(true) &&
+                    cleanup &&
+                    publication == null &&
                     (record["cleanup_receipt"] as? JsonObject)?.get("absence_verified") == JsonPrimitive(true)
-                ) Phase.COMPLETED else Phase.INVALID
+                ) {
+                    Phase.COMPLETED
+                } else {
+                    Phase.INVALID
+                }
             JsonPrimitive("DELETE_PENDING") ->
                 if (ownership == JsonPrimitive(true) && cleanup && publication == null) Phase.DELETION_PENDING else Phase.INVALID
             JsonPrimitive("RUNNING") -> when {

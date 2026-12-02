@@ -32,9 +32,12 @@ internal class GitHubOwnedFixtures(private val store: GitHubRepositoryStateStore
 
     private fun key(root: String, branch: String) = "fixture:" + GitHubRepositoryStateStore.digest("${root.lowercase()}|$branch")
     private suspend fun saved(root: String, branch: String): JsonObject? = store.read(scope, key(root, branch))?.also {
-        require(it.text("repository") == root.lowercase() && it.text("branch") == branch && it.text("fixture_plan") == PLAN &&
-            it.text("owner_scope_sha256") == GitHubRepositoryStateStore.digest(scope) &&
-            GitHubFixtureLifecycle.phase(it) != GitHubFixtureLifecycle.Phase.INVALID
+        require(
+            it.text("repository") == root.lowercase() &&
+                it.text("branch") == branch &&
+                it.text("fixture_plan") == PLAN &&
+                it.text("owner_scope_sha256") == GitHubRepositoryStateStore.digest(scope) &&
+                GitHubFixtureLifecycle.phase(it) != GitHubFixtureLifecycle.Phase.INVALID
         ) {
             "FIXTURE_OWNERSHIP_UNAVAILABLE: The durable task-scoped ownership record is missing or incomplete."
         }
@@ -268,10 +271,13 @@ internal class GitHubOwnedFixtures(private val store: GitHubRepositoryStateStore
         if (!branchPattern.matches(branch)) return
         val retained = saved(root, branch) ?: return
         val pending = retained["pending_commit"] as? JsonObject ?: return
-        require(pending.all { (key, value) -> arguments[key] == value } &&
-            receipt.text("sha").sha() && receipt.text("tree_sha").sha() &&
-            receipt.text("sha") != pending.text("expected_head_sha") &&
-            receipt.text("parent_sha") == pending.text("expected_head_sha") && receipt.text("branch") == branch
+        require(
+            pending.all { (key, value) -> arguments[key] == value } &&
+                receipt.text("sha").sha() &&
+                receipt.text("tree_sha").sha() &&
+                receipt.text("sha") != pending.text("expected_head_sha") &&
+                receipt.text("parent_sha") == pending.text("expected_head_sha") &&
+                receipt.text("branch") == branch
         ) { "Fixture publication receipt does not match its retained intent." }
         store.update(scope, key(root, branch)) { current ->
             require(current?.get("pending_commit") == pending && current.text("head_sha") == pending.text("expected_head_sha")) { "Fixture changed while recording its publication." }

@@ -11,6 +11,78 @@ STAGES = ('candidate', 'prepared', 'dispatched', 'cited')
 CONTROLS = ('product', 'build', 'model', 'capabilities_digest', 'memory_mode', 'index_state', 'budget_bytes')
 
 
+QUALITY_METRICS = ('target_row_precision', 'anchor_recall', 'unique_rows', 'duplicate_rows',
+                   'non_target_paths', 'target_blob_mismatches', 'revision_checked_rows',
+                   'revision_mismatches', 'revision_mismatch_rate')
+GIT_SHA = re.compile(r'[a-fA-F0-9]{40}')
+
+
+def stage_observation(received, stage, label, revision):
+    """Measure frozen target retrieval, not the usefulness of unrelated context.
+
+    A candidate list has a top-five observation window. Prepared, dispatched
+    and cited stages require exact range identities. Missing per-row revision
+    assertions remain unknown; contradictory assertions never count as hits.
+    """
+    if received is None:
+        return None, dict.fromkeys(QUALITY_METRICS)
+    if not isinstance(received, list) or len(received) > 100:
+        raise ValueError('A stage must contain bounded original range identities')
+    unique, anchors, target_hits = set(), set(), 0
+    duplicates = non_target = wrong_blob = checked = mismatches = 0
+    target_lines = {item['line'] for item in label['lines']}
+    for row in received[:5] if stage == 'candidate' else received:
+        if not isinstance(row, dict):
+            raise ValueError('Invalid source-QA source identity')
+        path, blob = row.get('path'), row.get('blob_sha')
+        if (not isinstance(path, str) or not path.strip() or len(path) > 4096
+                or not isinstance(blob, str) or not GIT_SHA.fullmatch(blob)):
+            raise ValueError('A source-QA row needs a path and exact Git blob SHA')
+        asserted_revision = row.get('source_sha')
+        if asserted_revision is not None and (not isinstance(asserted_revision, str)
+                                               or not GIT_SHA.fullmatch(asserted_revision)):
+            raise ValueError('Invalid source-QA row revision')
+        asserted_revision = asserted_revision.lower() if asserted_revision is not None else None
+        blob = blob.lower()
+        lo, hi = None, None
+        if stage != 'candidate':
+            lo, hi = row.get('start_line'), row.get('end_line')
+            if type(lo) is not int or type(hi) is not int or not 1 <= lo <= hi:
+                raise ValueError('Invalid exact range')
+        identity = (path, blob, lo, hi, asserted_revision)
+        if identity in unique:
+            duplicates += 1
+            continue
+        unique.add(identity)
+        revision_matches = asserted_revision is None or asserted_revision == revision.lower()
+        if asserted_revision is not None:
+            checked += 1
+            mismatches += int(not revision_matches)
+        if path != label['path']:
+            non_target += 1
+            continue
+        if blob != label['blob_sha'].lower():
+            wrong_blob += 1
+            continue
+        if not revision_matches:
+            continue
+        if stage == 'candidate':
+            target_hits += 1
+        else:
+            matched = {line for line in target_lines if lo <= line <= hi}
+            if matched:
+                target_hits += 1
+                anchors.update(matched)
+    return int(target_hits > 0), {
+        'target_row_precision': target_hits / len(unique) if unique else None,
+        'anchor_recall': len(anchors) / len(target_lines) if stage != 'candidate' and target_lines else None,
+        'unique_rows': len(unique), 'duplicate_rows': duplicates,
+        'non_target_paths': non_target, 'target_blob_mismatches': wrong_blob,
+        'revision_checked_rows': checked, 'revision_mismatches': mismatches,
+        'revision_mismatch_rate': mismatches / checked if checked else None,
+    }
+
+
 def evaluate(capture):
     gold = json.loads((ASSETS / 'controller' / 'source-qa.json').read_text(encoding='utf-8'))
     public = json.loads((ASSETS / 'public' / 'source-qa.json').read_text(encoding='utf-8'))
@@ -39,24 +111,9 @@ def evaluate(capture):
         seen.add(key)
         label, measures = labels[ident], {}
         for stage in STAGES:
-            received = trial.get(stage)
-            if received is None:
-                measures[stage] = None
-                continue
-            if not isinstance(received, list) or len(received) > 100:
-                raise ValueError('A stage must contain bounded original range identities')
-            hits = []
-            for row in received[:5] if stage == 'candidate' else received:
-                if not isinstance(row, dict):
-                    raise ValueError('Invalid source-QA source identity')
-                hit = row.get('path') == label['path'] and row.get('blob_sha') == label['blob_sha']
-                if stage != 'candidate':
-                    lo, hi = row.get('start_line'), row.get('end_line')
-                    if type(lo) is not int or type(hi) is not int or not 1 <= lo <= hi:
-                        raise ValueError('Invalid exact range')
-                    hit = hit and any(lo <= item['line'] <= hi for item in label['lines'])
-                hits.append(hit)
-            measures[stage] = int(any(hits))
+            hit, quality = stage_observation(trial.get(stage), stage, label, gold['source_sha'])
+            measures[stage] = hit
+            measures.update({f'{stage}.{key}': value for key, value in quality.items()})
         for metric in ('first_source_ms', 'index_ms', 'bytes', 'cost'):
             value = trial.get(metric)
             if value is not None and (type(value) not in (int, float) or not math.isfinite(value) or value < 0):
@@ -73,7 +130,14 @@ def evaluate(capture):
         for key in (*STAGES, 'first_source_ms', 'index_ms', 'bytes', 'cost'):
             values = [r[key] for r in samples if r[key] is not None]
             metrics[key] = {'observed': len(values), 'mean': sum(values) / len(values) if values else None}
-        summaries.append(dict(family=family, arm=arm, attempt=attempt, planned=sum(f == family for f in families.values()), metrics=metrics))
+        quality = {}
+        for stage in STAGES:
+            quality[stage] = {}
+            for metric in QUALITY_METRICS:
+                values = [r[f'{stage}.{metric}'] for r in samples if r[f'{stage}.{metric}'] is not None]
+                quality[stage][metric] = {'observed': len(values), 'mean': sum(values) / len(values) if values else None}
+        summaries.append(dict(family=family, arm=arm, attempt=attempt, planned=sum(f == family for f in families.values()),
+                              metrics=metrics, retrieval_quality=quality))
     indexed = {(r['id'], r['arm'], r['attempt']): r for r in rows}
     for family, attempt in sorted({(r['family'], r['attempt']) for r in rows}):
         for stage in STAGES:
@@ -91,7 +155,11 @@ def evaluate(capture):
                                mean_difference=sum(deltas) / len(deltas) if deltas else None, bootstrap_95=interval))
     return dict(schema='github.source-qa-report.v1', source_sha=gold['source_sha'], controls=controls,
                 scope='SUPPLIED_RETRIEVAL_TRACES', production_score_eligible=False, planned_tasks=len(labels),
-                observed_trials=len(rows), metrics=summaries, paired=paired)
+                observed_trials=len(rows), metrics=summaries, paired=paired,
+                retrieval_quality_policy='FROZEN_TARGET_LABELS_PER_STAGE_V1',
+                retrieval_quality_scope='Target-row precision is not overall context relevance. Anchor recall uses frozen label lines. '
+                                        'Revision mismatch rate is unknown without explicit row revisions. '
+                                        'Missing stages remain unmeasured; candidate metrics cover the top five rows.')
 
 
 if __name__ == '__main__':

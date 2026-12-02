@@ -55,6 +55,76 @@ class EngineeringCredentialTests(unittest.TestCase):
         self.backend.ref.return_value = 'c' * 40
         self.assertIsNone(self.backend.reconcile_ci_head(job, observed))
 
+    def commit_reconciliation_fixture(self):
+        parent, head = 'a' * 40, 'b' * 40
+        base_tree, head_tree = 'c' * 40, 'd' * 40
+        changes = [{'path': 'src/edit.py', 'expected_blob_sha': blob_sha('old'), 'content': 'new', 'mode': '100644'},
+                   {'path': 'remove.txt', 'expected_blob_sha': blob_sha('remove'), 'content': None, 'mode': '100644'},
+                   {'path': 'new.sh', 'expected_blob_sha': None, 'content': 'new script', 'mode': '100755'}]
+        job = {'id': 'job', 'request': {'repository': 'owner/repo', 'branch': 'work'},
+               'data': {'head_sha': parent, 'summary': 'Repair code', 'changes': changes, 'commits': []}}
+        def row(path, content, mode='100644'):
+            return {'path': path, 'type': 'blob', 'mode': mode, 'sha': blob_sha(content)}
+        prefix = '/repos/owner/repo/git/'
+        responses = {
+            prefix + 'commits/' + parent: {'sha': parent, 'tree': {'sha': base_tree}},
+            prefix + 'commits/' + head: {'sha': head, 'tree': {'sha': head_tree}, 'parents': [{'sha': parent}],
+                                        'message': 'Repair code\n\n' + self.backend.marker(job)},
+            prefix + 'trees/' + base_tree + '?recursive=1':
+                {'sha': base_tree, 'truncated': False,
+                 'tree': [row('src/edit.py', 'old'), row('remove.txt', 'remove'), row('keep.txt', 'unchanged')]},
+            prefix + 'trees/' + head_tree + '?recursive=1':
+                {'sha': head_tree, 'truncated': False,
+                 'tree': [row('src/edit.py', 'new'), row('new.sh', 'new script', '100755'), row('keep.txt', 'unchanged')]},
+        }
+        self.backend.identity = Mock()
+        self.backend.ref = Mock(return_value=head)
+        self.backend.api = Mock(side_effect=lambda path, **kwargs: copy.deepcopy(responses[path]))
+        return job, responses, prefix + 'trees/' + head_tree + '?recursive=1', prefix + 'commits/' + head
+
+    def test_commit_reconciliation_verifies_complete_tree_and_rechecks_branch(self):
+        job, _, _, _ = self.commit_reconciliation_fixture()
+        result = self.backend.reconcile(job, 'COMMIT')
+        self.assertEqual('b' * 40, result['head_sha'])
+        proof = result['commit_reconciliation']
+        self.assertTrue(proof['complete_tree_verified'])
+        self.assertTrue(proof['ref_revalidated'])
+        self.assertEqual(3, proof['tree_entry_count'])
+        self.assertEqual(2, self.backend.ref.call_count)
+        self.assertEqual(4, self.backend.api.call_count)
+
+    def test_commit_reconciliation_rejects_unrelated_changes_and_incomplete_trees(self):
+        for kind in ('extra', 'missing', 'changed', 'mode', 'duplicate', 'truncated', 'wrong-tree'):
+            with self.subTest(kind=kind):
+                job, responses, tree_path, _ = self.commit_reconciliation_fixture()
+                tree = responses[tree_path]
+                if kind == 'extra':
+                    tree['tree'].append({'path': 'foreign.py', 'type': 'blob', 'mode': '100644', 'sha': blob_sha('foreign')})
+                elif kind == 'missing':
+                    tree['tree'].pop()
+                elif kind == 'changed':
+                    tree['tree'][-1]['sha'] = blob_sha('unrelated edit')
+                elif kind == 'mode':
+                    tree['tree'][-1]['mode'] = '100755'
+                elif kind == 'duplicate':
+                    tree['tree'].append(copy.deepcopy(tree['tree'][-1]))
+                elif kind == 'truncated':
+                    tree['truncated'] = True
+                else:
+                    tree['sha'] = 'e' * 40
+                self.assertIsNone(self.backend.reconcile(job, 'COMMIT'))
+
+    def test_commit_reconciliation_rejects_stale_parent_intent_and_moving_ref(self):
+        job, _, _, _ = self.commit_reconciliation_fixture()
+        self.backend.ref.side_effect = ['b' * 40, 'e' * 40]
+        self.assertIsNone(self.backend.reconcile(job, 'COMMIT'))
+        job, _, _, _ = self.commit_reconciliation_fixture()
+        job['data']['changes'][0]['expected_blob_sha'] = 'e' * 40
+        self.assertIsNone(self.backend.reconcile(job, 'COMMIT'))
+        job, responses, _, commit_path = self.commit_reconciliation_fixture()
+        responses[commit_path]['message'] += '\nUnapproved change'
+        self.assertIsNone(self.backend.reconcile(job, 'COMMIT'))
+
     def test_single_enabled_host_github_connection_is_the_default_and_is_reloaded(self):
         self.config['github-official'] = self.connection()
         self.assertTrue(self.backend.available())

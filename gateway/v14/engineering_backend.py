@@ -1500,21 +1500,96 @@ class GitHubEngineeringBackend:
             raise ValueError('GitHub did not confirm the approved merge')
         return {'merge_sha': result['sha'], 'merge_method_receipt': {'method': job['data'].get('merge_method', 'squash'), 'merge_sha': result['sha'], 'confirmed': True}}
 
+    def reconciliation_tree(self, job, tree_sha):
+        """A complete live Git tree, with no cached or partial source substitution."""
+        if not isinstance(tree_sha, str) or not re.fullmatch('[a-f0-9]{40}', tree_sha):
+            return None
+        result = self.api(self.root(job) + '/git/trees/' + tree_sha + '?recursive=1', job=job)
+        if (not isinstance(result, dict) or result.get('sha') != tree_sha
+                or result.get('truncated') is not False or not isinstance(result.get('tree'), list)):
+            return None
+        rows, seen = {}, set()
+        valid_modes = {'tree': {'040000'}, 'blob': {'100644', '100755', '120000'}, 'commit': {'160000'}}
+        for entry in result['tree']:
+            if not isinstance(entry, dict):
+                return None
+            path, kind, mode, sha = (entry.get(key) for key in ('path', 'type', 'mode', 'sha'))
+            if (not isinstance(path, str) or not path or path in seen or not isinstance(kind, str)
+                    or kind not in valid_modes or not isinstance(mode, str) or mode not in valid_modes[kind]
+                    or not isinstance(sha, str) or not re.fullmatch('[a-f0-9]{40}', sha)):
+                return None
+            seen.add(path)
+            if kind != 'tree':
+                rows[path] = (kind, mode, sha)
+        return rows
+
+    def reconcile_commit(self, job):
+        """Verify the entire intended patch, including unchanged paths and modes."""
+        data = job['data']
+        parent = data.get('head_sha')
+        head = self.ref(job, job['request']['branch'])
+        if (not isinstance(parent, str) or not re.fullmatch('[a-f0-9]{40}', parent)
+                or not isinstance(head, str) or not re.fullmatch('[a-f0-9]{40}', head) or head == parent):
+            return None
+        root = self.root(job) + '/git/commits/'
+        commit = self.api(root + head, job=job)
+        original = self.api(root + parent, job=job)
+        if (not isinstance(commit, dict) or commit.get('sha') != head
+                or not isinstance(original, dict) or original.get('sha') != parent
+                or not isinstance(data.get('summary'), str)
+                or commit.get('message') != data['summary'] + '\n\n' + self.marker(job)
+                or not isinstance(commit.get('parents'), list)
+                or len(commit['parents']) != 1 or not isinstance(commit['parents'][0], dict)
+                or commit['parents'][0].get('sha') != parent):
+            return None
+        original_tree = original.get('tree')
+        commit_tree = commit.get('tree')
+        if not isinstance(original_tree, dict) or not isinstance(commit_tree, dict):
+            return None
+        base = self.reconciliation_tree(job, original_tree.get('sha'))
+        observed = self.reconciliation_tree(job, commit_tree.get('sha'))
+        changes = data.get('changes')
+        if base is None or observed is None or not isinstance(changes, list) or not 1 <= len(changes) <= 20:
+            return None
+        expected, seen = dict(base), set()
+        for change in changes:
+            if not isinstance(change, dict) or not {'path', 'expected_blob_sha', 'content', 'mode'} <= change.keys():
+                return None
+            path = safe_path(change['path'])
+            if path in seen:
+                return None
+            seen.add(path)
+            before = base.get(path)
+            mode, content = change['mode'], change['content']
+            if (before is None and change['expected_blob_sha'] is not None
+                    or before is not None and (before[0] != 'blob' or before[2] != change['expected_blob_sha']
+                                               or before[1] != mode)
+                    or mode not in ('100644', '100755')):
+                return None
+            if content is None:
+                if before is None:
+                    return None
+                expected.pop(path)
+            elif isinstance(content, str):
+                expected[path] = ('blob', mode, blob_sha(content))
+            else:
+                return None
+        # A fresh read of the selected ref closes the observation window.
+        # The tree and commit identities are immutable; the ref is not.
+        if expected != observed or self.ref(job, job['request']['branch']) != head:
+            return None
+        return {'head_sha': head, 'commits': data.get('commits', []) + [head],
+                'commit_reconciliation': {'schema': 'gateway.commit-reconciliation.v1',
+                                          'parent_sha': parent, 'head_sha': head,
+                                          'expected_tree_sha': commit_tree['sha'],
+                                          'parent_tree_sha': original_tree['sha'],
+                                          'complete_tree_verified': True, 'ref_revalidated': True,
+                                          'changed_path_count': len(changes), 'tree_entry_count': len(observed)}}
+
     def reconcile(self, job, phase):
         self.identity(job)
         if phase == 'COMMIT':
-            head = self.ref(job, job['request']['branch'])
-            if not head or head == job['data']['head_sha']:
-                return None
-            commit = self.api(self.root(job) + '/git/commits/' + head, job=job)
-            if self.marker(job) not in commit['message'] or [parent['sha'] for parent in commit['parents']] != [job['data']['head_sha']]:
-                return None
-            tree = self.tree(job, head)
-            for change in job['data']['changes']:
-                expected = None if change['content'] is None else blob_sha(change['content'])
-                if tree.get(change['path'], {}).get('sha') != expected:
-                    return None
-            return {'head_sha': head, 'commits': job['data'].get('commits', []) + [head]}
+            return self.reconcile_commit(job)
         if phase == 'OPEN_PR':
             return self.find_pr(job)
         if phase in {'MERGE', 'PROMOTE'}:

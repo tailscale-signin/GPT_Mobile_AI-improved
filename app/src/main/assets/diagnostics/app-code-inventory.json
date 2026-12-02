@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "57cd3504bddfb70e00315bf7796f2bd0be65f95b7cdfb3f217a060229ed8699d",
+  "source_digest": "26424b5396b296630ebbf683866874c699c1c4ef1b23420df147e3c744cd1925",
   "file_count": 3464,
-  "indexed_line_count": 602507,
+  "indexed_line_count": 602516,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 375,
-      "indexed_line_count": 72320
+      "indexed_line_count": 72329
     },
     {
       "id": "research",
@@ -7263,8 +7263,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "079b7e366fa7bd5504898676abb5d300dbdb0238c143063344cfbb6de27f1b76",
-      "indexed_lines": 893
+      "sha256": "3bbd417399678fb4381eee183681a54fd260de826b30f05600f7b20c99a8a1d1",
+      "indexed_lines": 901
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
@@ -7543,8 +7543,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnalysisEvidenceScope.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "df8058252c519b94b2848fcfc2e235aa2311c1c6cde502df24dd9b0a4b27c7dd",
-      "indexed_lines": 59
+      "sha256": "5630d0c22409d72e799c13d25e71217d8eed4f3ff9718d70efe6a847ea6f28c7",
+      "indexed_lines": 60
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnswerPresentation.kt",

@@ -21,6 +21,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubTaskLifecycleTest {
+    @Test fun publicationPreservesHistoricalCauseWithoutTreatingItAsCurrentDispatch() {
+        val verdict = buildJsonObject {
+            put("acceptance_ledger", buildJsonObject { put("requirements", JsonArray(emptyList())) })
+            put("original_failure", buildJsonObject {
+                put("code", "GITHUB_TRANSIENT_NETWORK")
+                put("http_status", 503)
+                put("dispatched", true)
+                put("invocation_id", "historical-invocation")
+            })
+        }
+        val current = ProviderEvent.Failed(
+            "Current local failure",
+            errorCode = "GITHUB_TASK_INCOMPLETE",
+            failureDetails = buildJsonObject { put("dispatched", false) }
+        )
+        val details = GitHubTaskLifecycle.publicationFailureDetails(verdict, current)
+        assertEquals(JsonPrimitive("GITHUB_TRANSIENT_NETWORK"), details["original_failure_code"])
+        assertEquals(JsonPrimitive(503), details["original_http_status"])
+        assertEquals(JsonPrimitive(false), details["dispatched"])
+        assertEquals(null, details["http_status"])
+        assertEquals(null, details["invocation_id"])
+        assertEquals(JsonPrimitive("ACCEPTANCE"), details["diagnostic_area"])
+        val unknown = JsonObject(verdict + ("original_failure" to buildJsonObject { put("code", "CHAT_FAILED") }))
+        assertEquals(null, GitHubTaskLifecycle.publicationFailureDetails(unknown, current)["original_failure_code"])
+    }
+
     @Test fun blockedExtractionRepairPreservesItsReasonAndConcreteActionAcrossReportProjections() {
         val actions = mapOf(
             "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" to "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",

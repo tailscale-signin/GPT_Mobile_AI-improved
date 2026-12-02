@@ -669,6 +669,7 @@ internal object VoiceSpeechText {
     private val sourceHeading = Regex("(?im)^#{1,6}[ \\t]+(?:sources|references|citations)[ \\t]*:?[ \\t]*$")
     private val plainSourceHeading = Regex("""(?im)^[ \t]*(?:(?:sources|references|citations)[ \t]*:|\*\*(?:sources|references|citations)[ \t]*:\*\*)[ \t]*$""")
     private val plainSourcePrefixes = listOf("sources:", "references:", "citations:", "**sources:**", "**references:**", "**citations:**")
+
     // Do not consume a later qualification or conclusion as bibliography.
     private val plainSectionBoundary = Regex("""(?i)^(?:\*\*)?(?:confidence|gaps|limitations|safety|warnings?|next questions|bottom line|summary|conclusion|recommendations?|what to do next)[ \t]*:""")
     private val heading = Regex("^#{1,6}[ \\t]+.*")

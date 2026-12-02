@@ -2613,6 +2613,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOperationPriorityTest.kt",
     "gateway/tests/test_github_intelligence_receipt_qualification.py",
     "gateway/tests/test_gateway_github_intelligence.py",
+    "gateway/tests/test_gateway_github_intelligence_targets.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureLifecycle.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryActorAccess.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledge.kt",

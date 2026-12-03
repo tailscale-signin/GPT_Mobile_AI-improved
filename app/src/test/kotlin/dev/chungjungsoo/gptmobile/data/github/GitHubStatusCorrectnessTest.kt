@@ -73,6 +73,12 @@ class GitHubStatusCorrectnessTest {
         assertEquals(JsonPrimitive(true), pulls["observed"])
         assertEquals(JsonArray(listOf(JsonPrimitive("prs"))), pulls["receipt_ids"])
         assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("PARTIAL"), report["task_outcome"])
+        assertEquals(JsonPrimitive(0), report["displayed_status_claims"])
+        assertEquals(JsonPrimitive(0), report["verified_claim_count"])
+        assertEquals(JsonPrimitive(false), report["claims_verified"])
+        assertNull(GitHubEvidencePolicy.status(records, now + GitHubEvidencePolicy.MAX_AGE_MS + 1, 0, health))
+        assertNull(GitHubEvidencePolicy.status(emptyMap(), now, 0, health))
     }
 
     @Test fun denseCheckPagesRetainExactRowIdentitiesAndAttemptNumbers() {

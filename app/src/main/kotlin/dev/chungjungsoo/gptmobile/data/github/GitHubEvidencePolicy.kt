@@ -837,7 +837,18 @@ internal object GitHubEvidencePolicy {
             val receipt = scopedReceipts[claim.string("receipt_id")]
             if (receipt != null && GitHubStatusEvidence.operation(receipt, "github_context", "status")) 0 else 1
         }.take(20)
-        val (text, report) = render(buildJsonObject { put("claims", JsonArray(displayedClaims)) }, scopedReceipts, now, epoch, task)
+        // Empty but valid operation pages can establish independent coverage without
+        // yielding scalar claims. Keep the generic claim renderer's nonempty contract
+        // and represent only that presentation limitation, never a fabricated fact.
+        val renderClaims = displayedClaims.ifEmpty {
+            listOf(
+                buildJsonObject {
+                    put("kind", "not_measured")
+                    put("subject", "Individual scalar status facts; receipt-backed status coverage is reported separately.")
+                }
+            )
+        }
+        val (text, report) = render(buildJsonObject { put("claims", JsonArray(renderClaims)) }, scopedReceipts, now, epoch, task)
         val completed = missing.isEmpty() && requirements.isNotEmpty() && requirements.all { it["status"] == JsonPrimitive("PASSED") }
         val outcome = JsonObject(
             report + buildJsonObject {

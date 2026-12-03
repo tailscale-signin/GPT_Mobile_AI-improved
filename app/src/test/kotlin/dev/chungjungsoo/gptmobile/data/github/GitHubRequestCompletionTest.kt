@@ -270,7 +270,7 @@ class GitHubRequestCompletionTest {
         )
     }
 
-    private fun completed(extra: JsonObject? = null, selectedAttempt: Int = 1): Boolean {
+    private fun completed(extra: JsonObject? = null, selectedAttempt: Int = 1, requirement: String = task): Boolean {
         val records = linkedMapOf(
             "commit" to receipt("commit", JsonObject(emptyMap())),
             "tests" to receipt("jobs", jobs(selectedAttempt))
@@ -281,7 +281,7 @@ class GitHubRequestCompletionTest {
                 "acceptance",
                 buildJsonObject {
                     put(
-                        GitHubRequestCompletion.id(task),
+                        GitHubRequestCompletion.id(requirement),
                         buildJsonObject {
                             put("implementation_receipts", JsonArray(listOf(JsonPrimitive("commit"))))
                             put("test_receipts", JsonArray(listOf(JsonPrimitive("tests"))))
@@ -291,7 +291,12 @@ class GitHubRequestCompletionTest {
             )
         }
         val claims = listOf(buildJsonObject { put("status", "VERIFIED") })
-        return GitHubRequestCompletion.evaluate(task, claims, answer, records)["completion_verified"] == JsonPrimitive(true)
+        return GitHubRequestCompletion.evaluate(requirement, claims, answer, records)["completion_verified"] == JsonPrimitive(true)
+    }
+
+    @Test fun passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition() {
+        assertTrue(completed())
+        assertFalse(completed(requirement = "Implement the feature only after the handset caption trial passes"))
     }
 
     @Test fun newerFailedJobAttemptInvalidatesSelectedEarlierSuccess() {

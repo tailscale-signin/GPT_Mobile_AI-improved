@@ -2,6 +2,8 @@
 
 ## GitHub Intelligence System 6.0
 
+- Each compiled requirement records its proof and evidence types. Unmapped clauses retain their original conditions. Repository index failures include a competing cause and a read-only observation that can rule out the initial explanation.
+
 - Large PR reviews save validated file pages against the exact base and head. A resumed review starts from the first missing page. A new user turn can reopen a timed-out read after its cooldown.
 - Commit status retains check identities before compacting verbose output. The status report shows remaining proof and the minimum number of additional page reads.
 - Read-only scheduling starts in shadow mode. Versioned regression and cohort reports measure false verification, stale revisions, interrupted reads and resource costs.

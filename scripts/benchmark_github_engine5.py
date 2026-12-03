@@ -55,7 +55,15 @@ ENGINE6_SCENARIOS = {
     'late_transport_probe': 'github.GitHubRequestCircuitTest.recoveryProbeNeedsAnObservedResponseAndTlsOrLocalValidationCannotCloseIt',
     'checkpoint_transaction_timing': 'diagnostics.AppLogCaptureOwnershipTest.checkpointTransactionTimingsRespectRollbackAndCaptureEpoch',
     'causal_index_scope': 'diagnostics.DiagnosticFailureSummaryTest.causalIndexKeepsTheOriginalCodeAndRejectsOtherRunsAndAmbiguousReportIds',
+    'unmapped_condition': 'github.GitHubRequestCompletionTest.passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition',
+    'compiler_proof_route': 'github.GitHubAcceptanceContractTest.compiledProofRoutesKeepUnknownClausesUnmappedAndCarryNoAuthority',
+    'graph_competing_causes': 'github.GatewayIndexSyncObservationTest.phaseEvidenceKeepsCompetingCausesAndRefutationSeparateFromRemoteAcceptance',
     'graph_decode_or_validation': 'github.GatewayRepositoryIndexMirrorTest.corruptRecordCannotReplaceAValidMap',
+    'mic_silenced_before_pcm': 'voice.MoonshineVoiceRecognizerTest.systemSilencedCaptureIsRecreatedOnceBeforePcmAndThenRecoversSpeech',
+    'mic_silenced_after_pcm': 'voice.MoonshineVoiceRecognizerTest.lateSilencingDrainsCapturedAudioAndDeliversOnlyAnEditableTranscript',
+    'playback_fallback_causes': 'voice.VoicePlaybackFailureTest.primaryCpuAndSystemFailuresRetainTheirOwnObservedCausesAndRequestedBackend',
+    'captions_during_low_audio_reserve': 'voice.PocketCaptionVoicePhraseEngineTest.lowAudioReservePreemptsSlowAlignmentWhileCaptionsStayEnabledAndPcmMatchesCaptionsOff',
+    'caption_model_admission': 'voice.PocketCaptionFactoryTest.multilingualBenchmarkUsesItsVerifiedForcedPackAndMemoryProbeBeforeNativeLoad',
     'voice_worker_first_cause': 'voice.VoiceInstallObservationTest.terminalWorkerCallbackRetainsTheFirstFailureUntilANewAttemptStarts',
 }
 

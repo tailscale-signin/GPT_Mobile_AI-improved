@@ -298,9 +298,11 @@ internal object GitHubRequestCompletion {
                         Assessment(operation.state, operation.reason)
                     }
                 }
-                    ?: run {
+                    ?: if (criterion.producer.predicate != null) {
                         acceptanceBranch = "REVISION_TEST_ACCEPTANCE"
                         engineeringAcceptance(it, receipts)
+                    } else {
+                        null
                     }
             }
             val implementedAndTested = assessment?.state == GitHubAcceptanceLedger.State.PASS

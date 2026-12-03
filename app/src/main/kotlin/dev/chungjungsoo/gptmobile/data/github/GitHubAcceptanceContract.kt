@@ -9,7 +9,19 @@ import kotlinx.serialization.json.put
 
 /** Preserve the accepted wording while giving each explicit deliverable its own proof obligation. */
 internal object GitHubAcceptanceContract {
-    enum class Producer { COMPARISON_OBSERVATION, SOURCE_OBSERVATION, DEFECT_ANALYSIS, REVISION_AND_TESTS, REGRESSION_AND_TESTS, VALIDATION_JOBS, DIFF_REVIEW, DRAFT_PULL_REQUEST, EVIDENCE_REPORT, REQUEST_SPECIFIC }
+    /** The accepted request remains the authority. These routes describe the evidence a verifier can inspect. */
+    enum class Producer(val subject: String, val predicate: String?, vararg val observations: String) {
+        COMPARISON_OBSERVATION("PR_COMPARISON", "COMPLETE_BOUND_COMPARISON", "COMPARISON_INVENTORY"),
+        SOURCE_OBSERVATION("REQUESTED_SOURCE", "REQUESTED_SOURCE_INSPECTED", "SOURCE_WINDOW"),
+        DEFECT_ANALYSIS("SOURCE_FINDING", "FINDING_LINKED_TO_SOURCE", "SOURCE_WINDOW"),
+        REVISION_AND_TESTS("PUBLISHED_REVISION", "PUBLISHED_CHANGE_TESTED", "IMPLEMENTATION_RECEIPT", "TEST_EXECUTION"),
+        REGRESSION_AND_TESTS("REGRESSION_CHANGE", "CHANGED_REGRESSION_TESTED", "IMPLEMENTATION_RECEIPT", "TEST_CHANGE", "TEST_EXECUTION"),
+        VALIDATION_JOBS("VALIDATION_TARGET", "EXECUTED_VALIDATION_AT_REVISION", "TEST_EXECUTION"),
+        DIFF_REVIEW("PR_COMPARISON", "BOUND_DIFF_REVIEWED", "COMPARISON_INVENTORY"),
+        DRAFT_PULL_REQUEST("PULL_REQUEST", "MATCHING_DRAFT_OBSERVED", "PULL_REQUEST_STATE"),
+        EVIDENCE_REPORT("REQUESTED_REPORT", "REPORT_CITES_QUALIFYING_OBSERVATIONS", "LINKED_RECEIPT"),
+        REQUEST_SPECIFIC("ACCEPTED_CLAUSE", null)
+    }
 
     data class Criterion(
         val text: String,
@@ -24,6 +36,17 @@ internal object GitHubAcceptanceContract {
             put("id", id)
             put("text", text)
             put("evidence_producer", producer.name)
+            put(
+                "proof_route",
+                buildJsonObject {
+                    put("schema", "github.criterion-proof-route.v1")
+                    put("subject", producer.subject)
+                    put("scope", "ACCEPTED_TASK")
+                    put("mapping", if (producer.predicate == null) "NEEDS_INTERPRETATION" else "COMPILED")
+                    producer.predicate?.let { put("predicate", it) }
+                    put("observation_types", JsonArray(producer.observations.map(::JsonPrimitive)))
+                }
+            )
             put("depends_on", JsonArray(dependencies.map(::JsonPrimitive)))
             if (sourceStart != null && sourceEnd != null) {
                 put(
@@ -182,7 +205,7 @@ internal object GitHubAcceptanceContract {
         return oldRows.zip(currentRows).all { (before, after) ->
             before is JsonObject &&
                 after is JsonObject &&
-                JsonObject(before - setOf("evidence_producer", "depends_on")) == JsonObject(after - setOf("evidence_producer", "depends_on"))
+                JsonObject(before - setOf("evidence_producer", "depends_on", "proof_route")) == JsonObject(after - setOf("evidence_producer", "depends_on", "proof_route"))
         }
     }
 }

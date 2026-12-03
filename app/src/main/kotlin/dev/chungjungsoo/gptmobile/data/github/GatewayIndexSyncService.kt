@@ -157,6 +157,10 @@ internal object GatewayIndexSyncObservation {
         }
         return buildMap {
             put("reason", reason)
+            (observed as? GatewayMirrorFailure)?.let { failure ->
+                putAll(failure.phase.diagnosticPlan())
+                put("cause_confidence", "HYPOTHESIS")
+            }
             put("repair_action", if (reconcile) "CHECK_SAVED_INDEX" else repair)
             put(
                 "previous_snapshot",

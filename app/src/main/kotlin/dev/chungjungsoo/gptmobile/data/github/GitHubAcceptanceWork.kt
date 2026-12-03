@@ -83,6 +83,11 @@ internal object GitHubAcceptanceWork {
             "VALIDATION_JOBS" -> Step("Read executed test jobs at the implementation revision and latest workflow attempt.", listOf("github_ci"))
             "DRAFT_PULL_REQUEST" -> Step("Find the matching pull request by head and base and verify its current draft state.", listOf("github_pr"))
             "EVIDENCE_REPORT" -> Step("Synthesize verified outcomes with their source observations and identify any unverified work.")
+            "REQUEST_SPECIFIC" -> if (row.text("acceptance_evaluator_branch") == "ACCEPTANCE_MAPPING_REQUIRED") {
+                Step("Identify an observation that would establish the accepted clause under its existing conditions and permissions.")
+            } else {
+                null
+            }
             else -> null
         }
     }

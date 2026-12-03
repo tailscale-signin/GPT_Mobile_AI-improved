@@ -25,6 +25,45 @@ internal enum class GatewayMirrorPhase(val repair: String) {
     GRAPH_MANIFEST_PERSISTENCE("CHECK_SAVED_INDEX"),
     GRAPH_TRANSFER_CLEANUP("CHECK_SAVED_INDEX");
 
+    /** Candidate causes and read-only checks are separate from the observed failure stage. */
+    fun diagnosticPlan(): Map<String, String> {
+        val (candidate, alternative, check, refutation) = when (this) {
+            GRAPH_RESPONSE_DECODE, GRAPH_RECORD_DECODE -> DiagnosticPlan(
+                "ENCODING_OR_SCHEMA_MISMATCH",
+                "INCOMPLETE_RESPONSE_BODY",
+                "CHECK_RETAINED_BODY_DIGEST_AND_DECODE",
+                "MATCHING_BODY_DECODES_WITH_SAME_READER"
+            )
+            GRAPH_PAGE_VALIDATION -> DiagnosticPlan(
+                "INCONSISTENT_PAGE_CONTRACT",
+                "COMPARISON_MOVED",
+                "COMPARE_BOUND_PAGE_GENERATION_AND_CURSOR",
+                "SAME_BOUND_PAGE_PASSES_VALIDATION"
+            )
+            GRAPH_CACHE_READ -> DiagnosticPlan(
+                "RETAINED_INDEX_UNREADABLE",
+                "TEMPORARY_STORE_UNAVAILABLE",
+                "READ_BOUND_INDEX_AND_VERIFY_DIGEST",
+                "BOUND_INDEX_READS_WITH_MATCHING_DIGEST"
+            )
+            GRAPH_SHARD_PERSISTENCE, GRAPH_MANIFEST_PERSISTENCE -> DiagnosticPlan(
+                "LOCAL_WRITE_INCOMPLETE",
+                "WRITE_COMMITTED_BEFORE_ERROR",
+                "READ_BACK_EXPECTED_DIGEST",
+                "EXPECTED_DIGEST_PRESENT_AFTER_REOPEN"
+            )
+            GRAPH_TRANSFER_CLEANUP -> DiagnosticPlan(
+                "TRANSFER_MARKER_RETAINED",
+                "CLEANUP_COMMITTED_BEFORE_ERROR",
+                "READ_MANIFEST_AND_TRANSFER_MARKER",
+                "EXPECTED_MANIFEST_PRESENT_AND_MARKER_ABSENT"
+            )
+        }
+        return mapOf("candidate_cause" to candidate, "alternative_cause" to alternative, "next_observation" to check, "refuting_observation" to refutation)
+    }
+
+    private data class DiagnosticPlan(val candidate: String, val alternative: String, val check: String, val refutation: String)
+
     inline fun <T> observe(block: () -> T): T = try {
         block()
     } catch (cancelled: CancellationException) {

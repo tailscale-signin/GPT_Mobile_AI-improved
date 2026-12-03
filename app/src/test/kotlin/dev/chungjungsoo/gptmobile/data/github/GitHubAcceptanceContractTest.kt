@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -133,6 +134,29 @@ class GitHubAcceptanceContractTest {
             assertEquals(listOf(text), GitHubAcceptanceContract.split(text))
             assertEquals(GitHubAcceptanceContract.Producer.REQUEST_SPECIFIC, GitHubAcceptanceContract.producer(text))
         }
+    }
+
+    @Test fun compiledProofRoutesKeepUnknownClausesUnmappedAndCarryNoAuthority() {
+        val text = "Inspect the source and, only if approved, publish the release"
+        val unknown = GitHubAcceptanceContract.criteria(text, listOf(text)).single()
+        val route = unknown.json().getValue("proof_route").jsonObject
+        assertEquals("NEEDS_INTERPRETATION", route.getValue("mapping").jsonPrimitive.content)
+        assertFalse("predicate" in route)
+        assertTrue(route.getValue("observation_types").jsonArray.isEmpty())
+        val row = buildJsonObject {
+            put("id", unknown.id)
+            put("acceptance_evaluator_branch", "ACCEPTANCE_MAPPING_REQUIRED")
+            put("criterion_contract", unknown.json())
+        }
+        assertTrue(requireNotNull(GitHubAcceptanceWork.step(row)).tools.isEmpty())
+        val handled = JsonObject(row + ("acceptance_evaluator_branch" to JsonPrimitive("OPERATION_ACCEPTANCE")))
+        assertEquals(null, GitHubAcceptanceWork.step(handled))
+        val clause = "Run validation tests"
+        val validation = GitHubAcceptanceContract.criteria(clause, listOf(clause)).single()
+        val compiled = validation.json().getValue("proof_route").jsonObject
+        assertEquals("EXECUTED_VALIDATION_AT_REVISION", compiled.getValue("predicate").jsonPrimitive.content)
+        assertEquals(listOf(JsonPrimitive("TEST_EXECUTION")), compiled.getValue("observation_types").jsonArray.toList())
+        assertEquals(GitHubRequestCompletion.id(clause), validation.id)
     }
 
     @Test fun legacyContractRefinementPreservesOriginalAuthorityBudgetAndDeadline() {

@@ -48,6 +48,29 @@ class GatewayIndexSyncObservationTest {
         assertEquals("REVIEW_SELECTED_GITHUB_TOOL_PERMISSIONS", permission["repair_action"])
     }
 
+    @Test fun phaseEvidenceKeepsCompetingCausesAndRefutationSeparateFromRemoteAcceptance() {
+        for (phase in GatewayMirrorPhase.entries) {
+            val failure = GatewayMirrorFailure(phase, IllegalArgumentException("private path"))
+            val deferred = GatewayIndexSyncObservation.deferred(failure = failure)
+            assertEquals(phase.name, deferred["reason"])
+            assertEquals("HYPOTHESIS", deferred["cause_confidence"])
+            assertTrue(deferred["alternative_cause"] != deferred["candidate_cause"])
+            assertTrue(deferred["next_observation"] is String && deferred["refuting_observation"] is String)
+            assertEquals(false, deferred["sync_complete"])
+            assertFalse(deferred.toString().contains("private"))
+        }
+        val failure = GatewayMirrorFailure(GatewayMirrorPhase.GRAPH_MANIFEST_PERSISTENCE, IllegalStateException("private"))
+        val unknown = GatewayIndexSyncObservation.Remote(GatewayIndexSyncObservation.RemoteAcceptance.UNKNOWN)
+        val mirror = GatewayRepositoryIndexMirror.RecoveryObservation(
+            GatewayRepositoryIndexMirror.SnapshotObservation.ABSENT,
+            transferState = GatewayRepositoryIndexMirror.TransferObservation.ABSENT
+        )
+        val deferred = GatewayIndexSyncObservation.deferred(failure = failure, recovery = GatewayIndexSyncObservation.Recovery(mirror, unknown))
+        assertEquals("CHECK_SAVED_INDEX", deferred["repair_action"])
+        assertEquals("EXPECTED_DIGEST_PRESENT_AFTER_REOPEN", deferred["refuting_observation"])
+        assertFalse("candidate_cause" in GatewayIndexSyncObservation.deferred())
+    }
+
     @Test fun unrecognizedAdmissionValuesCannotEscapeThroughStructuredDiagnostics() {
         val observed = GatewayIndexSyncObservation.deferred(failure = GatewayGraphAdmissionException("private-code", "private message", "private-action"))
         assertEquals("GRAPH_ADMISSION_REJECTED", observed["reason"])

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "5fe1e6a2d4936396816bc357a727157fb5bfbe868a72003d22451f21c27b6aef",
+  "source_digest": "e09faccfa60a8591a065160afc1ef4f2a611730db449c6b3be6bf9e9b6a611a8",
   "file_count": 3470,
-  "indexed_line_count": 605763,
+  "indexed_line_count": 605792,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -131,7 +131,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 113,
-      "indexed_line_count": 18245
+      "indexed_line_count": 18250
     },
     {
       "id": "benchmark",
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 266,
-      "indexed_line_count": 45443
+      "indexed_line_count": 45465
     },
     {
       "id": "portable_domain",
@@ -173,7 +173,7 @@
       "id": "authentication_service",
       "label": "Authentication broker software",
       "file_count": 10,
-      "indexed_line_count": 3068
+      "indexed_line_count": 3070
     },
     {
       "id": "external_integrations",
@@ -6430,8 +6430,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "6fc165e464f486398d5e81919a22dcb494d477c907470b3b4ec291506d500829",
-      "indexed_lines": 935
+      "sha256": "1b0f80e793b7e6de3dcce7a008cb3d16b15b8b013bdf9340095585670169346d",
+      "indexed_lines": 939
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportGitHubSubmission.kt",
@@ -6486,8 +6486,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "95856695316371a9ca235f02f136991fd163dd516db23e49f09867fcdd0d6dfd",
-      "indexed_lines": 318
+      "sha256": "442cf586b2642d954960e32312b6ba1ddb26c4010c85218e8007fd2c339d4f82",
+      "indexed_lines": 319
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportWorker.kt",
@@ -14928,8 +14928,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallObservation.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "95942cc2a113f6119a23eafc24c2cc6e020fe559fdf62788bbb6f30f2196743c",
-      "indexed_lines": 139
+      "sha256": "4546840e36c10b8790e7152297b0b68adcb466183abef1f1c97a39baf38733e8",
+      "indexed_lines": 151
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlan.kt",
@@ -15068,8 +15068,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstall.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "6e239e5c08558ca6320086a41e5ea9a995d3bf76fd7623328e449542e482244c",
-      "indexed_lines": 755
+      "sha256": "45a6ef97faa4b02e9941dd8ef27b654c455fe109118273d9f0f9fa99faa68132",
+      "indexed_lines": 765
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortuguesePlayback.kt",
@@ -21732,15 +21732,15 @@
       "path": "authentication/issue_report_app.py",
       "area_id": "authentication_service",
       "kind": "source",
-      "sha256": "105c3656fd993e1ffe17d712baa3711e5af19383dd68a59388cbd9d04a9f1845",
+      "sha256": "c04b216ab1fef02160616c1b622e5fd227fb1fce09da154cf0ea0e88c0fe5f82",
       "indexed_lines": 139
     },
     {
       "path": "authentication/issue_report_diagnostics.py",
       "area_id": "authentication_service",
       "kind": "source",
-      "sha256": "31f16031c5fde704904ea764224669373812e7e90ffd3b02b528b9c9671704e5",
-      "indexed_lines": 585
+      "sha256": "3d9e427bd8e8be7f15e95d76022bd2dd016d7b7d2cb07e6b6c0db0c0ec857f74",
+      "indexed_lines": 587
     },
     {
       "path": "authentication/issue_reports.py",

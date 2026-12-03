@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Retain the first voice-install worker failure for its owner, report the failed worker stage and a closed cause without exception text, and negotiate that diagnostic field with the report receiver.",
     "Protect the final affordable check pages for an accepted status requirement, record the remaining read cost, and distinguish graph response decoding, page integrity, storage and transfer cleanup in index recovery.",
     "Inspect installed multilingual and Portuguese voices independently during background downloads and warm the native Portugal speech library for its selected voice.",
     "Resume pinned PR inventories in bounded batches using validated cached pages and preserve READ_DEADLINE through comparison failure reporting. Reduce oversized commit-check receipts to exact inventory fields before generic truncation. Both paths preserve incomplete verdicts.",

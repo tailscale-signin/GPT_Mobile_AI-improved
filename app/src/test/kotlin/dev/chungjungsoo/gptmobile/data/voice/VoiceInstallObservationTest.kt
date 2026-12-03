@@ -10,6 +10,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceInstallObservationTest {
+    @Test fun terminalWorkerCallbackRetainsTheFirstFailureUntilANewAttemptStarts() {
+        val original = VoiceInstallState("FAILED", "WORKER_EXCEPTION", failureStage = VoiceInstallWorkerStage.MODEL_PREPARATION, workerFailureKind = VoiceAssetFailureKind.DNS)
+        val callback = VoiceInstallState("FAILED", "WORKER_EXCEPTION", failureStage = VoiceInstallWorkerStage.ASSET_INSTALLATION)
+        val fields = callback.retainFirstFailure(original).diagnosticFields("JOB_SCHEDULER")
+        assertEquals("MODEL_PREPARATION", fields["voice_install_worker_stage"])
+        assertEquals("DNS", fields["voice_install_failure_kind"])
+        assertFalse(VoiceInstallState("QUEUED").retainFirstFailure(original).diagnosticFields("JOB_SCHEDULER").containsKey("voice_install_worker_stage"))
+        assertEquals(callback, callback.retainFirstFailure(VoiceInstallState("QUEUED")))
+    }
+
     @Test fun queuedObservationDoesNotInventNetworkTrafficOrAnHttpResponse() {
         val fields = VoiceInstallState("QUEUED", pendingReason = "DEVICE_STATE", elapsedMillis = 35_000).diagnosticFields("JOB_SCHEDULER")
         assertEquals("DEVICE_STATE", fields["voice_install_pending_reason"])

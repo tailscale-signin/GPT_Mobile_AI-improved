@@ -2780,6 +2780,14 @@ class IncidentReportContractTest(unittest.TestCase):
         self.assertNotIn("voice_install_total_bytes", unknown["values"])
         self.assertNotIn("voice_install_http_status", unknown["values"])
 
+    def test_voice_worker_stage_roundtrips_a_closed_first_failure(self):
+        capture = self.capture("VOICE", {"voice_install_state": "FAILED", "voice_install_failure": "WORKER_EXCEPTION",
+                                       "voice_install_worker_stage": "MODEL_PREPARATION", "voice_install_failure_kind": "DNS"})
+        self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+        capture["values"]["voice_install_worker_stage"] = "private host name"
+        with self.assertRaises(ValueError):
+            validate_diagnostics(capture)
+
     def test_voice_install_large_recognition_graph_transfer_preserves_exact_bytes(self):
         values = {"voice_install_downloaded_bytes": 2_454_405_120, "voice_install_total_bytes": 2_594_373_279}
         capture = self.capture("VOICE", values)

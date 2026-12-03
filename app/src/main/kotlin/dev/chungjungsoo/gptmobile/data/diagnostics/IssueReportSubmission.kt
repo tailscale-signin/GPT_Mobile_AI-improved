@@ -154,6 +154,7 @@ internal class IssueReportSubmission(
             IssueReportDiagnostics.VOICE_STREAMING_INSTALL_FEATURE,
             IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE,
             IssueReportDiagnostics.VOICE_ALIGNMENT_INSTALL_FEATURE,
+            IssueReportDiagnostics.VOICE_INSTALL_WORKER_FEATURE,
             IssueReportIncidentCapsule.CONVERSATION_RECOVERY_FEATURE,
             IssueReportIncidentCapsule.TLS_TRANSPORT_PHASE_FEATURE,
             IssueReportDiagnostics.GITHUB_READ_REVISION_FEATURE,

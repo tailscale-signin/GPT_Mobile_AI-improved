@@ -207,6 +207,7 @@ internal data class IssueReportDiagnostics(
             add("GITHUB_GRAPH_POLICY_EVIDENCE_V1")
         }
         if ("voice_install_streaming_status" in values || "voice_install_streaming_status" in omittedFields || values["voice_install_pack"] in setOf(JsonPrimitive("LITERT_KOKORO"), JsonPrimitive("POCKET"), JsonPrimitive("POCKET_MULTILINGUAL"), JsonPrimitive("POCKET_PORTUGAL"), JsonPrimitive("POCKET_FORCED_ALIGNMENT"))) add(VOICE_STREAMING_INSTALL_FEATURE)
+        if ("voice_install_worker_stage" in values || "voice_install_worker_stage" in omittedFields) add(VOICE_INSTALL_WORKER_FEATURE)
         if ((values.keys + omittedFields).any { it in voiceInstallEvidenceFields } || values["voice_install_failure"] == JsonPrimitive("WORK_NOT_FOUND")) add("VOICE_INSTALL_EVIDENCE_V1")
         if (listOf("voice_install_downloaded_bytes", "voice_install_total_bytes").any { ((values[it] as? JsonPrimitive)?.longOrNull ?: 0L) > 1_000_000_000L }) add(VOICE_LARGE_MODEL_INSTALL_FEATURE)
         if (values["voice_install_pack"] == JsonPrimitive("POCKET_FORCED_ALIGNMENT")) add(VOICE_ALIGNMENT_INSTALL_FEATURE)
@@ -313,6 +314,7 @@ internal data class IssueReportDiagnostics(
         const val POLICY_SELECTION_FEATURE = "GITHUB_POLICY_SELECTION_FIELDS_V1"
         const val VOICE_STREAMING_INSTALL_FEATURE = "VOICE_STREAMING_INSTALL_EVIDENCE_V1"
         const val VOICE_LARGE_MODEL_INSTALL_FEATURE = "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1"
+        const val VOICE_INSTALL_WORKER_FEATURE = "VOICE_INSTALL_WORKER_STAGE_V1"
         const val VOICE_ALIGNMENT_INSTALL_FEATURE = "VOICE_ALIGNMENT_INSTALL_V1"
         const val VOICE_FOCUS_RETRIES_FEATURE = "VOICE_FOCUS_RETRY_COUNT_V1"
         const val VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE = "VOICE_FOCUS_RETRY_COUNT_V2"
@@ -414,6 +416,7 @@ internal data class IssueReportDiagnostics(
         private val voicePackStateFields = setOf("voice_install_recognition_status", "voice_install_playback_status", "voice_install_streaming_status")
         private val voiceCapturePlaybackFields = silencedInputFields + setOf("voice_playback_audio_mode", "voice_playback_failure", "voice_playback_focus_attempts", "voice_capture_silenced_stage", "voice_caption_alignment", "voice_focus_last_transition", "voice_focus_transition_count", "voice_pronunciation_unknown_words", "voice_pronunciation_unknown_word_length", "voice_pronunciation_initialisms", "voice_pronunciation_failure_kind", "voice_pronunciation_audio_queued", "voice_pronunciation_first_audio_observed")
         private val voiceInstallEvidenceFields = setOf(
+            "voice_install_worker_stage",
             "voice_install_pending_reason",
             "voice_install_elapsed_ms",
             "voice_install_pack",
@@ -577,6 +580,7 @@ internal data class IssueReportDiagnostics(
             "voice_install_pending_reason" to setOf("UNDEFINED", "APP_STATE", "APP_STANDBY", "BACKGROUND_RESTRICTION", "CONNECTIVITY", "DEVICE_STATE", "SCHEDULER_OPTIMIZATION", "QUOTA", "USER", "OTHER_CONSTRAINT", "EXECUTING", "MISSING", "UNAVAILABLE"),
             "voice_install_pack" to setOf("MOONSHINE", "NEMOTRON", "ZIPFORMER", "KOKORO", "LITERT_KOKORO", "POCKET", "POCKET_MULTILINGUAL", "POCKET_PORTUGAL", "POCKET_FORCED_ALIGNMENT"),
             "voice_install_transfer_stage" to setOf("CHECKING", "CONNECTING", "TRANSFERRING", "VERIFYING", "EXTRACTING", "READY", "FAILED"),
+            "voice_install_worker_stage" to dev.chungjungsoo.gptmobile.data.voice.VoiceInstallWorkerStage.entries.mapTo(mutableSetOf()) { it.name },
             "voice_install_failure_kind" to setOf("DNS", "TIMEOUT", "TLS", "HTTP", "NETWORK_IO", "INTEGRITY", "STORAGE", "MODEL_IN_USE", "UNKNOWN"),
             "conflict_active_job_kind" to setOf("generation", "engineering"),
             "github_cooldown_stop" to setOf("WAIT_ALREADY_USED", "WAIT_LIMIT", "TASK_DEADLINE"),

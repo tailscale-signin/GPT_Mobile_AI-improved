@@ -610,6 +610,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.insert(7, "VOICE_PORTUGUESE_EVIDENCE_V1")
         additions.insert(additions.index("VOICE_STREAMING_INSTALL_EVIDENCE_V1") + 1, "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1")
         additions.insert(additions.index("VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1") + 1, "VOICE_ALIGNMENT_INSTALL_V1")
+        additions.insert(additions.index("VOICE_ALIGNMENT_INSTALL_V1") + 1, "VOICE_INSTALL_WORKER_STAGE_V1")
         additions.insert(additions.index("VOICE_EXECUTION_EVIDENCE_V1") + 1, "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1")
         additions[additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1:additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1] = ["TLS_TRANSPORT_PHASE_EVIDENCE_V1", "GITHUB_READ_REVISION_EVIDENCE_V1"]
         additions.extend(["VISIBLE_OUTPUT_RECOVERY_EVIDENCE_V1", "COMBINED_SINGLE_PASS_EVIDENCE_V1", "REPOSITORY_READ_PROGRESS_V1"])

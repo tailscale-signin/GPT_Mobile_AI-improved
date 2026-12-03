@@ -275,6 +275,7 @@ ENUMS["acceptance_pagination_mode"] = {"COMPLETE_INVENTORY_REQUESTED", "BOUNDED_
 FIELDS_BY_AREA["ACCEPTANCE"].update({"acceptance_capability_scope", "acceptance_pagination_mode"})
 
 VOICE_INSTALL_EVIDENCE_FIELDS = {
+    "voice_install_worker_stage",
     "voice_install_pending_reason", "voice_install_elapsed_ms", "voice_install_pack", "voice_install_transfer_stage",
     "voice_install_failure_kind", "voice_install_http_status", "voice_install_downloaded_bytes", "voice_install_total_bytes",
 }
@@ -282,6 +283,7 @@ ENUMS["voice_install_failure"].add("WORK_NOT_FOUND")
 ENUMS["voice_install_pending_reason"] = {"UNDEFINED", "APP_STATE", "APP_STANDBY", "BACKGROUND_RESTRICTION", "CONNECTIVITY", "DEVICE_STATE", "SCHEDULER_OPTIMIZATION", "QUOTA", "USER", "OTHER_CONSTRAINT", "EXECUTING", "MISSING", "UNAVAILABLE"}
 ENUMS["voice_install_pack"] = {"MOONSHINE", "NEMOTRON", "ZIPFORMER", "KOKORO", "LITERT_KOKORO", "POCKET", "POCKET_MULTILINGUAL", "POCKET_FORCED_ALIGNMENT"}
 ENUMS["voice_install_transfer_stage"] = {"CHECKING", "CONNECTING", "TRANSFERRING", "VERIFYING", "EXTRACTING", "READY", "FAILED"}
+ENUMS["voice_install_worker_stage"] = {"PLAN_RESTORE", "NETWORK_BINDING", "FOREGROUND_NOTIFICATION", "MODEL_PREPARATION", "ASSET_INSTALLATION", "FINAL_VERIFICATION"}
 ENUMS["voice_install_failure_kind"] = {"DNS", "TIMEOUT", "TLS", "HTTP", "NETWORK_IO", "INTEGRITY", "STORAGE", "MODEL_IN_USE", "UNKNOWN"}
 COUNTS.add("voice_install_elapsed_ms")
 FIELDS_BY_AREA["VOICE"].update(VOICE_INSTALL_EVIDENCE_FIELDS)

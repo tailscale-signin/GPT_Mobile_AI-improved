@@ -104,11 +104,14 @@ internal object VoicePluginInstall {
         progress: Int? = state.value.progress,
         pendingReason: String? = if (phase == "RUNNING") "EXECUTING" else null,
         transfer: VoiceInstallTransfer? = state.value.transfer,
-        owner: String? = null
+        owner: String? = null,
+        failureStage: VoiceInstallWorkerStage? = null,
+        workerFailure: Exception? = null
     ) {
         attempt.runIfCurrent(owner) {
             val elapsed = startedAtElapsedMillis?.let { start -> (SystemClock.elapsedRealtime() - start).takeIf { it >= 0 } }
-            val observed = VoiceInstallState(phase, failure, pendingReason, stopReason, progress, elapsed, transfer, selectedPlan?.identity)
+            val observed = VoiceInstallState(phase, failure, pendingReason, stopReason, progress, elapsed, transfer, selectedPlan?.identity, failureStage, workerFailure?.let(::voiceAssetFailureKind))
+                .retainFirstFailure(state.value)
             mutableState.value = observed
             // Only fixed enums and counters enter an explicitly selected voice report.
             runCatching {
@@ -136,7 +139,7 @@ internal object VoicePluginInstall {
                 val plan = scheduledPlan(job.extras)
                 if (!claimAttempt(owner, plan)) return
                 if (plan == null) {
-                    observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+                    observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.PLAN_RESTORE)
                     return
                 }
                 val reason = runCatching { context.getSystemService(JobScheduler::class.java).getPendingJobReason(JOB_ID) }
@@ -170,7 +173,7 @@ internal object VoicePluginInstall {
                 val plan = workPlan(active)
                 if (!claimAttempt(owner, plan)) return@addListener
                 if (plan == null && active.tags.any { it.startsWith(PLAN_TAG) }) {
-                    observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+                    observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.PLAN_RESTORE)
                     return@addListener
                 }
                 val restored = if (attempt.hasActiveTransfer(owner)) null else runCatching { progressTransfer(active.progress, plan) }.getOrNull()
@@ -525,6 +528,7 @@ internal object VoicePluginInstall {
             }
         }
         var observer: Job? = null
+        var workerStage = VoiceInstallWorkerStage.MODEL_PREPARATION
         try {
             observe("RUNNING", owner = owner)
             val source = { operation.openSource(sourceFactory) }
@@ -568,13 +572,16 @@ internal object VoicePluginInstall {
                     }
                 }
             }
+            workerStage = VoiceInstallWorkerStage.ASSET_INSTALLATION
             val ready = installVoiceParts(parts, plan.packs) { attempt.owns(owner) }
             observer.cancelAndJoin()
+            workerStage = VoiceInstallWorkerStage.FINAL_VERIFICATION
             observe(
                 if (ready) "COMPLETED" else "FAILED",
                 if (ready) null else "ASSET_FAILURE",
                 progress = if (ready) 100 else state.value.progress,
                 transfer = voiceInstallTransfer(parts.map { it.pack to it.state.value }),
+                failureStage = VoiceInstallWorkerStage.ASSET_INSTALLATION.takeUnless { ready },
                 owner = owner
             )
             ready
@@ -587,7 +594,7 @@ internal object VoicePluginInstall {
             false
         } catch (failure: Exception) {
             observer?.cancel()
-            observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+            observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = workerStage, workerFailure = failure)
             throw failure
         } finally {
             observer?.cancel()
@@ -607,16 +614,18 @@ class VoicePluginInstallWorker(context: Context, parameters: WorkerParameters) :
         val plan = VoicePluginInstall.workPlan(inputData)
         if (!VoicePluginInstall.claimAttempt(owner, plan)) return Result.failure()
         if (plan == null) {
-            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.PLAN_RESTORE)
             return Result.failure()
         }
         val context = applicationContext
-        val manager = WorkManager.getInstance(context)
-        val cancel = manager.createCancelPendingIntent(id)
-        val notifications = context.getSystemService(NotificationManager::class.java)
-        val notificationId = id.hashCode()
+        var workerStage = VoiceInstallWorkerStage.FOREGROUND_NOTIFICATION
         return try {
+            val manager = WorkManager.getInstance(context)
+            val cancel = manager.createCancelPendingIntent(id)
+            val notifications = context.getSystemService(NotificationManager::class.java)
+            val notificationId = id.hashCode()
             setForeground(ForegroundInfo(notificationId, VoicePluginInstall.notification(context, cancel = cancel), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
+            workerStage = VoiceInstallWorkerStage.ASSET_INSTALLATION
             var persisted: Pair<Int, VoiceTransferStage?>? = null
             val installed = VoicePluginInstall.install(context, owner, plan, persistProgress = { transfer ->
                 val marker = (transfer.downloadedBytes * 100 / transfer.totalBytes.coerceAtLeast(1)).toInt() to transfer.stage
@@ -643,8 +652,8 @@ class VoicePluginInstallWorker(context: Context, parameters: WorkerParameters) :
                 )
             }
             throw cancelled
-        } catch (_: Exception) {
-            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+        } catch (failure: Exception) {
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = workerStage, workerFailure = failure)
             Result.failure()
         }
     }
@@ -662,19 +671,20 @@ class VoicePluginTransferService : JobService() {
         val plan = VoicePluginInstall.scheduledPlan(params.extras)
         if (!VoicePluginInstall.claimAttempt(owner, plan)) return false
         if (plan == null) {
-            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.PLAN_RESTORE)
             return false
         }
         val network = params.network ?: run {
-            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", pendingReason = "CONNECTIVITY", owner = owner)
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", pendingReason = "CONNECTIVITY", owner = owner, failureStage = VoiceInstallWorkerStage.NETWORK_BINDING)
             return false
         }
-        val cancel = VoicePluginInstall.notificationCancelAction(this, owner)
-        val notification = VoicePluginInstall.notification(this, cancel = cancel)
-        try {
+        val cancel = try {
+            val intent = VoicePluginInstall.notificationCancelAction(this, owner)
+            val notification = VoicePluginInstall.notification(this, cancel = intent)
             setNotification(params, VoicePluginInstall.JOB_ID, notification, JOB_END_NOTIFICATION_POLICY_REMOVE)
-        } catch (_: Exception) {
-            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+            intent
+        } catch (failure: Exception) {
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.FOREGROUND_NOTIFICATION, workerFailure = failure)
             return false
         }
         val notifications = getSystemService(NotificationManager::class.java)
@@ -693,8 +703,8 @@ class VoicePluginTransferService : JobService() {
                 if (VoicePluginInstall.ownsAttempt(owner)) jobFinished(params, false)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+            } catch (failure: Exception) {
+                VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.ASSET_INSTALLATION, workerFailure = failure)
                 if (VoicePluginInstall.ownsAttempt(owner)) jobFinished(params, false)
             }
         }

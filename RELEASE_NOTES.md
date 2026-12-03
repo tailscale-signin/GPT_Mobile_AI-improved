@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Intelligence System 6.0 voice install diagnostics
+
+Retain the first voice-install worker failure for its owner, report the failed worker stage and a closed cause without exception text, and negotiate that diagnostic field with the report receiver.
+
 ## Intelligence System 6.0 evidence and index recovery
 
 Protect the final affordable check pages for an accepted status requirement, record the remaining read cost, and distinguish graph response decoding, page integrity, storage and transfer cleanup in index recovery.

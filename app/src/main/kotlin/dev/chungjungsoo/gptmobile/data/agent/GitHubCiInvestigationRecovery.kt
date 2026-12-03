@@ -71,6 +71,17 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 for (key in listOf("commit_sha", "head_sha", "branch", "run_id", "run_attempt", "job_id", "status", "conclusion", "total_lines", "page", "per_page", "has_more", "pagination_inconsistent", "total_count", "returned")) {
                     (data[key] ?: summary?.get(key)?.takeUnless { historical })?.let { put(key, it) }
                 }
+                if (operation.substringBefore("__") == "github_context" && arguments.text("action") == "status") {
+                    val latest = data["latest_workflow"] as? JsonObject
+                    if (latest != null &&
+                        latest.text("status") == "completed" &&
+                        latest.text("conclusion") == "skipped" &&
+                        latest["head_sha"] == data["commit_sha"] &&
+                        GitHubCiReadProgress.utility(latest)
+                    ) {
+                        put("skipped_utility_at_head", true)
+                    }
+                }
                 if (arguments.text("action") == "checks" && operation.substringBefore("__") == "github_context") {
                     val locators = failedCheckRunIds(arguments, JsonObject(data), scope)
                     if (locators.isNotEmpty()) put("failed_check_run_ids", JsonArray(locators.map { JsonPrimitive(it) }))
@@ -381,15 +392,25 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 }
             )
         }
-        call(
+        fun runInventory(failuresOnly: Boolean = false) = call(
             ciName,
             buildJsonObject {
                 put("action", "runs")
                 put("commit_sha", head)
+                if (failuresOnly) put("status", "failure")
                 put("per_page", 100)
                 put("page", 1)
             }
-        )?.let { return it }
+        )
+        fun checkInventory() = call(
+            contextName,
+            buildJsonObject {
+                put("action", "checks")
+                put("commit_sha", head)
+            }
+        )
+        val preferFailures = bootstrap != null && diagnosisOnly && status.data["skipped_utility_at_head"] == JsonPrimitive(true)
+        if (!preferFailures) runInventory()?.let { return it }
         // Only a positively observed page can authorize the next inventory page.
         fun nextRunPage(): ProviderEvent.ToolCall? {
             for (page in 1..3) {
@@ -506,7 +527,16 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         // Diagnosis and inventory are distinct. Use a known failing attempt first,
         // or probe exact-head failures when utility runs obscure useful evidence.
         // Continue the unfiltered inventory once targeted work has drained.
-        if (runs.isEmpty()) nextCheckRun()?.let { return it }
+        if (runs.isEmpty()) {
+            nextCheckRun()?.let { return it }
+            if (preferFailures) {
+                // A skipped notification is a routing hint. A separately observed
+                // failed run and attempt are still required before selecting jobs.
+                runInventory(failuresOnly = true)?.let { return it }
+                checkInventory()?.let { return it }
+                runInventory()?.let { return it }
+            }
+        }
         if (!diagnosisOnly || runs.isEmpty() && observedRuns.none(GitHubCiReadProgress::utility)) {
             nextRunPage()?.let { return it }
         }
@@ -514,25 +544,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             // High-volume notification history can hide the relevant validation.
             // Use exact-head filters and observed workflow IDs before traversing
             // further history. These probes never establish complete inventory.
-            call(
-                ciName,
-                buildJsonObject {
-                    put("action", "runs")
-                    put("commit_sha", head)
-                    put("status", "failure")
-                    put("per_page", 100)
-                    put("page", 1)
-                }
-            )?.let { return it }
-            if (bootstrap != null) {
-                call(
-                    contextName,
-                    buildJsonObject {
-                        put("action", "checks")
-                        put("commit_sha", head)
-                    }
-                )?.let { return it }
-            }
+            runInventory(failuresOnly = true)?.let { return it }
+            if (bootstrap != null) checkInventory()?.let { return it }
             val workflows = scoped.filter { it.successful && it.call.name == ciName && it.call.arguments.text("action") == "workflows" }
                 .flatMap { (it.data["workflows"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
                 .filter { it.positiveLong("id") != null && !GitHubCiReadProgress.utility(it) }
@@ -553,24 +566,12 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             if (workflows.isEmpty()) {
                 call(ciName, buildJsonObject { put("action", "workflows") })?.let { return it }
             }
-            return call(
-                contextName,
-                buildJsonObject {
-                    put("action", "checks")
-                    put("commit_sha", head)
-                }
-            ) ?: nextRunPage()
+            return checkInventory() ?: nextRunPage()
         }
         // An empty or unsuccessful run inventory does not establish green CI.
         // Bootstrap can still read the independent exact-head check endpoint.
         if (bootstrap != null && runs.isEmpty()) {
-            call(
-                contextName,
-                buildJsonObject {
-                    put("action", "checks")
-                    put("commit_sha", head)
-                }
-            )?.let { return it }
+            checkInventory()?.let { return it }
             // A repository-wide run listing and the independent check endpoint can
             // disagree. An explicitly empty live first page permits one targeted
             // failure probe, not a green verdict or speculative run/job IDs.
@@ -591,16 +592,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 initialInventory.data["has_more"] != JsonPrimitive(true) &&
                 initialInventory.data["pagination_inconsistent"] != JsonPrimitive(true)
             ) {
-                return call(
-                    ciName,
-                    buildJsonObject {
-                        put("action", "runs")
-                        put("commit_sha", head)
-                        put("status", "failure")
-                        put("per_page", 100)
-                        put("page", 1)
-                    }
-                )
+                return runInventory(failuresOnly = true)
             }
             return null
         }

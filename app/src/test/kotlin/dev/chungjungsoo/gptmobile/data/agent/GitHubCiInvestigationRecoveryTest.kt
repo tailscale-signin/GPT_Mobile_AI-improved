@@ -743,6 +743,43 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive(2), jobs.arguments["run_attempt"])
     }
 
+    @Test fun aSkippedNotificationOnTheSelectedHeadRoutesDirectlyToFailedRuns() {
+        for (case in listOf("matching", "different-head", "real-build", "running", "success")) {
+            val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+            assertTrue(plan.bootstrap(selectedTools))
+            observe(
+                plan,
+                requireNotNull(plan.nextCall(selectedTools)),
+                buildJsonObject {
+                    put("commit_sha", head)
+                    put(
+                        "latest_workflow",
+                        buildJsonObject {
+                            put("name", if (case == "real-build") "Android build" else "CI status notification")
+                            put("head_sha", if (case == "different-head") "b".repeat(40) else head)
+                            put("status", if (case == "running") "in_progress" else "completed")
+                            put("conclusion", if (case == "success") "success" else "skipped")
+                        }
+                    )
+                }
+            )
+            val query = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive("runs"), query.arguments["action"])
+            assertEquals(JsonPrimitive(head), query.arguments["commit_sha"])
+            assertEquals(JsonPrimitive(true), query.arguments["verify_live"])
+            if (case == "matching") {
+                assertEquals(JsonPrimitive("failure"), query.arguments["status"])
+                observe(plan, query, buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+                val jobs = requireNotNull(plan.nextCall(selectedTools))
+                assertEquals(JsonPrimitive("jobs"), jobs.arguments["action"])
+                assertEquals(JsonPrimitive(4_000_000_001L), jobs.arguments["run_id"])
+                assertEquals(JsonPrimitive(2), jobs.arguments["run_attempt"])
+            } else {
+                assertNull(case, query.arguments["status"])
+            }
+        }
+    }
+
     @Test fun checkLocatorCannotAuthorizeForeignMalformedOrNonliveRunDiscovery() {
         for (case in listOf("foreign", "job-mismatch", "foreign-host", "non-actions", "wrong-head", "nonlive", "denied")) {
             val plan = emptyInventoryPlan()

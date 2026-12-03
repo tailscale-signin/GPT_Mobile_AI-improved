@@ -459,8 +459,13 @@ class ProgressiveToolCatalog(
     internal fun focusRequirement(checkpoint: JsonObject?, mode: GitHubNextActionMode = GitHubNextActionMode.ACTIVE): Boolean {
         if (conversational || scopedRead || checkpoint == null) return false
         val requirementFocus = GitHubRequirementToolFocus.next(checkpoint)
-        val focus = requirementFocus?.let {
-            if (mode == GitHubNextActionMode.ACTIVE) nextAction(checkpoint).focus ?: it else it
+        val focus = if (mode == GitHubNextActionMode.ACTIVE) {
+            val decision = nextAction(checkpoint)
+            // A policy WAIT, VERIFY or unavailable route must not revive a legacy acquisition.
+            // Reconciliation remains selectable even when no ordinary criterion is outstanding.
+            if (requirementFocus != null || decision.action == GitHubNextActionPolicy.Action.RECONCILE) decision.focus else null
+        } else {
+            requirementFocus
         }
         if (focus == null) {
             // WAIT/VERIFY has no acquisition target. Retire its old action projection

@@ -2,6 +2,8 @@
 
 ## GitHub tool diagnostics
 
+- Active schema selection now honors wait, verification-only and unavailable-route decisions instead of reviving legacy acquisition focus. Pending remote-outcome reconciliation can retain its authorized read focus even when ordinary criteria are empty; regression coverage includes expiry, CI waiting and reserved verification calls.
+
 - Incident reports can identify the argument types from a decoded provider call, the schema advertised to that provider, and the schema and validator implementation used on the phone. An alias or a privacy redaction can change the execution view without overwriting the provider observation. Reports carry allowlisted field names, types and fingerprints.
 - When the only missing repository-health observation is commit checks, the recovery message identifies the check-run and commit-status reads for that revision.
 

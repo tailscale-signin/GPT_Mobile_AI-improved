@@ -157,7 +157,9 @@ class GitHubRequirementToolFocusTest {
         val original = definitions.single { it.name == "github_ci__native" }
         for (terminal in listOf(
             JsonObject(active + ("completion_verified" to JsonPrimitive(true))),
-            JsonObject(active + ("execution_ledger" to buildJsonObject { put("recovery", "USER_INPUT_REQUIRED") }))
+            JsonObject(active + ("execution_ledger" to buildJsonObject { put("recovery", "USER_INPUT_REQUIRED") })),
+            JsonObject(active + ("stage_budget" to buildJsonObject { put("acquisition_allowed", false) })),
+            JsonObject(active + ("observation_state" to JsonPrimitive("WAITING_FOR_CI")))
         )) {
             assertTrue(catalog.focusRequirement(active))
             val projected = catalog.selected(definitions + catalog.definition).single { it.name == original.name }
@@ -167,6 +169,21 @@ class GitHubRequirementToolFocusTest {
             assertFalse(catalog.focusRequirement(terminal))
             assertTrue(catalog.selected(listOf(catalog.definition)).none { it.name == original.name })
         }
+    }
+
+    @Test fun reconciliationRetainsReadFocusWithoutAnOrdinaryOutstandingCriterion() {
+        val definitions = definitions("github_context", "github_ci")
+        val catalog = ProgressiveToolCatalog(definitions, "Inspect the repository", githubMode = true)
+        val pending = JsonObject(checkpoint() + ("execution_ledger" to buildJsonObject { put("unresolved_remote_outcomes", 1) }))
+        assertEquals(GitHubNextActionPolicy.Action.RECONCILE, catalog.nextAction(pending).action)
+        assertTrue(catalog.focusRequirement(pending))
+        val context = definitions.single { it.name == "github_context__native" }
+        val selected = catalog.selected(definitions + catalog.definition)
+        assertEquals(context.name, catalog.focusedOperation(selected))
+        assertEquals(GitHubActionSchema.project(context, "recovery"), selected.single { it.name == context.name })
+        val expired = JsonObject(pending + ("stage_budget" to buildJsonObject { put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED") }))
+        assertTrue(catalog.focusRequirement(expired))
+        assertNull(catalog.focusedOperation(catalog.selected(definitions + catalog.definition)))
     }
 
     @Test fun explicitDiscoveryActionsAndRecoveryDependenciesSurviveLaterFocus() = runTest {

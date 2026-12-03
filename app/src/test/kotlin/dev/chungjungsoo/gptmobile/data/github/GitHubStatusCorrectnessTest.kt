@@ -96,6 +96,21 @@ class GitHubStatusCorrectnessTest {
         assertEquals(JsonPrimitive(2), kept.last().jsonObject["run_attempt"])
     }
 
+    @Test fun reserveTheLastAffordableCheckPagesOnlyForAnAcceptedRequirement() {
+        val status = base().getValue("status")
+        val records = mapOf("status" to status, "first" to receipt("github_context", args("checks"), checks(1, 100, 1001)))
+        val criterion = GitHubStatusRequest.requirements("status")[2]
+        val budgeted = GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 10, acceptedCriteria = listOf(criterion))
+        assertEquals(JsonPrimitive(2), budgeted?.arguments?.get("page"))
+        assertEquals(JsonPrimitive(head), budgeted?.arguments?.get("commit_sha"))
+        for (unreserved in listOf(
+            GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 9),
+            GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 10, acceptedCriteria = listOf("another criterion"))
+        )) {
+            assertEquals(JsonPrimitive("list"), unreserved?.arguments?.get("action"))
+        }
+    }
+
     @Test fun oversizedProducerMetadataRetainsEveryCheckAcrossElevenPages() {
         val pages = linkedMapOf<String, JsonObject>()
         for (number in 1..11) {
@@ -521,6 +536,8 @@ class GitHubStatusCorrectnessTest {
         assertEquals(JsonPrimitive(head), next.getValue("arguments").jsonObject["commit_sha"])
         assertEquals(JsonPrimitive(2), next.getValue("arguments").jsonObject["page"])
         assertEquals(JsonPrimitive(true), next["requires_new_allowance"])
+        assertEquals(JsonPrimitive(1), checkpoint["minimum_check_page_reads"])
+        assertEquals(JsonPrimitive(1), checkpoint["check_page_allowance_shortfall"])
         assertEquals(2, checkpoint.getValue("remaining_requirement_ids").jsonArray.size)
         assertEquals(before, records.toString())
         assertEquals(4, GitHubExecutionLimits.toolCalls(health, 4, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID)))

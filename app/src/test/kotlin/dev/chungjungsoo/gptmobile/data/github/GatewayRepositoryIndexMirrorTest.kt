@@ -120,7 +120,14 @@ class GatewayRepositoryIndexMirrorTest {
         mirror.accept(page(listOf(row("old.kt"))), firstSha)
         val good = row("new.kt")
         val corrupt = JsonObject(good + ("payload" to JsonPrimitive(compressed("corrupt"))))
-        assertTrue(runCatching { mirror.accept(page(listOf(good), listOf(corrupt), nextSha), nextSha) }.isFailure)
+        val failure = runCatching { mirror.accept(page(listOf(good), listOf(corrupt), nextSha), nextSha) }.exceptionOrNull() as GatewayMirrorFailure
+        assertEquals(GatewayMirrorPhase.GRAPH_PAGE_VALIDATION, failure.phase)
+        val invalidEncoding = JsonObject(good + ("payload" to JsonPrimitive("!")))
+        val decode = runCatching { mirror.accept(page(listOf(good), listOf(invalidEncoding), nextSha), nextSha) }.exceptionOrNull() as GatewayMirrorFailure
+        val diagnosis = GatewayIndexSyncObservation.deferred(failure = decode)
+        assertEquals("GRAPH_RECORD_DECODE", diagnosis["reason"])
+        assertEquals("INSPECT_ENCODED_INDEX_RECORD", diagnosis["repair_action"])
+        assertFalse(diagnosis.toString().contains("new.kt"))
         assertEquals(JsonPrimitive(firstSha), mirror.snapshot()?.get("commit_sha"))
     }
 

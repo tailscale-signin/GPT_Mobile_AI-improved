@@ -482,9 +482,10 @@ class GatewayEngineeringClient internal constructor(
         json.parseToJsonElement(request(config, "profile-checks", arguments.toString())) as? kotlinx.serialization.json.JsonObject
             ?: error("The Gateway returned an invalid workspace check receipt.")
 
-    suspend fun graph(config: ProviderRequestConfig, arguments: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject =
-        json.parseToJsonElement(request(config, "graph", arguments.toString())) as? kotlinx.serialization.json.JsonObject
-            ?: error("The gateway returned an invalid repository graph response.")
+    suspend fun graph(config: ProviderRequestConfig, arguments: JsonObject): JsonObject {
+        val response = request(config, "graph", arguments.toString())
+        return GatewayMirrorPhase.GRAPH_RESPONSE_DECODE.observe { json.parseToJsonElement(response).jsonObject }
+    }
 
     internal suspend fun repositoryOperation(config: ProviderRequestConfig, arguments: JsonObject): JsonObject =
         json.parseToJsonElement(request(config, "repository-operations", arguments.toString())) as? JsonObject

@@ -31,9 +31,11 @@ internal object GitHubStatusEvidence {
         val totalStatuses: Int? = null,
         val complete: Boolean = false,
         val outcomes: Map<String, Int> = emptyMap(),
-        val nextPage: Int? = null
+        val nextPage: Int? = null,
+        val minimumRemainingPageReads: Int? = null
     ) {
         fun row() = buildJsonObject {
+            minimumRemainingPageReads?.let { put("minimum_remaining_page_reads", it) }
             put("observed_checks", observedChecks)
             put("outcomes", JsonObject(outcomes.mapValues { JsonPrimitive(it.value) }))
             totalChecks?.let { put("reported_total_checks", it) }
@@ -173,6 +175,21 @@ internal object GitHubStatusEvidence {
         } else {
             emptyMap()
         }
+        val nextPage = (lastPage + 1).takeIf { contiguous && intact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
+        val size = pageSizes[lastPage]
+        val minimumReads = if (nextPage != null &&
+            size != null &&
+            totalChecks != null &&
+            totalStatuses != null &&
+            totalChecks >= runs.size &&
+            totalStatuses >= statuses.size
+        ) {
+            val missing = maxOf(totalChecks - runs.size, totalStatuses - statuses.size)
+            // Both inventories travel in one request. A continuation still needs one read even if totals changed.
+            maxOf(1, ((missing.toLong() + size - 1) / size).toInt())
+        } else {
+            null
+        }
         return CheckInventory(
             ids,
             runs.size,
@@ -181,7 +198,8 @@ internal object GitHubStatusEvidence {
             totalStatuses,
             complete,
             outcomes,
-            (lastPage + 1).takeIf { contiguous && intact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
+            nextPage,
+            minimumReads
         )
     }
 
@@ -342,6 +360,8 @@ internal object GitHubStatusEvidence {
             buildJsonObject {
                 put("id", GitHubRequestCompletion.id(criterion))
                 put("requirement", criterion)
+                put("required_observations", JsonArray(items.map(::JsonPrimitive)))
+                put("missing_observations", JsonArray(items.filter { byItem[it]?.available != true }.map(::JsonPrimitive)))
                 put("status", if (passed) "PASSED" else "BLOCKED")
                 put("acceptance_state", if (passed) "PASS" else "BLOCKED")
                 put("acceptance_evaluator_branch", if (criterion == requirements[3]) "STATUS_UNCERTAINTY_REPORT" else "STATUS_OBSERVATION")

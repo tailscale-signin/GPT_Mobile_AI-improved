@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.zip.InflaterInputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -14,6 +15,30 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+
+internal enum class GatewayMirrorPhase(val repair: String) {
+    GRAPH_RESPONSE_DECODE("INSPECT_GATEWAY_GRAPH_RESPONSE"),
+    GRAPH_PAGE_VALIDATION("INSPECT_INDEX_PAGE_CONTRACT"),
+    GRAPH_RECORD_DECODE("INSPECT_ENCODED_INDEX_RECORD"),
+    GRAPH_CACHE_READ("INSPECT_LOCAL_INDEX_STORAGE"),
+    GRAPH_SHARD_PERSISTENCE("INSPECT_LOCAL_INDEX_STORAGE"),
+    GRAPH_MANIFEST_PERSISTENCE("CHECK_SAVED_INDEX"),
+    GRAPH_TRANSFER_CLEANUP("CHECK_SAVED_INDEX");
+
+    inline fun <T> observe(block: () -> T): T = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: GatewayMirrorFailure) {
+        throw failure
+    } catch (failure: GatewayGraphAdmissionException) {
+        throw failure
+    } catch (failure: Exception) {
+        throw GatewayMirrorFailure(this, failure)
+    }
+}
+
+internal class GatewayMirrorFailure(val phase: GatewayMirrorPhase, cause: Exception) : IllegalArgumentException(phase.name, cause)
 
 /** Verified shards are written first; only a complete manifest replaces the last valid map. */
 internal class GatewayRepositoryIndexMirror(private val store: GitHubRepositoryStateStore, private val scope: String) {
@@ -41,16 +66,22 @@ internal class GatewayRepositoryIndexMirror(private val store: GitHubRepositoryS
         }
     }
 
-    suspend fun accept(page: JsonObject, commitSha: String, canApply: suspend () -> Boolean = { true }): Boolean {
-        require(canApply()) { "Repository synchronization permission changed." }
+    suspend fun accept(page: JsonObject, commitSha: String, canApply: suspend () -> Boolean = { true }): Boolean =
+        GatewayMirrorPhase.GRAPH_PAGE_VALIDATION.observe { applyPage(page, commitSha, canApply) }
+
+    private suspend fun applyPage(page: JsonObject, commitSha: String, canApply: suspend () -> Boolean): Boolean {
+        suspend fun verifyAccess() {
+            if (!canApply()) throw GatewayGraphAdmissionException("PERMISSION_REVOKED", "Repository synchronization permission changed.", "RESTORE_SELECTED_GITHUB_CONNECTION")
+        }
+        verifyAccess()
         if (page.text("status") == "NOT_INDEXED") return false
         val metadata = requireNotNull(page["graph"] as? JsonObject)
         require(metadata.text("commit_sha") == commitSha) { "Repository index revision changed during transfer." }
         val generation = page.text("generation").also { require(it.matches(Regex("[a-f0-9]{64}"))) }
         val access = page.text("access_scope").also { require(it.matches(Regex("(?:public:)?[a-f0-9]{32}"))) }
         val offset = requireNotNull((page["offset"] as? JsonPrimitive)?.intOrNull).also { require(it >= 0) }
-        val pending = store.read(scope, pendingKey)
-        val current = store.read(scope, currentKey)
+        val pending = GatewayMirrorPhase.GRAPH_CACHE_READ.observe { store.read(scope, pendingKey) }
+        val current = GatewayMirrorPhase.GRAPH_CACHE_READ.observe { store.read(scope, currentKey) }
         val initial = if (offset == 0) {
             if (page["delta"] == JsonPrimitive(true)) {
                 require(current != null && current["generation"] == page["base_generation"] && current.text("access_scope") == access) { "Repository index delta has no verified base." }
@@ -72,7 +103,7 @@ internal class GatewayRepositoryIndexMirror(private val store: GitHubRepositoryS
         val entries = (initial?.get("entries") as? JsonObject)?.toMutableMap() ?: linkedMapOf()
         val records = requireNotNull(page["records"] as? JsonArray).also { require(it.size <= 100) }
         records.forEach { value ->
-            require(canApply()) { "Repository synchronization permission changed." }
+            verifyAccess()
             val row = value.jsonObject
             val path = row.text("path")
             require(path.isNotBlank() && path.length <= 4096 && path.split('/').none { it.isBlank() || it in setOf(".", "..") } && path.none { it == '\u0000' || it == '\n' || it == '\r' || it == '\\' }) { "Repository index path is invalid." }
@@ -84,21 +115,23 @@ internal class GatewayRepositoryIndexMirror(private val store: GitHubRepositoryS
                 val expected = row.text("digest").also { require(it.matches(Regex("[a-f0-9]{64}"))) }
                 val sha = row.text("blob_sha").also { require(it.matches(Regex("[a-f0-9]{40}"))) }
                 val encoded = row.text("payload").also { require(it.length <= 48_000) }
-                val output = ByteArrayOutputStream()
-                InflaterInputStream(ByteArrayInputStream(Base64.getDecoder().decode(encoded))).use { input ->
-                    val buffer = ByteArray(4096)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        require(output.size() + count <= 32_768) { "Repository index record exceeds its decoded bound." }
-                        output.write(buffer, 0, count)
+                val payload = GatewayMirrorPhase.GRAPH_RECORD_DECODE.observe {
+                    val output = ByteArrayOutputStream()
+                    InflaterInputStream(ByteArrayInputStream(Base64.getDecoder().decode(encoded))).use { input ->
+                        val buffer = ByteArray(4096)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            require(output.size() + count <= 32_768) { "Repository index record exceeds its decoded bound." }
+                            output.write(buffer, 0, count)
+                        }
                     }
+                    output.toByteArray().decodeToString(throwOnInvalidSequence = true)
                 }
-                val payload = output.toByteArray().decodeToString(throwOnInvalidSequence = true)
                 require(GitHubRepositoryStateStore.digest(payload) == expected) { "Repository index record failed content verification." }
-                val record = Json.parseToJsonElement(payload).jsonObject
+                val record = GatewayMirrorPhase.GRAPH_RECORD_DECODE.observe { Json.parseToJsonElement(payload).jsonObject }
                 require(record.text("path") == path && record.text("blob_sha") == sha && record["source_level_only"] == JsonPrimitive(true) && record["runtime_verified"] == JsonPrimitive(false))
-                store.write(scope, "phone-graph:gateway-sync:record:$expected", record)
+                GatewayMirrorPhase.GRAPH_SHARD_PERSISTENCE.observe { store.write(scope, "phone-graph:gateway-sync:record:$expected", record) }
                 entries[path] = buildJsonObject {
                     put("blob_sha", sha)
                     put("digest", expected)
@@ -143,13 +176,13 @@ internal class GatewayRepositoryIndexMirror(private val store: GitHubRepositoryS
             }
             require(GitHubRepositoryStateStore.digest(identity) == generation) { "Repository index manifest failed content verification." }
             val keys = entries.values.map { "phone-graph:gateway-sync:record:${it.jsonObject.text("digest")}" }.toSet()
-            require(store.presentKeys(scope, keys, requireRetained = true).size == keys.size) { "Repository index shards were evicted before transfer completion." }
-            require(canApply()) { "Repository synchronization permission changed." }
-            store.write(scope, currentKey, saved)
-            store.remove(scope, pendingKey)
+            require(GatewayMirrorPhase.GRAPH_CACHE_READ.observe { store.presentKeys(scope, keys, requireRetained = true) }.size == keys.size) { "Repository index shards were evicted before transfer completion." }
+            verifyAccess()
+            GatewayMirrorPhase.GRAPH_MANIFEST_PERSISTENCE.observe { store.write(scope, currentKey, saved) }
+            GatewayMirrorPhase.GRAPH_TRANSFER_CLEANUP.observe { store.remove(scope, pendingKey) }
         } else {
-            require(canApply()) { "Repository synchronization permission changed." }
-            store.write(scope, pendingKey, saved)
+            verifyAccess()
+            GatewayMirrorPhase.GRAPH_MANIFEST_PERSISTENCE.observe { store.write(scope, pendingKey, saved) }
         }
         return completed
     }

@@ -133,6 +133,10 @@ internal object GatewayIndexSyncObservation {
                 reason = prerequisite.name
                 repair = prerequisite.nextAction
             }
+            is GatewayMirrorFailure -> {
+                reason = cause.phase.name
+                repair = cause.phase.repair
+            }
             is GatewayGraphHttpFailure -> {
                 reason = "GRAPH_HTTP_REJECTED"
                 repair = "CHECK_SAVED_INDEX"
@@ -154,7 +158,14 @@ internal object GatewayIndexSyncObservation {
         return buildMap {
             put("reason", reason)
             put("repair_action", if (reconcile) "CHECK_SAVED_INDEX" else repair)
-            put("previous_snapshot", "unchanged")
+            put(
+                "previous_snapshot",
+                when ((observed as? GatewayMirrorFailure)?.phase) {
+                    GatewayMirrorPhase.GRAPH_TRANSFER_CLEANUP -> "manifest_committed"
+                    GatewayMirrorPhase.GRAPH_MANIFEST_PERSISTENCE -> "requires_recheck"
+                    else -> "unchanged"
+                }
+            )
             put("sync_complete", false)
             put("coverage", "NOT_ESTABLISHED")
             put("index_outcome_unknown", reconcile)

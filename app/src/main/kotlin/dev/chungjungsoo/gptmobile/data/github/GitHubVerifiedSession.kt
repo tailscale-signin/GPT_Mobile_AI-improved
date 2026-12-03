@@ -803,10 +803,12 @@ internal class GitHubVerifiedSession(
         }
         if (GitHubStatusRequest.matches(task) && tools.isNotEmpty()) {
             val (receipts, epoch) = evidence.snapshot()
-            val acceptedRepository = (evidence.acceptedPromptContract()?.get("repository") as? JsonPrimitive)?.contentOrNull
+            val contract = evidence.acceptedPromptContract()
+            val acceptedRepository = (contract?.get("repository") as? JsonPrimitive)?.contentOrNull
+            val criteria = (contract?.get("acceptance_criteria") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             var deferred: GitHubStatusRequest.DeferredRead? = null
             val ready = if (remainingToolCalls()?.let { it > 0 } != false) {
-                GitHubStatusRequest.nextCall(tools, receipts, now(), epoch, task, acceptedRepository) { candidate ->
+                GitHubStatusRequest.nextCall(tools, receipts, now(), epoch, task, acceptedRepository, remainingToolCalls(), criteria) { candidate ->
                     if (candidate.notBefore < (deferred?.notBefore ?: Long.MAX_VALUE)) deferred = candidate
                 }
             } else {
@@ -821,7 +823,7 @@ internal class GitHubVerifiedSession(
                 validatePublication()
                 if (remainingToolCalls() == 0 || evidence.taskAdmissionFailure() != null || evidence.remainingTaskMillis() == 0L) return@let null
                 val (current, currentEpoch) = evidence.snapshot()
-                GitHubStatusRequest.nextCall(tools, current, now(), currentEpoch, task, acceptedRepository)
+                GitHubStatusRequest.nextCall(tools, current, now(), currentEpoch, task, acceptedRepository, remainingToolCalls(), criteria)
             }
             if (next != null) {
                 lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)

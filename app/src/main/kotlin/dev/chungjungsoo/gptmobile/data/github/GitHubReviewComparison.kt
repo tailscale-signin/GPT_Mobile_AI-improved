@@ -209,7 +209,6 @@ internal object GitHubReviewComparison {
             "READ_DEADLINE" -> "The read reached its deadline. Restore the exact pull request or revision observation to continue."
             "GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF" ->
                 "Restore the selected connection and inspect the saved lookup and any recorded cooldown before an authorized read."
-            "READ_DEADLINE" -> "Resume the read at its last validated page using the same revision pair."
             "RATE_LIMITED" -> GitHubFailurePolicy.recoveryHint("GITHUB_PRIMARY_RATE_LIMITED")
             else -> GitHubFailurePolicy.recoveryHint(code)
         }

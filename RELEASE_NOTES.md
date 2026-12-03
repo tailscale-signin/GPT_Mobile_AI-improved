@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Intelligence System 6.0 evidence and index recovery
+
+Protect the final affordable check pages for an accepted status requirement, record the remaining read cost, and distinguish graph response decoding, page integrity, storage and transfer cleanup in index recovery.
+
 ## Intelligence System 6.0 review recovery
 
 Resume pinned PR inventories in bounded batches using validated cached pages and preserve READ_DEADLINE through comparison failure reporting. Reduce oversized commit-check receipts to exact inventory fields before generic truncation. Both paths preserve incomplete verdicts.

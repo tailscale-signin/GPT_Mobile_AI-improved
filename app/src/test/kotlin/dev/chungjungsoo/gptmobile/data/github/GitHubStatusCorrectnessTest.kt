@@ -441,7 +441,7 @@ class GitHubStatusCorrectnessTest {
             actions += "${next.name}:${next.arguments.getValue("action").jsonPrimitive.content}"
             records[next.callId] = receipt(next.name, next.arguments, healthSource(next.name, next.arguments))
         }
-        assertEquals(listOf("github_context:status", "github_context:checks", "github_pr:list", "github_context:commits", "github_context:checks", "github_context:branch", "github_ci:runs", "github_pr:context", "github_pr:context"), actions)
+        assertEquals(listOf("github_context:status", "github_context:checks", "github_pr:list", "github_context:commits", "github_context:branch", "github_ci:runs", "github_context:checks", "github_pr:context", "github_pr:context"), actions)
         assertEquals(32, limit)
         val report = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second
         assertEquals(JsonPrimitive(true), report["completion_verified"])
@@ -454,16 +454,25 @@ class GitHubStatusCorrectnessTest {
         val request = "$health\nBudget: 6 tool calls."
         val records = linkedMapOf<String, JsonObject>()
         val limit = GitHubExecutionLimits.toolCalls(request, 100, GitHubWorkflowPreset.selected(GitHubWorkflowPreset.DEFAULT_ID))
+        val actions = mutableListOf<String>()
         repeat(limit) {
             val next = requireNotNull(GitHubStatusRequest.nextCall(tools, records, now, 0, request))
+            actions += "${next.name}:${next.arguments.getValue("action").jsonPrimitive.content}"
             records[next.callId] = receipt(next.name, next.arguments, healthSource(next.name, next.arguments))
         }
         assertEquals(6, limit)
+        assertEquals(listOf("github_context:status", "github_context:checks", "github_pr:list", "github_context:commits", "github_context:branch", "github_ci:runs"), actions)
         val (text, report) = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, request))
         val requirements = report.getValue("requirements").jsonArray.map { it.jsonObject }
+        assertEquals(JsonPrimitive("BLOCKED"), requirements[2]["acceptance_state"])
         assertEquals(JsonPrimitive("PASS"), requirements[3]["acceptance_state"])
-        assertEquals(JsonPrimitive("BLOCKED"), requirements[5]["acceptance_state"])
+        assertEquals(JsonPrimitive("PASS"), requirements[4]["acceptance_state"])
+        assertEquals(JsonPrimitive("PASS"), requirements[5]["acceptance_state"])
         assertEquals(JsonPrimitive("BLOCKED"), requirements[6]["acceptance_state"])
+        val inventory = report.getValue("check_inventory").jsonObject
+        assertEquals(JsonPrimitive(false), inventory["complete"])
+        assertEquals(JsonPrimitive(100), inventory["observed_checks"])
+        assertEquals(JsonPrimitive(150), inventory["reported_total_checks"])
         assertEquals(JsonPrimitive(false), report["completion_verified"])
         assertTrue(text.contains("Unavailable observations"))
         val budget = buildJsonObject {
@@ -475,9 +484,10 @@ class GitHubStatusCorrectnessTest {
         val checkpoint = GitHubStatusRequest.checkpoint(tools, records, now, 0, request, null, report, budget)
         assertEquals(JsonPrimitive("TOOL_BUDGET_EXHAUSTED"), checkpoint.getValue("stop_reason").jsonObject["code"])
         val next = checkpoint.getValue("next_read").jsonObject
-        assertEquals(JsonPrimitive("github_ci"), next["tool"])
-        assertEquals(JsonPrimitive("runs"), next.getValue("arguments").jsonObject["action"])
-        assertEquals(JsonPrimitive("main"), next.getValue("arguments").jsonObject["branch"])
+        assertEquals(JsonPrimitive("github_context"), next["tool"])
+        assertEquals(JsonPrimitive("checks"), next.getValue("arguments").jsonObject["action"])
+        assertEquals(JsonPrimitive(head), next.getValue("arguments").jsonObject["commit_sha"])
+        assertEquals(JsonPrimitive(2), next.getValue("arguments").jsonObject["page"])
         assertEquals(JsonPrimitive(true), next["requires_new_allowance"])
         assertEquals(2, checkpoint.getValue("remaining_requirement_ids").jsonArray.size)
         assertEquals(before, records.toString())

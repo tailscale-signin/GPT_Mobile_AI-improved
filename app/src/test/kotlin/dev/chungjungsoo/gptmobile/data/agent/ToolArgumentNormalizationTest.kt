@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -25,8 +26,24 @@ class ToolArgumentNormalizationTest {
         assertFalse(observed.executionReceipt.orEmpty().containsKey("corrected_arguments"))
         assertEquals(arguments, observed.executionReceipt?.get("canonical_arguments"))
         val normalization = requireNotNull(observed.executionReceipt?.get("argument_normalization")).jsonObject
+        assertEquals(JsonPrimitive(rejected.callId), normalization["call_id"])
         assertEquals(JsonPrimitive(false), normalization["semantic_repair"])
         assertEquals(JsonPrimitive("FAILED"), normalization["outcome"])
+    }
+
+    @Test fun canonicalTypesAndNormalizationIdentityStayBoundToEachResult() {
+        val canonical = Json.parseToJsonElement("""{"names":["github_ci"],"page":"1","per_page":100,"flag":false,"optional":null}""").jsonObject
+        for (id in listOf("first-call", "second-call")) {
+            val result = AgentToolResult(id, ToolResultContent.Text("local precheck"), true, dispatched = false)
+            val retained = ToolArgumentNormalization.retain(result, canonical, ToolArgumentNormalization.Kind.SCHEMA_CANONICALIZATION)
+            val receipt = requireNotNull(retained.executionReceipt)
+            assertEquals(canonical, receipt["canonical_arguments"])
+            val metadata = requireNotNull(receipt["argument_normalization"]).jsonObject
+            assertEquals(JsonPrimitive(id), metadata["call_id"])
+            assertEquals(JsonPrimitive(false), metadata["dispatched"])
+            assertEquals(JsonPrimitive("FAILED"), metadata["outcome"])
+            assertFalse(receipt.containsKey("corrected_arguments"))
+        }
     }
 
     @Test fun outerBindingCannotReplaceTheInnerExecutorsCorrectedOrCanonicalArguments() {

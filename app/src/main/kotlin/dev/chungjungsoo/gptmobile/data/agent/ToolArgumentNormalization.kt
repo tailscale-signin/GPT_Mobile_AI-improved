@@ -19,6 +19,7 @@ internal object ToolArgumentNormalization {
                     put(
                         "argument_normalization",
                         buildJsonObject {
+                            put("call_id", result.callId)
                             put("kind", kind.name)
                             put("status", "APPLIED_BEFORE_DISPATCH")
                             put("semantic_repair", false)

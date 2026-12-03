@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Bind retained canonical argument normalization metadata to the exact result call ID without changing canonical JSON types, dispatch state, semantic-repair classification or existing inner receipts. Add a two-call regression with mixed JSON types and a rejected precheck; hosted execution and diagnostic receiver qualification remain outstanding.",
     "Separate the pinned MediaPipe multilingual JNI smoke voice inventory from the independently routed Tugão ONNX voice after run 47116713878 job 144328110228 failed on [tugao]. Require every original checkpoint voice and retain the real PCM, cancellation, caption and receipt assertions; separate Portuguese runtime and acoustic qualification remain outstanding.",
     "Apply the existing guarded 6 GiB isolated compiler budget to Android acceptance KAPT after exact-head API 34 job 144348495587 exhausted its 4 GiB Java heap. Retain the 8960 MiB RAM/cgroup admission, unchanged deadlines, worker limit, instrumentation checks and failure propagation; archive bounded GC and memory logs. Hosted qualification remains required.",
     "Refresh committed per-credential and per-resource GitHub rate-limit cooldowns at request admission for already-running Gateway governors. Keep the longest durable deadline and avoid extending an unchanged deadline on repeated reads. Add a real SQLite two-governor regression for scoped and account-wide cooldowns, mutation fencing and expiry. All twelve governor tests pass against the exact source in an isolated local harness with extracted batch helpers; full hosted integration remains required. This does not establish cross-process serialization of simultaneous dispatch.",
@@ -528,6 +529,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceTranslationSession.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryAction.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudget.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
@@ -1216,6 +1218,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceTranslationSessionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentDiagnosticsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalizationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudgetTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairRunnerTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpointTest.kt",

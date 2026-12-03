@@ -234,6 +234,10 @@ internal object InferenceAdmission {
     suspend fun <T> benchmark(block: suspend () -> T): T = benchmark(onWaiting = {}, block = block)
     suspend fun <T> benchmark(onWaiting: suspend () -> Unit, block: suspend () -> T): T = admit(ResourceRequest(benchmark = true), { if (it is AdmissionOutcome.Waiting) onWaiting() }) { block() }
 
+    /** Durable benchmark admission: wait for resource availability until acquired or explicitly canceled. */
+    suspend fun <T> benchmark(ownerId: String, onState: suspend (AdmissionOutcome) -> Unit = {}, block: suspend () -> T): T =
+        admit(ResourceRequest(ownerId = ownerId, benchmark = true, queueObservationIntervalMillis = 5_000), onState) { block() }
+
     /** Resource queue expiry is distinct from the provider deadline, which starts after admission. */
     suspend fun <T> benchmark(ownerId: String, queueTimeoutMillis: Long, onState: suspend (AdmissionOutcome) -> Unit = {}, block: suspend () -> T): T =
         admit(ResourceRequest(ownerId = ownerId, benchmark = true, queueTimeoutMillis = queueTimeoutMillis, queueObservationIntervalMillis = 5_000), onState) { block() }

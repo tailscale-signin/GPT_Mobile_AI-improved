@@ -36,3 +36,19 @@ The full PR and main JVM jobs publish each named 6.0 regression in the app audit
 During opt-in capture, protected checkpoint writes record elapsed time up to entering the Room transaction, inside its body, and during finalization. Queue scheduling and lock acquisition can both affect the first interval. Use the export phase counters and frame-window denominators alongside these intervals.
 
 Device qualification requires a matched run on Android 16 with the ASUS ROG Phone 9 Pro. Record effective inference provider, cold and interrupted install outcomes, input silencing, fallback before first PCM, and captions on/off using the same voice and sentence. Preserve device, build, test conditions and measurement denominators. Keep the PR, merged-main and signed-release revisions alongside their respective results.
+
+### Paired host restart trial
+
+The same 2,271 synthetic PR files were passed to the production Kotlin collector at baseline `4379e01d` and candidate `c4f0a581`. Each JVM was forcibly halted when fetching page 17. Sixteen committed page files survived. A new JVM opened the same directory and started two concurrent reviewers. The test adapter used atomic file replacement, a two-millisecond simulated page delay and a fixed authorized comparison. This exercises process death and the collector, with Android storage and GitHub network behavior outside the trial.
+
+| Observed per trial, three paired repetitions | Baseline | 6.0 |
+|---|---:|---:|
+| File page requests before interruption, including the interrupted call | 17 | 17 |
+| Metadata requests before interruption | 17 | 25 |
+| File page requests after restart | 60 | 30 |
+| Duplicate file page requests after restart | 30 | 0 |
+| Metadata requests after restart | 64 | 48 |
+| Unique paths verified by each reviewer | 2,271 | 2,271 |
+| Restart process wall time, including JVM startup, in trial order (ms) | 614, 548, 625 | 732, 962, 1,097 |
+
+Both versions reused the first 16 pages. The concurrent reviewers duplicated the 30 remaining reads on the baseline. The 6.0 reviewers shared those reads, while more frequent checkpoint boundaries cost eight additional metadata requests before interruption. The candidate took longer in all three local timing samples. Device latency, network latency and token usage need independent measurement.

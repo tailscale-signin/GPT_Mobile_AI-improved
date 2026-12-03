@@ -40,7 +40,7 @@ internal class PocketCaptionCapture(
     fun accept(chunk: VoicePcmChunk) {
         if (chunk.samples.isNotEmpty()) {
             val window = PocketCaptionPolicy.MAX_PHRASE_FRAMES
-            val limit = if (sealedPhrase && !sourceWordTiming) 4 * window else window
+            val limit = if (sealedPhrase) 4 * window else window
             val needed = (frames + chunk.samples.size).coerceAtMost(limit.toLong()).toInt()
             if (samples.size < needed) {
                 val old = samples
@@ -108,7 +108,9 @@ internal class PocketCaptionCapture(
             }
             val lastGroup = final && selected == words.lastEntry().value
             val end = if (lastGroup) frames else minOf(frames, contextEnd)
-            flush(first.startByte, selected.endByte, start, end)
+            // The SDK can omit words. For known input, include the entire source prefix
+            // and let the acoustic model decide whether it matches this PCM window.
+            flush(if (sealedPhrase) submittedByte else first.startByte, selected.endByte, start, end)
             submittedByte = selected.endByte
             submittedFrame = selected.endFrame
             words.headMap(submittedByte).clear()
@@ -118,34 +120,39 @@ internal class PocketCaptionCapture(
     fun finish() {
         val size = synchronized(this) { if (sourceTruncated && words.isEmpty()) return else source.size() }
         if (size <= submittedByte || frames <= submittedFrame) return
-        if (sourceWordTiming && words.isNotEmpty()) {
+        if (sealedPhrase) {
+            val phrase = text(submittedByte, size) ?: return
+            if (phrase.isBlank()) return
+            val start = (submittedFrame - acousticContextFrames).coerceAtLeast(0)
+            if (frames - start > PocketCaptionPolicy.MAX_PHRASE_FRAMES || phrase.length > PocketCaptionPolicy.MAX_PHRASE_CHARACTERS) {
+                finishLongPhrase(phrase, submittedByte, start)
+            } else {
+                flush(submittedByte, size, start, frames)
+            }
+        } else if (sourceWordTiming && words.isNotEmpty()) {
             drainReady(final = true)
         } else if (submittedByte == 0) {
-            val phrase = if (sealedPhrase) text(0, size) else null
-            if (phrase != null && (frames > PocketCaptionPolicy.MAX_PHRASE_FRAMES || phrase.length > PocketCaptionPolicy.MAX_PHRASE_CHARACTERS)) {
-                finishLongPhrase(phrase)
-            } else {
-                flush(0, size, 0, frames)
-            }
+            flush(0, size, 0, frames)
         }
     }
 
-    // A cue-less engine owns the complete, naturally spoken clause. Estimate only where
-    // to search its PCM. The aligner must find the words acoustically before publishing cues.
-    private fun finishLongPhrase(phrase: String) {
+    // Estimate only where to search the remaining PCM. The aligner supplies every word bound.
+    private fun finishLongPhrase(phrase: String, startByte: Int, startFrame: Long) {
         val parts = PocketCaptionPolicy.parts(phrase)
-        if (parts.isNullOrEmpty() || frames > samples.size) {
+        if (parts.isNullOrEmpty() || startFrame < frames - samples.size) {
             unavailable(if (parts.isNullOrEmpty()) PocketCaptionStatus.TEXT_LIMIT else PocketCaptionStatus.AUDIO_LIMIT)
             return
         }
+        val duration = frames - startFrame
         val weights = parts.map { part -> part.text.count { !it.isWhitespace() }.coerceAtLeast(1) }
         val total = weights.sum()
         var consumed = 0
         for ((index, part) in parts.withIndex()) {
-            val start = (frames * consumed / total - VOICE_PCM_SAMPLE_RATE / 2).coerceAtLeast(0)
+            val start = (startFrame + duration * consumed / total - VOICE_PCM_SAMPLE_RATE / 2).coerceAtLeast(startFrame)
             consumed += weights[index]
-            val end = (frames * consumed / total + VOICE_PCM_SAMPLE_RATE / 2).coerceAtMost(frames)
-            flush(part.startByte, part.startByte + part.text.toByteArray(Charsets.UTF_8).size, start, end)
+            val end = (startFrame + duration * consumed / total + VOICE_PCM_SAMPLE_RATE / 2).coerceAtMost(frames)
+            val offset = startByte + part.startByte
+            flush(offset, offset + part.text.toByteArray(Charsets.UTF_8).size, start, end)
         }
     }
 

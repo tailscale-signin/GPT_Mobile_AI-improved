@@ -10,6 +10,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun firstAcousticCueCanBelongToALaterRepeatedSegment() {
+        val segments = mutableListOf<String>()
+        var observer: TimedSpokenRangeObserver? = null
+        val audio = object : VoiceAudio {
+            override val streamsReplies = true
+            override fun listen(listener: VoiceAudio.Listener) = error("Unexpected microphone")
+            override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) = kotlin.error("Expected streaming")
+            override fun bindTimedSpokenRange(spoken: TimedSpokenRangeObserver?) {
+                observer = spoken
+            }
+            override fun openReply(complete: () -> Unit, error: (String) -> Unit) = object : VoiceReplyPlayback {
+                override fun enqueue(text: String) {
+                    segments += text
+                }
+                override fun finish() = Unit
+            }
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val session = VoiceSession(audio, { error("Unexpected prompt") }, {})
+        session.access(true, false, true)
+        assertTrue(session.beginMessage("sparse-captions", manual = true))
+        val first = "Repeat this sentence. "
+        session.streamReply("sparse-captions", first)
+        session.reply("sparse-captions", first + first.trimEnd())
+        assertEquals(2, segments.size)
+        val timing = VoiceCaptionTiming("current", 100, 200, 130, 1_000, 1, true, cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT)
+        requireNotNull(observer)(1, segments[1], 0..5, timing)
+        assertEquals(first.length..first.length + 5, session.state.spokenRange)
+        session.close()
+    }
+
     @Test fun onlyCurrentPlaybackAcousticEvidenceCanCorrectAnEstimatedSourceJump() {
         var observer: TimedSpokenRangeObserver? = null
         val spoken = mutableListOf<String>()

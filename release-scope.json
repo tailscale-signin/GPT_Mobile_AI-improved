@@ -5,6 +5,7 @@
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
     "Resume paginated status checks after action discovery changes, qualify complete failed-workflow queries alongside partial check pages, retain malformed-frame transport observations, and distinguish an unanswered branch-review question. Resume diagnostic exports after measured checkpoint progress and tolerate repeated transient input silencing within the existing route-settling allowance.",
+    "Start Pocket acoustic word alignment during buffered speech, preserve caption positions across untimed segments, and route the selected Portuguese speaker to the matching reply language. Handset synchronization and speaker output still require device verification.",
     "Apply the existing guarded 6 GiB isolated compiler budget to APK catalog KAPT after exact-head run 47181045695 job 144520084799 exhausted its 4 GiB Java heap before tests. Preserve the memory admission check, worker limit, deadlines, test selection and failure propagation, and archive bounded annotation GC and memory logs. Hosted requalification remains required.",
     "Preserve original check receipts before replay compaction, aggregate exact per-issue proof, and distinguish an incomplete partial answer from a provider invocation failure.",
     "Recover explicitly pinned CI and check reads after bounded local failures and count only accepted microphone samples after input policy checks.",

@@ -212,6 +212,7 @@ class VoiceSession(
     private var streamAudio = true
     private var playbackSequence = 0L
     private var replyPlayback: VoiceReplyPlayback? = null
+    private val enqueuedCaptionSegments = mutableListOf<Pair<String, Int>>()
     private var captionSearchFrom = 0
     private var playbackFinished = false
     private var manualPlayback = false
@@ -576,6 +577,7 @@ class VoiceSession(
         audio.bindSpokenRange(null)
         audio.bindTimedSpokenRange(null)
         captionTiming = null
+        enqueuedCaptionSegments.clear()
         captionSearchFrom = 0
         audio.bindDiagnostics(diagnosticProbe)
     }
@@ -973,7 +975,13 @@ class VoiceSession(
             replyPlayback = opened
         }
         replyPlayback?.let { playback ->
-            while (replyPlayback === playback) playback.enqueue(queuedSpeech.removeFirstOrNull() ?: break)
+            while (replyPlayback === playback) {
+                val text = queuedSpeech.removeFirstOrNull() ?: break
+                val previous = enqueuedCaptionSegments.lastOrNull()
+                val from = previous?.let { (segment, offset) -> if (offset < 0) -1 else offset + segment.length } ?: captionSearchFrom
+                enqueuedCaptionSegments += text to speechBuffer.segmentStart(text, from)
+                playback.enqueue(text)
+            }
             if (replyPlayback === playback && streamComplete && !playbackFinished) {
                 playbackFinished = true
                 playback.finish()
@@ -1004,6 +1012,7 @@ class VoiceSession(
     }
 
     private fun preparePlayback(ticket: Long): Long {
+        enqueuedCaptionSegments.clear()
         val sequence = ++playbackSequence
         var utteranceStart = -1
         var playbackCaption: String? = null
@@ -1033,14 +1042,15 @@ class VoiceSession(
                     previousTiming != null &&
                     previousTiming.playbackId == timing.playbackId &&
                     timing.presentedFrame >= previousTiming.presentedFrame
-                if (backward && (!reconciled || mappedUtterances[index]?.first != utterance)) return
+                val enqueued = enqueuedCaptionSegments.getOrNull(index)?.takeIf { it.first == utterance && it.second >= 0 }
+                if (backward && (!reconciled || (mappedUtterances[index] ?: enqueued)?.first != utterance)) return
                 // Require an exact visible-text match. Pronunciation and Markdown transforms can change the source.
-                if (index != activeUtterance) {
+                if (index != activeUtterance || utteranceStart < 0) {
                     val final = streamComplete || !waiting
                     val original = VoiceSpeechText.forPlayback(state.reply, final = final, includeDetails = includeSpeechDetails)
                     val projected = speechBuffer.spokenLead(original, final)
                     playbackCaption = projected.takeIf { it != state.reply }
-                    val prior = mappedUtterances[index]?.takeIf { it.first == utterance && projected.regionMatches(it.second, utterance, 0, utterance.length) }
+                    val prior = (enqueued ?: mappedUtterances[index])?.takeIf { it.first == utterance && projected.regionMatches(it.second, utterance, 0, utterance.length) }
                     val start = prior?.second ?: projected.indexOf(utterance, startIndex = captionSearchFrom).takeIf {
                         it >= captionSearchFrom && projected.substring(captionSearchFrom, it).all(Char::isWhitespace)
                     } ?: -1

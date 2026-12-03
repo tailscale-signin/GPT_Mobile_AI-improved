@@ -61,7 +61,7 @@ internal data class VoiceCaptionAlignmentEvidence(
 internal data class VoiceCaptionPlaybackState(
     val bufferedMs: Long,
     val speechReserveMs: Long,
-    /** Includes waiting for more text; only confirmed producer completion clears this flag. */
+    /** False once queued text has rendered and the producer is idle or finished. */
     val synthesisPending: Boolean
 )
 

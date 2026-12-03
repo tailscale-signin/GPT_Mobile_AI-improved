@@ -28,6 +28,15 @@ internal class VoiceSpeechBuffer(
     private var consumed = 0
     private var startedSpeech = false
     private var firstPendingAt: Long? = null
+
+    // Match at enqueue time. A later segment can be the first one with an acoustic cue.
+    fun segmentStart(segment: String, from: Int): Int {
+        if (from !in 0..previousSpeech.length) return -1
+        var start = from
+        while (!previousSpeech.startsWith(segment, start) && start < previousSpeech.length && previousSpeech[start].isWhitespace()) start++
+        return if (previousSpeech.startsWith(segment, start)) start else -1
+    }
+
     fun append(text: String, final: Boolean, earlyStart: Boolean = false, followUpWords: Int = 12, feedback: VoiceSynthesisFeedback? = null, adaptive: Boolean = false): List<String>? {
         val end = minOf(text.length, 12000).let { if (it > 0 && text[it - 1].isHighSurrogate()) it - 1 else it }
         val boundedText = text.substring(0, end)

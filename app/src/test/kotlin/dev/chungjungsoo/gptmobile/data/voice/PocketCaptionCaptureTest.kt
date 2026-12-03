@@ -9,6 +9,23 @@ class PocketCaptionCaptureTest {
     private data class Window(val text: String, val startByte: Int, val startFrame: Long, val samples: FloatArray)
 
     @Test
+    fun sealedSdkPhraseAlignsPrefixDuringSynthesisAndRetainsUnreportedTail() {
+        val windows = mutableListOf<Window>()
+        PocketCaptionCapture(true, { text, byte, frame, pcm -> windows += Window(text, byte, frame, pcm) }, { error(it.name) }, acousticContextFrames = 6_000, sealedPhrase = true).use { capture ->
+            capture.appendText("Olá mundo. Até logo.")
+            val first = "Olá mundo.".toByteArray().size
+            capture.accept(VoicePcmChunk(FloatArray(30_000) { .25f }, wordCues = listOf(VoiceWordCue(5, first, 12_000, 24_000))))
+            assertEquals("Olá mundo.", windows.single().text)
+            assertEquals(0, windows.single().startByte)
+            capture.accept(VoicePcmChunk(FloatArray(24_000) { .5f }))
+            capture.finish()
+            assertEquals(" Até logo.", windows.last().text)
+            assertEquals(first, windows.last().startByte)
+            assertEquals(18_000L, windows.last().startFrame)
+        }
+    }
+
+    @Test
     fun incrementalUnicodeWordsUseExactCopiedPcmWithoutSplittingSynthesisInput() {
         val windows = mutableListOf<Window>()
         val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) })

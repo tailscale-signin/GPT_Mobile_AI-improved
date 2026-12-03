@@ -117,7 +117,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         val current = CaptionAttempt(if (enabled) captionAttempts.incrementAndGet() else 0, delegate.synthesisLanguageTag, enabled)
         attempt = current
         val analysis = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
-            PocketCaptionCapture(sourceWordTiming && !(phraseClock && text != null), { source, startByte, startFrame, samples ->
+            PocketCaptionCapture(sourceWordTiming, { source, startByte, startFrame, samples ->
                 worker.submit(
                     PocketCaptionWorker.Request(
                         source,

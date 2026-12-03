@@ -8,6 +8,12 @@ import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseRegion
 import dev.chungjungsoo.gptmobile.data.voice.VoiceReplyLanguages
 import java.util.Locale
 
+/** A speaker selection owns the ordinary reply language. Translation directions own their own voices. */
+internal fun selectSpeakingVoice(voiceId: String, translationMode: Boolean, selectVoice: (String) -> Unit, selectLanguage: (String) -> Unit) {
+    selectVoice(voiceId)
+    if (!translationMode) VoiceReplyLanguages.forVoice(voiceId)?.let { selectLanguage(it.tag) }
+}
+
 /** Requested text language never grants permission to substitute a different Portuguese voice. */
 internal fun voiceReplyCanSpeak(language: String, output: VoiceLanguageOutput, actualVoice: SpeechLanguage): Boolean {
     if (output != VoiceLanguageOutput.SPOKEN || actualVoice.voices.isEmpty()) return false

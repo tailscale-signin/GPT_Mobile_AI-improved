@@ -209,10 +209,7 @@ class PocketCaptionWorkerTest {
             assertTrue(discarded.await(3, TimeUnit.SECONDS))
             assertEquals(0, opened.get())
             worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 900, true))
-            assertFalse("Uninterruptible cold loading waits for the speech producer to finish", completed.await(100, TimeUnit.MILLISECONDS))
-            assertEquals(0, opened.get())
-            worker.updatePlayback(VoiceCaptionPlaybackState(4_000, 900, false))
-            assertTrue(completed.await(3, TimeUnit.SECONDS))
+            assertTrue("A cold pack must deliver word timing while the producer is still active", completed.await(3, TimeUnit.SECONDS))
         } finally {
             worker.close()
         }

@@ -1798,8 +1798,16 @@ private fun VoiceChatSessionScreen(
                                 audio.stop()
                                 portugueseOutput = null
                                 translationOutput = null
-                                backendOwner.selectStreamingVoice(it)
+                                selectSpeakingVoice(it, translationMode, backendOwner::selectStreamingVoice) { selectedLanguage ->
+                                    if (replyLanguage != selectedLanguage) {
+                                        replyLanguage = selectedLanguage
+                                        savePreferences()
+                                    }
+                                }
                             }, enabled = backend.loaded && !session.state.awaitingReply)
+                            if (backend.streamingVoiceId == PocketPortugal.VOICE && backend.pocketPortugalModel?.status != LocalVoiceModelStatus.READY) {
+                                TranslationVoicePack(backend.pocketPortugalModel, backendOwner::installPocketPortugal, backendOwner::cancelPocketPortugal, portugal = true)
+                            }
                         }
                     }
                     val routes = systemAudio.routes()

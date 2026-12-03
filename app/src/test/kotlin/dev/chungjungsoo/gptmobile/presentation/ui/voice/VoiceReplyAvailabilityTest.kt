@@ -14,6 +14,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceReplyAvailabilityTest {
+    @Test fun selectingTugaoFromEnglishEnablesSpokenPortugueseAndPreservesTranslationDirection() {
+        var voice = "alba"
+        var language = "en-US"
+        val select: (String) -> Unit = { voice = it }
+        selectSpeakingVoice("tugao", false, select) { language = it }
+        assertEquals("pt-PT", language)
+        assertTrue(voiceReplyCanSpeak(language, VoiceLanguageOutput.SPOKEN, requireNotNull(MediaPipeSpeechVoices.forVoice(voice))))
+        selectSpeakingVoice("rafael", true, select) { error("The translation pair owns its languages") }
+        assertEquals("rafael", voice)
+        assertEquals("pt-PT", language)
+    }
+
     @Test fun portugalAndBrazilNeverShareTheSameVoicePermission() {
         val brazil = requireNotNull(MediaPipeSpeechVoices.forVoice("rafael"))
         assertTrue(voiceReplyCanSpeak("pt-BR", VoiceLanguageOutput.SPOKEN, brazil))

@@ -151,9 +151,8 @@ internal class PocketCaptionWorker(
         var working = false
         var openingMs = 0L
         try {
-            // ORT construction cannot be interrupted through its inference handle. Let
-            // the first speech producer finish before loading this optional model; native
-            // SDK captions already follow its PCM while the aligner is still cold.
+            // Cold ORT construction cannot be interrupted. Admit it on the caption thread
+            // once enough audio is queued, then recheck the live reserve before inference.
             if (request.warmOnly) {
                 checkRequest(request)
             } else {
@@ -254,7 +253,9 @@ internal class PocketCaptionWorker(
 
     private fun hasSpeechReserve(opening: Boolean = false): Boolean {
         val current = playback ?: return true
-        return !current.synthesisPending || !opening && current.bufferedMs >= speechReserve(current) + recentWorkMs * 5 / 4
+        if (!current.synthesisPending) return true
+        val budgetMs = if (opening) maxOf(COLD_OPEN_RESERVE_MS, recentWorkMs) else recentWorkMs
+        return current.bufferedMs >= speechReserve(current) + budgetMs * 5 / 4
     }
 
     private fun recordWork(started: Long): Long {
@@ -265,6 +266,10 @@ internal class PocketCaptionWorker(
             recentWorkMs = maxOf(recentWorkMs, elapsed).coerceAtMost(8_000)
         }
         return elapsed
+    }
+
+    private companion object {
+        const val COLD_OPEN_RESERVE_MS = 1_000L
     }
 
     private fun speechReserve(state: VoiceCaptionPlaybackState): Long = maxOf(250, state.speechReserveMs) + 100

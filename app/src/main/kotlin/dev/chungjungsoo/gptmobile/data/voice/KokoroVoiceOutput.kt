@@ -608,7 +608,7 @@ internal class KokoroVoiceOutput(
             key.factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU && privacy?.enabled != true
         }
         val captions = VoicePcmCaptions(
-            preferAcousticCorrections = key.factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU,
+            preferAcousticCorrections = key.factory.selectedBackend in setOf(VoiceSpeechBackend.POCKET_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU),
             observeCorrections = captionDiagnosticEpoch != null
         )
         val captionWindowObservations = AtomicLong()
@@ -811,7 +811,7 @@ internal class KokoroVoiceOutput(
                     // acoustic session while awaiting an answer, off the speech gate.
                     val warmModel = captionWarmModel
                     if (done == null &&
-                        factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU &&
+                        factory.selectedBackend in setOf(VoiceSpeechBackend.POCKET_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU) &&
                         captionAlignmentEnabled &&
                         powerManager?.currentThermalStatus in 0..1 &&
                         warmModel != null
@@ -1146,10 +1146,12 @@ internal class KokoroVoiceOutput(
             var waitingForTextMs = 0L
             while (active === playback) {
                 playback.synthesizing = false
+                updateCaptionPlayback(playback)
                 val waitingSince = SystemClock.elapsedRealtime()
                 val segment = playback.segments.next() ?: break
                 waitingForTextMs += SystemClock.elapsedRealtime() - waitingSince
                 playback.synthesizing = true
+                updateCaptionPlayback(playback)
                 if (model.engine.supportsStreaming && !playback.key.factory.requiresKokoroAssets) {
                     segmentIndex++
                     val portuguese = model.engine.synthesisLanguageTag == "pt-PT"
@@ -1364,8 +1366,10 @@ internal class KokoroVoiceOutput(
                         if (phrase != null) {
                             playback.awaitingIncrementalText = false
                             next = text.append(segmentIndex, segment, phrase)
+                            updateCaptionPlayback(playback)
                         } else {
                             playback.awaitingIncrementalText = true
+                            updateCaptionPlayback(playback)
                             val queued = playback.segments.next() ?: break
                             playback.awaitingIncrementalText = false
                             playback.lastProgress = SystemClock.elapsedRealtime()
@@ -1709,13 +1713,18 @@ internal class KokoroVoiceOutput(
     private fun bufferedAudioMs(playback: Playback): Long =
         (playback.enqueuedFrames.get() - playback.consumedFrames.get()).coerceAtLeast(0) * 1_000 / VOICE_PCM_SAMPLE_RATE
 
+    private fun speechProducerPending(playback: Playback): Boolean {
+        val waitingForWords = playback.awaitingIncrementalText && playback.incrementalText?.allSubmittedTextRendered() == true
+        return !playback.segments.isEmpty() || playback.synthesizing && !waitingForWords
+    }
+
     private fun updateCaptionPlayback(playback: Playback) {
         if (active !== playback) return
         playback.captionEngine?.updateCaptionPlaybackState(
             VoiceCaptionPlaybackState(
                 bufferedAudioMs(playback),
                 playback.adaptive.bufferMs().toLong(),
-                !playback.synthesisDone
+                !playback.synthesisDone && speechProducerPending(playback)
             )
         )
     }
@@ -1888,10 +1897,7 @@ internal class KokoroVoiceOutput(
             targetFrames = ::refreshTarget,
             acceptedFrames = { playback.enqueuedFrames.get() - playback.consumedFrames.get() },
             canWait = { active === playback && !playback.synthesisDone },
-            producerPending = {
-                val waitingForWords = playback.awaitingIncrementalText && playback.incrementalText?.allSubmittedTextRendered() == true
-                !playback.segments.isEmpty() || playback.synthesizing && !waitingForWords
-            },
+            producerPending = { speechProducerPending(playback) },
             deadlineReached = { SystemClock.elapsedRealtime() - started >= waitMs },
             nativeReserveExit = {
                 val now = SystemClock.elapsedRealtime()

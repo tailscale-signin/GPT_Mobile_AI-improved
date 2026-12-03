@@ -717,8 +717,12 @@ internal object ToolReportDiagnostics {
         val types = evidence["resolved_argument_field_types"]
         val hash = evidence["resolved_argument_shape_hash"]
         return buildMap {
-            if (names is JsonArray && types is JsonArray &&
-                names.size in 1..8 && names.size == types.size && names.distinct().size == names.size &&
+            if (
+                names is JsonArray &&
+                types is JsonArray &&
+                names.size in 1..8 &&
+                names.size == types.size &&
+                names.distinct().size == names.size &&
                 IssueReportIncidentCapsule.validValue("resolved_argument_field_names", names) != null &&
                 IssueReportIncidentCapsule.validValue("resolved_argument_field_types", types) != null
             ) {

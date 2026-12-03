@@ -233,20 +233,18 @@ internal suspend fun writeStagedChatDiagnostics(
         }
         val stages = mutableListOf(
             DiagnosticCaptureStage("latest_state", "latest-state.jsonl", critical = true, lowMemorySafe = true, resumableRecords = true, refreshOnResume = true) { sink ->
-                sink.emit(
-                    database.latestFailureSummary(
-                        room.id,
-                        BuildConfig.VERSION_NAME,
-                        BuildConfig.VERSION_CODE,
-                        BuildConfig.APP_COMMIT,
-                        {
-                            authorized()
-                            sink.checkBudget()
-                        },
-                        { sink.omit(it) }
-                    ),
-                    evidence = false
+                val latestFailure = database.latestFailureSummary(
+                    room.id,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE,
+                    BuildConfig.APP_COMMIT,
+                    {
+                        authorized()
+                        sink.checkBudget()
+                    },
+                    { sink.omit(it) }
                 )
+                sink.emit(latestFailure, evidence = false)
                 sink.emit(
                     buildJsonObject {
                         put("kind", "latest_state_projection")
@@ -282,6 +280,8 @@ internal suspend fun writeStagedChatDiagnostics(
                     },
                     evidence = false
                 )
+                val latestRunId = (latestFailure["run_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                sink.emit(dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCausalIndex.project(latestRunId, reportCorrelations), evidence = false)
                 reportCorrelations.orEmpty().forEach { correlation ->
                     authorized()
                     sink.checkBudget()

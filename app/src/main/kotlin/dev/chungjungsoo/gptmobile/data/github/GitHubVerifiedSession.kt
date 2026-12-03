@@ -865,7 +865,7 @@ internal class GitHubVerifiedSession(
                 val receipts = evidence.snapshot().first
                 val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
                 val allowed = GitHubChecklistBudget.acquisitionAllowed(receipts, remainingToolCalls(), reserve)
-                GitHubReviewComparison.plan(task, tools, receipts, authorizedTools) to allowed
+                GitHubReviewComparison.plan(task, tools, receipts, authorizedTools, resumeTurn = resumeRequestKey.takeIf { GitHubTaskContinuity.control(currentRequest) }, nowMillis = now()) to allowed
             }
             // The comparison planner can emit status, PR, baseline and pagination
             // reads as well as source reads. They must all respect the reserve.
@@ -1578,7 +1578,13 @@ internal class GitHubVerifiedSession(
             GitHubEvidencePolicy.status(receipts, now(), epoch, task, acceptedCriteria, acceptedRepository)?.let { (text, report) ->
                 val checkpoint = GitHubStatusRequest.checkpoint(statusPlanTools.ifEmpty { authorizedTools }, receipts, now(), epoch, task, acceptedRepository, report, budget, evidence.readProofMode == GitHubNextActionMode.ACTIVE, evidence.readProofMode != GitHubNextActionMode.LEGACY)
                 val stop = checkpoint.getValue("stop_reason") as JsonObject
-                val notice = if (stop["code"] == JsonPrimitive("TOOL_BUDGET_EXHAUSTED")) "\n\n**Collection stopped:** ${(stop["detail"] as JsonPrimitive).content}" else ""
+                val notice = if (stop["code"] == JsonPrimitive("TOOL_BUDGET_EXHAUSTED")) {
+                    val needed = (checkpoint["minimum_check_page_reads"] as? JsonPrimitive)?.intOrNull
+                    val cost = needed?.let { " The remaining check inventory needs at least $it more page read" + if (it == 1) "." else "s." }.orEmpty()
+                    "\n\n**Collection stopped:** ${(stop["detail"] as JsonPrimitive).content}$cost"
+                } else {
+                    ""
+                }
                 (text + notice) to JsonObject(report + mapOf("stage_budget" to budget, "status_checkpoint" to checkpoint, "stop_reason" to stop))
             }
         }

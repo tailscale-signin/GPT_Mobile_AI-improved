@@ -35,6 +35,7 @@ internal object GitHubReviewComparison {
         "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "READ_DEADLINE", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "TLS_FAILURE",
         "RATE_LIMITED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "RECONCILIATION_REQUIRED", "TOOL_OUTCOME_UNKNOWN"
     )
+    private val resumableInventoryCodes = setOf("READ_DEADLINE", "GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "CONNECTION_ABORTED", "TRANSPORT_EOF")
     private val resolutionRecoveryActions = setOf("REFRESH_REPOSITORY_ACCESS", "CHANGE_REPOSITORY", "SELECT_REF", "RETRY_AFTER_CONFIGURATION_CHANGE")
     const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use an observed matching PR base or default-branch SHA for a non-default selection. On default without baseline, ask; never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
     const val DETAIL_INSTRUCTION = "Resolve every commit, tag or branch to an exact SHA. Never infer an empty diff by comparing a branch to itself. Start with short changed implementation and matching test ranges around affected symbols. Consult source coverage before subsequent reads. Keep guidance in a separate bounded request. Checks and branch inventories do not constitute a source review."
@@ -163,6 +164,7 @@ internal object GitHubReviewComparison {
             configurationBlocked -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
             else -> "GITHUB_REVIEW_COMPARISON_REQUIRED"
         }
+        val resumableInventory = checkpoint.text("state") == "PR_INVENTORY_INTERRUPTED" && code in resumableInventoryCodes
         return ProviderEvent.Failed(
             checkpoint.text("detail"),
             errorCode = code,
@@ -180,7 +182,8 @@ internal object GitHubReviewComparison {
                         put("remote_acceptance", "NO")
                     }
                     put("retryable", false)
-                    put("resume_allowed", false)
+                    put("resume_allowed", resumableInventory)
+                    if (resumableInventory) put("resume_from_checkpoint", true)
                     put("request_replay_allowed", false)
                     val recovery = original?.text("next_action")?.takeIf { it in resolutionRecoveryActions } ?: when {
                         needsInput && checkpoint.text("state") == "PR_SELECTION_REQUIRED" -> "SELECT_REVIEW_PULL_REQUEST"
@@ -267,7 +270,7 @@ internal object GitHubReviewComparison {
         return if (sourceRead) null else "The exact comparison is retained, but no relevant changed-source read at the pinned base/head is recorded. Checks and inventories cannot verify a source review."
     }
 
-    fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true): Plan? {
+    fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true, resumeTurn: String? = null, nowMillis: Long = System.currentTimeMillis()): Plan? {
         if (!matches(task)) return null
         val explicitPull = pullReview(task)
         val latestPull = explicitPull == null && latestPullRequested(task)
@@ -517,14 +520,38 @@ internal object GitHubReviewComparison {
                         input["expected_head_sha"] == arguments["expected_head_sha"] &&
                         input["pull_number"] == arguments["pull_number"] &&
                         input["inventory_after_page"] == arguments["inventory_after_page"] &&
+                        (targetConnection == null || row.text("tool").substringAfter("__", "") == targetConnection) &&
                         row["trusted"] == JsonPrimitive(true) &&
                         row["verification_eligible"] != JsonPrimitive(false) &&
                         row["success"] == JsonPrimitive(false)
                 }
                 if (lastFailure != null && lastFailure.text("error_code") != "GITHUB_PAGINATION_INCOMPLETE") {
-                    val retry = lastFailure.text("error_code") in setOf("READ_DEADLINE", "GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "CONNECTION_ABORTED", "TRANSPORT_EOF")
-                    val resume = if (retry) call("github_pr", JsonObject(arguments + ("verify_live" to JsonPrimitive(true)))) else null
-                    return state("PR_INVENTORY_INTERRUPTED", "The PR file read stopped. Resume with the same revision pair and validated pages after its prerequisite is restored.", resume, resolutionFailure(lastFailure))
+                    val cause = resolutionFailure(lastFailure)
+                    val retry = lastFailure.text("error_code") in resumableInventoryCodes
+                    val wakeAt = listOf("retry_not_before_ms", "retry_at_ms").mapNotNull { (cause[it] as? JsonPrimitive)?.longOrNull }.maxOrNull()
+                    val live = JsonObject(arguments + ("verify_live" to JsonPrimitive(true)))
+                    val issuedName = lastFailure.text("tool")
+                    val resume = if (retry && (wakeAt == null || wakeAt <= nowMillis)) {
+                        call("github_pr", live, issuedName) ?: resumeTurn?.takeIf { it.matches(Regex("[0-9]+:[0-9]+")) }?.let { turn ->
+                            // A new user turn permits one fresh read against this pinned pair. Its
+                            // stable call ID is consumed once even after process death or duplicate UI submission.
+                            val callId = "review-resume-" + GitHubEvidenceBook.digest("$turn|$issuedName|$live").take(32)
+                            val tool = tools.singleOrNull { it.modelVisible && it.name == issuedName && it.name.githubOperationFamily() == "github_pr" }
+                            if (tool != null &&
+                                ToolArgumentValidator.errors(live, tool.inputSchema).isEmpty() &&
+                                receipts.values.none { it.text("call_id") == callId } &&
+                                eligible.none { targetReceipt(it) && it.text("tool") == issuedName && args(it) == live }
+                            ) {
+                                ProviderEvent.ToolCall(callId, tool.name, live)
+                            } else {
+                                null
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                    val detail = if (retry) "The pinned PR inventory is saved. Resume to recheck access and continue from the first missing page." else "The PR file read stopped. Restore its recorded prerequisite."
+                    return state("PR_INVENTORY_INTERRUPTED", detail, resume, cause)
                 }
                 val dispatch = call("github_pr", arguments)
                 if (progress != null) return state("PR_INVENTORY_PENDING", "Verified the first $progress changed-file pages. Continue the pinned PR inventory.", dispatch)

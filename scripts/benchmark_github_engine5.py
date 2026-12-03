@@ -47,6 +47,7 @@ ENGINE6_SCENARIOS = {
     'thousand_and_one_checks': 'github.GitHubStatusCorrectnessTest.oversizedProducerMetadataRetainsEveryCheckAcrossElevenPages',
     'read_proof_shadow': 'github.GitHubStatusCorrectnessTest.reserveTheLastAffordableCheckPagesOnlyForAnAcceptedRequirement',
     'local_rejection_recovery': 'agent.ToolBatchPlannerTest.onlyANewBoundStatusMayReopenThreeUnsentRevisionPrechecks',
+    'causal_index_scope': 'diagnostics.DiagnosticFailureSummaryTest.causalIndexKeepsTheOriginalCodeAndRejectsOtherRunsAndAmbiguousReportIds',
     'graph_decode_or_validation': 'github.GatewayRepositoryIndexMirrorTest.corruptRecordCannotReplaceAValidMap',
     'voice_worker_first_cause': 'voice.VoiceInstallObservationTest.terminalWorkerCallbackRetainsTheFirstFailureUntilANewAttemptStarts',
 }

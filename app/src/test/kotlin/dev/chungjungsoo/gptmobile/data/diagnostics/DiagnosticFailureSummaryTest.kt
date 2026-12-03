@@ -16,6 +16,34 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class DiagnosticFailureSummaryTest {
+    @Test fun causalIndexKeepsTheOriginalCodeAndRejectsOtherRunsAndAmbiguousReportIds() {
+        val run = requireNotNull(IssueReportContext.identifierHash("run", "run-A"))
+        val other = requireNotNull(IssueReportContext.identifierHash("run", "run-B"))
+        fun report(number: Int, identity: String) = buildJsonObject {
+            put("reportId", "00000000-0000-4000-8000-" + number.toString().padStart(12, '0'))
+            put("errorCode", "GITHUB_OPERATION_FAILED")
+            put(
+                "context",
+                buildJsonObject {
+                    put("runIdHash", identity)
+                    put("callIdHash", "a".repeat(64))
+                    put("originalFailureCode", "READ_DEADLINE")
+                    put("stage", "tool_execution")
+                    put("source_text", "private text")
+                }
+            )
+        }
+        val input = listOf(report(1, run), report(1, run), report(2, other), report(3, run), report(3, other))
+        val index = IssueReportCausalIndex.project("run-A", input)
+        assertEquals(JsonPrimitive(1), index["report_count"])
+        val linked = index.getValue("reports").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("GITHUB_OPERATION_FAILED"), linked["reported_code"])
+        assertEquals(JsonPrimitive("READ_DEADLINE"), linked["original_code"])
+        assertFalse(index.toString().contains("private text"))
+        assertEquals(JsonPrimitive("UNAVAILABLE"), IssueReportCausalIndex.project("run-A", null)["status"])
+        assertEquals(JsonPrimitive("NO_RUN_IDENTITY"), IssueReportCausalIndex.project(null, input)["status"])
+    }
+
     @Test fun dispatchTupleDoesNotCombineAnAdmissionRefusalWithAnotherTransportObservation() {
         val refusal = DiagnosticFailureEvidence("current", "VERIFICATION_CURRENT", Json.parseToJsonElement("""{"failure_code":"CONVERSATION_CONFLICT","dispatch_state":"NOT_DISPATCHED","dispatched":false,"http_request_dispatched":true,"upstream_inference_dispatched":false,"dispatch_scope":"UPSTREAM_INFERENCE"}""").jsonObject)
         val older = DiagnosticFailureEvidence("older", "MESSAGE_PROFILE_FAILURE", Json.parseToJsonElement("""{"dispatched":true,"remote_acceptance":"YES","dispatch_state":"DISPATCHED","dispatch_scope":"HTTP_REQUEST"}""").jsonObject)

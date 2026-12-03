@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Intelligence System 6.0 resume and diagnostics
+
+Resume interrupted read-only inventories once per explicit user turn on the same PR and revision pair, retain cooldown and replay boundaries, show check-page shortfalls, and export a compact run-bound causal report index.
+
 ## Intelligence System 6.0 scheduling and qualification
 
 Add shadow comparison and opt-in read-only cohorts for proof scheduling, permit a single pinned read after directly observed revision recovery, and qualify 6.0 with versioned regression and reviewed-cohort suites.

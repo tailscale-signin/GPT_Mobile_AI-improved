@@ -13,6 +13,8 @@ A branch review and a release have different completion criteria. A branch revie
 | Index recovery | Distinguish response decoding, record decoding, page validation, cache reads, shard writes, manifest writes and cleanup. | An original index acceptance or a verified local manifest has its own receipt. A successful HTTP response alone supplies neither. |
 | Voice install | Bind worker failures to their attempt. Preserve their first stage across repeated scheduler callbacks. Negotiate the closed diagnostic field with the report service. | Transfer progress, install completion, first presented PCM and device inference remain separate observations. |
 
+An explicit Resume after a second transient inventory failure uses a fresh read identity tied to the user turn and the selected PR pair. The existing allowance, schema, access and cooldown still apply. The earliest diagnostic stage includes a run-scoped index of public report IDs, call or invocation hashes, and retained failure codes. Repeated or ambiguous report identities supply no additional evidence.
+
 ## Rollout
 
 The existing next-action settings control eligibility. Legacy mode keeps its existing status read order. Shadow mode records a candidate and the read selected from the same snapshot. For Active mode, the Android build property `githubReadProofCohortPercent` selects a percentage of stable task bindings for read-only proof scheduling. The default of zero starts in shadow. Changing this percentage does not authorize a write or increase a task's allowance.

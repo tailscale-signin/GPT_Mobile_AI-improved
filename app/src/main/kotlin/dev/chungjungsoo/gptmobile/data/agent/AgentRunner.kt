@@ -312,7 +312,10 @@ class AgentRunner(
         if (recordGitHubCapabilities != null && gitHubAdmissionBinding != null) {
             recordGitHubCapabilities.invoke(
                 dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.snapshot(
-                    gitHubAdmissionBinding, gitHubAdmissionContracts ?: liveContracts, liveContracts, initialSelectedDefinitions
+                    gitHubAdmissionBinding,
+                    gitHubAdmissionContracts ?: liveContracts,
+                    liveContracts,
+                    initialSelectedDefinitions
                 )
             )
         }
@@ -333,8 +336,11 @@ class AgentRunner(
             !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(limits.githubTaskRequest)
         ) {
             dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.initialFailure(
-                initialSelectedDefinitions, gitHubAdmissionContracts ?: liveContracts, liveContracts,
-                healthCatalog?.acquisitionReadinessCode(), gitHubAdmissionBinding
+                initialSelectedDefinitions,
+                gitHubAdmissionContracts ?: liveContracts,
+                liveContracts,
+                healthCatalog?.acquisitionReadinessCode(),
+                gitHubAdmissionBinding
             )?.let { failure ->
                 session.retainedFailureResponse(failure).collect { emit(AgentRunEvent.Provider(it)) }
                 return null
@@ -461,6 +467,21 @@ class AgentRunner(
         }
     }
 
+    private suspend fun recordFittedGitHubCatalog(
+        executors: Collection<AgentTool>,
+        definitions: List<AgentToolDefinition>,
+        round: Int
+    ): JsonObject? {
+        val retain = recordGitHubCapabilities ?: return null
+        val binding = gitHubAdmissionBinding ?: return null
+        val live = executors.map { it.definition }
+        val readiness = dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness
+        val snapshot = readiness.snapshot(binding, gitHubAdmissionContracts ?: live, live, definitions)
+        retain(snapshot)
+        retain(readiness.roundEvidence(snapshot, round))
+        return snapshot
+    }
+
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.prepareLoopRound(
         session: AgentProviderSession,
         toolByName: Map<String, AgentTool>,
@@ -497,7 +518,12 @@ class AgentRunner(
             emit(AgentRunEvent.Notice(automaticRead.notice, persistent = false))
             RoundResult(calls = listOf(automaticRead.call), completed = true, observedCalls = 1)
         } else {
-            collectRound(session, roundDefinitions, exchanges, (observedLimit - observedToolCalls).coerceAtLeast(0), searchContext.successful, searchContext.names, consumedCallIds, deliveredResultDigests, retainedUnknownOutcome || unknownOutcomes.isNotEmpty(), admittedReplayLimit, pendingSavedPages, savedPageReading)
+            val fitted = recordFittedGitHubCatalog(executableToolByName.values, roundDefinitions, rounds)
+            collectRound(session, roundDefinitions, exchanges, (observedLimit - observedToolCalls).coerceAtLeast(0), searchContext.successful, searchContext.names, consumedCallIds, deliveredResultDigests, retainedUnknownOutcome || unknownOutcomes.isNotEmpty(), admittedReplayLimit, pendingSavedPages, savedPageReading).also { observed ->
+                if (fitted != null && observed.invocationId != null) {
+                    recordGitHubCapabilities?.invoke(dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.roundEvidence(fitted, rounds, observed.invocationId))
+                }
+            }
         }
         val round = if (preparedRound.unacknowledgedSavedPages.isNotEmpty()) {
             val latest = checkpoint?.recoverySnapshot()
@@ -3322,7 +3348,7 @@ class AgentRunner(
             deliveredResultDigests.clear()
             deliveredResultDigests.putAll(retainedDigests)
         }
-        return RoundResult(calls, completed, failure, textEmitted, toolDefinitionsRejected, batchRejected, maxOf(admission.observed, parserObservedCalls), progressDeadline, batchRejection, failureCode, failureTransportComplete, providerLimit, taskOutcome, failureDetails, failureInvocationId, applicationReportEmitted, evidenceCorrectionEligible = evidenceCorrectionEligible, savedPageDelivery = deliveryOnly && completed && failure == null, savedPageReading = completedReading)
+        return RoundResult(calls, completed, failure, textEmitted, toolDefinitionsRejected, batchRejected, maxOf(admission.observed, parserObservedCalls), progressDeadline, batchRejection, failureCode, failureTransportComplete, providerLimit, taskOutcome, failureDetails, failureInvocationId ?: usageInvocationIds.singleOrNull().takeUnless { unboundUsageObserved }, applicationReportEmitted, evidenceCorrectionEligible = evidenceCorrectionEligible, savedPageDelivery = deliveryOnly && completed && failure == null, savedPageReading = completedReading)
     }
 
     private fun toolResultText(result: AgentToolResult): String = when (val content = result.content) {

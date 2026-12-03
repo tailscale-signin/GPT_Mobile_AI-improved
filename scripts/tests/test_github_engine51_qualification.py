@@ -1,0 +1,77 @@
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from qualify_github_engine51 import TARGETS, qualify
+
+
+class EngineeringQualificationTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.sha = 'a' * 40
+        self.units = {}
+        self.source = hashlib.sha256(b'test evidence').hexdigest()
+        (self.root / (self.source + '.evidence')).write_bytes(b'test evidence')
+
+    def add(self, name, key, eligible, positive):
+        *_, eligibility, observation = TARGETS[name]
+        row = dict(schema='github.engine51.review.v1', metric=name, unit_id=key, tested_sha=self.sha,
+                   evidence_sha256=[self.source], **{eligibility: eligible, observation: positive})
+        data = json.dumps(row).encode()
+        digest = hashlib.sha256(data).hexdigest()
+        (self.root / (digest + '.json')).write_bytes(data)
+        self.units.setdefault(name, {})[key] = digest
+        return digest
+
+    def report(self):
+        path = self.root / 'manifest.json'
+        path.write_text(json.dumps(dict(schema='github.engine51.cohort.v1', tested_sha=self.sha, units=self.units)))
+        return qualify(path, self.sha)['metrics']
+
+    def test_thresholds_inclusively_and_no_vacuous_success(self):
+        for index in range(5):
+            self.add('repeated_discovery', str(index), True, index == 0)
+        for name, (_, _, target, _, _) in TARGETS.items():
+            if name != 'repeated_discovery':
+                self.add(name, 'task', True, target > 0)
+        self.assertTrue(all(row['status'] == 'MET' for row in self.report().values()))
+        self.add('status_completion', 'ineligible', False, True)
+        self.add('status_completion', 'failed', True, False)
+        self.assertEqual(50, self.report()['status_completion']['value'])
+        self.units.pop('criterion_retention')
+        self.assertEqual('NOT_MEASURED', self.report()['criterion_retention']['status'])
+
+    def test_missing_evidence_cannot_hide_a_known_duplicate_or_prove_a_rate(self):
+        self.add('duplicate_mutations', 'first', True, True)
+        self.units['duplicate_mutations']['pending'] = None
+        self.add('criterion_retention', 'a', True, True)
+        self.units['criterion_retention']['b'] = 'c' * 64
+        measured = self.report()
+        self.assertEqual('MISSED', measured['duplicate_mutations']['status'])
+        self.assertIsNone(measured['criterion_retention']['value'])
+
+    def test_missing_or_altered_original_does_not_qualify(self):
+        self.add('status_completion', 'a', True, True)
+        path = self.root / (self.source + '.evidence')
+        path.unlink()
+        self.assertEqual('NOT_MEASURED', self.report()['status_completion']['status'])
+        path.write_bytes(b'changed')
+        with self.assertRaises(ValueError):
+            self.report()
+
+    def test_tampered_or_reassigned_observations_rejected(self):
+        digest = self.add('budget_violations', 'saved', True, False)
+        self.units['budget_violations']['alias'] = digest
+        with self.assertRaises(ValueError):
+            self.report()
+        self.units['budget_violations'].pop('alias')
+        with (self.root / (digest + '.json')).open('a') as file:
+            file.write(' ')
+        with self.assertRaises(ValueError):
+            self.report()

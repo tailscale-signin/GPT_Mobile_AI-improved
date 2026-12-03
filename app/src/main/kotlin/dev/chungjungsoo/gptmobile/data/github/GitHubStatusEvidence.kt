@@ -103,9 +103,13 @@ internal object GitHubStatusEvidence {
             // matching input SHA can invalidate the earlier page in that case.
             val returnedHead = data.text("commit_sha")
             val requestedHead = args?.text("commit_sha").orEmpty()
-            if (requestedHead.isNotBlank() && requestedHead != head ||
-                returnedHead != head && !(truncated && returnedHead.isEmpty() && requestedHead == head)
-            ) return@forEach
+            if (requestedHead.isNotBlank() &&
+                requestedHead != head ||
+                returnedHead != head &&
+                !(truncated && returnedHead.isEmpty() && requestedHead == head)
+            ) {
+                return@forEach
+            }
             val number = data.integer("page") ?: args?.integer("page") ?: 1
             if (number !in 1..1000 || args?.integer("page")?.let { it != number } == true) return@forEach
             // Refreshing page one starts a new mutable inventory at the same SHA.

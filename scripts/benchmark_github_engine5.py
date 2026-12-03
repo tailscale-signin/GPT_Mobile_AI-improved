@@ -24,6 +24,8 @@ SCENARIOS = {
     'concurrent_publication': 'agent.tool.GitHubEngineeringRemoteReconciliationTest.mismatchedTreeIsConflict',
     'tested_sha_and_required_app': 'agent.tool.GitHubEngineeringCiPolicyTest.latestAttemptFromPinnedAppReplacesOldFailureWithoutTrustingAnotherApp',
     'request_bound_capabilities': 'github.GitHubCapabilityReadinessTest.capturedReadinessBindsScopeAuthoritySchemasAndCurrentExecutors',
+    'fitted_round_binding': 'github.GitHubCapabilityReadinessTest.fittedRoundLinksOnlyAnObservedInvocationToItsExactInventory',
+    'discovery_ceiling': 'github.GitHubChecklistFairnessTest.discretionaryCatalogTraversalYieldsUntilTheNextPageFitsTheDiscoveryBudget',
     'revoked_catalog': 'github.GitHubCatalogRecoveryTest.removingAllRepositoryGrantsInvalidatesTheRetainedDirectory',
     'half_open_mutation_fence': 'github.GitHubRequestCircuitTest.writesCannotOwnAHalfOpenProbeAndLateCallbacksCannotHealItsReplacement',
     'truncated_refresh': 'github.GitHubStatusCorrectnessTest.truncatedRefreshCannotBorrowTheEarlierCompleteTraversal',

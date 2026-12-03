@@ -53,7 +53,8 @@ internal object GitHubTransportRecovery {
     fun retryNotBefore(receipts: Collection<JsonObject>, call: ProviderEvent.ToolCall): Long? {
         if ("view_cursor" in call.arguments || call.name == GitHubAuthorizedCatalog.TOOL) return null
         val last = receipts.lastOrNull {
-            it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) &&
+            it["trusted"] == JsonPrimitive(true) &&
+                it["verification_eligible"] != JsonPrimitive(false) &&
                 GitHubActionIdentity.matches(call.name, call.arguments, it)
         } ?: return null
         return retryAt(last)

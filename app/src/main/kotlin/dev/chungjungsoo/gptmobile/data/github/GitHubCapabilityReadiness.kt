@@ -6,8 +6,8 @@ import dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema
 import dev.chungjungsoo.gptmobile.data.agent.GitHubCiInvestigationRecovery
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
-import dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
+import dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -152,6 +152,19 @@ internal object GitHubCapabilityReadiness {
         return JsonObject(records + ("digest" to JsonPrimitive(GitHubEvidenceBook.digest(records.toString()))))
     }
 
+    /** A round may be served locally. Only a provider event can supply its invocation identity. */
+    fun roundEvidence(snapshot: JsonObject, round: Int, invocationId: String? = null): JsonObject {
+        val identity = buildJsonObject {
+            put("schema", "github.capability-round.v1")
+            put("binding", snapshot.getValue("binding"))
+            put("inventory_digest", snapshot.getValue("digest"))
+            put("round", round)
+            put("stage", if (invocationId == null) "SESSION_INPUT" else "OBSERVED_INVOCATION")
+            invocationId?.let { put("invocation_sha256", GitHubEvidenceBook.digest(it)) }
+        }
+        return JsonObject(identity + ("digest" to JsonPrimitive(GitHubEvidenceBook.digest(identity.toString()))))
+    }
+
     fun initialFailure(
         advertised: List<AgentToolDefinition>,
         authorized: List<AgentToolDefinition>,
@@ -228,6 +241,12 @@ internal object GitHubCapabilityReadiness {
             put("github_authorized_tool_count", allowed)
             put("github_advertised_tool_count", exposed)
         }
+    }
+
+    fun blockerCode(evidence: JsonObject): String = when (evidence["github_inventory_state"]) {
+        JsonPrimitive("AUTHORIZED_SCHEMA_NOT_EXPOSED"), JsonPrimitive("ADVERTISED") -> "REQUIRED_TOOL_SCHEMA_UNAVAILABLE"
+        JsonPrimitive("EXECUTOR_NOT_BOUND") -> "REQUIRED_TOOL_EXECUTOR_UNAVAILABLE"
+        else -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
     }
 
     fun guidance(observation: String?): String = when (observation) {

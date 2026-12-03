@@ -16,6 +16,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubCapabilityReadinessTest {
+    @Test fun fittedRoundLinksOnlyAnObservedInvocationToItsExactInventory() {
+        val catalog = GitHubCapabilityReadiness.snapshot("task", emptyList(), emptyList(), emptyList())
+        val ready = GitHubCapabilityReadiness.roundEvidence(catalog, 1)
+        val observed = GitHubCapabilityReadiness.roundEvidence(catalog, 1, "private-invocation")
+        assertEquals(catalog["digest"], ready["inventory_digest"])
+        assertEquals(ready["inventory_digest"], observed["inventory_digest"])
+        assertFalse("invocation_sha256" in ready)
+        assertFalse("private-invocation" in observed.toString())
+        assertFalse(observed["digest"] == ready["digest"])
+        assertFalse(ready["digest"] == GitHubCapabilityReadiness.roundEvidence(catalog, 2)["digest"])
+    }
+
     @Test fun capturedReadinessBindsScopeAuthoritySchemasAndCurrentExecutors() {
         val tool = GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
         val read = listOf(tool)
@@ -54,6 +66,7 @@ class GitHubCapabilityReadinessTest {
         val operation = AgentToolDefinition("github_read", "Read source", JsonObject(emptyMap()))
         val known = GitHubCapabilityReadiness.observe(emptyList(), listOf(operation), "CATALOG_TOOL_NOT_EXPOSED")
         assertEquals(JsonPrimitive("CATALOG_TOOL_NOT_EXPOSED"), known["github_prerequisite_observation"])
+        assertEquals("REQUIRED_TOOL_SCHEMA_UNAVAILABLE", GitHubCapabilityReadiness.blockerCode(known))
         val unobserved = GitHubCapabilityReadiness.observe(emptyList(), emptyList(), "CATALOG_INITIAL_REQUEST_UNAVAILABLE")
         assertEquals(JsonPrimitive("CATALOG_INITIAL_REQUEST_UNAVAILABLE"), unobserved["github_prerequisite_observation"])
     }

@@ -5929,7 +5929,10 @@ class ChatRepositoryImpl(
                     dispatchAuthority.validate()
                     workspace.saveProtectedSynthesisCheckpoint(
                         "github-capabilities:$capabilityBinding:" + (snapshot.getValue("digest") as JsonPrimitive).content,
-                        latestUser.chatId, runId, snapshot, appendOnly = true
+                        latestUser.chatId,
+                        runId,
+                        snapshot,
+                        appendOnly = true
                     )
                     Unit
                 }

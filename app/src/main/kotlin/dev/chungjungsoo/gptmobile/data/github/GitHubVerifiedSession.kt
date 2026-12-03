@@ -136,7 +136,8 @@ internal class GitHubVerifiedSession(
     override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? {
         val statusFromReceipts = GitHubStatusRequest.matches(task) && (verificationOnlyRequested || remainingToolCalls() == 0)
         if ((!ciDiagnosis && lookup == null && !issueIntake && !statusFromReceipts) ||
-            verificationOnlyRequested && !statusFromReceipts ||
+            verificationOnlyRequested &&
+            !statusFromReceipts ||
             GitHubTaskContinuity.diagnostic(currentRequest) ||
             GitHubTaskContinuity.reportOnly(currentRequest)
         ) {
@@ -542,7 +543,7 @@ internal class GitHubVerifiedSession(
                                     put("failed_stage", "tool_admission")
                                     put("stop_reason", code)
                                     put("failure_origin", "APPLICATION")
-                                    put("recovery_action", "RESTORE_AUTHORIZED_CONFIGURATION")
+                                    put("recovery_action", if (executionBlocker == "REQUIRED_TOOL_SCHEMA_UNAVAILABLE") "REFRESH_TOOL_CATALOG" else "RESTORE_AUTHORIZED_CONFIGURATION")
                                     put("resume_from_checkpoint", true)
                                     put("permission_bypass_allowed", false)
                                     put("dispatched", false)
@@ -745,15 +746,16 @@ internal class GitHubVerifiedSession(
                 discovery == null -> "CATALOG_TOOL_NOT_EXPOSED"
                 else -> "CATALOG_INITIAL_REQUEST_UNAVAILABLE"
             }
+            val capabilityReadiness = GitHubCapabilityReadiness.observe(tools, authorizedTools, catalogObservation)
+            val availabilityBlocker = catalogObservation != null ||
+                !advertisedOperations &&
+                (discovery == null || catalogComplete && !authorizedOperations)
             val executionBlocker = when {
                 acceptanceComplete -> null
                 remainingToolCalls() == 0 -> "TOOL_BUDGET_EXHAUSTED"
-                catalogObservation != null -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
-                !advertisedOperations &&
-                    (discovery == null || catalogComplete && !authorizedOperations) -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
+                availabilityBlocker -> GitHubCapabilityReadiness.blockerCode(capabilityReadiness)
                 else -> null
             }
-            val capabilityReadiness = GitHubCapabilityReadiness.observe(tools, authorizedTools, catalogObservation)
             if (executionBlocker == null) {
                 emitAll(publish(null, GitHubAcceptancePublicationEvidence.Entry.INTEGRATION_CHECKPOINT))
             } else {
@@ -773,10 +775,10 @@ internal class GitHubVerifiedSession(
                             failureDetails = buildJsonObject {
                                 put("failed_stage", "tool_admission")
                                 put("stop_reason", executionBlocker)
-                                if (executionBlocker == "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE") {
+                                if (availabilityBlocker && executionBlocker != "TOOL_BUDGET_EXHAUSTED") {
                                     capabilityReadiness.forEach { (key, value) -> put(key, value) }
                                     put("failure_origin", "APPLICATION")
-                                    put("recovery_action", "RESTORE_AUTHORIZED_CONFIGURATION")
+                                    put("recovery_action", if (executionBlocker == "REQUIRED_TOOL_SCHEMA_UNAVAILABLE") "REFRESH_TOOL_CATALOG" else "RESTORE_AUTHORIZED_CONFIGURATION")
                                     put("resume_from_checkpoint", true)
                                     put("permission_bypass_allowed", false)
                                 }

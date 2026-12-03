@@ -828,7 +828,9 @@ internal object GitHubEvidencePolicy {
         // of the headline status read. All other criteria retain their own evidence requirements.
         if (coverage.none { it.available } &&
             claims.keys.none { it in setOf("/repository/full_name", "/state") }
-        ) return null
+        ) {
+            return null
+        }
         val missing = coverage.filterNot(GitHubStatusEvidence.Coverage::available)
         val requirements = GitHubStatusEvidence.requirements(task, acceptedCriteria, coverage, scopedReceipts)
         val displayedClaims = claims.values.sortedBy { claim ->

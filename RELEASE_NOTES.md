@@ -1,5 +1,11 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Concurrent Pocket Portuguese and reliability scope
+
+Register the exact concurrent Portuguese Pocket Tugão CPU playback and phrase-caption sources, bundled reference and attribution, and the GitHub capability recovery, transport/status evidence, Gateway API governor and Engine 5.1 qualification sources and tests. This scope reconciliation does not qualify their runtime behavior or change required release workflows.
+
+The new Tugão Pocket Portuguese CPU route and experimental São Miguel readings have source-declared recording/model provenance; independent redistribution-rights verification, executed current-head runtime tests, native-listener accent accuracy and physical handset acoustic, thermal and battery qualification remain outstanding.
+
 ## Local Portuguese voices and experimental São Miguel pronunciation
 
 - Add an optional verified 21,373,686-byte Portuguese CPU voice pack with Female F3 and Male M1 voices for ordinary spoken replies and the Portuguese destination of paired translation. The complete local frontend preserves normal written Portuguese and plans the model's phonemes, stress, numbers and source spans.

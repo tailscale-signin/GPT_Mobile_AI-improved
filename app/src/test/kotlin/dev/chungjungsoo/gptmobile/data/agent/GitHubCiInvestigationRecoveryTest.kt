@@ -711,6 +711,38 @@ class GitHubCiInvestigationRecoveryTest {
         }
     }
 
+    @Test fun skippedNotificationsWithAnEmptyFailureQueryFollowTheCheckLocatorBeforeMoreHistory() {
+        val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+        assertTrue(plan.bootstrap(selectedTools))
+        observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+        val notification = JsonObject(run(id = 700) + mapOf("name" to JsonPrimitive("CI status notification"), "conclusion" to JsonPrimitive("skipped")))
+        observe(
+            plan,
+            requireNotNull(plan.nextCall(selectedTools)),
+            buildJsonObject {
+                put("page", 1)
+                put("per_page", 100)
+                put("has_more", true)
+                put("workflow_runs", JsonArray(listOf(notification)))
+            }
+        )
+        val failures = requireNotNull(plan.nextCall(selectedTools))
+        assertEquals(JsonPrimitive("failure"), failures.arguments["status"])
+        observe(plan, failures, buildJsonObject { put("workflow_runs", JsonArray(emptyList())) })
+        val checks = requireNotNull(plan.nextCall(selectedTools))
+        assertEquals(JsonPrimitive("checks"), checks.arguments["action"])
+        observe(plan, checks, checkRunLocator())
+        val detail = requireNotNull(plan.nextCall(selectedTools))
+        assertEquals(JsonPrimitive("run"), detail.arguments["action"])
+        assertEquals(JsonPrimitive(head), detail.arguments["expected_head_sha"])
+        assertEquals(JsonPrimitive(4_000_000_001L), detail.arguments["run_id"])
+        assertNull(detail.arguments["run_attempt"])
+        observe(plan, detail, run())
+        val jobs = requireNotNull(plan.nextCall(selectedTools))
+        assertEquals(JsonPrimitive("jobs"), jobs.arguments["action"])
+        assertEquals(JsonPrimitive(2), jobs.arguments["run_attempt"])
+    }
+
     @Test fun checkLocatorCannotAuthorizeForeignMalformedOrNonliveRunDiscovery() {
         for (case in listOf("foreign", "job-mismatch", "foreign-host", "non-actions", "wrong-head", "nonlive", "denied")) {
             val plan = emptyInventoryPlan()

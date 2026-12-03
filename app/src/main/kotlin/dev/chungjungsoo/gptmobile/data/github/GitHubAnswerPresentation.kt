@@ -121,7 +121,7 @@ internal object GitHubAnswerPresentation {
         }
         val verified = requirements.count { text(it, "status") == "PASSED" || text(it, "acceptance_state") == "PASS" || text(it, "state") == "PASS" }
         val selected = remaining.sortedBy { if (text(it, "acceptance_state") in setOf("BLOCKED", "FAIL")) 0 else 1 }.take(3)
-        val answerCoverage = completion["task_kind"] == JsonPrimitive("READ_ONLY")
+        val answerCoverage = text(completion, "task_kind") in setOf("READ_ONLY", "STATUS_SNAPSHOT", "STATUS_HEALTH")
         return buildString {
             append(if (answerCoverage) "\n\n## Answer coverage\n\n" else "\n\n## Remaining work\n\n")
             if (requirements.isNotEmpty()) append("$verified of ${requirements.size} ${if (answerCoverage) "requested answer items" else "criteria"} verified. ")

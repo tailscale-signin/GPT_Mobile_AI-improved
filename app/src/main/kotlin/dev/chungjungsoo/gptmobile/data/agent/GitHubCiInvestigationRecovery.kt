@@ -506,6 +506,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         // Diagnosis and inventory are distinct. Use a known failing attempt first,
         // or probe exact-head failures when utility runs obscure useful evidence.
         // Continue the unfiltered inventory once targeted work has drained.
+        if (runs.isEmpty()) nextCheckRun()?.let { return it }
         if (!diagnosisOnly || runs.isEmpty() && observedRuns.none(GitHubCiReadProgress::utility)) {
             nextRunPage()?.let { return it }
         }
@@ -523,6 +524,15 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     put("page", 1)
                 }
             )?.let { return it }
+            if (bootstrap != null) {
+                call(
+                    contextName,
+                    buildJsonObject {
+                        put("action", "checks")
+                        put("commit_sha", head)
+                    }
+                )?.let { return it }
+            }
             val workflows = scoped.filter { it.successful && it.call.name == ciName && it.call.arguments.text("action") == "workflows" }
                 .flatMap { (it.data["workflows"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
                 .filter { it.positiveLong("id") != null && !GitHubCiReadProgress.utility(it) }
@@ -561,7 +571,6 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     put("commit_sha", head)
                 }
             )?.let { return it }
-            nextCheckRun()?.let { return it }
             // A repository-wide run listing and the independent check endpoint can
             // disagree. An explicitly empty live first page permits one targeted
             // failure probe, not a green verdict or speculative run/job IDs.

@@ -216,7 +216,7 @@ internal object GitHubEvidencePolicy {
         return assertions.isNotEmpty() && assertions.all { it.string("status") in allowed }
     }
 
-    fun render(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "", tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, fixturePreflight: JsonObject? = null, issueWork: GitHubIssueRemediation.Context? = null, executionPlan: JsonObject? = null): Pair<String, JsonObject> {
+    fun render(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "", tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, fixturePreflight: JsonObject? = null, issueWork: GitHubIssueRemediation.Context? = null, executionPlan: JsonObject? = null, includeRemainingWork: Boolean = true): Pair<String, JsonObject> {
         val claims = answer["claims"] as? JsonArray ?: error("Missing claim-level evidence response")
         // A large accepted task can contain more than 128 supported claims. Bound the
         // combined result by its complete criterion plan, while each extraction still
@@ -429,7 +429,7 @@ internal object GitHubEvidencePolicy {
                 }
             }.orEmpty()
         }
-        val output = if (!GitHubTaskCoverage.matches(task)) text + GitHubAnswerPresentation.remainingWork(completion) else text
+        val output = if (includeRemainingWork && !GitHubTaskCoverage.matches(task)) text + GitHubAnswerPresentation.remainingWork(completion) else text
         return output to report
     }
 
@@ -794,12 +794,12 @@ internal object GitHubEvidencePolicy {
         }
         val inventory = GitHubStatusEvidence.checks(scopedReceipts, currentSha?.content.orEmpty(), now, epoch)
         val currentPullIds = GitHubStatusEvidence.openPullPages(scopedReceipts, now, epoch).keys
-        val representedFields = mutableSetOf<String>()
         for ((id, receipt) in scopedReceipts.entries.reversed()) {
             if (GitHubStatusEvidence.operation(receipt, "github_pr", "list") && id !in currentPullIds) continue
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
-            for ((pointer, value) in facts(receipt["result"] ?: JsonNull)) {
+            val observedFacts = facts(receipt["result"] ?: JsonNull)
+            for ((pointer, value) in observedFacts) {
                 if (pointer in setOf("/state", "/data/state") && data?.containsKey("check_details") != true && data?.containsKey("checks") != true) continue
                 val pullRequestField = Regex("(?:/data)?/(?:pull_requests|open_pull_requests|items)/[0-9]+/(number|title|state|draft|(?:head|base)/(?:ref|sha))").matches(pointer)
                 if (pullRequestField && receipt.string("tool").githubOperationFamily() != "github_pr") continue
@@ -820,7 +820,7 @@ internal object GitHubEvidencePolicy {
                     put("value", value)
                 }
                 val fieldKey = if (healthField || pullRequestField) "$id:$pointer" else pointer.removePrefix("/data")
-                if (verify(claim, scopedReceipts, now, epoch).string("status") == "VERIFIED" && representedFields.add(fieldKey)) claims[fieldKey] = claim
+                if (fieldKey !in claims && verify(claim, scopedReceipts, now, epoch, observedFacts).string("status") == "VERIFIED") claims[fieldKey] = claim
             }
         }
         val coverage = GitHubStatusEvidence.coverage(scopedReceipts, now, epoch, task, inventory)
@@ -848,7 +848,7 @@ internal object GitHubEvidencePolicy {
                 }
             )
         }
-        val (text, report) = render(buildJsonObject { put("claims", JsonArray(renderClaims)) }, scopedReceipts, now, epoch, task)
+        val (text, report) = render(buildJsonObject { put("claims", JsonArray(renderClaims)) }, scopedReceipts, now, epoch, task, includeRemainingWork = false)
         val completed = missing.isEmpty() && requirements.isNotEmpty() && requirements.all { it["status"] == JsonPrimitive("PASSED") }
         val outcome = JsonObject(
             report + buildJsonObject {
@@ -860,6 +860,7 @@ internal object GitHubEvidencePolicy {
                 put("check_inventory", inventory.row())
                 put("displayed_status_claims", displayedClaims.size)
                 put("omitted_status_claims", claims.size - displayedClaims.size)
+                put("acceptance_contract", GitHubAcceptanceContract.json(task, requirements.map { it.string("requirement") }))
                 put("requirements", JsonArray(requirements))
                 put("remaining_requirements", JsonArray(requirements.filter { it["status"] != JsonPrimitive("PASSED") }))
                 put("acceptance_basis", if (acceptedCriteria == null) "CURRENT_TASK_CRITERIA" else "RETAINED_TASK_CRITERIA")
@@ -868,12 +869,10 @@ internal object GitHubEvidencePolicy {
         )
         val missingText = if (missing.isEmpty()) "" else "\n\n**Unavailable observations:**\n\n" + missing.joinToString("\n") { "- ${it.item}: ${it.reason.ifBlank { "no complete current matching receipt" }}" }
         val workflowText = "\n\nLatest workflow observations describe their own branch and commit. Required-check policy, merge readiness and executed tests are separate assessments; an unavailable policy remains unknown."
-        val unknownCriteria = requirements.filter { it["status"] != JsonPrimitive("PASSED") && (it["receipt_ids"] as? JsonArray).isNullOrEmpty() }.takeIf { missing.isEmpty() }.orEmpty()
-        val criteriaText = if (unknownCriteria.isEmpty()) "" else "\n\n**Remaining accepted criteria:**\n\n" + unknownCriteria.joinToString("\n") { "- ${safe(it.string("requirement"))}: ${safe(it.string("reason"))}" }
         val displayScope = if (displayedClaims.size == claims.size) "" else "\n\nThe table shows ${displayedClaims.size} of ${claims.size} captured status facts. Coverage above is evaluated against the complete retained observations, including facts omitted from this table."
         val collectionScope = coverage.mapNotNull { it.summary.takeIf(String::isNotBlank) }.joinToString("\n", prefix = "\n\n") { "- ${safe(it)}" }
-        val details = text.substringBefore("\n\n## Remaining work").substringAfter('\n').trimStart()
-        return "# Repository status" + checkOutcomes(inventory) + "\n\n" + details + collectionScope + commitSummaries(scopedReceipts, now, epoch) + missingText + criteriaText + displayScope + workflowText to outcome
+        val details = text.substringAfter('\n').trimStart()
+        return "# Repository status" + checkOutcomes(inventory) + "\n\n" + details + collectionScope + commitSummaries(scopedReceipts, now, epoch) + missingText + displayScope + workflowText + GitHubAnswerPresentation.remainingWork(outcome) to outcome
     }
 
     private fun commitSummaries(receipts: Map<String, JsonObject>, now: Long, epoch: Long): String {

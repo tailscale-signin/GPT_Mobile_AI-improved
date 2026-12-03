@@ -186,7 +186,8 @@ internal object GitHubChecklistSchedule {
         // A required schema, job prerequisite or first directory page can still make progress.
         val roomForCatalog = discoveryCalls == 0 || (discoveryCalls.toLong() + 1) * 4 <= readCalls
         val catalogReady = catalog?.takeIf { it.name == GitHubAuthorizedCatalog.TOOL && acquisitionAllowed && authorizedCall(it) && executable(it) }
-        val acquiredRead = observations.lastOrNull(::schemaAcquisition)?.takeIf { readsSinceSchema == 0 && it["success"] == JsonPrimitive(true) }?.let { receipt ->
+        val unconsumedSchema = observations.lastOrNull(::schemaAcquisition)?.takeIf { readsSinceSchema == 0 && it["success"] == JsonPrimitive(true) }
+        val acquiredRead = unconsumedSchema?.let { receipt ->
             val args = receipt["arguments"] as JsonObject
             val acquiredNames = (args["names"] as JsonArray).filterIsInstance<JsonPrimitive>().map { it.content }
             ready.firstOrNull { call ->
@@ -194,6 +195,19 @@ internal object GitHubChecklistSchedule {
                     acquiredNames.any { it.githubReadFacadeMatches(call.name) } &&
                     (args.text("action").isBlank() || args["action"] == call.arguments["action"])
             }
+        }
+        // If a targeted schema produced no usable read, take an available observation
+        // before rotating to another action schema. Job and cleanup dependencies retain priority.
+        val readBeforeRediscovery = if (unconsumedSchema != null &&
+            (unconsumedSchema["arguments"] as? JsonObject)?.text("action").orEmpty().isNotBlank() &&
+            discover != null &&
+            scoped != null &&
+            !jobPrerequisite(scoped) &&
+            GitHubAuthorizationBoundary.isReplayableRead(scoped.name, scoped.arguments)
+        ) {
+            ready.firstOrNull { GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) }
+        } else {
+            null
         }
         val jobRead = ready.firstOrNull(::jobPrerequisite)
         // A pending action retains its targeted schema. Otherwise give hidden families
@@ -205,6 +219,7 @@ internal object GitHubChecklistSchedule {
             cleanupPrerequisite != null -> cleanupPrerequisite to "FIXTURE_CLEANUP_PREREQUISITE"
             acquiredRead != null -> acquiredRead to "ACQUIRED_SCHEMA_READ"
             jobRead != null -> jobRead to "WORKFLOW_JOB_PREREQUISITE"
+            readBeforeRediscovery != null -> readBeforeRediscovery to "READY_READ_BEFORE_REDISCOVERY"
             discover != null && scoped != null -> discover to "PENDING_ACTION_SCHEMA"
             discover != null && (ready.isEmpty() || readsSinceSchema >= 2) -> discover to "BOUNDED_SCHEMA_ACQUISITION"
             catalogReady != null && roomForCatalog && catalogBurst < 2 && observations.any { it["success"] == JsonPrimitive(true) && authorizedRead(it) } -> catalogReady to "BOUNDED_CATALOG_TRAVERSAL"

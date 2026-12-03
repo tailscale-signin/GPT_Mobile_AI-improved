@@ -272,7 +272,9 @@ class GitHubStatusCorrectnessTest {
         val receipts = base() + ("checks" to receipt("github_context", args("checks"), checks(1, 3, 3)))
         val original = receipts.toString()
         val accepted = GitHubRequestCompletion.requirements("status")
-        val report = requireNotNull(GitHubEvidencePolicy.status(receipts, now, 0, "status", accepted)).second
+        val (text, report) = requireNotNull(GitHubEvidencePolicy.status(receipts, now, 0, "status", accepted))
+        assertFalse(text.contains("## Answer coverage"))
+        assertFalse(text.contains("## Remaining work"))
         val requirements = report.getValue("requirements").jsonArray.map { it.jsonObject }
         assertEquals(accepted, requirements.map { it.getValue("requirement").jsonPrimitive.content })
         assertEquals(accepted.map(GitHubRequestCompletion::id), requirements.map { it.getValue("id").jsonPrimitive.content })
@@ -288,7 +290,11 @@ class GitHubStatusCorrectnessTest {
         }
         assertEquals(original, receipts.toString())
         val retained = accepted + "Inspect an additional separately accepted requirement"
-        val unresolved = requireNotNull(GitHubEvidencePolicy.status(receipts, now, 0, "status", retained)).second
+        val (partialText, unresolved) = requireNotNull(GitHubEvidencePolicy.status(receipts, now, 0, "status", retained))
+        assertTrue(partialText.contains("4 of 5 requested answer items verified."))
+        assertTrue(partialText.contains(retained.last()))
+        val contract = unresolved.getValue("acceptance_contract").jsonObject.getValue("criteria").jsonArray
+        assertEquals(retained, contract.map { it.jsonObject.getValue("text").jsonPrimitive.content })
         assertEquals(retained.last(), unresolved.getValue("requirements").jsonArray.last().jsonObject.getValue("requirement").jsonPrimitive.content)
         assertEquals(JsonPrimitive(false), unresolved["completion_verified"])
     }

@@ -75,6 +75,23 @@ class GitHubChecklistScheduleTest {
         assertEquals(JsonPrimitive("ACTION_SCHEMA_DISCOVERY_REQUIRED"), plan.snapshot.getValue("candidates").jsonArray.single().jsonObject["admission"])
     }
 
+    @Test fun anUnusedPrSchemaYieldsToAnExecutableReadBeforeRequestingAnotherSchema() {
+        val directory = discovery.copy(inputSchema = json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}},"action":{"type":"string"}},"additionalProperties":false}"""))
+        val pull = GitHubOperationTool.definition("github_pr")
+        val hidden = ProviderEvent.ToolCall("reviews", pull.name, json("""{"action":"reviews","pull_number":17}"""))
+        val ready = call()
+        val receipts = linkedMapOf("comments-schema" to json("""{"trusted":true,"success":true,"tool":"discover_available_tools","arguments":{"names":["github_pr"],"action":"comments"}}"""))
+        val advertised = listOf(context, directory)
+        val authorized = advertised + pull
+        val first = select(listOf(hidden, ready), advertised, authorized, receipts)
+        assertEquals(ready, first.next)
+        assertEquals(JsonPrimitive("READY_READ_BEFORE_REDISCOVERY"), first.snapshot["selection_reason"])
+        receipts["read"] = json("""{"trusted":true,"success":true,"tool":"github_context","arguments":${ready.arguments}}""")
+        val second = select(listOf(hidden), advertised, authorized, receipts)
+        assertEquals(directory.name, second.next?.name)
+        assertEquals(JsonPrimitive("reviews"), second.next?.arguments?.get("action"))
+    }
+
     @Test fun partialReadSchemaDiscoveryValidatesSuppliedFieldsWithoutRequiringSelectors() {
         val directory = discovery.copy(inputSchema = json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}},"action":{"type":"string"}},"additionalProperties":false}"""))
         val pullRequest = GitHubOperationTool.definition("github_pr")

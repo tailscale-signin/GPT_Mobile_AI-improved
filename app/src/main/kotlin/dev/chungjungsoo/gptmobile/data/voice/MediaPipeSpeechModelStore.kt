@@ -292,7 +292,6 @@ internal class MediaPipeSpeechModelStore internal constructor(
 
 internal fun MediaPipeSpeechModel.localStore(
     voiceModelsDirectory: File,
-    private val speakerReference: () -> FloatArray = { error("Pocket Portugal reference is unavailable.") },
     sourceFactory: () -> LocalVoiceAssetSource = { HttpsVoiceAssetSource() }
 ): LocalVoiceModelStore = LocalVoiceModelStore(
     File(voiceModelsDirectory, "mediapipe-$id-${sha256.take(16)}"),

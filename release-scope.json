@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Inspect installed multilingual and Portuguese voices independently during background downloads and warm the native Portugal speech library for its selected voice.",
     "Resume pinned PR inventories in bounded batches using validated cached pages and preserve READ_DEADLINE through comparison failure reporting. Reduce oversized commit-check receipts to exact inventory fields before generic truncation. Both paths preserve incomplete verdicts.",
     "Retry a timed-out full PR context read once with metadata only on the same repository, pull request and tool connection. Retain READ_DEADLINE if revision evidence remains unavailable.",
     "Restore continuous Pocket input with captions enabled, repair multi-pack and independent Portuguese voice installation, and handle microphone silencing, incomplete filtered workflow pages and interrupted provider replies.",

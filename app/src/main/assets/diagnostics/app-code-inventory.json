@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "6e61ceb2dffab098fc5b00015b92647969152cb7f61292021e52e4dd6f028c2d",
+  "source_digest": "08f8fa2b9abb24deb1f8d39d57673347f39da5b6c3d2631d28fe122a5c1c7e63",
   "file_count": 3470,
-  "indexed_line_count": 605671,
+  "indexed_line_count": 605682,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -41,7 +41,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 653,
-      "indexed_line_count": 115798
+      "indexed_line_count": 115796
     },
     {
       "id": "accessibility_and_localization",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 376,
-      "indexed_line_count": 73562
+      "indexed_line_count": 73557
     },
     {
       "id": "research",
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 266,
-      "indexed_line_count": 45425
+      "indexed_line_count": 45443
     },
     {
       "id": "portable_domain",
@@ -8915,8 +8915,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "3ab321ee08f209a9e4fedaddb083af82475a281755ac6fe0cd3c9228df201879",
-      "indexed_lines": 958
+      "sha256": "db507e4751fdf882b41b7e4175dffe5a03d8cab831cabef0faa5018d0262530e",
+      "indexed_lines": 953
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt",
@@ -14249,8 +14249,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechModelStore.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "1ee2e0298957045afbccadf48278e6dace52bf219b962b7e2892532aa61b9999",
-      "indexed_lines": 301
+      "sha256": "e5f4d70db8e865d40189e1745893b3dfd5644fd7b93304e7e43ae4a442903250",
+      "indexed_lines": 315
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechNpu.kt",
@@ -14284,8 +14284,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "92a8dda9cd08ef80caea26364f0bc7370a3880c8c4f9169fd8e381e80f752641",
-      "indexed_lines": 294
+      "sha256": "ffe486597b43b016560a954773506c7441ea0652ca97dae0b405a57ce9afce62",
+      "indexed_lines": 298
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeWordCueMapper.kt",
@@ -19541,14 +19541,14 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketCaptionModelCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "27a03fc9c59f44a3594cec683522a6155f99b1618cbfc619fff7ea226caff3a3",
+      "sha256": "18c4906dfe5e6bcfbcecfc846003a8cb1be594eb063c2cf90c7ac07e8844efc9",
       "indexed_lines": 48
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketCompiledModelCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "2b9cb64a946a56220f30edea37e40ddcdaa6bd3b97f18f981eb0712eb0dc1367",
+      "sha256": "b6e9fd5f2b081ba92eaff1fdf30881d54719960b6f7616df15094153e15b6c7d",
       "indexed_lines": 98
     },
     {
@@ -19604,8 +19604,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "cda4f8c9b3f9af6f6ebc98142bdb903a06f76add6ed3cfe0cd47684977fc7b58",
-      "indexed_lines": 873
+      "sha256": "ad9821e7017bbf35de6dc254de97cafc67c1108015bc653497af0d778849e77d",
+      "indexed_lines": 871
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackgroundPlayback.kt",

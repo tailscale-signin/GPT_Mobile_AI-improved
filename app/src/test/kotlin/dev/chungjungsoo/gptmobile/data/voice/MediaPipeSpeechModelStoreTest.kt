@@ -38,6 +38,32 @@ class MediaPipeSpeechModelStoreTest {
         sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     )
 
+    @Test fun inspectingMultilingualVoicesDoesNotWaitForTheRegionalDownload(): Unit = runBlocking {
+        val pack = MediaPipeSpeechCatalog.model(MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val store = MediaPipeSpeechModelStore(files.newFolder(), files.newFolder(), scope, listOf(pack)) {
+            object : LocalVoiceAssetSource {
+                override fun open(url: String): LocalVoiceAssetStream {
+                    entered.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    throw IOException("Fixture transfer ended")
+                }
+                override fun cancel() = release.countDown()
+            }
+        }
+        val download = async(Dispatchers.IO) { store.portugal.install() }
+        try {
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            withTimeout(1_000) { store.refreshForPlayback(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) }
+            assertEquals(LocalVoiceModelStatus.NOT_INSTALLED, store.localStore(MediaPipeSpeechEngine.POCKET_MULTILINGUAL).state.value.status)
+            assertTrue(download.isActive)
+        } finally {
+            release.countDown()
+            download.cancelAndJoin()
+        }
+    }
+
     @Test fun warmupReadsOnlyTheVerifiedLocalBundlePrefixAndReleasesItsLease(): Unit = runBlocking {
         val payload = ByteArray(3 * 1024 * 1024) { 17 }
         val pack = model.copy(downloadBytes = payload.size.toLong(), sha256 = hash(payload))

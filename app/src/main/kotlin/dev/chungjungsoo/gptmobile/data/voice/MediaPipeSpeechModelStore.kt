@@ -7,10 +7,12 @@ import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -79,6 +81,18 @@ internal class MediaPipeSpeechModelStore internal constructor(
     suspend fun refresh(engine: MediaPipeSpeechEngine? = null, forceVerification: Boolean = true) {
         if (engine == null || engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) portugal.refresh(forceVerification)
         if (engine == null) stores.values.forEach { it.refresh(forceVerification) } else localStore(engine).refresh(forceVerification)
+    }
+
+    /** An in-progress companion download must leave the other installed voices available. */
+    suspend fun refreshForPlayback(engine: MediaPipeSpeechEngine) {
+        if (engine != MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
+            refresh(engine, forceVerification = false)
+            return
+        }
+        coroutineScope {
+            launch { portugal.refreshIfIdle(forceVerification = false) }
+            localStore(engine).refreshIfIdle(forceVerification = false)
+        }
     }
 
     suspend fun installPack(engine: MediaPipeSpeechEngine) = withContext(Dispatchers.IO) {

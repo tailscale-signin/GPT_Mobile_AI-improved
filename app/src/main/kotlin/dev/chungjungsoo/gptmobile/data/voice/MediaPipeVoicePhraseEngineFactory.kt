@@ -81,7 +81,11 @@ internal class MediaPipeVoicePhraseEngineFactory(
         (engine == MediaPipeSpeechEngine.KOKORO_GPU || engine == MediaPipeSpeechEngine.KOKORO_SM8750)
 
     override fun isReady(): Boolean = if (regionalVoice) modelStore.portugal.isInstalled() else modelStore.isReady(engine) || (canUseStandardPack && modelStore.isReady(MediaPipeSpeechEngine.KOKORO))
+    override fun preloadRuntime() {
+        if (regionalVoice) System.loadLibrary("timed_kokoro") else super.preloadRuntime()
+    }
     override fun prefetchAssets(current: () -> Boolean) {
+        if (regionalVoice) return
         if (modelStore.prefetchInstalled(engine, current) == 0 && canUseStandardPack && current()) {
             modelStore.prefetchInstalled(MediaPipeSpeechEngine.KOKORO, current)
         }

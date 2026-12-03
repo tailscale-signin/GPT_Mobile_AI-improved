@@ -391,9 +391,7 @@ internal class VoiceBackendViewModel internal constructor(
             pocketForcedAlignmentModels()
             if (!refreshedStreamingModels.add(engine)) return@launch
             val models = streamingModels()
-            if (models.localStore(engine).state.value.status != LocalVoiceModelStatus.DOWNLOADING) {
-                models.refresh(engine, forceVerification = false)
-            }
+            models.refreshForPlayback(engine)
         }
     }
 
@@ -800,7 +798,7 @@ internal class VoiceBackendViewModel internal constructor(
         }
         VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU -> Prepared(
             PocketCompiledVoicePhraseEngineFactory(context, compiledPocketModels(), value.backend, rate, value.compiledPocketVoiceId, pocketCaptionModels()),
-            "Pocket streams English audio from a separate compiled pack. Live captions follow the generated audio in short phrases; the optional English alignment pack adds word highlights and preparation time. The selected accelerator is requested for the language model and vocoder; the decoder transformer uses CPU. Processor placement has not been verified on this phone."
+            "Pocket streams English audio from a separate compiled pack. Live captions follow the generated audio in short phrases; the optional English alignment pack adds word highlights during playback. The selected accelerator is requested for the language model and vocoder; the decoder transformer uses CPU. Processor placement has not been verified on this phone."
         )
         VoiceSpeechBackend.LITERT_KOKORO_CPU, VoiceSpeechBackend.LITERT_KOKORO_GPU, VoiceSpeechBackend.LITERT_KOKORO_NPU,
         VoiceSpeechBackend.LITERT_KOKORO_GPU_OPTIMIZED, VoiceSpeechBackend.LITERT_KOKORO_SM8750,
@@ -812,7 +810,7 @@ internal class VoiceBackendViewModel internal constructor(
             val forcedCaptions = if (engine == MediaPipeSpeechEngine.POCKET || engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) pocketForcedAlignmentModels() else null
             // Only inspect the selected pack. Voice/rate changes reuse the verified generation
             // instead of hashing every installed model or starting unrelated downloads.
-            if (refreshedStreamingModels.add(engine)) viewModelScope.launch { models.refresh(engine, forceVerification = false) }
+            if (refreshedStreamingModels.add(engine)) viewModelScope.launch { models.refreshForPlayback(engine) }
             if (engine in setOf(MediaPipeSpeechEngine.KOKORO_SM8750, MediaPipeSpeechEngine.KOKORO_GPU) && refreshedStreamingModels.add(MediaPipeSpeechEngine.KOKORO)) {
                 viewModelScope.launch { models.refresh(MediaPipeSpeechEngine.KOKORO, forceVerification = false) }
             }

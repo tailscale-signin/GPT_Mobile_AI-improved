@@ -28,7 +28,7 @@ internal fun PocketCaptionModelCard(state: LocalVoiceModelState?, enabled: Boole
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("English word highlights", style = MaterialTheme.typography.titleMedium)
-            Text("Phrase captions already follow the generated audio. This optional pack recognizes each short English phrase before playback to add word highlights. It adds preparation time and reuses installed local recognition files.", style = MaterialTheme.typography.bodySmall)
+            Text("The optional English pack listens to a copy of the audio during playback. Words are highlighted when the recognized text matches. Existing local recognition files are reused.", style = MaterialTheme.typography.bodySmall)
             when (current.status) {
                 LocalVoiceModelStatus.READY -> Text("Installed and verified", color = MaterialTheme.colorScheme.primary)
                 LocalVoiceModelStatus.CHECKING -> Text("Checking the caption timing pack…")

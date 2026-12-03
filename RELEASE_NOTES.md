@@ -8,6 +8,8 @@ Resume pinned PR inventories in bounded batches using validated cached pages and
 
 Captions now follow the audio from the same synthesis stream at the selected speaking rate. The Portugal voice can download independently. Multilingual setup verifies every selected pack, including Portuguese speech and optional acoustic alignment. A persistently silenced microphone returns control after its recorder retries. Interrupted provider replies retain partial text, and an inconsistent filtered workflow page gets one fresh read.
 
+An installed voice stays available while the other language pack downloads. Tugão warms its own native playback library.
+
 A timed-out pull request review can now obtain its base and head with a smaller request before reading changed files or checks. A second timeout preserves its specific cause.
 
 ## Call-bound argument normalization

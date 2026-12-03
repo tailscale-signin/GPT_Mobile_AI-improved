@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Pocket checkpoint voice identity
+
+Separate the pinned MediaPipe multilingual JNI smoke voice inventory from the independently routed Tugão ONNX voice after run 47116713878 job 144328110228 failed on [tugao]. Require every original checkpoint voice and retain the real PCM, cancellation, caption and receipt assertions; separate Portuguese runtime and acoustic qualification remain outstanding.
+
 ## Android acceptance compiler recovery
 
 Apply the existing guarded 6 GiB isolated compiler budget to Android acceptance KAPT after exact-head API 34 job 144348495587 exhausted its 4 GiB Java heap. Retain the 8960 MiB RAM/cgroup admission, unchanged deadlines, worker limit, instrumentation checks and failure propagation; archive bounded GC and memory logs. Hosted qualification remains required.

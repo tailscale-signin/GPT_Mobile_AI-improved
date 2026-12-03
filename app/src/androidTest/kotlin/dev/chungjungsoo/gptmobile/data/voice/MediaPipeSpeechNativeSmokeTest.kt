@@ -132,7 +132,17 @@ class MediaPipeSpeechNativeSmokeTest {
         try {
             assertTrue(descriptor.defaultVoice in task.voiceIds())
             val availableVoices = task.voiceIds()
-            val missingVoices = MediaPipeSpeechVoices.ids(kind).toSet() - availableVoices
+            // The selection catalog includes Tugão, served by the separately pinned Portuguese ONNX runtime.
+            // This test provisions only the original MediaPipe checkpoint, so never credit it with Tugão execution.
+            val selectableVoices = MediaPipeSpeechVoices.ids(kind).toSet()
+            val checkpointVoices = if (kind == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
+                assertTrue("Tugão must remain selectable through its separate runtime", PocketPortugal.VOICE in selectableVoices)
+                assertTrue("The original checkpoint must not claim the separate Portuguese voice", PocketPortugal.VOICE !in availableVoices)
+                selectableVoices - PocketPortugal.VOICE
+            } else {
+                selectableVoices
+            }
+            val missingVoices = checkpointVoices - availableVoices
             assertTrue("Speech pack is missing catalogued voices: $missingVoices", missingVoices.isEmpty())
             engine.setCaptionAlignmentEnabled(true)
             val frames = VoiceStreamFrames(FIXTURE)

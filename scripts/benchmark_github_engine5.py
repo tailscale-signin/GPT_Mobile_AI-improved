@@ -29,6 +29,7 @@ SCENARIOS = {
     'revoked_catalog': 'github.GitHubCatalogRecoveryTest.removingAllRepositoryGrantsInvalidatesTheRetainedDirectory',
     'half_open_mutation_fence': 'github.GitHubRequestCircuitTest.writesCannotOwnAHalfOpenProbeAndLateCallbacksCannotHealItsReplacement',
     'truncated_refresh': 'github.GitHubStatusCorrectnessTest.truncatedRefreshCannotBorrowTheEarlierCompleteTraversal',
+    'middle_page_recovery': 'github.GitHubStatusCorrectnessTest.aClippedMiddlePageReacquiresItsSuffixOnceAtTheSelectedSha',
     'independent_acceptance': 'github.GitHubStatusCorrectnessTest.validIndependentStatusObservationsSurviveWithoutAHeadlineOrModelDraft',
     'oversized_check_proof': 'github.GitHubStatusCorrectnessTest.denseCheckPagesRetainExactRowIdentitiesAndAttemptNumbers',
     'restart_and_transport_backoff': 'agent.GitHubRecoveryProgressTest.aClaimedTransportRetrySurvivesProcessRestartAndOnlySuccessfulProgressResetsIt',

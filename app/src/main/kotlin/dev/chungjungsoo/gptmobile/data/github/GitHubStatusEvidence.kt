@@ -112,19 +112,11 @@ internal object GitHubStatusEvidence {
             }
             val number = data.integer("page") ?: args?.integer("page") ?: 1
             if (number !in 1..1000 || args?.integer("page")?.let { it != number } == true) return@forEach
-            // Refreshing page one starts a new mutable inventory at the same SHA.
-            // Older trailing pages cannot silently complete that new traversal.
-            if (number == 1) {
-                pages.clear()
-                pageSizes.clear()
-            }
-            // A newer truncated attempt invalidates its previous page, including
-            // trailing pages from a now-obsolete traversal after a refreshed page one.
-            if (truncated) {
-                pages.remove(number)
-                pageSizes.remove(number)
-                return@forEach
-            }
+            // Mutable check membership can shift even at an immutable commit. A
+            // refreshed page invalidates every later offset from the older traversal.
+            pages.keys.removeAll { it >= number }
+            pageSizes.keys.removeAll { it >= number }
+            if (truncated) return@forEach
             pages[number] = id to data
             pageSizes[number] = pageSize(receipt, 100)
         }

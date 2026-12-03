@@ -20,6 +20,7 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,6 +40,29 @@ class GitHubStatusCorrectnessTest {
         assertFalse(GitHubStatusEvidence.checks(success + ("refresh" to clipped), head, now, 0).complete)
         val otherHead = JsonObject(clipped + ("arguments" to JsonObject(arguments + ("commit_sha" to JsonPrimitive(other)))))
         assertTrue(GitHubStatusEvidence.checks(success + ("other" to otherHead), head, now, 0).complete)
+    }
+
+    @Test fun aClippedMiddlePageReacquiresItsSuffixOnceAtTheSelectedSha() {
+        fun page(number: Int, count: Int): JsonObject {
+            val arguments = JsonObject(args("checks") + ("page" to JsonPrimitive(number)))
+            return receipt("github_context", arguments, checks(number, count, 201))
+        }
+        val saved = base().toMutableMap()
+        saved["first"] = page(1, 100)
+        saved["middle"] = page(2, 100)
+        saved["last"] = page(3, 1)
+        assertTrue(GitHubStatusEvidence.checks(saved, head, now, 0).complete)
+        val middle = saved.getValue("middle")
+        saved["refresh"] = JsonObject(middle + ("result" to buildJsonObject { put("observationTruncated", true) }))
+        assertEquals(2, GitHubStatusEvidence.checks(saved, head, now, 0).nextPage)
+        assertEquals(JsonPrimitive(2), GitHubStatusRequest.nextCall(tools, saved, now, 0)?.arguments?.get("page"))
+        val clippedAgain = saved + ("second-refresh" to saved.getValue("refresh"))
+        assertNull(GitHubStatusRequest.nextCall(tools, clippedAgain, now, 0))
+        saved["replacement"] = page(2, 100)
+        assertFalse(GitHubStatusEvidence.checks(saved, head, now, 0).complete)
+        assertEquals(JsonPrimitive(3), GitHubStatusRequest.nextCall(tools, saved, now, 0)?.arguments?.get("page"))
+        saved["new-last"] = page(3, 1)
+        assertTrue(GitHubStatusEvidence.checks(saved, head, now, 0).complete)
     }
 
     @Test fun validIndependentStatusObservationsSurviveWithoutAHeadlineOrModelDraft() {

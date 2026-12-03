@@ -73,8 +73,20 @@ internal object GitHubStatusRequest {
                     last["error_code"] in setOf("NETWORK_ERROR", "HTTP_502", "HTTP_503", "HTTP_504", "TOOL_TIMEOUT").map(::JsonPrimitive)
                 retryAt = GitHubTransportRecovery.retryAt(last)?.takeIf { it > now }
                 val successful = attempts.filter { it["success"] == JsonPrimitive(true) }
-                val truncatedSource = last["success"] == JsonPrimitive(true) && (last["result"] as? JsonObject)?.get("observationTruncated") == JsonPrimitive(true)
-                if (attempts.size >= 2) return null
+                fun truncated(receipt: JsonObject) = receipt["success"] == JsonPrimitive(true) &&
+                    (
+                        (receipt["result"] as? JsonObject)?.get("observationTruncated") == JsonPrimitive(true) ||
+                            GitHubStatusEvidence.data(receipt)?.get("observationTruncated") == JsonPrimitive(true)
+                        )
+                val truncatedSource = truncated(last)
+                // A previous successful page cannot consume the one recovery
+                // attempt for a subsequent truncated refresh at the same offset.
+                val refreshedPage = action == "checks" &&
+                    truncatedSource &&
+                    attempts.size == 2 &&
+                    attempts.first()["success"] == JsonPrimitive(true) &&
+                    !truncated(attempts.first())
+                if (attempts.size >= 2 && !refreshedPage) return null
                 val incompleteChecks = action == "checks" &&
                     head != null &&
                     arguments["page"] == JsonPrimitive(1) &&
@@ -208,7 +220,7 @@ internal object GitHubStatusRequest {
                         put("commit_sha", head)
                         put("page", page)
                     },
-                    afterReceiptId = inventory.receiptIds.firstOrNull()
+                    afterReceiptId = inventory.receiptIds.lastOrNull()
                 )?.let { return it }
             }
         }

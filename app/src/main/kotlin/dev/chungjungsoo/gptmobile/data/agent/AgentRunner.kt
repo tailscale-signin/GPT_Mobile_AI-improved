@@ -308,7 +308,9 @@ class AgentRunner(
         val completedOperations = linkedSetOf<String>()
         exchanges.forEach { recordCompletedGitHubOperations(it, completedOperations, restoredJournal = true) }
         completedOperations.forEach { healthCatalog?.restoreCompletedPhase(it) }
-        val liveContracts = if (limits.githubTask) (initialExecutableToolByName.values + dynamicTools()).map { it.definition } else emptyList()
+        val liveContracts by lazy {
+            if (limits.githubTask) (initialExecutableToolByName.values + dynamicTools()).map { it.definition } else emptyList()
+        }
         if (recordGitHubCapabilities != null && gitHubAdmissionBinding != null) {
             recordGitHubCapabilities.invoke(
                 dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.snapshot(

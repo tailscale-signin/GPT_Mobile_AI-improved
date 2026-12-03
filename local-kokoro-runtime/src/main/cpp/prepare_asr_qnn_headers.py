@@ -15,6 +15,8 @@ import re
 import shutil
 import stat
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import urllib.parse
 import zipfile
@@ -98,10 +100,20 @@ class RemoteZip(io.RawIOBase):
             stop = min(start + self.block_size, self.size) - 1
             if index not in self.cache:
                 request = urllib.request.Request(self.url, headers={"Range": f"bytes={start}-{stop}"})
-                with urllib.request.urlopen(request, timeout=60) as response:
-                    if response.status != 206 or response.headers.get("Content-Range") != f"bytes {start}-{stop}/{self.size}":
-                        raise ValueError("SDK server did not honor the exact bounded range")
-                    data = response.read(self.block_size + 1)
+                # Retry only transient HTTP responses for this immutable bounded read.
+                # Never retry integrity failures, authorization failures or other HTTP errors.
+                for attempt in range(4):
+                    try:
+                        with urllib.request.urlopen(request, timeout=60) as response:
+                            if response.status != 206 or response.headers.get("Content-Range") != f"bytes {start}-{stop}/{self.size}":
+                                raise ValueError("SDK server did not honor the exact bounded range")
+                            data = response.read(self.block_size + 1)
+                        break
+                    except urllib.error.HTTPError as error:
+                        if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 3:
+                            raise
+                        error.close()
+                        time.sleep(2 ** attempt)
                 if len(data) != stop - start + 1:
                     raise ValueError("Incomplete SDK ZIP range")
                 self.cache[index] = data

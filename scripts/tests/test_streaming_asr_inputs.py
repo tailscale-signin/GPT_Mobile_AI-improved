@@ -70,6 +70,57 @@ class StreamingAsrInputsTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "range"):
                     stream.read(4)
 
+    def test_transient_sdk_response_retries_only_failed_range(self):
+        stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+        stream.block_size = 8
+        failure = headers.urllib.error.HTTPError(stream.url, 503, "unavailable", {}, io.BytesIO())
+        responses = [Response(b"abcdefgh"), failure,
+                     Response(b"ijklmnop", content_range="bytes 8-15/16")]
+        with patch.object(headers.urllib.request, "urlopen", side_effect=responses) as request, \
+                patch.object(headers.time, "sleep") as sleep:
+            self.assertEqual(b"abcdefghijklmnop", stream.read(16))
+            stream.seek(0)
+            self.assertEqual(b"abcdefghijklmnop", stream.read(16))
+        self.assertEqual(["bytes=0-7", "bytes=8-15", "bytes=8-15"],
+                         [call.args[0].get_header("Range") for call in request.call_args_list])
+        sleep.assert_called_once_with(1)
+
+    def test_transient_sdk_response_exhaustion_is_bounded(self):
+        stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+        stream.block_size = 8
+        failures = [headers.urllib.error.HTTPError(stream.url, 503, "unavailable", {}, io.BytesIO()) for _ in range(4)]
+        with patch.object(headers.urllib.request, "urlopen", side_effect=failures) as request, \
+                patch.object(headers.time, "sleep") as sleep:
+            with self.assertRaises(headers.urllib.error.HTTPError) as observed:
+                stream.read(8)
+        self.assertIs(observed.exception, failures[-1])
+        self.assertEqual(4, request.call_count)
+        self.assertEqual([1, 2, 4], [call.args[0] for call in sleep.call_args_list])
+        self.assertEqual({}, stream.cache)
+        self.assertEqual(0, stream.tell())
+
+    def test_sdk_nontransient_http_and_integrity_errors_are_not_retried(self):
+        for code in (401, 403, 404, 416, 501):
+            stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+            stream.block_size = 8
+            failure = headers.urllib.error.HTTPError(stream.url, code, "rejected", {}, io.BytesIO())
+            with self.subTest(code=code), patch.object(headers.urllib.request, "urlopen", side_effect=failure) as request, \
+                    patch.object(headers.time, "sleep") as sleep:
+                with self.assertRaises(headers.urllib.error.HTTPError):
+                    stream.read(8)
+                request.assert_called_once()
+                sleep.assert_not_called()
+        for response in (Response(b"abcdefgh", status=200), Response(b"abcdefgh", content_range="bytes 1-8/16"), Response(b"abc")):
+            stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+            stream.block_size = 8
+            with patch.object(headers.urllib.request, "urlopen", return_value=response) as request, \
+                    patch.object(headers.time, "sleep") as sleep:
+                with self.assertRaisesRegex(ValueError, "range"):
+                    stream.read(8)
+                request.assert_called_once()
+                sleep.assert_not_called()
+                self.assertEqual({}, stream.cache)
+
     def test_offline_qnn_headers_cannot_fall_back_to_network(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

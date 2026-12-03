@@ -16,6 +16,8 @@ The desktop Piper bridge is a separate experimental evaluation tool, not the And
 
 ## GitHub conformance, transport and repository preparation
 
+- Retry transient QAIRT SDK HTTP responses for an individual bounded header range, retaining previously cached ranges and exact publisher-pinned header verification. Exhausted retries, nontransient errors, invalid ranges and offline cache misses still fail closed.
+
 - Report whole-task model token cost per distinct verified acceptance criterion in Gateway production qualification snapshots only when the accepted criteria, current-head verdict receipts, terminal checkpoint and complete fenced provider usage agree. Missing or ambiguous usage stays unmeasured; observed measured and unmeasured attempts remain separate. This ratio is not individual criterion token attribution or evidence of improved live model efficiency.
 
 Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.

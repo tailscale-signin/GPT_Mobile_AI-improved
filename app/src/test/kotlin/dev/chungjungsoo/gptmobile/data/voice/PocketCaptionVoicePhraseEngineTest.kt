@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,6 +72,57 @@ class PocketCaptionVoicePhraseEngineTest {
                 }
             )
             assertEquals(listOf(measured), updates.poll(3, TimeUnit.SECONDS)?.wordCues)
+        }
+    }
+
+    @Test fun fourReplaysVerifyWordsAcrossDifferentPacketBoundariesBeforeThePhraseFinishes() {
+        val pcm = FloatArray(1440) { it * .0001f }
+        val word = VoiceWordCue(0, 4, 150, 560, VoiceWordCueProvenance.FORCED_ALIGNMENT)
+        val observed = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        var pass = 0
+        val source = Source { _, emit ->
+            val audio = pcm.copyOf()
+            if (pass == 5) audio[217] = .9f
+            emit(VoicePcmChunk(audio.copyOfRange(0, 360)))
+            emit(VoicePcmChunk(audio.copyOfRange(360, 720)))
+            if (pass in 1..4) assertEquals(listOf(word), observed.poll(2, TimeUnit.SECONDS)?.wordCues)
+            if (pass == 5) assertNull(observed.poll(100, TimeUnit.MILLISECONDS))
+            emit(VoicePcmChunk(audio.copyOfRange(720, 1440)))
+        }
+        PocketCaptionVoicePhraseEngine(source, {
+            aligner { _, _ -> PocketCaptionAlignment(PocketCaptionStatus.ALIGNED, listOf(word)) }
+        }, sourceWordTiming = false, phraseClock = true).use { engine ->
+            for (number in 0..5) {
+                pass = number
+                engine.resetCancellation()
+                engine.setCaptionAlignmentEnabled(true)
+                engine.updateCaptionPlaybackState(VoiceCaptionPlaybackState(0, 400, number > 0))
+                val played = mutableListOf<Float>()
+                engine.streamCaptioned("São Miguel", 0, 1f, observed::add) {
+                    played.addAll(it.samples.asList())
+                    true
+                }
+                val expected = pcm.copyOf().also { if (number == 5) it[217] = .9f }
+                assertArrayEquals(expected, played.toFloatArray(), 0f)
+                if (number == 0) assertEquals(listOf(word), observed.poll(2, TimeUnit.SECONDS)?.wordCues)
+            }
+        }
+    }
+
+    @Test fun incrementalReplayRequiresTheCurrentUtf8WordAndMatchingAudio() {
+        val pcm = floatArrayOf(.1f, .2f, .3f, .4f)
+        val cue = VoiceWordCue(0, 4, 0, 4, VoiceWordCueProvenance.FORCED_ALIGNMENT)
+        PocketCaptionReplay().use { replay ->
+            val original = requireNotNull(replay.begin(null, "pt-PT", 0, 1f))
+            original.append("São Miguel")
+            original.remember(listOf(cue), 0, pcm)
+            for (text in listOf("Sais", "São")) {
+                val pass = requireNotNull(replay.begin(null, "pt-PT", 0, 1f))
+                pass.append(text)
+                val seen = LinkedBlockingQueue<VoiceWordCue>()
+                pass.observe(0, pcm, { true }, seen::add)
+                if (text == "São") assertEquals(cue, seen.poll(2, TimeUnit.SECONDS)) else assertNull(seen.poll(100, TimeUnit.MILLISECONDS))
+            }
         }
     }
 

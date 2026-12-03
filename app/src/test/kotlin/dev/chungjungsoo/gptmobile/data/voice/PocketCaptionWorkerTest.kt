@@ -264,6 +264,26 @@ class PocketCaptionWorkerTest {
     }
 
     @Test
+    fun aSlowPreviousReplyCannotStarveFourHealthyReplays() {
+        val now = AtomicLong()
+        val worker = PocketCaptionWorker({
+            aligner {
+                now.addAndGet(5_000_000_000L)
+                PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+            }
+        }, { error("Unexpected cleanup failure") }, now::get)
+        worker.use {
+            repeat(5) { pass ->
+                it.beginPlayback()
+                it.updatePlayback(VoiceCaptionPlaybackState(2_000, 400, true))
+                val seen = CountDownLatch(1)
+                it.submit(request { seen.countDown() })
+                assertTrue("Timing was starved on pass $pass", seen.await(2, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    @Test
     fun coldModelLoadTimeDoesNotBecomeTheWarmInferenceBudget() {
         val now = AtomicLong()
         val calls = AtomicInteger()

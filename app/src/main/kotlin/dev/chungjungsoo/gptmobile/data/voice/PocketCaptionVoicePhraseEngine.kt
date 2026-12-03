@@ -31,6 +31,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     )
 
     private val owner = Any()
+    private val replay = PocketCaptionReplay()
     private val cancelled = AtomicBoolean()
     private val generation = AtomicLong()
 
@@ -116,6 +117,11 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         val ticket = generation.get()
         val current = CaptionAttempt(if (enabled) captionAttempts.incrementAndGet() else 0, delegate.synthesisLanguageTag, enabled)
         attempt = current
+        val replayPhrase = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
+            replay.begin(text, current.languageTag, speaker, speed)
+        } else {
+            null
+        }
         val analysis = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
             PocketCaptionCapture(sourceWordTiming, { source, startByte, startFrame, samples ->
                 worker.submit(
@@ -130,6 +136,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                             val cues = result.cues.map { cue ->
                                 cue.copy(startByte = cue.startByte + startByte, endByte = cue.endByte + startByte, startFrame = cue.startFrame + startFrame, endFrame = cue.endFrame + startFrame)
                             }
+                            replayPhrase?.remember(cues, startFrame, samples)
                             onCaptionUpdate(VoiceCaptionUpdate(startByte, startByte + source.toByteArray(Charsets.UTF_8).size, startFrame, startFrame + samples.size, cues, current.evidence()))
                         },
                         discarded = { current.unavailable(PocketCaptionStatus.BACKLOG) }
@@ -140,7 +147,21 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             if (enabled) current.unavailable(PocketCaptionStatus.PHRASE_TIMING)
             null
         }
-        if (text != null) analysis?.appendText(text)
+        val healthy = AtomicBoolean(true)
+        fun observe(block: (PocketCaptionCapture) -> Unit) {
+            if (!healthy.get()) return
+            val capture = analysis ?: return
+            try {
+                block(capture)
+            } catch (_: RuntimeException) {
+                current.unavailable(PocketCaptionStatus.INVALID_TIMING)
+                healthy.set(false)
+            } catch (_: OutOfMemoryError) {
+                current.unavailable(PocketCaptionStatus.MEMORY_NOT_ADMITTED)
+                healthy.set(false)
+            }
+        }
+        if (text != null) observe { it.appendText(text) }
         var frames = 0L
         // Cue-less compiled Pocket still has exact ownership of its complete input phrase.
         // This fallback does not invent individual word boundaries or change native prosody.
@@ -161,7 +182,14 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             }
             frames = end
             // Only a copied analysis window is retained. The original PCM is already queued.
-            if (enabled) analysis?.accept(chunk)
+            if (enabled) {
+                if (onCaptionUpdate != null) {
+                    replayPhrase?.observe(end - chunk.samples.size, chunk.samples, { enabled && ticket == generation.get() }) { cue ->
+                        onCaptionUpdate(VoiceCaptionUpdate(cue.startByte, cue.endByte, cue.startFrame, cue.endFrame, listOf(cue)))
+                    }
+                }
+                observe { it.accept(chunk) }
+            }
             return true
         }
         try {
@@ -174,7 +202,10 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                     checkActive()
                     nextText().also { delta ->
                         checkActive()
-                        if (delta != null && enabled) analysis?.appendText(delta)
+                        if (delta != null && enabled) {
+                            replayPhrase?.append(delta)
+                            observe { it.appendText(delta) }
+                        }
                     }
                 }, speaker, speed, ::forward)
             }
@@ -188,7 +219,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                     }
                 }
             }
-            if (enabled) analysis?.finish()
+            if (enabled) observe { it.finish() }
         } catch (failure: Throwable) {
             cancel()
             throw failure
@@ -200,7 +231,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     override fun resetCancellation() = synchronized(owner) {
         check(!closed && cleanupFailure == null)
         generation.incrementAndGet()
-        worker.cancel()
+        worker.beginPlayback()
         cancelled.set(false)
         delegate.resetCancellation()
     }
@@ -217,6 +248,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         synchronized(owner) {
             if (closed) return
             // Attempt both retirements; a failed destructor retains the entire owning wrapper.
+            replay.close()
             val failures = listOf(worker, delegate).mapNotNull { runCatching { it.close() }.exceptionOrNull() }
             if (failures.isNotEmpty()) quarantine(failures.first())
             cleanupFailure?.let { throw PocketCaptionCleanupFailure(this, it) }

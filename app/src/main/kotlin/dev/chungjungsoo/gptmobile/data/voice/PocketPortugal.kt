@@ -22,12 +22,4 @@ internal object PocketPortugal {
         LocalVoiceModelStore(File(root, "pocket-portugal-$REVISION"), assets, revision = REVISION, sourceFactory = source)
 
     val profile = SpeechLanguage("pt-PT", "Olá. Esta é a voz que escolheste. Vamos conversar?", listOf(VOICE))
-
-    // Pocket accepts writing, not IPA. Limit experimental readings to individual words.
-    // Scope them to this playback so a replay retains its region and original written text.
-    fun readings(profile: VoicePortugueseProfile): Map<String, String> {
-        if (profile.region != VoicePortugueseRegion.AZORES || profile.island != VoiceAzoresIsland.SAO_MIGUEL || profile.accentStrength < .25f) return emptyMap()
-        val light = mapOf("comer" to "comê", "passear" to "passeá")
-        return if (profile.accentStrength < .75f) light else light + mapOf("falar" to "falá", "andar" to "andá", "cantar" to "cantá", "dedo" to "dédo")
-    }
 }

@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Stream Portuguese Pocket decoder blocks during synthesis, guard early end of speech, preserve regional word endings and verify measured word cues against repeat playback audio.",
     "Apply the existing guarded 6 GiB isolated KAPT heap to GenieX preview and signed release validation after exact PR-head jobs 144541379126 and 144541393760 exhausted 4 GiB. Require the same physical RAM and cgroup admission before debug and release KAPT, retain all stage deadlines and failure propagation, and archive bounded GC and memory evidence. Hosted qualification remains pending.",
     "Resume paginated status checks after action discovery changes, qualify complete failed-workflow queries alongside partial check pages, retain malformed-frame transport observations, and distinguish an unanswered branch-review question. Resume diagnostic exports after measured checkpoint progress and tolerate repeated transient input silencing within the existing route-settling allowance.",
     "Start Pocket acoustic word alignment during buffered speech, preserve caption positions across untimed segments, and route the selected Portuguese speaker to the matching reply language. Handset synchronization and speaker output still require device verification.",
@@ -916,6 +917,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCapture.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionModelStore.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGate.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionReplay.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt",
@@ -2611,6 +2613,7 @@
     "local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp",
     "local-kokoro-runtime/src/main/cpp/prepare_asr_qnn_headers.py",
     "local-kokoro-runtime/src/main/cpp/prepare_streaming_asr_dependencies.py",
+    "local-kokoro-runtime/src/main/cpp/sherpa-pocket-stream.patch",
     "local-kokoro-runtime/src/main/cpp/sherpa-streaming-asr.patch",
     "local-kokoro-runtime/src/main/cpp/streaming_asr.cmake",
     "local-kokoro-runtime/src/main/cpp/streaming_asr.cpp",

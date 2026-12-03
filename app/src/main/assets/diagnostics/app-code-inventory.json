@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ea4779e8a3f093068f73aef1db5dca447d76a77a6426496aa163fca33819ca9c",
-  "file_count": 3474,
-  "indexed_line_count": 606566,
+  "source_digest": "64e5a727f399af78fa8b363e2be3c486e4d76d7ef6652159045614f3c006323a",
+  "file_count": 3475,
+  "indexed_line_count": 606764,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -148,8 +148,8 @@
     {
       "id": "voice_and_media",
       "label": "Voice and media",
-      "file_count": 266,
-      "indexed_line_count": 45504
+      "file_count": 267,
+      "indexed_line_count": 45702
     },
     {
       "id": "portable_domain",
@@ -14358,25 +14358,32 @@
       "indexed_lines": 15
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionReplay.kt",
+      "area_id": "voice_and_media",
+      "kind": "source",
+      "sha256": "7e8dce9f76ae7cdb2cf502e61b0bef284ad879a8374fcb7ba98f66a7a3240912",
+      "indexed_lines": 158
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionTiming.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "e380c1090f5a863eb8beda018b59d92027c35da4de6ce86aef62f1180b8cb18b",
+      "sha256": "78b3ed03c3fdd9a42d8960c186a14ef55bae832247190449d05e2a34dcab8493",
       "indexed_lines": 117
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionVoicePhraseEngine.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "68f8853decd312937cc196c5678200f4dfadf2edc38b07b9fee58bab89ac789b",
-      "indexed_lines": 279
+      "sha256": "42e629af1b5f307d87f4f9c9adaef3a06a31f8d18d4c504fb1ebc34ced91edaf",
+      "indexed_lines": 311
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorker.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "6d8ce40c936c027374c8cc9ebddffaa1f373c0db6081dbab173ee4532d03aab5",
-      "indexed_lines": 324
+      "sha256": "01b7e017373aa53c9c6d15414b3bafdc79e3bb8caa0a26c5532998b1fca1f4f9",
+      "indexed_lines": 336
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledDecoder.kt",
@@ -14487,8 +14494,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketPortugal.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "368632eeb2b5c813c11609fa4f421edd7db41771e9cf6aeec8760accee96ef94",
-      "indexed_lines": 33
+      "sha256": "3144f22a6a27f92d2a81634af3e06c7c6af37b69bf1f61e33125dc6fafa839ce",
+      "indexed_lines": 25
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketPortugalEngine.kt",
@@ -15145,7 +15152,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "086aa4b2a1a9387522b427cf5ce26c9985795e35351ee9eeb41b42cd5e52cf9b",
+      "sha256": "780e1a223e9c22a68241681c4a58480ef5f1debe21e3cc3cc234e0115deb75d8",
       "indexed_lines": 251
     },
     {
@@ -19737,7 +19744,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSettings.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "dfd28ee4323ed023db9c1536d78a1a596a836d2856ee80e1fe7cd72bfb21afa7",
+      "sha256": "46f745e3b651634d0814a142ae9504d2769502de241418100606bdad05e4faff",
       "indexed_lines": 348
     },
     {
@@ -24014,8 +24021,8 @@
       "path": "local-kokoro-runtime/src/main/cpp/CMakeLists.txt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "d42d64652521dedf2833824692f9fc64519cacbbabdaa1ac7c4d4c9771d33e49",
-      "indexed_lines": 171
+      "sha256": "dca22ceff2bf7554a6ccdae9701946cba821e595cb25d15ff479b343da9a40af",
+      "indexed_lines": 172
     },
     {
       "path": "local-kokoro-runtime/src/main/cpp/kokoro_cancellation.h",
@@ -24203,8 +24210,8 @@
       "path": "local-kokoro-runtime/src/main/cpp/pocket_portugal.cpp",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "8a52e38170d70bed88859782582ba2a8d333a2a60585d6c374935a15f3516528",
-      "indexed_lines": 97
+      "sha256": "b9ea3be7f50aca36da6cdb9d06733797a6a59d3c4dc19db65da3a3eab860060b",
+      "indexed_lines": 100
     },
     {
       "path": "local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp",

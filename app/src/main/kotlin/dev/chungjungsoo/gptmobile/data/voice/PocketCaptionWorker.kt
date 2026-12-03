@@ -33,7 +33,8 @@ internal class PocketCaptionWorker(
     private var playback: VoiceCaptionPlaybackState? = null
     private var interrupted = false
     private var yielded = false
-    private var recentWorkMs = 750L
+    private var recentWorkMs = INITIAL_WORK_MS
+    private var playbackSequence = 0L
 
     init {
         require(maxPendingWindows in 1..3)
@@ -97,6 +98,16 @@ internal class PocketCaptionWorker(
         }
     }
 
+    /** Invalidate old inference and its cost estimate before a replay publishes its own reserve. */
+    fun beginPlayback() {
+        cancel()
+        synchronized(state) {
+            playbackSequence++
+            playback = null
+            recentWorkMs = INITIAL_WORK_MS
+        }
+    }
+
     /** Invalidate work without joining native inference or acquiring the speech engine gate. */
     fun cancel() {
         val dropped: List<Request>
@@ -148,6 +159,7 @@ internal class PocketCaptionWorker(
 
     private fun process(request: Request): Boolean {
         var started = nanoTime()
+        val sequence = synchronized(state) { playbackSequence }
         var working = false
         var openingMs = 0L
         try {
@@ -218,7 +230,7 @@ internal class PocketCaptionWorker(
             if (!retireAligner()) return false
             completeFailure(request, PocketCaptionStatus.NATIVE_ERROR, started)
         } finally {
-            if (working) recordWork(started)
+            if (working) recordWork(started, sequence)
             request.samples.fill(0f)
             synchronized(state) { running = null }
         }
@@ -258,17 +270,17 @@ internal class PocketCaptionWorker(
         return current.bufferedMs >= speechReserve(current) + budgetMs * 5 / 4
     }
 
-    private fun recordWork(started: Long): Long {
+    private fun recordWork(started: Long, sequence: Long) {
         val elapsed = (nanoTime() - started).coerceAtLeast(0) / 1_000_000
         synchronized(state) {
             // Retain slow observations, including cancelled inference; repeatedly starting
             // work that cannot fit would itself steal CPU from the following speech packet.
-            recentWorkMs = maxOf(recentWorkMs, elapsed).coerceAtMost(8_000)
+            if (sequence == playbackSequence) recentWorkMs = maxOf(recentWorkMs * 3 / 4, elapsed).coerceIn(100, 8_000)
         }
-        return elapsed
     }
 
     private companion object {
+        const val INITIAL_WORK_MS = 750L
         const val COLD_OPEN_RESERVE_MS = 1_000L
     }
 

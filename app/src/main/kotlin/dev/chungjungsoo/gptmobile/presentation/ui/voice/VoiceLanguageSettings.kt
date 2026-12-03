@@ -337,7 +337,7 @@ internal fun TranslationVoicePack(state: LocalVoiceModelState?, install: () -> U
                 TextButton(onClick = cancel, modifier = Modifier.testTag("voice_translation_pack_cancel")) { Text("Cancel download") }
             }
             else -> {
-                Text(if (portugal) "Tugão speaks European Portuguese. Choose the São Miguel profile for experimental island pronunciation." else "Includes seven languages. Tugão is the Portuguese (Portugal) voice.", style = MaterialTheme.typography.bodySmall)
+                Text(if (portugal) "Tugão speaks European Portuguese. The Azores profile supports regional terms and your personal pronunciations." else "Includes seven languages. Tugão is the Portuguese (Portugal) voice.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = install, modifier = Modifier.testTag("voice_translation_pack_install")) {
                     Text("Download ${if (portugal) "Tugão" else "multilingual voices"} · ${(totalBytes + 524_288) / 1_048_576} MiB")
                 }

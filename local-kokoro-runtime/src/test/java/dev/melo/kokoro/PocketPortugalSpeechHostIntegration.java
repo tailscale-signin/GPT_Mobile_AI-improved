@@ -23,6 +23,14 @@ public final class PocketPortugalSpeechHostIntegration {
             });
             if (blocks.get() != 1) throw new AssertionError("Cancelled stream emitted another block");
 
+            AtomicInteger shortFrames = new AtomicInteger();
+            voice.stream("Sim.", samples -> {
+                shortFrames.addAndGet(samples.length);
+                return true;
+            });
+            // The earlier renderer accepted a premature stop and delivered only 7,680 frames.
+            if (shortFrames.get() < 6 * 1920) throw new AssertionError("Short Portuguese word ended prematurely");
+
             AtomicInteger audible = new AtomicInteger();
             voice.stream("Hoje vou a Ponta Delgada visitar a minha família.", samples -> {
                 for (float value : samples) {

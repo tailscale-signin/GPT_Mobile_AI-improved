@@ -13,4 +13,4 @@ including the Portuguese start embedding and tokenizer conversion.
 https://huggingface.co/haex-space/pocket-tts-sherpa-onnx/tree/d8f5915ed8bd94e1aa3dbd5a219360b3bb966190/pt
 Model and conversions: Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
-The app supplies optional experimental São Miguel readings during synthesis.
+The speaker reference is European Portuguese.

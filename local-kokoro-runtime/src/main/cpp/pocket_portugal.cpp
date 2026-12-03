@@ -55,6 +55,9 @@ Java_dev_melo_kokoro_PocketPortugalSpeech_open(JNIEnv *env, jclass, jstring dire
     // A repeat uses the same flow sampling sequence for this speaker.
     speaker->generation.extra["seed"] = "1024";
     speaker->generation.extra["chunk_size"] = "4";
+    speaker->generation.extra["stream_decoder"] = "1";
+    // Pocket upstream ignores early end-of-speech logits before a short word starts.
+    speaker->generation.extra["min_frames_before_eos"] = "6";
     return reinterpret_cast<jlong>(speaker.release());
   } catch (const std::exception &e) {
     Fail(env, e.what());

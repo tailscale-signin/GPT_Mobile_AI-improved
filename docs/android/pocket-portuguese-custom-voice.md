@@ -340,8 +340,28 @@ files are pinned by revision, length and SHA-256 in `PocketPortugal.kt`. The
 attribution and recording provenance are in `assets/licenses/pocket-portugal-NOTICE.txt`.
 The reference is included in the app. Playback runs locally.
 
-The São Miguel profile changes a limited set of spoken readings at the selected
-strength. Personal pronunciations take precedence. Captions and saved replies keep
-the original spelling. Native-speaker listening is still needed to judge the island
-accent. For a host JNI smoke test, run `PocketPortugalSpeechHostIntegration` with the
+Pocket reads complete Portuguese words in both regional profiles. The Azores
+profile expands regional abbreviations, and personal pronunciations take precedence.
+The recording is mainland Portuguese. A native São Miguel speaker has yet to be qualified. For a host JNI smoke test, run `PocketPortugalSpeechHostIntegration` with the
 downloaded Portuguese graph directory and bundled PCM reference as its two arguments.
+
+
+### December 2026 streaming comparison
+
+The Android Pocket renderer now decodes each block as soon as the next latent is available.
+It follows Kyutai's six-frame minimum before accepting an end-of-speech signal. This also
+avoids a frame-zero stop signal leaving the old renderer running to its maximum length.
+Model weights and the installed Tugão reference stay compatible.
+
+For comparison, the Sopro V2 Turbo F16 GGUF at `c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312`
+ran in audio.cpp v0.9.7 CPU streaming mode with the same European Portuguese reference.
+On five fixed sentences, independent Portuguese transcription recovered the Ponta Delgada
+sentence and the beginning of the sentence about João. It misread “autocarro” and “São Miguel”.
+Switching the existing Pocket flow and decoder to FP32, or switching the language model to
+FP32 as well, did not reliably recover omitted words. These host comparisons do not establish
+native-speaker preference, Android output quality, or São Miguel accent fidelity.
+
+- [Pocket upstream generation](https://github.com/kyutai-labs/pocket-tts/blob/main/pocket_tts/models/tts_model.py)
+- [Sopro V2 Turbo](https://huggingface.co/samuel-vitorino/sopro-v2-turbo)
+- [Sopro Android conversion](https://huggingface.co/litert-community/sopro-v2-turbo)
+- [Kokoro European Portuguese with the Lisbon TugaPhone frontend](https://huggingface.co/logus2k/kokoro_tts_eu_pt)

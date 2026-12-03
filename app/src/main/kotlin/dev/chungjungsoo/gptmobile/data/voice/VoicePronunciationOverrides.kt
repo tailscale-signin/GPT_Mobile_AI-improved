@@ -24,7 +24,7 @@ internal class VoicePronunciationDictionary @JvmOverloads constructor(overrides:
     }.groupBy({ it.first }, { it.second })
 
     fun forPocketPortugal(profile: VoicePortugueseProfile): VoicePronunciationDictionary =
-        VoicePronunciationDictionary(PocketPortugal.readings(profile) + personal, "pt-PT")
+        VoicePronunciationDictionary(personal, if (profile.region == VoicePortugueseRegion.AZORES) VoicePronunciationLocales.AZORES else "pt-PT")
 
     fun permitsSplit(text: String, end: Int, final: Boolean): Boolean {
         if (continuations.isEmpty() || end <= 0 || !text[end - 1].isWhitespace()) return true

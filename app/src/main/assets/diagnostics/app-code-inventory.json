@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c2c1b13f40483a555f1a6dac40842356d44f4e5a24442adf20a7063320988eb7",
+  "source_digest": "65ee091a080eb18328582e47822d63f4dff537c6d9b37b74c3bddb8ed819877b",
   "file_count": 3464,
-  "indexed_line_count": 604224,
+  "indexed_line_count": 604289,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 289,
-      "indexed_line_count": 53604
+      "indexed_line_count": 53628
     },
     {
       "id": "agent_tools",
@@ -167,7 +167,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 301,
-      "indexed_line_count": 111366
+      "indexed_line_count": 111407
     },
     {
       "id": "authentication_service",
@@ -1712,8 +1712,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "78f1e22d5d94c3bcf5ca735deba6a24c66c0bc3d296d5b8dc932167d401bf45d",
-      "indexed_lines": 332
+      "sha256": "bb6af2abde731521a09da9f9d6b95b5dada0abcc186918c617d575225c175550",
+      "indexed_lines": 356
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNoOutputProgress.kt",
@@ -21851,8 +21851,8 @@
       "path": "gateway/benchmarks/engineering_qualification.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "0303883d4e9fae4709cb44e884dd46decf29df4f72f011326a89c47cadfbf3f1",
-      "indexed_lines": 320
+      "sha256": "60e729dd7376cdd1f25d9910c8d1ff6822ea4cf5925df00d0fad02c97ab62887",
+      "indexed_lines": 321
     },
     {
       "path": "gateway/benchmarks/external.py",
@@ -21872,8 +21872,8 @@
       "path": "gateway/benchmarks/github_intelligence.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9ff34bf208cf81acb91a2fd973087950a6b11d681e09dfdf860adae79ea9e0bd",
-      "indexed_lines": 315
+      "sha256": "07098261d937d8edbaa545ee139ae7968100c20eaf5cf32149c8a0421b632698",
+      "indexed_lines": 355
     },
     {
       "path": "gateway/benchmarks/github_intelligence_targets.py",

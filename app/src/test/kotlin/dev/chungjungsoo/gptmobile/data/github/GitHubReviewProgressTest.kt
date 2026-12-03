@@ -53,6 +53,28 @@ class GitHubReviewProgressTest {
         }
     )
 
+    @Test fun widePullTimeoutGetsOneMetadataReadAndRetainsItsCauseIfThatReadTimesOut() {
+        val request = "Inspect PR #2651"
+        val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val tools = listOf(pull, contextTool, readTool)
+        fun timeout(arguments: JsonObject) = JsonObject(
+            receipt(pull.name, arguments, json("{}"), success = false) + ("error_code" to JsonPrimitive("READ_DEADLINE"))
+        )
+        val broad = timeout(json("""{"action":"context","pull_number":2651}"""))
+        val retry = requireNotNull(GitHubReviewComparison.plan(request, tools, mapOf("broad" to broad))?.nextCall)
+        assertEquals(pull.name, retry.name)
+        assertEquals(JsonPrimitive(2651), retry.arguments["pull_number"])
+        assertEquals(JsonPrimitive("owner"), retry.arguments["owner"])
+        assertEquals(JsonPrimitive("repo"), retry.arguments["repo"])
+        assertEquals(JsonPrimitive(false), retry.arguments["include_files"])
+        assertEquals(JsonPrimitive(false), retry.arguments["include_checks"])
+        assertEquals(JsonPrimitive(true), retry.arguments["verify_live"])
+        val stopped = requireNotNull(GitHubReviewComparison.plan(request, tools, mapOf("broad" to broad, "narrow" to timeout(retry.arguments))))
+        assertNull(stopped.nextCall)
+        assertEquals("READ_DEADLINE", GitHubReviewComparison.blockedFailure(stopped).errorCode)
+        assertEquals(JsonPrimitive(false), stopped.checkpoint["comparison_verified"])
+    }
+
     @Test fun explicitLargePullUsesAuthorizedNativeInventoryAndRefreshesAfterMovement() {
         val task = "Inspect PR #2651"
         val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")

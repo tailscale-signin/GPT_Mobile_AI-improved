@@ -32,7 +32,7 @@ internal object GitHubReviewComparison {
     private val resolutionFailureCodes = GitHubFailurePolicy.codes + setOf(
         "GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_NETWORK", "GITHUB_REF_UNAVAILABLE", "GITHUB_OPERATION_FAILED",
         "GITHUB_TLS_FAILURE", "GITHUB_UNEXPECTED_RESPONSE", "GITHUB_RESPONSE_TOO_LARGE", "GITHUB_NOT_FOUND_OR_HIDDEN",
-        "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "TLS_FAILURE",
+        "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "READ_DEADLINE", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "TLS_FAILURE",
         "RATE_LIMITED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "RECONCILIATION_REQUIRED", "TOOL_OUTCOME_UNKNOWN"
     )
     private val resolutionRecoveryActions = setOf("REFRESH_REPOSITORY_ACCESS", "CHANGE_REPOSITORY", "SELECT_REF", "RETRY_AFTER_CONFIGURATION_CHANGE")
@@ -206,6 +206,7 @@ internal object GitHubReviewComparison {
         val data = GitHubSemanticSummary.data(receipt["result"] as? JsonObject ?: JsonObject(emptyMap()))
         val execution = receipt["execution"] as? JsonObject
         val hint = when (code) {
+            "READ_DEADLINE" -> "The read reached its deadline. Restore the exact pull request or revision observation to continue."
             "GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF" ->
                 "Restore the selected connection and inspect the saved lookup and any recorded cooldown before an authorized read."
             "RATE_LIMITED" -> GitHubFailurePolicy.recoveryHint("GITHUB_PRIMARY_RATE_LIMITED")
@@ -591,19 +592,31 @@ internal object GitHubReviewComparison {
             val scopes = observed.map { it.text("repository") to it.text("binding") }.distinct()
             if (scopes.size > 1) return state("HEAD_REQUIRED", "More than one repository binding supplied this PR number. Select the intended repository before comparing.")
             val prior = observed.lastOrNull()
-            if (prior == null) {
+
+            // An ordinary context read fetches file and check pages by default. Its
+            // timeout is not evidence that the PR metadata itself is unavailable.
+            fun readRevisions(receipt: JsonObject?): Plan {
                 val arguments = buildJsonObject {
                     put("action", "context")
                     put("pull_number", requestedPull.number)
                     put("include_files", false)
                     put("include_checks", false)
                     put("verify_live", true)
-                    nativeTarget?.let {
-                        put("owner", it.first.substringBefore('/'))
-                        put("repo", it.first.substringAfter('/'))
+                    val repository = nativeTarget?.first ?: receipt?.text("repository")?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) }
+                    repository?.let {
+                        put("owner", it.substringBefore('/'))
+                        put("repo", it.substringAfter('/'))
                     }
                 }
-                return state("HEAD_REQUIRED", "Inspect the explicitly requested pull request to resolve its exact base and head before dependent reads.", call("github_pr", arguments))
+                return state("HEAD_REQUIRED", "Read the pull request's base and head without requesting its file or check pages.", call("github_pr", arguments, receipt?.text("tool")))
+            }
+            if (prior == null) return readRevisions(null)
+            if (prior["success"] == JsonPrimitive(false) &&
+                prior.text("error_code") == "READ_DEADLINE" &&
+                observed.none { args(it)["include_files"] == JsonPrimitive(false) && args(it)["include_checks"] == JsonPrimitive(false) }
+            ) {
+                val recovery = readRevisions(prior)
+                if (recovery.nextCall != null) return recovery
             }
             if (prior["success"] != JsonPrimitive(true)) {
                 val failure = resolutionFailure(prior)

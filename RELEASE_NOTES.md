@@ -4,6 +4,8 @@
 
 Captions now follow the audio from the same synthesis stream at the selected speaking rate. The Portugal voice can download independently. Multilingual setup verifies every selected pack, including Portuguese speech and optional acoustic alignment. A persistently silenced microphone returns control after its recorder retries. Interrupted provider replies retain partial text, and an inconsistent filtered workflow page gets one fresh read.
 
+A timed-out pull request review can now obtain its base and head with a smaller request before reading changed files or checks. A second timeout preserves its specific cause.
+
 ## Call-bound argument normalization
 
 Bind retained canonical argument normalization metadata to the exact result call ID without changing canonical JSON types, dispatch state, semantic-repair classification or existing inner receipts. Add a two-call regression with mixed JSON types and a rejected precheck; hosted execution and diagnostic receiver qualification remain outstanding.

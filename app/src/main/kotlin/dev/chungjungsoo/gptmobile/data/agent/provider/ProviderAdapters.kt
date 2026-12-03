@@ -1285,10 +1285,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                             break
                         } else {
                             val completeOutputLimit = !streamInterrupted && terminalReceived && protocolErrorCode == null && lastFinishReason == "length"
-                            val unclassifiedStreamError = adapterObservedFailure &&
-                                protocolErrorCode == "PROVIDER_INVOCATION_FAILED" &&
-                                failureDetails?.get("provider_error_code_state") == JsonPrimitive("ABSENT")
-                            if (publishedVisible && !terminalReceived && (protocolErrorCode == null || unclassifiedStreamError) && localCircuitRejection == null && providerLimitDecision == null) {
+                            if (publishedVisible && !terminalReceived && !adapterObservedFailure && protocolErrorCode == null && localCircuitRejection == null && providerLimitDecision == null) {
                                 val partial = missingStreamTerminal(lastFailedMessage ?: "Provider response stopped after partial output.", true)
                                 emit(partial.copy(failureDetails = JsonObject(publishedFailureDetails().orEmpty() + partial.failureDetails.orEmpty())))
                                 return@flow

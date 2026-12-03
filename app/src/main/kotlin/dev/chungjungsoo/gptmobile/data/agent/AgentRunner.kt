@@ -1810,12 +1810,9 @@ class AgentRunner(
                 round.failureDetails.orEmpty() +
                     ("tool_protocol_recovery_outcome" to JsonPrimitive(recoveryOutcome))
             )
-            val failure = ProviderEvent.Failed(
-                roundFailure,
-                round.progressDeadline,
+            val failure = typedFailure.copy(
                 errorCode = round.errorCode ?: "TOOL_PROTOCOL_INVALID_FRAME",
-                failureDetails = observedDetails,
-                invocationId = round.invocationId
+                failureDetails = observedDetails
             )
             if (limits.githubTask && hasToolWork && round.calls.isEmpty()) {
                 session.retainedFailureResponse(failure).collect { event ->
@@ -2023,7 +2020,7 @@ class AgentRunner(
             emit(
                 AgentRunEvent.Provider(
                     ProviderEvent.Failed(
-                        "Your choice is saved. Select an option to resume this original task from its checkpoint.",
+                        "Select an option in the saved question to continue this task from its checkpoint.",
                         errorCode = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING,
                         taskOutcome = "BLOCKED",
                         failureDetails = buildJsonObject {

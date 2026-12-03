@@ -414,11 +414,13 @@ object StagedDiagnosticCapture {
             }
             stageElapsed[stage.id] = (System.nanoTime() - stageStarted).coerceAtLeast(0)
         }
-        // Heap pressure is often transient. Once cheap sections have completed, retry
-        // each deferred collector at most once if measured headroom has recovered.
+        // Give every deferred stage a turn. A resumable stage that committed new rows
+        // before a second heap deferral can use one final turn after the others.
         run {
             var cachesReleased = false
-            for (index in receipts.indices) {
+            val pending = ArrayDeque(receipts.indices.toList())
+            while (pending.isNotEmpty()) {
+                val index = pending.removeFirst()
                 val prior = receipts[index]
                 val stage = stages.firstOrNull { it.id == prior.text("id") } ?: continue
                 val safeToRetry = prior.text("omissionReason") == "JAVA_HEAP_PRESSURE" &&
@@ -459,9 +461,11 @@ object StagedDiagnosticCapture {
                 // between committed rows reduce bursts without omitting large records.
                 val retried = captureStage(session, stage, effectiveOptions.copy(cooperativeHeapRecovery = true), available.coerceAtLeast(0), archivePart, previousArchive)
                 stageElapsed[stage.id] = (stageElapsed[stage.id] ?: 0) + (System.nanoTime() - retryStarted).coerceAtLeast(0)
+                val retryCount = (prior.long("heapPressureRetryCount") ?: 0) + 1
                 receipts[index] = JsonObject(
                     retried + buildJsonObject {
                         put("heapPressureRetry", true)
+                        put("heapPressureRetryCount", retryCount)
                         put("priorOmissionReason", "JAVA_HEAP_PRESSURE")
                         put("retryHeadroomBytes", retryMemory.javaHeadroomBytes)
                         put("retryRequiredHeadroomBytes", retryThreshold)
@@ -469,6 +473,16 @@ object StagedDiagnosticCapture {
                         put("priorMemoryGuard", prior["memoryGuard"] ?: JsonNull)
                     }
                 )
+                if (retryCount == 1L &&
+                    stage.resumableRecords &&
+                    !stage.refreshOnResume &&
+                    retried.text("omissionReason") == "JAVA_HEAP_PRESSURE" &&
+                    retried["cursor"] is JsonObject &&
+                    retried["cursor"] != prior["cursor"] &&
+                    (retried.long("evidenceRecords") ?: 0) > (prior.long("evidenceRecords") ?: 0)
+                ) {
+                    pending.addLast(index)
+                }
             }
         }
         val collectionElapsed = (System.nanoTime() - collectionStarted).coerceAtLeast(0)

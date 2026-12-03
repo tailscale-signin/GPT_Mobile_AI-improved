@@ -186,6 +186,37 @@ class GitHubStatusAuditRegressionTest {
         assertEquals(null, GitHubStatusRequest.nextCall(listOf(status), mapOf("status" to observed), 1000L))
     }
 
+    @Test fun displacedChecksContractCanBeReacquiredOncePerNewPage() {
+        val head = "a".repeat(40)
+        val full = GitHubOperationTool.definition("github_context")
+        val branch = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(full, "branch"))
+        val checks = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(full, "checks"))
+        val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(listOf(full), "status", githubMode = true).definition
+        fun receipt(name: String, args: String, data: String) =
+            json("""{"tool":"$name","trusted":true,"success":true,"observed_at_ms":1000,"arguments":$args,"result":$data}""")
+        val observations = linkedMapOf(
+            "status" to receipt(full.name, """{"action":"status"}""", """{"branch":"main","commit_sha":"$head"}""")
+        )
+        val discovery = requireNotNull(GitHubStatusRequest.nextCall(listOf(branch, directory), observations, 1000L))
+        val acquired = receipt(directory.name, discovery.arguments.toString(), "{}")
+        observations["discovery-1"] = acquired
+        observations["page-1"] = receipt(
+            full.name,
+            """{"action":"checks","commit_sha":"$head","page":1}""",
+            """{"commit_sha":"$head","page":1,"checks":1001,"statuses":0,"has_more":true,"check_details":{"total_count":1001,"check_runs":[{"id":1,"status":"completed","conclusion":"skipped"}]}}"""
+        )
+        observations["commits"] = receipt(full.name, """{"action":"commits","commit_sha":"$head","per_page":5}""", """{"items":[]}""")
+        val reacquire = requireNotNull(GitHubStatusRequest.nextCall(listOf(branch, directory), observations, 1000L))
+        assertEquals(directory.name, reacquire.name)
+        assertEquals(discovery.arguments, reacquire.arguments)
+        observations["discovery-2"] = acquired
+        assertNull(GitHubStatusRequest.nextCall(listOf(branch, directory), observations, 1000L))
+        val next = requireNotNull(GitHubStatusRequest.nextCall(listOf(checks, directory), observations, 1000L))
+        assertEquals(full.name, next.name)
+        assertEquals(JsonPrimitive(head), next.arguments["commit_sha"])
+        assertEquals(JsonPrimitive(2), next.arguments["page"])
+    }
+
     @Test fun healthReadsIndependentPolicyAndRecentFailuresBeforeDrainingCheckPages() {
         val tools = listOf("github_context", "github_pr", "github_ci").map { GitHubOperationTool.definition(it) }
         val head = "a".repeat(40)

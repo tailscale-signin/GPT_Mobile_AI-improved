@@ -115,7 +115,9 @@ internal object GitHubStatusRequest {
                     put("catalog_only", true)
                 }
                 if (ToolArgumentValidator.errors(acquire, directory.inputSchema).isNotEmpty() ||
-                    selectedReceipts.values.any { it["tool"] == JsonPrimitive(directory.name) && it["arguments"] == acquire && it["verification_eligible"] != JsonPrimitive(false) }
+                    // A later page can need a contract displaced by an independent read.
+                    // Suppress duplicate discovery only since the page that issued this continuation.
+                    candidates.any { it["tool"] == JsonPrimitive(directory.name) && it["arguments"] == acquire && it["verification_eligible"] != JsonPrimitive(false) }
                 ) {
                     return null
                 }

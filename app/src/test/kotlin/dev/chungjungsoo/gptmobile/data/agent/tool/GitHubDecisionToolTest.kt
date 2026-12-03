@@ -52,7 +52,10 @@ class GitHubDecisionToolTest {
         }
         val parked = AgentRunner(checkpoint = checkpoint).run(session, listOf(tool)).toList()
         assertEquals(1, rounds)
-        assertEquals(GitHubDecisionTool.PENDING, parked.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+        val waiting = parked.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals(GitHubDecisionTool.PENDING, waiting.errorCode)
+        assertTrue(waiting.message.contains("Select an option"))
+        assertFalse(waiting.message.contains("Your choice is saved"))
         assertEquals(listOf("original-choice-call"), checkpoint.recoverySnapshot().pending.map { it.callId })
         assertEquals(0, checkpoint.recoverySnapshot().unknownCount)
         val decision = decisions.decisions.value.single()

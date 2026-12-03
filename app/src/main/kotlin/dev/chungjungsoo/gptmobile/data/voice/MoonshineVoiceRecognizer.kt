@@ -1084,7 +1084,7 @@ internal class AndroidVoiceCapture(
     override fun recycle(samples: FloatArray) = pool.release(samples)
     private var filled = 0
     private var capturedSamples = 0L
-    private var waitedForInputRoute = false
+    private var remainingInputRoutePolls = 40
     private var releaseFailure: Throwable? = null
 
     @Volatile private var stopped = false
@@ -1225,17 +1225,15 @@ internal class AndroidVoiceCapture(
         if (stopped) return false
         if (silenced != true) return true
         // Android can briefly silence a newly opened input while it transfers the normal
-        // recording route. Wait once before accepting any PCM from this recorder.
+        // recording route. Share the grace period across fluctuations before the first accepted PCM.
         if (beforeRead &&
-            !waitedForInputRoute &&
             capturedSamples == 0L &&
             manager?.mode == AudioManager.MODE_NORMAL &&
             !manager.isMicrophoneMute
         ) {
-            waitedForInputRoute = true
-            // Give a newly foregrounded recorder one second for Android to release the previous route.
-            for (attempt in 0 until 40) {
+            while (remainingInputRoutePolls > 0) {
                 if (stopped) return false
+                remainingInputRoutePolls--
                 Thread.sleep(25)
                 if (stopped) return false
                 // Do not wait through a newly activated call or system mute.

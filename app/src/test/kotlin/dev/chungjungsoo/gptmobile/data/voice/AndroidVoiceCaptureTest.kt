@@ -304,6 +304,21 @@ class AndroidVoiceCaptureTest {
         }
     }
 
+    @Test fun twoBriefSilencesBeforeFirstAcceptedAudioShareTheSameRecorder() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        var observations = 0
+        fixture.observeSilence = { ++observations in setOf(1, 4) }
+        try {
+            fixture.capture.start()
+            assertTrue(fixture.capture.read().isEmpty())
+            assertArrayEquals(FloatArray(1600) { .5f }, fixture.capture.read(), 0f)
+            assertEquals(1, fixture.recorderCreations)
+            verify(fixture.record, never()).stop()
+        } finally {
+            fixture.capture.close()
+        }
+    }
+
     @Test fun transientSilencingDuringFirstReadDiscardsThatBufferAndKeepsTheRecorder() {
         val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         val trace = VoiceDiagnosticTrace({ 10 }, { 1000 }, { true }, {})

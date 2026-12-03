@@ -267,8 +267,12 @@ class PipelineTest(unittest.TestCase):
             'github-build-downloads.yml',
             [('kspDebugKotlin',), ('kaptDebugKotlin',),
              ('compileDebugKotlin', 'compileDebugJavaWithJavac'), ('testDebugUnitTest',)],
-            job_timeout=40, heap_by_stage=[4096, 4096, 6144, 4096],
+            job_timeout=40, heap_by_stage=[4096, 6144, 6144, 4096],
         )
+        annotations = next(step for step in steps if ':app:kaptDebugKotlin' in step)
+        self.assertIn('set -o pipefail', annotations)
+        self.assertLess(annotations.index('scripts/check_android_compile_memory.py'),
+                        annotations.index(':app:kaptDebugKotlin'))
         classes = [
             'dev.chungjungsoo.gptmobile.data.github.GitHubBuildCatalogTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubApkFilesTest',

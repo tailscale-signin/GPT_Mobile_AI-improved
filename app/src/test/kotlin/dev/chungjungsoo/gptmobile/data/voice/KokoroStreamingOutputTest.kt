@@ -405,6 +405,51 @@ class KokoroStreamingOutputTest {
 
     @Test
     @Config(shadows = [PausePcmTrack::class])
+    fun multilingualCaptionTogglePreservesIncrementalInputAndEveryPlayedSample() {
+        val played = listOf(false, true).map { captions ->
+            val inputs = mutableListOf<String>()
+            val engine = object : VoicePhraseEngine {
+                override val supportsStreaming = true
+                override val supportsIncrementalInput = true
+                override fun streamInput(nextText: () -> String?, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
+                    while (true) {
+                        val delta = nextText() ?: break
+                        inputs.add(delta)
+                        check(emit(VoicePcmChunk(FloatArray(4_800) { if (it % 2 == 0) .125f else -.125f })))
+                    }
+                }
+                override fun resetCancellation() = Unit
+                override fun cancel() = Unit
+                override fun close() = Unit
+            }
+            val finished = CountDownLatch(1)
+            val failures = CopyOnWriteArrayList<VoicePlaybackFailure>()
+            var samples = emptyList<Float>()
+            withStreamingOutput(false, VoicePauseDuration.NATURAL, engine, backend = VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, reportsReady = false) { output ->
+                output.configureCaptionAlignment(captions)
+                output.bindSpokenRange { _, _, _ -> }
+                val reply = requireNotNull(
+                    output.openReplyWithFailure(KokoroVoice.HEART, { finished.countDown() }, { failure, _ ->
+                        failures += failure
+                        finished.countDown()
+                    })
+                )
+                reply.enqueue("one two three four five six seven eight nine ten.")
+                reply.finish()
+                awaitMain(finished, advancePlaybackClock = true)
+                assertEquals(0L, finished.count)
+                assertTrue("Playback failures: ${failures.map { it.code }}", failures.isEmpty())
+                samples = PausePcmTrack.writes.flatMap { it.toList() }
+            }
+            assertTrue(inputs.isNotEmpty())
+            assertTrue(samples.isNotEmpty())
+            inputs to samples
+        }
+        assertEquals(played.first(), played.last())
+    }
+
+    @Test
+    @Config(shadows = [PausePcmTrack::class])
     fun aFullyVoicedOpenInputPlaysBeforeTheProviderSendsMoreText() {
         val presented = CountDownLatch(1)
         val finished = CountDownLatch(1)
@@ -1922,6 +1967,8 @@ class KokoroStreamingOutputTest {
         observer: VoicePlaybackMeasurementObserver? = null,
         beforeCreate: () -> Unit = {},
         onCancelPending: () -> Unit = {},
+        backend: VoiceSpeechBackend = if (requiresKokoroAssets) VoiceSpeechBackend.GATEWAY_CUDA else VoiceSpeechBackend.PHONON_CPU,
+        reportsReady: Boolean = true,
         run: (KokoroVoiceOutput) -> Unit
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -1938,7 +1985,8 @@ class KokoroStreamingOutputTest {
         val factory = object : VoicePhraseEngineFactory {
             override val identity = "streaming-pause-test-$requiresKokoroAssets"
             override val requiresKokoroAssets = needsAssets
-            override val selectedBackend = if (needsAssets) VoiceSpeechBackend.GATEWAY_CUDA else VoiceSpeechBackend.PHONON_CPU
+            override fun isReady() = reportsReady
+            override val selectedBackend = backend
             override fun cancelPending() = onCancelPending()
             override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine {
                 beforeCreate()

@@ -610,6 +610,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         // A focus handoff can settle after playback stops. Retry at the session's
         // bounded backoff, never by immediately recreating the same denied request.
         val retryInput = failureCode in setOf("MICROPHONE_FOCUS_DENIED", "MICROPHONE_CAPTURE_SILENCED") &&
+            (failureCode != "MICROPHONE_CAPTURE_SILENCED" || run.captureAttempts.get() < 3) &&
             captureFailure?.retryable == true &&
             captureFailure.capturedSamples == 0L &&
             run.capturedChunks.get() == 0
@@ -1228,7 +1229,8 @@ internal class AndroidVoiceCapture(
             !manager.isMicrophoneMute
         ) {
             waitedForInputRoute = true
-            for (attempt in 0 until 8) {
+            // Give a newly foregrounded recorder one second for Android to release the previous route.
+            for (attempt in 0 until 40) {
                 if (stopped) return false
                 Thread.sleep(25)
                 if (stopped) return false
@@ -1250,7 +1252,7 @@ internal class AndroidVoiceCapture(
             "MICROPHONE_CAPTURE_SILENCED",
             phase,
             "Android is silencing microphone input. Keep Voice open in the foreground, finish any active call or other recording, and try again.",
-            retryable = capturedSamples == 0L
+            retryable = capturedSamples == 0L && manager?.mode == AudioManager.MODE_NORMAL && !manager.isMicrophoneMute
         )
         stop()
         throw failure

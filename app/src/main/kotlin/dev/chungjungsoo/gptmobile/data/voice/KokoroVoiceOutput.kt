@@ -1133,12 +1133,8 @@ internal class KokoroVoiceOutput(
             if (playback.performance == VoicePerformanceMode.AUTO && playback.key.factory.selectedBackend == VoiceSpeechBackend.CPU && !model.engine.supportsStreaming) {
                 performanceHint = VoiceSynthesisPerformanceHint.open(application)
             }
-            // With captions, give the aligner the complete PCM for exactly one known phrase.
-            // Both paths still stream PCM to the same player as soon as synthesis emits it.
-            val phraseCaptions = playback.captionAlignmentEnabled &&
-                playback.key.factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU &&
-                (playback.onRange != null || playback.onTimedRange != null)
-            if (!phraseCaptions && model.engine.supportsIncrementalInput && !playback.key.factory.requiresKokoroAssets) {
+            // The engine owns input boundaries and prosody. Captions observe the resulting PCM.
+            if (model.engine.supportsIncrementalInput && !playback.key.factory.requiresKokoroAssets) {
                 if (streamReplyInput(playback, model.engine, speed, silence)) playback.synthesisDone = true
                 return
             }
@@ -1157,11 +1153,9 @@ internal class KokoroVoiceOutput(
                 if (model.engine.supportsStreaming && !playback.key.factory.requiresKokoroAssets) {
                     segmentIndex++
                     val portuguese = model.engine.synthesisLanguageTag == "pt-PT"
-                    val plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = !portuguese, preferCompleteClauses = portuguese && !phraseCaptions, captionPhrase = phraseCaptions)
+                    val plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = !portuguese, preferCompleteClauses = portuguese)
                     while (active === playback) {
-                        val words = if (phraseCaptions) {
-                            PocketCaptionPolicy.MAX_PHRASE_WORDS
-                        } else if (portuguese) {
+                        val words = if (portuguese) {
                             24
                         } else {
                             playback.adaptive.phraseWords(bufferedAudioMs(playback))
@@ -1945,9 +1939,10 @@ internal class KokoroVoiceOutput(
         }
         releaseModel()
         check(quarantinedModel == null && quarantinedPreparation == null) { "Previous native speech retirement failed; restart the app before opening another model." }
-        check(key.factory.isReady()) { "Speech model is not ready" }
+        // Installation state is a UI snapshot. The lease below or the selected factory
+        // verifies the files and owns their lifetime on the playback thread.
         val leasedKokoroAssets = key.factory.requiresKokoroAssets
-        if (leasedKokoroAssets) check(models.acquireUse())
+        if (leasedKokoroAssets) check(models.acquireUse()) { "Install or repair the selected Kokoro model in Voice settings." }
         val engineId = java.util.UUID.randomUUID().toString()
         val started = SystemClock.elapsedRealtime()
         val preparation = VoicePreparationObservation(key.factory, engineId)

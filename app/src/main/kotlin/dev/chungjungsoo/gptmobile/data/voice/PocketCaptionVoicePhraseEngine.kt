@@ -135,7 +135,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                         discarded = { current.unavailable(PocketCaptionStatus.BACKLOG) }
                     )
                 )
-            }, current::unavailable, acousticContextFrames)
+            }, current::unavailable, acousticContextFrames, sealedPhrase = phraseClock && text != null)
         } else {
             if (enabled) current.unavailable(PocketCaptionStatus.PHRASE_TIMING)
             null

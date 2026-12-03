@@ -1864,7 +1864,7 @@ private fun VoiceChatSessionScreen(
                                 })
                             }
                             if (!translationMode && backend.backend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU || translationMode && listOf(translationPair.baseVoiceId, translationPair.translationVoiceId).contains(PocketPortugal.VOICE)) {
-                                TranslationVoicePack(backend.pocketPortugalModel, backendOwner::installTranslationModel, backendOwner::cancelTranslationModel, portugal = true)
+                                TranslationVoicePack(backend.pocketPortugalModel, backendOwner::installPocketPortugal, backendOwner::cancelPocketPortugal, portugal = true)
                             } else {
                                 PortugueseSpeechModelCard(
                                     backend.portugueseModel,
@@ -2173,6 +2173,8 @@ private fun VoiceChatSessionScreen(
                     changeTranslationPair = ::changeTranslationPair,
                     installTranslationModel = backendOwner::installTranslationModel,
                     cancelTranslationModel = backendOwner::cancelTranslationModel,
+                    installPocketPortugal = backendOwner::installPocketPortugal,
+                    cancelPocketPortugal = backendOwner::cancelPocketPortugal,
                     installPortugueseModel = backendOwner::installPortugueseModel,
                     cancelPortugueseModel = backendOwner::cancelPortugueseModel,
                     removePortugueseModel = {

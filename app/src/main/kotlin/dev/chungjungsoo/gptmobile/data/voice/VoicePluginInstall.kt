@@ -568,7 +568,7 @@ internal object VoicePluginInstall {
                     }
                 }
             }
-            val ready = installVoiceParts(parts) { attempt.owns(owner) }
+            val ready = installVoiceParts(parts, plan.packs) { attempt.owns(owner) }
             observer.cancelAndJoin()
             observe(
                 if (ready) "COMPLETED" else "FAILED",

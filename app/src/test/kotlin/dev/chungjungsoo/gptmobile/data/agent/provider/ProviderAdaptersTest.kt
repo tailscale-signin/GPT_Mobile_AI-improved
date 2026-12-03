@@ -905,6 +905,22 @@ class ProviderAdaptersTest {
         assertEquals(1, api.responseRequests.size)
     }
 
+    @Test fun openRouterMessageOnlyFailureAfterVisibleTextRetainsTheAnswerAndPreventsReplay() = runBlocking {
+        val stream = flowOf(
+            ChatCompletionChunk(choices = listOf(Choice(delta = Delta(content = "Saved words")))),
+            ChatCompletionChunk(error = dev.chungjungsoo.gptmobile.data.dto.openai.response.ErrorDetail(message = "Upstream stopped"))
+        )
+        val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(stream)))
+        val events = OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder()).openSession(turns(), platform(ClientType.OPENROUTER))
+            .streamRound(emptyList(), emptyList()).toList()
+        assertEquals("Saved words", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+        val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("INCOMPLETE_PROVIDER_STREAM", failure.errorCode)
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertFalse(events.contains(ProviderEvent.Completed))
+        assertEquals(1, api.chatRequests.size)
+    }
+
     @Test fun missingTerminalReceiptRetainsVisibleTextAndNeverBindsAReplay() = runBlocking {
         for (visible in listOf(false, true)) {
             val text = "Retained partial"

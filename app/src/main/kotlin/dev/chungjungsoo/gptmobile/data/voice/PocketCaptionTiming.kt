@@ -17,7 +17,7 @@ internal data class PocketCaptionPart(val text: String, val startByte: Int)
 
 /** Acoustic analysis windows are bounded independently of the uninterrupted synthesis stream. */
 internal object PocketCaptionPolicy {
-    const val IMPLEMENTATION_ID = "pocket-phrase-pcm-v5"
+    const val IMPLEMENTATION_ID = "pocket-playback-pcm-v6"
     const val MAX_INPUT_CHARACTERS = 2_048
     const val MAX_PHRASE_CHARACTERS = 128
     const val MAX_PHRASE_WORDS = 8

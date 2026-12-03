@@ -18,6 +18,22 @@ import org.junit.rules.TemporaryFolder
 class VoiceInstallSequenceTest {
     @get:Rule val files = TemporaryFolder()
 
+    @Test fun multilingualInstallRunsEverySelectedPackAndStopsAtTheFirstFailure() = runBlocking {
+        val names = listOf("NEMOTRON", "POCKET_MULTILINGUAL", "POCKET_PORTUGAL", "POCKET_FORCED_ALIGNMENT")
+        for (failed in listOf(null, "POCKET_PORTUGAL")) {
+            val started = mutableListOf<String>()
+            val parts = names.map { name ->
+                val state = MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))
+                VoiceInstallPart(name, state) {
+                    started.add(name)
+                    state.value = state.value.copy(status = if (name == failed) LocalVoiceModelStatus.FAILED else LocalVoiceModelStatus.READY)
+                }
+            }
+            assertEquals(failed == null, installVoiceParts(parts, names.toSet()) { true })
+            assertEquals(if (failed == null) names else names.take(3), started)
+        }
+    }
+
     @Test fun aFailedRecognizerDoesNotStartSpeechOrReportReady() = runBlocking {
         var speechDownloads = 0
         val recognition = MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))

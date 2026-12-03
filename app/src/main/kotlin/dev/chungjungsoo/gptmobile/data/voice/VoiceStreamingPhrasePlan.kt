@@ -11,8 +11,7 @@ internal class VoiceStreamingPhrasePlan(
     dictionary: VoicePronunciationDictionary,
     speed: Float,
     englishFallback: Boolean = false,
-    private val preferCompleteClauses: Boolean = false,
-    private val captionPhrase: Boolean = false
+    private val preferCompleteClauses: Boolean = false
 ) {
     constructor(input: String, overrides: Map<String, String>, speed: Float) : this(input, VoicePronunciationDictionary(overrides), speed)
 
@@ -22,9 +21,7 @@ internal class VoiceStreamingPhrasePlan(
     private var consumed = 0
 
     // Reserve one character for an unowned continuation punctuation mark, if needed.
-    private val characterLimit = if (captionPhrase) {
-        PocketCaptionPolicy.MAX_PHRASE_CHARACTERS
-    } else if (preferCompleteClauses) {
+    private val characterLimit = if (preferCompleteClauses) {
         239
     } else {
         (128 * VoiceCpuCalibrationProtocol.rate(speed)).toInt().coerceIn(64, 192)

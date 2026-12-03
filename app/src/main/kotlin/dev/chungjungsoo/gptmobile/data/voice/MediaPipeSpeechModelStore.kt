@@ -86,8 +86,8 @@ internal class MediaPipeSpeechModelStore internal constructor(
             install(engine)
         } else {
             val base = localStore(engine)
-            if (!base.isInstalled()) base.install()
-            if (base.isInstalled() && !portugal.isInstalled()) portugal.install()
+            if (!base.isInstalled()) base.install(waitForOwner = true)
+            if (base.isInstalled() && !portugal.isInstalled()) portugal.install(waitForOwner = true)
         }
     }
 

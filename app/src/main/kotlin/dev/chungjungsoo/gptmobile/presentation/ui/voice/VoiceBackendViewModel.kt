@@ -227,6 +227,7 @@ internal class VoiceBackendViewModel internal constructor(
     private var portugueseStore: PortugueseSpeechModelStore? = null
     private var portugueseInstall: Job? = null
     private var portugueseRemoval: Job? = null
+    private var portugalInstall: Job? = null
     private val streamingInstalls = mutableMapOf<MediaPipeSpeechEngine, Job>()
     private var npuBaseSource: HttpsVoiceAssetSource? = null
     private val refreshedStreamingModels = ConcurrentHashMap.newKeySet<MediaPipeSpeechEngine>()
@@ -358,12 +359,12 @@ internal class VoiceBackendViewModel internal constructor(
         val models = streamingModels()
         val captions = pocketForcedAlignmentModels()
         return withContext(io) {
-            if (models.localStore(engine).state.value.status != LocalVoiceModelStatus.DOWNLOADING) {
-                models.refresh(engine, forceVerification = false)
-            }
-            val installed = if (voiceId == PocketPortugal.VOICE) models.portugal.isInstalled() else models.isReady(engine)
-            if (!installed) {
-                throw IOException("Install the Pocket Multilingual voice pack in Translation languages, then retry the saved text.")
+            val regional = voiceId == PocketPortugal.VOICE
+            val selected = if (regional) models.portugal else models.localStore(engine)
+            if (selected.state.value.status != LocalVoiceModelStatus.DOWNLOADING) selected.refresh(forceVerification = false)
+            if (!selected.isInstalled()) {
+                val pack = if (regional) "Tugão (Portugal)" else "Pocket Multilingual"
+                throw IOException("Install the $pack voice pack in Translation languages, then retry the saved text.")
             }
             val evidence = runCatching { SpeechVoiceEvidence(context, models.acceleratorEnvironment) }.getOrNull()
             MediaPipeVoicePhraseEngineFactory(
@@ -443,6 +444,16 @@ internal class VoiceBackendViewModel internal constructor(
         val engine = MediaPipeSpeechEngine.POCKET_MULTILINGUAL
         if (streamingInstalls[engine]?.isCompleted == false) return
         streamingInstalls[engine] = viewModelScope.launch { streamingModels().installPack(engine) }
+    }
+
+    fun installPocketPortugal() {
+        if (portugalInstall?.isActive == true) return
+        portugalInstall = viewModelScope.launch { streamingModels().portugal.install() }
+    }
+
+    fun cancelPocketPortugal() {
+        portugalInstall?.cancel()
+        streamingStore?.portugal?.cancelInstall()
     }
 
     fun cancelTranslationModel() {

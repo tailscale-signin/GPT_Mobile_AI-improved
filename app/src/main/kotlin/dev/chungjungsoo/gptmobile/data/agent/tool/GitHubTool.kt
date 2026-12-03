@@ -1396,13 +1396,22 @@ class GitHubTool(
             add("page=$page")
             filters.forEach { (key, value) -> add("$key=${GitHubWorkspaceClient.segment(value)}") }
         }.joinToString("&")
-        val response = getGitHubApi("$BASE_URL/repos/${GitHubWorkspaceClient.segment(owner)}/${GitHubWorkspaceClient.segment(repo)}/actions/$route?$query")
-        val text = response.bodyAsText()
-        if (!response.status.isSuccess()) {
-            return classifyGitHubHttpFailure(callId, "list_workflow_runs", arguments, response, text)
+        val url = "$BASE_URL/repos/${GitHubWorkspaceClient.segment(owner)}/${GitHubWorkspaceClient.segment(repo)}/actions/$route?$query"
+        var response = getGitHubApi(url)
+        if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, "list_workflow_runs", arguments, response, response.bodyAsText())
+        var json = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.objectPayload(response.bodyAsText())
+        // GitHub's changing run index can report a count before its matching rows are visible.
+        // Re-read the identical filtered page once. The second observation stands on its own.
+        if (filters.isNotEmpty() &&
+            json["workflow_runs"] == JsonArray(emptyList()) &&
+            (json["total_count"]?.jsonPrimitive?.intOrNull ?: 0) > (page - 1) * perPage
+        ) {
+            response = getGitHubApi(url)
+            if (!response.status.isSuccess()) return classifyGitHubHttpFailure(callId, "list_workflow_runs", arguments, response, response.bodyAsText())
+            json = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.objectPayload(response.bodyAsText())
         }
-        val json = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowEvidence.objectPayload(text)
-        val runs = json["workflow_runs"]?.jsonArray ?: JsonArray(emptyList())
+        val runs = json["workflow_runs"] as? JsonArray
+            ?: return errorResult(callId, "GITHUB_UNEXPECTED_RESPONSE · GitHub returned a workflow run page without its rows.")
         val total = json["total_count"]?.jsonPrimitive?.intOrNull
         val searchLimit = if (filters.isNotEmpty()) 1000 else Int.MAX_VALUE
         val more = if (total != null) page * perPage < minOf(total, searchLimit) else runs.size == perPage && page * perPage < searchLimit

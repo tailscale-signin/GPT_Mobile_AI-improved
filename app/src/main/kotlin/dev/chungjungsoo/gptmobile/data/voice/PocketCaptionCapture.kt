@@ -9,12 +9,14 @@ internal class PocketCaptionCapture(
     private val sourceWordTiming: Boolean,
     private val submit: (String, Int, Long, FloatArray) -> Unit,
     private val unavailable: (PocketCaptionStatus) -> Unit,
-    private val acousticContextFrames: Int = 0
+    private val acousticContextFrames: Int = 0,
+    private val sealedPhrase: Boolean = false
 ) : AutoCloseable {
     private val source = CaptionSource()
-    private val samples = FloatArray(PocketCaptionPolicy.MAX_PHRASE_FRAMES)
+    private var samples = FloatArray(0)
     private val words = TreeMap<Int, VoiceWordCue>()
     private var frames = 0L
+    private var sourceTruncated = false
     private var submittedByte = 0
     private var submittedFrame = 0L
 
@@ -23,13 +25,29 @@ internal class PocketCaptionCapture(
     }
 
     @Synchronized fun appendText(text: String) {
-        val encoded = text.toByteArray(Charsets.UTF_8)
-        require(encoded.size <= VoiceIncrementalStreamLimits.MAX_INPUT_BYTES - source.size()) { "STREAM_INPUT_LIMIT" }
-        source.write(encoded)
+        if (sourceTruncated) return
+        val remaining = VoiceIncrementalStreamLimits.MAX_INPUT_BYTES - source.size()
+        val encoded = if (text.length <= remaining) text.toByteArray(Charsets.UTF_8) else null
+        if (encoded == null || encoded.size > remaining) {
+            sourceTruncated = true
+            unavailable(PocketCaptionStatus.TEXT_LIMIT)
+        } else {
+            source.write(encoded)
+        }
     }
 
     /** Called only after the corresponding PCM has been accepted by the playback timeline. */
     fun accept(chunk: VoicePcmChunk) {
+        if (chunk.samples.isNotEmpty()) {
+            val window = PocketCaptionPolicy.MAX_PHRASE_FRAMES
+            val limit = if (sealedPhrase && !sourceWordTiming) 4 * window else window
+            val needed = (frames + chunk.samples.size).coerceAtMost(limit.toLong()).toInt()
+            if (samples.size < needed) {
+                val old = samples
+                samples = old.copyOf(maxOf(window, needed, old.size * 2).coerceAtMost(limit))
+                old.fill(0f)
+            }
+        }
         var offset = 0
         while (offset < chunk.samples.size) {
             val start = (frames % samples.size).toInt()
@@ -98,12 +116,36 @@ internal class PocketCaptionCapture(
     }
 
     fun finish() {
-        val size = synchronized(this) { source.size() }
+        val size = synchronized(this) { if (sourceTruncated && words.isEmpty()) return else source.size() }
         if (size <= submittedByte || frames <= submittedFrame) return
         if (sourceWordTiming && words.isNotEmpty()) {
             drainReady(final = true)
         } else if (submittedByte == 0) {
-            flush(0, size, 0, frames)
+            val phrase = if (sealedPhrase) text(0, size) else null
+            if (phrase != null && (frames > PocketCaptionPolicy.MAX_PHRASE_FRAMES || phrase.length > PocketCaptionPolicy.MAX_PHRASE_CHARACTERS)) {
+                finishLongPhrase(phrase)
+            } else {
+                flush(0, size, 0, frames)
+            }
+        }
+    }
+
+    // A cue-less engine owns the complete, naturally spoken clause. Estimate only where
+    // to search its PCM. The aligner must find the words acoustically before publishing cues.
+    private fun finishLongPhrase(phrase: String) {
+        val parts = PocketCaptionPolicy.parts(phrase)
+        if (parts.isNullOrEmpty() || frames > samples.size) {
+            unavailable(if (parts.isNullOrEmpty()) PocketCaptionStatus.TEXT_LIMIT else PocketCaptionStatus.AUDIO_LIMIT)
+            return
+        }
+        val weights = parts.map { part -> part.text.count { !it.isWhitespace() }.coerceAtLeast(1) }
+        val total = weights.sum()
+        var consumed = 0
+        for ((index, part) in parts.withIndex()) {
+            val start = (frames * consumed / total - VOICE_PCM_SAMPLE_RATE / 2).coerceAtLeast(0)
+            consumed += weights[index]
+            val end = (frames * consumed / total + VOICE_PCM_SAMPLE_RATE / 2).coerceAtMost(frames)
+            flush(part.startByte, part.startByte + part.text.toByteArray(Charsets.UTF_8).size, start, end)
         }
     }
 
@@ -114,11 +156,15 @@ internal class PocketCaptionCapture(
             return
         }
         val count = endFrame - startFrame
-        if (count !in 1..samples.size.toLong() || startFrame < frames - samples.size || endFrame > frames) {
+        if (count !in 1..PocketCaptionPolicy.MAX_PHRASE_FRAMES.toLong() || startFrame < frames - samples.size || endFrame > frames) {
             unavailable(PocketCaptionStatus.AUDIO_LIMIT)
             return
         }
-        val owned = FloatArray(count.toInt()) { samples[((startFrame + it) % samples.size).toInt()] }
+        val owned = FloatArray(count.toInt())
+        val offset = (startFrame % samples.size).toInt()
+        val first = minOf(owned.size, samples.size - offset)
+        samples.copyInto(owned, 0, offset, offset + first)
+        if (first < owned.size) samples.copyInto(owned, first, 0, owned.size - first)
         submit(text, startByte, startFrame, owned)
     }
 

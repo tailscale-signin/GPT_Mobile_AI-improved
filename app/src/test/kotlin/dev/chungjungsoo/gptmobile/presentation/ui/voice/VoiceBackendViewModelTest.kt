@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.voice.MediaPipeVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.PocketCaptionModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
+import dev.chungjungsoo.gptmobile.data.voice.PocketPortugal
 import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAzoresIsland
 import dev.chungjungsoo.gptmobile.data.voice.VoiceBackendCapabilityStore
@@ -412,6 +413,7 @@ class VoiceBackendViewModelTest {
             every { models.state } returns MutableStateFlow(emptyMap())
             every { models.localStore(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) } returns multilingual
             every { multilingual.state } returns MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.READY))
+            every { multilingual.isInstalled() } returns true
             every { models.isReady(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) } returns true
             every { models.acceleratorEnvironment } returns "translation-test"
             val model = VoiceBackendViewModel(context(), settings, preferences, dispatcher, createStreamingStore = { _, _ -> models })
@@ -474,6 +476,17 @@ class VoiceBackendViewModelTest {
             runCurrent()
             coVerify(exactly = 0) { models.install(any()) }
             coVerify(exactly = 0) { models.installPack(any()) }
+            model.installPocketPortugal()
+            runCurrent()
+            coVerify(exactly = 1) { models.portugal.install() }
+            coVerify(exactly = 0) { models.installPack(any()) }
+            every { models.portugal.isInstalled() } returns true
+            val regional = model.translationFactory("pt-PT", PocketPortugal.VOICE)
+            assertEquals(VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, regional.selectedBackend)
+            assertTrue(regional.isReady())
+            model.cancelPocketPortugal()
+            verify(exactly = 1) { models.portugal.cancelInstall() }
+            verify(exactly = 0) { models.cancelInstall(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) }
             model.installTranslationModel()
             runCurrent()
             coVerify(exactly = 1) { models.installPack(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) }

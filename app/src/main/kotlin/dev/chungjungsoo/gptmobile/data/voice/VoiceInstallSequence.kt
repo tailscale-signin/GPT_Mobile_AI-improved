@@ -11,8 +11,8 @@ internal data class VoiceInstallPart(
 )
 
 /** A failure, cancellation or replaced owner cannot start the next selected model. */
-internal suspend fun installVoiceParts(parts: List<VoiceInstallPart>, owns: () -> Boolean): Boolean {
-    require(parts.size in 2..3)
+internal suspend fun installVoiceParts(parts: List<VoiceInstallPart>, expectedPacks: Set<String> = parts.map { it.pack }.toSet(), owns: () -> Boolean): Boolean {
+    require(parts.isNotEmpty() && parts.size == expectedPacks.size && parts.map { it.pack }.toSet() == expectedPacks) { "Download parts must match the selected voice packs." }
     for (part in parts) {
         currentCoroutineContext().ensureActive()
         if (!owns()) return false

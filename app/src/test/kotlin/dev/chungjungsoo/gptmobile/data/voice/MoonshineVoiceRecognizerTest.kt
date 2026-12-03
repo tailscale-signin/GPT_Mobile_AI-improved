@@ -371,7 +371,7 @@ class MoonshineVoiceRecognizerTest {
         }
     }
 
-    @Test fun persistentSystemSilencingReleasesEachRecorderBeforeSessionBackoff() {
+    @Test fun persistentSystemSilencingReleasesEachRecorderAndWaitsForManualRetry() {
         val failure = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = true)
         val first = FakeCapture(readFailure = failure)
         val second = FakeCapture(readFailure = failure)
@@ -394,8 +394,8 @@ class MoonshineVoiceRecognizerTest {
             fixture.drain()
             assertEquals(3, calls.get())
             assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
-            assertEquals(listOf(1_000L), fixture.retryDelays)
-            assertEquals(1, fixture.retryableErrors.size)
+            assertTrue(fixture.retryDelays.isEmpty())
+            assertTrue(fixture.retryableErrors.isEmpty())
             assertTrue(fixture.finals.isEmpty())
             assertEquals(1, first.closeCount.get())
             assertEquals(1, second.closeCount.get())

@@ -123,6 +123,8 @@ internal fun VoiceReplyLanguageDialog(
     pocketPortugalModel: LocalVoiceModelState? = null,
     installTranslationModel: () -> Unit = {},
     cancelTranslationModel: () -> Unit = {},
+    installPocketPortugal: () -> Unit = {},
+    cancelPocketPortugal: () -> Unit = {},
     translationSetupNotice: String? = null,
     translationRecognitionModel: LocalVoiceModelState? = null,
     translationRecognitionConfiguration: VoiceRecognitionConfiguration? = VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU),
@@ -308,7 +310,7 @@ internal fun VoiceReplyLanguageDialog(
                             profiles.any { PocketPortugal.VOICE in it.voices && it.voices.size == 1 }
                         }
                         if (pocketVoice) {
-                            TranslationVoicePack(pocketPortugalModel, installTranslationModel, cancelTranslationModel, portugal = true)
+                            TranslationVoicePack(pocketPortugalModel, installPocketPortugal, cancelPocketPortugal, portugal = true)
                         } else {
                             PortugueseSpeechModelCard(portugueseModel, portugueseModelEnabled, installPortugueseModel, cancelPortugueseModel, removePortugueseModel)
                         }

@@ -74,6 +74,49 @@ class PocketCaptionVoicePhraseEngineTest {
         }
     }
 
+    @Test fun longRegionalClauseUsesBoundedCopiesOfItsOwnPcmWithoutChangingSynthesis() {
+        val phrase = "um dois três quatro cinco seis sete oito nove dez onze doze treze catorze quinze dezasseis"
+        val audio = FloatArray(12 * VOICE_PCM_SAMPLE_RATE) { (it % 257) / 257f }
+        val matches = LinkedBlockingQueue<Pair<String, FloatArray>>()
+        val source = Source { _, emit ->
+            for (offset in audio.indices step 4_800) assertTrue(emit(VoicePcmChunk(audio.copyOfRange(offset, offset + 4_800))))
+        }
+        PocketCaptionVoicePhraseEngine(source, {
+            aligner { text, pcm ->
+                matches.add(text to pcm.copyOf())
+                PocketCaptionAlignment(PocketCaptionStatus.ACOUSTIC_REJECTION)
+            }
+        }, sourceWordTiming = false, maxPendingCaptionWindows = 3, phraseClock = true).use { engine ->
+            engine.setCaptionAlignmentEnabled(true)
+            var frames = 0
+            engine.streamCaptioned(phrase, 0, 1f, { assertTrue(it.wordCues.isEmpty()) }) { chunk ->
+                assertArrayEquals(audio.copyOfRange(frames, frames + chunk.samples.size), chunk.samples, 0f)
+                frames += chunk.samples.size
+                true
+            }
+            assertEquals(listOf(phrase), source.texts)
+            assertEquals(audio.size, frames)
+            val first = requireNotNull(matches.poll(3, TimeUnit.SECONDS))
+            val last = requireNotNull(matches.poll(3, TimeUnit.SECONDS))
+            assertEquals(phrase, first.first + last.first)
+            assertTrue(first.second.size <= PocketCaptionPolicy.MAX_PHRASE_FRAMES)
+            assertTrue(last.second.size <= PocketCaptionPolicy.MAX_PHRASE_FRAMES)
+            assertArrayEquals(audio.copyOfRange(0, first.second.size), first.second, 0f)
+            assertArrayEquals(audio.copyOfRange(audio.size - last.second.size, audio.size), last.second, 0f)
+        }
+    }
+
+    @Test fun aCaptionTextLimitCannotInterruptTheProducer() {
+        val statuses = mutableListOf<PocketCaptionStatus>()
+        PocketCaptionCapture(false, { _, _, _, _ -> error("Truncated text cannot own the whole phrase") }, statuses::add).use { capture ->
+            capture.appendText("início")
+            capture.appendText("á".repeat(VoiceIncrementalStreamLimits.MAX_INPUT_BYTES))
+            capture.accept(VoicePcmChunk(floatArrayOf(.25f)))
+            capture.finish()
+        }
+        assertEquals(listOf(PocketCaptionStatus.TEXT_LIMIT), statuses)
+    }
+
     @Test fun captionsOffPreserveImmediateUnsplitPcm() {
         val original = VoicePcmChunk(floatArrayOf(.1f, -.2f))
         val source = Source { _, emit -> emit(original) }

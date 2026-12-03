@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Restore continuous Pocket input with captions enabled, repair multi-pack and independent Portuguese voice installation, and handle microphone silencing, incomplete filtered workflow pages and interrupted provider replies.",
     "Bind retained canonical argument normalization metadata to the exact result call ID without changing canonical JSON types, dispatch state, semantic-repair classification or existing inner receipts. Add a two-call regression with mixed JSON types and a rejected precheck; hosted execution and diagnostic receiver qualification remain outstanding.",
     "Separate the pinned MediaPipe multilingual JNI smoke voice inventory from the independently routed Tugão ONNX voice after run 47116713878 job 144328110228 failed on [tugao]. Require every original checkpoint voice and retain the real PCM, cancellation, caption and receipt assertions; separate Portuguese runtime and acoustic qualification remain outstanding.",
     "Apply the existing guarded 6 GiB isolated compiler budget to Android acceptance KAPT after exact-head API 34 job 144348495587 exhausted its 4 GiB Java heap. Retain the 8960 MiB RAM/cgroup admission, unchanged deadlines, worker limit, instrumentation checks and failure propagation; archive bounded GC and memory logs. Hosted qualification remains required.",
@@ -425,6 +426,7 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolTest.kt",
     ".gitattributes",
     ".github/workflows/dependency-audit.yml",
     ".github/workflows/gateway-windows-installer.yml",

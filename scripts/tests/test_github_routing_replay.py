@@ -40,6 +40,17 @@ class RoutingReplayTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "overwrites current evidence"):
             list(replay.workspace_payloads([first, invalid]))
 
+    def test_table_coverage_footer_is_separate_from_workspace_evidence(self):
+        item = dict(table="workspace_records", rowId=5, fields=dict(payload={"version": 1}))
+        coverage = dict(kind="database_capture_coverage", table="workspace_records", tableHighWatermark=5, emittedRows=1)
+        self.assertEqual([(item, {"version": 1})], list(replay.workspace_payloads([item, coverage])))
+        for field in (dict(fields=item["fields"]), dict(rowId=5)):
+            with self.assertRaisesRegex(ValueError, "Conflicting workspace coverage"):
+                list(replay.workspace_payloads([item, {**coverage, **field}]))
+        for malformed in ([item, item], [{"table": "workspace_records", "fields": item["fields"]}]):
+            with self.assertRaisesRegex(ValueError, "Duplicate or invalid"):
+                list(replay.workspace_payloads(malformed))
+
     def test_cli_compares_actual_run_metrics_and_rejects_unpaired_task(self):
         cli = SCRIPTS / "replay_conversation_debug.py"
         result = json.loads(subprocess.check_output([sys.executable, cli, FIXTURE, "--github-routing"]))

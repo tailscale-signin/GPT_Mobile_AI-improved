@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import android.app.Application
+import androidx.room.Room
 import dev.chungjungsoo.gptmobile.data.context.LlamaCapacityRepository
+import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -21,6 +23,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -61,6 +64,41 @@ class AppLogCaptureOwnershipTest {
         AppLogRecorder.setEnabled(false)
         LocalDiagnosticsPolicy.setEnabled(false)
         IssueReportIncidents.clearRecent()
+    }
+
+    @Test fun checkpointTransactionTimingsRespectRollbackAndCaptureEpoch() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
+        val failure = IllegalStateException("test rollback")
+        fun observations() = pendingRecords().filter { it.tag == "Database" && it.message.startsWith("CHECKPOINT_TRANSACTION_TIMING") }
+        try {
+            AppLogRecorder.setEnabled(true)
+            val thrown = runCatching {
+                database.withMeasuredCheckpointTransaction {
+                    database.openHelper.writableDatabase.execSQL("CREATE TABLE checkpoint_timing_fixture (id INTEGER)")
+                    throw failure
+                }
+            }.exceptionOrNull()
+            assertTrue(thrown === failure)
+            val row = observations().single()
+            assertTrue(row.message.contains("entryWaitNanos="))
+            assertTrue(row.message.contains("bodyNanos="))
+            assertFalse(row.message.contains("checkpoint_timing_fixture"))
+            assertEquals(
+                0,
+                database.withMeasuredCheckpointTransaction {
+                    val count = database.openHelper.readableDatabase.query("SELECT count(*) FROM sqlite_master WHERE name='checkpoint_timing_fixture'").use {
+                        it.moveToFirst()
+                        it.getInt(0)
+                    }
+                    AppLogRecorder.setPrivateSession(owner, true)
+                    count
+                }
+            )
+            AppLogRecorder.setPrivateSession(owner, false)
+            assertTrue(observations().isEmpty())
+        } finally {
+            database.close()
+        }
     }
 
     @Test fun delayedPropsRejectionCannotEnterRestartedTrackingOrItsIssueEvidence() = runBlocking {

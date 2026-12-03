@@ -1,11 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.workspace
 
-import androidx.room.withTransaction
 import dev.chungjungsoo.gptmobile.data.context.ContextPlan
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.withMeasuredCheckpointTransaction
 import dev.chungjungsoo.gptmobile.data.github.gitHubWorkTiming
 import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor
@@ -224,17 +224,17 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
                 put("digest", kotlinx.serialization.json.JsonPrimitive(payloadDigest))
             }
             var previous: kotlinx.serialization.json.JsonObject? = null
-            val outcome = database.withTransaction {
-                if (database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary != false) return@withTransaction ProtectedCheckpointWriteResult.Rejected
+            val outcome = database.withMeasuredCheckpointTransaction {
+                if (database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary != false) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                 val existing = dao.get(id)
                 previous = existing?.payload?.let { runCatching { Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject }.getOrNull() }
                 // Even an identical payload must not cross conversations or bypass a stale fence.
-                if (existing != null && existing.chatId != chatId) return@withTransaction ProtectedCheckpointWriteResult.Rejected
-                if (existing != null && existing.kind !in setOf("github_evidence", "github_engineering_memory", "synthesis_checkpoint")) return@withTransaction ProtectedCheckpointWriteResult.Rejected
-                if (expectedDigest != null && (existing?.runId != runId || existing.chatId != chatId || previous?.get("digest") != kotlinx.serialization.json.JsonPrimitive(expectedDigest))) return@withTransaction ProtectedCheckpointWriteResult.Rejected
+                if (existing != null && existing.chatId != chatId) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
+                if (existing != null && existing.kind !in setOf("github_evidence", "github_engineering_memory", "synthesis_checkpoint")) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
+                if (expectedDigest != null && (existing?.runId != runId || existing.chatId != chatId || previous?.get("digest") != kotlinx.serialization.json.JsonPrimitive(expectedDigest))) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                 if (expectedFence != null || expectedStatus != null) {
-                    val run = database.agentPersistenceDao().rawRecoveryRun(runId) ?: return@withTransaction ProtectedCheckpointWriteResult.Rejected
-                    val owner = database.agentPersistenceDao().rawRecoveryMessage(run.assistantMessageId) ?: return@withTransaction ProtectedCheckpointWriteResult.Rejected
+                    val run = database.agentPersistenceDao().rawRecoveryRun(runId) ?: return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
+                    val owner = database.agentPersistenceDao().rawRecoveryMessage(run.assistantMessageId) ?: return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                     if (run.chatId != chatId ||
                         owner.chatId != chatId ||
                         owner.currentRunId != runId ||
@@ -244,16 +244,16 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
                         expectedStatus != null &&
                         run.status != expectedStatus
                     ) {
-                        return@withTransaction ProtectedCheckpointWriteResult.Rejected
+                        return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
                     }
                 }
                 if (existing != null && (appendOnly || existing.kind == "github_evidence")) {
                     val retained = protectedSynthesisCheckpoint(id)
                     val retainedDigest = retained?.let { digest(it.toString()) }
                     // Compare the actual retained bytes, not just metadata that could outlive its chunks.
-                    if (retained == payload && existing.kind == recordKind) return@withTransaction ProtectedCheckpointWriteResult.AlreadySaved
-                    if (engineeringMemory) return@withTransaction ProtectedCheckpointWriteResult.Rejected
-                    return@withTransaction ProtectedCheckpointWriteResult.Conflict(
+                    if (retained == payload && existing.kind == recordKind) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.AlreadySaved
+                    if (engineeringMemory) return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Rejected
+                    return@withMeasuredCheckpointTransaction ProtectedCheckpointWriteResult.Conflict(
                         WorkspaceEvidenceConflict(
                             id,
                             payloadDigest,

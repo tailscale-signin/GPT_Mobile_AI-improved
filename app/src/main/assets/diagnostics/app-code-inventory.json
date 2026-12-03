@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "323b725fce808a25b59ee33d6040483791d52cc1776fa09ac65f38a2e9b5404f",
+  "source_digest": "378f1397ce3cd459d4cbdac5e9fd8e842d1946f07c456d71cf2a6f6899567bf2",
   "file_count": 3471,
-  "indexed_line_count": 606020,
+  "indexed_line_count": 606051,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -131,7 +131,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 114,
-      "indexed_line_count": 18300
+      "indexed_line_count": 18331
     },
     {
       "id": "benchmark",
@@ -6073,8 +6073,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DatabaseOperationTiming.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "eb17a51c370399a1ae2e0dd80ac41d3cd63aa73bf79eeebeba401f67b2d1cc1a",
-      "indexed_lines": 17
+      "sha256": "f17fe1c47fbfcd3f6c6326621750ef9627b3d3ce4bde5af6991e4b1fe16d7da3",
+      "indexed_lines": 48
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticArchiveBundle.kt",
@@ -15691,7 +15691,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "9a4ba93c64db5a2f467b9fe7df18346812bf7842a82b85001dc1a01c3aef7f17",
+      "sha256": "40b8fef37367b13c38d6192258864adfd51e0f1505ea6467d3fb5567c6c66c4d",
       "indexed_lines": 417
     },
     {

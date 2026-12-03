@@ -173,6 +173,25 @@ class AppAuditQualificationEvidenceTest(unittest.TestCase):
                     self.assertEqual(2, result["junit_receipt"]["report_count"])
                     self.assertEqual(2, result["junit_receipt"]["case_count"])
 
+    def test_engine6_qualifies_only_selected_fresh_cases_at_the_tested_checkout(self):
+        cases = {'resume': 'AlphaTest.resume', 'stop': 'BetaTest.stop'}
+        clean = dict(commit='a' * 40, tracked_files_clean=True, pull_request_event_parents=['b' * 40, 'c' * 40])
+        ok = self.junit([(PACKAGE + '.AlphaTest', 'resume', 'PASS')])
+        def report(paths, **overrides):
+            junit = COLLECTOR.junit_observations(paths, self.since, self.now)
+            return COLLECTOR.engine6_jvm_report(*junit, {**clean, **overrides}, cases, PACKAGE + '.')
+        partial = report([ok])
+        self.assertFalse(partial['complete_pass'])
+        self.assertEqual('NOT_RUN', partial['scenarios']['stop']['outcome'])
+        self.assertEqual(clean['commit'], partial['tested_sha'])
+        stale = self.junit([(PACKAGE + '.BetaTest', 'stop', 'PASS')], observed=self.since - timedelta(minutes=1), name='TEST-stale.xml')
+        self.assertEqual('UNVERIFIED', report([ok, stale])['scenarios']['stop']['outcome'])
+        second = self.junit([(PACKAGE + '.BetaTest', 'stop', 'PASS')], name='TEST-second.xml')
+        self.assertTrue(report([ok, second])['complete_pass'])
+        self.assertFalse(report([ok, second, stale])['complete_pass'])
+        self.assertIsNone(report([ok, second], tracked_files_clean=False)['tested_sha'])
+        self.assertEqual(clean['pull_request_event_parents'], report([ok, second])['pull_request_event_parents'])
+
     def test_product_journeys_bind_exact_current_case_and_preserve_missing_or_ambiguous_results(self):
         route_class, route_method = (PACKAGE + '.' + COLLECTOR.PREMIUM_JOURNEYS['fast_research_route']).rsplit('.', 1)
         route = (route_class, route_method, 'PASS')

@@ -7,6 +7,7 @@
 - Read-only scheduling starts in shadow mode. Versioned regression and cohort reports measure false verification, stale revisions, interrupted reads and resource costs.
 - Repository indexing distinguishes response or record decoding from page validation, storage and manifest cleanup. Voice installation preserves its first worker failure and the stage where it occurred.
 - Diagnostic exports include a compact index of reports for the selected run, with original failure codes when available.
+- Full PR and main test reports identify the 6.0 regression results at the tested checkout. Diagnostic capture records protected checkpoint transaction timing and replay reads the database coverage footer.
 
 ## Pocket Multilingual speech and captions
 

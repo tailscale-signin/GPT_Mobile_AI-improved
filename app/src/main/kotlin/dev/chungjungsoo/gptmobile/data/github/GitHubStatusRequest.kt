@@ -168,6 +168,27 @@ internal object GitHubStatusRequest {
                 }
             )?.let { return it }
         }
+        // Independent, bounded health observations must not wait for an arbitrarily
+        // long check inventory. The first check page still precedes these reads;
+        // incomplete check coverage remains explicitly incomplete until every page arrives.
+        if (health(task) && head != null && branch != null) {
+            call(
+                "github_context",
+                buildJsonObject {
+                    put("action", "branch")
+                    put("branch", branch)
+                }
+            )?.let { return it }
+            call(
+                "github_ci",
+                buildJsonObject {
+                    put("action", "runs")
+                    put("branch", branch)
+                    put("status", "failure")
+                    put("per_page", 5)
+                }
+            )?.let { return it }
+        }
         if (head != null) {
             val inventory = GitHubStatusEvidence.checks(selectedReceipts, head, now, epoch)
             inventory.nextPage?.let { page ->
@@ -183,22 +204,6 @@ internal object GitHubStatusRequest {
             }
         }
         if (!health(task) || head == null || branch == null) return null
-        call(
-            "github_context",
-            buildJsonObject {
-                put("action", "branch")
-                put("branch", branch)
-            }
-        )?.let { return it }
-        call(
-            "github_ci",
-            buildJsonObject {
-                put("action", "runs")
-                put("branch", branch)
-                put("status", "failure")
-                put("per_page", 5)
-            }
-        )?.let { return it }
         val pullPages = GitHubStatusEvidence.openPullPages(selectedReceipts, now, epoch)
         val pulls = pullPages.values
         // Use only observed PR identities and revision leases; never invent a PR or follow a tool-supplied write recipe.

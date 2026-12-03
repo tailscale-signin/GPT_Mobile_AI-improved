@@ -161,7 +161,7 @@ class PocketCaptionFactoryTest {
                     assertEquals(if (type == MediaPipeSpeechEngine.POCKET) "en-US" else "fr-FR", engine.captionAlignmentEvidence?.languageTag)
                     assertEquals(PocketForcedAlignmentModelStore.MODEL_SHA256, engine.captionAlignmentEvidence?.modelSha256)
                     assertEquals(0, engine.captionAlignmentEvidence?.alignedWords)
-                    assertEquals(if (multilingual) 1 else 0, engine.captionAlignmentEvidence?.fallbackSegments)
+                    assertEquals(if (type == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) 1 else 0, engine.captionAlignmentEvidence?.fallbackSegments)
                     assertNull(engine.executionEvidence)
                 }
             }

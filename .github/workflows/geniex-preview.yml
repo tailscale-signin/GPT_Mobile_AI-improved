@@ -82,14 +82,15 @@ jobs:
           python3 scripts/build_metrics.py --label geniex-source-generation --output build/geniex-validation/source-generation-metrics.json -- python3 scripts/gradle_retry.py --timeout-seconds 540 -- -PgeniexRuntime=true :app:kspDebugKotlin --no-daemon --max-workers=1 --console=plain --stacktrace --profile 2>&1 | tee build/geniex-validation/source-generation.log
       # KAPT retains its own compiler and processor state; release it before compilation.
       # Run 43684891677 exhausted the 3 GiB heap during KAPT stub generation.
-      # Match the bounded 4 GiB annotation process used by PR validation.
+      # Run 47186875444 exhausted 4 GiB; require headroom for the fixed 6 GiB process.
       - name: Process isolated preview annotations in a separate process
         timeout-minutes: 10
         shell: bash
         run: |
           set -o pipefail
           mkdir -p build/geniex-validation
-          python3 scripts/build_metrics.py --label geniex-annotation-processing --output build/geniex-validation/annotation-processing-metrics.json -- python3 scripts/gradle_retry.py --timeout-seconds 540 -- -PgeniexRuntime=true :app:kaptDebugKotlin --no-daemon --max-workers=1 --console=plain --stacktrace --profile '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee build/geniex-validation/annotation-processing.log
+          python3 scripts/check_android_compile_memory.py | tee build/geniex-validation/annotation-memory.log
+          python3 scripts/build_metrics.py --label geniex-annotation-processing --output build/geniex-validation/annotation-processing-metrics.json -- python3 scripts/gradle_retry.py --timeout-seconds 540 -- -PgeniexRuntime=true :app:kaptDebugKotlin --no-daemon --max-workers=1 --console=plain --stacktrace --profile "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/geniex-annotation-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee build/geniex-validation/annotation-processing.log
       # Keep the production compiler in its own bounded process before unit compilation.
       - name: Compile isolated preview production sources
         timeout-minutes: 20
@@ -216,6 +217,7 @@ jobs:
           name: geniex-validation-diagnostics
           path: |
             build/geniex-validation/
+            ${{ runner.temp }}/geniex-annotation-gc.log*
             ${{ runner.temp }}/geniex-production-gc.log*
             build/reports/profile/
             app/build/reports/dependency-verification/

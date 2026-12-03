@@ -134,7 +134,7 @@ jobs:
       - name: Validate Android resources
         run: python3 scripts/check_android_resources.py
       # KAPT must start after the KSP JVM exits. Its Kotlin frontend needs the
-      # same bounded heap as the validated PR annotation and compilation phases.
+      # guarded 6 GiB heap after run 47186875440 exhausted the isolated 4 GiB heap.
       - name: Generate debug KSP sources
         timeout-minutes: 10
         shell: bash
@@ -146,7 +146,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptDebugKotlin --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee release-validation-kapt.log
+          python3 scripts/check_android_compile_memory.py | tee release-validation-kapt-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptDebugKotlin --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-kapt-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-kapt.log
       - name: Compile release validation production sources in a separate process
         timeout-minutes: 20
         shell: bash
@@ -181,7 +182,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptReleaseKotlin --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee release-kapt.log
+          python3 scripts/check_android_compile_memory.py | tee release-kapt-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptReleaseKotlin --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-kapt-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-kapt.log
       - name: Compile release sources in a separate process
         timeout-minutes: 20
         shell: bash
@@ -203,6 +205,8 @@ jobs:
           name: release-validation-${{ github.sha }}
           path: |
             release-*.log
+            ${{ runner.temp }}/release-validation-kapt-gc.log*
+            ${{ runner.temp }}/release-kapt-gc.log*
             ${{ runner.temp }}/release-validation-production-gc.log*
             ${{ runner.temp }}/release-validation-unit-gc.log*
             ${{ runner.temp }}/release-production-gc.log*

@@ -2,6 +2,8 @@
 
 ## GitHub Intelligence System 6.0
 
+- GenieX preview and signed release validation use the existing guarded 6 GiB isolated KAPT compiler budget after hosted 4 GiB heap failures. Both retain the original deadlines and release gates; memory admission and bounded GC evidence are archived. Hosted requalification is pending.
+
 - The saved check receipt retains the original response and digest. Replay uses a bounded check inventory. Bulk issue completion verifies the phases for every issue in the accepted list. Visible answers survive a message-only provider stream error without replay.
 
 - Explicitly repository-bound workflow run reads can continue when the initial context lookup fails. Commit-check and workflow-run retries recognize full SHA aliases after the same connection confirms the requested revision.

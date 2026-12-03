@@ -290,6 +290,35 @@ class PipelineTest(unittest.TestCase):
             self.assertIn(f'app/build/test-results/testDebugUnitTest/TEST-{name}.xml', steps[evidence])
         self.assertIn('app/build/reports/tests/testDebugUnitTest/', steps[evidence])
 
+    def test_preview_and_signed_release_kapt_keep_guarded_isolated_heap(self):
+        root = Path(__file__).resolve().parents[2] / '.github/workflows'
+        for filename, name, task, prefix, memory_log, seconds in (
+            ('geniex-preview.yml', 'Process isolated preview annotations in a separate process',
+             'kaptDebugKotlin', 'geniex-annotation', 'build/geniex-validation/annotation-memory.log', 540),
+            ('release-build.yml', 'Generate debug KAPT sources',
+             'kaptDebugKotlin', 'release-validation-kapt', 'release-validation-kapt-memory.log', 1200),
+            ('release-build.yml', 'Generate release KAPT sources',
+             'kaptReleaseKotlin', 'release-kapt', 'release-kapt-memory.log', 1200),
+        ):
+            with self.subTest(workflow=filename, task=task):
+                workflow = (root / filename).read_text()
+                steps = re.split(r'(?m)^      - ', workflow)
+                step = next(candidate for candidate in steps if candidate.startswith('name: ' + name + '\n'))
+                self.assertIn('set -o pipefail', step)
+                self.assertLess(step.index('scripts/check_android_compile_memory.py'),
+                                step.index('scripts/gradle_retry.py'))
+                self.assertEqual(['6144'], re.findall(r'-Xmx(\d+)m', step))
+                self.assertEqual(['768'], re.findall(r'-XX:MaxMetaspaceSize=(\d+)m', step))
+                self.assertEqual([':app:' + task], re.findall(r':app:[A-Za-z]+', step))
+                for flag in ('--no-daemon', '--max-workers=1', f'--timeout-seconds {seconds}'):
+                    self.assertIn(flag, step)
+                for bypass in ('continue-on-error:', '|| true', '--continue', ' -x '):
+                    self.assertNotIn(bypass, step)
+                self.assertIn(f'tee {memory_log}', step)
+                self.assertIn(f'-Xlog:gc:file=${{RUNNER_TEMP}}/{prefix}-gc.log:time,level,tags:filecount=2,filesize=8M', step)
+                uploads = [candidate for candidate in steps if 'actions/upload-artifact@' in candidate and 'if: always()' in candidate]
+                self.assertTrue(any(f'{prefix}-gc.log*' in candidate for candidate in uploads))
+
     def test_complete_preview_and_release_unit_suites_have_time_to_report(self):
         workflows = Path(__file__).resolve().parents[2] / '.github/workflows'
         candidates = [('geniex-preview.yml', 'Run isolated preview unit tests'),

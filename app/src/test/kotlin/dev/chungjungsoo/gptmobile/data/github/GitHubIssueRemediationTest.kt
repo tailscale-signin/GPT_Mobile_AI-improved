@@ -235,6 +235,7 @@ class GitHubIssueRemediationTest {
         val missingClosure = GitHubRequestCompletion.evaluate(task, claims, answer, receipts - "readback-2", now, issueWork = context)
         assertEquals(JsonPrimitive(false), missingClosure["completion_verified"])
         val rows = missingClosure.getValue("requirements").jsonArray.map { it.jsonObject }
+        assertFalse(rows.single { it["requirement"] == JsonPrimitive(task) }["acceptance_state"] == JsonPrimitive("PASS"))
         assertEquals(JsonPrimitive("PASS"), rows.single { it["issue_number"] == JsonPrimitive(1) }["acceptance_state"])
         assertEquals(JsonPrimitive("NOT_TESTED"), phase(rows.single { it["issue_number"] == JsonPrimitive(2) }, "CLOSURE")["state"])
     }

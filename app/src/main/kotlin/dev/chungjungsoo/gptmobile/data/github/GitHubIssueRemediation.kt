@@ -277,13 +277,11 @@ internal object GitHubIssueRemediation {
         requirement: String,
         task: String,
         context: Context?,
-        acceptance: JsonObject?,
+        issueResults: Map<String, JsonObject>,
         citedIds: Set<String>,
-        receipts: Map<String, JsonObject>,
-        now: Long
+        receipts: Map<String, JsonObject>
     ): GitHubRequestCompletion.Assessment? {
         if (context == null || !issueOnlyObligation(requirement, context.cohort.text("repository"))) return null
-        if (context.groups.isNotEmpty() && !context.closureOnly) return null
         val binding = context.cohort.text("binding")
         val repository = context.cohort.text("repository")
         val inventoryIds = (context.cohort["inventory_receipt_ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }
@@ -301,12 +299,12 @@ internal object GitHubIssueRemediation {
             }
         }
         val rows = context.groups.map { group ->
-            val mapping = acceptance?.get(GitHubRequestCompletion.id(this.requirement(group, context))) as? JsonObject
-            assess(group, context, mapping, emptySet(), false, receipts, now)
+            issueResults[this.requirement(group, context)]
+                ?: return GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, "A frozen issue has no verified phase assessment")
         }
         val incomplete = rows.firstOrNull { it["acceptance_state"] != JsonPrimitive(GitHubAcceptanceLedger.State.PASS.name) }
         return if (incomplete == null) {
-            GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.PASS, "Every issue in the frozen cohort has an authorized guarded closure and a verified subsequent live readback")
+            GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.PASS, if (context.closureOnly) "Every issue in the frozen cohort has an authorized guarded closure and a verified subsequent live readback" else "Every frozen issue has verified diagnosis, change, tests and closure")
         } else {
             GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.entries.first { it.name == incomplete.text("acceptance_state") }, incomplete.text("acceptance"))
         }

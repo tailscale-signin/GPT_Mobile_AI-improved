@@ -451,6 +451,7 @@ class ToolExecutionBudget(
                     }
                     val boundedResult = bounded(
                         result,
+                        compactCheckPage = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(tool.definition.name) == "github_context" && submittedArguments["action"] == JsonPrimitive("checks"),
                         preserveSuccessfulHandoff = tool.definition.name == DELEGATION_TOOL_NAME,
                         shareSourceBudget = !separateResultAllowance &&
                             remainingCalls()?.let { it > 0 } == true &&
@@ -668,13 +669,22 @@ class ToolExecutionBudget(
         rawResult: AgentToolResult,
         preserveSuccessfulHandoff: Boolean = false,
         shareSourceBudget: Boolean = false,
-        observationLimitBytes: Int = 64 * 1024
+        observationLimitBytes: Int = 64 * 1024,
+        compactCheckPage: Boolean = false
     ): AgentToolResult {
         // Academic acquisition must see the bounded typed page before model compaction.
         // The ordinary 64-KiB envelope replaces large pages with an excerpt wrapper,
         // hiding papers/nextCursor from the coordinator. Keep up to 256 KiB only for
         // these read-only tools; model excerpts, redacted traces and run caps stay bounded.
-        val result = ToolObservationRetention.bound(rawResult, maxBytes = observationLimitBytes)
+        // The durable observer has received the original. Only the bounded handoff uses the page projection.
+        val original = ((rawResult.retainedContent ?: rawResult.content) as? ToolResultContent.Json)?.value as? JsonObject
+        val replayResult = if (compactCheckPage && !rawResult.isError && original != null) {
+            val page = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceProjection.retainedCheckPage(original, observationLimitBytes)
+            if (page === original) rawResult else rawResult.copy(retainedContent = ToolResultContent.Json(page))
+        } else {
+            rawResult
+        }
+        val result = ToolObservationRetention.bound(replayResult, maxBytes = observationLimitBytes)
         val text = when (val value = result.content) {
             is ToolResultContent.Text -> value.text
             is ToolResultContent.Json -> value.value.toString()

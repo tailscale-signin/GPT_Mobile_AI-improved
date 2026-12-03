@@ -232,11 +232,35 @@ internal object GitHubRequestCompletion {
         val unanswered = pendingApprovals || pendingDecision
         val comparisonMissing = GitHubReviewComparison.incompleteReason(task, receipts)
         val comparisonPrerequisiteMissing = GitHubReviewComparison.comparisonIncompleteReason(task, receipts)
+        fun claimReceiptIds(claim: JsonObject): Set<String> = buildSet {
+            (claim["receipt_id"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)?.let(::add)
+            (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { source ->
+                (source["receipt_id"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)?.let(::add)
+            }
+        }
+        val issueResults = issueWork?.let { context ->
+            context.groups.associate { group ->
+                val requirement = GitHubIssueRemediation.requirement(group, context)
+                val key = id(requirement)
+                val selected = (coverage[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull?.let(claims::getOrNull) }
+                val accepted = (answer["acceptance"] as? JsonObject)?.get(key) as? JsonObject
+                requirement to GitHubIssueRemediation.assess(
+                    group,
+                    context,
+                    accepted,
+                    selected.flatMapTo(linkedSetOf(), ::claimReceiptIds),
+                    selected.isNotEmpty() && selected.all { it.text("status") in acceptedClaimStatuses },
+                    receipts,
+                    now
+                )
+            }
+        }.orEmpty()
         val rows = requirements.map { requirement ->
             val criterion = criteria.getValue(id(requirement))
             if (requirement == GitHubIssueRemediation.INVENTORY_REQUIREMENT && GitHubIssueRemediation.requested(task)) {
                 return@map GitHubIssueRemediation.inventory(issueWork)
             }
+            issueResults[requirement]?.let { return@map it }
             val selected = (coverage[id(requirement)] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }
             val selectedClaims = when {
                 id(requirement) in coverage -> selected.mapNotNull(claims::getOrNull)
@@ -247,29 +271,12 @@ internal object GitHubRequestCompletion {
                 else -> emptyList()
             }
             val acceptance = if (informational) null else (answer["acceptance"] as? JsonObject)?.get(id(requirement)) as? JsonObject
-            fun claimReceiptIds(claim: JsonObject): Set<String> = buildSet {
-                (claim["receipt_id"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)?.let(::add)
-                (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { source ->
-                    (source["receipt_id"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)?.let(::add)
-                }
-            }
             val citedReceiptIds = selectedClaims.flatMapTo(linkedSetOf(), ::claimReceiptIds)
             val acceptanceReceiptIds = acceptance?.let { mapping ->
                 listOf("implementation_receipts", "test_receipts", "operation_receipts", "verification_receipts")
                     .flatMap { key -> (mapping[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }
                     .toSet()
             }.orEmpty()
-            GitHubIssueRemediation.group(requirement, issueWork)?.let { group ->
-                return@map GitHubIssueRemediation.assess(
-                    group,
-                    requireNotNull(issueWork),
-                    acceptance,
-                    citedReceiptIds,
-                    selectedClaims.isNotEmpty() && selectedClaims.all { it.text("status") in acceptedClaimStatuses },
-                    receipts,
-                    now
-                )
-            }
             val allLinkedReceiptIds = citedReceiptIds + acceptanceReceiptIds
             val linkedReceiptIds = allLinkedReceiptIds.filterTo(linkedSetOf()) { receiptId -> receipts[receiptId]?.let { it["trusted"] == JsonPrimitive(true) && it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) } == true }
             val missingReceiptIds = allLinkedReceiptIds - linkedReceiptIds
@@ -278,7 +285,7 @@ internal object GitHubRequestCompletion {
             val recommendationClaimed = selectedClaims.any { it["kind"] == JsonPrimitive("recommendation") && it["status"] == JsonPrimitive("INFERRED") }
             val covered = claimsCovered && (!sessionReview || linkedReceiptIds.isNotEmpty()) && (!recommendationRequirement || recommendationClaimed)
             var acceptanceBranch = "ACCEPTANCE_MAPPING_REQUIRED"
-            val issueAssessment = GitHubIssueRemediation.obligationAssessment(requirement, task, issueWork, answer["acceptance"] as? JsonObject, citedReceiptIds, receipts, now)
+            val issueAssessment = GitHubIssueRemediation.obligationAssessment(requirement, task, issueWork, issueResults, citedReceiptIds, receipts)
             val reviewEvidenceRequired = informational &&
                 (implementationCoverageReview(requirement) || GitHubReviewComparison.matches(task)) &&
                 criterion.producer in setOf(

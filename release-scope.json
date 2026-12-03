@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Preserve original check receipts before replay compaction, aggregate exact per-issue proof, and distinguish an incomplete partial answer from a provider invocation failure.",
     "Recover explicitly pinned CI and check reads after bounded local failures and count only accepted microphone samples after input policy checks.",
     "Expose typed criterion proof routes and refutable, phase-specific repository index diagnoses without granting authority or treating a hypothesis as evidence.",
     "Retain scoped historical PR recovery guidance only after two independent direct replays with fresh file pages and terminal evidence.",

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f213abba9b76f8653048cd2a60a1c96d1c48594c324892342423431e6be9d830",
+  "source_digest": "1608d3ddcde57aac475918e3f0b6035b9fc161344f865355d652a68deb5ba37e",
   "file_count": 3472,
-  "indexed_line_count": 606269,
+  "indexed_line_count": 606280,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,13 +53,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 289,
-      "indexed_line_count": 53820
+      "indexed_line_count": 53830
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 104,
-      "indexed_line_count": 25507
+      "indexed_line_count": 25500
     },
     {
       "id": "mcp_plugins",
@@ -77,7 +77,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 69,
-      "indexed_line_count": 9929
+      "indexed_line_count": 9932
     },
     {
       "id": "models_and_profiles",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 377,
-      "indexed_line_count": 73908
+      "indexed_line_count": 73913
     },
     {
       "id": "research",
@@ -2426,8 +2426,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "e5991c60c956695e56fc48720bdd65a0c4aafae91dd73affb43c760c7128358d",
-      "indexed_lines": 876
+      "sha256": "1b8069db3c3bfcc0a7980d05f00a8e62a13b895c53b1296136c9fe97fff2f028",
+      "indexed_lines": 886
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",
@@ -2678,8 +2678,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "02c3613ea5041f723c2a7746c671b96de3602a759d5ca576782857efa04b3e64",
-      "indexed_lines": 2133
+      "sha256": "edf9c663b04d17ccef1cb6f48d176e81967576770cc870144c8836699c5f638b",
+      "indexed_lines": 2136
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAttachmentEncoder.kt",
@@ -3112,8 +3112,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "7ae27424cdaf7f025f7abf1204146b133fe685878568dd06823575bd4585ce86",
-      "indexed_lines": 1871
+      "sha256": "b424c59eb9542d296aaa9630a4c8677b5fd3df56dbdeda8c9aae88de127d4eba",
+      "indexed_lines": 1864
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
@@ -8411,8 +8411,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "f99f4066bde49ac68a82e0f78d6321c0a0d7c2e753b9082062824b85854987bc",
-      "indexed_lines": 509
+      "sha256": "99b137802d54f3a83952b4311b4fe884a94ff10e158b6b0309f84504632b2764",
+      "indexed_lines": 507
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLiteralCandidateIndex.kt",
@@ -8873,8 +8873,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "5722182a17b8d2abd3cf8ba8576deec12dae0b8f652b7940fd1ccb5996f9e9f9",
-      "indexed_lines": 420
+      "sha256": "3d5224a7a4fa45a5f3f25605a1ae5645feb18eacae49e7ae49c0f17f281c7ad8",
+      "indexed_lines": 427
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",

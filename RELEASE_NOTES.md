@@ -2,6 +2,8 @@
 
 ## GitHub Intelligence System 6.0
 
+- The saved check receipt retains the original response and digest. Replay uses a bounded check inventory. Bulk issue completion verifies the phases for every issue in the accepted list. Visible answers survive a message-only provider stream error without replay.
+
 - Explicitly repository-bound workflow run reads can continue when the initial context lookup fails. Commit-check and workflow-run retries recognize full SHA aliases after the same connection confirms the requested revision.
 - Microphone diagnostics count Android read attempts and exclude audio rejected during a route change from the captured-sample totals.
 

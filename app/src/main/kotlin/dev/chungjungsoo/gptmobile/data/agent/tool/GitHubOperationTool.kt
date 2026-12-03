@@ -947,13 +947,6 @@ internal class GitHubOperationTool(
             null
         }
         val retained = retainSavedView(if (frontier == null) saved else saved.copy(executionReceipt = JsonObject(saved.executionReceipt.orEmpty() + ("search_frontier" to frontier))), checkpoint)
-        if (operation == "github_context" && effectiveArguments["action"] == JsonPrimitive("checks") && !retained.isError) {
-            val original = ((retained.retainedContent ?: retained.content) as? ToolResultContent.Json)?.value as? JsonObject
-            if (original != null) {
-                val page = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceProjection.retainedCheckPage(original)
-                if (page !== original) return retained.copy(retainedContent = ToolResultContent.Json(page))
-            }
-        }
         val cursor = dev.chungjungsoo.gptmobile.data.agent.GitHubReplayRecovery.sourceRestoreCursor(callId)
         val captured = checkpoint?.second
         if (cursor == null || captured == null || retained.isError || !immutableRead(definition.name, arguments) || restorePinnedSource == null) return retained

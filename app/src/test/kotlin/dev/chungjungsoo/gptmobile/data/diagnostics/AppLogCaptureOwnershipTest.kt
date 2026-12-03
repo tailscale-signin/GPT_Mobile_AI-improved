@@ -18,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -68,7 +69,8 @@ class AppLogCaptureOwnershipTest {
 
     @Test fun checkpointTransactionTimingsRespectRollbackAndCaptureEpoch() = runBlocking {
         val database = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
-        val failure = IllegalStateException("test rollback")
+        class RollbackProbe(val marker: Any) : RuntimeException("test rollback")
+        val failure = RollbackProbe(Any())
         fun observations() = pendingRecords().filter { it.tag == "Database" && it.message.startsWith("CHECKPOINT_TRANSACTION_TIMING") }
         try {
             AppLogRecorder.setEnabled(true)
@@ -78,7 +80,8 @@ class AppLogCaptureOwnershipTest {
                     throw failure
                 }
             }.exceptionOrNull()
-            assertTrue(thrown === failure)
+            if (thrown !is RollbackProbe) throw AssertionError("The transaction did not propagate the rollback probe", thrown)
+            assertSame(failure.marker, thrown.marker)
             val row = observations().single()
             assertTrue(row.message.contains("entryWaitNanos="))
             assertTrue(row.message.contains("bodyNanos="))

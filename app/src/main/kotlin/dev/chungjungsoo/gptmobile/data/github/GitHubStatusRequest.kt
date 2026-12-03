@@ -23,7 +23,7 @@ internal object GitHubStatusRequest {
     data class DeferredRead(val call: ProviderEvent.ToolCall, val notBefore: Long)
 
     /** Base reads happen first; remaining accepted calls can follow pinned pages or health obligations. */
-    fun nextCall(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), epoch: Long? = null, task: String = "status", acceptedRepository: String? = null, remainingCalls: Int? = null, acceptedCriteria: List<String>? = null, onDeferred: (DeferredRead) -> Unit = {}): ProviderEvent.ToolCall? {
+    fun nextCall(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), epoch: Long? = null, task: String = "status", acceptedRepository: String? = null, remainingCalls: Int? = null, acceptedCriteria: List<String>? = null, protectLastPages: Boolean = true, observeCandidate: (ProviderEvent.ToolCall) -> Unit = {}, onDeferred: (DeferredRead) -> Unit = {}): ProviderEvent.ToolCall? {
         val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository)
         fun fresh(receipt: JsonObject) = GitHubStatusEvidence.fresh(receipt, now, epoch)
         fun connection(name: String) = name.substringAfter("__", "")
@@ -190,7 +190,10 @@ internal object GitHubStatusRequest {
             remainingCalls == inventory?.minimumRemainingPageReads &&
             (acceptedCriteria == null || requirements(task)[2] in acceptedCriteria)
         ) {
-            subsequentCheckPage()?.let { return it }
+            subsequentCheckPage()?.let { candidate ->
+                observeCandidate(candidate)
+                if (protectLastPages) return candidate
+            }
         }
         call(
             "github_pr",
@@ -275,11 +278,12 @@ internal object GitHubStatusRequest {
     }
 
     /** Retain the next authorized read without consuming a call or extending its ceiling. */
-    fun checkpoint(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, acceptedRepository: String?, report: JsonObject, budget: JsonObject): JsonObject {
+    fun checkpoint(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, acceptedRepository: String?, report: JsonObject, budget: JsonObject, protectLastPages: Boolean = true, compareProofPlan: Boolean = true): JsonObject {
+        var proofCandidate: ProviderEvent.ToolCall? = null
         var deferred: DeferredRead? = null
         val remaining = (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull
         val criteria = (report["requirements"] as? JsonArray)?.filterIsInstance<JsonObject>()?.mapNotNull { (it["requirement"] as? JsonPrimitive)?.contentOrNull }
-        val ready = nextCall(tools, receipts, now, epoch, task, acceptedRepository, remaining, criteria) { candidate ->
+        val ready = nextCall(tools, receipts, now, epoch, task, acceptedRepository, remaining, criteria, protectLastPages, { proofCandidate = it }) { candidate ->
             if (candidate.notBefore < (deferred?.notBefore ?: Long.MAX_VALUE)) deferred = candidate
         }
         val waiting = deferred.takeIf { ready == null }
@@ -313,6 +317,19 @@ internal object GitHubStatusRequest {
         }
         return buildJsonObject {
             put("schema", "github.status-checkpoint.v1")
+            proofCandidate?.takeIf { compareProofPlan }?.let { candidate ->
+                fun fingerprint(call: ProviderEvent.ToolCall) = GitHubEvidenceBook.digest(call.name + "\u0000" + call.arguments.toString())
+                put(
+                    "proof_scheduling",
+                    buildJsonObject {
+                        put("mode", if (protectLastPages) "READ_ONLY_COHORT" else "SHADOW")
+                        put("candidate_read_hash", fingerprint(candidate))
+                        next?.let { put("selected_read_hash", fingerprint(it)) }
+                        put("selected_candidate", next?.let { it.name == candidate.name && it.arguments == candidate.arguments } == true)
+                        put("dispatch_observed", false)
+                    }
+                )
+            }
             put("stage_budget", budget)
             val checkCost = ((report["check_inventory"] as? JsonObject)?.get("minimum_remaining_page_reads") as? JsonPrimitive)?.intOrNull
             if (!complete && checkCost != null && checkCost > 0) {

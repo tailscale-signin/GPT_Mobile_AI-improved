@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from qualify_github_engine51 import TARGETS, qualify
+from qualify_github_engine51 import ENGINE6_TARGETS, TARGETS, qualify
 
 
 class EngineeringQualificationTests(unittest.TestCase):
@@ -33,6 +33,18 @@ class EngineeringQualificationTests(unittest.TestCase):
         path = self.root / 'manifest.json'
         path.write_text(json.dumps(dict(schema='github.engine51.cohort.v1', tested_sha=self.sha, units=self.units)))
         return qualify(path, self.sha)['metrics']
+
+    def test_engine6_requires_its_own_review_and_cannot_promote_unmeasured_gates(self):
+        manifest = self.root / 'manifest.json'
+        manifest.write_text(json.dumps(dict(schema='github.engine6.cohort.v1', tested_sha=self.sha, units={})))
+        report = qualify(manifest, self.sha)
+        self.assertEqual('github.engine6.qualification.v1', report['schema'])
+        self.assertEqual(set(ENGINE6_TARGETS), set(report['metrics']))
+        self.assertTrue(all(row['status'] == 'NOT_MEASURED' for row in report['metrics'].values()))
+        self.add('duplicate_mutations', 'wrong-version', True, False)
+        manifest.write_text(json.dumps(dict(schema='github.engine6.cohort.v1', tested_sha=self.sha, units=self.units)))
+        with self.assertRaises(ValueError):
+            qualify(manifest, self.sha)
 
     def test_thresholds_inclusively_and_no_vacuous_success(self):
         for index in range(5):

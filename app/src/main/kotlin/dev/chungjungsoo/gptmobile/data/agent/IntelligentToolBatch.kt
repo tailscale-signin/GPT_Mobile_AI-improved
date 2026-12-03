@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts
 import kotlinx.coroutines.CancellationException
@@ -8,7 +9,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /** Scheduling metadata is local policy, never authority supplied by a model or a repository. */
 internal data class ToolBatchNode(
@@ -128,6 +131,86 @@ internal fun contextRefreshPrerequisite(
         return first.callId.takeIf { last.dispatched && !last.isError }
     }
     return null
+}
+
+/** A local revision rejection never dispatched a read. Re-open it once only after a later,
+ * directly observed status confirms the bound repository and immutable SHA on the same connection. */
+internal fun recoveredPinnedRead(
+    nodes: List<ToolBatchNode>,
+    admission: ToolBatchPlan,
+    used: Map<String, Int>,
+    exchanges: List<AgentToolExchange>,
+    repositoryFor: (String) -> String?
+): String? {
+    val node = nodes.singleOrNull() ?: return null
+    val call = node.call
+    if (!node.parallelRead || node.dependencies.isNotEmpty() || call.callId !in admission.perToolSuppressedIds) return null
+    if (GitHubOperationTool.operationName(call.name) !in setOf("github_read", "github_context", "github_ci", "github_search")) return null
+    val key = toolRepeatKey(call)
+    val limit = admission.repeatLimitSnapshots[call.callId]?.snapshot ?: return null
+    if (limit.batchAdmissions != 0 || limit.priorAdmissions != limit.limit || used[key] != limit.limit) return null
+    val head = (call.arguments["commit_sha"] as? JsonPrimitive)?.content?.takeIf { it.matches(Regex("[a-f0-9]{40}")) } ?: return null
+    val repository = repositoryFor(call.name)?.takeIf { it.isNotBlank() } ?: return null
+    val parts = repository.split('/')
+    if (parts.size != 2 || parts.any(String::isBlank)) return null
+    if (listOf("owner", "repo").zip(parts).any { (field, value) -> field in call.arguments && !(call.arguments[field] as? JsonPrimitive)?.content.equals(value, true) }) return null
+    val contextName = "github_context" + call.name.substringAfter("__", "").takeIf(String::isNotBlank)?.let { "__$it" }.orEmpty()
+    if (!repository.equals(repositoryFor(contextName), true)) return null
+    var rejected = 0
+    var confirmed = false
+    val seen = mutableSetOf<String>()
+    for (exchange in exchanges) {
+        val prior = exchange.calls.filter { it.name == call.name && it.arguments == call.arguments }
+        for (attempt in prior) {
+            val result = exchange.results.singleOrNull { it.callId == attempt.callId } ?: return null
+            if (attempt.callId == call.callId ||
+                !seen.add(attempt.callId) ||
+                !result.isError ||
+                result.dispatched ||
+                result.sharedResult ||
+                result.executionReceipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
+                result.errorCode !in setOf("GITHUB_REF_UNAVAILABLE", "GITHUB_REPOSITORY_UNAVAILABLE")
+            ) {
+                return null
+            }
+            rejected++
+            confirmed = false
+        }
+        if (confirmed &&
+            exchange.calls.any {
+                it.name.substringAfter("__", "") == call.name.substringAfter("__", "") &&
+                    (!GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) || it.name == contextName && it.arguments["action"] == JsonPrimitive("resolve"))
+            }
+        ) {
+            confirmed = false
+        }
+        // Ordering within a parallel round cannot prove a rejection preceded a repair.
+        if (prior.isNotEmpty() || rejected != limit.limit || exchange.calls.size != 1) continue
+        val refresh = exchange.calls.single()
+        if (refresh.name != contextName || refresh.arguments["action"] !in setOf(JsonPrimitive("status"), JsonPrimitive("resolve"))) continue
+        confirmed = false
+        val response = exchange.results.singleOrNull { it.callId == refresh.callId } ?: continue
+        val proof = response.executionReceipt ?: continue
+        if (response.isError ||
+            !response.dispatched ||
+            response.sharedResult ||
+            response.outputBudgetExhausted ||
+            proof["schema"] != JsonPrimitive("github.dispatch.v1") ||
+            proof["phase"] != JsonPrimitive("OBSERVED") ||
+            proof["parent_result_successful"] != JsonPrimitive(true) ||
+            proof["mutation_requests"] != JsonPrimitive(0) ||
+            (proof["read_response_observations"] as? JsonPrimitive)?.intOrNull?.let { it > 0 } != true ||
+            listOf("call_id", "saved_view_source_call_id").any { it in proof && proof[it] != JsonPrimitive(refresh.callId) }
+        ) {
+            continue
+        }
+        val scope = proof["resource_context"] as? JsonObject ?: continue
+        if (!listOf("owner", "repo").zip(parts).all { (field, value) -> (scope[field] as? JsonPrimitive)?.content.equals(value, true) }) continue
+        val raw = ((response.retainedContent ?: response.content) as? ToolResultContent.Json)?.value as? JsonObject ?: continue
+        val data = GitHubSemanticSummary.data(raw)
+        confirmed = data["commit_sha"] == JsonPrimitive(head) && raw["observationTruncated"] != JsonPrimitive(true) && data["observationTruncated"] != JsonPrimitive(true)
+    }
+    return call.callId.takeIf { confirmed && rejected == limit.limit }
 }
 
 /** One collection owns one window; feedback survives rounds without crossing runs or profiles. */

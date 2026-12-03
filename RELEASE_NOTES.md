@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Intelligence System 6.0 scheduling and qualification
+
+Add shadow comparison and opt-in read-only cohorts for proof scheduling, permit a single pinned read after directly observed revision recovery, and qualify 6.0 with versioned regression and reviewed-cohort suites.
+
 ## Intelligence System 6.0 voice install diagnostics
 
 Retain the first voice-install worker failure for its owner, report the failed worker stage and a closed cause without exception text, and negotiate that diagnostic field with the report receiver.

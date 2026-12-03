@@ -1969,7 +1969,12 @@ class AgentRunner(
         )
         val initialAdmission = planAdmission()
         val refreshContext = contextRefreshPrerequisite(dependencyPlan, initialAdmission, toolCallsByName, exchanges, batchAllowance)
-        val admission = refreshContext?.let(::planAdmission) ?: initialAdmission
+        val recoveredRead = if (limits.githubTask && batchAllowance > 0 && refreshContext == null) {
+            recoveredPinnedRead(dependencyPlan, initialAdmission, toolCallsByName, exchanges) { toolsForBatch[it]?.definition?.githubSelectedRepository }
+        } else {
+            null
+        }
+        val admission = (refreshContext ?: recoveredRead)?.let(::planAdmission) ?: initialAdmission
         val observedAdmission = repeatAdmissionHistory.capture(admission, calls, restoredRetained, restoredCompleted.keys)
         val plan = dependencyClosedPlan(observedAdmission, dependencyPlan, restoredRetained)
         val executableCalls = plan.executable

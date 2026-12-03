@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Engine 5 regression scenarios once against a clean checkout and export per-scenario JUnit evidence."""
+"""Run versioned GitHub intelligence regression scenarios once against a clean checkout and export per-scenario JUnit evidence."""
 import argparse
 import datetime
 import json
@@ -40,6 +40,18 @@ SCENARIOS = {
 }
 
 
+ENGINE6_SCENARIOS = {
+    **SCENARIOS,
+    'page_17_two_resumers': 'github.GitHubReviewInventoryTest.readDeadlineAtPageSeventeenRetainsProgressAcrossTwoResumes',
+    'typed_deadline': 'github.GitHubReviewProgressTest.widePullTimeoutGetsOneMetadataReadAndRetainsItsCauseIfThatReadTimesOut',
+    'thousand_and_one_checks': 'github.GitHubStatusCorrectnessTest.oversizedProducerMetadataRetainsEveryCheckAcrossElevenPages',
+    'read_proof_shadow': 'github.GitHubStatusCorrectnessTest.reserveTheLastAffordableCheckPagesOnlyForAnAcceptedRequirement',
+    'local_rejection_recovery': 'agent.ToolBatchPlannerTest.onlyANewBoundStatusMayReopenThreeUnsentRevisionPrechecks',
+    'graph_decode_or_validation': 'github.GatewayRepositoryIndexMirrorTest.corruptRecordCannotReplaceAValidMap',
+    'voice_worker_first_cause': 'voice.VoiceInstallObservationTest.terminalWorkerCallbackRetainsTheFirstFailureUntilANewAttemptStarts',
+}
+
+
 def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
 
@@ -61,12 +73,14 @@ def outcome(selector, started):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--engine', choices=('5', '6'), default='5')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--gradle', default=str(ROOT / 'gradlew'))
     parser.add_argument('--pr-number', type=int)
     parser.add_argument('--pr-base-sha')
     parser.add_argument('--pr-head-sha')
     args = parser.parse_args()
+    scenarios = ENGINE6_SCENARIOS if args.engine == '6' else SCENARIOS
     sha = git('rev-parse', 'HEAD')
     if git('status', '--porcelain'):
         parser.error('A clean checkout is required to bind the run to its tested revision.')
@@ -80,7 +94,7 @@ def main():
              'version_code': int(re.search(r'versionCode = (\d+)', build_script)[1])}
     started = time.time_ns()
     command = [args.gradle, ':app:testDebugUnitTest', '--rerun']
-    for selector in SCENARIOS.values():
+    for selector in scenarios.values():
         command += ['--tests', PACKAGE + selector]
     launch_error = None
     try:
@@ -91,10 +105,10 @@ def main():
     stable = git('rev-parse', 'HEAD') == sha and not git('status', '--porcelain')
     if not stable or launch_error:
         state = 'SOURCE_CHANGED' if not stable else 'NOT_EXECUTED'
-        results = dict.fromkeys(SCENARIOS, state)
+        results = dict.fromkeys(scenarios, state)
     else:
-        results = {name: outcome(selector, started) for name, selector in SCENARIOS.items()}
-    report = {'suite': 'github.engine5.regression.v1', 'capture_id': str(uuid.uuid4()),
+        results = {name: outcome(selector, started) for name, selector in scenarios.items()}
+    report = {'suite': f'github.engine{args.engine}.regression.v1', 'capture_id': str(uuid.uuid4()),
               'captured_at': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'repository': 'tailscale-signin/GPT_Mobile_AI-improved',
               'source_sha': sha, 'tested_sha': sha if stable and any(s in ('PASSED', 'FAILED') for s in results.values()) else None,
               'build': build, 'pr': {'number': args.pr_number, 'base_sha': args.pr_base_sha, 'head_sha': args.pr_head_sha,

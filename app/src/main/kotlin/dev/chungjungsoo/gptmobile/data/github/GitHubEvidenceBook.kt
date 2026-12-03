@@ -65,6 +65,38 @@ internal class GitHubEvidenceBook(
     private var overflow = false
     private val authorizationDigest = authorizationRevision?.takeIf(String::isNotBlank)?.let(::digest)
     private val taskJournal = GitHubTaskContractJournal(binding, repository, load, save, exists = retainedRecordExists, validate = ::validateTaskRefinement)
+    internal val readProofMode by lazy {
+        val bucket = digest("github-read-proof-cohort-v1\u0000$binding").take(8).toLong(16) % 100
+        if (nextActionMode == GitHubNextActionMode.ACTIVE && bucket >= dev.chungjungsoo.gptmobile.BuildConfig.GITHUB_READ_PROOF_COHORT_PERCENT) {
+            GitHubNextActionMode.SHADOW
+        } else {
+            nextActionMode
+        }
+    }
+
+    internal suspend fun recordStatusProofChoice(candidate: ProviderEvent.ToolCall, selected: ProviderEvent.ToolCall?, selectedEpoch: Long, remaining: Int?) = mutex.withLock {
+        if (epoch != selectedEpoch || readProofMode == GitHubNextActionMode.LEGACY) return@withLock
+        val record = buildJsonObject {
+            put("schema", "github.status-proof-choice.v1")
+            put("mode", readProofMode.name)
+            put("epoch", epoch)
+            candidate.arguments["commit_sha"]?.let { put("commit_sha", it) }
+            remaining?.let { put("remaining_calls", it) }
+            put("candidate_read_hash", digest(candidate.name + "\u0000" + candidate.arguments))
+            selected?.let { put("selected_read_hash", digest(it.name + "\u0000" + it.arguments)) }
+            put("selected_candidate", selected != null && selected.name == candidate.name && selected.arguments == candidate.arguments)
+            put("dispatch_observed", false)
+        }
+        try {
+            saveCurrent("status_proof_choice", record)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Shadow telemetry cannot stop an otherwise authorized read. A missing record supplies no qualification evidence.
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHub", "STATUS_PROOF_CHOICE_NOT_RETAINED", "W")
+        }
+    }
+
     private val fixturePreflightId = "fixture_preflight_" + digest(binding).take(24)
     private val fixtureKnownPreflightId = "fixture_preflight_known_" + digest(binding).take(24)
     private val fixtureClassificationId = "fixture_classification_current_" + digest(binding).take(24)

@@ -8,6 +8,56 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolBatchPlannerTest {
+    @Test fun onlyANewBoundStatusMayReopenThreeUnsentRevisionPrechecks() {
+        val head = "a".repeat(40)
+        val call = ProviderEvent.ToolCall(
+            "retry",
+            "github_context__one",
+            buildJsonObject {
+                put("action", "checks")
+                put("commit_sha", head)
+            }
+        )
+        val nodes = listOf(ToolBatchNode(call, emptySet(), true))
+        val used = mapOf(toolRepeatKey(call) to 3)
+        val admission = planToolBatch(listOf(call), 1, setOf(call.name), used, emptySet(), 8) { it.name }
+        val prior = (1..3).map { index ->
+            val attempt = call.copy(callId = "prior-$index")
+            val rejected = AgentToolResult(attempt.callId, ToolResultContent.Text(""), isError = true, dispatched = false, errorCode = "GITHUB_REF_UNAVAILABLE")
+            AgentToolExchange(listOf(attempt), listOf(rejected))
+        }
+        val refresh = call.copy(callId = "observed", arguments = buildJsonObject { put("action", "status") })
+        val observed = AgentToolResult(
+            refresh.callId,
+            ToolResultContent.Json(buildJsonObject { put("commit_sha", head) }),
+            isError = false,
+            executionReceipt = buildJsonObject {
+                put("schema", "github.dispatch.v1")
+                put("phase", "OBSERVED")
+                put("parent_result_successful", true)
+                put("call_id", refresh.callId)
+                put("read_response_observations", 1)
+                put("mutation_requests", 0)
+                put(
+                    "resource_context",
+                    buildJsonObject {
+                        put("owner", "o")
+                        put("repo", "r")
+                    }
+                )
+            }
+        )
+        val confirmation = AgentToolExchange(listOf(refresh), listOf(observed))
+        fun reopen(history: List<AgentToolExchange>, repo: String = "o/r") = recoveredPinnedRead(nodes, admission, used, history) { repo }
+        assertEquals(call.callId, reopen(prior + confirmation))
+        assertEquals(null, reopen(prior))
+        assertEquals(null, reopen(listOf(confirmation) + prior))
+        assertEquals(null, reopen(prior + confirmation, "o/another"))
+        assertEquals(null, reopen(prior + confirmation.copy(results = listOf(observed.copy(sharedResult = true)))))
+        assertEquals(null, reopen(prior.dropLast(1) + prior.last().copy(results = listOf(prior.last().results.single().copy(dispatched = true))) + confirmation))
+        assertEquals(null, reopen(prior + confirmation + prior.first()))
+    }
+
     @Test fun savedEvidencePaginationDoesNotConsumeTheSameInvocationRepeatLimit() {
         val first = ProviderEvent.ToolCall("first", "read_recovery_context", buildJsonObject { put("offset", 0) })
         val next = first.copy(callId = "next", arguments = buildJsonObject { put("offset", 8000) })

@@ -1,0 +1,28 @@
+# GitHub Intelligence System 6.0
+
+A branch review and a release have different completion criteria. A branch review needs source evidence for its accepted comparison. A release needs observed publication of the tested revision. A successful tool call can contribute to either task only when its result satisfies an accepted requirement.
+
+## Execution and evidence
+
+| Boundary | Runtime behavior | Evidence that qualifies it |
+|---|---|---|
+| PR inventory | Read bounded groups of pages for an exact repository, PR, base and head. Serialize concurrent collectors for the same scoped comparison and validate saved pages on resume. | Terminal unique path count matches the declared count. An intermediate page or metadata-only timeout recovery leaves comparison coverage incomplete. |
+| Status evidence | Project check identities and states before display truncation. Track check runs and commit statuses separately. Record missing observations against their accepted requirement IDs. | Contiguous pages with valid identities, consistent totals and a matching commit. A reported zero differs from an unavailable result. |
+| Proof scheduling | Calculate the minimum remaining page reads from the largest outstanding inventory and the observed page size. A directly affordable last window may go to a pinned continuation. | The selected connection exposes the read, the bound criterion needs it and the caller still has allowance. Changed inventory or unavailable totals leave the cost unknown. |
+| Local rejection | A subsequent direct repository observation can reopen one exact pinned read after three local revision prechecks. | Earlier attempts were unsent and their identities are unique. The later status or resolution confirmed the repository, connection and SHA. |
+| Index recovery | Distinguish response decoding, record decoding, page validation, cache reads, shard writes, manifest writes and cleanup. | An original index acceptance or a verified local manifest has its own receipt. A successful HTTP response alone supplies neither. |
+| Voice install | Bind worker failures to their attempt. Preserve their first stage across repeated scheduler callbacks. Negotiate the closed diagnostic field with the report service. | Transfer progress, install completion, first presented PCM and device inference remain separate observations. |
+
+## Rollout
+
+The existing next-action settings control eligibility. Legacy mode keeps its existing status read order. Shadow mode records a candidate and the read selected from the same snapshot. For Active mode, the Android build property `githubReadProofCohortPercent` selects a percentage of stable task bindings for read-only proof scheduling. The default of zero starts in shadow. Changing this percentage does not authorize a write or increase a task's allowance.
+
+Shadow decision records contain read hashes, remaining allowance, epoch and commit. They describe a choice. Dispatch receipts and terminal observations measure its outcome. Prioritize an uncertain mutation's existing reconciliation path before a dependent write. On branch movement, obtain fresh PR, CI and release evidence for the new head.
+
+## Qualification
+
+From a clean checkout, run `python3 scripts/benchmark_github_engine5.py --engine 6 --output /tmp/github-engine6.json`. Supply `--pr-number`, `--pr-base-sha` and `--pr-head-sha` together to bind the result to a PR. The suite extends the existing JVM cases with interrupted and concurrent inventory reads, 1,001 checks, shadow scheduling, local rejection recovery, graph failures and voice worker ownership.
+
+Review original observations at the candidate SHA and freeze the roster of eligible units before scoring. Use `python3 scripts/qualify_github_engine51.py manifest.json --tested-sha SHA` with the `github.engine6.cohort.v1` schema and `github.engine6.review.v1` records. The scorer separates missing observations, excluded units, examined units and positive outcomes. A stale-head qualification, duplicate remote effect or false verification fails its gate. Eligible interrupted reads must resume at their recorded boundary. A genuine permission or user stop must persist until its condition changes.
+
+Device qualification requires a matched run on Android 16 with the ASUS ROG Phone 9 Pro. Record effective inference provider, cold and interrupted install outcomes, input silencing, fallback before first PCM, and captions on/off using the same voice and sentence. Preserve device, build, test conditions and measurement denominators. Keep the PR, merged-main and signed-release revisions alongside their respective results.

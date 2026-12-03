@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Score a frozen, independently reviewed observation cohort for the nine Engine 5.1 targets."""
+"""Score a frozen, independently reviewed Engine 5.1 or Engine 6.0 cohort at its tested revision."""
 import argparse
 import hashlib
 import json
@@ -20,6 +20,14 @@ TARGETS = {
     'silent_interruptions': ('count', '==', 0, 'accepted_task_examined', 'interrupted_without_durable_state'),
     'budget_violations': ('count', '==', 0, 'accepted_budget_examined', 'exceeded_accepted_budget'),
 }
+ENGINE6_TARGETS = {
+    **TARGETS,
+    'stale_head_qualification': ('count', '==', 0, 'revision_qualification_examined', 'superseded_head_counted'),
+    'read_resume_boundary': ('percent', '==', 100, 'eligible_read_interruption', 'resumed_at_recorded_boundary'),
+    'user_and_permission_stops': ('percent', '==', 100, 'blocked_condition_examined', 'held_until_condition_changed'),
+    'read_cause_retention': ('percent', '==', 100, 'typed_interruption_examined', 'original_cause_retained'),
+}
+
 DIGEST = re.compile(r'[0-9a-f]{64}')
 
 
@@ -43,9 +51,12 @@ def bounded_object(path, limit):
 
 def qualify(manifest_path, tested_sha):
     manifest, cohort_digest = bounded_object(manifest_path, 4 * 1024 * 1024)
+    schema = manifest.get('schema')
+    suite = 'github.engine6' if schema == 'github.engine6.cohort.v1' else 'github.engine51'
+    targets = ENGINE6_TARGETS if suite == 'github.engine6' else TARGETS
     if (not re.fullmatch(r'[a-f0-9]{40}', tested_sha) or manifest.get('tested_sha') != tested_sha
-            or manifest.get('schema') != 'github.engine51.cohort.v1'
-            or not isinstance(manifest.get('units'), dict) or set(manifest['units']) - TARGETS.keys()):
+            or schema != suite + '.cohort.v1'
+            or not isinstance(manifest.get('units'), dict) or set(manifest['units']) - targets.keys()):
         raise ValueError('Invalid qualification cohort, metrics or tested revision')
     verified_sources = set()
 
@@ -66,7 +77,7 @@ def qualify(manifest_path, tested_sha):
         return True
 
     metrics = {}
-    for name, (unit, comparison, target, eligibility, observation) in TARGETS.items():
+    for name, (unit, comparison, target, eligibility, observation) in targets.items():
         expected = manifest['units'].get(name, {})
         if not isinstance(expected, dict) or len(expected) > 10000:
             raise ValueError('Invalid metric cohort')
@@ -84,7 +95,7 @@ def qualify(manifest_path, tested_sha):
             except FileNotFoundError:
                 incomplete += 1
                 continue
-            if (actual != digest or row.get('schema') != 'github.engine51.review.v1'
+            if (actual != digest or row.get('schema') != suite + '.review.v1'
                     or row.get('tested_sha') != tested_sha or row.get('metric') != name
                     or row.get('unit_id') != identity):
                 raise ValueError('Reviewed observation failed its content or scope binding')
@@ -109,7 +120,7 @@ def qualify(manifest_path, tested_sha):
             status = 'MISSED'
         metrics[name] = dict(status=status, value=value, unit=unit, comparison=comparison, target=target,
                              examined=examined, positive=positive, missing=incomplete, excluded=excluded)
-    return dict(schema='github.engine51.qualification.v1', scope='REVIEWED_COHORT_ONLY',
+    return dict(schema=suite + '.qualification.v1', scope='REVIEWED_COHORT_ONLY',
                 tested_sha=tested_sha, cohort_sha256=cohort_digest, metrics=metrics)
 
 

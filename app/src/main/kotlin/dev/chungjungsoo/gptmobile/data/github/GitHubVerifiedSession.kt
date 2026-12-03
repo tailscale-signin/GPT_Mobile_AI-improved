@@ -807,8 +807,12 @@ internal class GitHubVerifiedSession(
             val acceptedRepository = (contract?.get("repository") as? JsonPrimitive)?.contentOrNull
             val criteria = (contract?.get("acceptance_criteria") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             var deferred: GitHubStatusRequest.DeferredRead? = null
-            val ready = if (remainingToolCalls()?.let { it > 0 } != false) {
-                GitHubStatusRequest.nextCall(tools, receipts, now(), epoch, task, acceptedRepository, remainingToolCalls(), criteria) { candidate ->
+            var candidateRead: ProviderEvent.ToolCall? = null
+            var choiceEpoch = epoch
+            var available = remainingToolCalls()
+            val mode = evidence.readProofMode
+            val ready = if (available?.let { it > 0 } != false) {
+                GitHubStatusRequest.nextCall(tools, receipts, now(), epoch, task, acceptedRepository, available, criteria, mode == GitHubNextActionMode.ACTIVE, { candidateRead = it }) { candidate ->
                     if (candidate.notBefore < (deferred?.notBefore ?: Long.MAX_VALUE)) deferred = candidate
                 }
             } else {
@@ -823,8 +827,12 @@ internal class GitHubVerifiedSession(
                 validatePublication()
                 if (remainingToolCalls() == 0 || evidence.taskAdmissionFailure() != null || evidence.remainingTaskMillis() == 0L) return@let null
                 val (current, currentEpoch) = evidence.snapshot()
-                GitHubStatusRequest.nextCall(tools, current, now(), currentEpoch, task, acceptedRepository, remainingToolCalls(), criteria)
+                candidateRead = null
+                choiceEpoch = currentEpoch
+                available = remainingToolCalls()
+                GitHubStatusRequest.nextCall(tools, current, now(), currentEpoch, task, acceptedRepository, available, criteria, mode == GitHubNextActionMode.ACTIVE, { candidateRead = it })
             }
+            candidateRead?.let { evidence.recordStatusProofChoice(it, next, choiceEpoch, available) }
             if (next != null) {
                 lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
                 emit(next)
@@ -1568,7 +1576,7 @@ internal class GitHubVerifiedSession(
         val budget = GitHubStatusRequest.budget(evidence.stageBudget(receipts, remainingToolCalls(), 0))
         withContext(computationDispatcher) {
             GitHubEvidencePolicy.status(receipts, now(), epoch, task, acceptedCriteria, acceptedRepository)?.let { (text, report) ->
-                val checkpoint = GitHubStatusRequest.checkpoint(statusPlanTools.ifEmpty { authorizedTools }, receipts, now(), epoch, task, acceptedRepository, report, budget)
+                val checkpoint = GitHubStatusRequest.checkpoint(statusPlanTools.ifEmpty { authorizedTools }, receipts, now(), epoch, task, acceptedRepository, report, budget, evidence.readProofMode == GitHubNextActionMode.ACTIVE, evidence.readProofMode != GitHubNextActionMode.LEGACY)
                 val stop = checkpoint.getValue("stop_reason") as JsonObject
                 val notice = if (stop["code"] == JsonPrimitive("TOOL_BUDGET_EXHAUSTED")) "\n\n**Collection stopped:** ${(stop["detail"] as JsonPrimitive).content}" else ""
                 (text + notice) to JsonObject(report + mapOf("stage_budget" to budget, "status_checkpoint" to checkpoint, "stop_reason" to stop))

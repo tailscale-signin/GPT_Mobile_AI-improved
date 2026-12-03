@@ -180,6 +180,9 @@ extensions.configure<ApplicationExtension> {
     // AGP's built-in Kotlin compiler does not consume Kotlin files added to Java source roots.
     sourceSets.getByName("main").kotlin.directories += if (geniexRuntime) "src/geniex/kotlin" else "src/litertOnly/kotlin"
     defaultConfig {
+        val proofCohort = providers.gradleProperty("githubReadProofCohortPercent").getOrElse("0").toInt()
+        require(proofCohort in 0..100) { "githubReadProofCohortPercent must be between 0 and 100." }
+        buildConfigField("int", "GITHUB_READ_PROOF_COHORT_PERCENT", proofCohort.toString())
         buildConfigField("boolean", "LOCAL_INFERENCE_PROCESS", (providers.gradleProperty("localInferenceProcess").orNull != "false").toString())
         applicationId = if (geniexRuntime) "dev.melo.gptmobile.improved.geniex" else "dev.melo.gptmobile.improved"
         buildConfigField("boolean", "GENIEX_ENABLED", geniexRuntime.toString())

@@ -103,6 +103,10 @@ class GitHubStatusCorrectnessTest {
         val budgeted = GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 10, acceptedCriteria = listOf(criterion))
         assertEquals(JsonPrimitive(2), budgeted?.arguments?.get("page"))
         assertEquals(JsonPrimitive(head), budgeted?.arguments?.get("commit_sha"))
+        val shadow = mutableListOf<ProviderEvent.ToolCall>()
+        val selected = GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 10, acceptedCriteria = listOf(criterion), protectLastPages = false, observeCandidate = shadow::add)
+        assertEquals(JsonPrimitive("list"), selected?.arguments?.get("action"))
+        assertEquals(budgeted?.arguments, shadow.single().arguments)
         for (unreserved in listOf(
             GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 9),
             GitHubStatusRequest.nextCall(tools, records, now, 0, remainingCalls = 10, acceptedCriteria = listOf("another criterion"))

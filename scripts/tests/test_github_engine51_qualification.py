@@ -34,6 +34,32 @@ class EngineeringQualificationTests(unittest.TestCase):
         path.write_text(json.dumps(dict(schema='github.engine51.cohort.v1', tested_sha=self.sha, units=self.units)))
         return qualify(path, self.sha)['metrics']
 
+    def test_engine6_costs_use_all_frozen_tasks_and_do_not_invent_missing_timing(self):
+        units = {}
+        for unit, proofs, calls, latency in [('a', 0, 7, 20), ('b', 2, 3, 100)]:
+            row = dict(schema='github.engine6.resources.v1', tested_sha=self.sha, unit_id=unit,
+                       scenario='large_pr', device='android16', evidence_sha256=[self.source],
+                       verified_requirements=proofs, dispatched_calls=calls, time_to_verdict_ms=latency,
+                       pages_refetched=0)
+            body = json.dumps(row).encode()
+            digest = hashlib.sha256(body).hexdigest()
+            (self.root / (digest + '.json')).write_bytes(body)
+            units[unit] = digest
+        manifest = self.root / 'manifest.json'
+        def measure():
+            manifest.write_text(json.dumps(dict(schema='github.engine6.cohort.v1', tested_sha=self.sha,
+                units={}, resource_strata=[dict(scenario='large_pr', device='android16', units=units)])))
+            return qualify(manifest, self.sha)['resource_scorecard'][0]
+        row = measure()
+        self.assertEqual((5, 100, 0), (row['calls_per_verified_requirement'], row['p95_verdict_ms'], row['pages_refetched']))
+        self.assertIsNone(row['p95_first_evidence_ms'])
+        self.assertIsNone(row['tokens_per_verified_requirement'])
+        units['missing'] = None
+        row = measure()
+        self.assertIsNone(row['p95_verdict_ms'])
+        self.assertEqual(2, row['observed_units']['dispatched_calls'])
+        self.assertEqual(3, row['frozen_units'])
+
     def test_engine6_requires_its_own_review_and_cannot_promote_unmeasured_gates(self):
         manifest = self.root / 'manifest.json'
         manifest.write_text(json.dumps(dict(schema='github.engine6.cohort.v1', tested_sha=self.sha, units={})))

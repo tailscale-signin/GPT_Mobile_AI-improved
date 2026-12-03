@@ -45,6 +45,7 @@ ENGINE6_SCENARIOS = {
     'page_17_two_resumers': 'github.GitHubReviewInventoryTest.readDeadlineAtPageSeventeenRetainsProgressAcrossTwoResumes',
     'typed_deadline': 'github.GitHubReviewProgressTest.widePullTimeoutGetsOneMetadataReadAndRetainsItsCauseIfThatReadTimesOut',
     'thousand_and_one_checks': 'github.GitHubStatusCorrectnessTest.oversizedProducerMetadataRetainsEveryCheckAcrossElevenPages',
+    'sixteen_claims_eight_criteria': 'github.GitHubStatusCorrectnessTest.sixteenVerifiedPullFactsCannotCompleteEightUnwitnessedRequirements',
     'read_proof_shadow': 'github.GitHubStatusCorrectnessTest.reserveTheLastAffordableCheckPagesOnlyForAnAcceptedRequirement',
     'local_rejection_recovery': 'agent.ToolBatchPlannerTest.onlyANewBoundStatusMayReopenThreeUnsentRevisionPrechecks',
     'causal_index_scope': 'diagnostics.DiagnosticFailureSummaryTest.causalIndexKeepsTheOriginalCodeAndRejectsOtherRunsAndAmbiguousReportIds',

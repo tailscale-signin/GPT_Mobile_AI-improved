@@ -81,6 +81,21 @@ class GitHubStatusCorrectnessTest {
         assertNull(GitHubEvidencePolicy.status(emptyMap(), now, 0, health))
     }
 
+    @Test fun sixteenVerifiedPullFactsCannotCompleteEightUnwitnessedRequirements() {
+        val records = base(listOf(pull(91), pull(92))).filterKeys { it == "prs" }
+        val accepted = (1..8).map { "Inspect changed implementation and test source for accepted criterion $it" }
+        val (_, report) = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, "status", accepted))
+        assertEquals(JsonPrimitive(16), report["displayed_status_claims"])
+        assertEquals(JsonPrimitive(16), report["verified_claim_count"])
+        val remaining = report.getValue("remaining_requirements").jsonArray
+        assertEquals(8, remaining.size)
+        assertTrue(remaining.all { row -> row.jsonObject.getValue("receipt_ids").jsonArray.isEmpty() })
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        val checkpoint = GitHubStatusRequest.checkpoint(tools, records, now, 0, "status", null, report, buildJsonObject { put("remaining_calls", 0) })
+        assertEquals(8, checkpoint.getValue("remaining_requirement_ids").jsonArray.size)
+        assertEquals(JsonPrimitive(false), checkpoint["plan_complete"])
+    }
+
     @Test fun denseCheckPagesRetainExactRowIdentitiesAndAttemptNumbers() {
         val source = checks(1, 100, 100)
         val details = source.getValue("check_details").jsonObject

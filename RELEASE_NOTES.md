@@ -1,24 +1,12 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
-## Intelligence System 6.0 resume and diagnostics
+## GitHub Intelligence System 6.0
 
-Resume interrupted read-only inventories once per explicit user turn on the same PR and revision pair, retain cooldown and replay boundaries, show check-page shortfalls, and export a compact run-bound causal report index.
-
-## Intelligence System 6.0 scheduling and qualification
-
-Add shadow comparison and opt-in read-only cohorts for proof scheduling, permit a single pinned read after directly observed revision recovery, and qualify 6.0 with versioned regression and reviewed-cohort suites.
-
-## Intelligence System 6.0 voice install diagnostics
-
-Retain the first voice-install worker failure for its owner, report the failed worker stage and a closed cause without exception text, and negotiate that diagnostic field with the report receiver.
-
-## Intelligence System 6.0 evidence and index recovery
-
-Protect the final affordable check pages for an accepted status requirement, record the remaining read cost, and distinguish graph response decoding, page integrity, storage and transfer cleanup in index recovery.
-
-## Intelligence System 6.0 review recovery
-
-Resume pinned PR inventories in bounded batches using validated cached pages and preserve READ_DEADLINE through comparison failure reporting. Reduce oversized commit-check receipts to exact inventory fields before generic truncation. Both paths preserve incomplete verdicts.
+- Large PR reviews save validated file pages against the exact base and head. A resumed review starts from the first missing page. A new user turn can reopen a timed-out read after its cooldown.
+- Commit status retains check identities before compacting verbose output. The status report shows remaining proof and the minimum number of additional page reads.
+- Read-only scheduling starts in shadow mode. Versioned regression and cohort reports measure false verification, stale revisions, interrupted reads and resource costs.
+- Repository indexing distinguishes response or record decoding from page validation, storage and manifest cleanup. Voice installation preserves its first worker failure and the stage where it occurred.
+- Diagnostic exports include a compact index of reports for the selected run, with original failure codes when available.
 
 ## Pocket Multilingual speech and captions
 

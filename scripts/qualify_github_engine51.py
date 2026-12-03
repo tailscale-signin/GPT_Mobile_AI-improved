@@ -49,6 +49,73 @@ def bounded_object(path, limit):
     return value, hashlib.sha256(raw).hexdigest()
 
 
+def score_resources(manifest_path, strata, tested_sha, verify_source):
+    """Summarize measured cost by frozen scenario and device. A missing value retains its denominator."""
+    if not isinstance(strata, list) or len(strata) > 256:
+        raise ValueError('Invalid scorecard strata')
+    observed_strata, seen_units, output = set(), set(), []
+    fields = ('verified_requirements', 'dispatched_calls', 'tokens', 'time_to_first_evidence_ms',
+              'time_to_verdict_ms', 'pages_refetched')
+    def label(value):
+        return isinstance(value, str) and re.fullmatch(r'[a-zA-Z0-9_.-]{1,96}', value)
+
+    for group in strata:
+        if not isinstance(group, dict) or set(group) != {'scenario', 'device', 'units'}:
+            raise ValueError('Invalid scorecard group')
+        scenario, device, units = group['scenario'], group['device'], group['units']
+        if not label(scenario) or not label(device) or (scenario, device) in observed_strata:
+            raise ValueError('Duplicate or invalid scenario and device')
+        observed_strata.add((scenario, device))
+        if not isinstance(units, dict) or len(units) > 10000:
+            raise ValueError('Invalid frozen task roster')
+        values = {field: [] for field in fields}
+        for identity, digest in units.items():
+            if not label(identity) or identity in seen_units:
+                raise ValueError('Duplicate or invalid scorecard task unit')
+            seen_units.add(identity)
+            if digest is None:
+                continue
+            if not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+                raise ValueError('Invalid resource observation reference')
+            try:
+                row, actual = bounded_object(manifest_path.parent / (digest + '.json'), 16384)
+            except FileNotFoundError:
+                continue
+            if (actual != digest or row.get('schema') != 'github.engine6.resources.v1'
+                    or row.get('tested_sha') != tested_sha or row.get('unit_id') != identity
+                    or row.get('scenario') != scenario or row.get('device') != device):
+                raise ValueError('Resource observation and frozen scope disagree')
+            refs = row.get('evidence_sha256')
+            if not isinstance(refs, list) or not 1 <= len(refs) <= 64 or not all(
+                    isinstance(ref, str) and DIGEST.fullmatch(ref) and verify_source(ref) for ref in refs):
+                continue
+            for field in fields:
+                value = row.get(field)
+                if value is not None:
+                    if type(value) is not int or not 0 <= value <= 2**53 - 1:
+                        raise ValueError('Invalid resource observation: ' + field)
+                    values[field].append(value)
+        count = len(units)
+        def known(field):
+            return count > 0 and len(values[field]) == count
+
+        def rate(field):
+            proofs = sum(values['verified_requirements'])
+            return sum(values[field]) / proofs if proofs and known(field) and known('verified_requirements') else None
+
+        def p95(field):
+            return sorted(values[field])[(95 * count + 99) // 100 - 1] if known(field) else None
+
+        output.append(dict(scenario=scenario, device=device, frozen_units=count,
+                           observed_units={field: len(counts) for field, counts in values.items()},
+                           calls_per_verified_requirement=rate('dispatched_calls'),
+                           tokens_per_verified_requirement=rate('tokens'),
+                           p95_first_evidence_ms=p95('time_to_first_evidence_ms'),
+                           p95_verdict_ms=p95('time_to_verdict_ms'),
+                           pages_refetched=sum(values['pages_refetched']) if known('pages_refetched') else None))
+    return output
+
+
 def qualify(manifest_path, tested_sha):
     manifest, cohort_digest = bounded_object(manifest_path, 4 * 1024 * 1024)
     schema = manifest.get('schema')
@@ -120,8 +187,11 @@ def qualify(manifest_path, tested_sha):
             status = 'MISSED'
         metrics[name] = dict(status=status, value=value, unit=unit, comparison=comparison, target=target,
                              examined=examined, positive=positive, missing=incomplete, excluded=excluded)
-    return dict(schema=suite + '.qualification.v1', scope='REVIEWED_COHORT_ONLY',
+    report = dict(schema=suite + '.qualification.v1', scope='REVIEWED_COHORT_ONLY',
                 tested_sha=tested_sha, cohort_sha256=cohort_digest, metrics=metrics)
+    if suite == 'github.engine6':
+        report['resource_scorecard'] = score_resources(manifest_path, manifest.get('resource_strata', []), tested_sha, verify_source)
+    return report
 
 
 if __name__ == '__main__':

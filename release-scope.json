@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Report 6.0 resource costs by frozen scenario and device, retain incomplete tasks in denominators, and regress sixteen verified status facts with eight unfulfilled requirements.",
     "Resume interrupted read-only inventories once per explicit user turn on the same PR and revision pair, retain cooldown and replay boundaries, show check-page shortfalls, and export a compact run-bound causal report index.",
     "Add shadow comparison and opt-in read-only cohorts for proof scheduling, permit a single pinned read after directly observed revision recovery, and qualify 6.0 with versioned regression and reviewed-cohort suites.",
     "Retain the first voice-install worker failure for its owner, report the failed worker stage and a closed cause without exception text, and negotiate that diagnostic field with the report receiver.",

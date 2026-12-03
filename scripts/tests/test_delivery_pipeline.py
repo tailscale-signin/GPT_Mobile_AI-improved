@@ -167,9 +167,15 @@ class PipelineTest(unittest.TestCase):
              ('kaptGenerateStubsDebugAndroidTestKotlin', 'kaptDebugAndroidTestKotlin'),
              ('compileDebugAndroidTestKotlin', 'compileDebugAndroidTestJavaWithJavac'),
              ('assembleDebug', 'assembleDebugAndroidTest')],
-            job_timeout=60, device_abi=True, heap_by_stage=[4096, 4096, 6144, 4096, 4096, 4096, 4096],
+            job_timeout=60, device_abi=True, heap_by_stage=[4096, 6144, 6144, 4096, 4096, 4096, 4096],
         )
         self.assertIn('timeout-minutes: 25', steps[package_index])
+        kapt = next(step for step in steps if step.startswith('name: Generate device regression KAPT sources\n'))
+        self.assertLess(kapt.index('scripts/check_android_compile_memory.py'), kapt.index('scripts/gradle_retry.py'))
+        self.assertIn('tee acceptance-kapt-memory.log', kapt)
+        self.assertIn('-Xlog:gc:file=${RUNNER_TEMP}/acceptance-kapt-gc.log:time,level,tags:filecount=2,filesize=8M', kapt)
+        self.assertIn('acceptance-kapt-gc.log*', workflow)
+        self.assertIn('acceptance-*.log', workflow)
         verification = next(i for i, step in enumerate(steps) if 'scripts/select_android_test_apk.py' in step)
         emulator = next(i for i, step in enumerate(steps) if 'uses: ./build/emulator-action-upstream' in step)
         self.assertLess(package_index, verification)

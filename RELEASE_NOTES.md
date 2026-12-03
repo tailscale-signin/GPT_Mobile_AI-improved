@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Android acceptance compiler recovery
+
+Apply the existing guarded 6 GiB isolated compiler budget to Android acceptance KAPT after exact-head API 34 job 144348495587 exhausted its 4 GiB Java heap. Retain the 8960 MiB RAM/cgroup admission, unchanged deadlines, worker limit, instrumentation checks and failure propagation; archive bounded GC and memory logs. Hosted qualification remains required.
+
 ## Concurrent Pocket Portuguese and reliability scope
 
 Register the exact concurrent Portuguese Pocket Tugão CPU playback and phrase-caption sources, bundled reference and attribution, and the GitHub capability recovery, transport/status evidence, Gateway API governor and Engine 5.1 qualification sources and tests. This scope reconciliation does not qualify their runtime behavior or change required release workflows.

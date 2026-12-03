@@ -459,6 +459,7 @@ class VoiceBackendViewModelTest {
             val settings = mockk<SettingRepository>()
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
             val models = streamingModelFixture()
+            val portugal = models.portugal
             val multilingual = mockk<LocalVoiceModelStore>(relaxed = true)
             every { models.state } returns MutableStateFlow(emptyMap())
             every { models.localStore(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) } returns multilingual
@@ -478,14 +479,14 @@ class VoiceBackendViewModelTest {
             coVerify(exactly = 0) { models.installPack(any()) }
             model.installPocketPortugal()
             runCurrent()
-            coVerify(exactly = 1) { models.portugal.install() }
+            coVerify(exactly = 1) { portugal.install() }
             coVerify(exactly = 0) { models.installPack(any()) }
-            every { models.portugal.isInstalled() } returns true
+            every { portugal.isInstalled() } returns true
             val regional = model.translationFactory("pt-PT", PocketPortugal.VOICE)
             assertEquals(VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, regional.selectedBackend)
             assertTrue(regional.isReady())
             model.cancelPocketPortugal()
-            verify(exactly = 1) { models.portugal.cancelInstall() }
+            verify(exactly = 1) { portugal.cancelInstall() }
             verify(exactly = 0) { models.cancelInstall(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) }
             model.installTranslationModel()
             runCurrent()

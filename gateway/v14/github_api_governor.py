@@ -126,12 +126,21 @@ class GitHubApiGovernor:
 
     def _record(self, key):
         if key not in self.accounts:
-            wall_now, now = self.wall(), self.clock()
-            saved = self.cooldowns.load(key, wall_now) if self.cooldowns is not None else {}
             self.accounts[key] = {'active': False, 'next_mutation': 0.0,
-                                  'cooldowns': {resource: now + retry_at - wall_now
-                                                for resource, retry_at in saved.items()}}
+                                  'cooldowns': {}, 'durable_deadlines': {}}
         return self.accounts[key]
+
+    def _refresh_cooldowns(self, key, record, now):
+        if self.cooldowns is None:
+            return
+        wall_now = self.wall()
+        for resource, retry_at in self.cooldowns.load(key, wall_now).items():
+            # Convert each newly observed durable deadline once. An unchanged
+            # wall-clock value must not extend an already elapsed monotonic wait.
+            if retry_at > record['durable_deadlines'].get(resource, 0):
+                record['durable_deadlines'][resource] = retry_at
+                record['cooldowns'][resource] = max(record['cooldowns'].get(resource, 0),
+                                                   now + retry_at - wall_now)
 
     @contextmanager
     def lease(self, token, *, mutating=False, cancelled=lambda: False, resource='core', reserve=0):
@@ -142,6 +151,8 @@ class GitHubApiGovernor:
                     raise InterruptedError('GitHub request stopped before dispatch')
                 record = self._record(key)
                 now = self.clock()
+                if not record['active'] and (not mutating or now >= record['next_mutation']):
+                    self._refresh_cooldowns(key, record, now)
                 account_until = record['cooldowns'].get('account', 0)
                 resource_until = record['cooldowns'].get(resource, 0)
                 until = max(account_until, resource_until)

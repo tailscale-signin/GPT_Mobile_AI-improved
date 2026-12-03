@@ -130,6 +130,49 @@ class GovernorTests(unittest.TestCase):
             with after.lease('one', resource='search'), after.lease('two', resource='graphql'):
                 pass
 
+    def test_live_governors_refresh_shared_cooldown_before_dispatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'cooldowns.sqlite3'
+
+            def transaction(fn):
+                db = sqlite3.connect(path)
+                try:
+                    with db:
+                        return fn(db)
+                finally:
+                    db.close()
+
+            wall = [1_800_000_000.0]
+            elapsed = [0.0]
+            first = GitHubApiGovernor(clock=lambda: 100 + elapsed[0], wall=lambda: wall[0] + elapsed[0],
+                                      cooldowns=DurableGitHubCooldowns(transaction))
+            second = GitHubApiGovernor(clock=lambda: 7 + elapsed[0], wall=lambda: wall[0] + elapsed[0],
+                                       cooldowns=DurableGitHubCooldowns(transaction))
+            # Both governors already hold local account records before the restriction.
+            with first.lease('one'), second.lease('one'):
+                pass
+            first.observe('one', 403, {'X-RateLimit-Resource': 'search', 'X-RateLimit-Remaining': '0',
+                                       'X-RateLimit-Reset': str(int(wall[0] + 120))})
+            with self.assertRaises(GitHubApiRateWait) as caught, second.lease('one', resource='search'):
+                self.fail('an already-running governor must honor a committed resource cooldown')
+            self.assertFalse(caught.exception.dispatched)
+            self.assertEqual('OBSERVED_QUOTA_EXHAUSTED', caught.exception.reason)
+            self.assertEqual('120', caught.exception.response.headers['Retry-After'])
+            with second.lease('one'), second.lease('other', resource='search'):
+                pass
+            first.observe('one', 429, {'Retry-After': '180'})
+            # An older in-flight response cannot shorten the shared deadline.
+            second.observe('one', 429, {'Retry-After': '30'})
+            elapsed[0] += 31
+            with self.assertRaises(GitHubApiRateWait) as caught, second.lease('one', mutating=True):
+                self.fail('shared account cooldown must fence new mutations')
+            self.assertEqual('RATE_LIMIT_COOLDOWN', caught.exception.reason)
+            self.assertEqual('149', caught.exception.response.headers['Retry-After'])
+            self.assertFalse(caught.exception.dispatched)
+            elapsed[0] += 150
+            with second.lease('one', resource='search'), first.lease('one'):
+                pass
+
     def test_secondary_403_paces_and_auth_403_does_not(self):
         now = [10.0]
         governor = GitHubApiGovernor(clock=lambda: now[0], wall=lambda: 1_800_000_000)

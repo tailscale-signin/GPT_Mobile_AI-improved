@@ -22,6 +22,8 @@ The desktop Piper bridge is a separate experimental evaluation tool, not the And
 
 ## GitHub conformance, transport and repository preparation
 
+- Refresh committed SQLite GitHub cooldowns before new request admission, including already-running Gateway governors. Keep account and resource restrictions independent, preserve the longest deadline, and avoid reopening an unchanged elapsed monotonic wait. The two-governor regression covers committed restrictions, mutation fencing and expiry; simultaneous cross-process dispatch and full hosted qualification remain unverified.
+
 - Retry transient QAIRT SDK HTTP responses for an individual bounded header range, retaining previously cached ranges and exact publisher-pinned header verification. Exhausted retries, nontransient errors, invalid ranges and offline cache misses still fail closed.
 
 - Report whole-task model token cost per distinct verified acceptance criterion in Gateway production qualification snapshots only when the accepted criteria, current-head verdict receipts, terminal checkpoint and complete fenced provider usage agree. Missing or ambiguous usage stays unmeasured; observed measured and unmeasured attempts remain separate. This ratio is not individual criterion token attribution or evidence of improved live model efficiency.

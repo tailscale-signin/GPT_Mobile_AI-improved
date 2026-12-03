@@ -209,6 +209,7 @@ internal object GitHubReviewComparison {
             "READ_DEADLINE" -> "The read reached its deadline. Restore the exact pull request or revision observation to continue."
             "GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF" ->
                 "Restore the selected connection and inspect the saved lookup and any recorded cooldown before an authorized read."
+            "READ_DEADLINE" -> "Resume the read at its last validated page using the same revision pair."
             "RATE_LIMITED" -> GitHubFailurePolicy.recoveryHint("GITHUB_PRIMARY_RATE_LIMITED")
             else -> GitHubFailurePolicy.recoveryHint(code)
         }
@@ -482,8 +483,27 @@ internal object GitHubReviewComparison {
                 pullInventorySize in GitHubReviewInventory.MIN_FILES..GitHubPullFileInventory.REST_LIMIT &&
                 !Regex("(?i)\\b(?:all|every|exhaustive(?:ly)?)\\b").containsMatchIn(task)
             ) {
+                val progress = eligible.asReversed().firstNotNullOfOrNull { row ->
+                    val input = args(row)
+                    if (!targetReceipt(row) ||
+                        operation(row) != "github_pr" ||
+                        input.text("action") != "context" ||
+                        input["review_inventory"] != JsonPrimitive(true) ||
+                        input["expected_base_sha"] != JsonPrimitive(base) ||
+                        input["expected_head_sha"] != JsonPrimitive(head) ||
+                        input["pull_number"] != JsonPrimitive(pull.number) ||
+                        row["dispatched"] != JsonPrimitive(true) ||
+                        row["shared_result"] == JsonPrimitive(true) ||
+                        row["source_observation_receipt_id"] != null
+                    ) {
+                        null
+                    } else {
+                        GitHubReviewInventory.progressPage(data(row), pull.number, base, head, pullInventorySize)
+                    }
+                }
                 val arguments = buildJsonObject {
                     put("action", "context")
+                    progress?.let { put("inventory_after_page", it) }
                     put("expected_base_sha", base)
                     put("expected_head_sha", head)
                     put("pull_number", pull.number)
@@ -497,16 +517,18 @@ internal object GitHubReviewComparison {
                         input["expected_base_sha"] == arguments["expected_base_sha"] &&
                         input["expected_head_sha"] == arguments["expected_head_sha"] &&
                         input["pull_number"] == arguments["pull_number"] &&
+                        input["inventory_after_page"] == arguments["inventory_after_page"] &&
                         row["trusted"] == JsonPrimitive(true) &&
                         row["verification_eligible"] != JsonPrimitive(false) &&
                         row["success"] == JsonPrimitive(false)
                 }
                 if (lastFailure != null && lastFailure.text("error_code") != "GITHUB_PAGINATION_INCOMPLETE") {
-                    val retry = lastFailure.text("error_code") in setOf("GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "CONNECTION_ABORTED", "TRANSPORT_EOF")
+                    val retry = lastFailure.text("error_code") in setOf("READ_DEADLINE", "GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "CONNECTION_ABORTED", "TRANSPORT_EOF")
                     val resume = if (retry) call("github_pr", JsonObject(arguments + ("verify_live" to JsonPrimitive(true)))) else null
                     return state("PR_INVENTORY_INTERRUPTED", "The PR file read stopped. Resume with the same revision pair and validated pages after its prerequisite is restored.", resume, resolutionFailure(lastFailure))
                 }
                 val dispatch = call("github_pr", arguments)
+                if (progress != null) return state("PR_INVENTORY_PENDING", "Verified the first $progress changed-file pages. Continue the pinned PR inventory.", dispatch)
                 if (dispatch != null) return state("COMPARE_REQUIRED", "Collect the pinned PR file inventory and select changed source ranges.", dispatch)
             }
             return state(

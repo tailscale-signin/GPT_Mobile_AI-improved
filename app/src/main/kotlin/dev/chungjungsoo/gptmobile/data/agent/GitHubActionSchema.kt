@@ -67,7 +67,7 @@ internal object GitHubActionSchema {
         }
         "github_pr", "github_issue" -> when (action) {
             "list" -> if (operation == "github_issue") "state sort direction page per_page after" else "state head base sort direction page per_page"
-            "headers", "context" -> "pull_number issue_number expected_head_sha expected_base_sha include_health include_files include_checks include_patches review_inventory check_page page per_page"
+            "headers", "context" -> "pull_number issue_number expected_head_sha expected_base_sha include_health include_files include_checks include_patches review_inventory inventory_after_page check_page page per_page"
             "comments", "reviews", "history" -> "pull_number issue_number page per_page after"
             "threads" -> "pull_number issue_number page per_page after expected_head_sha"
             "agent_merge_status" -> "pull_number"

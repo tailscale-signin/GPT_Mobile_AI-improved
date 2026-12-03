@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Intelligence System 6.0 review recovery
+
+Resume pinned PR inventories in bounded batches using validated cached pages and preserve READ_DEADLINE through comparison failure reporting. Reduce oversized commit-check receipts to exact inventory fields before generic truncation. Both paths preserve incomplete verdicts.
+
 ## Pocket Multilingual speech and captions
 
 Captions now follow the audio from the same synthesis stream at the selected speaking rate. The Portugal voice can download independently. Multilingual setup verifies every selected pack, including Portuguese speech and optional acoustic alignment. A persistently silenced microphone returns control after its recorder retries. Interrupted provider replies retain partial text, and an inconsistent filtered workflow page gets one fresh read.

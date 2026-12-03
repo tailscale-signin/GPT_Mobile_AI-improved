@@ -344,6 +344,11 @@ internal object GitHubOperationArguments {
                 if (action in dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.prActions) required("pull_number", "expected_head_sha")
                 positive("pull_number")
                 if ("review_inventory" in args && action != "context") unused("review_inventory")
+                if ("inventory_after_page" in args) {
+                    if (args["review_inventory"] != JsonPrimitive(true)) unused("inventory_after_page")
+                    val cursor = args["inventory_after_page"] as? JsonPrimitive
+                    if (cursor == null || cursor.isString || cursor.content.toIntOrNull() !in 1..59) errors += "inventory_after_page must identify a completed nonterminal review page"
+                }
                 if (args["review_inventory"] == JsonPrimitive(true)) {
                     required("pull_number", "expected_head_sha", "expected_base_sha")
                     unused("page", "per_page", "check_page", "include_health", "include_checks", "include_files", "include_patches")

@@ -402,6 +402,9 @@ class GitHubWorkspaceClient(
             require(args.keys.none { it in setOf("page", "per_page", "check_page", "include_health", "include_files", "include_checks", "include_patches") })
             val number = (args["pull_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
             require(number != null && number > 0)
+            args["inventory_after_page"]?.let {
+                require(it is JsonPrimitive && !it.isString && it.intOrNull in 1..59) { "Invalid PR inventory continuation." }
+            }
             return reviewInventory(root, number, required("expected_base_sha"), required("expected_head_sha"))
         }
         if (action in setOf("resolve_context", "task_context", "index_status", "build_index", "workflow_catalog", "search_repository", "read_ranges", "stage_patch", "commit_staged_patch", "changed_since", "recovery_context")) {
@@ -1295,18 +1298,21 @@ class GitHubWorkspaceClient(
         val generation = if (blobCache) immutableDiffCache.captureAuthority(authority, root) else null
         val scope = GitHubRepositoryStateStore.digest("$executionScope|$authority|$generation")
         val path = "$root/pulls/$number"
-        return GitHubReviewInventory.collect(
-            root.removePrefix("/repos/"), number, base, head,
-            metadata = { requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true).jsonObject },
-            page = { page, size -> requestUntracked("$path/files?per_page=$size&page=$page", HttpMethod.Get, null, false, forceLiveRead = true).jsonArray },
-            load = { if (generation == null) null else repositoryState.read(scope, "source-diff:review:$it") },
-            save = { key, value -> if (generation != null) repositoryState.write(scope, "source-diff:review:$key", value) },
-            checkAuthority = {
-                require(!credential.authenticationRejected.get() && requestCredential() == credential && (generation == null || immutableDiffCache.currentAuthority(authority, root) == generation)) {
-                    "The selected GitHub connection changed during inventory collection. Recheck repository access."
+        return GitHubReviewInventory.withCollectionLock("$scope|$path|$base|$head") {
+            GitHubReviewInventory.collect(
+                root.removePrefix("/repos/"), number, base, head,
+                maxNewPages = if (generation == null) Int.MAX_VALUE else 4,
+                metadata = { requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true).jsonObject },
+                page = { page, size -> requestUntracked("$path/files?per_page=$size&page=$page", HttpMethod.Get, null, false, forceLiveRead = true).jsonArray },
+                load = { if (generation == null) null else repositoryState.read(scope, "source-diff:review:$it") },
+                save = { key, value -> if (generation != null) repositoryState.write(scope, "source-diff:review:$key", value) },
+                checkAuthority = {
+                    require(!credential.authenticationRejected.get() && requestCredential() == credential && (generation == null || immutableDiffCache.currentAuthority(authority, root) == generation)) {
+                        "The selected GitHub connection changed during inventory collection. Recheck repository access."
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 
     private suspend fun compareRefs(root: String, base: String, head: String, args: JsonObject, page: Int, perPage: Int): JsonObject {

@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,6 +14,11 @@ import kotlinx.serialization.json.put
 internal object GitHubReviewInventory {
     const val MIN_FILES = 300
     private const val PAGE_SIZE = 50
+    private val collectionLocks = Array(64) { Mutex() }
+
+    suspend fun <T> withCollectionLock(scope: String, collect: suspend () -> T): T =
+        collectionLocks[scope.hashCode().ushr(1) % collectionLocks.size].withLock { collect() }
+
     private const val SAMPLE_SIZE = 8
     private const val SCHEMA = "github.pr-review-inventory.v1"
     private val sha = Regex("[a-f0-9]{40}")
@@ -35,13 +42,14 @@ internal object GitHubReviewInventory {
         pull: Int,
         base: String,
         head: String,
+        maxNewPages: Int = Int.MAX_VALUE,
         metadata: suspend () -> JsonObject,
         page: suspend (Int, Int) -> JsonArray,
         load: suspend (String) -> JsonObject?,
         save: suspend (String, JsonObject) -> Unit,
         checkAuthority: suspend () -> Unit
     ): JsonObject {
-        require(pull > 0 && sha.matches(base) && sha.matches(head))
+        require(pull > 0 && sha.matches(base) && sha.matches(head) && maxNewPages > 0)
         suspend fun observePair(): Int {
             checkAuthority()
             val pr = metadata()
@@ -59,6 +67,7 @@ internal object GitHubReviewInventory {
         val names = mutableSetOf<String>()
         val files = mutableListOf<JsonObject>()
         val pages = mutableListOf<String>()
+        var fetched = 0
         for (number in 1..maxOf(1, (total + PAGE_SIZE - 1) / PAGE_SIZE)) {
             checkAuthority()
             val key = GitHubRepositoryStateStore.digest("$scope|$number")
@@ -76,7 +85,21 @@ internal object GitHubReviewInventory {
             ) {
                 cachedRows
             } else {
+                if (fetched == maxNewPages) {
+                    if (observePair() != total) reject("PR_CHANGED_DURING_READ")
+                    return buildJsonObject {
+                        put("base_sha", base)
+                        put("head_sha", head)
+                        put("pull_number", pull)
+                        put("files_total", total)
+                        put("verified_paths", names.size)
+                        put("inventory_after_page", number - 1)
+                        put("file_inventory_complete", false)
+                        put("source_review_verified", false)
+                    }
+                }
                 val raw = page(number, PAGE_SIZE)
+                fetched++
                 if (raw.size != expected) reject("INCONSISTENT_PR_FILE_PAGE")
                 val projected = JsonArray(raw.map { project(it as? JsonObject ?: reject("INVALID_PR_FILE")) })
                 if (!consistent(projected)) reject("DUPLICATE_OR_INVALID_PR_PATH")
@@ -134,6 +157,24 @@ internal object GitHubReviewInventory {
                 }
             )
         }
+    }
+
+    /** A cursor changes the next attempt identity. It never authorizes skipping a cached page. */
+    fun progressPage(result: JsonObject, pull: Int, base: String, head: String, total: Int?): Int? {
+        val after = result.number("inventory_after_page") ?: return null
+        if (total == null ||
+            total !in 1..GitHubPullFileInventory.REST_LIMIT ||
+            after !in 1..((total - 1) / PAGE_SIZE) ||
+            result.number("verified_paths") != after * PAGE_SIZE ||
+            result.number("files_total") != total ||
+            result.number("pull_number") != pull ||
+            result.text("base_sha") != base ||
+            result.text("head_sha") != head ||
+            result["file_inventory_complete"] != JsonPrimitive(false)
+        ) {
+            return null
+        }
+        return after
     }
 
     private fun validPath(path: String) = path.isNotEmpty() &&

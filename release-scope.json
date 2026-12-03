@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Resume pinned PR inventories in bounded batches using validated cached pages and preserve READ_DEADLINE through comparison failure reporting. Reduce oversized commit-check receipts to exact inventory fields before generic truncation. Both paths preserve incomplete verdicts.",
     "Retry a timed-out full PR context read once with metadata only on the same repository, pull request and tool connection. Retain READ_DEADLINE if revision evidence remains unavailable.",
     "Restore continuous Pocket input with captions enabled, repair multi-pack and independent Portuguese voice installation, and handle microphone silencing, incomplete filtered workflow pages and interrupted provider replies.",
     "Bind retained canonical argument normalization metadata to the exact result call ID without changing canonical JSON types, dispatch state, semantic-repair classification or existing inner receipts. Add a two-call regression with mixed JSON types and a rejected precheck; hosted execution and diagnostic receiver qualification remain outstanding.",
@@ -427,7 +428,6 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolTest.kt",
     ".gitattributes",
     ".github/workflows/dependency-audit.yml",
     ".github/workflows/gateway-windows-installer.yml",
@@ -1257,6 +1257,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationCheckpointTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationRuntimeResumeTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSchemaRepairTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubToolTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationToolTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlToolTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphBudgetTest.kt",

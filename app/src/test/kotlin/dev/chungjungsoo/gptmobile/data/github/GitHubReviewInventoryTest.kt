@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -31,8 +33,10 @@ class GitHubReviewInventoryTest {
         var moved = false
         var movingDuringRead = false
         var denied = false
-        suspend fun collect() = GitHubReviewInventory.collect(
+        var onFetch: suspend (Int) -> Unit = {}
+        suspend fun collect(maxNewPages: Int = Int.MAX_VALUE) = GitHubReviewInventory.collect(
             repository, 7, base, head,
+            maxNewPages = maxNewPages,
             metadata = {
                 fun ref(sha: String) = buildJsonObject {
                     put("sha", sha)
@@ -46,6 +50,7 @@ class GitHubReviewInventoryTest {
                 }
             },
             page = { page, size ->
+                onFetch(page)
                 reads += page
                 if (page == stopAt) error("interrupted")
                 if (movingDuringRead) moved = true
@@ -108,6 +113,39 @@ class GitHubReviewInventoryTest {
         fixture.denied = true
         assertThrows(IllegalStateException::class.java) { runBlocking { fixture.collect() } }
         Unit
+    }
+
+    @Test fun readDeadlineAtPageSeventeenRetainsProgressAcrossTwoResumes() = runBlocking {
+        val fixture = Fixture(2271)
+        for (cursor in listOf(4, 8, 12, 16)) {
+            val partial = fixture.collect(4)
+            assertEquals(cursor, GitHubReviewInventory.progressPage(partial, 7, base, head, 2271))
+            assertNull(GitHubReviewInventory.progressPage(partial, 7, base, "c".repeat(40), 2271))
+            assertNull(GitHubReviewInventory.verifiedTotal(args, partial, repository))
+        }
+        fixture.stopAt = 17
+        assertThrows(IllegalStateException::class.java) { runBlocking { fixture.collect(4) } }
+        val restored = Fixture(2271)
+        restored.saved.putAll(fixture.saved)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        restored.onFetch = { page ->
+            if (page == 17) {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        suspend fun resume() = GitHubReviewInventory.withCollectionLock(repository) { restored.collect(4) }
+        val first = async { resume() }
+        entered.await()
+        val second = async { resume() }
+        release.complete(Unit)
+        assertEquals(20, GitHubReviewInventory.progressPage(first.await(), 7, base, head, 2271))
+        assertEquals(24, GitHubReviewInventory.progressPage(second.await(), 7, base, head, 2271))
+        var result = resume()
+        while (result["file_inventory_complete"] == JsonPrimitive(false)) result = resume()
+        assertEquals(2271, GitHubReviewInventory.verifiedTotal(args, result, repository))
+        assertEquals((17..46).toList(), restored.reads)
     }
 
     @Test fun duplicatePagesFailAndDoNotPoisonResume() = runBlocking {

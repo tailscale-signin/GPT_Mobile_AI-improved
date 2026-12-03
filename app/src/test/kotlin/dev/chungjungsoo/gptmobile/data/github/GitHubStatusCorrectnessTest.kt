@@ -96,6 +96,32 @@ class GitHubStatusCorrectnessTest {
         assertEquals(JsonPrimitive(2), kept.last().jsonObject["run_attempt"])
     }
 
+    @Test fun oversizedProducerMetadataRetainsEveryCheckAcrossElevenPages() {
+        val pages = linkedMapOf<String, JsonObject>()
+        for (number in 1..11) {
+            val source = checks(number, if (number == 11) 1 else 100, 1001)
+            val details = source.getValue("check_details").jsonObject
+            val rows = details.getValue("check_runs").jsonArray.map { raw ->
+                JsonObject(
+                    raw.jsonObject + (
+                        "app" to buildJsonObject {
+                            put("id", 42)
+                            put("slug", "github-actions")
+                            put("description", "large metadata ".repeat(160))
+                        }
+                        )
+                )
+            }
+            val full = JsonObject(source + ("check_details" to JsonObject(details + ("check_runs" to JsonArray(rows)))))
+            val compact = GitHubEvidenceProjection.retainedCheckPage(full)
+            if (number < 11) assertEquals(JsonPrimitive("EXACT_INVENTORY_FIELDS"), compact["check_row_projection"])
+            pages["page-$number"] = receipt("github_context", JsonObject(args("checks") + ("page" to JsonPrimitive(number))), compact)
+            val observed = GitHubStatusEvidence.checks(pages, head, now, 0)
+            assertEquals(minOf(1001, number * 100), observed.observedChecks)
+            assertEquals(number == 11, observed.complete)
+        }
+    }
+
     @Test fun compactCatalogStatusReadsReachRetainedAcceptanceWithExactToolNames() = runBlocking {
         val suffix = "__selected_connection"
         val nativeCalls = mutableListOf<JsonObject>()

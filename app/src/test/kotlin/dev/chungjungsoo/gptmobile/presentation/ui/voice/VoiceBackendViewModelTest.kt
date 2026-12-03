@@ -166,7 +166,7 @@ class VoiceBackendViewModelTest {
             val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
             val settings = mockk<SettingRepository>()
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
-            val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            val models = streamingModelFixture()
             every { models.state } returns MutableStateFlow(emptyMap())
             val captions = mockk<PocketForcedAlignmentModelStore>(relaxed = true)
             every { captions.state } returns MutableStateFlow(LocalVoiceModelState())
@@ -179,6 +179,7 @@ class VoiceBackendViewModelTest {
             runCurrent()
             coVerify(exactly = 0) { captions.install() }
             coVerify(exactly = 0) { models.install(any()) }
+            coVerify(exactly = 0) { models.installPack(any()) }
             model.installPocketForcedAlignmentModel()
             model.installPocketForcedAlignmentModel()
             runCurrent()
@@ -198,6 +199,7 @@ class VoiceBackendViewModelTest {
             assertEquals(VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, model.state.value.backend)
             assertEquals("estelle", model.state.value.streamingVoiceId)
             coVerify(exactly = 0) { models.install(any()) }
+            coVerify(exactly = 0) { models.installPack(any()) }
             coVerify(exactly = 0) { models.remove(any()) }
         } finally {
             finishInstall.complete(Unit)
@@ -227,7 +229,7 @@ class VoiceBackendViewModelTest {
             val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
             val settings = mockk<SettingRepository>()
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
-            val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            val models = streamingModelFixture()
             every { models.state } returns MutableStateFlow(emptyMap())
             val legacy = mockk<PocketCaptionModelStore>(relaxed = true)
             every { legacy.state } returns MutableStateFlow(LocalVoiceModelState())
@@ -263,6 +265,7 @@ class VoiceBackendViewModelTest {
                 coVerify(exactly = 0) { shared.install() }
                 coVerify(exactly = 0) { legacy.install() }
                 coVerify(exactly = 0) { models.install(any()) }
+                coVerify(exactly = 0) { models.installPack(any()) }
                 return
             }
             val legacyIdentity = original.residentIdentity
@@ -281,6 +284,7 @@ class VoiceBackendViewModelTest {
             coVerify(exactly = 0) { shared.install() }
             coVerify(exactly = 0) { legacy.install() }
             coVerify(exactly = 0) { models.install(any()) }
+            coVerify(exactly = 0) { models.installPack(any()) }
             coVerify(exactly = 0) { models.remove(any()) }
         } finally {
             owners.clear()
@@ -302,7 +306,7 @@ class VoiceBackendViewModelTest {
             val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
             val settings = mockk<SettingRepository>()
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
-            val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            val models = streamingModelFixture()
             every { models.state } returns MutableStateFlow(emptyMap())
             val captions = mockk<PocketCaptionModelStore>(relaxed = true)
             every { captions.state } returns MutableStateFlow(LocalVoiceModelState())
@@ -321,6 +325,7 @@ class VoiceBackendViewModelTest {
             runCurrent()
             coVerify(exactly = 1) { captions.install() }
             coVerify(exactly = 0) { models.install(any()) }
+            coVerify(exactly = 0) { models.installPack(any()) }
             assertEquals(original, model.state.value.factory)
             assertEquals(originalPreferences, saved.all.toMap())
             model.cancelPocketCaptionInstall()
@@ -348,7 +353,7 @@ class VoiceBackendViewModelTest {
             val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
             val settings = mockk<SettingRepository>()
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
-            val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            val models = streamingModelFixture()
             every { models.state } returns MutableStateFlow(emptyMap())
             val speech = mockk<PocketCompiledSpeechModelStore>(relaxed = true)
             every { speech.state } returns MutableStateFlow(LocalVoiceModelState())
@@ -402,7 +407,7 @@ class VoiceBackendViewModelTest {
             val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
             val settings = mockk<SettingRepository>()
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
-            val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            val models = streamingModelFixture()
             val multilingual = mockk<LocalVoiceModelStore>(relaxed = true)
             every { models.state } returns MutableStateFlow(emptyMap())
             every { models.localStore(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) } returns multilingual
@@ -433,6 +438,7 @@ class VoiceBackendViewModelTest {
             assertEquals("marius", model.state.value.streamingVoiceId)
             assertEquals(originalPreferences, saved.all)
             coVerify(exactly = 0) { models.install(any()) }
+            coVerify(exactly = 0) { models.installPack(any()) }
         } finally {
             owners.clear()
             applicationScope.cancel()
@@ -450,7 +456,7 @@ class VoiceBackendViewModelTest {
             val preferences = VoiceBackendPreferenceStore({ saved }, applicationScope)
             val settings = mockk<SettingRepository>()
             every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
-            val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            val models = streamingModelFixture()
             val multilingual = mockk<LocalVoiceModelStore>(relaxed = true)
             every { models.state } returns MutableStateFlow(emptyMap())
             every { models.localStore(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) } returns multilingual
@@ -467,10 +473,12 @@ class VoiceBackendViewModelTest {
             model.refreshTranslationModel()
             runCurrent()
             coVerify(exactly = 0) { models.install(any()) }
+            coVerify(exactly = 0) { models.installPack(any()) }
             model.installTranslationModel()
             runCurrent()
-            coVerify(exactly = 1) { models.install(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) }
-            coVerify(exactly = 0) { models.install(MediaPipeSpeechEngine.POCKET) }
+            coVerify(exactly = 1) { models.installPack(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) }
+            coVerify(exactly = 0) { models.install(any()) }
+            coVerify(exactly = 0) { models.installPack(MediaPipeSpeechEngine.POCKET) }
             model.cancelTranslationModel()
             verify(exactly = 1) { models.cancelInstall(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) }
             assertSame(original, model.state.value.factory)
@@ -709,7 +717,7 @@ class VoiceBackendViewModelTest {
             val standard = MediaPipeSpeechEngine.KOKORO
             val base = mockk<LocalVoiceModelStore>()
             val transfer = MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.DOWNLOADING))
-            val modelStore = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+            val modelStore = streamingModelFixture()
             every { modelStore.state } returns MutableStateFlow(mapOf(standard to transfer.value))
             every { modelStore.localStore(standard) } returns base
             every { base.state } returns transfer
@@ -727,6 +735,7 @@ class VoiceBackendViewModelTest {
             verify(exactly = 0) { modelStore.cancelInstall(any()) }
             verify(exactly = 0) { base.cancelInstall() }
             coVerify(exactly = 0) { modelStore.install(npu) }
+            coVerify(exactly = 0) { modelStore.installPack(npu) }
 
             coEvery { base.install(waitForOwner = true, sourceOverride = any()) } returns Unit
             transfer.value = LocalVoiceModelState(LocalVoiceModelStatus.FAILED, message = "No free space")
@@ -734,12 +743,14 @@ class VoiceBackendViewModelTest {
             runCurrent()
             assertEquals("No free space", model.state.value.npuBaseError)
             coVerify(exactly = 0) { modelStore.install(npu) }
+            coVerify(exactly = 0) { modelStore.installPack(npu) }
 
             transfer.value = LocalVoiceModelState(LocalVoiceModelStatus.READY)
             model.installStreamingModel()
             runCurrent()
             assertEquals(null, model.state.value.npuBaseError)
-            coVerify(exactly = 1) { modelStore.install(npu) }
+            coVerify(exactly = 1) { modelStore.installPack(npu) }
+            coVerify(exactly = 0) { modelStore.install(npu) }
         } finally {
             owners.clear()
             scope.cancel()
@@ -979,6 +990,15 @@ class VoiceBackendViewModelTest {
             scope.cancel()
             Dispatchers.resetMain()
         }
+    }
+
+    private fun streamingModelFixture(): MediaPipeSpeechModelStore {
+        val models = mockk<MediaPipeSpeechModelStore>(relaxed = true)
+        val portugal = mockk<LocalVoiceModelStore>(relaxed = true)
+        every { portugal.state } returns MutableStateFlow(LocalVoiceModelState())
+        every { models.portugal } returns portugal
+        coEvery { models.installPack(any()) } returns Unit
+        return models
     }
 
     private fun context() = ApplicationProvider.getApplicationContext<Application>()

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0723e89c140fef0e7edd99008877c2124209041e3539dc0fa0621513ee944a8f",
+  "source_digest": "7b0280101e72685f688d87b3454f230e335594032edb0ddbfafedc312f55d4cd",
   "file_count": 3470,
-  "indexed_line_count": 605469,
+  "indexed_line_count": 605468,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 266,
-      "indexed_line_count": 45386
+      "indexed_line_count": 45385
     },
     {
       "id": "portable_domain",
@@ -14249,8 +14249,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechModelStore.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "69eb707054441df8796a46da493ead02050bd39f8a5d0f619042f602cbfab347",
-      "indexed_lines": 302
+      "sha256": "d622b196a8ac2f6617b4e0659f6a2380082a2d115be5916028043dc506f3efb7",
+      "indexed_lines": 301
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechNpu.kt",

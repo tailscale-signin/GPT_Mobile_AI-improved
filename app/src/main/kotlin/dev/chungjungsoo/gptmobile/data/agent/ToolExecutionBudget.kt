@@ -199,17 +199,11 @@ class ToolExecutionBudget(
             terminalToolFailures[tool.definition.name]?.let { code ->
                 return { withBudgetState(ToolResultEnvelope.error(callId, code, "This tool's permission or authentication failed earlier in this turn. Review its grants or credentials before starting a new turn; changing arguments will not retry it.")) }
             }
-            val invalid = ToolArgumentValidator.errors(arguments, definition.inputSchema).ifEmpty {
-                if (definition.inputSchema == tool.definition.inputSchema) {
-                    emptyList()
-                } else {
-                    ToolArgumentValidator.errors(arguments, tool.definition.inputSchema)
-                }
-            }
+            val (validatedDefinition, invalid) = ToolArgumentValidator.admission(arguments, definition, tool.definition)
             if (invalid.isNotEmpty()) {
                 val repairs = currentCoroutineContext()[ToolArgumentRepairScope]?.budget ?: argumentRepairs
                 if (repairs !== argumentRepairs) repairs.restore(argumentRepairs.snapshot())
-                val rejected = repairs.rejection(callId, definition, arguments, invalid, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog())
+                val rejected = repairs.rejection(callId, validatedDefinition, arguments, invalid, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog())
                 argumentRepairs.restore(listOfNotNull(rejected.executionReceipt))
                 return { withBudgetState(rejected) }
             }
@@ -457,7 +451,7 @@ class ToolExecutionBudget(
                             remainingCalls()?.let { it > 0 } == true &&
                             (tool.definition.name in setOf("read_url", "web_search") || tool.definition.capabilities.any { it == AgentToolCapability.WEB_SEARCH || it == AgentToolCapability.PAGE_READER }),
                         observationLimitBytes = if (tool.definition.name in ACADEMIC_ACQUISITION_TOOLS) 256 * 1024 else 64 * 1024
-                    )
+                    ).copy(admissionValidator = ValidatorObservation(callId, definition.name, ToolContractFingerprint.schema(validatedDefinition.inputSchema), dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST))
                     val normalizedResult = if (
                         tool.definition.name == DELEGATION_TOOL_NAME &&
                         boundedResult.isError &&

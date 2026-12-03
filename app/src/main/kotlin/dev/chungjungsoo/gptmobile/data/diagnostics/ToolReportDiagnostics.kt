@@ -199,7 +199,7 @@ internal object ToolReportDiagnostics {
             result.errorCode in setOf("DEPENDENCY_DEFERRED", "DEPENDENCY_FAILED", "NOT_DISPATCHED")
         if (!eligible) return null
         val scope = receipt.filterKeys { key ->
-            key in setOf("schema", "previous_approval_state", "reason_code", "reasonCode", "missing_tool_hash", "discovery_available", "native_dependency_state", "dependency_admission_reasons", "dependency_call_id_hashes", "dependency_repeat_scope", "dependency_repeat_limit", "argument_repair_signature_hash", "tool_schema_hash", "recovery_action", "repair_action") ||
+            key in setOf("schema", "previous_approval_state", "reason_code", "reasonCode", "missing_tool_hash", "discovery_available", "native_dependency_state", "dependency_admission_reasons", "dependency_call_id_hashes", "dependency_repeat_scope", "dependency_repeat_limit", "argument_repair_signature_hash", "tool_schema_hash", "argument_validator_source", "recovery_action", "repair_action") ||
                 listOf("grant", "policy", "authority", "revision", "checkpoint_binding").any(key::contains)
         }
         val identity = JsonArray(
@@ -329,6 +329,7 @@ internal object ToolReportDiagnostics {
         ) {
             (pathReceipt["unknown_field_hashes"] as? JsonArray)?.let { put("unknown_field_hashes", it) }
         }
+        putAll(validatorFields(event, result))
         // The provider's persisted proposal and the validator input can differ.
         // Do not infer validator types from result prose or decoded argument text.
         if (result.isError &&
@@ -340,8 +341,14 @@ internal object ToolReportDiagnostics {
             val fingerprint = pathReceipt["argument_validation_schema_fingerprint"] as? JsonPrimitive
             if (fingerprint != null &&
                 fingerprint == pathReceipt["tool_schema_hash"] &&
+                (pathReceipt["argument_validation_tool"] == null || pathReceipt["argument_validation_tool"] == JsonPrimitive(event.modelToolName)) &&
                 IssueReportIncidentCapsule.validValue("validator_schema_hash", fingerprint) != null
             ) {
+                if (pathReceipt["argument_validation_tool"] == JsonPrimitive(event.modelToolName)) {
+                    pathReceipt["argument_validator_source"]?.let { value ->
+                        IssueReportIncidentCapsule.validValue("validator_source_hash", value)?.let { put("validator_source_hash", it) }
+                    }
+                }
                 put("validator_schema_hash", fingerprint)
                 val observed = pathReceipt["argument_validation_types"] as? JsonObject
                 for (field in listOf("names", "page", "per_page")) {
@@ -689,6 +696,35 @@ internal object ToolReportDiagnostics {
             (receipt?.get(key) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { item -> item.isString }?.contentOrNull }
         }.filter { it in IssueReportIncidentCapsule.fieldNames }.distinct().sorted().take(8)
         if (validationFields.isNotEmpty()) put("validation_field_names", validationFields)
+    }
+
+    internal fun validatorFields(event: ToolEvent?, result: AgentToolResult): Map<String, JsonElement> {
+        val validation = result.admissionValidator ?: return emptyMap()
+        if (event == null || result.callId != event.callId || validation.callId != event.callId || validation.toolName != event.modelToolName) return emptyMap()
+        return mapOf("admission_schema_hash" to JsonPrimitive(validation.schemaHash), "validator_source_hash" to JsonPrimitive(validation.sourceHash))
+    }
+
+    internal fun wireFields(event: ToolEvent?, callId: String, call: dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall?): Map<String, JsonElement> {
+        if (event == null ||
+            call == null ||
+            event.callId != callId ||
+            call.callId != callId ||
+            event.modelToolName != call.name ||
+            event.arguments.length > MAX_ARGUMENT_CHARS ||
+            event.arguments != call.arguments.toString()
+        ) {
+            return emptyMap()
+        }
+        val evidence = call.wireEvidence?.takeIf { it.matches(call) } ?: return emptyMap()
+        val original = call.originalInvocation ?: return emptyMap()
+        return buildMap {
+            put("provider_wire_format", JsonPrimitive(evidence.format))
+            if (evidence.format != "TAGGED_TEXT") {
+                typeShape(original.arguments, "provider_wire").forEach { (key, values) -> put(key, JsonArray(values.map(::JsonPrimitive))) }
+                shapeHash(original.arguments)?.let { put("provider_wire_shape_hash", JsonPrimitive(it)) }
+            }
+            evidence.schemaHash?.let { put("provider_advertised_schema_hash", JsonPrimitive(it)) }
+        }
     }
 
     /** Capture original types before redaction can replace objects, arrays or nulls with strings. */

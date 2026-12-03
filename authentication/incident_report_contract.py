@@ -693,6 +693,8 @@ ENUM_LISTS = {
     'github_error_codes': {'missing_field', 'invalid', 'unprocessable', 'custom', 'already_exists', 'missing'},
     'receipt_exclusion_reasons': {'WRONG_SCOPE', 'UNKNOWN_OUTCOME', 'WRONG_ACTION', 'PRECHECK_ONLY', 'UNVERIFIED', 'STALE', 'WRONG_REVISION', 'WRONG_OPERATION', 'MISSING_IDENTITY', 'NOT_SUCCESSFUL'},
     'validation_field_names': FIELD_NAMES,
+    'provider_wire_field_names': FIELD_NAMES,
+    'provider_wire_field_types': TYPES,
     'argument_field_names': FIELD_NAMES,
     'resolved_argument_field_names': FIELD_NAMES,
     'argument_field_types': TYPES,
@@ -824,6 +826,11 @@ ENUMS['github_prerequisite_observation'].update({'CATALOG_NO_GITHUB_CAPABILITIES
 
 # The actual validator input shape is separate from the persisted provider proposal.
 # These fields contain only closed JSON type names and a schema digest.
+PROVENANCE_HASHES = {'provider_wire_shape_hash', 'provider_advertised_schema_hash', 'admission_schema_hash', 'validator_source_hash'}
+HASHES.update(PROVENANCE_HASHES)
+ENUMS['provider_wire_format'] = {'NATIVE_JSON', 'PROMPT_JSON', 'TAGGED_TEXT'}
+TOOL_FIELDS.update(PROVENANCE_HASHES | {'provider_wire_format', 'provider_wire_field_names', 'provider_wire_field_types'})
+
 ARGUMENT_VALIDATOR_TYPE_FIELDS = {
     'validator_schema_hash', 'validator_names_type', 'validator_page_type', 'validator_per_page_type',
 }

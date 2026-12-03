@@ -1,5 +1,10 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## GitHub tool diagnostics
+
+- Incident reports can identify the argument types from a decoded provider call, the schema advertised to that provider, and the schema and validator implementation used on the phone. An alias or a privacy redaction can change the execution view without overwriting the provider observation. Reports carry allowlisted field names, types and fingerprints.
+- When the only missing repository-health observation is commit checks, the recovery message identifies the check-run and commit-status reads for that revision.
+
 ## GitHub Intelligence System 6.0
 
 - Capture resolved GitHub argument types before redaction, bind the receipt to the exact call and model tool, reject missing or stale receipts, and reuse the existing redacted diagnostic fields. Add facade and projection regression fixtures; hosted qualification remains pending.

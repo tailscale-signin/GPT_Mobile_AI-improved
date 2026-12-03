@@ -291,6 +291,7 @@ internal class ResponseRecoveryContext(
                         ToolResultCheckpoint.confirmsNoEffect(event) &&
                             receipt["error_code"] == kotlinx.serialization.json.JsonPrimitive("INVALID_ARGUMENTS") &&
                             receipt["requires_reconciliation"] == kotlinx.serialization.json.JsonPrimitive(false) &&
+                            ToolArgumentValidator.compatibleSource(receipt) &&
                             (receipt["tool_schema_hash"] == null || receipt["tool_schema_hash"] == JsonPrimitive(ToolContractFingerprint.schema(tool.definition.contractSchema)))
                     } == true
             }

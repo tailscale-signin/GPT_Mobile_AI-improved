@@ -596,6 +596,28 @@ class ToolReportIncidentProjectionTest {
         }
     }
 
+    @Test fun wireProjectionSurvivesRoutingAndRejectsSyntheticStaleAndMismatchedEvents() {
+        val schema = Json.parseToJsonElement("""{"type":"object","properties":{"body":{"type":"object"}}}""").jsonObject
+        val call = dev.chungjungsoo.gptmobile.data.agent.provider.toolCall("private-call", "wire_alias", """{"body":{"message":"private payload"}}""", schema = schema)
+            .single() as dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall
+        val routed = call.copy(name = "github_issue", arguments = buildJsonObject { put("action", "read") })
+        val event = event(routed.arguments.toString())
+        val fields = ToolReportDiagnostics.wireFields(event, routed.callId, routed)
+        assertEquals(JsonArray(listOf(JsonPrimitive("OBJECT"))), fields["provider_wire_field_types"])
+        assertEquals(JsonPrimitive(dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint.schema(schema)), fields["provider_advertised_schema_hash"])
+        assertFalse(fields.toString().contains("private payload"))
+        val tagged = dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence.capture(call, schema, "TAGGED_TEXT").copy(name = routed.name, arguments = routed.arguments)
+        val taggedFields = ToolReportDiagnostics.wireFields(event, tagged.callId, tagged)
+        assertEquals(JsonPrimitive("TAGGED_TEXT"), taggedFields["provider_wire_format"])
+        assertFalse("provider_wire_field_types" in taggedFields)
+        assertFalse("provider_wire_shape_hash" in taggedFields)
+        assertTrue(ToolReportDiagnostics.wireFields(event, routed.callId, routed.copy(wireEvidence = null)).isEmpty())
+        assertTrue(ToolReportDiagnostics.wireFields(event, routed.callId, routed.copy(name = "another")).isEmpty())
+        assertTrue(ToolReportDiagnostics.wireFields(event, "another", routed).isEmpty())
+        assertTrue(ToolReportDiagnostics.wireFields(event, routed.callId, routed.copy(wireEvidence = routed.wireEvidence!!.copy(schemaHash = "f".repeat(64)))).isEmpty())
+        assertTrue(ToolReportDiagnostics.wireFields(event, routed.callId, routed.copy(arguments = JsonObject(emptyMap()))).isEmpty())
+    }
+
     @Test fun unknownActionAndMissingOrWrongCallDoNotInventSchemaEvidence() {
         val event = event("""{"action":"private-action","private_field":"private-value"}""")
         val result = AgentToolResult(event.callId, ToolResultContent.Text("private-result"), true, errorCode = "INVALID_ARGUMENTS")

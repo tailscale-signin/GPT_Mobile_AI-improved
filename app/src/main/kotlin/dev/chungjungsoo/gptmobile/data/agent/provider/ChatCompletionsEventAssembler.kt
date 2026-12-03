@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent.provider
 
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence
 import dev.chungjungsoo.gptmobile.data.agent.ToolBatchOversizeException
 import dev.chungjungsoo.gptmobile.data.agent.ToolStreamGuard
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
@@ -11,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-class ChatCompletionsEventAssembler {
+class ChatCompletionsEventAssembler(private val schemas: Map<String, JsonObject> = emptyMap()) {
     // Fragment slots consume memory even before they become executable calls.
     var reportedModelId: String? = null
         private set
@@ -119,7 +120,7 @@ class ChatCompletionsEventAssembler {
             } else {
                 // Some compatible servers omit IDs; preserve supplied IDs and replay generated ones.
                 val callId = call.callId?.takeIf(String::isNotBlank) ?: "call_${java.util.UUID.randomUUID()}"
-                toolCall(callId, name, call.arguments.toString(), reportedModelId).single()
+                toolCall(callId, name, call.arguments.toString(), reportedModelId, schemas[name]).single()
             }
         }
         completed.keys.forEach(pending::remove)
@@ -156,14 +157,15 @@ internal fun invalidToolFrame(message: String, kind: String): ProviderEvent.Fail
     }
 )
 
-internal fun toolCall(callId: String, name: String, arguments: String, reportedModelId: String? = null): List<ProviderEvent> {
+internal fun toolCall(callId: String, name: String, arguments: String, reportedModelId: String? = null, schema: JsonObject? = null): List<ProviderEvent> {
     if (callId.length > 256) throw ToolBatchOversizeException("CALL_ID_CHARACTERS", callId.length, 256)
     if (name.length > 256) throw ToolBatchOversizeException("TOOL_NAME_CHARACTERS", name.length, 256)
     if (arguments.length > 16 * 1024) throw ToolBatchOversizeException("ARGUMENT_CHARACTERS", arguments.length, 16 * 1024)
     return try {
         val parsed = Json.parseToJsonElement(arguments.ifBlank { "{}" })
         if (parsed is JsonObject) {
-            listOf(ProviderEvent.ToolCall(callId, name, parsed, reportedModelId = reportedModelId))
+            val call = ProviderEvent.ToolCall(callId, name, parsed, reportedModelId = reportedModelId)
+            listOf(if (arguments.isBlank()) call else ProviderWireEvidence.capture(call, schema))
         } else {
             listOf(invalidToolFrame("Tool arguments must be a JSON object.", "NON_OBJECT_ARGUMENTS"))
         }

@@ -385,6 +385,8 @@ internal object GitHubStatusRequest {
                                 "STATUS_OBSERVATION_UNAVAILABLE" -> (policy?.get("reason") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                                     ?: if (policyAccessRequired) {
                                         "The selected connection could not observe the complete required-check policy. Retain the observed policy source and restore access to the unavailable endpoint before refreshing this branch at its current head. Missing or inaccessible protection does not prove the absence of requirements; repeating the unchanged read does not close this gap."
+                                    } else if (missingObservations == listOf("Checks and statuses for the current commit")) {
+                                        "The current commit still needs complete check-run and commit-status evidence. Refresh the checks for the same revision using a connection that can read both."
                                     } else {
                                         "No further authorized status read is available. Unobserved policy, checks or review decisions remain unknown; inspect the retained gaps and read failures."
                                     }

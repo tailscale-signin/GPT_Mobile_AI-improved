@@ -78,7 +78,7 @@ class LocalPromptToolBridgeTest {
         for (size in 1..payload.length) {
             val output = LocalPromptToolOutput()
             assertEquals(progress, payload.chunked(size).joinToString("") { output.accept(it) })
-            assertEquals(PromptToolCall("current_date", "{}"), LocalPromptToolBridge.parse(output.buffered(), setOf("current_date")))
+            assertEquals(PromptToolCall("current_date", "{}", observedJson = true), LocalPromptToolBridge.parse(output.buffered(), setOf("current_date")))
             assertEquals(PromptToolParseResult.Rejected("tools_disabled"), LocalPromptToolBridge.parseResult(output.buffered(), emptySet()))
         }
     }
@@ -318,6 +318,6 @@ class LocalPromptToolBridgeTest {
     }
 
     @Test fun stringNamedToolEnvelopeRemainsSupported() {
-        assertEquals(PromptToolCall("web_search", "{\"query\":\"weather\"}"), LocalPromptToolBridge.parse("""{"tool_call":"web_search","arguments":{"query":"weather"}}""", setOf("web_search")))
+        assertEquals(PromptToolCall("web_search", "{\"query\":\"weather\"}", observedJson = true), LocalPromptToolBridge.parse("""{"tool_call":"web_search","arguments":{"query":"weather"}}""", setOf("web_search")))
     }
 }

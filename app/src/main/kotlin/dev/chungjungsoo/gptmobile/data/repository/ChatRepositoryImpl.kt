@@ -9305,7 +9305,8 @@ internal class ToolTraceSession(
             eventId = eventId,
             result = result,
             completedAt = currentEpochSeconds(),
-            error = result.errorMessage()
+            error = result.errorMessage(),
+            observedCall = call
         )
         val sequence = sequences.remove(eventId) ?: return null
         return ApiState.ToolCall(sequence, result.measurement ?: ToolPayloadMetrics.measure(call.arguments.toString(), result.content), personalData = result.personalData)

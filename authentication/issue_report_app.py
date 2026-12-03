@@ -52,6 +52,7 @@ def create_app(public_url, reporter, rate_key):
                 "FRAMEWORK_EXCEPTION_FRAMES_V1",
                 "CONVERSATION_RECOVERY_DIAGNOSTICS_V1",
                 "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V1",
+                "TOOL_ARGUMENT_PROVENANCE_V1",
                 "VOICE_EXECUTION_EVIDENCE_V1",
                 "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1",
                 "VOICE_STREAMING_BACKEND_EVIDENCE_V1",

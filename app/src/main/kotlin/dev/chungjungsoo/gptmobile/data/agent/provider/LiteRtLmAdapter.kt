@@ -718,7 +718,8 @@ class LiteRtLmAdapter(
                                                                 argumentsJson,
                                                                 exclusiveToolsByName,
                                                                 exclusiveToolEventSink,
-                                                                modelEvidenceRemaining
+                                                                modelEvidenceRemaining,
+                                                                descriptors.singleOrNull { it.name == name }?.let { Json.parseToJsonElement(it.inputSchemaJson) as? JsonObject }
                                                             )
                                                             validateAuthority()
                                                             result
@@ -913,7 +914,7 @@ class LiteRtLmAdapter(
                                                         awaitingToolRepair = false
                                                         nativeToolsUsed = true
                                                         val result = try {
-                                                            retainedResult ?: executeBoundTool(call.name, call.argumentsJson, runToolsByName, runToolEventSink, modelEvidenceRemaining)
+                                                            retainedResult ?: executeBoundTool(call.name, call.argumentsJson, runToolsByName, runToolEventSink, modelEvidenceRemaining, runToolsByName[call.name]?.definition?.inputSchema, if (call.observedJson) "PROMPT_JSON" else "TAGGED_TEXT")
                                                         } catch (limit: dev.chungjungsoo.gptmobile.data.localruntime.LocalToolLimitException) {
                                                             terminalToolLimit = limit.code
                                                             break
@@ -1147,7 +1148,9 @@ class LiteRtLmAdapter(
         argumentsJson: String,
         toolsByName: Map<String, AgentTool>,
         eventSink: (suspend (ProviderEvent) -> Unit)?,
-        modelEvidenceRemaining: java.util.concurrent.atomic.AtomicInteger? = null
+        modelEvidenceRemaining: java.util.concurrent.atomic.AtomicInteger? = null,
+        advertisedSchema: JsonObject? = null,
+        wireFormat: String = "NATIVE_JSON"
     ): String {
         suspend fun validateAuthority() {
             try {
@@ -1176,7 +1179,8 @@ class LiteRtLmAdapter(
             eventSink?.invoke(ProviderEvent.ToolResult(call, result))
             return dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.encode(toolName, result)
         }
-        val call = ProviderEvent.ToolCall(UUID.randomUUID().toString(), toolName, arguments)
+        val decoded = ProviderEvent.ToolCall(UUID.randomUUID().toString(), toolName, arguments)
+        val call = dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence.capture(decoded, advertisedSchema, wireFormat)
         eventSink?.invoke(call)
         val result = try {
             val tool = toolsByName[toolName]

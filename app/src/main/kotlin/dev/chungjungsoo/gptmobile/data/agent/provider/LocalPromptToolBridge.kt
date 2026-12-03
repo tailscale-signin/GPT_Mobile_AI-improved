@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal data class PromptToolCall(val name: String, val argumentsJson: String)
+internal data class PromptToolCall(val name: String, val argumentsJson: String, val observedJson: Boolean = false)
 internal data class ToolMarkupUpdate(val visibleText: String, val captured: Boolean)
 internal data class ToolMarkupFinish(val visibleText: String, val markup: String?)
 
@@ -288,7 +288,7 @@ internal object LocalPromptToolBridge {
             runCatching { json.parseToJsonElement(it.content) as? JsonObject }.getOrNull()
         }
             ?: return PromptToolParseResult.Rejected("malformed_arguments")
-        return authorizedCall(name, arguments, registeredNames)
+        return authorizedCall(name, arguments, registeredNames, observedJson = true)
     }
 
     fun continuation(call: PromptToolCall, resultJson: String): String =
@@ -346,11 +346,11 @@ internal object LocalPromptToolBridge {
         return JsonObject(values)
     }
 
-    private fun authorizedCall(name: String, arguments: JsonObject, registeredNames: Set<String>): PromptToolParseResult =
+    private fun authorizedCall(name: String, arguments: JsonObject, registeredNames: Set<String>, observedJson: Boolean = false): PromptToolParseResult =
         if (name !in registeredNames) {
             PromptToolParseResult.Rejected(if (registeredNames.isEmpty()) "tools_disabled" else "tool_unavailable")
         } else {
-            PromptToolParseResult.Call(PromptToolCall(name, arguments.toString()))
+            PromptToolParseResult.Call(PromptToolCall(name, arguments.toString(), observedJson))
         }
 
     private fun looksLikeToolMarkup(text: String): Boolean =

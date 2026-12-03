@@ -2,7 +2,9 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Protected replay data, never a model-supplied execution instruction. */
 @Serializable
@@ -27,4 +29,30 @@ internal fun ProviderEvent.ToolCall.providerInvocation(): ProviderToolInvocation
         "CLIENT_TOOL_RESULT_IDENTITY_MISMATCH: The original provider call is unavailable or changed. Restore its verified gateway handoff before returning the saved result; no operation was replayed."
     }
     return original
+}
+
+/** Only provider adapters stamp decoded arguments. Synthetic planner calls share the tool-call type. */
+@Serializable
+data class ProviderWireEvidence(val binding: String, val schemaHash: String?, val format: String = "NATIVE_JSON") {
+    internal fun matches(call: ProviderEvent.ToolCall): Boolean {
+        val original = call.originalInvocation ?: return false
+        if (original.fingerprint(call.callId) != call.originalInvocationFingerprint) return false
+        return format in formats && binding == bind(call.callId, original.name, requireNotNull(call.originalInvocationFingerprint), schemaHash, format)
+    }
+
+    internal companion object {
+        private val formats = setOf("NATIVE_JSON", "PROMPT_JSON", "TAGGED_TEXT")
+
+        fun capture(call: ProviderEvent.ToolCall, schema: JsonObject?, format: String = "NATIVE_JSON"): ProviderEvent.ToolCall {
+            require(format in formats)
+            val original = call.captureProviderInvocation()
+            val hash = schema?.let(ToolContractFingerprint::schema)
+            return original.copy(wireEvidence = ProviderWireEvidence(bind(call.callId, call.name, requireNotNull(original.originalInvocationFingerprint), hash, format), hash, format))
+        }
+
+        private fun bind(callId: String, name: String, invocation: String, schema: String?, format: String): String {
+            val identity = JsonArray(listOf("provider-wire.v1", callId, name, invocation, schema.orEmpty(), format).map(::JsonPrimitive))
+            return MessageDigest.getInstance("SHA-256").digest(identity.toString().toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        }
+    }
 }

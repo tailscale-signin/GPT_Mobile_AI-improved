@@ -61,6 +61,43 @@ class GitHubEvidencePolicyTest {
         assertEquals(JsonPrimitive("NOT_MEASURED"), GitHubEvidencePolicy.verify(claim, mapOf("r" to JsonObject(receipt + ("trusted" to JsonPrimitive(false)))), 1000, 0)["status"])
     }
 
+    @Test fun missingPointersCannotBorrowAnIdenticalValueFromAnotherReceipt() {
+        val owned = buildJsonObject {
+            put("trusted", true)
+            put("success", true)
+            put("observed_at_ms", 1000)
+            put("result", buildJsonObject { put("actual", 1) })
+        }
+        val other = JsonObject(owned + ("result" to buildJsonObject { repeat(6) { put("missing$it", 1) } }))
+        val receipts = mapOf("r" to owned, "other" to other)
+        repeat(6) {
+            val claim = buildJsonObject {
+                put("receipt_id", "r")
+                put("pointer", "/missing$it")
+                put("value", 1)
+            }
+            val verdict = GitHubEvidencePolicy.verify(claim, receipts, 1000, 0)
+            assertEquals(JsonPrimitive("POINTER_NOT_IN_EVIDENCE"), verdict["reason"])
+            assertEquals(JsonPrimitive("NOT_MEASURED"), verdict["status"])
+        }
+    }
+
+    @Test fun missingCommitChecksIdentifyTheirOwnRecoveryWhenPolicyWasObserved() {
+        val coverage = listOf("Required-check policy", "Checks and statuses for the current commit").map { label ->
+            buildJsonObject {
+                put("item", label)
+                put("observed", label == "Required-check policy")
+            }
+        }
+        val report = buildJsonObject {
+            put("completion_verified", false)
+            put("status_coverage", JsonArray(coverage))
+        }
+        val checkpoint = GitHubStatusRequest.checkpoint(emptyList(), emptyMap(), 1000, 0, "repository health", null, report, buildJsonObject { put("remaining_calls", 19) })
+        assertTrue(checkpoint.toString().contains("Refresh the checks for the same revision"))
+        assertEquals(JsonArray(listOf(JsonPrimitive("Checks and statuses for the current commit"))), checkpoint["missing_observations"])
+    }
+
     @Test fun incompleteHealthCheckpointRetainsAllKnownMissingObservationsWithoutInventingPolicy() {
         val missing = listOf("Recent commits", "Checks and statuses for the current commit", "Required-check policy")
         val coverage = JsonArray(

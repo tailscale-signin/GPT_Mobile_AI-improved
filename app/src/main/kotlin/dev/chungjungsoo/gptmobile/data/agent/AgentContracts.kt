@@ -24,7 +24,8 @@ sealed interface ProviderEvent {
         /** Original provider envelope; execution may resolve a trusted alias or default separately. */
         val originalInvocation: ProviderToolInvocation? = null,
         /** Present only when this provider response supplied a model identifier. */
-        val reportedModelId: String? = null
+        val reportedModelId: String? = null,
+        val wireEvidence: ProviderWireEvidence? = null
     ) : ProviderEvent
     data class ToolResult(val call: ToolCall, val result: AgentToolResult) : ProviderEvent
     data class Failed(val message: String, val progressDeadline: ProgressDeadlineOutcome? = null, val errorCode: String? = null, val transportComplete: Boolean = false, val providerLimit: dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = null, val taskOutcome: String? = null, val failureDetails: JsonObject? = null, val invocationId: String? = null) : ProviderEvent
@@ -168,8 +169,12 @@ data class AgentToolResult(
     val repeatAdmissionEvidence: ToolRepeatAdmissionEvidence? = null,
     val inventoryPaginationEvidence: ToolInventoryPaginationEvidence? = null,
     val searchValidationEvidence: GitHubSearchValidationEvidence? = null,
-    val savedPageReading: JsonObject? = null
+    val savedPageReading: JsonObject? = null,
+    val admissionValidator: ValidatorObservation? = null
 )
+
+/** Schema evaluation completed inside the local tool budget. */
+data class ValidatorObservation(val callId: String, val toolName: String, val schemaHash: String, val sourceHash: String)
 
 /** Managed content reference, never an arbitrary local path or remote download instruction. */
 data class AgentToolMedia(val uri: String, val mimeType: String, val sizeBytes: Long, val sha256: String)

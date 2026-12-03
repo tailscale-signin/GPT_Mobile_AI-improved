@@ -285,7 +285,7 @@ class OpenAIResponsesAdapter @Inject constructor(
                         allowReasoning = constraints.allowReasoning,
                         maximizeReasoning = constraints.maximizeReasoning && !mechanicalReasoning
                     )
-                    val assembler = OpenAIResponsesEventAssembler()
+                    val assembler = OpenAIResponsesEventAssembler(request.tools.requestSchemas({ it.name }, { it.parameters }))
                     val roundCalls = mutableMapOf<String, ProviderToolInvocation>()
                     var receivedResponseId = false
                     var roundFailed = false
@@ -687,7 +687,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             request: ChatCompletionRequest,
             config: ProviderRequestConfig
         ): Pair<String?, String>? {
-            val assembler = ChatCompletionsEventAssembler()
+            val assembler = ChatCompletionsEventAssembler(request.tools.requestSchemas({ it.function.name }, { it.function.parameters }))
             var lastFinishReason: String? = null
             // Keep retries inside a real wall-clock budget. Previously the
             // 5-minute loop could start another 180-second request near its
@@ -1011,7 +1011,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                     while (true) {
                         val requestConfig = delegatedLlamaRequestConfig(config, isLlama, effectiveOutputTokens, constraints.copy(allowGatewayLocalTools = gatewayToolsAllowed)).copy(captureGenerationReceipt = true)
                         val request = completionRequest(config, currentRequestMessages, requestTools, gatewayToolsAllowed, effectiveOutputTokens, mechanicalReasoning)
-                        val assembler = ChatCompletionsEventAssembler()
+                        val assembler = ChatCompletionsEventAssembler(request.tools.requestSchemas({ it.function.name }, { it.function.parameters }))
                         var lastFinishReason: String? = null
                         var terminalReceived = false
                         var streamInterrupted = false
@@ -1342,7 +1342,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                 )
             )
         }
-        val assembler = ChatCompletionsEventAssembler()
+        val assembler = ChatCompletionsEventAssembler(request.tools.requestSchemas({ it.function.name }, { it.function.parameters }))
         val reasoningParser = GroqReasoningParser()
         var terminalReceived = false
         var streamInterrupted = false
@@ -1654,7 +1654,7 @@ class AnthropicMessagesAdapter @Inject constructor(
                         maximizeReasoning = constraints.maximizeReasoning,
                         anthropicBetaFeatures = thinkingPolicy.betaFeatures
                     )
-                    val assembler = AnthropicEventAssembler()
+                    val assembler = AnthropicEventAssembler(request.tools.requestSchemas({ it.name }, { it.inputSchema }))
                     var roundFailed = false
                     var canRotate = false
                     var terminalReceived = false
@@ -1916,6 +1916,7 @@ class GeminiAdapter @Inject constructor(
                         GoogleToolConfig(GoogleFunctionCallingConfig(mode = "AUTO"))
                     }
                 )
+                val schemas = request.tools.orEmpty().flatMap { it.functionDeclarations }.requestSchemas({ it.name }, { it.parameters })
 
                 val attempts = candidateKeys.size
                 val startIndex = keyIndexCounter.get()
@@ -1993,7 +1994,7 @@ class GeminiAdapter @Inject constructor(
                                 } else {
                                     null
                                 }
-                                val mappedEvents = GeminiEventMapper.accept(response) + listOfNotNull(
+                                val mappedEvents = GeminiEventMapper.accept(response, schemas) + listOfNotNull(
                                     imageNotice?.let { ProviderEvent.TextDelta(it, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)) }
                                 )
                                 val calls = mappedEvents.filterIsInstance<ProviderEvent.ToolCall>().iterator()
@@ -2134,3 +2135,6 @@ private fun providerFailureMessage(error: Throwable, fallback: String): String =
     } else {
         error.message ?: fallback
     }
+
+private fun <T> List<T>?.requestSchemas(name: (T) -> String, schema: (T) -> kotlinx.serialization.json.JsonObject): Map<String, kotlinx.serialization.json.JsonObject> =
+    orEmpty().groupBy(name).mapNotNull { (key, items) -> items.singleOrNull()?.let { key to schema(it) } }.toMap()

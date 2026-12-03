@@ -46,6 +46,7 @@ internal class ToolArgumentRepairBudget {
             put("schema", "tool.argument-repair.v1")
             put("tool", definition.name)
             put("contract", ToolContractFingerprint.schema(definition.inputSchema))
+            put("validator_source", dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST)
             arguments["action"]?.let { put("action", it) }
             if (catalog != null && arguments["names"] is JsonArray) put("names", arguments.getValue("names"))
             put("constraints", JsonArray(errors.sorted().map(::JsonPrimitive)))

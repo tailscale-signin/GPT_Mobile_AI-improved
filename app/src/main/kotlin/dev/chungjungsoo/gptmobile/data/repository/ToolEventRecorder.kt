@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.database.dao.AgentRunDao
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventResultType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.captureIssueReport
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.GatewayProgress
@@ -84,11 +85,13 @@ class ToolEventRecorder @Inject constructor(
         eventId: String,
         result: AgentToolResult,
         completedAt: Long,
-        error: String? = null
+        error: String? = null,
+        observedCall: dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall? = null
     ): ToolEvent? {
         val startedEvent = dao.getToolEventById(eventId)
         val healthEvent = HealthConnectTools.isHealthTool(startedEvent?.modelToolName.orEmpty()) ||
             HealthConnectTools.isHealthTool(startedEvent?.toolName.orEmpty())
+        val wire = if (healthEvent) emptyMap() else ToolReportDiagnostics.wireFields(startedEvent, result.callId, observedCall) + ToolReportDiagnostics.validatorFields(startedEvent, result)
         val safeError = if (healthEvent && result.isError) {
             "Health Connect: ${dev.chungjungsoo.gptmobile.data.health.HealthReadFailure.safeCode(result.errorCode)}. Check the indicated permission, time range or service state."
         } else {
@@ -118,12 +121,13 @@ class ToolEventRecorder @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.normalize(normalized)
             } else {
                 dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.receipt(normalized, startedEvent?.modelToolName.orEmpty()).let { receipt ->
-                    if (receipt.executionReceipt == null) {
+                    if (receipt.executionReceipt == null && wire.isEmpty()) {
                         receipt
                     } else {
                         receipt.copy(
                             executionReceipt = JsonObject(
-                                receipt.executionReceipt + buildJsonObject {
+                                receipt.executionReceipt.orEmpty() - "provider_wire_diagnostics" + buildJsonObject {
+                                    if (wire.isNotEmpty()) put("provider_wire_diagnostics", JsonObject(wire))
                                     put("run_id", startedEvent?.runId.orEmpty())
                                     put("event_id", eventId)
                                     put("checkpoint_dispatched", receipt.dispatched)
@@ -225,6 +229,9 @@ class ToolEventRecorder @Inject constructor(
                                 "tool_event_persistence_operation", "tool_event_persistence_phase", "tool_event_persistence_failure",
                                 "tool_event_requested_sequence", "tool_event_assigned_sequence", "tool_event_previous_max_sequence", "tool_event_write_attempted"
                             ) &&
+                                it !in IssueReportIncidentCapsule.provenanceFields &&
+                                it !in IssueReportIncidentCapsule.argumentValidatorTypeFields &&
+                                it !in setOf("resolved_argument_field_names", "resolved_argument_field_types", "resolved_argument_shape_hash", "argument_field_names", "argument_field_types") &&
                                 it !in dev.chungjungsoo.gptmobile.data.agent.ToolRepeatAdmissionEvidence.REPORT_FIELD_NAMES &&
                                 it !in dev.chungjungsoo.gptmobile.data.agent.ToolInventoryPaginationEvidence.REPORT_FIELD_NAMES &&
                                 it !in dev.chungjungsoo.gptmobile.data.agent.GitHubSearchValidationEvidence.REPORT_FIELD_NAMES
@@ -238,7 +245,7 @@ class ToolEventRecorder @Inject constructor(
                     put("call_id", normalizedResult.callId)
                     put("tool", startedEvent?.modelToolName)
                     captureIssueReport {
-                        ToolReportDiagnostics.fields(startedEvent, result, ToolPrecheckEvidence.reasonCode(result))
+                        ToolReportDiagnostics.fields(startedEvent, result, ToolPrecheckEvidence.reasonCode(result)) + wire
                     }?.let { putAll(it) }
                     captureIssueReport {
                         dev.chungjungsoo.gptmobile.data.agent.ToolRepeatAdmissionEvidence.reportFields(result, startedEvent?.callId, startedEvent?.modelToolName, startedEvent?.arguments, startedEvent?.runId)

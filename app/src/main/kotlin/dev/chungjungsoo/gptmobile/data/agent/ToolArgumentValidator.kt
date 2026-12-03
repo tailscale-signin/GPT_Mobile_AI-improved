@@ -20,6 +20,17 @@ import kotlinx.serialization.json.put
 
 /** Host validation shared by native callbacks and ordinary tools. Never guesses identifiers. */
 internal object ToolArgumentValidator {
+    /** Legacy receipts continue through the existing schema and no-effect checks. */
+    fun compatibleSource(receipt: JsonObject): Boolean =
+        receipt["argument_validator_source"]?.let { it == JsonPrimitive(dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST) } ?: true
+
+    fun admission(arguments: JsonObject, presented: AgentToolDefinition, executor: AgentToolDefinition): Pair<AgentToolDefinition, List<String>> {
+        val presentedErrors = errors(arguments, presented.inputSchema)
+        if (presentedErrors.isNotEmpty() || presented.inputSchema == executor.inputSchema) return presented to presentedErrors
+        val underlying = presented.copy(inputSchema = executor.inputSchema, schemaProjection = null)
+        return underlying to errors(arguments, underlying.inputSchema)
+    }
+
     fun errors(arguments: JsonObject, schema: JsonObject): List<String> = validate(arguments, schema, "$", 0).take(12)
 
     /** Give the model the failed constraint, never a second copy of the whole tool catalog. */
@@ -223,6 +234,8 @@ internal object ToolArgumentValidator {
                     }
                     val declaredFields = (schema["properties"] as? JsonObject).orEmpty().keys
                     put("argument_validation_call_id", callId)
+                    put("argument_validation_tool", toolName)
+                    put("argument_validator_source", dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST)
                     put("argument_validation_schema_fingerprint", ToolContractFingerprint.schema(schema))
                     put(
                         "argument_validation_types",

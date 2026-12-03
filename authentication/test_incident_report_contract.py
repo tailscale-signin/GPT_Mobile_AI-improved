@@ -989,6 +989,17 @@ class IncidentReportContractTest(unittest.TestCase):
             with self.subTest(wrong_area=field), self.assertRaises(ValueError):
                 validate_diagnostics(self.capture("PROVIDER", {field: values[field]}))
 
+    def test_wire_and_validator_provenance_accept_only_closed_metadata(self):
+        values = {key: "a" * 64 for key in capsule.PROVENANCE_HASHES}
+        values.update(provider_wire_format="NATIVE_JSON", provider_wire_field_names=["body"], provider_wire_field_types=["OBJECT"])
+        capture = self.capture("TOOL", values)
+        self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+        for key in values:
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("TOOL", {key: "private value"}))
+            with self.subTest(area=key), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture("PROVIDER", {key: values[key]}))
+
     def test_catalog_rejections_and_reader_options_survive_the_report_boundary(self):
         for values in ({"round_catalog_tool_count": 6, "tool_reason_code": "UNKNOWN_TOOL"},
                        {"argument_field_names": ["excludeDomains"], "argument_field_types": ["STRING"],

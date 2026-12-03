@@ -52,6 +52,7 @@ internal object CatalogMissRecovery {
         val receipt = result.executionReceipt ?: return null
         if (receipt["argument_repair_attempt"] != JsonPrimitive(1) ||
             receipt["argument_repair_pending"] != JsonPrimitive(true) ||
+            !ToolArgumentValidator.compatibleSource(receipt) ||
             receipt["tool_schema_hash"] != JsonPrimitive(ToolContractFingerprint.schema(catalog.inputSchema))
         ) {
             return null

@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
+import dev.chungjungsoo.gptmobile.data.voice.PocketPortugal
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.UnavailableVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
@@ -106,7 +107,7 @@ internal fun selectTranslationPreparationFactory(
 
 /** The shared PCM player needs a legacy token; the dedicated Portuguese factory owns the actual speaker. */
 internal fun portuguesePlaybackToken(voice: KokoroVoice?, factory: VoicePhraseEngineFactory): KokoroVoice? =
-    voice ?: KokoroVoice.HEART.takeIf { factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU }
+    voice ?: KokoroVoice.HEART.takeIf { factory.selectedBackend in setOf(VoiceSpeechBackend.PORTUGUESE_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU) }
 
 /** Preparing an engine is not an intentional mute. Observe fresh replies while
  * the backend rebuilds, but do not consume their playback ownership until it is ready.
@@ -141,7 +142,7 @@ internal suspend fun prepareTranslationVoiceOrText(
 
 internal fun translationVoiceRecoveryNotice(target: VoiceTranslationTarget, spokenReplies: Boolean, factory: VoicePhraseEngineFactory?): String? {
     if (!spokenReplies || !target.canSpeak || factory != null) return null
-    val pack = if (target.targetLanguage == "pt-PT") "Portuguese voices" else "Pocket Multilingual voices"
+    val pack = if (target.targetLanguage == "pt-PT" && target.voiceId != PocketPortugal.VOICE) "Portuguese voices" else "Pocket Multilingual voices"
     return "Translation is available as text. Install or repair $pack in Language settings, then replay the translation."
 }
 
@@ -191,7 +192,7 @@ internal fun selectVoicePlayback(
     }
     val canSpeak = if (target == null) {
         voiceReplyCanSpeak(requestedLanguage, requestedOutput, ordinaryProfile) &&
-            (!ordinaryPortuguese || ordinaryFactory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU && ordinaryFactory.isReady())
+            (!ordinaryPortuguese || ordinaryFactory.selectedBackend in setOf(VoiceSpeechBackend.PORTUGUESE_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU) && ordinaryFactory.isReady())
     } else {
         target.canSpeak && retainedTranslation.factory != null && voiceReplyCanSpeak(target.targetLanguage, target.output, profile)
     }

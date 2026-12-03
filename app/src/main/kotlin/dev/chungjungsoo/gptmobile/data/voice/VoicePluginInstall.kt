@@ -540,6 +540,10 @@ internal object VoicePluginInstall {
                 add(VoiceInstallPart(recognitionPack, recognition.state) { recognition.install(waitForOwner = true) })
                 val streamingPack = if (plan.streamingEngine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) "POCKET_MULTILINGUAL" else "POCKET"
                 add(VoiceInstallPart(streamingPack, streaming.state) { streaming.install(waitForOwner = true) })
+                if (plan.portugal) {
+                    val portugal = PocketPortugal.store(directory, source)
+                    add(VoiceInstallPart("POCKET_PORTUGAL", portugal.state) { portugal.install(waitForOwner = true) })
+                }
                 if (plan.forcedAlignment) {
                     val alignment = PocketForcedAlignmentModelStore.localStore(directory, source)
                     add(VoiceInstallPart("POCKET_FORCED_ALIGNMENT", alignment.state) { alignment.install(waitForOwner = true) })

@@ -43,6 +43,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
     private val captionModelStore: PocketCaptionModelStore? = null,
     private val forcedAlignmentModelStore: PocketForcedAlignmentModelStore? = null,
     private val forcedAlignmentAdmission: ((Boolean) -> Boolean)? = null,
+    private val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(),
     private val taskFactory: (MediaPipeSpeechTaskConfiguration) -> MediaPipeSpeechTask = ::AndroidMediaPipeSpeechTask
 ) : VoicePhraseEngineFactory {
     private class UnavailableVoice(message: String) : IOException(message)
@@ -79,7 +80,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
     private val canUseStandardPack = onPlaybackDelegate != null &&
         (engine == MediaPipeSpeechEngine.KOKORO_GPU || engine == MediaPipeSpeechEngine.KOKORO_SM8750)
 
-    override fun isReady(): Boolean = modelStore.isReady(engine) || (canUseStandardPack && modelStore.isReady(MediaPipeSpeechEngine.KOKORO))
+    override fun isReady(): Boolean = if (regionalVoice) modelStore.portugal.isInstalled() else modelStore.isReady(engine) || (canUseStandardPack && modelStore.isReady(MediaPipeSpeechEngine.KOKORO))
     override fun prefetchAssets(current: () -> Boolean) {
         if (modelStore.prefetchInstalled(engine, current) == 0 && canUseStandardPack && current()) {
             modelStore.prefetchInstalled(MediaPipeSpeechEngine.KOKORO, current)
@@ -105,8 +106,13 @@ internal class MediaPipeVoicePhraseEngineFactory(
     } else {
         ""
     }
-    override val residentIdentity = "${MediaPipeSpeechCatalog.RUNTIME_ID}:${model.sha256}:${backend.name}:synthesis=1:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:bucket=$effectiveTargetBucket:incremental=$incrementalInput:allowCpuFallback=${onPlaybackDelegate != null}$captionIdentity"
-    override val identity = "$residentIdentity:rate=${speakingRate.toBits()}:voice=$voiceId"
+    private val regionalVoice = engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL && voiceId == PocketPortugal.VOICE
+    private val packIdentity = if (regionalVoice) PocketPortugal.REVISION else model.sha256
+    override fun playbackDictionary(dictionary: VoicePronunciationDictionary): VoicePronunciationDictionary =
+        if (regionalVoice) dictionary.forPocketPortugal(portugueseProfile) else dictionary
+
+    override val residentIdentity = "${MediaPipeSpeechCatalog.RUNTIME_ID}:$packIdentity:${backend.name}:synthesis=1:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:bucket=$effectiveTargetBucket:incremental=$incrementalInput:allowCpuFallback=${onPlaybackDelegate != null}$captionIdentity"
+    override val identity = "$residentIdentity:rate=${speakingRate.toBits()}:voice=$voiceId" + if (regionalVoice) ":$portugueseProfile" else ""
 
     override fun prepareForPlayback(engine: VoicePhraseEngine) {
         if (engine is PocketCaptionVoicePhraseEngine) {
@@ -140,8 +146,20 @@ internal class MediaPipeVoicePhraseEngineFactory(
         // thread-count control, and its model/voice frontend is wholly inside the verified bundle.
         val ticket = generation.get()
         val request = if (canUseStandardPack && !modelStore.isReady(engine) && modelStore.isReady(MediaPipeSpeechEngine.KOKORO)) fallbackBackend(backend) else backend
-        val prepared = open(request, ticket).also(::reportBackend)
         if (isPocket) {
+            val prepared = if (regionalVoice) {
+                modelStore.openPortugal(threads).also { opened ->
+                    try {
+                        checkTicket(ticket)
+                    } catch (failure: Throwable) {
+                        opened.close()
+                        throw failure
+                    }
+                }
+            } else {
+                open(request, ticket).also(::reportBackend)
+            }
+
             val forcedAlignment = useForcedAlignment
             val retain: (Any) -> Unit = { retained ->
                 unretiredCaptionEngine = retained
@@ -159,11 +177,13 @@ internal class MediaPipeVoicePhraseEngineFactory(
                 retain,
                 captionImplementationId = if (forcedAlignment) PocketForcedCaptionAligner.IMPLEMENTATION_ID else PocketCaptionModelStore.IMPLEMENTATION_ID,
                 captionModelSha256 = if (forcedAlignment) PocketForcedAlignmentModelStore.MODEL_SHA256 else PocketCaptionModelStore.MODEL_SHA256,
-                sourceWordTiming = true,
+                sourceWordTiming = !regionalVoice,
                 acousticContextFrames = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) VOICE_PCM_SAMPLE_RATE / 4 else 0,
-                maxPendingCaptionWindows = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) 3 else 1
+                maxPendingCaptionWindows = if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) 3 else 1,
+                phraseClock = engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL
             )
         }
+        val prepared = open(request, ticket).also(::reportBackend)
         return if (onPlaybackDelegate != null && prepared.configuredBackend.isMediaPipeAccelerator) {
             MediaPipePlaybackRecovery(prepared, voiceId, ::reportBackend, { selected -> open(VoiceSpeechBackend.LITERT_KOKORO_CPU, generation.get(), selected) }, ::cancelPending)
         } else {
@@ -191,7 +211,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
         var acquired: MediaPipeSpeechModelStore.ModelLease? = null
         var task: MediaPipeSpeechTask? = null
         try {
-            val lease = timed("MODEL_LEASE") { modelStore.acquire(selectedEngine, request, 1f, selectedModel.defaultVoice, effectiveTargetBucket) }
+            val lease = timed("MODEL_LEASE") { modelStore.acquire(selectedEngine, request, 1f, requestedVoice, effectiveTargetBucket) }
             acquired = lease
             observer?.cacheObserved(lease.directoryPresentAtEntry, lease.evictionsOnAcquire)
             timed("DELEGATE_SETUP") {
@@ -210,7 +230,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
                             else -> Delegate.CPU
                         },
                         1f,
-                        selectedModel.defaultVoice,
+                        if (regionalVoice) PocketPortugal.VOICE else selectedModel.defaultVoice,
                         effectiveTargetBucket
                     )
                 )

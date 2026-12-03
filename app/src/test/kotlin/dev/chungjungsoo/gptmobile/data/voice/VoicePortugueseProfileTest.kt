@@ -12,7 +12,7 @@ class VoicePortugueseProfileTest {
         assertEquals("pt-BR", VoiceReplyLanguages.canonicalLanguage("pt-BR"))
         assertEquals("pt-BR", VoiceReplyLanguages.canonicalLanguage("pt"))
         assertEquals("pt-PT", VoiceReplyLanguages.canonicalLanguage("pt-PT-azores"))
-        assertEquals(PortugueseSpeechCatalog.VOICES, requireNotNull(VoiceReplyLanguages.profile("pt-PT")).voices)
+        assertEquals(listOf("tugao") + PortugueseSpeechCatalog.VOICES, requireNotNull(VoiceReplyLanguages.profile("pt-PT")).voices)
         assertEquals(listOf("pt-BR", "pt-PT"), VoiceReplyLanguages.translationProfiles.filter { it.dictionaryLanguage == "pt" }.map { it.tag })
         assertEquals("pt-BR", MediaPipeSpeechVoices.profile(MediaPipeSpeechEngine.POCKET_MULTILINGUAL, "rafael")?.tag)
         assertFalse(SpeechLanguages.synthesis.any { it.tag == "pt-PT" })

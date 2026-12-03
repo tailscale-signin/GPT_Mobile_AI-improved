@@ -94,6 +94,10 @@ function(add_streaming_asr)
     endif()
   endforeach()
   set_property(TARGET sherpa-onnx-core PROPERTY SOURCES "${asr_sources}")
+  # The Portuguese Pocket graph shares ORT, FST and the tokenizer dependencies with ASR.
+  target_sources(sherpa-onnx-core PRIVATE
+    "${core}/offline-tts.cc" "${core}/offline-tts-pocket-model.cc"
+    "${core}/sentence-piece-tokenizer.cc")
   foreach(property LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
     get_target_property(asr_links sherpa-onnx-core ${property})
     list(REMOVE_ITEM asr_links kaldi-hmm-gmm-core)
@@ -103,7 +107,7 @@ function(add_streaming_asr)
     GPTMOBILE_ASR_BOUNDARY=1 SHERPA_ONNX_ENABLE_QNN=1)
   target_compile_options(sherpa-onnx-core PRIVATE -ffunction-sections -fdata-sections)
   target_include_directories(sherpa-onnx-core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-  add_library(streaming_asr_boundary OBJECT streaming_asr.cpp)
+  add_library(streaming_asr_boundary OBJECT streaming_asr.cpp pocket_portugal.cpp)
   target_compile_definitions(streaming_asr_boundary PRIVATE GPTMOBILE_ASR_BOUNDARY=1 SHERPA_ONNX_ENABLE_QNN=1)
   target_include_directories(streaming_asr_boundary PRIVATE
     "${sherpa_SOURCE_DIR}" "${ORT_INCLUDE_DIR}" ${JNI_INCLUDE_DIRS})

@@ -44,6 +44,36 @@ class PocketCaptionVoicePhraseEngineTest {
         override fun close() = Unit
     }
 
+    @Test fun multilingualPhraseUsesItsOwnPcmAndSuppressesPrematureSdkWords() {
+        val text = "São Miguel"
+        val pcm = FloatArray(8_000) { .2f }
+        val source = Source { _, emit ->
+            emit(VoicePcmChunk(pcm, wordCues = listOf(VoiceWordCue(5, 11, 0, 400))))
+        }
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        val measured = VoiceWordCue(5, 11, 4_800, 7_200, VoiceWordCueProvenance.FORCED_ALIGNMENT)
+        val engine = PocketCaptionVoicePhraseEngine(source, {
+            aligner { phrase, audio ->
+                assertEquals(text, phrase)
+                assertArrayEquals(pcm, audio, 0f)
+                PocketCaptionAlignment(PocketCaptionStatus.ALIGNED, listOf(measured))
+            }
+        }, sourceWordTiming = true, phraseClock = true)
+        engine.use {
+            it.setCaptionAlignmentEnabled(true)
+            val chunks = ArrayList<VoicePcmChunk>()
+            it.streamCaptioned(text, 0, 1f, updates::add) { chunk -> chunks.add(chunk) }
+            assertEquals(listOf(text), source.texts)
+            assertArrayEquals(pcm, chunks.flatMap { chunk -> chunk.samples.toList() }.toFloatArray(), 0f)
+            assertTrue(
+                chunks.flatMap { chunk -> chunk.wordCues }.all { cue ->
+                    cue.startByte == 0 && cue.endByte == 11 && cue.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT
+                }
+            )
+            assertEquals(listOf(measured), updates.poll(3, TimeUnit.SECONDS)?.wordCues)
+        }
+    }
+
     @Test fun captionsOffPreserveImmediateUnsplitPcm() {
         val original = VoicePcmChunk(floatArrayOf(.1f, -.2f))
         val source = Source { _, emit -> emit(original) }

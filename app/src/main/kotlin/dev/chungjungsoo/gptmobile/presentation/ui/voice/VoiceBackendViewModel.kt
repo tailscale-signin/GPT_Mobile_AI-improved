@@ -26,6 +26,7 @@ import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PocketCompiledVoicePhraseEngineFactory
 import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentMemoryPolicy
 import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
+import dev.chungjungsoo.gptmobile.data.voice.PocketPortugal
 import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechModelStore
 import dev.chungjungsoo.gptmobile.data.voice.PortugueseVoicePhraseEngineFactory
@@ -77,6 +78,7 @@ internal data class VoiceBackendSettings(
     val pocketForcedAlignmentModel: LocalVoiceModelState? = null,
     val removingPocketForcedAlignment: Boolean = false,
     val removingCompiledPocket: Boolean = false,
+    val pocketPortugalModel: LocalVoiceModelState? = null,
     val portugueseModel: LocalVoiceModelState? = null,
     val removingPortugueseModel: Boolean = false
 )
@@ -112,7 +114,7 @@ internal fun VoiceBackendSettings.replyLanguageProfiles(synthesis: VoiceSynthesi
     } else {
         backend.streamingEngine()?.takeUnless { it.isKokoro }?.let(MediaPipeSpeechVoices::profiles) ?: SpeechLanguages.synthesis
     }
-    return (available + listOfNotNull(VoiceReplyLanguages.profile("pt-PT"))).distinctBy { it.tag }
+    return (available + PortugueseSpeechCatalog.profile).distinctBy { it.tag }
 }
 
 internal fun VoiceBackendSettings.selectReplyLanguage(
@@ -131,7 +133,7 @@ internal fun VoiceBackendSettings.selectReplyLanguage(
     selectBackend: (VoiceSpeechBackend) -> Unit
 ) {
     val requested = VoiceReplyLanguages.canonicalLanguage(tag) ?: return
-    if (requested == "pt-PT") {
+    if (requested == "pt-PT" && backend != VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU) {
         selectBackend(VoiceSpeechBackend.PORTUGUESE_CPU)
         return
     }
@@ -153,8 +155,10 @@ internal fun VoiceBackendSettings.selectReplyLanguage(
     }
 }
 
-internal fun VoiceBackendSettings.translationModelReady(language: String): Boolean =
-    if (VoiceReplyLanguages.canonicalLanguage(language) == "pt-PT") {
+internal fun VoiceBackendSettings.translationModelReady(language: String, voiceId: String? = null): Boolean =
+    if (voiceId == PocketPortugal.VOICE) {
+        pocketPortugalModel?.status == LocalVoiceModelStatus.READY
+    } else if (VoiceReplyLanguages.canonicalLanguage(language) == "pt-PT") {
         portugueseModel?.status == LocalVoiceModelStatus.READY
     } else {
         streamingModels[MediaPipeSpeechEngine.POCKET_MULTILINGUAL]?.status == LocalVoiceModelStatus.READY
@@ -335,7 +339,7 @@ internal class VoiceBackendViewModel internal constructor(
     suspend fun translationFactory(targetLanguage: String, voiceId: String, portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile()): VoicePhraseEngineFactory {
         val engine = MediaPipeSpeechEngine.POCKET_MULTILINGUAL
         val target = VoiceTranslationPair.canonicalLanguage(targetLanguage)
-        if (target == "pt-PT") {
+        if (target == "pt-PT" && voiceId != PocketPortugal.VOICE) {
             require(voiceId in PortugueseSpeechCatalog.VOICES) { "Choose a Portuguese (Portugal) voice." }
             val models = portugueseModels()
             val profile = portugueseProfile.normalized()
@@ -357,7 +361,8 @@ internal class VoiceBackendViewModel internal constructor(
             if (models.localStore(engine).state.value.status != LocalVoiceModelStatus.DOWNLOADING) {
                 models.refresh(engine, forceVerification = false)
             }
-            if (!models.isReady(engine)) {
+            val installed = if (voiceId == PocketPortugal.VOICE) models.portugal.isInstalled() else models.isReady(engine)
+            if (!installed) {
                 throw IOException("Install the Pocket Multilingual voice pack in Translation languages, then retry the saved text.")
             }
             val evidence = runCatching { SpeechVoiceEvidence(context, models.acceleratorEnvironment) }.getOrNull()
@@ -369,6 +374,7 @@ internal class VoiceBackendViewModel internal constructor(
                 voiceId,
                 kokoroBucket = bucket,
                 incrementalInput = incremental,
+                portugueseProfile = portugueseProfile,
                 forcedAlignmentModelStore = captions,
                 forcedAlignmentAdmission = forcedAlignmentMemory::admit,
                 onValidatedSynthesis = { id, configured -> evidence?.record(MediaPipeSpeechCatalog.model(engine), configured, id) }
@@ -436,7 +442,7 @@ internal class VoiceBackendViewModel internal constructor(
     fun installTranslationModel() {
         val engine = MediaPipeSpeechEngine.POCKET_MULTILINGUAL
         if (streamingInstalls[engine]?.isCompleted == false) return
-        streamingInstalls[engine] = viewModelScope.launch { streamingModels().install(engine) }
+        streamingInstalls[engine] = viewModelScope.launch { streamingModels().installPack(engine) }
     }
 
     fun cancelTranslationModel() {
@@ -457,6 +463,7 @@ internal class VoiceBackendViewModel internal constructor(
             createStreamingStore(context, viewModelScope)
         }.also { store ->
             streamingStore = store
+            viewModelScope.launch { store.portugal.state.collect { mutable.value = mutable.value.copy(pocketPortugalModel = it) } }
             viewModelScope.launch {
                 store.state.collect { models -> mutable.value = mutable.value.copy(streamingModels = models) }
             }
@@ -593,7 +600,7 @@ internal class VoiceBackendViewModel internal constructor(
                     mutable.value = mutable.value.copy(preparingNpuBase = false)
                 }
             }
-            models.install(engine)
+            models.installPack(engine)
         }
     }
 
@@ -826,6 +833,7 @@ internal class VoiceBackendViewModel internal constructor(
                     selectedId,
                     kokoroBucket = bucket,
                     incrementalInput = incremental,
+                    portugueseProfile = portugueseProfile,
                     captionModelStore = captions,
                     forcedAlignmentModelStore = forcedCaptions,
                     forcedAlignmentAdmission = forcedAlignmentMemory::admit,

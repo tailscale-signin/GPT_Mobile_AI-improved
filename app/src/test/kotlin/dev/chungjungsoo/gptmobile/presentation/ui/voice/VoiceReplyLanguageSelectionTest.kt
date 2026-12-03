@@ -63,9 +63,9 @@ class VoiceReplyLanguageSelectionTest {
         val selectedVoices = mutableListOf<String>()
         val selectedBackends = mutableListOf<VoiceSpeechBackend>()
         settings.selectReplyLanguage("pt-PT", VoiceSynthesisPreferences(), selectedVoices::add, { error("No native voice should change") }, selectedBackends::add)
-        assertTrue(selectedVoices.isEmpty())
-        assertEquals(listOf(VoiceSpeechBackend.PORTUGUESE_CPU), selectedBackends)
+        assertEquals(listOf("tugao"), selectedVoices)
+        assertTrue(selectedBackends.isEmpty())
         settings.selectReplyLanguage("pt-BR", VoiceSynthesisPreferences(), selectedVoices::add) { error("No native voice should change") }
-        assertEquals(listOf("rafael"), selectedVoices)
+        assertEquals(listOf("tugao", "rafael"), selectedVoices)
     }
 }

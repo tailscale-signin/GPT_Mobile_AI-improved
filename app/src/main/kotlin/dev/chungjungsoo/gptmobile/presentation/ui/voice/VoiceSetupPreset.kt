@@ -1,15 +1,12 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
-import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
-import dev.chungjungsoo.gptmobile.data.voice.PocketForcedAlignmentModelStore
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionCompute
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionConfiguration
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModel
-import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionModelCatalog
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import java.util.Locale
 
@@ -61,11 +58,10 @@ internal enum class VoiceSetupPreset(
     val selection: VoiceSetupSelection get() = VoiceSetupSelection.valueOf(name)
 
     fun plan(compute: VoiceRecognitionCompute = VoiceRecognitionCompute.CPU, forcedAlignment: Boolean = true): VoiceSetupPlan =
-        VoiceSetupPlan(this, VoiceInstallPlan.models(recognition.copy(compute = compute), engine, forcedAlignment))
+        VoiceSetupPlan(this, VoiceInstallPlan.models(recognition.copy(compute = compute), engine, forcedAlignment).copy(portugal = this == MULTILINGUAL))
 
     val downloadBytes: Long
-        get() = requireNotNull(VoiceRecognitionModelCatalog.pack(recognition.model, recognition.compute)).downloadBytes +
-            MediaPipeSpeechCatalog.model(engine).downloadBytes + PocketForcedAlignmentModelStore.TOTAL_BYTES
+        get() = plan(recognition.compute).downloadBytes
 
     fun outputLanguageTag(recognitionLanguage: String): String = outputProfile(recognitionLanguage).tag
 
@@ -75,8 +71,10 @@ internal enum class VoiceSetupPreset(
     }
 
     private fun outputProfile(recognitionLanguage: String) = MediaPipeSpeechVoices.profiles(engine).let { profiles ->
-        val spoken = Locale.forLanguageTag(recognitionLanguage.replace('_', '-')).language
-        profiles.firstOrNull { Locale.forLanguageTag(it.tag).language == spoken }
+        val locale = Locale.forLanguageTag(recognitionLanguage.replace('_', '-'))
+        val spoken = locale.language
+        profiles.firstOrNull { it.tag.equals(locale.toLanguageTag(), ignoreCase = true) }
+            ?: profiles.firstOrNull { Locale.forLanguageTag(it.tag).language == spoken }
             ?: profiles.first { it.tag == language }
     }
 

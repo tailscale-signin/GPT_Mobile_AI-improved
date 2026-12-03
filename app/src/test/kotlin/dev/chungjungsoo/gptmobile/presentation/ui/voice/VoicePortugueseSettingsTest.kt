@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -240,14 +241,14 @@ class VoicePortugueseSettingsTest {
         )
         compose.setContent { MaterialTheme { VoiceConversationScreen(state, actions) } }
         compose.onNodeWithTag("voice_caption_text").assertIsDisplayed().assertTextEquals("A resposta da Ribeira Quente.")
-        compose.onNodeWithText("Replay reply").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Restart reply").assertDoesNotExist()
         compose.onNodeWithTag("voice_reply_availability").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(0, replays)
             state = state.copy(textOnlyReply = false, replyAvailabilityNotice = null)
         }
         compose.onNodeWithTag("voice_caption_text").assertDoesNotExist()
-        compose.onNodeWithText("Replay reply").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Restart reply").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(1, replays) }
     }
 

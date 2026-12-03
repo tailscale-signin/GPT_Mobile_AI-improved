@@ -50,18 +50,22 @@ internal object VoiceLanguageIdentity {
 
 /** Catalog availability and installation readiness are checked independently. */
 internal object VoiceReplyLanguages {
-    private val portugal get() = PortugueseSpeechCatalog.profile
+    private val portugal get() = PortugueseSpeechCatalog.profile.copy(voices = PocketPortugal.profile.voices + PortugueseSpeechCatalog.VOICES)
 
     val translationProfiles: List<SpeechLanguage>
-        get() = MediaPipeSpeechVoices.profiles(MediaPipeSpeechEngine.POCKET_MULTILINGUAL) + portugal
+        get() = MediaPipeSpeechVoices.profiles(MediaPipeSpeechEngine.POCKET_MULTILINGUAL).map { if (it.tag == "pt-PT") portugal else it }
 
     fun canonicalLanguage(tag: String?): String? = VoiceLanguageIdentity.reply(tag)
 
     fun forVoice(voiceId: String): SpeechLanguage? =
         portugal.takeIf { voiceId in it.voices } ?: MediaPipeSpeechVoices.forVoice(voiceId)
 
-    fun voiceLabel(voiceId: String): String = PortugueseSpeechCatalog.choices.firstOrNull { it.first == voiceId }?.second
-        ?: voiceId.replaceFirstChar(Char::uppercaseChar)
+    fun voiceLabel(voiceId: String): String = if (voiceId == PocketPortugal.VOICE) {
+        "Tugão · Pocket"
+    } else {
+        PortugueseSpeechCatalog.choices.firstOrNull { it.first == voiceId }?.second
+            ?: voiceId.replaceFirstChar(Char::uppercaseChar)
+    }
 
     fun profile(tag: String?): SpeechLanguage? {
         val canonical = canonicalLanguage(tag) ?: return null

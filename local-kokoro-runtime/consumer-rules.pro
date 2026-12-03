@@ -14,3 +14,6 @@
 -keep class dev.melo.kokoro.TinyVocaPortuguese { *; }
 -keep class dev.melo.kokoro.TinyVocaPortuguese$Audio { *; }
 -keep class dev.melo.kokoro.TinyVocaPortuguese$Failure { *; }
+-keep class dev.melo.kokoro.PocketPortugalSpeech { *; }
+-keep interface dev.melo.kokoro.PocketPortugalSpeech$Sink { *; }
+-keepclassmembers class * implements dev.melo.kokoro.PocketPortugalSpeech$Sink { public boolean accept(float[]); }

@@ -325,3 +325,23 @@ data and is never delivered as a speaker recording. No consented recording or
 authorized cloning checkpoint was provided for this implementation run, so
 actual generated speech, native-speaker scores and Android custom-voice
 compatibility remain **not evaluated**.
+
+## Tugão in Pocket Streaming Seven Languages on Android
+
+Choose **Portuguese (Portugal)** for mainland speech. Choose **Portuguese · Azores**
+and **São Miguel** to apply the experimental pronunciation profile. Both use the same
+Tugão recording provided to the Open Home Foundation. Brazil retains Rafael.
+The regional model downloads with the seven-language package. An existing installation
+can add Tugão from the reply-language settings without downloading the base model again.
+
+Tugão uses a Portuguese Pocket ONNX export with a matching reference encoder, a
+24 kHz mono reference, and the CPU runtime already linked into the app. The model
+files are pinned by revision, length and SHA-256 in `PocketPortugal.kt`. The
+attribution and recording provenance are in `assets/licenses/pocket-portugal-NOTICE.txt`.
+The reference is included in the app. Playback runs locally.
+
+The São Miguel profile changes a limited set of spoken readings at the selected
+strength. Personal pronunciations take precedence. Captions and saved replies keep
+the original spelling. Native-speaker listening is still needed to judge the island
+accent. For a host JNI smoke test, run `PocketPortugalSpeechHostIntegration` with the
+downloaded Portuguese graph directory and bundled PCM reference as its two arguments.

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -130,6 +131,7 @@ internal data class VoiceConversationUiState(
     val replyLanguageProfiles: List<SpeechLanguage> = SpeechLanguages.synthesis,
     val translationPair: VoiceTranslationPair = VoiceTranslationPair(),
     val translationModel: LocalVoiceModelState? = null,
+    val pocketPortugalModel: LocalVoiceModelState? = null,
     val translationSetupNotice: String? = null,
     val translationRecognitionModel: LocalVoiceModelState? = null,
     val translationRecognitionConfiguration: VoiceRecognitionConfiguration? = VoiceRecognitionConfiguration(VoiceRecognitionModel.NEMOTRON_3_5, VoiceRecognitionCompute.CPU),
@@ -451,7 +453,9 @@ private fun VoiceConversationRecovery(state: VoiceConversationUiState, actions: 
         TextButton(onClick = actions.listen, enabled = state.remaining == 0) { Text("Try microphone after repair") }
     }
     if ((!state.textOnlyReply || state.portugueseReplayReady) && state.session.reply.isNotBlank() && state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.ERROR)) {
-        TextButton(onClick = actions.replay, modifier = Modifier.testTag("voice_replay_reply")) { Text("Replay reply") }
+        IconButton(onClick = actions.replay, modifier = Modifier.testTag("voice_replay_reply")) {
+            Icon(Icons.Rounded.Replay, contentDescription = "Restart reply", modifier = Modifier.size(20.dp))
+        }
     }
     if (state.waitingApproval || state.session.phase == VoicePhase.ERROR || !state.enabled || !state.recognitionReady) TextButton(onClick = actions.openChat) { Text("Continue in chat") }
 }
@@ -525,6 +529,7 @@ private fun VoiceConversationControls(state: VoiceConversationUiState, actions: 
             translationPair = state.translationPair,
             changeTranslationPair = actions.changeTranslationPair,
             translationModel = state.translationModel,
+            pocketPortugalModel = state.pocketPortugalModel,
             installTranslationModel = actions.installTranslationModel,
             cancelTranslationModel = actions.cancelTranslationModel,
             translationSetupNotice = state.translationSetupNotice,

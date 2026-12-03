@@ -23,6 +23,7 @@ internal object MediaPipeSpeechVoices {
         SpeechLanguage("es-ES", "Hola. Esta es la voz que has elegido.", listOf("lola")),
         SpeechLanguage("it-IT", "Ciao. Questa è la voce che hai scelto.", listOf("giovanni")),
         SpeechLanguage("pt-BR", "Olá. Esta é a voz que você escolheu.", listOf("rafael")),
+        PocketPortugal.profile,
         SpeechLanguage("nl-NL", "Hallo. Dit is de stem die je hebt gekozen.", listOf("daan"))
     )
 
@@ -51,7 +52,7 @@ internal object MediaPipeSpeechVoices {
     }
 
     fun choices(engine: MediaPipeSpeechEngine): List<Pair<String, String>> = profiles(engine).flatMap { language ->
-        language.voices.map { id -> id to "${id.replaceFirstChar(Char::uppercaseChar)} · ${language.label}" }
+        language.voices.map { id -> id to "${if (id == PocketPortugal.VOICE) "Tugão" else id.replaceFirstChar(Char::uppercaseChar)} · ${language.label}" }
     }
 
     /** Voice-source terms are separate from the model-weight license. */
@@ -61,6 +62,7 @@ internal object MediaPipeSpeechVoices {
         "fantine", "eponine", "azelma" -> "VCTK voice · CC BY 4.0"
         "cosette" -> "Expresso voice · CC BY-NC 4.0 · non-commercial use"
         "jean" -> "EARS voice · CC BY-NC 4.0 · non-commercial use"
+        PocketPortugal.VOICE -> "Tugão · Open Home Foundation (CC0) · Pocket TTS by Kyutai (CC BY 4.0)"
         "estelle" -> "Kyutai Unmute recording · CC0"
         else -> null
     }

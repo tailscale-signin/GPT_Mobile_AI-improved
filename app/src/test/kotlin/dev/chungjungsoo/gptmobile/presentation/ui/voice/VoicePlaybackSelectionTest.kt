@@ -204,7 +204,7 @@ class VoicePlaybackSelectionTest {
         val target = requireNotNull(VoiceTranslationPair(translationLanguage = "pt-PT", translationOutput = VoiceLanguageOutput.TEXT_ONLY).normalized().resolve("en-US"))
         val selected = selectVoicePlayback(ordinary, brazil, VoiceTranslationPlayback(target, null))
         assertEquals("pt-PT", selected.profile.tag)
-        assertEquals(PortugueseSpeechCatalog.VOICES, selected.profile.voices)
+        assertEquals(listOf("tugao") + PortugueseSpeechCatalog.VOICES, selected.profile.voices)
         assertFalse(selected.canSpeak)
         assertTrue(selected.requireLocalOutput)
         assertTrue(selected.factory is UnavailableVoicePhraseEngineFactory)

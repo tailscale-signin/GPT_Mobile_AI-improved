@@ -161,7 +161,7 @@ class PocketCaptionFactoryTest {
                     assertEquals(if (type == MediaPipeSpeechEngine.POCKET) "en-US" else "fr-FR", engine.captionAlignmentEvidence?.languageTag)
                     assertEquals(PocketForcedAlignmentModelStore.MODEL_SHA256, engine.captionAlignmentEvidence?.modelSha256)
                     assertEquals(0, engine.captionAlignmentEvidence?.alignedWords)
-                    assertEquals(0, engine.captionAlignmentEvidence?.fallbackSegments)
+                    assertEquals(if (multilingual) 1 else 0, engine.captionAlignmentEvidence?.fallbackSegments)
                     assertNull(engine.executionEvidence)
                 }
             }
@@ -503,12 +503,13 @@ class PocketCaptionFactoryTest {
                     frames.finish()
                     assertTrue(caption.await(3, TimeUnit.SECONDS))
                     assertEquals(1, final.size)
-                    assertEquals(VoiceWordCueProvenance.ESTIMATED, final.single().provenance)
+                    val multilingual = type == MediaPipeSpeechEngine.POCKET_MULTILINGUAL
+                    assertEquals(if (multilingual) VoiceWordCueProvenance.SYNTHESIS_SEGMENT else VoiceWordCueProvenance.ESTIMATED, final.single().provenance)
                     assertEquals(2_400L, final.single().endFrame)
                     assertEquals(listOf(model.defaultVoice), first)
                     assertEquals("en-US", engine.synthesisLanguageTag)
                     assertEquals("PACK_UNAVAILABLE", engine.captionAlignmentEvidence?.status)
-                    assertEquals(0, engine.captionAlignmentEvidence?.fallbackSegments)
+                    assertEquals(if (multilingual) 1 else 0, engine.captionAlignmentEvidence?.fallbackSegments)
                     other.prepareForPlayback(engine)
                     val nextCaption = CountDownLatch(1)
                     engine.streamCaptioned("Again", 0, 1f, { nextCaption.countDown() }) { true }

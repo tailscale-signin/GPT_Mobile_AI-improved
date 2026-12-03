@@ -14,17 +14,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSetupPlanTest {
+    @Test fun olderAcceptedPlansKeepTheirOriginalDownloadAndNewPlansBindPortugal() {
+        val next = VoiceSetupPreset.MULTILINGUAL.plan().install
+        val previous = next.copy(portugal = false)
+        assertTrue(next.portugal)
+        assertEquals(previous, dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan.restore(previous.identity))
+        assertEquals(next, dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan.restore(next.identity))
+        assertNull(dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlan.restore(next.identity.dropLast(1)))
+    }
+
     @Test fun supportedDevicePlansOneNpuRecognitionPackBeforeAnyModelIsInstalled() {
         val compute = VoiceRecognitionDefaults.compute(VoiceRecognitionModel.DEFAULT, "SM8750-AB") { true }
         val recognition = requireNotNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.DEFAULT, VoiceRecognitionCompute.NPU))
-        for ((preset, expectedBytes) in listOf(VoiceSetupPreset.ENGLISH to 933_396_627L, VoiceSetupPreset.MULTILINGUAL to 1_530_691_731L)) {
+        for ((preset, expectedBytes) in listOf(VoiceSetupPreset.ENGLISH to 933_396_627L, VoiceSetupPreset.MULTILINGUAL to 1_677_047_825L)) {
             val plan = preset.plan(compute)
             assertEquals(VoiceRecognitionCompute.NPU, plan.recognition.compute)
             assertEquals(recognition, plan.install.recognition)
             assertEquals(expectedBytes, plan.downloadBytes)
             assertNull(plan.install.nativeVariant)
             assertEquals(
-                if (preset == VoiceSetupPreset.ENGLISH) setOf("NEMOTRON", "POCKET", "POCKET_FORCED_ALIGNMENT") else setOf("NEMOTRON", "POCKET_MULTILINGUAL", "POCKET_FORCED_ALIGNMENT"),
+                if (preset == VoiceSetupPreset.ENGLISH) setOf("NEMOTRON", "POCKET", "POCKET_FORCED_ALIGNMENT") else setOf("NEMOTRON", "POCKET_MULTILINGUAL", "POCKET_PORTUGAL", "POCKET_FORCED_ALIGNMENT"),
                 plan.install.packs
             )
             assertNotEquals(preset.plan(VoiceRecognitionCompute.CPU).install.identity, plan.install.identity)
@@ -61,8 +70,8 @@ class VoiceSetupPlanTest {
         assertEquals(VoiceRecognitionCompute.NPU, without.recognition.compute)
         assertEquals(aligned.install.recognition, without.install.recognition)
         assertFalse(without.forcedAlignment)
-        assertEquals(1_202_506_750L, without.downloadBytes)
-        assertEquals(setOf("NEMOTRON", "POCKET_MULTILINGUAL"), without.install.packs)
+        assertEquals(1_348_862_844L, without.downloadBytes)
+        assertEquals(setOf("NEMOTRON", "POCKET_MULTILINGUAL", "POCKET_PORTUGAL"), without.install.packs)
         assertNotEquals(aligned.install.identity, without.install.identity)
         assertEquals(aligned, without.withForcedAlignment(true))
         val english = VoiceSetupPreset.ENGLISH.plan(VoiceRecognitionCompute.NPU)

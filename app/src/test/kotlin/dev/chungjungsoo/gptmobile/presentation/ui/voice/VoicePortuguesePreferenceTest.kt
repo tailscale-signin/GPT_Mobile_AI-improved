@@ -3,7 +3,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAzoresIsland
 import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile
@@ -105,7 +104,7 @@ class VoicePortuguesePreferenceTest {
         assertEquals(VoiceLanguageOutput.SPOKEN, saved.replyOutput)
         assertEquals("pt-PT", saved.translationPair.translationLanguage)
         assertEquals(VoiceLanguageOutput.SPOKEN, saved.translationPair.translationOutput)
-        assertEquals(PortugueseSpeechCatalog.VOICES.first(), saved.translationPair.translationVoiceId)
+        assertEquals("tugao", saved.translationPair.translationVoiceId)
         assertTrue(requireNotNull(saved.translationPair.resolve("en")).canSpeak)
     }
 

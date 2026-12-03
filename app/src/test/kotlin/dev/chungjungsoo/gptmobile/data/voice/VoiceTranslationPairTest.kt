@@ -109,7 +109,7 @@ class VoiceTranslationPairTest {
         val selected = VoiceTranslationPair(translationLanguage = "pt-PT", translationVoiceId = "rafael").normalized()
         assertEquals("pt-PT", selected.translationLanguage)
         assertEquals(VoiceLanguageOutput.SPOKEN, selected.translationOutput)
-        assertEquals(PortugueseSpeechCatalog.VOICES.first(), selected.translationVoiceId)
+        assertEquals("tugao", selected.translationVoiceId)
         val target = requireNotNull(selected.resolve("en"))
         assertEquals("pt-PT", target.targetLanguage)
         assertTrue(target.canSpeak)

@@ -156,6 +156,7 @@ internal interface VoicePhraseEngineFactory {
     /** Model residency may outlive a per-utterance voice selection. */
     val residentIdentity: String get() = identity
     fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine
+    fun playbackDictionary(dictionary: VoicePronunciationDictionary): VoicePronunciationDictionary = dictionary
     fun prepareForPlayback(engine: VoicePhraseEngine) = Unit
 
     /** Optional local reads while the microphone owns JNI. Never opens an engine or downloads a model. */

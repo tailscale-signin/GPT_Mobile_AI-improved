@@ -206,7 +206,7 @@ internal data class IssueReportDiagnostics(
         ) {
             add("GITHUB_GRAPH_POLICY_EVIDENCE_V1")
         }
-        if ("voice_install_streaming_status" in values || "voice_install_streaming_status" in omittedFields || values["voice_install_pack"] in setOf(JsonPrimitive("LITERT_KOKORO"), JsonPrimitive("POCKET"), JsonPrimitive("POCKET_MULTILINGUAL"), JsonPrimitive("POCKET_FORCED_ALIGNMENT"))) add(VOICE_STREAMING_INSTALL_FEATURE)
+        if ("voice_install_streaming_status" in values || "voice_install_streaming_status" in omittedFields || values["voice_install_pack"] in setOf(JsonPrimitive("LITERT_KOKORO"), JsonPrimitive("POCKET"), JsonPrimitive("POCKET_MULTILINGUAL"), JsonPrimitive("POCKET_PORTUGAL"), JsonPrimitive("POCKET_FORCED_ALIGNMENT"))) add(VOICE_STREAMING_INSTALL_FEATURE)
         if ((values.keys + omittedFields).any { it in voiceInstallEvidenceFields } || values["voice_install_failure"] == JsonPrimitive("WORK_NOT_FOUND")) add("VOICE_INSTALL_EVIDENCE_V1")
         if (listOf("voice_install_downloaded_bytes", "voice_install_total_bytes").any { ((values[it] as? JsonPrimitive)?.longOrNull ?: 0L) > 1_000_000_000L }) add(VOICE_LARGE_MODEL_INSTALL_FEATURE)
         if (values["voice_install_pack"] == JsonPrimitive("POCKET_FORCED_ALIGNMENT")) add(VOICE_ALIGNMENT_INSTALL_FEATURE)
@@ -575,7 +575,7 @@ internal data class IssueReportDiagnostics(
             "voice_install_scheduler" to setOf("JOB_SCHEDULER", "WORK_MANAGER"),
             "voice_install_failure" to setOf("SCHEDULE_REJECTED", "SCHEDULE_EXCEPTION", "ASSET_FAILURE", "WORKER_EXCEPTION", "WORK_NOT_FOUND"),
             "voice_install_pending_reason" to setOf("UNDEFINED", "APP_STATE", "APP_STANDBY", "BACKGROUND_RESTRICTION", "CONNECTIVITY", "DEVICE_STATE", "SCHEDULER_OPTIMIZATION", "QUOTA", "USER", "OTHER_CONSTRAINT", "EXECUTING", "MISSING", "UNAVAILABLE"),
-            "voice_install_pack" to setOf("MOONSHINE", "NEMOTRON", "ZIPFORMER", "KOKORO", "LITERT_KOKORO", "POCKET", "POCKET_MULTILINGUAL", "POCKET_FORCED_ALIGNMENT"),
+            "voice_install_pack" to setOf("MOONSHINE", "NEMOTRON", "ZIPFORMER", "KOKORO", "LITERT_KOKORO", "POCKET", "POCKET_MULTILINGUAL", "POCKET_PORTUGAL", "POCKET_FORCED_ALIGNMENT"),
             "voice_install_transfer_stage" to setOf("CHECKING", "CONNECTING", "TRANSFERRING", "VERIFYING", "EXTRACTING", "READY", "FAILED"),
             "voice_install_failure_kind" to setOf("DNS", "TIMEOUT", "TLS", "HTTP", "NETWORK_IO", "INTEGRITY", "STORAGE", "MODEL_IN_USE", "UNKNOWN"),
             "conflict_active_job_kind" to setOf("generation", "engineering"),

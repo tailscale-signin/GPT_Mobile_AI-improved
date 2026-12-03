@@ -135,7 +135,8 @@ class VoiceSetupPreferencesTest {
             assertFalse(f.voiceDisk.contains("voice_setup_operation"))
             assertEquals(VoiceRecognitionCompute.CPU, preset.recognition.compute)
             val pack = requireNotNull(VoiceRecognitionModelCatalog.pack(preset.recognition.model, preset.recognition.compute))
-            assertEquals(pack.downloadBytes + MediaPipeSpeechCatalog.model(preset.engine).downloadBytes + if (includesAlignment) PocketForcedAlignmentModelStore.TOTAL_BYTES else 0, preset.downloadBytes)
+            val regional = if (preset == VoiceSetupPreset.MULTILINGUAL) dev.chungjungsoo.gptmobile.data.voice.PocketPortugal.downloadBytes else 0
+            assertEquals(pack.downloadBytes + MediaPipeSpeechCatalog.model(preset.engine).downloadBytes + regional + (if (includesAlignment) PocketForcedAlignmentModelStore.TOTAL_BYTES else 0), preset.downloadBytes)
         }
         assertNull(VoiceRecognitionModelCatalog.pack(VoiceRecognitionModel.MOONSHINE_TINY, VoiceRecognitionCompute.GPU))
     }
@@ -144,6 +145,8 @@ class VoiceSetupPreferencesTest {
         for ((input, expectedRecognition, expectedVoice) in listOf(
             Triple("fr-CA", "fr-CA", "estelle"),
             Triple("de-DE", "de-DE", "juergen"),
+            Triple("pt-PT", "pt-PT", "tugao"),
+            Triple("pt-BR", "pt-BR", "rafael"),
             Triple("ja-JP", "ja-JP", "azelma"),
             Triple("zz-ZZ", "en-US", "azelma")
         )) {

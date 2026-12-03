@@ -1016,7 +1016,7 @@ internal class KokoroVoiceOutput(
                 }
             }
         }
-        playback = Playback(replyId, voice, ModelKey(voice.lexicon, effectiveThreads(voice, speed), speechFactory), focus, watchdog, complete, error, diagnosticProbe, playbackStarted, spokenRange, timedSpokenRange, captionAlignmentEnabled, pause, performance, speed, privacy(), pronunciations, threadCount, measurements?.forPlayback())
+        playback = Playback(replyId, voice, ModelKey(voice.lexicon, effectiveThreads(voice, speed), speechFactory), focus, watchdog, complete, error, diagnosticProbe, playbackStarted, spokenRange, timedSpokenRange, captionAlignmentEnabled, pause, performance, speed, privacy(), speechFactory.playbackDictionary(pronunciations), threadCount, measurements?.forPlayback())
         active = playback
         playback.warmAtRequest = reusableModel(playback.key) != null
         measuredSynthesis.value = VoiceSynthesisFeedback(threads = playback.key.threads, warmAtRequest = playback.warmAtRequest, bufferState = "preparing")
@@ -1133,7 +1133,12 @@ internal class KokoroVoiceOutput(
             if (playback.performance == VoicePerformanceMode.AUTO && playback.key.factory.selectedBackend == VoiceSpeechBackend.CPU && !model.engine.supportsStreaming) {
                 performanceHint = VoiceSynthesisPerformanceHint.open(application)
             }
-            if (model.engine.supportsIncrementalInput && !playback.key.factory.requiresKokoroAssets) {
+            // With captions, give the aligner the complete PCM for exactly one known phrase.
+            // Both paths still stream PCM to the same player as soon as synthesis emits it.
+            val phraseCaptions = playback.captionAlignmentEnabled &&
+                playback.key.factory.selectedBackend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU &&
+                (playback.onRange != null || playback.onTimedRange != null)
+            if (!phraseCaptions && model.engine.supportsIncrementalInput && !playback.key.factory.requiresKokoroAssets) {
                 if (streamReplyInput(playback, model.engine, speed, silence)) playback.synthesisDone = true
                 return
             }
@@ -1152,9 +1157,15 @@ internal class KokoroVoiceOutput(
                 if (model.engine.supportsStreaming && !playback.key.factory.requiresKokoroAssets) {
                     segmentIndex++
                     val portuguese = model.engine.synthesisLanguageTag == "pt-PT"
-                    val plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = !portuguese, preferCompleteClauses = portuguese)
+                    val plan = VoiceStreamingPhrasePlan(segment, playback.pronunciations, speed, englishFallback = !portuguese, preferCompleteClauses = portuguese && !phraseCaptions, captionPhrase = phraseCaptions)
                     while (active === playback) {
-                        val words = if (portuguese) 24 else playback.adaptive.phraseWords(bufferedAudioMs(playback))
+                        val words = if (phraseCaptions) {
+                            PocketCaptionPolicy.MAX_PHRASE_WORDS
+                        } else if (portuguese) {
+                            24
+                        } else {
+                            playback.adaptive.phraseWords(bufferedAudioMs(playback))
+                        }
                         val phrase = plan.next(words) ?: break
                         if (!streamPhrase(playback, model.engine, segmentIndex, segment, phrase.text, null, speed, silence, phrase.sourceCharacters)) return
                     }

@@ -26,12 +26,18 @@ internal class MediaPipeSpeechModelStore internal constructor(
     internal val requireSm8750: () -> Unit = { check(isSm8750SpeechDevice()) { "This vocoder is compiled for Snapdragon 8 Elite (SM8750)." } },
     private val openVocoderPatch: (MediaPipeSpeechEngine) -> InputStream = { throw IOException("Kokoro vocoder patch is unavailable.") },
     internal val acceleratorEnvironment: String = "unspecified",
+    private val speakerReference: () -> FloatArray = { error("Pocket Portugal reference is unavailable.") },
     sourceFactory: () -> LocalVoiceAssetSource = { HttpsVoiceAssetSource() }
 ) {
     constructor(context: Context, scope: CoroutineScope) : this(
         File(context.applicationContext.noBackupFilesDir, "voice-models"),
         File(context.applicationContext.cacheDir, "mediapipe-speech"),
         scope,
+        speakerReference = {
+            val bytes = context.applicationContext.assets.open("voice/tugao_s16le.pcm").use { it.readBytes() }
+            val samples = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            FloatArray(samples.remaining()) { samples.get() / 32768f }
+        },
         prepareNpu = { prepareMediaPipeSpeechNpu(context.applicationContext) },
         acceleratorEnvironment = speechAcceleratorEnvironment(context.applicationContext),
         openVocoderPatch = { engine ->
@@ -52,6 +58,18 @@ internal class MediaPipeSpeechModelStore internal constructor(
         model.engine to model.localStore(voiceModelsDirectory, sourceFactory)
     }
 
+    internal val portugal = PocketPortugal.store(voiceModelsDirectory, sourceFactory)
+
+    internal fun openPortugal(threads: Int): VoicePhraseEngine {
+        if (!portugal.acquireUse()) throw IOException("Download the Portugal voice in Pocket Multilingual settings.")
+        return try {
+            PocketPortugalEngine(portugal.modelDirectory(), speakerReference(), threads, portugal::releaseUse)
+        } catch (failure: Throwable) {
+            portugal.releaseUse()
+            throw failure
+        }
+    }
+
     val state: StateFlow<Map<MediaPipeSpeechEngine, LocalVoiceModelState>> = combine(stores.values.map { it.state }) { values ->
         stores.keys.zip(values.toList()).toMap()
     }.stateIn(scope, SharingStarted.Eagerly, stores.mapValues { it.value.state.value })
@@ -59,7 +77,18 @@ internal class MediaPipeSpeechModelStore internal constructor(
     fun localStore(engine: MediaPipeSpeechEngine): LocalVoiceModelStore = stores.getValue(engine)
 
     suspend fun refresh(engine: MediaPipeSpeechEngine? = null, forceVerification: Boolean = true) {
+        if (engine == null || engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) portugal.refresh(forceVerification)
         if (engine == null) stores.values.forEach { it.refresh(forceVerification) } else localStore(engine).refresh(forceVerification)
+    }
+
+    suspend fun installPack(engine: MediaPipeSpeechEngine) = withContext(Dispatchers.IO) {
+        if (engine != MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
+            install(engine)
+        } else {
+            val base = localStore(engine)
+            if (!base.isInstalled()) base.install()
+            if (base.isInstalled() && !portugal.isInstalled()) portugal.install()
+        }
     }
 
     suspend fun install(engine: MediaPipeSpeechEngine) {
@@ -109,6 +138,7 @@ internal class MediaPipeSpeechModelStore internal constructor(
     }
 
     suspend fun remove(engine: MediaPipeSpeechEngine) = withContext(Dispatchers.IO) {
+        if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) portugal.remove()
         localStore(engine).remove()
         synchronized(cacheUsers) {
             val directory = modelCacheDirectory(engine)
@@ -121,7 +151,10 @@ internal class MediaPipeSpeechModelStore internal constructor(
         }
     }
 
-    fun cancelInstall(engine: MediaPipeSpeechEngine) = localStore(engine).cancelInstall()
+    fun cancelInstall(engine: MediaPipeSpeechEngine) {
+        localStore(engine).cancelInstall()
+        if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) portugal.cancelInstall()
+    }
 
     internal fun isReady(engine: MediaPipeSpeechEngine): Boolean = localStore(engine).isInstalled()
 
@@ -259,6 +292,7 @@ internal class MediaPipeSpeechModelStore internal constructor(
 
 internal fun MediaPipeSpeechModel.localStore(
     voiceModelsDirectory: File,
+    private val speakerReference: () -> FloatArray = { error("Pocket Portugal reference is unavailable.") },
     sourceFactory: () -> LocalVoiceAssetSource = { HttpsVoiceAssetSource() }
 ): LocalVoiceModelStore = LocalVoiceModelStore(
     File(voiceModelsDirectory, "mediapipe-$id-${sha256.take(16)}"),

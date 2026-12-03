@@ -9,9 +9,12 @@ import org.junit.Test
 class MediaPipeSpeechVoicesTest {
     @Test fun installedPackIdentitiesExposeOnlyTheirOwnVoices() {
         assertEquals(8, MediaPipeSpeechVoices.ids(MediaPipeSpeechEngine.POCKET).size)
-        assertEquals(14, MediaPipeSpeechVoices.ids(MediaPipeSpeechEngine.POCKET_MULTILINGUAL).size)
+        assertEquals(15, MediaPipeSpeechVoices.ids(MediaPipeSpeechEngine.POCKET_MULTILINGUAL).size)
         assertEquals(5, MediaPipeSpeechVoices.ids(MediaPipeSpeechEngine.PHONON).size)
-        assertEquals(7, MediaPipeSpeechVoices.profiles(MediaPipeSpeechEngine.POCKET_MULTILINGUAL).size)
+        val profiles = MediaPipeSpeechVoices.profiles(MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
+        assertEquals(8, profiles.size)
+        assertEquals(7, profiles.distinctBy { it.tag.substringBefore('-') }.size)
+        assertEquals(listOf("tugao"), profiles.single { it.tag == "pt-PT" }.voices)
         assertNull(MediaPipeSpeechVoices.profile(MediaPipeSpeechEngine.POCKET, "estelle"))
         assertNull(MediaPipeSpeechVoices.profile(MediaPipeSpeechEngine.PHONON, "marius"))
         assertEquals("fr-FR", MediaPipeSpeechVoices.profile(MediaPipeSpeechEngine.POCKET_MULTILINGUAL, "estelle")?.tag)

@@ -1,7 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -57,6 +55,7 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionTiming
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionTranscript
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
+import dev.chungjungsoo.gptmobile.data.voice.VoiceWordCueProvenance
 import kotlin.math.floor
 import kotlinx.coroutines.flow.StateFlow
 
@@ -74,15 +73,6 @@ internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Mo
     }
     if (caption == null) return
     val speaking = state.phase == VoicePhase.SPEAKING
-    val motion = voiceMotionEnabled()
-    val opacity = remember(caption.speaker, state.captionPresentationId) { Animatable(if (speaking && motion) 0f else 1f) }
-    LaunchedEffect(opacity, motion) {
-        if (!motion) {
-            opacity.snapTo(1f)
-        } else if (opacity.value < 1f) {
-            opacity.animateTo(1f, tween(2000))
-        }
-    }
     // Transport timing may arrive after a readable preview. Only a new presentation
     // replaces the reader, so the first playback ID cannot jump or erase that preview.
     key(caption.speaker, state.captionPresentationId) {
@@ -93,7 +83,7 @@ internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Mo
             compact,
             liveCursor?.timing,
             state.recognitionTranscript?.takeIf { caption.speaker == "You" && it.text == caption.text },
-            modifier.graphicsLayer { alpha = opacity.value }.testTag("voice_live_captions").padding(horizontal = 12.dp)
+            modifier.testTag("voice_live_captions").padding(horizontal = 12.dp)
         )
     }
 }
@@ -102,13 +92,16 @@ internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Mo
 private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, speaking: Boolean, compact: Boolean, timing: VoiceCaptionTiming?, recognition: VoiceRecognitionTranscript?, modifier: Modifier) {
     val wordCache = remember(caption.speaker) { VoiceCaptionWordCache() }
     val words = remember(caption.text) { wordCache.update(caption) }
+    val phrase = spokenRange?.takeIf { speaking && timing?.cueProvenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT && !it.isEmpty() }
     val active = when {
+        phrase != null -> null
         speaking -> caption.highlightRange(spokenRange, words)
         caption.live && caption.speaker == "You" -> recognition?.timings?.lastOrNull()?.range ?: words.lastOrNull()
         else -> null
     }
     var lastSpoken by remember { mutableIntStateOf(-1) }
-    if (speaking && active != null) SideEffect { lastSpoken = active.first }
+    val focus = active ?: phrase
+    if (speaking && focus != null) SideEffect { lastSpoken = focus.first }
     val base = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
     val focusStyle = base.copy(fontSize = base.fontSize * 2, lineHeight = base.lineHeight * 2, textAlign = TextAlign.Center)
     val density = LocalDensity.current
@@ -134,7 +127,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
             }
         }
         val lastLine = lines.lastIndex.coerceAtLeast(0)
-        val offset = caption.focusOffset(active, lastSpoken, speaking)
+        val offset = caption.focusOffset(focus, lastSpoken, speaking)
         val liveLine = lines.lineForOffset(offset.coerceIn(0, caption.text.length))
         val lineHeight = with(density) { base.lineHeight.toPx() }
         val ribbonHeight = lineHeight * (2f * captionLineDisplacement(2f) + captionLineScale(2f))
@@ -188,7 +181,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
             } ?: now
             val wordNanos = timing?.takeIf { it.sampleRate > 0 && it.wordEndFrame > it.wordStartFrame }
                 ?.let { (it.wordEndFrame - it.wordStartFrame) * 1_000_000_000L / it.sampleRate }
-            highlights.update(active, onset, now, animate, wordNanos)
+            highlights.update(active, onset, now, animate && timing == null, wordNanos)
             if (timing != null) highlights.refreshClock(active, onset, now)
             do {
                 motionLease.frame(now)

@@ -33,6 +33,7 @@ import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
+import dev.chungjungsoo.gptmobile.data.voice.PocketPortugal
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAzoresIsland
@@ -119,6 +120,7 @@ internal fun VoiceReplyLanguageDialog(
     translationPair: VoiceTranslationPair = VoiceTranslationPair(),
     changeTranslationPair: (VoiceTranslationPair) -> Unit = {},
     translationModel: LocalVoiceModelState? = null,
+    pocketPortugalModel: LocalVoiceModelState? = null,
     installTranslationModel: () -> Unit = {},
     cancelTranslationModel: () -> Unit = {},
     translationSetupNotice: String? = null,
@@ -300,7 +302,16 @@ internal fun VoiceReplyLanguageDialog(
                 if (!translationMode && selected == "pt-PT" || translationMode && "pt-PT" in listOf(translationPair.baseLanguage, translationPair.translationLanguage)) {
                     item(key = "portuguese_profile") {
                         VoicePortugueseProfileChoices(portugueseProfile, changePortugueseProfile)
-                        PortugueseSpeechModelCard(portugueseModel, portugueseModelEnabled, installPortugueseModel, cancelPortugueseModel, removePortugueseModel)
+                        val pocketVoice = if (translationMode) {
+                            translationPair.baseVoiceId == PocketPortugal.VOICE || translationPair.translationVoiceId == PocketPortugal.VOICE
+                        } else {
+                            profiles.any { PocketPortugal.VOICE in it.voices && it.voices.size == 1 }
+                        }
+                        if (pocketVoice) {
+                            TranslationVoicePack(pocketPortugalModel, installTranslationModel, cancelTranslationModel, portugal = true)
+                        } else {
+                            PortugueseSpeechModelCard(portugueseModel, portugueseModelEnabled, installPortugueseModel, cancelPortugueseModel, removePortugueseModel)
+                        }
                     }
                 }
             }
@@ -310,11 +321,12 @@ internal fun VoiceReplyLanguageDialog(
 }
 
 @Composable
-internal fun TranslationVoicePack(state: LocalVoiceModelState?, install: () -> Unit, cancel: () -> Unit) {
+internal fun TranslationVoicePack(state: LocalVoiceModelState?, install: () -> Unit, cancel: () -> Unit, portugal: Boolean = false) {
     val model = MediaPipeSpeechCatalog.model(MediaPipeSpeechEngine.POCKET_MULTILINGUAL)
-    val current = state ?: LocalVoiceModelState(totalBytes = model.downloadBytes)
-    Column(Modifier.testTag("voice_translation_pack"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Pocket Multilingual · Offline voices", style = MaterialTheme.typography.titleSmall)
+    val totalBytes = if (portugal) PocketPortugal.downloadBytes else model.downloadBytes
+    val current = state ?: LocalVoiceModelState(totalBytes = totalBytes)
+    Column(Modifier.testTag(if (portugal) "voice_pocket_portugal_pack" else "voice_translation_pack"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(if (portugal) "Pocket Multilingual · Tugão (Portugal)" else "Pocket Multilingual · Offline voices", style = MaterialTheme.typography.titleSmall)
         when (current.status) {
             LocalVoiceModelStatus.READY -> Text("Installed and verified", color = MaterialTheme.colorScheme.primary)
             LocalVoiceModelStatus.CHECKING -> Text("Checking the multilingual voice pack…")
@@ -323,9 +335,9 @@ internal fun TranslationVoicePack(state: LocalVoiceModelState?, install: () -> U
                 TextButton(onClick = cancel, modifier = Modifier.testTag("voice_translation_pack_cancel")) { Text("Cancel download") }
             }
             else -> {
-                Text("English and the other Pocket translation voices use this pack. Portuguese from Portugal uses its separate Portuguese voice pack.", style = MaterialTheme.typography.bodySmall)
+                Text(if (portugal) "Tugão speaks European Portuguese. Choose the São Miguel profile for experimental island pronunciation." else "Includes seven languages. Tugão is the Portuguese (Portugal) voice.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = install, modifier = Modifier.testTag("voice_translation_pack_install")) {
-                    Text("Download multilingual voices · ${(model.downloadBytes + 524_288) / 1_048_576} MiB")
+                    Text("Download ${if (portugal) "Tugão" else "multilingual voices"} · ${(totalBytes + 524_288) / 1_048_576} MiB")
                 }
             }
         }

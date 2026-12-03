@@ -86,6 +86,7 @@ import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
+import dev.chungjungsoo.gptmobile.data.voice.PocketPortugal
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage
 import dev.chungjungsoo.gptmobile.data.voice.VoiceCpuSchedulingPolicy
@@ -551,8 +552,12 @@ private fun VoiceChatSessionScreen(
     var portugueseProfile by transientState.portugueseProfile
     fun activeSpeechProfile() = backend.synthesisProfile(synthesis)
     fun ordinaryCanSpeak() = voiceReplyCanSpeak(replyLanguage, replyOutput, activeSpeechProfile())
-    fun replyAvailabilityNotice() = portuguesePackNotice(replyLanguage, replyOutput, backend.portugueseModel?.status)
-        ?: voiceReplyAvailabilityNotice(replyLanguage, replyOutput, activeSpeechProfile())
+    fun replyAvailabilityNotice() = if (replyLanguage == "pt-PT" && backend.backend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU) {
+        if (replyOutput == VoiceLanguageOutput.SPOKEN && !backend.translationModelReady("pt-PT", PocketPortugal.VOICE)) "Download Pocket Multilingual voices in Language settings to hear Tugão." else null
+    } else {
+        portuguesePackNotice(replyLanguage, replyOutput, backend.portugueseModel?.status)
+            ?: voiceReplyAvailabilityNotice(replyLanguage, replyOutput, activeSpeechProfile())
+    }
     var translationMode by transientState.translationMode
     var translationPair by transientState.translationPair
     var translationSetupNotice by transientState.translationSetupNotice
@@ -585,7 +590,7 @@ private fun VoiceChatSessionScreen(
         return if (target != null) {
             VoicePortuguesePlayback.capture(policy, target.voiceId, target.output, target.portugueseProfile, target.sourceLanguage)
         } else if (!translationMode) {
-            VoicePortuguesePlayback.capture(policy, backendOwner.selectedPortugueseVoiceId(), replyOutput, portugueseProfile)
+            VoicePortuguesePlayback.capture(policy, if (backend.backend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU) PocketPortugal.VOICE else backendOwner.selectedPortugueseVoiceId(), replyOutput, portugueseProfile)
         } else {
             null
         }
@@ -650,7 +655,9 @@ private fun VoiceChatSessionScreen(
             replyOutput = if (saved.replyLanguageExplicit) saved.replyOutput else VoiceLanguageOutput.defaultForLanguage(replyLanguage)
             portugueseProfile = saved.portugueseProfile
             backendOwner.configurePortuguese(portugueseProfile)
-            if (replyLanguage == "pt-PT" && replyOutput == VoiceLanguageOutput.SPOKEN) backendOwner.selectBackend(VoiceSpeechBackend.PORTUGUESE_CPU)
+            if (replyLanguage == "pt-PT" && replyOutput == VoiceLanguageOutput.SPOKEN) {
+                backend.selectReplyLanguage(replyLanguage, synthesis, backendOwner::selectStreamingVoice, {}, backendOwner::selectBackend)
+            }
             translationMode = saved.translationMode
             translationPair = saved.translationPair.copy(portugueseProfile = portugueseProfile).normalized()
             translationSetupNotice = saved.translationSetupNotice
@@ -820,13 +827,13 @@ private fun VoiceChatSessionScreen(
     LaunchedEffect(preferencesApplied, translationPlaybackNeeded) {
         if (preferencesApplied && translationPlaybackNeeded) backendOwner.refreshTranslationModel()
     }
-    LaunchedEffect(preferencesApplied, translationPlaybackNeeded, translationPair, translationModel?.status, backend.portugueseModel?.status, translationFactorySettings(), translationFactories.generation) {
+    LaunchedEffect(preferencesApplied, translationPlaybackNeeded, translationPair, translationModel?.status, backend.portugueseModel?.status, backend.pocketPortugalModel?.status, translationFactorySettings(), translationFactories.generation) {
         translationFactories = translationFactories.cleared()
         val pair = translationPair.validated() ?: return@LaunchedEffect
         if (!preferencesApplied || !translationPlaybackNeeded) return@LaunchedEffect
         val request = translationFactories.preparation(translationFactorySettings(), pair)
         try {
-            val targets = listOfNotNull(pair.targetFor(pair.baseLanguage), pair.targetFor(pair.translationLanguage)).filter { it.canSpeak && backend.translationModelReady(it.targetLanguage) }
+            val targets = listOfNotNull(pair.targetFor(pair.baseLanguage), pair.targetFor(pair.translationLanguage)).filter { it.canSpeak && backend.translationModelReady(it.targetLanguage, it.voiceId) }
             val prepared = buildMap {
                 for (target in targets) {
                     val factory = prepareTranslationVoiceOrText(target, spokenReplies, null) {
@@ -1194,7 +1201,7 @@ private fun VoiceChatSessionScreen(
         if (canOfferOpening) voiceOpeningPlan(admission, state.transcript, chatView, room.id, selectedProfile.uid, messages, runs, toolEvents, replyLanguage) else null
     }
     val dueOpening = rememberDueVoiceOpening(openingPlan)
-    LaunchedEffect(loaded, roomReady, messages, runs, stoppedRuns, admission, dueOpening, speakingNotification?.token, enabled, backend.loaded, spokenReplies, speakWhileGenerating, preferencesApplied, lifecycleState, state.phase, state.awaitingReply, settingsOpen, routeOpen, refreshMutedBaseline, playbackTick, benchmarkRunning, approvals.isEmpty(), inputs.isEmpty(), consent, chatView, translationFactories, translationMode, translationPair, replyLanguage, replyOutput, backend.portugueseModel?.status, translationModel?.status) {
+    LaunchedEffect(loaded, roomReady, messages, runs, stoppedRuns, admission, dueOpening, speakingNotification?.token, enabled, backend.loaded, spokenReplies, speakWhileGenerating, preferencesApplied, lifecycleState, state.phase, state.awaitingReply, settingsOpen, routeOpen, refreshMutedBaseline, playbackTick, benchmarkRunning, approvals.isEmpty(), inputs.isEmpty(), consent, chatView, translationFactories, translationMode, translationPair, replyLanguage, replyOutput, backend.portugueseModel?.status, backend.pocketPortugalModel?.status, translationModel?.status) {
         if (!loaded || !roomReady || benchmarkOwnership.value != null) return@LaunchedEffect
         // Restoration publishes messages before loaded=true. Read the current flow snapshot so
         // separate Compose collectors cannot accidentally prime from an empty history.
@@ -1551,7 +1558,7 @@ private fun VoiceChatSessionScreen(
         preferencesApplied &&
         loaded &&
         roomReady &&
-        (ordinaryCanSpeak() && backend.speechModelReady(kokoroModel) || translationPlaybackNeeded && translationModel?.status == LocalVoiceModelStatus.READY || portuguesePlaybackNeeded && backend.portugueseModel?.status == LocalVoiceModelStatus.READY)
+        (ordinaryCanSpeak() && backend.speechModelReady(kokoroModel) || translationPlaybackNeeded && translationModel?.status == LocalVoiceModelStatus.READY || portuguesePlaybackNeeded && (backend.portugueseModel?.status == LocalVoiceModelStatus.READY || backend.pocketPortugalModel?.status == LocalVoiceModelStatus.READY))
     // Meter ticks do not replace controls or invalidate every transcript message.
     val messageControls = remember(activeMessage, state.phase, outputAvailable, serviceReply) {
         VoiceMessageControls(
@@ -1851,22 +1858,26 @@ private fun VoiceChatSessionScreen(
                                     replyOutput = VoiceLanguageOutput.valueOf(it)
                                     translationOutput = null
                                     portugueseOutput = null
-                                    if (replyOutput == VoiceLanguageOutput.SPOKEN) backendOwner.selectBackend(VoiceSpeechBackend.PORTUGUESE_CPU)
+                                    if (replyOutput == VoiceLanguageOutput.SPOKEN) backend.selectReplyLanguage("pt-PT", synthesis, backendOwner::selectStreamingVoice, {}, backendOwner::selectBackend)
                                     applyAudioConfiguration()
                                     savePreferences()
                                 })
                             }
-                            PortugueseSpeechModelCard(
-                                backend.portugueseModel,
-                                backend.loaded && !backend.removingPortugueseModel && !state.awaitingReply,
-                                backendOwner::installPortugueseModel,
-                                backendOwner::cancelPortugueseModel,
-                                {
-                                    audio.stop()
-                                    kokoroOutput?.releaseWarmModel()
-                                    backendOwner.removePortugueseModel()
-                                }
-                            )
+                            if (!translationMode && backend.backend == VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU || translationMode && listOf(translationPair.baseVoiceId, translationPair.translationVoiceId).contains(PocketPortugal.VOICE)) {
+                                TranslationVoicePack(backend.pocketPortugalModel, backendOwner::installTranslationModel, backendOwner::cancelTranslationModel, portugal = true)
+                            } else {
+                                PortugueseSpeechModelCard(
+                                    backend.portugueseModel,
+                                    backend.loaded && !backend.removingPortugueseModel && !state.awaitingReply,
+                                    backendOwner::installPortugueseModel,
+                                    backendOwner::cancelPortugueseModel,
+                                    {
+                                        audio.stop()
+                                        kokoroOutput?.releaseWarmModel()
+                                        backendOwner.removePortugueseModel()
+                                    }
+                                )
+                            }
                             SoproAuditionCard(
                                 enabled = backend.loaded &&
                                     !benchmarkRunning &&
@@ -2065,12 +2076,11 @@ private fun VoiceChatSessionScreen(
                     replyLanguage = replyLanguage,
                     portugueseProfile = portugueseProfile,
                     textOnlyReply = !outputSelection().canSpeak || translationMode && (!spokenReplies || translationSetupNotice != null),
-                    portugueseReplayReady = portugueseReplayAvailable(
-                        acceptedPortuguesePlayback(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision)),
-                        backend.portugueseModel?.status
-                    ) ||
+                    portugueseReplayReady = acceptedPortuguesePlayback(VoiceMessageIdentity(retainedMessageId, retainedRunId, retainedRevision))?.let { accepted ->
+                        accepted.canSpeak && backend.translationModelReady("pt-PT", accepted.voiceId)
+                    } == true ||
                         translationOutput?.target?.let { target ->
-                            target.canSpeak && backend.translationModelReady(target.targetLanguage)
+                            target.canSpeak && backend.translationModelReady(target.targetLanguage, target.voiceId)
                         } == true,
                     replyAvailabilityNotice = if (translationMode) translationSetupNotice else replyAvailabilityNotice(),
                     recognitionConfiguration = recognitionConfiguration,
@@ -2078,17 +2088,19 @@ private fun VoiceChatSessionScreen(
                     translationMode = translationMode,
                     translationPair = translationPair,
                     translationModel = translationModel,
+                    pocketPortugalModel = backend.pocketPortugalModel,
                     portugueseModel = backend.portugueseModel,
                     portugueseModelEnabled = backend.loaded && !backend.removingPortugueseModel && !benchmarkRunning,
                     portugueseSetupRequired = if (!spokenReplies) {
                         false
                     } else if (translationMode) {
-                        val baseSpoken = translationPair.baseLanguage == "pt-PT" && translationPair.baseOutput == VoiceLanguageOutput.SPOKEN
+                        val baseSpoken = translationPair.baseLanguage == "pt-PT" && translationPair.baseVoiceId != PocketPortugal.VOICE && translationPair.baseOutput == VoiceLanguageOutput.SPOKEN
                         val translationSpoken = translationPair.translationLanguage == "pt-PT" &&
+                            translationPair.translationVoiceId != PocketPortugal.VOICE &&
                             translationPair.translationOutput == VoiceLanguageOutput.SPOKEN
                         baseSpoken || translationSpoken
                     } else {
-                        replyLanguage == "pt-PT" && replyOutput == VoiceLanguageOutput.SPOKEN
+                        replyLanguage == "pt-PT" && replyOutput == VoiceLanguageOutput.SPOKEN && backend.backend != VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU
                     },
                     translationRecognitionModel = translationRecognitionModel,
                     translationRecognitionConfiguration = translationRecognitionConfiguration,

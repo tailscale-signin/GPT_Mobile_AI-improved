@@ -18,7 +18,8 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     private val captionModelSha256: String? = null,
     private val sourceWordTiming: Boolean = delegate.supportsIncrementalInput,
     private val acousticContextFrames: Int = 0,
-    private val maxPendingCaptionWindows: Int = 1
+    private val maxPendingCaptionWindows: Int = 1,
+    private val phraseClock: Boolean = false
 ) : VoicePhraseEngine by delegate {
     constructor(delegate: VoicePhraseEngine, modelStore: PocketCaptionModelStore, onNativeCleanupFailed: (Any) -> Unit = {}) : this(
         delegate,
@@ -116,7 +117,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         val current = CaptionAttempt(if (enabled) captionAttempts.incrementAndGet() else 0, delegate.synthesisLanguageTag, enabled)
         attempt = current
         val analysis = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
-            PocketCaptionCapture(sourceWordTiming, { source, startByte, startFrame, samples ->
+            PocketCaptionCapture(sourceWordTiming && !(phraseClock && text != null), { source, startByte, startFrame, samples ->
                 worker.submit(
                     PocketCaptionWorker.Request(
                         source,
@@ -143,7 +144,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         var frames = 0L
         // Cue-less compiled Pocket still has exact ownership of its complete input phrase.
         // This fallback does not invent individual word boundaries or change native prosody.
-        val fallback = if (enabled && !sourceWordTiming && text != null) PocketCaptionPart(text, 0) else null
+        val fallback = if (text != null && enabled && (phraseClock && onCaptionUpdate != null || !sourceWordTiming)) PocketCaptionPart(text, 0) else null
         fun forward(chunk: VoicePcmChunk): Boolean {
             checkActive()
             require(chunk.sampleRate == VOICE_PCM_SAMPLE_RATE) { "POCKET_CAPTION_SAMPLE_RATE" }

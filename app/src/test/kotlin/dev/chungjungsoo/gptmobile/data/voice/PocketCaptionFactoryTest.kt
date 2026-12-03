@@ -238,6 +238,7 @@ class PocketCaptionFactoryTest {
             val emittedFrames = AtomicInteger()
             val alignmentEntered = CountDownLatch(1)
             val releaseAlignment = CountDownLatch(1)
+            val completedAlignments = CountDownLatch(2)
             every { native.load(any()) } answers {
                 assertEquals(captions.modelDirectory(), firstArg<File>())
                 assertEquals(4_800, emittedFrames.get())
@@ -251,6 +252,7 @@ class PocketCaptionFactoryTest {
                 assertEquals(42, firstArg<Int>())
                 assertEquals(24_000, thirdArg<Int>())
                 aligns.incrementAndGet()
+                completedAlignments.countDown()
                 now.addAndGet(19_000_000L)
                 PocketCaptionTranscript(
                     if (matches) listOf(PocketCaptionWord("hello", 0.0, .1), PocketCaptionWord("world", .1, .2)) else listOf(PocketCaptionWord("different", 0.0, .2)),
@@ -342,6 +344,7 @@ class PocketCaptionFactoryTest {
                         val reused = CountDownLatch(1)
                         engine.streamCaptioned("hello world", 0, 1f, { reused.countDown() }) { true }
                         assertTrue(reused.await(3, TimeUnit.SECONDS))
+                        assertTrue("Warm replay must still complete fresh acoustic refinement", completedAlignments.await(3, TimeUnit.SECONDS))
                         assertEquals(1, loads.get())
                         assertEquals(2, aligns.get())
                     }

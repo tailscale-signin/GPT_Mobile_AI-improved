@@ -219,6 +219,31 @@ class PocketCaptionWorkerTest {
     }
 
     @Test
+    fun textGapKeepsColdOpeningReservedButAllowsWarmInference() {
+        val inspected = CountDownLatch(1)
+        val coldCompleted = CountDownLatch(1)
+        val warmCompleted = CountDownLatch(1)
+        val opened = AtomicInteger()
+        val worker = PocketCaptionWorker({
+            opened.incrementAndGet()
+            aligner { PocketCaptionAlignment(PocketCaptionStatus.ALIGNED) }
+        }, { error("Unexpected cleanup failure") })
+        worker.use {
+            it.updatePlayback(VoiceCaptionPlaybackState(200, 900, false, replyPending = true))
+            it.submit(request(checkActive = { inspected.countDown() }) { coldCompleted.countDown() })
+            assertTrue(inspected.await(3, TimeUnit.SECONDS))
+            assertFalse(coldCompleted.await(100, TimeUnit.MILLISECONDS))
+            assertEquals(0, opened.get())
+            it.updatePlayback(VoiceCaptionPlaybackState(4_000, 900, false, replyPending = true))
+            assertTrue(coldCompleted.await(3, TimeUnit.SECONDS))
+            it.updatePlayback(VoiceCaptionPlaybackState(200, 900, false, replyPending = true))
+            it.submit(request { warmCompleted.countDown() })
+            assertTrue(warmCompleted.await(3, TimeUnit.SECONDS))
+            assertEquals(1, opened.get())
+        }
+    }
+
+    @Test
     fun slowAlignmentYieldsBeforeSpeechDrainsAndItsMeasuredCostGatesTheNextWindow() {
         val entered = CountDownLatch(1)
         val cancelled = CountDownLatch(1)

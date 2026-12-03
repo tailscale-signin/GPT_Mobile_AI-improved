@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Keep a speech reserve for uninterruptible cold Pocket caption model construction during open-reply text gaps, while permitting interruptible warm alignment in idle gaps. Preserve active speech admission and live caption-off behavior; hosted regression qualification remains required.",
     "Capture resolved GitHub argument types before redaction, bind the receipt to the exact call and model tool, reject missing or stale receipts, and reuse the existing redacted diagnostic fields. Add facade and projection regression fixtures; hosted qualification remains pending.",
     "Stream Portuguese Pocket decoder blocks during synthesis, guard early end of speech, preserve regional word endings and verify measured word cues against repeat playback audio.",
     "Apply the existing guarded 6 GiB isolated KAPT heap to GenieX preview and signed release validation after exact PR-head jobs 144541379126 and 144541393760 exhausted 4 GiB. Require the same physical RAM and cgroup admission before debug and release KAPT, retain all stage deadlines and failure propagation, and archive bounded GC and memory evidence. Hosted qualification remains pending.",

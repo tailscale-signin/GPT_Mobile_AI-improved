@@ -265,7 +265,9 @@ internal class PocketCaptionWorker(
 
     private fun hasSpeechReserve(opening: Boolean = false): Boolean {
         val current = playback ?: return true
-        if (!current.synthesisPending) return true
+        // Idle gaps may admit interruptible warm inference, but not an uninterruptible
+        // cold model load without enough reserve while the reply can still produce PCM.
+        if (!current.synthesisPending && !(opening && current.replyPending)) return true
         val budgetMs = if (opening) maxOf(COLD_OPEN_RESERVE_MS, recentWorkMs) else recentWorkMs
         return current.bufferedMs >= speechReserve(current) + budgetMs * 5 / 4
     }

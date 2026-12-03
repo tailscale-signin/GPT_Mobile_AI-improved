@@ -264,7 +264,7 @@ class KokoroStreamingOutputTest {
                 assertTrue(awaitMainCondition { PausePcmTrack.writes.sumOf { it.size } == 2_400 })
                 val observed = states.size
                 assertTrue(awaitMainCondition { states.size >= observed + 5 })
-                assertTrue("Waiting for another text segment must not admit cold alignment loading", states.all { it.synthesisPending })
+                assertTrue("Waiting for another text segment must retain the cold alignment reserve", states.all { it.replyPending })
                 val cancelledBefore = cancelledSpeech.get()
                 val stopsBefore = stoppedCaptions.get()
                 output.configureCaptionAlignment(false)
@@ -275,7 +275,7 @@ class KokoroStreamingOutputTest {
                 awaitMain(finished, advancePlaybackClock = true)
                 assertEquals(0L, finished.count)
                 assertTrue(failures.isEmpty())
-                assertTrue("Only end of synthesis releases the optional cold loader", states.any { !it.synthesisPending })
+                assertTrue("Only end of synthesis removes the cold alignment reserve requirement", states.any { !it.replyPending })
                 assertEquals(4_800, PausePcmTrack.writes.sumOf { it.size })
             }
         }

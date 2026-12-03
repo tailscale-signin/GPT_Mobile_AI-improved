@@ -62,7 +62,9 @@ internal data class VoiceCaptionPlaybackState(
     val bufferedMs: Long,
     val speechReserveMs: Long,
     /** False once queued text has rendered and the producer is idle or finished. */
-    val synthesisPending: Boolean
+    val synthesisPending: Boolean,
+    /** An idle producer may receive more text; cold model construction still needs a speech reserve. */
+    val replyPending: Boolean = synthesisPending
 )
 
 /** Safe to poll while native work is running; elapsed times belong to this attempt and phase. */

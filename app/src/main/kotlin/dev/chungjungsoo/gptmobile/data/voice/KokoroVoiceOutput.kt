@@ -1724,7 +1724,8 @@ internal class KokoroVoiceOutput(
             VoiceCaptionPlaybackState(
                 bufferedAudioMs(playback),
                 playback.adaptive.bufferMs().toLong(),
-                !playback.synthesisDone && speechProducerPending(playback)
+                !playback.synthesisDone && speechProducerPending(playback),
+                replyPending = !playback.synthesisDone
             )
         )
     }

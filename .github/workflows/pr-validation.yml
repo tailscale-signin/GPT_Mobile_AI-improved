@@ -401,8 +401,11 @@ jobs:
           python3 scripts/check_no_telemetry.py app/build/outputs/apk/debug/*.apk
           python3 scripts/check_apk_size.py app/build/outputs/apk/debug --build-type debug --report apk-size-report.json
           for apk in app/build/outputs/apk/debug/*.apk; do
+            # Debug packages retain dependency/generated initializers that are optimized out of
+            # production. Keep this gate on every critical first-party execution path; the
+            # native-smoke and signed/unsigned release workflows independently enforce the
+            # all-method ART limit on the exact optimized packages.
             python3 scripts/check_chat_method_size.py "$apk" --require-gateway-recovery --require-agent-execution --require-provider-transport --source-commit "$GITHUB_SHA" --report "build/reports/chat-method-size/${apk##*/}.json"
-            python3 scripts/check_chat_method_size.py "$apk" --all-methods --source-commit "$(git rev-parse HEAD)" --report "build/reports/chat-method-size/all-methods-${apk##*/}.json"
             python3 scripts/check_research_dispatch_size.py "$apk"
           done
 

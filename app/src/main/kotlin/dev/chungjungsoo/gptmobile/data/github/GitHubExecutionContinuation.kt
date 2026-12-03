@@ -505,7 +505,7 @@ internal object GitHubExecutionContinuation {
         if (report["observation_state"] == JsonPrimitive("WAITING_FOR_CI")) return null
         val budget = report["stage_budget"] as? JsonObject ?: return null
         if (budget["acquisition_allowed"] != JsonPrimitive(true) && !GitHubNextActionPolicy.verificationOnly(report)) return null
-        val latest = receipts.values.lastOrNull() ?: return null
+        val (receiptId, latest) = receipts.entries.lastOrNull() ?: return null
         val name = (latest["tool"] as? JsonPrimitive)?.content ?: return null
         val binding = (latest["binding"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank) ?: return null
         if (report["binding"]?.let { it != JsonPrimitive(binding) } == true ||
@@ -552,7 +552,24 @@ internal object GitHubExecutionContinuation {
         ) {
             return null
         }
-        if (!canResumeInternal(report, receipts, remainingCalls, remainingMillis, allowBoundReadRecovery = true)) return null
+        val decision = GitHubNextActionPolicy.activeDecision(report)
+        val selected = GitHubNextActionPolicy.selectedCriterion(GitHubAcceptanceWork.outstanding(report), decision)
+        val producer = (selected?.get("criterion_contract") as? JsonObject)?.get("evidence_producer")
+        val terminalPage = (progress["terminal_page"] as? JsonPrimitive)?.intOrNull
+        val observedPages = progress["remote_pages_observed"] as? JsonArray
+        val finalProofPage = remainingCalls == 1 &&
+            remainingMillis != null &&
+            remainingMillis > 0 &&
+            budget["remaining_calls"] == JsonPrimitive(1) &&
+            budget["cleanup_reserve"] == JsonPrimitive(0) &&
+            budget["verification_acquisition_allowed"] == JsonPrimitive(true) &&
+            decision?.get("action") == JsonPrimitive("ACQUIRE") &&
+            (decision["selected_actions"] as? JsonObject)?.get("github_context") == JsonPrimitive("changes") &&
+            JsonPrimitive(receiptId) in (selected?.get("receipt_ids") as? JsonArray).orEmpty() &&
+            producer in setOf(JsonPrimitive("COMPARISON_OBSERVATION"), JsonPrimitive("DIFF_REVIEW")) &&
+            terminalPage != null &&
+            observedPages?.size == terminalPage - 1
+        if (!canResumeInternal(report, receipts, remainingCalls, remainingMillis, allowBoundReadRecovery = true, finalProofPage = finalProofPage)) return null
         val key = GitHubEvidenceBook.digest("$binding|${generation.identity}|$recipe").take(24)
         return ProviderEvent.ToolCall("acceptance-comparison-gap-$key", name, args)
     }
@@ -564,17 +581,19 @@ internal object GitHubExecutionContinuation {
         remainingMillis: Long?,
         allowVerificationResume: Boolean = false,
         initialRead: Boolean = false,
-        allowBoundReadRecovery: Boolean = false
+        allowBoundReadRecovery: Boolean = false,
+        finalProofPage: Boolean = false
     ): Boolean {
         val ledger = report["execution_ledger"] as? JsonObject ?: return false
+        if (GitHubNextActionPolicy.admissionStop(report) != null) return false
         val decision = GitHubNextActionPolicy.activeDecision(report)
         if (decision?.get("action") == JsonPrimitive("WAIT") || decision?.get("reason") == JsonPrimitive("PRESERVE_VERIFICATION_RESERVE")) return false
         val effective = GitHubEffectiveRecovery.resolve(report)
         // A new observation can refresh a legacy verification row, but cannot
         // turn an explicit verifier-only decision into automatic execution.
         if (!effective.continueWork) return false
-        // Keep one tool call unspent for exact-revision final verification.
-        if (report["completion_verified"] == JsonPrimitive(true) || !hasAcquisitionBudget(remainingCalls, remainingMillis, report)) return false
+        // The last validated page may itself be the requested verification read.
+        if (report["completion_verified"] == JsonPrimitive(true) || !finalProofPage && !hasAcquisitionBudget(remainingCalls, remainingMillis, report)) return false
         val resumable = ledger["recovery"] == JsonPrimitive("RESUME_UNFINISHED_WORK") ||
             allowVerificationResume &&
             ledger["recovery"] == JsonPrimitive("RESUME_VERIFICATION")

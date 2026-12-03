@@ -173,9 +173,7 @@ internal object GitHubChatPolicy {
                 EngineeringMode.ULTRA_MAX -> 1440
                 else -> 240
             },
-            responseCharacterLimit = if (config.engineeringMode == EngineeringMode.ADAPTIVE) original.tokenBudget.responseCharacterLimit else maxOf(original.tokenBudget.responseCharacterLimit, 1_048_576),
-            repetitionGuardEnabled = true,
-            adaptiveToolCatalog = true
+            responseCharacterLimit = if (config.engineeringMode == EngineeringMode.ADAPTIVE) original.tokenBudget.responseCharacterLimit else maxOf(original.tokenBudget.responseCharacterLimit, 1_048_576)
         )
         return original.copy(
             localAssist = false,

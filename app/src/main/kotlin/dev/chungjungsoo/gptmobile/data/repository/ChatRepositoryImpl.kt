@@ -94,6 +94,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.PreparationPhase
 import dev.chungjungsoo.gptmobile.data.diagnostics.measurePreparation
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.GatewayProgress
+import dev.chungjungsoo.gptmobile.data.github.GitHubIntelligencePlan
 import dev.chungjungsoo.gptmobile.data.github.GitHubPrimaryPatchReview
 import dev.chungjungsoo.gptmobile.data.github.GitHubReadReference
 import dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession
@@ -5693,7 +5694,7 @@ class ChatRepositoryImpl(
         val dispatchAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard,
         val progressSettings: dev.chungjungsoo.gptmobile.data.agent.ProgressDeadlineSettings,
         val taskScope: GitHubTaskScope,
-        val nextActionMode: dev.chungjungsoo.gptmobile.data.github.GitHubNextActionMode,
+        val intelligencePlan: GitHubIntelligencePlan?,
         val editorialPass: Boolean,
         val capKey: String,
         val resolvedOutputCap: Int,
@@ -5749,7 +5750,8 @@ class ChatRepositoryImpl(
             ?.let { gatewayConversations?.requestBinding(it.chatId, platform.uid, platform.apiUrl, platform.model) }
         val githubPreferences = taskScope.planningPreferences(features.githubProfileOverrides[platform.uid])
             ?.takeIf { chatToolConfig?.github?.mainProfileUid?.let { uid -> uid == platform.uid } != false }
-        val githubStrategy = githubPreferences?.let { dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringStrategy.predict(it.intelligenceLevel, acceptanceRequest) }
+        val intelligencePlan = githubPreferences?.let { GitHubIntelligencePlan(it, acceptanceRequest) }
+        val githubStrategy = intelligencePlan?.strategy
         val requestConstraints = RequestConstraints(
             githubSampling = githubPreferences?.sampling,
             gitHubIntelligenceLevel = githubStrategy?.level,
@@ -5806,7 +5808,7 @@ class ChatRepositoryImpl(
             )
         }
         return PrimaryAnswerAdmission(
-            dispatchAuthority, progressSettings, taskScope, githubPreferences?.nextActionPolicy ?: dev.chungjungsoo.gptmobile.data.github.GitHubNextActionMode.LEGACY,
+            dispatchAuthority, progressSettings, taskScope, intelligencePlan,
             editorialPass, capKey, resolvedOutputCap, toolContext, requestConstraints
         )
     }
@@ -6831,7 +6833,7 @@ class ChatRepositoryImpl(
         val initiallySelectedSession = catalog?.let { groundedSession.withToolCatalog(it) } ?: groundedSession
         val (githubEffectiveTask, verifiedEvidence) = prepareGitHubTaskEvidence(
             platform, latestUser, runId, turnKey, chatToolConfig?.github,
-            authorizedEvidenceTools, evidenceCatalog, dispatchAuthority, originalUserRequest, acceptanceRequest, taskScope, admission.nextActionMode,
+            authorizedEvidenceTools, evidenceCatalog, dispatchAuthority, originalUserRequest, acceptanceRequest, taskScope, admission.intelligencePlan?.preferences?.nextActionPolicy ?: dev.chungjungsoo.gptmobile.data.github.GitHubNextActionMode.LEGACY,
             toolBudgetSourceMessageId, customRunner.limits.maxToolCalls, dev.chungjungsoo.gptmobile.data.agent.ToolBudgetPolicy.executionLimit(customRunner.limits), verificationOnlyRequested, validateSavedEvidence
         )
         suspend fun recoveryReadSession(primary: AgentProviderSession, gap: String?): AgentProviderSession {
@@ -7447,13 +7449,18 @@ class ChatRepositoryImpl(
             outputContinuation, verificationOnlyRequested, recoveredArgumentRepairReceipts, recoveredInvestigationExchanges,
             canonicalEvidenceDefinitions, capabilityBinding
         )
-        if (chatToolConfig?.github != null && latestUser != null && agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false) {
+        if ((chatToolConfig?.github != null || admission.intelligencePlan != null && workspace != null) &&
+            latestUser != null &&
+            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
+            agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
+        ) {
             val policy = dev.chungjungsoo.gptmobile.data.github.GitHubRunPolicySnapshot.capture(
                 runId, platform.uid, platform.model, dispatchAuthority.revision,
                 githubEffectiveTask, executableTools.map { it.definition }, runner.limits,
-                kotlinx.serialization.json.Json.encodeToJsonElement(ChatMcpToolConfig.serializer(), chatToolConfig),
+                chatToolConfig?.let { kotlinx.serialization.json.Json.encodeToJsonElement(ChatMcpToolConfig.serializer(), it) } ?: kotlinx.serialization.json.JsonNull,
                 toolCallsAlreadyUsed,
-                capabilityBinding
+                capabilityBinding,
+                admission.intelligencePlan?.receipt(limits.contextTokens, admission.resolvedOutputCap, budgetSettings.adaptiveToolCatalog, budgetSettings.repetitionGuardEnabled)
             )
             val key = "github-run-policy:$runId:" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(policy.toString())
             requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }

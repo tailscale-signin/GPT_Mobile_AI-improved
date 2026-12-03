@@ -74,6 +74,16 @@ ENGINE6_SCENARIOS = {
 }
 
 
+ENGINE7_SCENARIOS = {
+    **ENGINE6_SCENARIOS,
+    'admitted_settings': 'github.GitHubChatPolicyTest.admittedPlanHonorsSavedControlsAndProtectsWorkflowAndConsentText',
+    'accepted_allowance': 'github.GitHubChecklistReliabilityTest.resumedAllowanceRebasesConsumedCallsBeforeReservingProof',
+    'suspended_reconciliation': 'agent.GitHubRequirementToolFocusTest.expiryAndRevocationSuspendReconciliationUntilAdmissionChanges',
+    'final_comparison_proof': 'github.GitHubProgressContinuationTest.nativeComparisonGapCanResumeOnlyItsExactAuthorizedReadWithoutModelReplay',
+    'policy_history': 'diagnostics.DiagnosticDatabaseSourceTest.historicalPolicyReferencesRemainBoundToTheSelectedChatAndRun',
+}
+
+
 def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
 
@@ -95,14 +105,14 @@ def outcome(selector, started):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--engine', choices=('5', '6'), default='5')
+    parser.add_argument('--engine', choices=('5', '6', '7'), default='5')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--gradle', default=str(ROOT / 'gradlew'))
     parser.add_argument('--pr-number', type=int)
     parser.add_argument('--pr-base-sha')
     parser.add_argument('--pr-head-sha')
     args = parser.parse_args()
-    scenarios = ENGINE6_SCENARIOS if args.engine == '6' else SCENARIOS
+    scenarios = {'5': SCENARIOS, '6': ENGINE6_SCENARIOS, '7': ENGINE7_SCENARIOS}[args.engine]
     sha = git('rev-parse', 'HEAD')
     if git('status', '--porcelain'):
         parser.error('A clean checkout is required to bind the run to its tested revision.')

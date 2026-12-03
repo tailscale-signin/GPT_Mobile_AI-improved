@@ -446,6 +446,29 @@ class GitHubProgressContinuationTest {
         assertTrue(GitHubExecutionContinuation.progressKeys(observations).isEmpty())
         assertEquals(null, next(available = emptyList()))
         assertEquals(null, next(calls = 1))
+        val criterion = Json.parseToJsonElement("""{"id":"diff","required":true,"state":"PARTIAL","receipt_ids":["gap"],"criterion_contract":{"evidence_producer":"DIFF_REVIEW"}}""").jsonObject
+        val lastPage = JsonObject(
+            verdict + buildJsonObject {
+                put("stage_budget", Json.parseToJsonElement("""{"remaining_calls":1,"acquisition_allowed":true,"cleanup_reserve":0,"verification_acquisition_allowed":true}"""))
+                put("acceptance_ledger", buildJsonObject { put("requirements", JsonArray(listOf(criterion))) })
+                put(
+                    "next_action_decision",
+                    buildJsonObject {
+                        put("schema", "github.next-action.v1")
+                        put("mode", "ACTIVE")
+                        put("action", "ACQUIRE")
+                        put("criterion_digest", GitHubEvidenceBook.digest("diff"))
+                        put("selected_actions", buildJsonObject { put("github_context", "changes") })
+                    }
+                )
+            }
+        )
+        assertEquals(expected, next(candidate = lastPage, calls = 1)?.arguments)
+        assertEquals(null, next(candidate = lastPage, calls = 1, millis = 0))
+        val unrelated = JsonObject(criterion + ("receipt_ids" to JsonArray(listOf(JsonPrimitive("another-gap")))))
+        assertEquals(null, next(candidate = JsonObject(lastPage + ("acceptance_ledger" to buildJsonObject { put("requirements", JsonArray(listOf(unrelated))) })), calls = 1))
+        val cleanup = JsonObject(lastPage.getValue("stage_budget").jsonObject + ("cleanup_reserve" to JsonPrimitive(1)))
+        assertEquals(null, next(candidate = JsonObject(lastPage + ("stage_budget" to cleanup)), calls = 1))
         assertEquals(null, next(millis = 0))
         assertEquals(null, next(candidate = JsonObject(verdict + ("binding" to JsonPrimitive("foreign")))))
         assertEquals(null, next(candidate = JsonObject(verdict + ("task_outcome" to JsonPrimitive("BLOCKED")))))

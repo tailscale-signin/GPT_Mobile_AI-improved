@@ -285,6 +285,22 @@ class GitHubRequirementToolFocusTest {
         assertFalse(active.getValue("next_action_decision").toString().contains("github_issue:list"))
     }
 
+    @Test fun expiryAndRevocationSuspendReconciliationUntilAdmissionChanges() {
+        val pending = JsonObject(checkpoint(row("github_ci:jobs")) + ("execution_ledger" to buildJsonObject { put("unresolved_remote_outcomes", 1) }))
+        fun decision(report: JsonObject) = GitHubNextActionPolicy.decide(report) { _, _ -> true }
+        val expired = JsonObject(pending + ("stage_budget" to buildJsonObject { put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED") }))
+        assertEquals(GitHubNextActionPolicy.Action.WAIT, decision(expired).action)
+        assertEquals("AUTHORIZE_NEW_TIME_WINDOW", decision(expired).reason)
+        val recorded = decision(expired).snapshot(GitHubNextActionMode.SHADOW, null).getValue("coordination") as JsonObject
+        assertEquals(JsonPrimitive("github.intelligence-decision.v7"), recorded["schema"])
+        assertEquals(JsonPrimitive("WAIT"), recorded["action"])
+        assertEquals(JsonPrimitive(false), recorded["completion_authority"])
+        assertEquals("RESTORE_AUTHORIZED_CONFIGURATION", decision(JsonObject(pending + ("task_outcome" to JsonPrimitive("CONFIGURATION_INVALIDATED")))).reason)
+        assertEquals(GitHubNextActionPolicy.Action.RECONCILE, decision(pending).action)
+        val contradictory = JsonObject(checkpoint(row("github_ci:jobs")) + ("completion_verified" to JsonPrimitive(true)))
+        assertFalse(decision(contradictory).reason == "DELIVER_VERIFIED_RESULT")
+    }
+
     @Test fun reconciliationBudgetAndRetainedEvidenceConstrainActiveAction() {
         val catalog = ProgressiveToolCatalog(definitions("github_context", "github_commit", "github_ci"), "Implement a GitHub repair", githubMode = true)
         val report = checkpoint(row("github_commit:commit_staged_patch"), row("github_ci:jobs"))

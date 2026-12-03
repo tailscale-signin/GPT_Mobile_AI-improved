@@ -103,6 +103,18 @@ internal object GitHubNextActionPolicy {
     ) {
         fun snapshot(mode: GitHubNextActionMode, legacy: GitHubRequirementToolFocus.Focus?): JsonObject = buildJsonObject {
             put("schema", "github.next-action.v1")
+            put(
+                "coordination",
+                buildJsonObject {
+                    put("schema", "github.intelligence-decision.v7")
+                    put("owner", "ANDROID")
+                    put("mode", mode.name)
+                    put("action", action.name)
+                    put("reason", reason)
+                    put("criterion_digests", JsonArray(listOfNotNull(focus?.criterion?.let { JsonPrimitive(GitHubEvidenceBook.digest(it)) })))
+                    put("completion_authority", false)
+                }
+            )
             put("mode", mode.name)
             put("action", action.name)
             put("reason", reason)
@@ -171,6 +183,19 @@ internal object GitHubNextActionPolicy {
         return rows.firstOrNull { row -> GitHubEvidenceBook.digest(row.text("id")) == digest }
     }
 
+    /** A pending reconciliation remains in the ledger while its execution window or configuration is unavailable. */
+    fun admissionStop(report: JsonObject): String? {
+        val recovery = (report["execution_ledger"] as? JsonObject).text("recovery")
+        val budget = (report["stage_budget"] ?: (report["test_checklist"] as? JsonObject)?.get("stage_budget")) as? JsonObject
+        return when {
+            budget.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" ||
+                (report["original_failure"] as? JsonObject).text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" ||
+                recovery == "AUTHORIZE_NEW_TIME_WINDOW" -> "AUTHORIZE_NEW_TIME_WINDOW"
+            recovery == "RESTORE_AUTHORIZED_CONFIGURATION" || report.text("task_outcome") == "CONFIGURATION_INVALIDATED" -> "RESTORE_AUTHORIZED_CONFIGURATION"
+            else -> null
+        }
+    }
+
     fun decide(
         report: JsonObject,
         measured: (String, String) -> RouteMeasurement? = { _, _ -> null },
@@ -178,6 +203,8 @@ internal object GitHubNextActionPolicy {
     ): Decision {
         val ledger = report["execution_ledger"] as? JsonObject
         val recovery = ledger.text("recovery")
+        val budget = (report["stage_budget"] ?: (report["test_checklist"] as? JsonObject)?.get("stage_budget")) as? JsonObject
+        admissionStop(report)?.let { return Decision(Action.WAIT, it) }
         if (recovery == "RECONCILE_REMOTE_OUTCOME" || (ledger?.get("unresolved_remote_outcomes") as? JsonPrimitive)?.intOrNull?.let { it > 0 } == true) {
             val graph = ledger?.get("pending_graph_index") is JsonObject
             val operation = if (graph) "repository_graph" else "github_context"
@@ -192,13 +219,17 @@ internal object GitHubNextActionPolicy {
             )
             return Decision(Action.RECONCILE, "UNKNOWN_REMOTE_OUTCOME", focus.takeIf { available(operation, action) })
         }
-        if (report["completion_verified"] == JsonPrimitive(true)) return Decision(Action.VERIFY, "DELIVER_VERIFIED_RESULT")
         when (recovery) {
-            "AUTHORIZE_NEW_TIME_WINDOW", "RESTORE_AUTHORIZED_CONFIGURATION", "RECONCILE_FIXTURE_AFTER_APPROVAL_REJECTION", "INSPECT_VERIFICATION_FAILURE",
+            "RECONCILE_FIXTURE_AFTER_APPROVAL_REJECTION", "INSPECT_VERIFICATION_FAILURE",
             "INSPECT_EXECUTION_FAILURE", "USER_INPUT_REQUIRED", "RESUME_VERIFICATION" ->
                 return Decision(if (recovery == "RESUME_VERIFICATION") Action.VERIFY else Action.WAIT, recovery)
         }
-        val budget = (report["stage_budget"] ?: (report["test_checklist"] as? JsonObject)?.get("stage_budget")) as? JsonObject
+        if (report["completion_verified"] == JsonPrimitive(true) &&
+            (report["acceptance_ledger"] as? JsonObject)?.get("completion_verified") == JsonPrimitive(true) &&
+            recovery != "WAITING_FOR_APPROVAL"
+        ) {
+            return Decision(Action.VERIFY, "DELIVER_VERIFIED_RESULT")
+        }
         val reserveOnly = budget?.get("acquisition_allowed") == JsonPrimitive(false)
         if (reserveOnly && budget?.get("verification_acquisition_allowed") != JsonPrimitive(true)) return Decision(Action.VERIFY, "PRESERVE_VERIFICATION_RESERVE")
 

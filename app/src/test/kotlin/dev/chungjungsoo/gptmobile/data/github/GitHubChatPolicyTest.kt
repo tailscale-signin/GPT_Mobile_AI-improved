@@ -223,6 +223,30 @@ class GitHubChatPolicyTest {
         assertSame(ordinary, GitHubChatPolicy.tools(ordinary, features, "p"))
     }
 
+    @Test fun admittedPlanHonorsSavedControlsAndProtectsWorkflowAndConsentText() {
+        val saved = GitHubChatProfileOverride.newProfile.copy(
+            graphSharingConsent = "private-grant",
+            engineeringGatewayProfileUid = "private-destination",
+            quickWorkflows = listOf(GitHubQuickWorkflow("custom", "private-title", "private-prompt")),
+            nextActionPolicy = GitHubNextActionMode.SHADOW
+        )
+        val configured = features.copy(githubProfileOverrides = mapOf("p" to saved), tokenBudget = features.tokenBudget.copy(repetitionGuardEnabled = false, adaptiveToolCatalog = false))
+        val budget = GitHubChatPolicy.features(configured, "p", context).tokenBudget
+        assertFalse(budget.repetitionGuardEnabled)
+        assertFalse(budget.adaptiveToolCatalog)
+        val plan = GitHubIntelligencePlan(saved, "Review this branch")
+        val receipt = plan.receipt(8192, 512, budget.adaptiveToolCatalog, budget.repetitionGuardEnabled)
+        assertEquals(JsonPrimitive("github.intelligence-plan.v7"), receipt["schema"])
+        val inputs = receipt.getValue("settings") as JsonObject
+        assertEquals(JsonPrimitive("SHADOW"), (inputs.getValue("preferences") as JsonObject)["nextActionPolicy"])
+        assertFalse(receipt.toString().contains("private-"))
+        val edited = saved.copy(quickWorkflows = emptyList())
+        assertFalse(inputs["settings_sha256"] == GitHubIntelligencePlan.settingsReceipt(edited)["settings_sha256"])
+        assertTrue(GitHubIntelligencePlan.sameGatewayInputs(saved, edited))
+        assertFalse(GitHubIntelligencePlan.sameGatewayInputs(saved, saved.copy(sampling = saved.sampling.copy(creativity = 0.2f))))
+        assertFalse(GitHubIntelligencePlan.sameGatewayInputs(saved, saved.copy(executionBatchMode = "full")))
+    }
+
     @Test fun githubDefaultsKeepGeneralCapabilitiesAndExplicitToolRestrictions() {
         val selected = GitHubChatPolicy.platform(profile, features, context)
         assertTrue(selected.disableAllTools)

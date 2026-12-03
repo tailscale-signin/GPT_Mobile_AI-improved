@@ -123,6 +123,22 @@ class GitHubChecklistReliabilityTest {
         assertEquals(JsonPrimitive("NOT_RECORDED"), GitHubChecklistBudget.checkpoint(emptyMap())["limit_source"])
     }
 
+    @Test fun resumedAllowanceRebasesConsumedCallsBeforeReservingProof() {
+        val contract = json("""{"tool_call_limit":32}""")
+        val receipts = mapOf("first" to json("""{"tool_budget":{"limit":64,"used":40}}"""))
+        val consumed = GitHubChecklistBudget.checkpoint(receipts, acceptedContract = contract)
+        assertEquals(JsonPrimitive(0), consumed["remaining_calls"])
+        assertEquals(JsonPrimitive(false), consumed["verification_acquisition_allowed"])
+        val smaller = GitHubChecklistBudget.checkpoint(mapOf("second" to json("""{"tool_budget":{"limit":64,"used":11}}""")), acceptedContract = contract)
+        assertEquals(JsonPrimitive(21), smaller["remaining_calls"])
+        val unknown = GitHubChecklistBudget.checkpoint(emptyMap(), current = 64, acceptedContract = contract)
+        assertFalse(unknown.containsKey("used_calls"))
+        assertFalse(unknown.containsKey("remaining_calls"))
+        assertEquals(JsonPrimitive(false), unknown["acquisition_allowed"])
+        assertEquals(JsonPrimitive(false), GitHubStatusRequest.budget(unknown)["acquisition_allowed"])
+        assertEquals(JsonPrimitive(false), GitHubStatusRequest.budget(GitHubChecklistBudget.afterDeadline(smaller))["acquisition_allowed"])
+    }
+
     @Test fun progressAfterRestartUsesTheOriginalAcceptedBudget() = runBlocking {
         val saved = mutableMapOf<String, JsonObject>()
         fun open() = GitHubEvidenceBook(

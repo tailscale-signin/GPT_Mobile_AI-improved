@@ -409,7 +409,10 @@ internal object GitHubStatusRequest {
             // Receipt-based status verification has no model/tool read reserve.
             // Preserve the accepted ceiling and observed counter verbatim.
             put("verification_reserve", 0)
-            put("acquisition_allowed", (observed["remaining_calls"] as? JsonPrimitive)?.intOrNull?.let { it > 0 } != false)
+            val remaining = (observed["remaining_calls"] as? JsonPrimitive)?.intOrNull
+            val cleanup = (observed["cleanup_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+            val canRead = remaining?.let { it > cleanup } ?: (observed["acquisition_allowed"] != JsonPrimitive(false))
+            put("acquisition_allowed", canRead && observed["stop_reason"] != JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED"))
             put("allocation_policy", "READ_ONLY_STATUS_WITH_LOCAL_VERIFICATION")
         }
     )

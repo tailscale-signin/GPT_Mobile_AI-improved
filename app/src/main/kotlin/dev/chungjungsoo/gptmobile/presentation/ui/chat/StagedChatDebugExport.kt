@@ -351,7 +351,7 @@ internal suspend fun writeStagedChatDiagnostics(
             },
             DiagnosticCaptureStage("tool_catalog", "tool-catalog.jsonl", lowMemorySafe = true, refreshOnResume = true) { sink ->
                 sink.emit(
-                    database.latestPolicyReferences(room.id) {
+                    database.policyReferences(room.id, includeHistory) {
                         authorized()
                         sink.checkBudget()
                     },

@@ -181,15 +181,17 @@ class DiagnosticDatabaseSource @Inject constructor(
     }
 
     /** References only: accepted GitHub policies also live outside the legacy policy tables. */
-    internal suspend fun latestPolicyReferences(chatId: Int, beforeRead: suspend () -> Unit): JsonObject = withContext(Dispatchers.IO) {
+    internal suspend fun policyReferences(chatId: Int, fullHistory: Boolean, beforeRead: suspend () -> Unit): JsonObject = withContext(Dispatchers.IO) {
         require(chatId > 0)
         beforeRead()
+        val runSelection = if (fullHistory) "" else " ORDER BY created_at DESC, rowid DESC LIMIT 1"
+        val limit = if (fullHistory) 128 else 16
         val references = database.openHelper.readableDatabase.query(
             SimpleSQLiteQuery(
                 "SELECT rowid, id, runId FROM workspace_records WHERE chatId = ? " +
-                    "AND runId IN (SELECT run_id FROM agent_runs WHERE chat_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1) " +
-                    "AND (id GLOB 'github-run-policy:*' OR id GLOB 'github-evidence:*:policy_*') ORDER BY updatedAt DESC, rowid DESC LIMIT 17",
-                arrayOf<Any?>(chatId, chatId)
+                    "AND runId IN (SELECT run_id FROM agent_runs WHERE chat_id = ?$runSelection) " +
+                    "AND (id GLOB 'github-run-policy:*' OR id GLOB 'github-evidence:*:policy_*') ORDER BY updatedAt DESC, rowid DESC LIMIT ?",
+                arrayOf<Any?>(chatId, chatId, limit + 1)
             )
         ).use { cursor ->
             buildList {
@@ -208,10 +210,11 @@ class DiagnosticDatabaseSource @Inject constructor(
         buildJsonObject {
             put("kind", "accepted_policy_workspace_references")
             put("availability", if (references.isEmpty()) "NO_RETAINED_WORKSPACE_POLICY_REFERENCES" else "RETAINED_WORKSPACE_POLICY_REFERENCES")
-            put("scope", "Latest run only. References identify retained accepted policies, not successful tool tests or process admission snapshots.")
+            put("scope", if (fullHistory) "Selected conversation history" else "Latest run only")
+            put("referenceLimit", limit)
             put("lookup", "Latest matching policy records are in latest-state.jsonl; full-history captures also include workspace.jsonl.")
-            put("references", JsonArray(references.take(16)))
-            put("referencesTruncated", references.size > 16)
+            put("references", JsonArray(references.take(limit)))
+            put("referencesTruncated", references.size > limit)
         }
     }
 

@@ -1121,10 +1121,15 @@ class GitHubEngineeringBackend:
             return result
         if phase == 'IMPLEMENT':
             from v14.engineering_workspace import act, view
-            from v14.workspace_task_plan import next_work
+            from v14.workspace_task_plan import coordination_decision, next_work
             mode = job['request'].get('next_action_policy', 'LEGACY')
             decision = next_work(job) if mode != 'LEGACY' else None
             evidence = view(data)
+            if decision:
+                # Retain the candidate before model dispatch so interruption cannot erase
+                # which requirements were selected. Dispatch and proof keep separate receipts.
+                self.record_evidence(job, {'coordination': coordination_decision(mode, decision),
+                                           'head_sha': decision['head_sha'], 'source': 'task_selection'})
             if decision and mode == 'ACTIVE':
                 evidence['next_work_package'] = decision
             if decision and mode == 'ACTIVE' and decision.get('action') == 'task_plan_complete':

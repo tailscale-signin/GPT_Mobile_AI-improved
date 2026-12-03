@@ -102,8 +102,8 @@ class StagedChatDebugExportTest {
             arg<suspend () -> Unit>(4)()
             buildJsonObject { put("kind", "compact_failure_summary") }
         }
-        coEvery { database.latestPolicyReferences(any(), any()) } coAnswers {
-            arg<suspend () -> Unit>(1)()
+        coEvery { database.policyReferences(any(), any(), any()) } coAnswers {
+            arg<suspend () -> Unit>(2)()
             buildJsonObject {
                 put("kind", "accepted_policy_workspace_references")
                 put("availability", "NO_RETAINED_WORKSPACE_POLICY_REFERENCES")

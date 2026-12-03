@@ -2039,6 +2039,7 @@
         "external reference grading"
       ],
       "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligencePlan.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceLevel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringTeam.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScore.kt",
@@ -2093,6 +2094,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledgeTest.kt"
       ],
       "documents": [
+        "docs/architecture/intelligence-system-7.0.md",
         "gateway/benchmarks/README.md",
         "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
         "docs/architecture/intelligent-execution-2026-11-28.md",

@@ -716,11 +716,31 @@ class DiagnosticDatabaseSourceTest {
         )
         val summary = source.latestFailureSummary(chat, "test", 141, "build", {}, {})
         assertEquals("GITHUB_EVIDENCE_MISSING", summary.getValue("failure_code").jsonPrimitive.content)
-        val references = source.latestPolicyReferences(chat) {}
+        val references = source.policyReferences(chat, fullHistory = false) {}
         assertEquals("github-run-policy:plain-run:digest", references.getValue("references").jsonArray.single().jsonObject.getValue("record_id").jsonPrimitive.content)
         val latest = mutableListOf<JsonObject>()
         source.capture(chat, "latest_state", 4096, {}, { latest += it }, {})
         assertTrue(latest.any { it["fields"]?.jsonObject?.get("id") == JsonPrimitive("github-run-policy:plain-run:digest") })
+    }
+
+    @Test fun historicalPolicyReferencesRemainBoundToTheSelectedChatAndRun() = runBlocking {
+        val chat = createRun("older-policy", null)
+        val otherChat = createRun("other-policy", null)
+        for ((id, owner) in listOf("older-policy" to chat, "other-policy" to otherChat)) {
+            workspace.saveProtectedSynthesisCheckpoint(
+                "github-run-policy:$id:digest",
+                owner,
+                id,
+                buildJsonObject { put("schema", "github.run-policy.v1") },
+                appendOnly = true
+            )
+        }
+        val user = database.agentPersistenceDao().insertMessage(MessageV2(chatId = chat, content = "next", platformType = null)).toInt()
+        val assistant = database.agentPersistenceDao().insertMessage(MessageV2(chatId = chat, content = "", platformType = null)).toInt()
+        database.agentPersistenceDao().insertRun(AgentRun("newer-run", chat, user, assistant, "profile", "provider", "model", status = "RUNNING"))
+        assertTrue(source.policyReferences(chat, false) {}.getValue("references").jsonArray.isEmpty())
+        val refs = source.policyReferences(chat, true) {}.getValue("references").jsonArray
+        assertEquals("older-policy", refs.single().jsonObject.getValue("run_id").jsonPrimitive.content)
     }
 
     private suspend fun createRun(id: String, terminalError: String?): Int {

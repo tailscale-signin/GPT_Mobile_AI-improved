@@ -276,6 +276,7 @@ jobs:
           --junit-dir core-domain/build/test-results/jvmTest
           --started-at-file app-audit-test-started.txt
           --require-engine6
+          --require-engine7
           --coverage app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
           --output app-audit-source-qualification.json
           --ci-failure-output build/reports/ci-junit.json

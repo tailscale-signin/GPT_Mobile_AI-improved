@@ -177,10 +177,12 @@ class AppAuditQualificationEvidenceTest(unittest.TestCase):
         cases = {'resume': 'AlphaTest.resume', 'stop': 'BetaTest.stop'}
         clean = dict(commit='a' * 40, tracked_files_clean=True, pull_request_event_parents=['b' * 40, 'c' * 40])
         ok = self.junit([(PACKAGE + '.AlphaTest', 'resume', 'PASS')])
-        def report(paths, **overrides):
+        def report(paths, engine=6, **overrides):
             junit = COLLECTOR.junit_observations(paths, self.since, self.now)
-            return COLLECTOR.engine6_jvm_report(*junit, {**clean, **overrides}, cases, PACKAGE + '.')
+            return COLLECTOR.engine_jvm_report(*junit, {**clean, **overrides}, cases, PACKAGE + '.', engine)
         partial = report([ok])
+        self.assertEqual('github.engine7.regression.v1', report([ok], engine=7)['suite'])
+        self.assertFalse(report([ok], engine=7)['complete_pass'])
         self.assertFalse(partial['complete_pass'])
         self.assertEqual('NOT_RUN', partial['scenarios']['stop']['outcome'])
         self.assertEqual(clean['commit'], partial['tested_sha'])

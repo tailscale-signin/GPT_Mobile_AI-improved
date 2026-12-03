@@ -306,6 +306,27 @@ class GitHubRequirementToolFocusTest {
         assertTrue(catalog.nextAction(saved).focus?.operations?.isEmpty() == true)
     }
 
+    @Test fun unclassifiedRequiredCriterionBlocksPrematureVerificationButDoesNotHideActionableWork() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_issue"), "Complete the accepted work", githubMode = true)
+        val unknown = buildJsonObject {
+            put("id", "custom:device-acceptance")
+            put("criterion", "Confirm a product-specific device behavior")
+            put("state", "NOT_TESTED")
+            put("required", true)
+        }
+
+        val blocked = catalog.nextAction(checkpoint(unknown))
+        assertEquals(GitHubNextActionPolicy.Action.WAIT, blocked.action)
+        assertEquals("UNCLASSIFIED_REQUIRED_CRITERION", blocked.reason)
+        assertEquals(1, blocked.unclassifiedCount)
+        assertEquals(JsonPrimitive(1), blocked.snapshot(GitHubNextActionMode.ACTIVE, null)["unclassified_criteria"])
+
+        val actionable = catalog.nextAction(checkpoint(row("github_ci:jobs"), unknown))
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, actionable.action)
+        assertEquals("github_ci:jobs", actionable.focus?.criterion)
+        assertEquals(1, actionable.unclassifiedCount)
+    }
+
     @Test fun rejectedEvidenceAcquiresNewProofInsteadOfRepeatingClaimVerification() {
         val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_read", "github_search"), "Diagnose and verify the repository", githubMode = true)
         fun rejected(criterion: JsonObject, mismatch: String) = JsonObject(

@@ -98,7 +98,8 @@ internal object GitHubNextActionPolicy {
         val unavailableCount: Int = 0,
         val measurement: RouteMeasurement? = null,
         val verificationOnly: Boolean = false,
-        val weightedPriority: Long? = null
+        val weightedPriority: Long? = null,
+        val unclassifiedCount: Int = 0
     ) {
         fun snapshot(mode: GitHubNextActionMode, legacy: GitHubRequirementToolFocus.Focus?): JsonObject = buildJsonObject {
             put("schema", "github.next-action.v1")
@@ -117,6 +118,7 @@ internal object GitHubNextActionPolicy {
                 it.latencyMillis?.let { elapsed -> put("route_estimated_ms", elapsed) }
             }
             put("deferred_criteria", deferredCount)
+            if (unclassifiedCount > 0) put("unclassified_criteria", unclassifiedCount)
             put("unavailable_candidates", unavailableCount)
             focus?.let {
                 put("decision_key", it.identity)
@@ -226,9 +228,13 @@ internal object GitHubNextActionPolicy {
         val waitingForCi = report["observation_state"] == JsonPrimitive("WAITING_FOR_CI")
         var unavailable = 0
         var blockedCount = 0
+        var unclassifiedCount = 0
         val deferred = rows.count(GitHubAcceptanceWork::deferred)
         val candidates = rows.filterNot(GitHubAcceptanceWork::deferred).mapNotNull { row ->
-            val originalFocus = GitHubRequirementToolFocus.fromRows(listOf(row)) ?: return@mapNotNull null
+            val originalFocus = GitHubRequirementToolFocus.fromRows(listOf(row)) ?: run {
+                unclassifiedCount++
+                return@mapNotNull null
+            }
             val reuse = GitHubAcceptanceWork.reuseLinkedEvidence(row)
             // A rejected write receipt is not permission to repeat the write. First
             // reconcile its saved outcome through a read-only recovery contract.
@@ -307,6 +313,13 @@ internal object GitHubNextActionPolicy {
                 .thenBy { it.focus.criterion }
         )
             ?: return when {
+                unclassifiedCount > 0 -> Decision(
+                    Action.WAIT,
+                    "UNCLASSIFIED_REQUIRED_CRITERION",
+                    deferredCount = deferred + blockedCount,
+                    unavailableCount = unavailable,
+                    unclassifiedCount = unclassifiedCount
+                )
                 reserveOnly -> Decision(Action.VERIFY, "PRESERVE_VERIFICATION_RESERVE", deferredCount = deferred, unavailableCount = unavailable)
                 waitingForCi -> Decision(Action.WAIT, "WAIT_FOR_BOUND_CI_RUN", deferredCount = deferred, unavailableCount = unavailable)
                 unavailable > 0 -> Decision(Action.DISCOVER, "AUTHORIZED_CAPABILITY_NOT_LOADED", deferredCount = deferred, unavailableCount = unavailable)
@@ -325,7 +338,18 @@ internal object GitHubNextActionPolicy {
             next.unlocks > 0 -> "UNBLOCKS_DEPENDENTS"
             else -> next.focus.stage.substringBefore(':')
         }
-        return Decision(action, reason, next.focus, next.unlocks, deferred + blockedCount, unavailable, next.measurement, verificationOnly = reserveOnly, weightedPriority = next.weightedPriority)
+        return Decision(
+            action,
+            reason,
+            next.focus,
+            next.unlocks,
+            deferred + blockedCount,
+            unavailable,
+            next.measurement,
+            verificationOnly = reserveOnly,
+            weightedPriority = next.weightedPriority,
+            unclassifiedCount = unclassifiedCount
+        )
     }
 
     private fun JsonObject?.text(key: String) = (this?.get(key) as? JsonPrimitive)?.content.orEmpty()

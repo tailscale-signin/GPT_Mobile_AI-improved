@@ -1,0 +1,29 @@
+{
+  "schema": "gptmobile.engine50-work-checkpoint.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "implementation_parent": "eb3c5982f93342f250886ab9b95710b68cb43bef",
+  "intent": "Prevent GitHub engineering from selecting a verification-only fallback when required acceptance work exists but has no recognized action route. Preserve independent actionable work and expose the unresolved count in the active planner decision.",
+  "authorization": {
+    "implementation": true,
+    "existing_draft_pull_request": true,
+    "preserve_concurrent_commits": true
+  },
+  "status": "IMPLEMENTED_PENDING_HOSTED_VALIDATION",
+  "scope": [
+    "Count outstanding nondeferred criteria that cannot be mapped into a known focus.",
+    "Return WAIT with UNCLASSIFIED_REQUIRED_CRITERION when no other authorized action is available.",
+    "Continue selecting an independently actionable criterion while retaining the unclassified count.",
+    "Add focused regression coverage for both cases."
+  ],
+  "validation": {
+    "target_test": "ADDED_NOT_RUN: Gradle 9.8 download failed because this environment could not reach services.gradle.org.",
+    "ktlint": "NOT_RUN: pinned ktlint is not installed and network access to GitHub release assets is unavailable.",
+    "canonical_fast": "NOT_RUN: requires the unavailable Gradle distribution.",
+    "android_full": "PENDING_HOSTED_CI",
+    "qualified_revision": null
+  }
+}

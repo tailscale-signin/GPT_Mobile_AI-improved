@@ -105,6 +105,14 @@ internal object GitHubCapabilityReadiness {
             failureDetails = buildJsonObject {
                 put("failed_stage", "tool_readiness")
                 put("dispatched", result.dispatched)
+                put(
+                    "repository_authorization_state",
+                    when {
+                        !result.dispatched -> "UNTESTED_BY_PREFLIGHT"
+                        code in setOf("GITHUB_FORBIDDEN_UNKNOWN", "GITHUB_ENDPOINT_PERMISSION_REQUIRED", "GITHUB_SSO_REQUIRED") -> "DENIED_FOR_OPERATION"
+                        else -> "UNCONFIRMED"
+                    }
+                )
                 put("resume_from_checkpoint", true)
                 put("permission_bypass_allowed", false)
                 put("retryable", false)
@@ -151,6 +159,17 @@ internal object GitHubCapabilityReadiness {
         }
         return buildJsonObject {
             put("github_prerequisite_observation", observation)
+            put(
+                "github_inventory_state",
+                if (allowed == 0) {
+                    "ABSENT_FROM_SELECTED_INVENTORY"
+                } else if (exposed == 0) {
+                    "AUTHORIZED_SCHEMA_NOT_EXPOSED"
+                } else {
+                    "ADVERTISED"
+                }
+            )
+            put("repository_authorization_state", "UNTESTED_BY_INVENTORY")
             put("github_authorized_tool_count", allowed)
             put("github_advertised_tool_count", exposed)
         }

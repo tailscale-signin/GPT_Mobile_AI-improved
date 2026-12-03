@@ -343,6 +343,11 @@ internal object GitHubOperationArguments {
                 val action = (dev.chungjungsoo.gptmobile.data.github.GitHubActionIdentity.canonicalArguments(operation, args)["action"] as? JsonPrimitive)?.content.orEmpty().ifBlank { "context" }
                 if (action in dev.chungjungsoo.gptmobile.data.github.GitHubCollaboration.prActions) required("pull_number", "expected_head_sha")
                 positive("pull_number")
+                if ("review_inventory" in args && action != "context") unused("review_inventory")
+                if (args["review_inventory"] == JsonPrimitive(true)) {
+                    required("pull_number", "expected_head_sha", "expected_base_sha")
+                    unused("page", "per_page", "check_page", "include_health", "include_checks", "include_files", "include_patches")
+                }
                 positive("comment_id")
                 if (action != "list") unused("sort", "direction")
                 val copilotFields = arrayOf("request_id", "task_id", "gateway_job_id", "prompt", "base_ref", "head_ref", "model", "custom_agent", "create_pull_request")

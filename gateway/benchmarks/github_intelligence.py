@@ -2,6 +2,7 @@
 import math
 import re
 
+from benchmarks import qualification_capture
 from benchmarks.contracts import digest
 from v14.batch import digest as workspace_digest
 from v14.engineering_defaults import effective_execution_budget
@@ -124,7 +125,8 @@ def criterion_token_usage(job, attempts, scan):
     result = {'schema': 'gateway.criterion-token-usage.v1', 'status': 'NOT_MEASURED',
               'observed_dispatched_attempts': len(dispatched), 'observed_measured_attempts': len(measured),
               'observed_unmeasured_attempts': len(dispatched) - len(measured),
-              'verified_criteria': None, 'tokens_per_verified_criterion': None}
+              'verified_criteria': None, 'tokens_per_verified_criterion': None,
+              'accepted_provider_posts_per_verified_criterion': None}
     verification = job['data'].get('completion_verification') or {}
     expected = job['request'].get('acceptance') or []
     rows = verification.get('requirements') or []
@@ -147,8 +149,11 @@ def criterion_token_usage(job, attempts, scan):
     result['verified_criteria'] = len(ids)
     # Complete, uniquely fenced provider receipts are required, including any
     # retries. Unknown outcomes and pre-dispatch rows are not priced as zero.
-    if (accepted_provider_posts(job, attempts, scan) != len(dispatched)
-            or not measured or len(measured) != len(dispatched)):
+    posts = accepted_provider_posts(job, attempts, scan)
+    if posts != len(dispatched):
+        return result
+    result['accepted_provider_posts_per_verified_criterion'] = posts / len(ids)
+    if not measured or len(measured) != len(dispatched):
         return result
     result.update(status='MEASURED', tokens_per_verified_criterion=sum(measured) / len(ids))
     return result
@@ -307,7 +312,7 @@ def score(report):
     jobs = [row.get('job_id') for row in rows]
     schemas = {r.get('intelligence', {}).get('caseContractSchema') for r in rows}
     case_schema = next(iter(schemas)) if len(schemas) == 1 else None
-    bound = (case_schema in SUPPORTED_CASE_SCHEMAS and report.get('schema') == 'gateway.production-qualification.v1' and
+    bound = (qualification_capture.consistent(report) and case_schema in SUPPORTED_CASE_SCHEMAS and report.get('schema') == 'gateway.production-qualification.v1' and
              report.get('execution_scope') == 'PRODUCTION_JOBS' and report.get('fixture_results_included') is False and
              report.get('comparisonEligible') is True and route_valid and len(rows) == len(expected) and set(by_case) == expected and
              all(jobs) and len(set(jobs)) == len(jobs) and all(
@@ -351,5 +356,6 @@ def compare(left, right):
             or {r['job_id'] for r in left['cases']} & {r['job_id'] for r in right['cases']}):
         raise ValueError('Comparison needs distinct measured runs with identical tasks, source, environment, policy, settings and budgets; use session-only memory and identical admitted conversation and follow-up inputs')
     return {'schema': VERSION, 'taskSetDigest': scores[0]['taskSetDigest'],
+            'captureComparison': [qualification_capture.label(report) for report in (left, right)],
             'arms': [{'route': report['expected_route'], **result} for report, result in zip((left, right), scores)],
             'rightMinusLeftPoints': scores[1]['pointsOutOf100'] - scores[0]['pointsOutOf100']}

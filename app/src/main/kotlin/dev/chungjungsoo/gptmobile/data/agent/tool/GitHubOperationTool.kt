@@ -1316,7 +1316,7 @@ internal class GitHubOperationTool(
                 val canonical = operation.removeSuffix("_inspect")
                 val full = definition(canonical, modelName)
                 val fields = if (canonical == "github_pr") {
-                    setOf("owner", "repo", "action", "pull_number", "state", "head", "base", "sort", "direction", "page", "per_page", "include_health", "expected_head_sha", "expected_base_sha", "include_files", "include_checks", "include_patches", "check_page", "verify_live", "view_cursor", "response_detail")
+                    setOf("owner", "repo", "action", "pull_number", "state", "head", "base", "sort", "direction", "page", "per_page", "include_health", "expected_head_sha", "expected_base_sha", "include_files", "include_checks", "include_patches", "review_inventory", "check_page", "verify_live", "view_cursor", "response_detail")
                 } else {
                     setOf("owner", "repo", "action", "ref", "branch", "commit_sha", "page", "per_page", "include_patches", "verify_live", "view_cursor", "response_detail")
                 }
@@ -1703,6 +1703,7 @@ internal class GitHubOperationTool(
                     properties["page"] = integer(1, 1000)
                     properties["check_page"] = field("integer")
                     properties["include_patches"] = field("boolean")
+                    properties["review_inventory"] = field("boolean")
                     properties["include_files"] = field("boolean")
                     properties["include_checks"] = field("boolean")
                     properties["include_health"] = field("boolean")

@@ -302,6 +302,7 @@ internal object GitHubReviewComparison {
         var headReceiptId: String? = null
         var baselineDecisionReceiptId: String? = null
         var comparisonCoverage: GitHubComparisonCoverage.Coverage? = null
+        var pullInventorySize: Int? = null
         var sourceWork: GitHubReviewSourceQueue.Work? = null
         fun targetReceipt(row: JsonObject) = row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
             (targetRepository.isBlank() || row.text("repository").equals(targetRepository, ignoreCase = true)) &&
@@ -385,11 +386,16 @@ internal object GitHubReviewComparison {
                                 put("identity_sha256", coverage.identity)
                                 put("generation", coverage.generation)
                             }
-                            put("changed_files_observed", changed.size)
+                            val manifest = comparisonCoverage?.receipts?.values?.singleOrNull()?.let { row ->
+                                GitHubReviewInventory.verifiedTotal(args(row), data(row), row.text("repository"))
+                            }
+                            put("changed_files_observed", manifest ?: changed.size)
+                            put("changed_file_metadata_presented", changed.size)
+                            put("coverage_scope", if (manifest != null) "PR_FILE_INVENTORY_WITH_RANKED_SAMPLE" else "OBSERVED_COMPARISON_ROWS")
                             put("changed_files_with_source_observation", (changed intersect read).size)
-                            put("changed_files_without_source_observation", pending.size)
+                            put("changed_files_without_source_observation", (manifest ?: changed.size) - read.size)
                             put("pending_source_paths", JsonArray(pending.filter { it.length <= 384 }.take(16).map(::JsonPrimitive)))
-                            put("pending_source_preview_complete", pending.size <= 16 && pending.all { it.length <= 384 })
+                            put("pending_source_preview_complete", (manifest == null || manifest == changed.size) && pending.size <= 16 && pending.all { it.length <= 384 })
                             put("source_review_verified", false)
                         }
                     )
@@ -427,7 +433,17 @@ internal object GitHubReviewComparison {
             )
         }
         fun comparePinned(): Plan {
-            comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { targetReceipt(it) && operation(it) == "github_context" && args(it).text("action") == "changes" && data(it).text("base_sha") == base && data(it).text("head_sha") == head }
+            comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { row ->
+                val args = args(row)
+                val pinnedInventory = operation(row) == "github_pr" &&
+                    args.text("action") == "context" &&
+                    args["review_inventory"] == JsonPrimitive(true) &&
+                    selectedPull?.number?.let { args["pull_number"] == JsonPrimitive(it) } == true
+                targetReceipt(row) &&
+                    (pinnedInventory || operation(row) == "github_context" && args.text("action") == "changes") &&
+                    data(row).text("base_sha") == base &&
+                    data(row).text("head_sha") == head
+            }
             comparisonCoverage?.let { coverage ->
                 val large = selectedPull != null ||
                     coverage.receipts.values.any {
@@ -458,6 +474,39 @@ internal object GitHubReviewComparison {
                     call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
                 }
                 return state("READ_CHANGED_SOURCE", "The exact comparison is retained. Inspect its changed files and relevant source at the pinned base/head before reporting correctness findings.", sourceCall)
+            }
+            val pull = selectedPull
+            if (pull != null &&
+                policy in setOf("LATEST_OPEN_PR_BASE", "EXPLICIT_PR_BASE") &&
+                pullInventorySize in GitHubReviewInventory.MIN_FILES..GitHubPullFileInventory.REST_LIMIT &&
+                !Regex("(?i)\\b(?:all|every|exhaustive(?:ly)?)\\b").containsMatchIn(task)
+            ) {
+                val arguments = buildJsonObject {
+                    put("action", "context")
+                    put("expected_base_sha", base)
+                    put("expected_head_sha", head)
+                    put("pull_number", pull.number)
+                    put("review_inventory", true)
+                }
+                val lastFailure = receipts.values.lastOrNull { row ->
+                    val input = args(row)
+                    targetReceipt(row) &&
+                        operation(row) == "github_pr" &&
+                        input["review_inventory"] == JsonPrimitive(true) &&
+                        input["expected_base_sha"] == arguments["expected_base_sha"] &&
+                        input["expected_head_sha"] == arguments["expected_head_sha"] &&
+                        input["pull_number"] == arguments["pull_number"] &&
+                        row["trusted"] == JsonPrimitive(true) &&
+                        row["verification_eligible"] != JsonPrimitive(false) &&
+                        row["success"] == JsonPrimitive(false)
+                }
+                if (lastFailure != null && lastFailure.text("error_code") != "GITHUB_PAGINATION_INCOMPLETE") {
+                    val retry = lastFailure.text("error_code") in setOf("GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "CONNECTION_ABORTED", "TRANSPORT_EOF")
+                    val resume = if (retry) call("github_pr", JsonObject(arguments + ("verify_live" to JsonPrimitive(true)))) else null
+                    return state("PR_INVENTORY_INTERRUPTED", "The PR file read stopped. Resume with the same revision pair and validated pages after its prerequisite is restored.", resume, resolutionFailure(lastFailure))
+                }
+                val dispatch = call("github_pr", arguments)
+                if (dispatch != null) return state("COMPARE_REQUIRED", "Collect the pinned PR file inventory and select changed source ranges.", dispatch)
             }
             return state(
                 "COMPARE_REQUIRED",
@@ -535,6 +584,7 @@ internal object GitHubReviewComparison {
                     targetReceipt(it) &&
                     operation(it) == "github_pr" &&
                     args(it).text("action") == "context" &&
+                    args(it)["review_inventory"] != JsonPrimitive(true) &&
                     (args(it)["pull_number"] as? JsonPrimitive)?.intOrNull == requestedPull.number &&
                     (targetConnection == null || it.text("tool").substringAfter("__", "") == targetConnection)
             }
@@ -545,10 +595,8 @@ internal object GitHubReviewComparison {
                 val arguments = buildJsonObject {
                     put("action", "context")
                     put("pull_number", requestedPull.number)
-                    put("include_files", true)
+                    put("include_files", false)
                     put("include_checks", false)
-                    put("include_patches", false)
-                    put("per_page", 10)
                     put("verify_live", true)
                     nativeTarget?.let {
                         put("owner", it.first.substringBefore('/'))
@@ -587,6 +635,30 @@ internal object GitHubReviewComparison {
             targetConnection = prior.text("tool").substringAfter("__", "")
             headReceiptId = receipts.entries.lastOrNull { it.value == prior }?.key
             head = headRef.text("sha").lowercase(java.util.Locale.ROOT)
+            pullInventorySize = (pull["changed_files"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+            val staleInventory = receipts.values.toList().dropWhile { it !== prior }.drop(1).lastOrNull { row ->
+                targetReceipt(row) &&
+                    operation(row) == "github_pr" &&
+                    args(row)["review_inventory"] == JsonPrimitive(true) &&
+                    args(row)["pull_number"] == JsonPrimitive(requestedPull.number) &&
+                    args(row)["expected_head_sha"] == headRef["sha"] &&
+                    args(row)["expected_base_sha"] == baseRef["sha"] &&
+                    row["trusted"] == JsonPrimitive(true) &&
+                    row["verification_eligible"] != JsonPrimitive(false) &&
+                    row["success"] == JsonPrimitive(false) &&
+                    row["error_code"] == JsonPrimitive("EVIDENCE_REVISION_MISMATCH")
+            }
+            if (staleInventory != null) {
+                val refresh = buildJsonObject {
+                    put("action", "context")
+                    put("pull_number", requestedPull.number)
+                    put("include_files", false)
+                    put("include_checks", false)
+                    put("response_detail", "full")
+                    put("verify_live", true)
+                }
+                return state("HEAD_REQUIRED", "The PR moved during inventory collection. Refresh its metadata before interpreting the remaining evidence.", call("github_pr", refresh))
+            }
             val requestedBase = requestedPull.baseline
             if (requestedBase == null || requestedBase == baseRef.text("ref") || requestedBase.equals(baseRef.text("sha"), true)) {
                 base = baseRef.text("sha").lowercase(java.util.Locale.ROOT)

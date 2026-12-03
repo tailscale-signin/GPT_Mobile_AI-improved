@@ -111,9 +111,15 @@ internal object GitHubCriterionAcceptance {
     }
 
     private fun diffReview(linkedIds: Set<String>, receipts: Map<String, JsonObject>, comparisonOnly: Boolean = false): GitHubRequestCompletion.Assessment {
-        val coverage = GitHubComparisonCoverage.observe(receipts) { native(it)?.text("action") in setOf("changed_since", "compare_refs", "get_pull_request_files") }
+        fun comparison(row: JsonObject): Boolean {
+            val args = native(row) ?: return false
+            return args.text("action") in setOf("changed_since", "compare_refs", "get_pull_request_files") ||
+                args.text("action") == "pr_context" &&
+                args["review_inventory"] == JsonPrimitive(true)
+        }
+        val coverage = GitHubComparisonCoverage.observe(receipts, ::comparison)
         val head = receipts.values.lastOrNull { eligible(it) && it["head_observation"] == JsonPrimitive(true) }?.text("source_head_sha")
-        val current = coverage?.receipts?.values?.filter { native(it)?.text("action") in setOf("changed_since", "compare_refs", "get_pull_request_files") }.orEmpty()
+        val current = coverage?.receipts?.values?.filter(::comparison).orEmpty()
         return when {
             coverage == null || linkedIds.none { it in coverage.receipts } -> missing("Link the pinned comparison supporting this diff review")
             !coverage.complete -> blocked("Read every remote comparison page and retained fragment before completing the diff review")

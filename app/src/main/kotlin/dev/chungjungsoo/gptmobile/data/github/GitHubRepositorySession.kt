@@ -400,7 +400,11 @@ internal class GitHubRepositorySession(
             return read(current.copy(commitSha = retained.s("commit_sha"), treeSha = retained.s("tree_sha")), requested)
         }
         val requested = if (action == "changed_since" && args.s("head").isNotBlank()) {
-            val head = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(args.s("head"))}").jsonObject.s("sha")
+            val headRef = args.s("head")
+            val head = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(headRef)}").jsonObject.s("sha")
+            if (!head.sha() || headRef.sha() && !headRef.equals(head, true) || args.s("commit_sha").let { it.isNotBlank() && !it.equals(head, true) }) {
+                throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison head does not match its requested revision.") })
+            }
             JsonObject(args + ("commit_sha" to JsonPrimitive(head)))
         } else {
             args
@@ -2619,10 +2623,13 @@ internal class GitHubRepositorySession(
         val response = request("${root(context.owner, context.repo)}/commits/${GitHubWorkspaceClient.segment(baseRef)}").jsonObject
         val base = context.copy(commitSha = response.s("sha"), treeSha = response["commit"]!!.jsonObject["tree"]!!.jsonObject.s("sha"))
         require(base.commitSha.sha() && base.treeSha.sha())
-        val oldTree = tree(base)
-        val newTree = tree(context)
-        val before = oldTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" }.associateBy { it.s("path") }
-        val after = newTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" }.associateBy { it.s("path") }
+        if (baseRef.sha() && !baseRef.equals(base.commitSha, true)) {
+            throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The base commit returned for the tree comparison differs from the requested SHA.") })
+        }
+        val oldTree = tree(base, continueDiscovery = true)
+        val newTree = tree(context, continueDiscovery = true)
+        val before = oldTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") in setOf("blob", "commit") }.associateBy { it.s("path") }
+        val after = newTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") in setOf("blob", "commit") }.associateBy { it.s("path") }
         val changes = (before.keys + after.keys).sorted().filter { before[it]?.s("sha") != after[it]?.s("sha") || before[it]?.s("mode") != after[it]?.s("mode") }
         val window = GitHubComparisonPage.window(args, changes.size)
         val page = window.page
@@ -2676,7 +2683,7 @@ internal class GitHubRepositorySession(
             put("page", page)
             put("has_more", window.hasMore)
             put("files_truncated", window.hasMore)
-            put("tree_complete", oldTree["truncated"]?.jsonPrimitive?.booleanOrNull != true && newTree["truncated"]?.jsonPrimitive?.booleanOrNull != true)
+            put("tree_complete", oldTree["truncated"] == JsonPrimitive(false) && newTree["truncated"] == JsonPrimitive(false))
             if (window.hasMore) {
                 put(
                     "continuation",

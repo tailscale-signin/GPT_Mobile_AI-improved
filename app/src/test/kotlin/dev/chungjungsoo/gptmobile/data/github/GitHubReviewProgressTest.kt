@@ -53,6 +53,37 @@ class GitHubReviewProgressTest {
         }
     )
 
+    @Test fun explicitLargePullUsesAuthorizedNativeInventoryAndRefreshesAfterMovement() {
+        val task = "Inspect PR #2651"
+        val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val context = GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val tools = listOf(pull, context, readTool)
+        val initial = requireNotNull(GitHubReviewComparison.plan(task, tools, emptyMap())?.nextCall)
+        assertEquals(JsonPrimitive(false), initial.arguments["include_files"])
+        val ref = json("""{"repo":{"full_name":"owner/repo"}}""")
+        val metadata = buildJsonObject {
+            put(
+                "pull_request",
+                buildJsonObject {
+                    put("number", 2651)
+                    put("changed_files", 2233)
+                    put("head", JsonObject(ref + ("sha" to JsonPrimitive(head))))
+                    put("base", JsonObject(ref + ("sha" to JsonPrimitive(base))))
+                }
+            )
+        }
+        val rows = linkedMapOf("metadata" to receipt(pull.name, initial.arguments, metadata))
+        val inventory = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
+        assertEquals(pull.name, inventory.name)
+        assertEquals(JsonPrimitive(true), inventory.arguments["review_inventory"])
+        assertEquals(JsonPrimitive(head), inventory.arguments["expected_head_sha"])
+        assertEquals(JsonPrimitive(base), inventory.arguments["expected_base_sha"])
+        rows["moved"] = JsonObject(receipt(pull.name, inventory.arguments, json("{}"), success = false) + ("error_code" to JsonPrimitive("EVIDENCE_REVISION_MISMATCH")))
+        val refresh = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
+        assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+        assertNull(refresh.arguments["expected_head_sha"])
+    }
+
     @Test fun latestPullReviewResolvesOneOpenPrWithoutSelectingMainAsItsHead() {
         val request = "Do a very deep analysis Of this current interaction with GitHub and see what can be improved, especially compared to the repo's latest PR branch."
         val context = GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")

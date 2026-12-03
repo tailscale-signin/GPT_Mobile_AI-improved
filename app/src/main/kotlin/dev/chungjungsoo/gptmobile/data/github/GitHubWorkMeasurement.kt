@@ -23,13 +23,20 @@ internal data class GitHubWorkMeasurement(val state: String, val passing: Int, v
         private val receipt = Regex("ev_[a-f0-9]{24}")
         fun from(verdict: JsonObject?, runState: String? = null): GitHubWorkMeasurement {
             val ledger = verdict?.get("acceptance_ledger") as? JsonObject
-            val required = (ledger?.get("requirements") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }
-            val assessed = ledger.text("schema") == "github.acceptance-ledger.v1" && required.isNotEmpty() && verdict?.get("evidence_retention_complete") != JsonPrimitive(false)
+            val entries = (ledger?.get("requirements") as? JsonArray).orEmpty()
+            val rows = entries.filterIsInstance<JsonObject>()
+            val required = rows.filter { it["required"] == JsonPrimitive(true) }
+            val ids = required.map { it.text("id") }
+            val valid = rows.size == entries.size &&
+                rows.all { it["required"] in setOf(JsonPrimitive(true), JsonPrimitive(false)) } &&
+                ids.none { it.isNullOrBlank() } &&
+                ids.distinct().size == ids.size
+            val assessed = ledger.text("schema") == "github.acceptance-ledger.v1" && valid && required.isNotEmpty() && verdict?.get("evidence_retention_complete") != JsonPrimitive(false)
             val backed = required.count { row ->
                 row.text("state") == "PASS" && (row["receipt_ids"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull?.matches(receipt) == true }
             }
             val complete = assessed &&
-                required.all { it.text("state") == "PASS" } &&
+                backed == required.size &&
                 ledger?.get("completion_verified") == JsonPrimitive(true) &&
                 verdict?.get("task_outcome") == JsonPrimitive("COMPLETED") &&
                 verdict["completion_verified"] == JsonPrimitive(true) &&
@@ -50,7 +57,7 @@ internal data class GitHubWorkMeasurement(val state: String, val passing: Int, v
                 execution?.get("user_input_required") == JsonPrimitive(true) || verdict?.get("user_input_required") == JsonPrimitive(true) || "BASELINE_REQUIRED" in markers -> "WAITING_FOR_INPUT"
                 markers.any { it in setOf("BLOCKED", "CONFIGURATION_INVALIDATED") } -> "BLOCKED"
                 "FAILED" in markers -> "FAILED"
-                "PARTIAL" in markers -> "PARTIAL"
+                "PARTIAL" in markers || assessed && verdict.text("task_outcome") == "COMPLETED" -> "PARTIAL"
                 verdict.text("phase") == "IN_PROGRESS" || "RUNNING" in markers || "QUEUED" in markers -> "WORKING"
                 else -> "UNASSESSED"
             }

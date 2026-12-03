@@ -233,6 +233,17 @@ internal object GitHubIssueRemediation {
                 put("request_digest", GitHubEvidenceBook.digest(GitHubTaskContinuity.request(task)))
                 put("work_kind", requireNotNull(workKind(task)).name)
                 put("inventory_receipt_ids", JsonArray(traversal.pages.map { JsonPrimitive(it.first) }))
+                // Same normalized title is a triage hint. Each issue keeps its own proof and closure.
+                val titles = open.groupBy { it.text("title").trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+"), " ") }
+                put(
+                    "duplicate_title_candidates",
+                    JsonArray(
+                        titles.entries.filter { it.key.isNotBlank() && it.value.size > 1 }.map { (_, matches) ->
+                            JsonArray(matches.map { it.getValue("number") }.sortedBy { number(it) })
+                        }
+                    )
+                )
+
                 put("cohort_scope", "First complete observed open-issue inventory for this accepted task; not an atomic GitHub snapshot. Later issues require a new intake.")
                 put("grouping", "Independent issue groups; shared repair/test receipts may link related issues without assuming their root causes match.")
                 put(

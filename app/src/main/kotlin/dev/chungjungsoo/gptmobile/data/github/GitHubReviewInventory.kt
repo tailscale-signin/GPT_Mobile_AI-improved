@@ -1,0 +1,189 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+
+/** Collect a large PR once per pinned pair. Only file metadata and hunk positions survive each page. */
+internal object GitHubReviewInventory {
+    const val MIN_FILES = 300
+    private const val PAGE_SIZE = 50
+    private const val SAMPLE_SIZE = 8
+    private const val SCHEMA = "github.pr-review-inventory.v1"
+    private val sha = Regex("[a-f0-9]{40}")
+    private val digest = Regex("[a-f0-9]{64}")
+    private val source = Regex("(?i)\\.(kt|kts|java|py|js|jsx|ts|tsx|go|rs|c|cc|cpp|h|swift|sh|sql)$")
+    private val test = Regex("(?i)(?:^|/)(?:tests?|androidTest)/|(?:tests?|spec)\\.[^.]+$|(?:^|/)test_")
+    private val hunk = Regex("(?m)^@@ -[0-9]+(?:,[0-9]+)? \\+[0-9]+(?:,[0-9]+)? @@")
+    private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty()
+    private fun JsonObject.number(key: String) = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+
+    private fun reject(reason: String): Nothing = throw GitHubReadValidation(
+        "GITHUB_PAGINATION_INCOMPLETE",
+        buildJsonObject {
+            put("reason", reason)
+            put("complete", false)
+        }
+    )
+
+    suspend fun collect(
+        repository: String,
+        pull: Int,
+        base: String,
+        head: String,
+        metadata: suspend () -> JsonObject,
+        page: suspend (Int, Int) -> JsonArray,
+        load: suspend (String) -> JsonObject?,
+        save: suspend (String, JsonObject) -> Unit,
+        checkAuthority: suspend () -> Unit
+    ): JsonObject {
+        require(pull > 0 && sha.matches(base) && sha.matches(head))
+        suspend fun observePair(): Int {
+            checkAuthority()
+            val pr = metadata()
+            fun matches(field: String, revision: String): Boolean {
+                val ref = pr[field] as? JsonObject ?: return false
+                return ref.text("sha") == revision && (ref["repo"] as? JsonObject)?.text("full_name").equals(repository, true)
+            }
+            if (pr.number("number") != pull || !matches("head", head) || !matches("base", base)) {
+                throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "Refresh the PR revision pair before resuming its file inventory.") })
+            }
+            return pr.number("changed_files")?.takeIf { it in 0..GitHubPullFileInventory.REST_LIMIT } ?: reject("PR_FILE_COUNT_OUTSIDE_REST_COVERAGE")
+        }
+        val total = observePair()
+        val scope = "$SCHEMA|$repository|$pull|$base|$head|$total|$PAGE_SIZE"
+        val names = mutableSetOf<String>()
+        val files = mutableListOf<JsonObject>()
+        val pages = mutableListOf<String>()
+        for (number in 1..maxOf(1, (total + PAGE_SIZE - 1) / PAGE_SIZE)) {
+            checkAuthority()
+            val key = GitHubRepositoryStateStore.digest("$scope|$number")
+            val expected = (total - (number - 1) * PAGE_SIZE).coerceIn(0, PAGE_SIZE)
+            val cached = load(key)
+            val cachedRows = cached?.get("files") as? JsonArray
+            fun consistent(rows: JsonArray): Boolean {
+                val paths = rows.map { (it as? JsonObject)?.text("filename").orEmpty() }
+                return paths.size == expected && paths.all { validPath(it) && it !in names } && paths.distinct().size == paths.size
+            }
+            val rows = if (cachedRows != null &&
+                cached.text("identity") == key &&
+                consistent(cachedRows) &&
+                cached.text("digest") == GitHubRepositoryStateStore.digest(cachedRows.toString())
+            ) {
+                cachedRows
+            } else {
+                val raw = page(number, PAGE_SIZE)
+                if (raw.size != expected) reject("INCONSISTENT_PR_FILE_PAGE")
+                val projected = JsonArray(raw.map { project(it as? JsonObject ?: reject("INVALID_PR_FILE")) })
+                if (!consistent(projected)) reject("DUPLICATE_OR_INVALID_PR_PATH")
+                if (observePair() != total) reject("PR_CHANGED_DURING_READ")
+                save(
+                    key,
+                    buildJsonObject {
+                        put("identity", key)
+                        put("files", projected)
+                        put("digest", GitHubRepositoryStateStore.digest(projected.toString()))
+                    }
+                )
+                projected
+            }
+            for (entry in rows) {
+                val file = entry as? JsonObject ?: reject("INVALID_PR_FILE")
+                if (!validPath(file.text("filename")) || !names.add(file.text("filename"))) reject("DUPLICATE_OR_INVALID_PR_PATH")
+                files += file
+            }
+            pages += GitHubRepositoryStateStore.digest(rows.toString())
+        }
+        if (observePair() != total || files.size != total) reject("INCOMPLETE_PR_FILE_INVENTORY")
+        checkAuthority()
+        val ranked = files.sortedWith(
+            compareByDescending<JsonObject> { source.containsMatchIn(it.text("filename")) }
+                .thenByDescending { it.number("changes") ?: 0 }.thenBy { it.text("filename") }
+        )
+        val sample = (listOfNotNull(ranked.firstOrNull { !test.containsMatchIn(it.text("filename")) }, ranked.firstOrNull { test.containsMatchIn(it.text("filename")) }) + ranked)
+            .distinctBy { it.text("filename") }.take(SAMPLE_SIZE)
+        return buildJsonObject {
+            put("owner", repository.substringBefore('/'))
+            put("repo", repository.substringAfter('/'))
+            put("base_sha", base)
+            put("head_sha", head)
+            put("files_total", total)
+            put("files", JsonArray(sample))
+            put("file_inventory_complete", true)
+            put("has_more", false)
+            put(
+                "review_inventory",
+                buildJsonObject {
+                    put("schema", SCHEMA)
+                    put("repository", repository)
+                    put("pull_number", pull)
+                    put("base_sha", base)
+                    put("head_sha", head)
+                    put("expected_paths", total)
+                    put("unique_paths", names.size)
+                    put("page_size", PAGE_SIZE)
+                    put("pages_verified", pages.size)
+                    put("inventory_sha256", GitHubRepositoryStateStore.digest(scope + "|" + pages.joinToString("|")))
+                    put("sampled_paths", sample.size)
+                    put("projection", "RANKED_FILE_METADATA")
+                    put("source_review_verified", false)
+                }
+            )
+        }
+    }
+
+    private fun validPath(path: String) = path.isNotEmpty() &&
+        path.length <= 4096 &&
+        !path.startsWith('/') &&
+        path.none(Char::isISOControl) &&
+        path.split('/').none { it in setOf("", ".", "..") }
+
+    private fun project(row: JsonObject): JsonObject {
+        val path = row.text("filename")
+        if (!validPath(path) || row.text("status") !in setOf("added", "modified", "removed", "renamed", "copied", "changed", "unchanged")) reject("INVALID_PR_FILE")
+        if (row.text("status") == "renamed" && !validPath(row.text("previous_filename"))) reject("INVALID_PR_RENAME")
+        return buildJsonObject {
+            put("filename", path)
+            put("status", row.getValue("status"))
+            if (row.text("status") == "renamed") put("previous_filename", row.getValue("previous_filename"))
+            row.number("changes")?.takeIf { it >= 0 }?.let { put("changes", it) }
+            val headers = hunk.findAll(row.text("patch")).take(4).map { it.value }.joinToString("\n")
+            if (headers.isNotEmpty()) put("hunk_headers", headers)
+        }
+    }
+
+    /** The locally issued request and its two immutable pins must agree with the producer's manifest. */
+    fun verifiedTotal(args: JsonObject, result: JsonObject, repository: String): Int? {
+        val manifest = result["review_inventory"] as? JsonObject ?: return null
+        val total = manifest.number("expected_paths")?.takeIf { it in 0..GitHubPullFileInventory.REST_LIMIT } ?: return null
+        val files = result["files"] as? JsonArray ?: return null
+        if (manifest.text("schema") != SCHEMA ||
+            !manifest.text("repository").equals(repository, true) ||
+            !"${result.text("owner")}/${result.text("repo")}".equals(repository, true) ||
+            args["review_inventory"] != JsonPrimitive(true) ||
+            args.number("pull_number") != manifest.number("pull_number") ||
+            (manifest.number("pull_number") ?: 0) <= 0 ||
+            !sha.matches(manifest.text("base_sha")) ||
+            !sha.matches(manifest.text("head_sha")) ||
+            args["expected_base_sha"] != manifest["base_sha"] ||
+            args["expected_head_sha"] != manifest["head_sha"] ||
+            result["head_sha"] != manifest["head_sha"] ||
+            result["base_sha"] != manifest["base_sha"] ||
+            manifest.number("unique_paths") != total ||
+            result.number("files_total") != total ||
+            manifest.number("page_size") != PAGE_SIZE ||
+            manifest.number("pages_verified") != maxOf(1, (total + PAGE_SIZE - 1) / PAGE_SIZE) ||
+            !digest.matches(manifest.text("inventory_sha256")) ||
+            manifest.number("sampled_paths") != files.size ||
+            files.size != minOf(total, SAMPLE_SIZE) ||
+            files.map { (it as? JsonObject)?.text("filename").orEmpty() }.let { paths -> paths.any { !validPath(it) } || paths.distinct().size != paths.size }
+        ) {
+            return null
+        }
+        return total
+    }
+}

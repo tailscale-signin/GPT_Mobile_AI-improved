@@ -4188,6 +4188,47 @@
         "tools": [],
         "decline_terms": []
       }
+    },
+    {
+      "id": "github-review-inventory",
+      "title": "Native PR inventory and qualification captures",
+      "terms": [
+        "large pull request",
+        "inventory digest",
+        "qualification capture"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventory.kt",
+        "gateway/benchmarks/qualification_capture.py",
+        "scripts/benchmark_github_engine5.py"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt",
+        "gateway/tests/test_qualification_capture.py"
+      ],
+      "documents": [
+        "docs/architecture/intelligence-engine-5.0-complete-feature-architecture.md"
+      ],
+      "commands": [
+        "python3 scripts/benchmark_github_engine5.py --help"
+      ],
+      "invariants": [
+        "Count unique PR paths and source observations separately"
+      ],
+      "routing": {
+        "role": "executor",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventory.kt",
+        "proof": "Unique file count and revision-fenced pages",
+        "admission": "Authorized PR context with an exact base and head",
+        "decline": "Stop when the revision changes",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt#largeInventoryReturnsMetadataAndCountsDistinctPathsIndependentlyOfSourceReview",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt#movingHeadCannotPublishPageAndOversizedInventoryCannotClaimCoverage",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": [
+          "unrelated repositories"
+        ]
+      }
     }
   ]
 }

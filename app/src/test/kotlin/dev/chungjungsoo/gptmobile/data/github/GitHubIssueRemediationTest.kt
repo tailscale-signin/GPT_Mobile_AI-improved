@@ -56,6 +56,13 @@ class GitHubIssueRemediationTest {
         assertFalse(GitHubIssueRemediation.valid(cohort, "Fix all remaining issues", binding, repository))
     }
 
+    @Test fun duplicateTitlesRetainEverySeparateIssueObligation() {
+        val sameTitle = JsonArray(listOf(1, 2).map { JsonObject(issue(it) + ("title" to JsonPrimitive(if (it == 1) "Crash   on open" else "crash on OPEN"))) })
+        val cohort = requireNotNull(freeze(linkedMapOf("issues" to changeResult(inventory(listOf(1, 2)), "items", sameTitle))))
+        assertEquals(2, cohort.getValue("groups").jsonArray.size)
+        assertEquals(JsonArray(listOf(JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(2))))), cohort["duplicate_title_candidates"])
+    }
+
     @Test fun staleUnauthorizedAndPullRequestInventoriesCannotCreateACohort() {
         val source = inventory(listOf(1, 2))
         for (replacement in listOf(

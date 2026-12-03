@@ -488,7 +488,7 @@ class ConversationCompletionReplayTest {
 
     @Test fun conversationMeasurementRequiresVerifiedDeliveryAndKeepsProviderWaitsAndPartialWorkDistinct() {
         val linked = JsonPrimitive("ev_" + "a".repeat(24))
-        fun verdict(delivered: Boolean, finalState: String = "PASS") = buildJsonObject {
+        fun verdict(delivered: Boolean, finalState: String = "PASS", linkFinal: Boolean = true) = buildJsonObject {
             put("task_outcome", "COMPLETED")
             put("completion_verified", true)
             put("response_delivered", delivered)
@@ -505,7 +505,7 @@ class ConversationCompletionReplayTest {
                                     put("id", index)
                                     put("required", true)
                                     put("state", state)
-                                    put("receipt_ids", JsonArray(if (index == 0) listOf(linked) else emptyList()))
+                                    put("receipt_ids", JsonArray(if (index == 0 || linkFinal) listOf(linked) else emptyList()))
                                 }
                             }
                         )
@@ -515,7 +515,11 @@ class ConversationCompletionReplayTest {
         }
         val pass = GitHubWorkMeasurement.from(verdict(true))
         assertTrue(pass.completed)
-        assertEquals(1, pass.passing)
+        assertEquals(2, pass.passing)
+        val unlinked = GitHubWorkMeasurement.from(verdict(true, linkFinal = false))
+        assertFalse(unlinked.completed)
+        assertEquals("PARTIAL", unlinked.state)
+        assertEquals(1, unlinked.passing)
         assertFalse(GitHubWorkMeasurement.from(verdict(false)).completed)
         assertFalse(GitHubWorkMeasurement.from(verdict(true, "BLOCKED")).completed)
         val wait = GitHubWorkMeasurement.from(null, "WAITING_PROVIDER_LIMIT")

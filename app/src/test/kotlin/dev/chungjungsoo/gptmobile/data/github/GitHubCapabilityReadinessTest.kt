@@ -49,6 +49,9 @@ class GitHubCapabilityReadinessTest {
         assertEquals(JsonPrimitive(0), missing["github_advertised_tool_count"])
         val hidden = GitHubCapabilityReadiness.observe(emptyList(), listOf(operation.copy(modelVisible = false)), null)
         assertEquals(JsonPrimitive(0), hidden["github_authorized_tool_count"])
+        assertEquals(JsonPrimitive("ABSENT_FROM_SELECTED_INVENTORY"), hidden["github_inventory_state"])
+        assertEquals(JsonPrimitive("UNTESTED_BY_INVENTORY"), hidden["repository_authorization_state"])
+        assertEquals(JsonPrimitive("AUTHORIZED_SCHEMA_NOT_EXPOSED"), missing["github_inventory_state"])
     }
 
     @Test fun decisionOnlyInventoryBlocksBeforeDispatchAndOffersOfflineAnalysis() {

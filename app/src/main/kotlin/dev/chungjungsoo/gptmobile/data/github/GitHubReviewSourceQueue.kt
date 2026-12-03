@@ -49,7 +49,8 @@ internal object GitHubReviewSourceQueue {
         // separated hunks. Nearby hunks share a window; the early preview
         // remains one small paired sample and never exhausts the inventory.
         val byFile = ordered.map { row ->
-            val matches = if (preview) listOfNotNull(hunk.find(row.text("patch"))) else hunk.findAll(row.text("patch")).toList()
+            val patch = row.text("patch").ifEmpty { row.text("hunk_headers") }
+            val matches = if (preview) listOfNotNull(hunk.find(patch)) else hunk.findAll(patch).toList()
             fun starts(group: Int): List<Int> {
                 val lines = matches.mapNotNull { it.groupValues[group].toIntOrNull() }.distinct().sorted()
                 if (lines.isEmpty()) return listOf(1)

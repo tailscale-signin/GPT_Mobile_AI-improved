@@ -396,6 +396,12 @@ class GitHubWorkspaceClient(
                 reconcile = { reconcileCommit(root, it, forceLiveRead = true) }
             )
         }
+        if (action == "pr_context" && args["review_inventory"] == JsonPrimitive(true)) {
+            require(args.keys.none { it in setOf("page", "per_page", "check_page", "include_health", "include_files", "include_checks", "include_patches") })
+            val number = (args["pull_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+            require(number != null && number > 0)
+            return reviewInventory(root, number, required("expected_base_sha"), required("expected_head_sha"))
+        }
         if (action in setOf("resolve_context", "task_context", "index_status", "build_index", "workflow_catalog", "search_repository", "read_ranges", "stage_patch", "commit_staged_patch", "changed_since", "recovery_context")) {
             return repositorySession.execute(action, owner, repo, args)
         }
@@ -1078,7 +1084,6 @@ class GitHubWorkspaceClient(
         require(expectedBase.isBlank() || expectedBase == base) { "Pull request base changed; restart the review at its new revision." }
         val includeFiles = args["include_files"]?.jsonPrimitive?.booleanOrNull != false
         val includeChecks = args["include_checks"]?.jsonPrimitive?.booleanOrNull != false
-        require(includeFiles || includeChecks) { "Select pull request files, checks, or both." }
         val checkPage = (args["check_page"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1).also { require(it in 1..1000) }
         val total = (pr["changed_files"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
         val withinRestLimit = (page - 1) * filePageSize < GitHubPullFileInventory.REST_LIMIT
@@ -1277,6 +1282,26 @@ class GitHubWorkspaceClient(
                 }
             )
         }
+    }
+
+    private suspend fun reviewInventory(root: String, number: Int, base: String, head: String): JsonObject {
+        val credential = requestCredential()
+        val authority = "${apiOrigins.rest}:$durableIdentity:${GitHubRepositoryStateStore.digest(credential.token)}"
+        val generation = if (blobCache) immutableDiffCache.captureAuthority(authority, root) else null
+        val scope = GitHubRepositoryStateStore.digest("$executionScope|$authority|$generation")
+        val path = "$root/pulls/$number"
+        return GitHubReviewInventory.collect(
+            root.removePrefix("/repos/"), number, base, head,
+            metadata = { requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true).jsonObject },
+            page = { page, size -> requestUntracked("$path/files?per_page=$size&page=$page", HttpMethod.Get, null, false, forceLiveRead = true).jsonArray },
+            load = { if (generation == null) null else repositoryState.read(scope, "source-diff:review:$it") },
+            save = { key, value -> if (generation != null) repositoryState.write(scope, "source-diff:review:$key", value) },
+            checkAuthority = {
+                require(!credential.authenticationRejected.get() && requestCredential() == credential && (generation == null || immutableDiffCache.currentAuthority(authority, root) == generation)) {
+                    "The selected GitHub connection changed during inventory collection. Recheck repository access."
+                }
+            }
+        )
     }
 
     private suspend fun compareRefs(root: String, base: String, head: String, args: JsonObject, page: Int, perPage: Int): JsonObject {

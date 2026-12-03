@@ -14,7 +14,17 @@ internal object GitHubComparisonCoverage {
 
     fun observe(receipts: Map<String, JsonObject>, root: (JsonObject) -> Boolean): Coverage? {
         val observations = receipts.filterValues { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
-        val roots = observations.filterValues { it["success"] == JsonPrimitive(true) && root(it) }
+        val roots = observations.filterValues { row ->
+            row["success"] == JsonPrimitive(true) &&
+                root(row) &&
+                (
+                    arguments(row)["review_inventory"] != JsonPrimitive(true) ||
+                        row["shared_result"] != JsonPrimitive(true) &&
+                        row["source_observation_receipt_id"] == null &&
+                        row["dispatched"] == JsonPrimitive(true) &&
+                        GitHubReviewInventory.verifiedTotal(arguments(row), data(row), row.text("repository")) != null
+                    )
+        }
         // A resumed review may retain only the terminal gap receipt. It can
         // anchor recovery of the exact immutable inventory, but never certify
         // completion without independently successful coverage observations.
@@ -33,6 +43,12 @@ internal object GitHubComparisonCoverage {
         }
         val anchor = roots.values.lastOrNull { page(it) == 1 } ?: roots.values.firstOrNull() ?: recoveryAnchor ?: return null
         val identity = identity(anchor)
+        if (arguments(anchor)["review_inventory"] == JsonPrimitive(true)) {
+            val id = roots.entries.lastOrNull { it.value === anchor }?.key ?: return null
+            val total = GitHubReviewInventory.verifiedTotal(arguments(anchor), data(anchor), anchor.text("repository"))
+            val manifest = data(anchor)["review_inventory"] as? JsonObject
+            return Coverage(mapOf(id to anchor), emptyList(), total != null, identity, manifest?.text("inventory_sha256").orEmpty())
+        }
         val entries = observations.entries.toList()
         val refresh = entries.indexOfLast { (_, row) ->
             root(row) &&

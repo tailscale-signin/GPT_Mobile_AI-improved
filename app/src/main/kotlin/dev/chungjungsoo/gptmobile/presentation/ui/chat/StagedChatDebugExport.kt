@@ -250,6 +250,7 @@ internal suspend fun writeStagedChatDiagnostics(
                 sink.emit(
                     buildJsonObject {
                         put("kind", "latest_state_projection")
+                        sessionDirectory?.name?.let { put("captureId", it) }
                         put("scope", "Latest retained run verdict, provider retry deadline, accepted policy fragments, tool receipt, pending work, and GitHub verification/review/budget/output/task checkpoints.")
                         put("version", BuildConfig.VERSION_NAME)
                         put("build", BuildConfig.VERSION_CODE)

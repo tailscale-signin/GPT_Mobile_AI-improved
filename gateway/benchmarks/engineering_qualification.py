@@ -5,7 +5,7 @@ The caller supplies already-authorized jobs in a designated test repository.
 """
 import json
 import re
-from benchmarks import github_intelligence, github_intelligence_targets
+from benchmarks import github_intelligence, github_intelligence_targets, qualification_capture
 from benchmarks import workspace_qualification as workspace
 from v14.batch import digest
 from v14.execution_binding import fingerprint
@@ -235,7 +235,7 @@ def snapshot(service, principal, job_id, scenario):
     if scenario in github_intelligence.RUBRIC['evidence_accuracy'][1]:
         public_verdict = intelligence['intelligence']['measures'].get('evidence_accuracy')
         passed = passed and public_verdict == 1 and intelligence['intelligence']['measures'].get('response_quality') == 1
-    return {**intelligence, **workspace_details, 'schema': workspace.SCHEMA if scenario in workspace.ALL_CASES else CONTINUOUS_SCHEMA if continuous else PRODUCTION_SCHEMA, 'scenario': scenario, 'title': scenarios[scenario],
+    return {'capture': qualification_capture.observation(job, scenario, scan), **intelligence, **workspace_details, 'schema': workspace.SCHEMA if scenario in workspace.ALL_CASES else CONTINUOUS_SCHEMA if continuous else PRODUCTION_SCHEMA, 'scenario': scenario, 'title': scenarios[scenario],
             'job_id': job_id, 'repository': job['request']['repository'], 'source_sha': job['request'].get('source_sha'),
             'head_sha': data.get('head_sha'), 'model': job['request']['model'],
             'model_revision': latest.get('model_revision'), 'quantization': latest.get('hardware', {}).get('quantization'),
@@ -315,6 +315,7 @@ def run_manifest(client, manifest, *, execute=False, progress=lambda _: None, ch
             'execution_scope': 'PRODUCTION_JOBS', 'fixture_results_included': False,
             'comparisonEligible': expected_route is not None and all(row.get('selected_route_verified') is True and row.get('comparison_route') == expected_route for row in results),
             'expected_route': expected_route}
+    report['capture'] = qualification_capture.report_scope(results, repository)
     if schema == PRODUCTION_SCHEMA:
         report['githubIntelligenceScore'] = github_intelligence.score(report)
         report['githubIntelligenceTargets'] = github_intelligence_targets.measure(report)

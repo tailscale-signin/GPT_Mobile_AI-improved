@@ -149,3 +149,11 @@ Benchmark reports must define their denominators, task mix, capture identity, bu
 - Learning may improve retrieval and planning, but cannot grant permissions or weaken verification.
 
 The objective is an engineering system that can manage long-running GitHub tasks, investigate large repositories, recover interrupted work, coordinate concurrent changes, diagnose CI, and deliver independently verified releases with less repeated prompting and no unsupported success claims.
+
+## Build 153 implementation and measurement
+
+An explicit or latest-PR review first resolves the PR metadata. For PRs with 300 through 3,000 changed files, the read-only PR context operation can collect the inventory in one planner call. It checks the PR number, repository, both revisions and server total, reads bounded 50-file pages, rejects duplicate paths, and retains page metadata in the existing connection- and task-bound source cache. Resuming can reuse verified pages. A changed revision triggers metadata reconciliation. The response carries a digest and up to eight ranked files with changed hunk coordinates. The reported inventory count and the number of files with observed source remain independent. Explicit exhaustive work and larger inventories retain the pinned tree comparison route. A tree comparison describes the two supplied Git snapshots, which can differ from GitHub’s PR rename and merge-base semantics.
+
+The workflow selector includes quick CI health, failure diagnosis, PR check qualification, workflow history and CI conformance. The existing publication controller continues to apply exact-revision policy and approval checks. Duplicate-title hints in frozen issue cohorts retain a separate obligation for each issue.
+
+Run `python3 scripts/benchmark_github_engine5.py --output /tmp/engine5.json` from a clean checkout with the Android build prerequisites. The versioned suite records the result of each named JUnit scenario and marks missing or skipped tests separately. It measures fixture behavior. Production provider usage and GitHub activity require the Gateway qualification report. Its observations now carry capture IDs, timestamps, Gateway build, job identity, revisions and bounded-scan status. Report comparisons identify each arm’s captures. Historical rows retain their legacy job and route bindings.

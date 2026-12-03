@@ -672,8 +672,7 @@ internal object ToolReportDiagnostics {
                 (it["action"] as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull
                     ?.takeIf { name -> name in IssueReportIncidentCapsule.actions }?.let { name -> put("native_tool_action", name) }
             }
-            shapeHash(it)?.let { hash -> put("resolved_argument_shape_hash", hash) }
-            putAll(typeShape(it, "resolved_argument"))
+            putAll(resolvedArgumentFields(event, result))
         }
         if (event.modelToolName.substringBefore("__") == "github_issue" &&
             result.isError &&
@@ -692,8 +691,48 @@ internal object ToolReportDiagnostics {
         if (validationFields.isNotEmpty()) put("validation_field_names", validationFields)
     }
 
+    /** Capture original types before redaction can replace objects, arrays or nulls with strings. */
+    internal fun resolvedArgumentEvidence(callId: String, toolName: String, arguments: JsonObject): JsonObject = JsonObject(
+        buildMap {
+            put("schema", JsonPrimitive("github.resolved-argument-types.v1"))
+            put("call_id", JsonPrimitive(callId))
+            put("model_tool_name", JsonPrimitive(toolName))
+            typeShape(arguments, "resolved_argument").forEach { (key, values) ->
+                put(key, JsonArray(values.map(::JsonPrimitive)))
+            }
+            shapeHash(arguments)?.let { put("resolved_argument_shape_hash", JsonPrimitive(it)) }
+        }
+    )
+
+    private fun resolvedArgumentFields(event: ToolEvent, result: AgentToolResult): Map<String, Any?> {
+        val evidence = result.executionReceipt?.get("resolved_argument_type_evidence") as? JsonObject ?: return emptyMap()
+        if (evidence["schema"] != JsonPrimitive("github.resolved-argument-types.v1") ||
+            evidence["call_id"] != JsonPrimitive(event.callId) ||
+            evidence["model_tool_name"] != JsonPrimitive(event.modelToolName) ||
+            event.callId != result.callId
+        ) {
+            return emptyMap()
+        }
+        val names = evidence["resolved_argument_field_names"]
+        val types = evidence["resolved_argument_field_types"]
+        val hash = evidence["resolved_argument_shape_hash"]
+        return buildMap {
+            if (names is JsonArray && types is JsonArray &&
+                names.size in 1..8 && names.size == types.size && names.distinct().size == names.size &&
+                IssueReportIncidentCapsule.validValue("resolved_argument_field_names", names) != null &&
+                IssueReportIncidentCapsule.validValue("resolved_argument_field_types", types) != null
+            ) {
+                put("resolved_argument_field_names", names)
+                put("resolved_argument_field_types", types)
+            }
+            if (hash is JsonPrimitive && hash.isString && hash.content.matches(Regex("[0-9a-f]{64}"))) {
+                put("resolved_argument_shape_hash", hash)
+            }
+        }
+    }
+
     /** Public schema names and JSON types only; values and unrecognized names never leave the client. */
-    private fun typeShape(arguments: JsonObject, prefix: String): Map<String, Any?> {
+    private fun typeShape(arguments: JsonObject, prefix: String): Map<String, List<String>> {
         val fields = arguments.entries.asSequence().take(256).filter { it.key in IssueReportIncidentCapsule.fieldNames }.sortedBy { it.key }.take(8).toList()
         if (fields.isEmpty()) return emptyMap()
         return mapOf(

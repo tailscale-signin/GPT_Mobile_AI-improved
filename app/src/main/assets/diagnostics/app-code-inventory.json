@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "64e5a727f399af78fa8b363e2be3c486e4d76d7ef6652159045614f3c006323a",
+  "source_digest": "0b5a1f033eafac719868995b4b3268d061840335e8bfa0dba1399357bff788d6",
   "file_count": 3475,
-  "indexed_line_count": 606764,
+  "indexed_line_count": 606804,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -59,7 +59,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 104,
-      "indexed_line_count": 25500
+      "indexed_line_count": 25501
     },
     {
       "id": "mcp_plugins",
@@ -131,7 +131,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 114,
-      "indexed_line_count": 18348
+      "indexed_line_count": 18387
     },
     {
       "id": "benchmark",
@@ -3112,8 +3112,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "b424c59eb9542d296aaa9630a4c8677b5fd3df56dbdeda8c9aae88de127d4eba",
-      "indexed_lines": 1864
+      "sha256": "c93b3773d9e80961666fa4e252ab9cddd9b430408deca992ea03816100e2ca81",
+      "indexed_lines": 1865
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
@@ -6703,8 +6703,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "4c57296b235536487952e2d38b3fa048a217dc3751dbdb22b592636e6a5cb9ec",
-      "indexed_lines": 747
+      "sha256": "c1c6d21edf4c274902497e0ac09b1412e5636562a78976a953e476a9302e8ffd",
+      "indexed_lines": 786
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/VoiceExecutionDiagnostics.kt",

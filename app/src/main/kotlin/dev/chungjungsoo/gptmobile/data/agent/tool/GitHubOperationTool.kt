@@ -689,6 +689,7 @@ internal class GitHubOperationTool(
             executionReceipt = JsonObject(
                 executed.executionReceipt.orEmpty() + buildJsonObject {
                     put("resolved_arguments", GitHubArgumentProvenance.sanitize(resolved))
+                    put("resolved_argument_type_evidence", dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics.resolvedArgumentEvidence(callId, definition.name, resolved))
                 }
             )
         )

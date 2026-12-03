@@ -2,6 +2,8 @@
 
 ## GitHub Intelligence System 6.0
 
+- Capture resolved GitHub argument types before redaction, bind the receipt to the exact call and model tool, reject missing or stale receipts, and reuse the existing redacted diagnostic fields. Add facade and projection regression fixtures; hosted qualification remains pending.
+
 - GenieX preview and signed release validation use the existing guarded 6 GiB isolated KAPT compiler budget after hosted 4 GiB heap failures. Both retain the original deadlines and release gates; memory admission and bounded GC evidence are archived. Hosted requalification is pending.
 
 - The saved check receipt retains the original response and digest. Replay uses a bounded check inventory. Bulk issue completion verifies the phases for every issue in the accepted list. Visible answers survive a message-only provider stream error without replay.

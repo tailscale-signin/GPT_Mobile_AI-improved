@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Capture resolved GitHub argument types before redaction, bind the receipt to the exact call and model tool, reject missing or stale receipts, and reuse the existing redacted diagnostic fields. Add facade and projection regression fixtures; hosted qualification remains pending.",
     "Stream Portuguese Pocket decoder blocks during synthesis, guard early end of speech, preserve regional word endings and verify measured word cues against repeat playback audio.",
     "Apply the existing guarded 6 GiB isolated KAPT heap to GenieX preview and signed release validation after exact PR-head jobs 144541379126 and 144541393760 exhausted 4 GiB. Require the same physical RAM and cgroup admission before debug and release KAPT, retain all stage deadlines and failure propagation, and archive bounded GC and memory evidence. Hosted qualification remains pending.",
     "Resume paginated status checks after action discovery changes, qualify complete failed-workflow queries alongside partial check pages, retain malformed-frame transport observations, and distinguish an unanswered branch-review question. Resume diagnostic exports after measured checkpoint progress and tolerate repeated transient input silencing within the existing route-settling allowance.",
@@ -444,6 +445,7 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubArgumentProvenanceTest.kt",
     ".gitattributes",
     ".github/workflows/dependency-audit.yml",
     ".github/workflows/gateway-windows-installer.yml",

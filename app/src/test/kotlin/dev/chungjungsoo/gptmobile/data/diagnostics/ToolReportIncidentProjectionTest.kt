@@ -561,15 +561,14 @@ class ToolReportIncidentProjectionTest {
             put("private_field", "private-token")
         }
         val event = event(arguments.toString())
+        val resolved = buildJsonObject {
+            put("action", "create_issue")
+            put("title", "private-title")
+            put("body", buildJsonObject { put("private_field", "private-body") })
+        }
         val receipt = buildJsonObject {
-            put(
-                "resolved_arguments",
-                buildJsonObject {
-                    put("action", "create_issue")
-                    put("title", "private-title")
-                    put("body", "private-body")
-                }
-            )
+            put("resolved_arguments", dev.chungjungsoo.gptmobile.data.github.GitHubArgumentProvenance.sanitize(resolved))
+            put("resolved_argument_type_evidence", ToolReportDiagnostics.resolvedArgumentEvidence(event.callId, event.modelToolName, resolved))
             put("invalid_fields", JsonArray(listOf(JsonPrimitive("issue_number"), JsonPrimitive("private_field"))))
         }
         val result = AgentToolResult(event.callId, ToolResultContent.Text("private-result"), true, errorCode = "INVALID_ARGUMENTS", executionReceipt = receipt)
@@ -581,8 +580,20 @@ class ToolReportIncidentProjectionTest {
         assertEquals(JsonArray(listOf(JsonPrimitive("STRING"), JsonPrimitive("STRING"))), snapshot.values["argument_field_types"])
         assertEquals(JsonArray(listOf(JsonPrimitive("issue_number"))), snapshot.values["validation_field_names"])
         assertTrue(snapshot.values["resolved_argument_shape_hash"] is JsonPrimitive)
+        assertEquals(JsonArray(listOf(JsonPrimitive("action"), JsonPrimitive("body"), JsonPrimitive("title"))), snapshot.values["resolved_argument_field_names"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("STRING"), JsonPrimitive("OBJECT"), JsonPrimitive("STRING"))), snapshot.values["resolved_argument_field_types"])
+        assertEquals(JsonPrimitive("[omitted]"), receipt["resolved_arguments"]?.jsonObject?.get("body"))
         assertFalse(IssueReport.json.encodeToString(IssueReportDiagnostics.serializer(), snapshot).contains("private"))
         assertEquals(receipt, result.executionReceipt)
+        val evidence = receipt.getValue("resolved_argument_type_evidence").jsonObject
+        for (invalid in listOf(
+            JsonObject(receipt - "resolved_argument_type_evidence"),
+            JsonObject(receipt + ("resolved_argument_type_evidence" to JsonObject(evidence + ("call_id" to JsonPrimitive("stale-call"))))),
+            JsonObject(receipt + ("resolved_argument_type_evidence" to JsonObject(evidence + ("model_tool_name" to JsonPrimitive("github_ci")))))
+        )) {
+            val rejected = ToolReportDiagnostics.fields(event, result.copy(executionReceipt = invalid))
+            assertTrue(rejected.keys.none { it.startsWith("resolved_argument_") })
+        }
     }
 
     @Test fun unknownActionAndMissingOrWrongCallDoNotInventSchemaEvidence() {

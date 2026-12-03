@@ -156,7 +156,12 @@ class PocketCaptionFactoryTest {
                     assertEquals(4_800, frames)
                     assertTrue(completed.await(3, TimeUnit.SECONDS))
                     assertEquals(listOf(false), admission)
-                    assertTrue(cues.isEmpty())
+                    val expectedCues = if (type == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) {
+                        listOf(VoiceWordCue(0, text.toByteArray(Charsets.UTF_8).size, 0L, 4_800L, VoiceWordCueProvenance.SYNTHESIS_SEGMENT))
+                    } else {
+                        emptyList()
+                    }
+                    assertEquals(expectedCues, cues)
                     assertEquals("MEMORY_NOT_ADMITTED", engine.captionAlignmentEvidence?.status)
                     assertEquals(if (type == MediaPipeSpeechEngine.POCKET) "en-US" else "fr-FR", engine.captionAlignmentEvidence?.languageTag)
                     assertEquals(PocketForcedAlignmentModelStore.MODEL_SHA256, engine.captionAlignmentEvidence?.modelSha256)

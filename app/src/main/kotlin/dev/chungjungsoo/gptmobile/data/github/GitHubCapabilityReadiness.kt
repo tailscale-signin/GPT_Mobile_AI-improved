@@ -6,8 +6,10 @@ import dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema
 import dev.chungjungsoo.gptmobile.data.agent.GitHubCiInvestigationRecovery
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,8 +20,8 @@ import kotlinx.serialization.json.put
 /** Exact admission inventories describe a missing capability; they never enable a disabled tool. */
 internal object GitHubCapabilityReadiness {
     const val FEATURE = "CAPABILITY_READINESS_EVIDENCE_V1"
-    val observations = setOf("CATALOG_NO_GITHUB_CAPABILITIES", "CATALOG_CAPABILITIES_NOT_ADVERTISED")
-    val countFields = setOf("github_authorized_tool_count", "github_advertised_tool_count")
+    val observations = setOf("CATALOG_NO_GITHUB_CAPABILITIES", "CATALOG_CAPABILITIES_NOT_ADVERTISED", "CATALOG_EXECUTOR_NOT_BOUND", "CATALOG_ACQUISITION_INCOMPLETE", "CATALOG_CAPABILITIES_ADVERTISED")
+    val countFields = setOf("github_authorized_tool_count", "github_advertised_tool_count", "github_executable_tool_count")
 
     // Decision cards and discovery directories are not repository operations.
     private fun executable(tool: AgentToolDefinition): Boolean = tool.modelVisible &&
@@ -121,25 +123,73 @@ internal object GitHubCapabilityReadiness {
         )
     }
 
-    fun initialFailure(advertised: List<AgentToolDefinition>, authorized: List<AgentToolDefinition>): ProviderEvent.Failed? {
-        if (hasExecutableOperations(advertised) || hasExecutableOperations(authorized)) return null
+    /** Local admission evidence. Historical snapshots can diagnose a change but cannot enable a call. */
+    fun snapshot(
+        binding: String,
+        authorized: List<AgentToolDefinition>,
+        executors: List<AgentToolDefinition>,
+        advertised: List<AgentToolDefinition>
+    ): JsonObject {
+        fun contracts(tools: List<AgentToolDefinition>, wire: Boolean): JsonArray = JsonArray(
+            tools.filter(::executable).map { tool ->
+                buildJsonObject {
+                    put("operation", tool.name)
+                    put("contract", ToolContractFingerprint.definition(tool))
+                    put("version", tool.contractVersion.toString())
+                    tool.githubSelectedRepository?.let { put("repository", it) }
+                    tool.githubSelectedRef?.let { put("ref", it) }
+                    if (wire) put("schema", GitHubEvidenceBook.digest(tool.inputSchema.toString()))
+                }
+            }.distinct().sortedBy { it.toString() }
+        )
+        val records = buildJsonObject {
+            put("schema", "github.capability-snapshot.v1")
+            put("binding", binding)
+            put("authorized", contracts(authorized, false))
+            put("executable", contracts(executors, false))
+            put("advertised", contracts(advertised, true))
+        }
+        return JsonObject(records + ("digest" to JsonPrimitive(GitHubEvidenceBook.digest(records.toString()))))
+    }
+
+    fun initialFailure(
+        advertised: List<AgentToolDefinition>,
+        authorized: List<AgentToolDefinition>,
+        executors: List<AgentToolDefinition> = authorized,
+        acquisition: String? = null,
+        binding: String? = null
+    ): ProviderEvent.Failed? {
+        if (hasExecutableOperations(executors)) return null
         // A real authorized discovery route may still recover a cold catalog.
         if (advertised.any { it.modelVisible && it.name == ProgressiveToolCatalog.NAME }) return null
-        val evidence = observe(advertised, authorized, null)
+        val incomplete = acquisition?.takeIf { it in setOf("ACQUISITION_PENDING", "ACQUISITION_FAILED", "ACQUISITION_TIMED_OUT") }
+        val known = hasExecutableOperations(authorized) || hasExecutableOperations(advertised)
+        val reason = when {
+            known -> "CATALOG_EXECUTOR_NOT_BOUND"
+            incomplete != null -> "CATALOG_ACQUISITION_INCOMPLETE"
+            else -> "CATALOG_NO_GITHUB_CAPABILITIES"
+        }
+        val evidence = observe(advertised, authorized, reason)
         return ProviderEvent.Failed(
-            guidance("CATALOG_NO_GITHUB_CAPABILITIES"),
-            errorCode = "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+            guidance(reason),
+            errorCode = when {
+                known -> "REQUIRED_TOOL_EXECUTOR_UNAVAILABLE"
+                incomplete != null -> "REQUIRED_TOOL_$incomplete"
+                else -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
+            },
             taskOutcome = "BLOCKED",
             failureDetails = buildJsonObject {
                 evidence.forEach { (key, value) -> put(key, value) }
+                binding?.let { put("capability_snapshot_digest", snapshot(it, authorized, executors, advertised).getValue("digest")) }
+                put("github_executable_tool_count", executors.filter(::executable).distinctBy { it.name }.size)
                 put("failed_stage", "tool_readiness")
                 put("failure_origin", "APPLICATION")
                 put("dispatched", false)
                 put("remote_acceptance", "NO")
                 put("resume_from_checkpoint", true)
                 put("permission_bypass_allowed", false)
-                put("retryable", false)
-                put("recovery_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
+                put("retryable", incomplete == "ACQUISITION_TIMED_OUT")
+                put("recovery_action", if (known || incomplete != null) "REFRESH_TOOL_CATALOG" else "RETRY_AFTER_CONFIGURATION_CHANGE")
             }
         )
     }
@@ -154,6 +204,7 @@ internal object GitHubCapabilityReadiness {
         val observation = when {
             catalogObservation == "CATALOG_TOOL_NOT_EXPOSED" && allowed == 0 && exposed == 0 -> "CATALOG_NO_GITHUB_CAPABILITIES"
             catalogObservation != null -> catalogObservation
+            exposed > 0 -> if (allowed > 0) "CATALOG_CAPABILITIES_ADVERTISED" else "CATALOG_EXECUTOR_NOT_BOUND"
             allowed == 0 -> "CATALOG_NO_GITHUB_CAPABILITIES"
             else -> "CATALOG_CAPABILITIES_NOT_ADVERTISED"
         }
@@ -161,7 +212,11 @@ internal object GitHubCapabilityReadiness {
             put("github_prerequisite_observation", observation)
             put(
                 "github_inventory_state",
-                if (allowed == 0) {
+                if (observation == "CATALOG_ACQUISITION_INCOMPLETE") {
+                    "ACQUISITION_INCOMPLETE"
+                } else if (observation == "CATALOG_EXECUTOR_NOT_BOUND") {
+                    "EXECUTOR_NOT_BOUND"
+                } else if (allowed == 0) {
                     "ABSENT_FROM_SELECTED_INVENTORY"
                 } else if (exposed == 0) {
                     "AUTHORIZED_SCHEMA_NOT_EXPOSED"
@@ -176,6 +231,8 @@ internal object GitHubCapabilityReadiness {
     }
 
     fun guidance(observation: String?): String = when (observation) {
+        "CATALOG_EXECUTOR_NOT_BOUND" -> "The selected GitHub operations have no active executor for this request. Refresh the selected connection and resume the saved task."
+        "CATALOG_ACQUISITION_INCOMPLETE" -> "Discovery of the selected connection is incomplete. Resume after its catalog is available."
         "CATALOG_TOOL_NOT_EXPOSED" -> "The authorized tool catalog is not exposed in this round. Review the selected GitHub connection and enabled tools, then resume the saved task."
         "CATALOG_INITIAL_REQUEST_UNAVAILABLE" -> "The GitHub catalog could not prepare its initial discovery request. Review connection readiness, then resume the saved task."
         "CATALOG_NO_GITHUB_CAPABILITIES" -> "No GitHub operations are available in the selected profile/chat tool inventory. Review the profile's tool switches, the chat's GitHub tool selection, and the selected GitHub connection, then resume the saved task. This admission check did not dispatch a GitHub operation, so repository authorization remains untested by this check. In Settings, open Integrations or GitHub workspace connection setup; enable the intended connection and profile/chat tools, verify access, then resume the saved task. Alternatively, start a separate request with Analyze GitHub evidence offline: followed by a sanitized git status, diff, or CI log (include commit SHA and run/attempt/job IDs if known). Supplied material supports analysis without repository calls, not live verification or remote changes. The selected AI provider still receives your prompt; remove secrets before sending. To check access yourself, run `gh auth status` locally and confirm the repository and branch. For offline evidence, use `git branch --show-current`, `git log --oneline -10`, `gh pr list --state open`, `gh pr diff PR_NUMBER`, or `gh run view RUN_ID --log-failed`. Replace the placeholders with the actual identifiers and share only sanitized output."

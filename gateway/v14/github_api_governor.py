@@ -10,10 +10,11 @@ import time
 from contextlib import contextmanager
 from email.utils import parsedate_to_datetime
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import requests
 
-from v14.batch import is_rate_limit_response
+from v14.batch import BatchTransportWait, is_rate_limit_response, retry_delay
 
 
 class GitHubApiRateWait(requests.HTTPError):
@@ -25,6 +26,42 @@ class GitHubApiRateWait(requests.HTTPError):
             'Retry-After': str(max(1, math.ceil(seconds)))})
 
 
+class GitHubTransportWait(BatchTransportWait):
+    """Local admission stopped before the physical GitHub request."""
+    dispatched = False
+
+    def __init__(self, seconds):
+        super().__init__({}, max(1, math.ceil(seconds)))
+
+
+class TransportWindow(NamedTuple):
+    generation: int = 0
+    failures: int = 0
+    retry_at: float = 0
+    probe_until: float = 0
+
+    def admit(self, now, mutating):
+        if self.failures < 3:
+            return self
+        remaining = max(self.retry_at, self.probe_until) - now
+        if remaining > 0 or mutating:
+            raise GitHubTransportWait(remaining)
+        # A killed host cannot strand the half-open slot. A replacement gets a new fence.
+        return self._replace(generation=self.generation + 1, probe_until=now + 120)
+
+    def finish(self, permit, now, result):
+        if permit.generation != self.generation:
+            return self
+        if result == 'response':
+            return TransportWindow(self.generation + 1) if self.failures else self
+        if result == 'transient':
+            failures = min(8, self.failures + 1)
+            if failures >= 3:
+                return TransportWindow(self.generation + 1, failures, now + min(120, 5 * 2 ** (failures - 3)), 0)
+            return self._replace(failures=failures)
+        return self._replace(probe_until=0) if permit.probe_until else self
+
+
 class DurableGitHubCooldowns:
     def __init__(self, transaction):
         self.transaction = transaction
@@ -34,6 +71,20 @@ class DurableGitHubCooldowns:
         db.execute('CREATE TABLE IF NOT EXISTS engineering_github_cooldowns ('
                    'credential_hash TEXT NOT NULL, resource TEXT NOT NULL, retry_at REAL NOT NULL, '
                    'PRIMARY KEY(credential_hash,resource))')
+
+    def transport(self, key, transition):
+        def update(db):
+            db.execute('CREATE TABLE IF NOT EXISTS engineering_github_transport ('
+                       'credential_hash TEXT PRIMARY KEY, generation INTEGER NOT NULL, failures INTEGER NOT NULL, '
+                       'retry_at REAL NOT NULL, probe_until REAL NOT NULL)')
+            row = db.execute('SELECT generation,failures,retry_at,probe_until FROM engineering_github_transport '
+                             'WHERE credential_hash=?', (key,)).fetchone()
+            before = TransportWindow(*row) if row else TransportWindow()
+            after = transition(before)
+            if after != before:
+                db.execute('INSERT OR REPLACE INTO engineering_github_transport VALUES(?,?,?,?,?)', (key, *after))
+            return after
+        return self.transaction(update)
 
     def load(self, key, now):
         def read(db):
@@ -58,6 +109,14 @@ class GitHubApiGovernor:
         self.cooldowns = cooldowns
         self.condition = threading.Condition(threading.RLock())
         self.accounts = {}
+        self.local = threading.local()
+
+    def _transport(self, key, record, transition):
+        if self.cooldowns is not None:
+            return self.cooldowns.transport(key, transition)
+        state = transition(record.get('transport', TransportWindow()))
+        record['transport'] = state
+        return state
 
     @staticmethod
     def _identity(token):
@@ -99,6 +158,7 @@ class GitHubApiGovernor:
                         reason = 'FOREGROUND_RESERVE' if reserve and remaining > 0 else 'OBSERVED_QUOTA_EXHAUSTED'
                         raise GitHubApiRateWait(record['core_reset_at'] - now, reason=reason)
                 if not record['active'] and (not mutating or now >= record['next_mutation']):
+                    permit = self._transport(key, record, lambda window: window.admit(self.wall(), mutating))
                     record['active'] = True
                     if resource == 'core' and record.get('core_reset_at', 0) > now and record.get('core_remaining') is not None:
                         # Spend the admission atomically even if the next response
@@ -106,15 +166,25 @@ class GitHubApiGovernor:
                         record['core_remaining'] = max(0, record['core_remaining'] - 1)
                     break
                 self.condition.wait(timeout=.1)
+        prior = getattr(self.local, 'observation', None)
+        observation = {'key': key, 'result': None}
+        self.local.observation = observation
         try:
             yield
+        except (requests.ConnectionError, requests.Timeout, TimeoutError) as error:
+            if observation['result'] is None and not isinstance(error, GitHubTransportWait) and retry_delay(error, 0) is not None:
+                observation['result'] = 'transient'
+            raise
         finally:
+            self.local.observation = prior
             with self.condition:
                 record = self.accounts[key]
                 record['active'] = False
                 if mutating:
                     record['next_mutation'] = max(record['next_mutation'], self.clock() + 1.0)
                 self.condition.notify_all()
+                if observation['result'] is not None or permit.probe_until:
+                    self._transport(key, record, lambda window: window.finish(permit, self.wall(), observation['result']))
 
     @staticmethod
     def _retry_after(headers, wall_now):
@@ -171,6 +241,9 @@ class GitHubApiGovernor:
         wall_now = self.wall()
         cooldown = self.retry_delay(status, headers, wall_now)
         key = self._identity(token)
+        observation = getattr(self.local, 'observation', None)
+        if observation is not None and observation['key'] == key and type(status) is int and 100 <= status <= 599:
+            observation['result'] = 'transient' if status in {500, 502, 503, 504} else 'response'
         with self.condition:
             record = self._record(key)
             now = self.clock()

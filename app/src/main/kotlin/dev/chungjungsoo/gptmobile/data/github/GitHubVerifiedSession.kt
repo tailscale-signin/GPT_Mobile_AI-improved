@@ -134,8 +134,9 @@ internal class GitHubVerifiedSession(
     }
 
     override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? {
-        if ((!ciDiagnosis && lookup == null && !issueIntake) ||
-            verificationOnlyRequested ||
+        val statusFromReceipts = GitHubStatusRequest.matches(task) && (verificationOnlyRequested || remainingToolCalls() == 0)
+        if ((!ciDiagnosis && lookup == null && !issueIntake && !statusFromReceipts) ||
+            verificationOnlyRequested && !statusFromReceipts ||
             GitHubTaskContinuity.diagnostic(currentRequest) ||
             GitHubTaskContinuity.reportOnly(currentRequest)
         ) {
@@ -154,6 +155,11 @@ internal class GitHubVerifiedSession(
             }
         ) {
             return null
+        }
+        if (statusFromReceipts && receipts.isNotEmpty()) {
+            // Reuse the ordinary publisher, including its final revision and permission check.
+            // It records partial per-criterion progress even with no model draft or call allowance.
+            return publish(null, GitHubAcceptancePublicationEvidence.Entry.STATUS_SNAPSHOT)
         }
         val observed = (if (ciDiagnosis) renderCiObservation(receipts, epoch) else renderLookupObservation(receipts, epoch)) ?: return null
         if (observed.second["completion_verified"] != JsonPrimitive(true)) return null
@@ -657,7 +663,7 @@ internal class GitHubVerifiedSession(
                 }
             }
             if (next != null) {
-                val retryAt = GitHubTransportRecovery.retryNotBefore(receipts.values)
+                val retryAt = GitHubTransportRecovery.retryNotBefore(receipts.values, next)
                 val wait = retryAt?.minus(now())?.coerceAtLeast(0) ?: 0L
                 if (wait > 0 && next.name != "discover_available_tools" && "view_cursor" !in next.arguments) {
                     val stop = GitHubTransportRecovery.waitBlocker(wait, transportWaited, evidence.remainingTaskMillis())
@@ -796,7 +802,25 @@ internal class GitHubVerifiedSession(
         if (GitHubStatusRequest.matches(task) && tools.isNotEmpty()) {
             val (receipts, epoch) = evidence.snapshot()
             val acceptedRepository = (evidence.acceptedPromptContract()?.get("repository") as? JsonPrimitive)?.contentOrNull
-            val next = if (remainingToolCalls()?.let { it > 0 } != false) GitHubStatusRequest.nextCall(tools, receipts, now(), epoch, task, acceptedRepository) else null
+            var deferred: GitHubStatusRequest.DeferredRead? = null
+            val ready = if (remainingToolCalls()?.let { it > 0 } != false) {
+                GitHubStatusRequest.nextCall(tools, receipts, now(), epoch, task, acceptedRepository) { candidate ->
+                    if (candidate.notBefore < (deferred?.notBefore ?: Long.MAX_VALUE)) deferred = candidate
+                }
+            } else {
+                null
+            }
+            val next = ready ?: deferred?.let { pending ->
+                val wait = (pending.notBefore - now()).coerceAtLeast(0)
+                if (GitHubTransportRecovery.waitBlocker(wait, transportWaited, evidence.remainingTaskMillis()) != null) return@let null
+                transportWaited = true
+                progress("Waiting for the saved repository read to become eligible")
+                delay(wait)
+                validatePublication()
+                if (remainingToolCalls() == 0 || evidence.taskAdmissionFailure() != null || evidence.remainingTaskMillis() == 0L) return@let null
+                val (current, currentEpoch) = evidence.snapshot()
+                GitHubStatusRequest.nextCall(tools, current, now(), currentEpoch, task, acceptedRepository)
+            }
             if (next != null) {
                 lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
                 emit(next)
@@ -1192,7 +1216,7 @@ internal class GitHubVerifiedSession(
                 val allocation = evidence.stageBudget(receipts, remaining, GitHubSelfTestFixtures.minimumCalls(tools))
                 val independent = withContext(computationDispatcher) {
                     GitHubTestChecklist.nextIndependentRead(task, tools, receipts, remainingToolCalls(), (allocation["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0)
-                        ?.takeIf { "view_cursor" in it.arguments || (GitHubTransportRecovery.retryNotBefore(receipts.values) ?: 0L) <= now() }
+                        ?.takeIf { "view_cursor" in it.arguments || (GitHubTransportRecovery.retryNotBefore(receipts.values, it) ?: 0L) <= now() }
                 }
                 if (independent != null) {
                     validatePublication()

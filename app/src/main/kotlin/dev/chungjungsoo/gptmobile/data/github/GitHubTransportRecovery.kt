@@ -44,10 +44,20 @@ internal object GitHubTransportRecovery {
             }
     }
 
-    fun retryNotBefore(receipts: Collection<JsonObject>): Long? = receipts.asSequence()
-        .filter(::retryable)
-        .mapNotNull { ((it["execution"] as? JsonObject)?.get("retry_not_before_ms") as? JsonPrimitive)?.longOrNull }
-        .maxOrNull()
+    fun retryAt(receipt: JsonObject): Long? {
+        if (!retryable(receipt)) return null
+        return ((receipt["execution"] as? JsonObject)?.get("retry_not_before_ms") as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
+    }
+
+    /** Receipts belong to the current authorized task. The live circuit still gates every HTTP route. */
+    fun retryNotBefore(receipts: Collection<JsonObject>, call: ProviderEvent.ToolCall): Long? {
+        if ("view_cursor" in call.arguments || call.name == GitHubAuthorizedCatalog.TOOL) return null
+        val last = receipts.lastOrNull {
+            it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) &&
+                GitHubActionIdentity.matches(call.name, call.arguments, it)
+        } ?: return null
+        return retryAt(last)
+    }
 
     fun nextRead(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): ProviderEvent.ToolCall? {
         for ((index, receipt) in receipts.withIndex()) {

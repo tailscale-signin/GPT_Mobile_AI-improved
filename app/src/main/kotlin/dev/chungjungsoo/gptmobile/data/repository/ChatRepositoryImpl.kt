@@ -150,6 +150,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -5836,7 +5837,9 @@ class ChatRepositoryImpl(
         outputContinuation: dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession?,
         verificationOnlyRequested: Boolean,
         recoveredArgumentRepairReceipts: List<JsonObject>,
-        recoveredInvestigationExchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>
+        recoveredInvestigationExchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>,
+        admissionContracts: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>,
+        capabilityBinding: String
     ): dev.chungjungsoo.gptmobile.data.agent.AgentRunner {
         val githubTask = verifiedEvidence != null || taskScope.usesRepositoryIntelligence
         var replayPriority = emptySet<String>()
@@ -5918,7 +5921,21 @@ class ChatRepositoryImpl(
             },
             replayPriorityCallIds = { replayPriority },
             recoveredArgumentRepairReceipts = recoveredArgumentRepairReceipts,
-            recoveredInvestigationExchanges = recoveredInvestigationExchanges
+            recoveredInvestigationExchanges = recoveredInvestigationExchanges,
+            gitHubAdmissionContracts = admissionContracts,
+            gitHubAdmissionBinding = capabilityBinding,
+            recordGitHubCapabilities = if (githubTask && workspace != null && latestUser != null && agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false) {
+                { snapshot ->
+                    dispatchAuthority.validate()
+                    workspace.saveProtectedSynthesisCheckpoint(
+                        "github-capabilities:$capabilityBinding:" + (snapshot.getValue("digest") as JsonPrimitive).content,
+                        latestUser.chatId, runId, snapshot, appendOnly = true
+                    )
+                    Unit
+                }
+            } else {
+                null
+            }
         )
     }
 
@@ -7416,19 +7433,24 @@ class ChatRepositoryImpl(
         val executableTools = dev.chungjungsoo.gptmobile.data.agent.appendBudgetedCatalog(runnerTools, catalog)
         recordPrimaryToolCatalog(catalog, runnerTools, executableTools)
 
+        val capabilityBinding = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(
+            JsonArray(listOf(runId, dispatchAuthority.revision, verifiedEvidence?.checkpointBinding().orEmpty()).map(::JsonPrimitive)).toString()
+        )
         val runner = streamPrimaryAnswerRunner(
             runId, platform, latestUser, contextPlan, limits, budgetSettings, customRunner,
             delegationSettings, githubEffectiveTask, taskScope, resolvedOutputCap, admission.toolContext, reservedFinalToolCalls,
             toolBudgetSourceMessageId, dispatchAuthority, catalog, retryUndispatchedBudgetFailures,
             resumeToolBudget, toolCallsAlreadyUsed, reviewEvidence, verifiedEvidence,
-            outputContinuation, verificationOnlyRequested, recoveredArgumentRepairReceipts, recoveredInvestigationExchanges
+            outputContinuation, verificationOnlyRequested, recoveredArgumentRepairReceipts, recoveredInvestigationExchanges,
+            canonicalEvidenceDefinitions, capabilityBinding
         )
         if (chatToolConfig?.github != null && latestUser != null && agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false) {
             val policy = dev.chungjungsoo.gptmobile.data.github.GitHubRunPolicySnapshot.capture(
                 runId, platform.uid, platform.model, dispatchAuthority.revision,
                 githubEffectiveTask, executableTools.map { it.definition }, runner.limits,
                 kotlinx.serialization.json.Json.encodeToJsonElement(ChatMcpToolConfig.serializer(), chatToolConfig),
-                toolCallsAlreadyUsed
+                toolCallsAlreadyUsed,
+                capabilityBinding
             )
             val key = "github-run-policy:$runId:" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(policy.toString())
             requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }

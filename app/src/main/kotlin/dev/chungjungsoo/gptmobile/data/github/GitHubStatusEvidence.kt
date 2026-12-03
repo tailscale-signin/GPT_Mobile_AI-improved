@@ -97,8 +97,15 @@ internal object GitHubStatusEvidence {
             if (!operation(receipt, "github_context", "checks") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt, now, epoch)) return@forEach
             val data = data(receipt) ?: return@forEach
             val args = receipt["arguments"] as? JsonObject
-            if (data.text("commit_sha") != head || args?.text("commit_sha").orEmpty().let { it.isNotBlank() && it != head }) return@forEach
-            if (data["observationTruncated"] == JsonPrimitive(true)) return@forEach
+            val envelope = receipt["result"] as? JsonObject
+            val truncated = data["observationTruncated"] == JsonPrimitive(true) || envelope?.get("observationTruncated") == JsonPrimitive(true)
+            // A generic truncation envelope can omit the result SHA. Only an explicit
+            // matching input SHA can invalidate the earlier page in that case.
+            val returnedHead = data.text("commit_sha")
+            val requestedHead = args?.text("commit_sha").orEmpty()
+            if (requestedHead.isNotBlank() && requestedHead != head ||
+                returnedHead != head && !(truncated && returnedHead.isEmpty() && requestedHead == head)
+            ) return@forEach
             val number = data.integer("page") ?: args?.integer("page") ?: 1
             if (number !in 1..1000 || args?.integer("page")?.let { it != number } == true) return@forEach
             // Refreshing page one starts a new mutable inventory at the same SHA.
@@ -106,6 +113,13 @@ internal object GitHubStatusEvidence {
             if (number == 1) {
                 pages.clear()
                 pageSizes.clear()
+            }
+            // A newer truncated attempt invalidates its previous page, including
+            // trailing pages from a now-obsolete traversal after a refreshed page one.
+            if (truncated) {
+                pages.remove(number)
+                pageSizes.remove(number)
+                return@forEach
             }
             pages[number] = id to data
             pageSizes[number] = pageSize(receipt, 100)

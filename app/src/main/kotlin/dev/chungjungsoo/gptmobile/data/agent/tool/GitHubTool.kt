@@ -2565,7 +2565,7 @@ class GitHubTool(
         require(apiOrigins.acceptsApiUrl(url)) { "GitHub API origin changed." }
         refreshCredential()
         val credential = requestCredential()
-        return scheduler.execute(null) {
+        return scheduler.execute(null, readOnly = false) {
             try {
                 check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
                 rateLimits.requireAvailable("core")

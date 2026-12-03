@@ -25,23 +25,25 @@ internal class GitHubRequestCircuit(
     private var openUntil = 0L
     private var probing = false
 
-    @Synchronized fun admit(): Permit {
+    @Synchronized fun admit(readOnly: Boolean = true): Permit {
         if (openUntil == 0L) return Permit(generation, false)
         val remaining = openUntil - now()
-        if (remaining > 0 || probing) throw Open(maxOf(1000, remaining))
+        if (remaining > 0 || probing || !readOnly) throw Open(maxOf(1000, remaining))
+        generation++
         probing = true
         return Permit(generation, true)
     }
 
     @Synchronized fun succeeded(permit: Permit) {
-        if (permit.generation != generation) return
+        if (permit.generation != generation || permit.probe && !probing) return
+        if (permit.probe) generation++
         failures = 0
         openUntil = 0
         probing = false
     }
 
     @Synchronized fun failed(permit: Permit, failure: Throwable, countFailure: Boolean = true) {
-        if (permit.generation != generation) return
+        if (permit.generation != generation || permit.probe && !probing) return
         if (failure is CancellationException) {
             if (permit.probe) probing = false
             return

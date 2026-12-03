@@ -180,6 +180,11 @@ internal object GitHubChecklistSchedule {
         }
         val readsSinceSchema = observations.asReversed().takeWhile { !schemaAcquisition(it) }.count(::authorizedRead)
         val catalogBurst = observations.asReversed().takeWhile { it.text("tool") == GitHubAuthorizedCatalog.TOOL && !schemaAcquisition(it) }.size
+        val discoveryCalls = observations.count { it.text("tool") == GitHubAuthorizedCatalog.TOOL }
+        val readCalls = observations.count(::authorizedRead)
+        // Target at most one discretionary discovery per four operational reads.
+        // A required schema, job prerequisite or first directory page can still make progress.
+        val roomForCatalog = discoveryCalls == 0 || (discoveryCalls.toLong() + 1) * 4 <= readCalls
         val catalogReady = catalog?.takeIf { it.name == GitHubAuthorizedCatalog.TOOL && acquisitionAllowed && authorizedCall(it) && executable(it) }
         val acquiredRead = observations.lastOrNull(::schemaAcquisition)?.takeIf { readsSinceSchema == 0 && it["success"] == JsonPrimitive(true) }?.let { receipt ->
             val args = receipt["arguments"] as JsonObject
@@ -202,7 +207,7 @@ internal object GitHubChecklistSchedule {
             jobRead != null -> jobRead to "WORKFLOW_JOB_PREREQUISITE"
             discover != null && scoped != null -> discover to "PENDING_ACTION_SCHEMA"
             discover != null && (ready.isEmpty() || readsSinceSchema >= 2) -> discover to "BOUNDED_SCHEMA_ACQUISITION"
-            catalogReady != null && catalogBurst < 2 && observations.any { it["success"] == JsonPrimitive(true) && authorizedRead(it) } -> catalogReady to "BOUNDED_CATALOG_TRAVERSAL"
+            catalogReady != null && roomForCatalog && catalogBurst < 2 && observations.any { it["success"] == JsonPrimitive(true) && authorizedRead(it) } -> catalogReady to "BOUNDED_CATALOG_TRAVERSAL"
             ready.isNotEmpty() -> ready.first() to "READY_ACTION"
             discover != null -> discover to "SCHEMA_ACQUISITION"
             catalogReady != null -> catalogReady to "CATALOG_TRAVERSAL"
@@ -218,6 +223,8 @@ internal object GitHubChecklistSchedule {
             put("admitted_candidate_count", ready.size)
             put("blocked_candidate_count", unique.size - ready.size)
             put("acquisition_allowed", acquisitionAllowed)
+            put("observed_discovery_calls", discoveryCalls)
+            put("observed_authorized_reads", readCalls)
             put("catalog_denominator_unchanged", true)
             selected?.second?.let { put("selection_reason", it) }
             next?.let { put("next_call", call(it)) }

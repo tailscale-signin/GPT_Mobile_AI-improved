@@ -823,8 +823,12 @@ internal object GitHubEvidencePolicy {
                 if (verify(claim, scopedReceipts, now, epoch).string("status") == "VERIFIED" && representedFields.add(fieldKey)) claims[fieldKey] = claim
             }
         }
-        if (claims.keys.none { it in setOf("/data/repository/full_name", "/repository/full_name", "/state", "/data/state") }) return null
         val coverage = GitHubStatusEvidence.coverage(scopedReceipts, now, epoch, task, inventory)
+        // An independent, fresh observation (even an empty open-PR list) survives loss
+        // of the headline status read. All other criteria retain their own evidence requirements.
+        if (coverage.none { it.available } &&
+            claims.keys.none { it in setOf("/repository/full_name", "/state") }
+        ) return null
         val missing = coverage.filterNot(GitHubStatusEvidence.Coverage::available)
         val requirements = GitHubStatusEvidence.requirements(task, acceptedCriteria, coverage, scopedReceipts)
         val displayedClaims = claims.values.sortedBy { claim ->

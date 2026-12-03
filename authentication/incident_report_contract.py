@@ -817,9 +817,9 @@ ENUM_LISTS['research_recovery_changed_fields'] = {'TASK_ID', 'ROOT_WORK_ID', 'AC
 ENUMS['research_recovery_resolution'] = {'REVIEW_CURRENT_SETTINGS_AND_START_NEW_ACTION'}
 FLAGS.add('research_recovery_saved_action_preserved')
 
-CAPABILITY_READINESS_FIELDS = {'github_authorized_tool_count', 'github_advertised_tool_count'}
+CAPABILITY_READINESS_FIELDS = {'github_authorized_tool_count', 'github_advertised_tool_count', 'github_executable_tool_count'}
 COUNTS.update(CAPABILITY_READINESS_FIELDS)
-ENUMS['github_prerequisite_observation'].update({'CATALOG_NO_GITHUB_CAPABILITIES', 'CATALOG_CAPABILITIES_NOT_ADVERTISED'})
+ENUMS['github_prerequisite_observation'].update({'CATALOG_NO_GITHUB_CAPABILITIES', 'CATALOG_CAPABILITIES_NOT_ADVERTISED', 'CATALOG_CAPABILITIES_ADVERTISED', 'CATALOG_ACQUISITION_INCOMPLETE', 'CATALOG_EXECUTOR_NOT_BOUND'})
 
 
 # The actual validator input shape is separate from the persisted provider proposal.

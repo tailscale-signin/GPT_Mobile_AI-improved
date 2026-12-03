@@ -20,8 +20,10 @@ internal object GitHubStatusRequest {
         if (health(task)) add("github_ci")
     }
 
+    data class DeferredRead(val call: ProviderEvent.ToolCall, val notBefore: Long)
+
     /** Base reads happen first; remaining accepted calls can follow pinned pages or health obligations. */
-    fun nextCall(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), epoch: Long? = null, task: String = "status", acceptedRepository: String? = null): ProviderEvent.ToolCall? {
+    fun nextCall(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), epoch: Long? = null, task: String = "status", acceptedRepository: String? = null, onDeferred: (DeferredRead) -> Unit = {}): ProviderEvent.ToolCall? {
         val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository)
         fun fresh(receipt: JsonObject) = GitHubStatusEvidence.fresh(receipt, now, epoch)
         fun connection(name: String) = name.substringAfter("__", "")
@@ -64,10 +66,14 @@ internal object GitHubStatusRequest {
                         }
                     }
             }
+            var retryAt: Long? = null
             if (attempts.isNotEmpty()) {
-                val retryable = attempts.last()["error_code"] in setOf("NETWORK_ERROR", "HTTP_502", "HTTP_503", "HTTP_504", "TOOL_TIMEOUT").map(::JsonPrimitive)
+                val last = attempts.last()
+                val retryable = GitHubTransportRecovery.retryable(last) ||
+                    last["error_code"] in setOf("NETWORK_ERROR", "HTTP_502", "HTTP_503", "HTTP_504", "TOOL_TIMEOUT").map(::JsonPrimitive)
+                retryAt = GitHubTransportRecovery.retryAt(last)?.takeIf { it > now }
                 val successful = attempts.filter { it["success"] == JsonPrimitive(true) }
-                val truncatedSource = successful.isNotEmpty() && successful.all { (it["result"] as? JsonObject)?.get("observationTruncated") == JsonPrimitive(true) }
+                val truncatedSource = last["success"] == JsonPrimitive(true) && (last["result"] as? JsonObject)?.get("observationTruncated") == JsonPrimitive(true)
                 if (attempts.size >= 2) return null
                 val incompleteChecks = action == "checks" &&
                     head != null &&
@@ -103,11 +109,14 @@ internal object GitHubStatusRequest {
                 }
                 return ProviderEvent.ToolCall("status-discovery-$action-${receipts.size}", directory.name, acquire)
             }
-            return ProviderEvent.ToolCall(
+            val next = ProviderEvent.ToolCall(
                 "status-$action-${receipts.size}" + if (attempts.isEmpty()) "" else "-recovery",
                 tool.name,
                 JsonObject(arguments + if ((tool.inputSchema["properties"] as? JsonObject)?.containsKey("response_detail") == true) mapOf("response_detail" to JsonPrimitive("compact")) else emptyMap())
             )
+            if (retryAt == null) return next
+            onDeferred(DeferredRead(next, retryAt))
+            return null
         }
         call("github_context", buildJsonObject { put("action", "status") })?.let { return it }
         if (head != null) {
@@ -246,7 +255,12 @@ internal object GitHubStatusRequest {
 
     /** Retain the next authorized read without consuming a call or extending its ceiling. */
     fun checkpoint(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, acceptedRepository: String?, report: JsonObject, budget: JsonObject): JsonObject {
-        val next = nextCall(tools, receipts, now, epoch, task, acceptedRepository)
+        var deferred: DeferredRead? = null
+        val ready = nextCall(tools, receipts, now, epoch, task, acceptedRepository) { candidate ->
+            if (candidate.notBefore < (deferred?.notBefore ?: Long.MAX_VALUE)) deferred = candidate
+        }
+        val waiting = deferred.takeIf { ready == null }
+        val next = ready ?: waiting?.call
         val remaining = (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull
         val complete = report["completion_verified"] == JsonPrimitive(true)
         val coverage = (report["status_coverage"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -271,6 +285,7 @@ internal object GitHubStatusRequest {
         val code = when {
             complete -> "STATUS_OBSERVATIONS_COMPLETE"
             next != null && remaining == 0 -> "TOOL_BUDGET_EXHAUSTED"
+            waiting != null -> "GITHUB_TRANSPORT_WAIT"
             next != null -> "STATUS_READ_PENDING"
             else -> "STATUS_OBSERVATION_UNAVAILABLE"
         }
@@ -293,6 +308,7 @@ internal object GitHubStatusRequest {
                         put("tool", call.name)
                         put("arguments", call.arguments)
                         put("requires_new_allowance", remaining == 0)
+                        waiting?.let { put("retry_not_before_ms", it.notBefore) }
                     }
                 )
             }
@@ -306,6 +322,7 @@ internal object GitHubStatusRequest {
                         when {
                             complete -> "NONE"
                             code == "TOOL_BUDGET_EXHAUSTED" -> "REVIEW_REMAINING_SCOPE_AND_BUDGET"
+                            waiting != null -> "RESUME_AFTER_TRANSPORT_COOLDOWN"
                             next != null -> "RESUME_UNVERIFIED_REQUIREMENTS"
                             policyAccessRequired -> "REFRESH_REPOSITORY_ACCESS"
                             else -> "RESOLVE_CAPABILITY_PREREQUISITE"
@@ -317,6 +334,7 @@ internal object GitHubStatusRequest {
                         (
                             when (code) {
                                 "TOOL_BUDGET_EXHAUSTED" -> "The accepted tool allowance is exhausted. The next read and unmet criteria are retained; further reads require a new allowance."
+                                "GITHUB_TRANSPORT_WAIT" -> "A read is waiting for its recorded transport retry time. Its exact arguments and the unfinished criteria are saved."
                                 "STATUS_READ_PENDING" -> "An authorized read remains in the status plan. Completed observations and their exact revisions are retained."
                                 "STATUS_OBSERVATION_UNAVAILABLE" -> (policy?.get("reason") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                                     ?: if (policyAccessRequired) {

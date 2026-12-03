@@ -30,6 +30,42 @@ class GitHubStatusCorrectnessTest {
     private val health = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
     private val tools: List<AgentToolDefinition> = listOf("github_context", "github_pr", "github_ci").map { GitHubOperationTool.definition(it) }
 
+    @Test fun truncatedRefreshCannotBorrowTheEarlierCompleteTraversal() {
+        val arguments = JsonObject(args("checks") + mapOf("commit_sha" to JsonPrimitive(head), "page" to JsonPrimitive(1)))
+        val original = receipt("github_context", arguments, checks(1, 1, 1))
+        val clipped = receipt("github_context", arguments, buildJsonObject { put("observationTruncated", true) })
+        val success = mapOf("page" to original)
+        assertTrue(GitHubStatusEvidence.checks(success, head, now, 0).complete)
+        assertFalse(GitHubStatusEvidence.checks(success + ("refresh" to clipped), head, now, 0).complete)
+        val otherHead = JsonObject(clipped + ("arguments" to JsonObject(arguments + ("commit_sha" to JsonPrimitive(other)))))
+        assertTrue(GitHubStatusEvidence.checks(success + ("other" to otherHead), head, now, 0).complete)
+    }
+
+    @Test fun validIndependentStatusObservationsSurviveWithoutAHeadlineOrModelDraft() {
+        val records = base().filterKeys { it == "prs" }
+        val report = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second
+        val coverage = report.getValue("status_coverage").jsonArray.map { it.jsonObject }
+        val pulls = coverage.single { it["item"] == JsonPrimitive("Open pull requests (draft/ready)") }
+        assertEquals(JsonPrimitive(true), pulls["observed"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("prs"))), pulls["receipt_ids"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+    }
+
+    @Test fun denseCheckPagesRetainExactRowIdentitiesAndAttemptNumbers() {
+        val source = checks(1, 100, 100)
+        val details = source.getValue("check_details").jsonObject
+        val rows = details.getValue("check_runs").jsonArray.map { row ->
+            JsonObject(row.jsonObject + mapOf("name" to JsonPrimitive("long check name ".repeat(36)), "run_attempt" to JsonPrimitive(2)))
+        }
+        val full = JsonObject(source + ("check_details" to JsonObject(details + ("check_runs" to JsonArray(rows)))))
+        val projected = GitHubEvidenceProjection.receipt(receipt("github_context", args("checks"), full))
+        val inventory = GitHubStatusEvidence.checks(mapOf("page" to projected), head, now, 0)
+        assertTrue(inventory.complete)
+        assertEquals(100, inventory.observedChecks)
+        val kept = requireNotNull(GitHubStatusEvidence.data(projected))["check_details"]!!.jsonObject.getValue("check_runs").jsonArray
+        assertEquals(JsonPrimitive(2), kept.last().jsonObject["run_attempt"])
+    }
+
     @Test fun compactCatalogStatusReadsReachRetainedAcceptanceWithExactToolNames() = runBlocking {
         val suffix = "__selected_connection"
         val nativeCalls = mutableListOf<JsonObject>()

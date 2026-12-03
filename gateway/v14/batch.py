@@ -249,6 +249,10 @@ def retry_delay(error, attempt, *, max_retry_after=120, now=None):
         if not math.isfinite(retry_after) or max_retry_after is not None and retry_after > max_retry_after:
             return None
         retry_after = max(0.0, retry_after)
+    if isinstance(error, BatchTransportWait):
+        retry_after = max(retry_after, error.retry_after_seconds)
+        if max_retry_after is not None and retry_after > max_retry_after:
+            return None
     return max(retry_after, min(8, .5 * 2 ** min(4, max(0, attempt))) + random.uniform(0, .25))
 
 
@@ -311,7 +315,7 @@ class BatchExecutor:
                     if deferred is not None:
                         return deferred, (time.monotonic() - before) * 1000, attempt
                     delay = retry_delay(error, attempt)
-                    if delay is None or attempt == 2:
+                    if delay is None or attempt == 2 or (defer_transient_reads and isinstance(error, BatchTransportWait)):
                         if defer_transient_reads:
                             deferred = transport_deferred_receipt(error, attempt)
                             if deferred is not None:

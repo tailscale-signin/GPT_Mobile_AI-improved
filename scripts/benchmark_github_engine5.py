@@ -23,6 +23,16 @@ SCENARIOS = {
     'authorization_revision': 'agent.tool.GitHubEngineeringAuthorizationTest.approvalBindsExactPatchTaskAccountBranchAndRevision',
     'concurrent_publication': 'agent.tool.GitHubEngineeringRemoteReconciliationTest.mismatchedTreeIsConflict',
     'tested_sha_and_required_app': 'agent.tool.GitHubEngineeringCiPolicyTest.latestAttemptFromPinnedAppReplacesOldFailureWithoutTrustingAnotherApp',
+    'request_bound_capabilities': 'github.GitHubCapabilityReadinessTest.capturedReadinessBindsScopeAuthoritySchemasAndCurrentExecutors',
+    'revoked_catalog': 'github.GitHubCatalogRecoveryTest.removingAllRepositoryGrantsInvalidatesTheRetainedDirectory',
+    'half_open_mutation_fence': 'github.GitHubRequestCircuitTest.writesCannotOwnAHalfOpenProbeAndLateCallbacksCannotHealItsReplacement',
+    'truncated_refresh': 'github.GitHubStatusCorrectnessTest.truncatedRefreshCannotBorrowTheEarlierCompleteTraversal',
+    'independent_acceptance': 'github.GitHubStatusCorrectnessTest.validIndependentStatusObservationsSurviveWithoutAHeadlineOrModelDraft',
+    'oversized_check_proof': 'github.GitHubStatusCorrectnessTest.denseCheckPagesRetainExactRowIdentitiesAndAttemptNumbers',
+    'restart_and_transport_backoff': 'agent.GitHubRecoveryProgressTest.aClaimedTransportRetrySurvivesProcessRestartAndOnlySuccessfulProgressResetsIt',
+    'dependency_restoration': 'github.GitHubReadDependencyEvidenceTest.readySelectorsRetainExactSupplyingReceiptsAcrossRestart',
+    'verification_reserve': 'github.GitHubVerificationReserveTest.knownRunNeedsOnlyOneCallButDiscoveryCannotConsumeTheLastOrCleanupAllowance',
+    'ci_diagnosis': 'agent.GitHubCiInvestigationRecoveryTest.bootstrapRequiresLiveJobAndExactLiveLogEvidence',
     'receipt_backed_completion': 'github.ConversationCompletionReplayTest.conversationMeasurementRequiresVerifiedDeliveryAndKeepsProviderWaitsAndPartialWorkDistinct',
 }
 

@@ -93,25 +93,26 @@ class GitHubChecklistFairnessTest {
         assertEquals(JsonPrimitive(true), execute.snapshot["catalog_denominator_unchanged"])
     }
 
-    @Test fun catalogTraversalYieldsAfterTwoPagesAndThenResumesTheExactReturnedRecipe() = runTest {
+    @Test fun discretionaryCatalogTraversalYieldsUntilTheNextPageFitsTheDiscoveryBudget() = runTest {
         val catalog = ProgressiveToolCatalog((1..60).map { AgentToolDefinition("external_$it", "External", JsonObject(emptyMap())) } + context, "Inspect tools")
         val tools = listOf(context, catalog.definition)
         val status = read(context, "status")
         val pending = read(context, "repository")
         val receipts = linkedMapOf(status.callId to receipt(status))
         fun plan() = GitHubChecklistSchedule.select(tools, tools, receipts, listOf(pending), pending, GitHubAuthorizedCatalog.next(tools, receipts, tools), true)
-        repeat(2) {
-            val call = requireNotNull(plan().next)
-            assertEquals(catalog.definition.name, call.name)
-            val result = catalog.execute(call.callId, call.arguments)
-            receipts[call.callId] = receipt(call, (result.content as ToolResultContent.Json).value.jsonObject)
+        val first = requireNotNull(plan().next)
+        assertEquals(catalog.definition.name, first.name)
+        val result = catalog.execute(first.callId, first.arguments)
+        receipts[first.callId] = receipt(first, (result.content as ToolResultContent.Json).value.jsonObject)
+        for (page in 1..7) {
+            assertEquals(pending, plan().next)
+            val observed = read(context, "branches", page)
+            receipts[observed.callId] = receipt(observed)
         }
-        assertEquals(pending, plan().next)
-        receipts[pending.callId] = receipt(pending)
         val next = requireNotNull(plan().next)
         val exact = requireNotNull(GitHubAuthorizedCatalog.next(tools, receipts, tools))
         assertEquals(exact, next)
-        assertEquals(JsonPrimitive(24), next.arguments["inventory_cursor"])
+        assertEquals(JsonPrimitive(12), next.arguments["inventory_cursor"])
         assertTrue("inventory_version" in next.arguments)
     }
 

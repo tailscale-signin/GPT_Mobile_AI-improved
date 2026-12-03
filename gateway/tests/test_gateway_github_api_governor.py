@@ -4,14 +4,66 @@ import sys
 import tempfile
 import threading
 import unittest
+
+import requests
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from v14.github_api_governor import DurableGitHubCooldowns, GitHubApiGovernor, GitHubApiRateWait
+from v14.github_api_governor import DurableGitHubCooldowns, GitHubApiGovernor, GitHubApiRateWait, GitHubTransportWait
 
 
 class GovernorTests(unittest.TestCase):
+    def test_transport_outage_restart_single_probe_and_mutation_fence(self):
+        wall = [1_800_000_000.0]
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+
+        def transaction(action):
+            with db:
+                return action(db)
+
+        def start():
+            return GitHubApiGovernor(wall=lambda: wall[0], cooldowns=DurableGitHubCooldowns(transaction))
+
+        first = start()
+        for _ in range(3):
+            with self.assertRaises(requests.ConnectionError), first.lease('one'):
+                raise requests.ConnectionError('DNS unavailable')
+        after = start()
+        with self.assertRaises(GitHubTransportWait) as caught, after.lease('one'):
+            self.fail('cooldown must survive a restart')
+        self.assertFalse(caught.exception.dispatched)
+        self.assertIsNone(caught.exception.response)
+        with after.lease('other'):
+            after.observe('other', 200, {})
+        wall[0] += caught.exception.retry_after_seconds
+        with self.assertRaises(GitHubTransportWait), after.lease('one', mutating=True):
+            self.fail('mutation cannot probe')
+        with first.lease('one'):
+            with self.assertRaises(GitHubTransportWait), after.lease('one'):
+                self.fail('second host cannot take the same half-open slot')
+            first.observe('one', 403, {})
+        with after.lease('one', mutating=True):
+            after.observe('one', 201, {})
+
+    def test_abandoned_probe_expires_and_late_success_cannot_heal_the_new_outage(self):
+        from v14.github_api_governor import TransportWindow
+        open_window = TransportWindow(5, 3, 100)
+        abandoned = open_window.admit(101, False)
+        replacement = abandoned.admit(222, False)
+        failed = replacement.finish(replacement, 223, 'transient')
+        self.assertEqual(failed, failed.finish(abandoned, 224, 'response'))
+        self.assertEqual(233, failed.retry_at)
+
+    def test_tls_failures_and_local_admission_do_not_open_transport_circuit(self):
+        governor = GitHubApiGovernor()
+        for _ in range(4):
+            with self.assertRaises(requests.exceptions.SSLError), governor.lease('one'):
+                raise requests.exceptions.SSLError('certificate')
+        with governor.lease('one', mutating=True):
+            governor.observe('one', 200, {})
+
     def test_one_inflight_per_account_and_independent_accounts(self):
         governor = GitHubApiGovernor()
         barrier = threading.Event()

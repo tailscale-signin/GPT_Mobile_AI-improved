@@ -125,7 +125,10 @@ class AgentRunner(
     private val taskAdmissionFailure: (suspend () -> ProviderEvent.Failed?)? = null,
     private val replayPriorityCallIds: () -> Set<String> = { emptySet() },
     private val recoveredArgumentRepairReceipts: List<JsonObject> = emptyList(),
-    private val recoveredInvestigationExchanges: List<AgentToolExchange> = emptyList()
+    private val recoveredInvestigationExchanges: List<AgentToolExchange> = emptyList(),
+    private val gitHubAdmissionContracts: List<AgentToolDefinition>? = null,
+    private val gitHubAdmissionBinding: String? = null,
+    private val recordGitHubCapabilities: (suspend (JsonObject) -> Unit)? = null
 ) {
     private val replayRenderCache = ToolExchangeCompactor.RenderCache()
     private val replayCompactionLogGate = ReplayCompactionLogGate()
@@ -305,12 +308,22 @@ class AgentRunner(
         val completedOperations = linkedSetOf<String>()
         exchanges.forEach { recordCompletedGitHubOperations(it, completedOperations, restoredJournal = true) }
         completedOperations.forEach { healthCatalog?.restoreCompletedPhase(it) }
+        val liveContracts = if (limits.githubTask) (initialExecutableToolByName.values + dynamicTools()).map { it.definition } else emptyList()
+        if (recordGitHubCapabilities != null && gitHubAdmissionBinding != null) {
+            recordGitHubCapabilities.invoke(
+                dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.snapshot(
+                    gitHubAdmissionBinding, gitHubAdmissionContracts ?: liveContracts, liveContracts, initialSelectedDefinitions
+                )
+            )
+        }
         if (completeFromReceipts(session, exchanges, state)) return null
         // A fresh live repository objective must not enter a text-only model
         // round when the admitted inventory contains no executable repository
         // operation or discovery route. Preserve the accepted task and checkpoint.
         if (limits.githubTask &&
             limits.combined == null &&
+            !verificationOnlyRequested &&
+            ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, initialToolCallCount) > 0 &&
             !session.handlesToolsInternally &&
             exchanges.isEmpty() &&
             state.restoredCalls.isEmpty() &&
@@ -319,8 +332,10 @@ class AgentRunner(
             IntelligenceIntent.from(limits.githubTaskRequest, selectedRepository = limits.githubMode).repository &&
             !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(limits.githubTaskRequest)
         ) {
-            val authorized = (initialExecutableToolByName.values + dynamicTools()).map { it.definition }
-            dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.initialFailure(initialSelectedDefinitions, authorized)?.let { failure ->
+            dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.initialFailure(
+                initialSelectedDefinitions, gitHubAdmissionContracts ?: liveContracts, liveContracts,
+                healthCatalog?.acquisitionReadinessCode(), gitHubAdmissionBinding
+            )?.let { failure ->
                 session.retainedFailureResponse(failure).collect { emit(AgentRunEvent.Provider(it)) }
                 return null
             }

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from v14.batch import BatchExecutor, BatchJournal, deferred_read, retry_delay, transport_deferred_receipt, validate_plan
+from v14.batch import BatchExecutor, BatchJournal, BatchTransportWait, deferred_read, retry_delay, transport_deferred_receipt, validate_plan
 
 
 def node(i, dependencies=()):
@@ -125,6 +125,20 @@ class IntelligentBatchTests(unittest.TestCase):
         response.status_code = 503
         response.headers['Retry-After'] = 'not-a-deadline'
         self.assertIsNone(transport_deferred_receipt(requests.HTTPError(response=response), 2))
+
+    def test_admission_cooldown_survives_batch_checkpoint_without_an_inline_retry(self):
+        calls = []
+        def read(call):
+            calls.append(call['id'])
+            wait = BatchTransportWait({}, 180)
+            wait.dispatched = False
+            raise wait
+        with patch('v14.batch.time.time', return_value=1000):
+            result = BatchExecutor().execute([node('a')], read, defer_transient_reads=True)['a']
+        self.assertEqual(['a'], calls)
+        self.assertFalse(result['dispatched'])
+        self.assertEqual(1180, result['error']['retry_at'])
+        self.assertNotIn('http_status', result['error'])
 
     def test_failure_reduces_adaptive_window_and_cancellation_stops_pending(self):
         cancellation, progress = threading.Event(), []

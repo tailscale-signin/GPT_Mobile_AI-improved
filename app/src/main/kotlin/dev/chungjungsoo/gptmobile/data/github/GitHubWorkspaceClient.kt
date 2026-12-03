@@ -18,6 +18,8 @@ import java.util.Base64
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -486,8 +488,11 @@ class GitHubWorkspaceClient(
             }
             "get_commit_status_summary" -> {
                 val target = request("$root/commits/${segment(ref.ifBlank { required("ref") })}").jsonObject["sha"]!!.jsonPrimitive.content
-                val checks = request("$root/commits/$target/check-runs?per_page=100&page=$page").jsonObject
-                val status = request("$root/commits/$target/status?per_page=100&page=$page").jsonObject
+                val (checks, status) = coroutineScope {
+                    val checkPage = async { request("$root/commits/$target/check-runs?per_page=100&page=$page").jsonObject }
+                    val statusPage = request("$root/commits/$target/status?per_page=100&page=$page").jsonObject
+                    checkPage.await() to statusPage
+                }
                 buildJsonObject {
                     put("state", gitHubCheckSummary(checks, status))
                     put("checks", checks["total_count"] ?: JsonNull)
@@ -2652,7 +2657,7 @@ class GitHubWorkspaceClient(
         // GraphQL uses POST for queries as well as mutations. Replay the exact
         // read and its opaque cursor only; uncertain mutations keep their journal fence.
         return GitHubReadRetry.run(readOnly = readOnlyQuery && query.trimStart().startsWith("query")) {
-            scheduler.executeForPath("/graphql", priority = requestPriority) {
+            scheduler.executeForPath("/graphql", priority = requestPriority, readOnly = readOnlyQuery) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
                     rateLimits.requireAvailable("graphql")
@@ -3161,7 +3166,7 @@ class GitHubWorkspaceClient(
             return consumeRestResponse(RestResponse(cached.value, cached.link), path, credential)
         }
         val observed = GitHubReadRetry.run(readOnly = method == HttpMethod.Get) {
-            scheduler.executeForPath(path, key = if (method == HttpMethod.Get && !forceLive) cacheKey else null, priority = requestPriority) {
+            scheduler.executeForPath(path, key = if (method == HttpMethod.Get && !forceLive) cacheKey else null, priority = requestPriority, readOnly = method == HttpMethod.Get) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
                     // Queued reads may have passed their first check before another

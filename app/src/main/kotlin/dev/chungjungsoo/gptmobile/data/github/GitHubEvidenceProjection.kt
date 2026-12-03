@@ -80,7 +80,7 @@ internal object GitHubEvidenceProjection {
                 result(original, priority = setOf("data", "correction_call", "pagination_progress", "changed_file_coverage", "effective_per_page", "first_unobserved_page", "upstream_changed_during_traversal", "complete", "source", "reason", "commit_sha", "head_sha", "base_sha", "schema"))
             (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_context" &&
                 (source["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("checks") &&
-                original is JsonObject -> result(checkRows(original))
+                original is JsonObject -> checkProjection(original)
             else -> result(original)
         }
         val pinnedDigest = if (source["immutable"] == JsonPrimitive(true) && (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read") {
@@ -107,6 +107,31 @@ internal object GitHubEvidenceProjection {
         )
     }
 
+    private fun checkProjection(source: JsonObject): JsonElement {
+        val compact = checkRows(source)
+        val nested = compact["data"] as? JsonObject
+        val page = nested ?: compact
+        val rows = (page["check_details"] as? JsonObject)?.get("check_runs") as? JsonArray
+        val statuses = (page["status_details"] as? JsonObject)?.get("statuses") as? JsonArray
+        if ((rows?.size ?: 0) > 100 || (statuses?.size ?: 0) > 100) return result(compact)
+        val pageKeys = setOf(
+            "commit_sha", "state", "checks", "statuses", "observed_checks", "observed_statuses",
+            "page", "per_page", "has_more", "continuation", "pagination_progress", "observationTruncated"
+        )
+        val proof = buildJsonObject {
+            page.filterKeys { it in pageKeys }.forEach { (key, value) -> put(key, value) }
+            for ((key, arrayKey) in listOf("check_details" to "check_runs", "status_details" to "statuses")) {
+                val detail = page[key] as? JsonObject ?: continue
+                put(key, JsonObject(detail.filterKeys { it in setOf(arrayKey, "total_count", "sha", "state") }))
+            }
+        }
+        if (proof.toString().encodeToByteArray().size > 128 * 1024) return result(compact)
+        val generic = result(compact) as? JsonObject ?: return result(compact)
+        // Keep the envelope and preserve its paths. Generic budgeting may omit rows
+        // or replace them with null even when the bounded page proof fits as a unit.
+        return if (nested == null) JsonObject(generic + proof) else JsonObject(generic + ("data" to JsonObject((generic["data"] as? JsonObject).orEmpty() + proof)))
+    }
+
     /** Keep exact check pointers while removing repeated producer metadata before the byte budget. */
     private fun checkRows(source: JsonObject): JsonObject {
         val data = source["data"] as? JsonObject
@@ -120,7 +145,7 @@ internal object GitHubEvidenceProjection {
                         rows.map { raw ->
                             val row = raw as? JsonObject ?: return@map raw
                             buildJsonObject {
-                                row.filterKeys { it in setOf("id", "name", "head_sha", "status", "conclusion", "required", "required_verified") }.forEach { (key, value) -> put(key, value) }
+                                row.filterKeys { it in setOf("id", "name", "head_sha", "status", "conclusion", "required", "required_verified", "run_id", "run_attempt", "workflow_run_id") }.forEach { (key, value) -> put(key, value) }
                                 (row["app"] as? JsonObject)?.get("id")?.let { put("app", buildJsonObject { put("id", it) }) }
                             }
                         }

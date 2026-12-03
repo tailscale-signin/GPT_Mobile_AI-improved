@@ -16,6 +16,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubCapabilityReadinessTest {
+    @Test fun capturedReadinessBindsScopeAuthoritySchemasAndCurrentExecutors() {
+        val tool = GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val read = listOf(tool)
+        fun capture(binding: String, definitions: List<AgentToolDefinition>) =
+            GitHubCapabilityReadiness.snapshot(binding, read, read, definitions)
+        val before = capture("request-A", read)
+        assertEquals(before, capture("request-A", read))
+        assertFalse(before["digest"] == capture("request-B", read)["digest"])
+        assertFalse(before["digest"] == capture("request-A", listOf(tool.copy(githubSelectedRef = "other")))["digest"])
+        assertFalse(before["digest"] == capture("request-A", emptyList())["digest"])
+        val unbound = requireNotNull(GitHubCapabilityReadiness.initialFailure(emptyList(), read, emptyList(), binding = "scope"))
+        assertEquals("REQUIRED_TOOL_EXECUTOR_UNAVAILABLE", unbound.errorCode)
+        assertEquals(JsonPrimitive(1), unbound.failureDetails?.get("github_authorized_tool_count"))
+        assertEquals(JsonPrimitive(0), unbound.failureDetails?.get("github_executable_tool_count"))
+        val acquisition = requireNotNull(GitHubCapabilityReadiness.initialFailure(emptyList(), emptyList(), acquisition = "ACQUISITION_TIMED_OUT"))
+        assertEquals("REQUIRED_TOOL_ACQUISITION_TIMED_OUT", acquisition.errorCode)
+        assertEquals(JsonPrimitive(true), acquisition.failureDetails?.get("retryable"))
+        assertEquals(JsonPrimitive("CATALOG_CAPABILITIES_ADVERTISED"), GitHubCapabilityReadiness.observe(read, read, null)["github_prerequisite_observation"])
+    }
+
     @Test fun absentCatalogWithZeroOperationsNamesTheLocalPrerequisiteWithoutInventingRemoteDenial() {
         val unavailable = GitHubCapabilityReadiness.observe(emptyList(), emptyList(), "CATALOG_TOOL_NOT_EXPOSED")
         assertEquals(JsonPrimitive("CATALOG_NO_GITHUB_CAPABILITIES"), unavailable["github_prerequisite_observation"])

@@ -50,14 +50,14 @@ class GitHubRequestScheduler(
     private val queueWaitNanos = AtomicLong()
     private val maximumQueueWaitNanos = AtomicLong()
 
-    suspend fun <T> execute(key: String? = null, priority: Int = 0, block: suspend () -> T): T =
-        executeScoped(key, priority, circuitScope(key), block)
+    suspend fun <T> execute(key: String? = null, priority: Int = 0, readOnly: Boolean = true, block: suspend () -> T): T =
+        executeScoped(key, priority, circuitScope(key), readOnly, block)
 
     /** Route health is independent of singleflight eligibility and arbitrary query text. */
-    internal suspend fun <T> executeForPath(path: String, key: String? = null, priority: Int = 0, block: suspend () -> T): T =
-        executeScoped(key, priority, circuitScopeForPath(path), block)
+    internal suspend fun <T> executeForPath(path: String, key: String? = null, priority: Int = 0, readOnly: Boolean = true, block: suspend () -> T): T =
+        executeScoped(key, priority, circuitScopeForPath(path), readOnly, block)
 
-    private suspend fun <T> executeScoped(key: String?, priority: Int, scope: String, block: suspend () -> T): T {
+    private suspend fun <T> executeScoped(key: String?, priority: Int, scope: String, readOnly: Boolean, block: suspend () -> T): T {
         currentCoroutineContext().ensureActive()
         var owner = true
         val shared = key?.let {
@@ -92,7 +92,7 @@ class GitHubRequestScheduler(
             try {
                 currentCoroutineContext().ensureActive()
                 val circuit = synchronized(lock) { circuits.getOrPut(scope) { GitHubRequestCircuit() } }
-                val permit = circuit.admit()
+                val permit = circuit.admit(readOnly)
                 try {
                     return block().also {
                         circuit.succeeded(permit)

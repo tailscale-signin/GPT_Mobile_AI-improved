@@ -543,7 +543,7 @@ internal class GitHubVerifiedSession(
                                     put("failed_stage", "tool_admission")
                                     put("stop_reason", code)
                                     put("failure_origin", "APPLICATION")
-                                    put("recovery_action", if (executionBlocker == "REQUIRED_TOOL_SCHEMA_UNAVAILABLE") "REFRESH_TOOL_CATALOG" else "RESTORE_AUTHORIZED_CONFIGURATION")
+                                    put("recovery_action", "RESTORE_AUTHORIZED_CONFIGURATION")
                                     put("resume_from_checkpoint", true)
                                     put("permission_bypass_allowed", false)
                                     put("dispatched", false)

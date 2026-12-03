@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "378f1397ce3cd459d4cbdac5e9fd8e842d1946f07c456d71cf2a6f6899567bf2",
-  "file_count": 3471,
-  "indexed_line_count": 606051,
+  "source_digest": "6f08865d703782a9ab6012a2441dabeb85a37a3290a5dd1219d4d8fc50910cd1",
+  "file_count": 3472,
+  "indexed_line_count": 606158,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -106,8 +106,8 @@
     {
       "id": "github",
       "label": "GitHub and engineering workspace",
-      "file_count": 376,
-      "indexed_line_count": 73728
+      "file_count": 377,
+      "indexed_line_count": 73835
     },
     {
       "id": "research",
@@ -8110,8 +8110,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "680474ddfaa9b4d83316941875d91d979d7c1908ab5919e237ae7f7ce0ffda4c",
-      "indexed_lines": 316
+      "sha256": "777be01fc8d2fb2b9e6fc2a442d5b78d4a76b63883a9c536ea21cb4f1ea27a18",
+      "indexed_lines": 320
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryAccessRejected.kt",
@@ -8936,8 +8936,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventory.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "b7c793d67f30e4ab6aab99cd6adc300cd3976eceb3e6598908635553fe47b07d",
-      "indexed_lines": 230
+      "sha256": "7ebf811311c236728c4feb46ba2a49b5df74048bec5d38baaa105684c1360b94",
+      "indexed_lines": 231
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewPayloads.kt",
@@ -8945,6 +8945,13 @@
       "kind": "source",
       "sha256": "18355737896fd3c7af2e45be293355288c5be74e64b67aa890a9800ef4d3559a",
       "indexed_lines": 40
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt",
+      "area_id": "github",
+      "kind": "source",
+      "sha256": "b1389349997543e835133b795172d0e725a199dc96965d3feb58288aedd221d2",
+      "indexed_lines": 102
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSchema.kt",

@@ -42,6 +42,7 @@ SCENARIOS = {
 
 ENGINE6_SCENARIOS = {
     **SCENARIOS,
+    'independent_recovery_replay': 'github.GitHubReviewInventoryTest.historicalInventoryRecoveryRequiresTwoIndependentlyDispatchedAndLinkedReplays',
     'page_17_two_resumers': 'github.GitHubReviewInventoryTest.readDeadlineAtPageSeventeenRetainsProgressAcrossTwoResumes',
     'typed_deadline': 'github.GitHubReviewProgressTest.widePullTimeoutGetsOneMetadataReadAndRetainsItsCauseIfThatReadTimesOut',
     'thousand_and_one_checks': 'github.GitHubStatusCorrectnessTest.oversizedProducerMetadataRetainsEveryCheckAcrossElevenPages',

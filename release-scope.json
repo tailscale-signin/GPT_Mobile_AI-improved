@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Retain scoped historical PR recovery guidance only after two independent direct replays with fresh file pages and terminal evidence.",
     "Bind every Intelligence 6.0 JVM scenario to the tested PR or main checkout and measure checkpoint transaction boundaries. Accept diagnostic database coverage footers without loosening evidence identity.",
     "Report 6.0 resource costs by frozen scenario and device, retain incomplete tasks in denominators, and regress sixteen verified status facts with eight unfulfilled requirements.",
     "Resume interrupted read-only inventories once per explicit user turn on the same PR and revision pair, retain cooldown and replay boundaries, show check-page shortfalls, and export a compact run-bound causal report index.",
@@ -2718,7 +2719,9 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCausalIndex.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DatabaseOperationTiming.kt",
     "scripts/github_routing_replay.py",
-    "scripts/tests/test_github_routing_replay.py"
+    "scripts/tests/test_github_routing_replay.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

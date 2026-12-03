@@ -150,6 +150,7 @@ internal object GitHubReviewInventory {
                     put("unique_paths", names.size)
                     put("page_size", PAGE_SIZE)
                     put("pages_verified", pages.size)
+                    put("pages_fetched_this_attempt", fetched)
                     put("inventory_sha256", GitHubRepositoryStateStore.digest(scope + "|" + pages.joinToString("|")))
                     put("sampled_paths", sample.size)
                     put("projection", "RANKED_FILE_METADATA")

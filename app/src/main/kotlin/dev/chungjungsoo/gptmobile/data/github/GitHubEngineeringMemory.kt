@@ -168,6 +168,7 @@ class GitHubEngineeringMemory @Inject constructor(
         val failureGroups = candidates.values.filter { signature(it) != null }.groupBy { signature(it) }.mapValues { (_, records) ->
             records.mapNotNull { (it["source_receipt"] as? JsonPrimitive)?.contentOrNull }.distinct()
         }
+        val recoveryReplays = GitHubReviewRecoveryMemory.replayed(candidates.values.mapNotNull { it["inventory_recovery_observation"] as? JsonObject })
         val lookupText = candidates.mapValues { (_, record) ->
             listOfNotNull(signature(record), (record["error_code"] as? JsonPrimitive)?.contentOrNull, (record["content"] as? JsonPrimitive)?.contentOrNull).joinToString(" ")
         }
@@ -209,6 +210,8 @@ class GitHubEngineeringMemory @Inject constructor(
                 put("content", excerpt.take(limit))
                 if (excerpt.length > limit) put("content_excerpt_complete", false)
                 checkpoint?.let { put("saved_progress", GitHubEngineeringMemoryPolicy.resumeBrief(it)) }
+                val recovery = record["inventory_recovery_observation"] as? JsonObject
+                (recovery?.get("comparison") as? JsonPrimitive)?.contentOrNull?.let(recoveryReplays::get)?.let { put("historical_recovery", it) }
                 signature(record)?.let { key ->
                     val references = failureGroups[key].orEmpty()
                     put("failure_signature", key)
@@ -310,6 +313,7 @@ class GitHubEngineeringMemory @Inject constructor(
             root?.get("context_graph")?.let { put("context_graph", it) }
             receipt["error_code"]?.let { put("error_code", it) }
             signature?.let { put("failure_signature", it) }
+            GitHubReviewRecoveryMemory.observation(receipt)?.let { put("inventory_recovery_observation", it) }
         }
         workspace.saveProtectedSynthesisCheckpoint(key, chatId, scope, record, appendOnly = true, engineeringMemory = true)
     }

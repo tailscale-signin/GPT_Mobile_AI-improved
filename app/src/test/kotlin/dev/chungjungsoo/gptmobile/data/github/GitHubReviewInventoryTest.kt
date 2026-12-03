@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReviewInventoryTest {
@@ -78,6 +79,50 @@ class GitHubReviewInventoryTest {
             save = { key, value -> saved[key] = value },
             checkAuthority = { check(!denied) }
         )
+    }
+
+    @Test fun historicalInventoryRecoveryRequiresTwoIndependentlyDispatchedAndLinkedReplays() = runBlocking {
+        val fixture = Fixture(301)
+        val complete = fixture.collect()
+        val cached = fixture.collect()
+        val arguments = JsonObject(args + ("action" to JsonPrimitive("context")))
+        fun attempt(run: String, terminal: Boolean, result: JsonObject = complete, previous: String = "failure-$run") = buildJsonObject {
+            put("schema", "github.evidence.v1")
+            put("tool", "github_pr__selected")
+            put("repository", repository)
+            put("repository_role", "WRITE_DESTINATION")
+            put("source_run_id", run)
+            put("binding", "d".repeat(64))
+            put("receipt_id", if (terminal) "terminal-$run" else "failure-$run")
+            put("observed_at_ms", if (terminal) 2 else 1)
+            put("arguments", arguments)
+            put("authorization_revision_sha256", "e".repeat(64))
+            put("success", terminal)
+            put("trusted", true)
+            put("verification_eligible", true)
+            put("remote_mutation", false)
+            put("dispatched", true)
+            put("shared_result", false)
+            put("evidence_origin", "LIVE")
+            if (terminal) {
+                put("previous_attempt_ids", JsonArray(listOf(JsonPrimitive(previous))))
+                put("result", result)
+            } else {
+                put("error_code", "READ_DEADLINE")
+            }
+        }
+        val one = listOf(attempt("one", false), attempt("one", true))
+        val two = listOf(attempt("two", false), attempt("two", true, Fixture(301).collect()))
+        fun replays(receipts: List<JsonObject>) = GitHubReviewRecoveryMemory.replayed(receipts.mapNotNull(GitHubReviewRecoveryMemory::observation))
+        assertTrue(replays(one).isEmpty())
+        val corroborated = replays(one + two).values.single()
+        assertEquals(JsonPrimitive(2), corroborated["independent_runs"])
+        assertEquals(JsonPrimitive(head), corroborated["head_sha"])
+        assertTrue(replays(one + two + two.last()).isEmpty())
+        assertTrue(replays(one + two.first() + attempt("two", true, cached)).isEmpty())
+        assertTrue(replays(one + two.first() + attempt("two", true, previous = "failure-one")).isEmpty())
+        assertTrue(replays(one + two.first() + JsonObject(two.last() + ("shared_result" to JsonPrimitive(true)))).isEmpty())
+        assertTrue(replays(one + two.first() + JsonObject(two.last() + ("authorization_revision_sha256" to JsonPrimitive("a".repeat(64))))).isEmpty())
     }
 
     @Test fun largeInventoryReturnsMetadataAndCountsDistinctPathsIndependentlyOfSourceReview() = runBlocking {

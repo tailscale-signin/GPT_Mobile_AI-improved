@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1554ca5e04798fcdeb8693227c540326cfc1402a672b53279128f52480d94463",
+  "source_digest": "f213abba9b76f8653048cd2a60a1c96d1c48594c324892342423431e6be9d830",
   "file_count": 3472,
-  "indexed_line_count": 606231,
+  "indexed_line_count": 606269,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 289,
-      "indexed_line_count": 53786
+      "indexed_line_count": 53820
     },
     {
       "id": "agent_tools",
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 266,
-      "indexed_line_count": 45465
+      "indexed_line_count": 45469
     },
     {
       "id": "portable_domain",
@@ -1894,8 +1894,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "04574c244c5eeda2c055749b6208498fc560f350b8c60c0a866ed3c24a04a086",
-      "indexed_lines": 330
+      "sha256": "437c73abc2009b17b08d07a2dc98bf76b427bd36cb1d0c10f25c10844ffa2dbb",
+      "indexed_lines": 364
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/InterruptedConversationReport.kt",
@@ -14319,8 +14319,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "16b0a7d04bb4348f9b9a2ea3f41483d8ba5540f61bc1df018418049f6c5050be",
-      "indexed_lines": 1322
+      "sha256": "0df4920f93be7e5ab55ec278262fd72a6f4332dae9941c95cb8357371f5bdfe2",
+      "indexed_lines": 1326
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAligner.kt",

@@ -306,6 +306,8 @@ class AndroidVoiceCaptureTest {
 
     @Test fun transientSilencingDuringFirstReadDiscardsThatBufferAndKeepsTheRecorder() {
         val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val trace = VoiceDiagnosticTrace({ 10 }, { 1000 }, { true }, {})
+        fixture.capture.bindDiagnostics(trace.advance(1, reset = true))
         try {
             fixture.capture.start()
             var observations = 0
@@ -314,11 +316,18 @@ class AndroidVoiceCaptureTest {
                 fixture.observeSilence = { ++observations == 1 }
             }
             assertTrue(fixture.capture.read().isEmpty())
+            assertEquals(1L, trace.incidentFields()["voice_read_calls"])
+            assertEquals(0L, trace.incidentFields()["voice_captured_samples"])
+            assertEquals(0L, trace.incidentFields()["voice_nonzero_samples"])
             assertArrayEquals(FloatArray(1600) { .5f }, fixture.capture.read(), 0f)
+            assertEquals(2L, trace.incidentFields()["voice_read_calls"])
+            assertEquals(1600L, trace.incidentFields()["voice_captured_samples"])
+            assertEquals(1600L, trace.incidentFields()["voice_nonzero_samples"])
             assertEquals(1, fixture.recorderCreations)
             verify(fixture.record, never()).stop()
         } finally {
             fixture.capture.close()
+            trace.close()
         }
     }
 
@@ -340,6 +349,9 @@ class AndroidVoiceCaptureTest {
             val report = requireNotNull(IssueReportContext.fromFields("VOICE_STATE", trace.incidentFields(), 1000).diagnostics)
             assertEquals(JsonPrimitive(false), report.values["voice_silenced_system_mic_muted"])
             assertEquals(JsonPrimitive("IN_COMMUNICATION"), report.values["voice_silenced_audio_mode"])
+            assertEquals(JsonPrimitive(1), report.values["voice_read_calls"])
+            assertEquals(JsonPrimitive(0), report.values["voice_captured_samples"])
+            assertEquals(JsonPrimitive(0), report.values["voice_nonzero_samples"])
             assertTrue(dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics.SILENCED_INPUT_FEATURE in report.requiredServiceFeatures())
             probe.captureAttempt()
             assertFalse("voice_silenced_audio_mode" in trace.incidentFields())

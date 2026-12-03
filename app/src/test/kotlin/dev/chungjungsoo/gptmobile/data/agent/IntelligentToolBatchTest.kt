@@ -17,8 +17,8 @@ import org.junit.Test
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class IntelligentToolBatchTest {
     private fun call(id: String, name: String = "github_read", action: String? = null) = ProviderEvent.ToolCall(id, name, buildJsonObject { action?.let { put("action", it) } })
-    private fun tool(name: String) = object : AgentTool {
-        override val definition = AgentToolDefinition(name, "test", JsonObject(emptyMap()))
+    private fun tool(name: String, repo: String? = null) = object : AgentTool {
+        override val definition = AgentToolDefinition(name, "test", JsonObject(emptyMap()), githubSelectedRepository = repo)
         override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text(callId), false)
     }
 
@@ -128,6 +128,53 @@ class IntelligentToolBatchTest {
             progress = {}
         )
         assertTrue(afterWriteFailure.drop(1).all { it.errorCode == "DEPENDENCY_FAILED" && !it.dispatched })
+    }
+
+    @Test fun scopedWorkflowRunsSurviveAFailedInitialLookupOnlyForTheirBoundRepository() = runTest {
+        val context = call("context", "github_context__one", "resolve")
+        val head = "a".repeat(40)
+        val runs = ProviderEvent.ToolCall(
+            "runs",
+            "github_ci__one",
+            buildJsonObject {
+                put("action", "runs")
+                put("owner", "owner")
+                put("repo", "repo")
+                put("head_sha", head)
+                put("branch", "main")
+            }
+        )
+        fun plan(read: ProviderEvent.ToolCall, select: ProviderEvent.ToolCall = context, repository: String = "owner/repo") = planIntelligentBatch(
+            listOf(select, read),
+            mapOf(select.name to tool(select.name, "owner/repo"), read.name to tool(read.name, repository))
+        )
+        val nodes = plan(runs)
+        assertEquals(setOf(context.callId), nodes.last().dependencies)
+        assertTrue(nodes.last().failureDependencies.isEmpty())
+        val results = IntelligentToolBatch(AdaptiveBatchWindow(2)).execute(
+            nodes,
+            dispatch = {
+                if (it == context) ToolResultEnvelope.error(it.callId, "READ_DEADLINE", "Context read timed out") else tool(it.name).execute(it.callId, it.arguments)
+            },
+            completed = { _, _ -> },
+            progress = {}
+        )
+        assertTrue(results.first().isError)
+        assertFalse(results.last().isError)
+        val foreignContext = context.copy(
+            arguments = buildJsonObject {
+                put("action", "resolve")
+                put("repo", "elsewhere")
+            }
+        )
+        val guarded = listOf(
+            plan(runs.copy(arguments = JsonObject(runs.arguments - "head_sha"))),
+            plan(runs.copy(arguments = JsonObject(runs.arguments - "owner"))),
+            plan(runs.copy(name = "github_ci__two")),
+            plan(runs, repository = "owner/elsewhere"),
+            plan(runs, select = foreignContext)
+        )
+        for (case in guarded) assertEquals(setOf(context.callId), case.last().failureDependencies)
     }
 
     @Test fun admissionNeverRunsADependentWhosePrerequisiteWasDeferred() {

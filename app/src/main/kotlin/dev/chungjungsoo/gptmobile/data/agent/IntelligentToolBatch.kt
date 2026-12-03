@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery
 import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts
@@ -41,7 +42,7 @@ internal fun planIntelligentBatch(calls: List<ProviderEvent.ToolCall>, tools: Ma
     require(calls.map { it.callId }.distinct().size == calls.size)
     val nodes = mutableListOf<ToolBatchNode>()
     var barrier: String? = null
-    var firstContextBarrier: String? = null
+    var firstContext: ProviderEvent.ToolCall? = null
     var lastWorkspaceBarrier: String? = null
     fun action(call: ProviderEvent.ToolCall) = (call.arguments["action"] as? JsonPrimitive)?.content ?: when (GitHubOperationTool.operationName(call.name)) {
         "github_read" -> "ranges"
@@ -74,8 +75,8 @@ internal fun planIntelligentBatch(calls: List<ProviderEvent.ToolCall>, tools: Ma
             discovery || initialContext -> mutableSetOf()
             read &&
                 readBarrier != null &&
-                readBarrier == firstContextBarrier &&
-                GitHubOperationTool.immutableRead(call.name, call.arguments) &&
+                readBarrier == firstContext?.callId &&
+                (GitHubOperationTool.immutableRead(call.name, call.arguments) || independentlyScopedRuns(call, requireNotNull(firstContext), tools)) &&
                 "evidence_id" !in call.arguments -> mutableSetOf()
             independentOfSelection -> listOfNotNull(readBarrier).toMutableSet()
             else -> dependencies.toMutableSet()
@@ -86,16 +87,37 @@ internal fun planIntelligentBatch(calls: List<ProviderEvent.ToolCall>, tools: Ma
                 required += it.call.callId
             }
         }
-        // Keep scheduling order for context selection. Only a source read with
-        // its own immutable revision can proceed independently of that selection.
+        // Preserve ordering even for reads that carry their own target.
         nodes += ToolBatchNode(call, dependencies, read, required)
-        if (initialContext) firstContextBarrier = call.callId
+        if (initialContext) firstContext = call
         if (!read) {
             barrier = call.callId
             if (tool == null || !discovery && GitHubOperationTool.operationName(call.name) != "github_watch_checks") lastWorkspaceBarrier = call.callId
         }
     }
     return nodes
+}
+
+/** An explicitly addressed live run inventory can still execute after an initial context lookup fails. */
+private fun independentlyScopedRuns(call: ProviderEvent.ToolCall, context: ProviderEvent.ToolCall, tools: Map<String, AgentTool>): Boolean {
+    val args = call.arguments
+    if (GitHubOperationTool.operationName(call.name) != "github_ci" || args["action"] != JsonPrimitive("runs") || "view_cursor" in args) return false
+    val head = GitHubInventoryQuery.commitSha(args["head_sha"]) ?: return false
+    if (listOf("commit_sha", "ref").any { it in args && GitHubInventoryQuery.commitSha(args[it]) != head }) return false
+    if (call.name.substringAfter("__", "") != context.name.substringAfter("__", "")) return false
+    val repository = tools[call.name]?.definition?.githubSelectedRepository ?: return false
+    if (!repository.equals(tools[context.name]?.definition?.githubSelectedRepository, ignoreCase = true)) return false
+    val owner = (args["owner"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return false
+    val repo = (args["repo"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return false
+    if (!repository.equals("${owner.content}/${repo.content}", ignoreCase = true)) return false
+    return context.arguments.all { (key, value) ->
+        when (key) {
+            "action" -> value == JsonPrimitive("resolve")
+            "owner", "repo", "branch" -> args[key] == value
+            "ref", "commit_sha" -> GitHubInventoryQuery.commitSha(value) == head
+            else -> false
+        }
+    }
 }
 
 /** Revalidate a previously successful selection when a new read actually depends on it. */
@@ -149,7 +171,19 @@ internal fun recoveredPinnedRead(
     val key = toolRepeatKey(call)
     val limit = admission.repeatLimitSnapshots[call.callId]?.snapshot ?: return null
     if (limit.batchAdmissions != 0 || limit.priorAdmissions != limit.limit || used[key] != limit.limit) return null
-    val head = (call.arguments["commit_sha"] as? JsonPrimitive)?.content?.takeIf { it.matches(Regex("[a-f0-9]{40}")) } ?: return null
+    if ("view_cursor" in call.arguments || "evidence_id" in call.arguments) return null
+    val pinFields = when (GitHubOperationTool.operationName(call.name) to call.arguments["action"]) {
+        "github_context" to JsonPrimitive("checks") -> listOf("commit_sha", "ref")
+        "github_ci" to JsonPrimitive("runs") -> {
+            if ("head_sha" !in call.arguments && "commit_sha" !in call.arguments) return null
+            listOf("commit_sha", "head_sha", "ref")
+        }
+        else -> listOf("commit_sha")
+    }
+    val pins = pinFields.filter(call.arguments::containsKey).map { field ->
+        GitHubInventoryQuery.commitSha(call.arguments[field]) ?: return null
+    }
+    val head = pins.distinct().singleOrNull() ?: return null
     val repository = repositoryFor(call.name)?.takeIf { it.isNotBlank() } ?: return null
     val parts = repository.split('/')
     if (parts.size != 2 || parts.any(String::isBlank)) return null
@@ -208,7 +242,7 @@ internal fun recoveredPinnedRead(
         if (!listOf("owner", "repo").zip(parts).all { (field, value) -> (scope[field] as? JsonPrimitive)?.content.equals(value, true) }) continue
         val raw = ((response.retainedContent ?: response.content) as? ToolResultContent.Json)?.value as? JsonObject ?: continue
         val data = GitHubSemanticSummary.data(raw)
-        confirmed = data["commit_sha"] == JsonPrimitive(head) && raw["observationTruncated"] != JsonPrimitive(true) && data["observationTruncated"] != JsonPrimitive(true)
+        confirmed = GitHubInventoryQuery.commitSha(data["commit_sha"]) == head && raw["observationTruncated"] != JsonPrimitive(true) && data["observationTruncated"] != JsonPrimitive(true)
     }
     return call.callId.takeIf { confirmed && rejected == limit.limit }
 }

@@ -1176,8 +1176,7 @@ internal class AndroidVoiceCapture(
         requireCaptureNotSilenced(record, "capture_read", beforeRead = true)
         if (stopped) return FloatArray(0)
         val count = record.read(buffer, filled, buffer.size - filled, AudioRecord.READ_NON_BLOCKING)
-        val observedCount = count.coerceIn(0, buffer.size - filled)
-        diagnosticProbe?.read(observedCount, (filled until filled + observedCount).count { buffer[it] != 0.toShort() })
+        if (count <= 0) diagnosticProbe?.read(0, 0)
         if (count < 0 && !stopped) {
             val code = when (count) {
                 AudioRecord.ERROR_DEAD_OBJECT -> "MICROPHONE_DEAD_OBJECT"
@@ -1194,8 +1193,13 @@ internal class AndroidVoiceCapture(
         // The platform can change input policy during a nonblocking read.
         // If the first route settles, discard that buffer and read again on
         // the same recorder; it is not evidence of valid user speech.
-        if (!requireCaptureNotSilenced(record, "capture_read", beforeRead = true)) return FloatArray(0)
-        if (stopped) return FloatArray(0)
+        var accepted = 0
+        try {
+            if (!requireCaptureNotSilenced(record, "capture_read", beforeRead = true) || stopped) return FloatArray(0)
+            accepted = count
+        } finally {
+            diagnosticProbe?.read(accepted, (filled until filled + accepted).count { buffer[it] != 0.toShort() })
+        }
         capturedSamples += count
         filled += count
         if (stopped) return FloatArray(0)

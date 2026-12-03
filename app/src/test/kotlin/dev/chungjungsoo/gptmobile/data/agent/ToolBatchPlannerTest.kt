@@ -56,6 +56,46 @@ class ToolBatchPlannerTest {
         assertEquals(null, reopen(prior + confirmation.copy(results = listOf(observed.copy(sharedResult = true)))))
         assertEquals(null, reopen(prior.dropLast(1) + prior.last().copy(results = listOf(prior.last().results.single().copy(dispatched = true))) + confirmation))
         assertEquals(null, reopen(prior + confirmation + prior.first()))
+
+        fun reopenWith(name: String, args: JsonObject): String? {
+            val retry = call.copy(name = name, arguments = args)
+            val counts = mapOf(toolRepeatKey(retry) to 3)
+            val plan = planToolBatch(listOf(retry), 1, setOf(name), counts, emptySet(), 8) { it.name }
+            val attempts = prior.map { exchange ->
+                exchange.copy(calls = listOf(retry.copy(callId = exchange.calls.single().callId)))
+            }
+            return recoveredPinnedRead(listOf(ToolBatchNode(retry, emptySet(), true)), plan, counts, attempts + confirmation) { "o/r" }
+        }
+        val checks = buildJsonObject {
+            put("action", "checks")
+            put("ref", head.uppercase())
+        }
+        val runs = buildJsonObject {
+            put("action", "runs")
+            put("head_sha", head)
+            put("branch", "main")
+        }
+        assertEquals(call.callId, reopenWith(call.name, checks))
+        assertEquals(call.callId, reopenWith("github_ci__one", runs))
+        for (extra in listOf(
+            buildJsonObject { put("commit_sha", "b".repeat(40)) },
+            buildJsonObject { put("ref", "main") },
+            buildJsonObject { put("view_cursor", "saved") },
+            buildJsonObject { put("evidence_id", "saved") }
+        )) {
+            assertEquals(null, reopenWith(call.name, JsonObject(checks + extra)))
+            assertEquals(null, reopenWith("github_ci__one", JsonObject(runs + extra)))
+        }
+        assertEquals(
+            null,
+            reopenWith(
+                "github_ci__one",
+                buildJsonObject {
+                    put("action", "runs")
+                    put("ref", head)
+                }
+            )
+        )
     }
 
     @Test fun savedEvidencePaginationDoesNotConsumeTheSameInvocationRepeatLimit() {

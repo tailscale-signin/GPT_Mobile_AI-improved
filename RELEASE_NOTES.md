@@ -2,6 +2,9 @@
 
 ## GitHub Intelligence System 6.0
 
+- Explicitly repository-bound workflow run reads can continue when the initial context lookup fails. Commit-check and workflow-run retries recognize full SHA aliases after the same connection confirms the requested revision.
+- Microphone diagnostics count Android read attempts and exclude audio rejected during a route change from the captured-sample totals.
+
 - Each compiled requirement records its proof and evidence types. Unmapped clauses retain their original conditions. Repository index failures include a competing cause and a read-only observation that can rule out the initial explanation.
 
 - Large PR reviews save validated file pages against the exact base and head. A resumed review starts from the first missing page. A new user turn can reopen a timed-out read after its cooldown.

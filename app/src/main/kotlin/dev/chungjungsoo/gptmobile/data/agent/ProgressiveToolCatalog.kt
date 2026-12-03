@@ -458,7 +458,10 @@ class ProgressiveToolCatalog(
     @Synchronized
     internal fun focusRequirement(checkpoint: JsonObject?, mode: GitHubNextActionMode = GitHubNextActionMode.ACTIVE): Boolean {
         if (conversational || scopedRead || checkpoint == null) return false
-        val requirementFocus = GitHubRequirementToolFocus.next(checkpoint)\n        val focus = requirementFocus?.let {\n            if (mode == GitHubNextActionMode.ACTIVE) nextAction(checkpoint).focus ?: it else it\n        }
+        val requirementFocus = GitHubRequirementToolFocus.next(checkpoint)
+        val focus = requirementFocus?.let {
+            if (mode == GitHubNextActionMode.ACTIVE) nextAction(checkpoint).focus ?: it else it
+        }
         if (focus == null) {
             // WAIT/VERIFY has no acquisition target. Retire its old action projection
             // and allow the same criterion to be selected again after its blocker clears.

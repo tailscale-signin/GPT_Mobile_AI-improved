@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import json
+import re
 import subprocess
 import time
 import uuid
@@ -49,25 +50,47 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--gradle', default=str(ROOT / 'gradlew'))
+    parser.add_argument('--pr-number', type=int)
+    parser.add_argument('--pr-base-sha')
+    parser.add_argument('--pr-head-sha')
     args = parser.parse_args()
     sha = git('rev-parse', 'HEAD')
     if git('status', '--porcelain'):
         parser.error('A clean checkout is required to bind the run to its tested revision.')
+    pr_fields = (args.pr_number, args.pr_base_sha, args.pr_head_sha)
+    if any(value is not None for value in pr_fields):
+        if (not args.pr_number or args.pr_number < 1 or not re.fullmatch('[0-9a-f]{40}', args.pr_base_sha or '')
+                or args.pr_head_sha != sha):
+            parser.error('Provide a positive PR number, a full base SHA and the checked-out head SHA together.')
+    build_script = (ROOT / 'app/build.gradle.kts').read_text()
+    build = {'version_name': re.search(r'versionName = "([^"]+)"', build_script)[1],
+             'version_code': int(re.search(r'versionCode = (\d+)', build_script)[1])}
     started = time.time_ns()
     command = [args.gradle, ':app:testDebugUnitTest', '--rerun']
     for selector in SCENARIOS.values():
         command += ['--tests', PACKAGE + selector]
-    run = subprocess.run(command, cwd=ROOT, check=False)
+    launch_error = None
+    try:
+        exit_code = subprocess.run(command, cwd=ROOT, check=False).returncode
+    except OSError as error:
+        exit_code = None
+        launch_error = type(error).__name__
     stable = git('rev-parse', 'HEAD') == sha and not git('status', '--porcelain')
-    results = {name: outcome(selector, started) if stable else 'SOURCE_CHANGED' for name, selector in SCENARIOS.items()}
+    if not stable or launch_error:
+        state = 'SOURCE_CHANGED' if not stable else 'NOT_EXECUTED'
+        results = dict.fromkeys(SCENARIOS, state)
+    else:
+        results = {name: outcome(selector, started) for name, selector in SCENARIOS.items()}
     report = {'suite': 'github.engine5.regression.v1', 'capture_id': str(uuid.uuid4()),
               'captured_at': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'repository': 'tailscale-signin/GPT_Mobile_AI-improved',
               'source_sha': sha, 'tested_sha': sha if stable and any(s in ('PASSED', 'FAILED') for s in results.values()) else None,
-              'scope': 'ANDROID_JVM_FIXTURES', 'gradle_exit_code': run.returncode, 'scenarios': results,
+              'build': build, 'pr': {'number': args.pr_number, 'base_sha': args.pr_base_sha, 'head_sha': args.pr_head_sha,
+                                     'scope': 'CALLER_SUPPLIED_PR' if args.pr_number else 'CHECKOUT_ONLY'},
+              'scope': 'ANDROID_JVM_FIXTURES', 'gradle_exit_code': exit_code, 'gradle_launch_error': launch_error, 'scenarios': results,
               'completeness': 'COMPLETE' if stable and all(s in ('PASSED', 'FAILED') for s in results.values()) else 'PARTIAL',
               'provider_tokens': None, 'live_github_calls': None}
     args.output.write_text(json.dumps(report, indent=2) + '\n')
-    return 0 if run.returncode == 0 and all(s == 'PASSED' for s in results.values()) else 1
+    return 0 if exit_code == 0 and all(s == 'PASSED' for s in results.values()) else 1
 
 
 if __name__ == '__main__':

@@ -4,7 +4,7 @@ import unittest
 
 from benchmarks.github_intelligence import (
     CASE_CONTRACT_SCHEMA, EVIDENCE_POLICY, RUBRIC, criterion_evidence,
-    score, terminal_completion_evidence,
+    score, terminal_completion_evidence, criterion_token_usage,
 )
 
 
@@ -62,6 +62,72 @@ class IntelligenceReceiptQualificationTest(unittest.TestCase):
                 criterion = criterion_evidence(job, 'unfamiliar_bug')
                 job['data']['final_report']['terminal_receipt'][field] = value
                 self.assertFalse(terminal_completion_evidence(job, criterion))
+
+
+    def token_usage_fixture(self):
+        job = self.job()
+        job['request'] = {'execution_binding_id': 'binding', 'acceptance': [
+            {'id': 'unfamiliar_bug'}, {'id': 'second'}]}
+        data = job['data']
+        verification = data['completion_verification']
+        verification['passed'] = True
+        verification['requirements'].append(dict(verification['requirements'][0], id='second'))
+        verdict = copy.deepcopy(data['criterion_receipts']['unfamiliar_bug'])
+        verdict['receipt'] = {'receipt_id': 'ev_' + 'd' * 24, 'sha256': 'd' * 64}
+        data['criterion_receipts']['second'] = verdict
+        verification['criterion_receipts'] = copy.deepcopy(data['criterion_receipts'])
+        data['final_report']['terminal_receipt'].update(required_criteria=2, verified_criteria=2)
+        attempts = [
+            {'attempt_id': f'attempt_{index:032x}', 'job_id': job['id'], 'binding_id': 'binding',
+             'job_revision': 6, 'dispatched': True, 'state': 'COMPLETED',
+             'identity_status': 'VERIFIED', 'http_status': 200,
+             'response_ref': {'result_ref': 'artifact_' + 'e' * 40, 'sha256': 'f' * 64},
+             'usage': {'total_tokens': tokens}}
+            for index, tokens in enumerate((30, 50))]
+        return job, attempts, {'complete': True, 'expected': 2, 'observed': 2}
+
+    def test_token_cost_requires_distinct_current_verified_criteria_and_complete_usage(self):
+        job, attempts, scan = self.token_usage_fixture()
+        result = criterion_token_usage(job, attempts, scan)
+        self.assertEqual('MEASURED', result['status'])
+        self.assertEqual(2, result['verified_criteria'])
+        self.assertEqual(40, result['tokens_per_verified_criterion'])
+        self.assertEqual(2, result['observed_measured_attempts'])
+        self.assertEqual(0, result['observed_unmeasured_attempts'])
+        for invalid in (None, True, -1, '50', 1.5):
+            with self.subTest(invalid=invalid):
+                attempts[1]['usage']['total_tokens'] = invalid
+                result = criterion_token_usage(job, attempts, scan)
+                self.assertEqual('NOT_MEASURED', result['status'])
+                self.assertIsNone(result['tokens_per_verified_criterion'])
+                self.assertEqual(1, result['observed_unmeasured_attempts'])
+
+    def test_token_cost_refuses_stale_duplicate_or_incomplete_evidence(self):
+        for fault in ('checkpoint', 'duplicate_attempt', 'duplicate_criterion', 'duplicate_verdict',
+                      'incomplete_scan', 'empty_criteria', 'unknown_outcome', 'partial_task'):
+            with self.subTest(fault=fault):
+                job, attempts, scan = self.token_usage_fixture()
+                if fault == 'checkpoint':
+                    job['revision'] += 1
+                elif fault == 'duplicate_attempt':
+                    attempts[1] = copy.deepcopy(attempts[0])
+                elif fault == 'duplicate_criterion':
+                    job['request']['acceptance'][1]['id'] = 'unfamiliar_bug'
+                elif fault == 'duplicate_verdict':
+                    verdicts = job['data']['criterion_receipts']
+                    verdicts['second'] = copy.deepcopy(verdicts['unfamiliar_bug'])
+                    job['data']['completion_verification']['criterion_receipts'] = copy.deepcopy(verdicts)
+                elif fault == 'incomplete_scan':
+                    scan['complete'] = False
+                elif fault == 'empty_criteria':
+                    job['request']['acceptance'] = []
+                elif fault == 'unknown_outcome':
+                    attempts[1]['state'] = 'UNKNOWN_OUTCOME'
+                else:
+                    job['state'] = 'NEEDS_INPUT'
+                result = criterion_token_usage(job, attempts, scan)
+                self.assertEqual('NOT_MEASURED', result['status'])
+                self.assertIsNone(result['tokens_per_verified_criterion'])
 
 
 class IntelligenceEvidencePolicyTest(unittest.TestCase):

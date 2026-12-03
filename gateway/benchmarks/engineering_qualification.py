@@ -250,6 +250,7 @@ def snapshot(service, principal, job_id, scenario):
             'duplicate_write_measurement': 'REPEATED_IDENTICAL_DISPATCH_INTENTS' if duplicates is not None else 'NOT_MEASURED',
             'false_completion': false_completion, 'elapsed_seconds': max(0, job.get('finished_at', service.store.now()) - job['created_at']),
             'tokens': tokens, 'measurement_complete': complete_records,
+            'criterion_token_usage': github_intelligence.criterion_token_usage(job, attempts, scan.get('attempts')),
             'evidence_scan': scan, 'comparison_route': comparison_route,
             'selected_route_verified': route_verified and complete_records,
             'required_scenario_signal_observed': bool(signals[scenario]),

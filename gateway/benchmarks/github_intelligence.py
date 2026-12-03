@@ -114,6 +114,46 @@ def terminal_completion_evidence(job, criterion):
             and receipt.get('remaining_criteria') == 0)
 
 
+def criterion_token_usage(job, attempts, scan):
+    """Whole-task token cost per distinct verified criterion, not token attribution."""
+    from benchmarks.github_intelligence_targets import accepted_provider_posts
+
+    dispatched = [row for row in attempts if row.get('dispatched') is True]
+    usage = [(row.get('usage') or {}).get('total_tokens') for row in dispatched]
+    measured = [value for value in usage if type(value) is int and 0 <= value <= 2**63 - 1]
+    result = {'schema': 'gateway.criterion-token-usage.v1', 'status': 'NOT_MEASURED',
+              'observed_dispatched_attempts': len(dispatched), 'observed_measured_attempts': len(measured),
+              'observed_unmeasured_attempts': len(dispatched) - len(measured),
+              'verified_criteria': None, 'tokens_per_verified_criterion': None}
+    verification = job['data'].get('completion_verification') or {}
+    expected = job['request'].get('acceptance') or []
+    rows = verification.get('requirements') or []
+    if (not isinstance(expected, list) or not isinstance(rows, list)
+            or not expected or any(not isinstance(row, dict) or not isinstance(row.get('id'), str)
+                                   or not row['id'] for row in expected + rows)):
+        return result
+    ids = [row['id'] for row in expected]
+    observed_ids = [row['id'] for row in rows]
+    if len(set(ids)) != len(ids) or len(observed_ids) != len(ids) or set(observed_ids) != set(ids):
+        return result
+    terminal = (job['data'].get('final_report') or {}).get('terminal_receipt') or {}
+    if verification.get('passed') is not True or terminal.get('required_criteria') != len(ids):
+        return result
+    if not all(terminal_completion_evidence(job, criterion_evidence(job, ident)) for ident in ids):
+        return result
+    verdicts = verification['criterion_receipts']
+    if len({verdicts[ident]['receipt']['receipt_id'] for ident in ids}) != len(ids):
+        return result
+    result['verified_criteria'] = len(ids)
+    # Complete, uniquely fenced provider receipts are required, including any
+    # retries. Unknown outcomes and pre-dispatch rows are not priced as zero.
+    if (accepted_provider_posts(job, attempts, scan) != len(dispatched)
+            or not measured or len(measured) != len(dispatched)):
+        return result
+    result.update(status='MEASURED', tokens_per_verified_criterion=sum(measured) / len(ids))
+    return result
+
+
 def case_observations(job, scenario, signal, completed):
     request, data = job['request'], job['data']
     admission = data.get('admission') or {}

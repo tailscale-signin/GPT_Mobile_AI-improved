@@ -12,9 +12,61 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkProviderOutcomeTest {
+    @Test fun splitConfigurationEventsRetainActualFormatAndRequestBudget() = runTest {
+        val schema = BenchmarkFixtureSchemas.basicJson
+        val digest = benchmarkHash(schema)
+        val sample = runner(
+            ProviderEvent.RequestConfigured(requestedOutputTokens = 2048, effectiveOutputTokens = 1024, reasoningEffort = "low"),
+            ProviderEvent.RequestConfigured(responseFormatMode = "JSON_SCHEMA_STRICT", responseSchemaDigest = digest, responseSchemaContract = "CHAT_COMPLETIONS", responseFormatDigest = benchmarkHash("wire:$schema")),
+            ProviderEvent.RequestConfigured(serializedOutputTokens = 512),
+            ProviderEvent.TextDelta(BenchmarkFixtureSchemas.expectedBasicJson),
+            ProviderEvent.Completed
+        ).run(test().copy(category = "json", expected = BenchmarkFixtureSchemas.expectedBasicJson, responseSchemaJson = schema), false)
+        assertEquals(BenchmarkOutcome.PASSED, sample.outcome)
+        assertEquals(2048, sample.requestedOutputTokens)
+        assertEquals(1024, sample.effectiveRequestOutputTokens)
+        assertEquals("low", sample.requestedReasoningEffort)
+        assertEquals(digest, sample.adapterRequestSettings["responseSchemaDigest"])
+        assertEquals("512", sample.adapterRequestSettings["serializedOutputTokens"])
+        assertEquals("JSON_SCHEMA_STRICT", sample.adapterRequestSettings["responseFormatMode"])
+        val roundSettings = sample.rounds.single().requestSettings.flatMap { it.fields.entries }.associate { it.toPair() }
+        assertEquals("1024", roundSettings["effectiveOutputTokens"])
+        assertEquals(digest, roundSettings["responseSchemaDigest"])
+    }
+
+    @Test fun closedSchemaRejectionRetainsTypedEvidenceAcrossProviderExceptionWithoutInventingGeneration() = runTest {
+        val schema = BenchmarkFixtureSchemas.basicJson
+        val sample = runner(
+            ProviderEvent.Failed(
+                "Provider rejected the generated response schema",
+                errorCode = "HTTP_400",
+                failureDetails = buildJsonObject {
+                    put("http_status", 400)
+                    put("payload_contract", "CHAT_COMPLETIONS")
+                    put("provider_schema_rejection", true)
+                    put("provider_request_rejected", true)
+                    put("server_request_id", "private-identifier")
+                    put("message", "private-provider-prose")
+                }
+            )
+        ).run(test().copy(category = "json", expected = BenchmarkFixtureSchemas.expectedBasicJson, responseSchemaJson = schema), false)
+        assertEquals("BENCHMARK_RESPONSE_SCHEMA_REJECTED", sample.failureCategory)
+        assertEquals("benchmark", sample.failure?.owner)
+        assertEquals(false, sample.requestAdmitted)
+        assertEquals(true, sample.requestDispatched)
+        assertEquals(false, sample.terminalReceived)
+        assertEquals(400, sample.providerHttpStatus)
+        assertFalse(sample.knownExecuted())
+        assertNull(sample.validation)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(benchmarkHash(schema)), sample.failure?.providerFailureDetails?.get("benchmark_response_schema_digest"))
+        assertFalse(sample.failure?.providerFailureDetails.toString().contains("private"))
+        assertTrue(sample.copy(cleanupReceipt = "not_required").confirmedSchemaRequestRejection())
+    }
+
     @Test fun reasoningCodeDoesNotInventDispatchEvidenceForEarlierAttempts() = runTest {
         val sample = runner(
             ProviderEvent.Failed(

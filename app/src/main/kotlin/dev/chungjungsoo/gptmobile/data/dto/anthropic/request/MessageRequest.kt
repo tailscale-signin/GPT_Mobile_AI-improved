@@ -60,7 +60,11 @@ data class MessageRequest(
 
     @SerialName("tool_choice")
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val toolChoice: AnthropicToolChoice? = null
+    val toolChoice: AnthropicToolChoice? = null,
+
+    @SerialName("output_config")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val outputConfig: JsonObject? = null
 )
 
 @Serializable

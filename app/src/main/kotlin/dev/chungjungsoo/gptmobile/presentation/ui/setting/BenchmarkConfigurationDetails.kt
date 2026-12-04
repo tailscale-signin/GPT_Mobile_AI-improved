@@ -16,6 +16,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkProfileSettings
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkAcceleratorEvidence
+import dev.chungjungsoo.gptmobile.data.benchmark.primaryFailure
 import dev.chungjungsoo.gptmobile.data.localruntime.GenerationConfigReceipt
 
 /** Evidence is inspected one case at a time; no current profile value replaces a saved observation. */
@@ -28,8 +29,11 @@ internal fun BenchmarkConfigurationDetails(run: BenchmarkRun) {
         if (readiness == null) Text("Readiness preflight: Not recorded", style = MaterialTheme.typography.bodySmall)
         readiness?.let { observed ->
             Text("Readiness: ${if (observed.ready) "Required checks passed" else "Required checks incomplete or failed"}", style = MaterialTheme.typography.titleSmall)
+            observed.primaryFailure()?.let { failure ->
+                Text("Primary readiness failure: ${failure.code} · ${failure.stage}\n${failure.message}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
             observed.checks.forEach { check -> Text("${check.id}: ${check.status.name.lowercase()} · ${benchmarkMetricText(check.durationMs?.toDouble(), "ms", 0)}${check.detail?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.bodySmall) }
-            Text("Structured mode: ${run.structuredOutputMode?.name ?: "Unknown"} · original native failure retained: ${observed.nativePrimaryFailureRetained}", style = MaterialTheme.typography.bodySmall)
+            Text("Structured mode: ${run.structuredOutputMode?.name ?: "Unknown"} · original structured-output failure retained: ${observed.nativePrimaryFailureRetained}", style = MaterialTheme.typography.bodySmall)
             if (observed.probes.isNotEmpty()) Text("Preflight probes have separate request identities and are excluded from official case grades.", style = MaterialTheme.typography.labelSmall)
             observed.probes.forEach { probe ->
                 val sample = probe.sample
@@ -41,6 +45,7 @@ internal fun BenchmarkConfigurationDetails(run: BenchmarkRun) {
                     "fail"
                 }
                 Text("Probe ${probe.id} · ${probe.structuredOutputMode} · $status · ${sample?.failure?.code ?: sample?.failureCategory ?: sample?.outcome?.name ?: "No terminal sample recorded"}", style = MaterialTheme.typography.bodySmall)
+                (sample?.failure?.message ?: sample?.error)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
         if (run.samples.isEmpty()) {

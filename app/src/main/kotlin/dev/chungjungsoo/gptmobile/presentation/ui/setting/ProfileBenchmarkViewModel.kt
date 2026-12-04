@@ -32,8 +32,11 @@ import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkConfigKey
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkEngineeringComparisons
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkHash
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkProfileConfigurationIssue
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkRetryBatch
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSnapshot
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSuite
+import dev.chungjungsoo.gptmobile.data.benchmark.replayManifestIssue
+import dev.chungjungsoo.gptmobile.data.benchmark.supportsCurrentSuiteRetry
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentRunDao
@@ -822,9 +825,15 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
         if (!execution.isRunning) execution.resumeBatch(batchId)
     }
 
-    fun retryFailed(batchId: String, requestedPolicy: BenchmarkExecutionPolicy? = null) {
-        if (execution.isRunning) return
+    fun runFailedWithCurrentSuite(batchId: String) = retryFailed(batchId, currentSuite = true)
+
+    fun retryFailed(batchId: String, requestedPolicy: BenchmarkExecutionPolicy? = null, currentSuite: Boolean = false) {
+        if (execution.isRunning || !mutableReady.value) return
         val previous = batches.value.firstOrNull { it.id == batchId } ?: return
+        if (currentSuite && !previous.supportsCurrentSuiteRetry()) {
+            mutableError.value = "Start this audit from its own controls to accept a new plan. The saved experiment remains available."
+            return
+        }
         previous.engineeringPlan?.let { plan ->
             // A manual retest is a new experiment. It cannot replace only the losing side of an old pair.
             startEngineeringBenchmark(
@@ -832,6 +841,13 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
                 (requestedPolicy ?: plan.executionPolicy) == BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1, plan.preset, plan.repositoryFullName, plan.baseSha, plan.taskPack, plan.budget, plan.externalTransport, plan.githubConnectionUid
             )
             return
+        }
+        if (!currentSuite) {
+            previous.replayManifestIssue()?.let { issue ->
+                mutableError.value = "$issue The saved suite cannot be replayed. " +
+                    if (previous.supportsCurrentSuiteRetry()) "Choose Run current suite to start a new linked experiment." else "Start a new audit from its own controls."
+                return
+            }
         }
         val now = System.currentTimeMillis()
         val policy = requestedPolicy ?: previous.executionPolicy ?: BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1
@@ -848,13 +864,14 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
             mutableError.value = "No failed profile is eligible for a new run. Check the selected profile and any recorded cooldown."
             return
         }
-        val next = previous.copy(
-            id = UUID.randomUUID().toString(), createdAt = System.currentTimeMillis(), state = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchState.QUEUED,
-            activeOrdinal = null, endedAt = null, stopOrigin = null, retryOfBatchId = previous.id, storageWarning = null,
-            localEnvironment = localEnvironment.value, executionPolicy = policy,
-            items = failed.mapIndexed { ordinal, item -> item.copy(ordinal = ordinal, runId = UUID.randomUUID().toString(), retryOfRunId = item.runId, state = BenchmarkQueueState.QUEUED, failure = null, startedAt = null, endedAt = null, activeCaseId = null, completedCases = 0) }
-        )
-        execution.startBatch(next)
+        val next = try {
+            benchmarkRetryBatch(previous, failed, now, localEnvironment.value, policy, currentSuite)
+        } catch (failure: IllegalArgumentException) {
+            mutableError.value = safeMessage(failure)
+            return
+        }
+        mutableError.value = null
+        if (execution.startBatch(next) == null) mutableError.value = "Another benchmark owns execution. This retest has not been queued."
     }
 
     fun moveSelectedProfile(uid: String, offset: Int) {

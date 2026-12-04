@@ -37,6 +37,10 @@ internal fun BenchmarkResultCard(result: BenchmarkResultPresentation) {
             Text("Latest attempt: ${benchmarkAttemptStatus(run, result.status)}", style = MaterialTheme.typography.titleSmall)
             Text("${run?.model ?: result.latestQueueItem?.profile?.model ?: "No recorded attempt"} · ${benchmarkResultDate(run?.startedAt ?: result.latestQueueItem?.startedAt)}", style = MaterialTheme.typography.labelMedium)
             Text("${result.mode.label} · ${result.executionPolicy?.label ?: "Unknown request policy (historical)"}", style = MaterialTheme.typography.labelSmall)
+            if (result.setupFailure != null) {
+                Text("Setup failed before benchmark cases started.", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                Text("Readiness requests are recorded separately. Model quality and speed have not been measured.", style = MaterialTheme.typography.bodySmall)
+            }
             BenchmarkRuntimeSummary(run)
             run?.let { BenchmarkPreparationDetails(it) }
             if (result.mode == BenchmarkMode.GITHUB_INTEGRATION) {
@@ -50,7 +54,16 @@ internal fun BenchmarkResultCard(result: BenchmarkResultPresentation) {
                 )
             }
             val ranked = result.attemptScore?.takeIf { it.verified && it.overall?.isFinite() == true }
-            Text(if (ranked == null) "Provisional · Unranked" else "Verified overall score", style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (result.setupFailure != null) {
+                    "Not measured · Unranked"
+                } else if (ranked == null) {
+                    "Provisional · Unranked"
+                } else {
+                    "Verified overall score"
+                },
+                style = MaterialTheme.typography.titleSmall
+            )
             Text("Overall: ${ranked?.overall?.let { benchmarkMetricText(it, "/ 100", 1) } ?: "Not available"}", style = MaterialTheme.typography.bodyMedium)
             BenchmarkIntelligenceHeadline(result)
             result.scenarios?.takeIf { it.planned > 0 }?.let { scenarios ->
@@ -70,7 +83,7 @@ internal fun BenchmarkResultCard(result: BenchmarkResultPresentation) {
                 Text("Attempt coverage: not recorded", style = MaterialTheme.typography.bodySmall)
             }
             val lastFailure = run?.samples?.lastOrNull { !it.dispositionOnly && (it.failure != null || it.failureCategory != null) }
-            val failure = run?.preparation?.failure ?: result.failure
+            val failure = result.failure
             if (run?.cancellationOrigin == BenchmarkStopOrigin.USER_STOP) {
                 Text("Stopped by you. Retained evidence stays available; unstarted cases are not failed answers.", style = MaterialTheme.typography.bodySmall)
             } else if (failure != null || lastFailure != null || run?.stoppedReason != null) {

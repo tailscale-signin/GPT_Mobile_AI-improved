@@ -6,6 +6,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DynamicScoreEngineTest {
+    @Test fun currentSuiteSeparatesActualStructuredWireFormatsAndPreservesHistoricalCohorts() {
+        val original = run("profile", 150)
+        val native = original.copy(
+            suiteVersion = 15,
+            samples = original.samples.map {
+                it.copy(adapterRequestSettings = mapOf("responseSchemaDigest" to "a".repeat(64), "responseSchemaContract" to "CHAT_COMPLETIONS", "responseFormatMode" to "JSON_SCHEMA_STRICT", "responseFormatDigest" to "b".repeat(64)))
+            }
+        )
+        val prompt = native.copy(
+            samples = native.samples.map {
+                it.copy(adapterRequestSettings = it.adapterRequestSettings - "responseFormatDigest" + ("responseFormatMode" to "PROMPT_ONLY"))
+            }
+        )
+        assertTrue(DynamicScoreEngine.cohort(native) != DynamicScoreEngine.cohort(prompt))
+        assertEquals(DynamicScoreEngine.cohort(native.copy(suiteVersion = 14)), DynamicScoreEngine.cohort(prompt.copy(suiteVersion = 14)))
+    }
+
     @Test fun appAuditRecordsCannotEnterOrRescaleTheModelScorePopulation() {
         val model = run("model", 150)
         val malformedImportedAudit = run("app-audit", 999999).copy(mode = BenchmarkMode.APP_AUDIT)

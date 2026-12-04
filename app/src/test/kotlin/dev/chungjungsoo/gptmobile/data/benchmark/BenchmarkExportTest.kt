@@ -24,7 +24,7 @@ class BenchmarkExportTest {
             fixtureContentHash = test.contentHash, validatorVersion = test.validatorVersion,
             validation = BenchmarkValidationResult(test.validatorVersion, true), evidenceScope = "SYNTHETIC_BENCHMARK"
         )
-        val run = BenchmarkRun("run", "profile", "Profile", "OPENAI", "model", "configuration", false, BenchmarkMode.STANDARD, 1, listOf(observed), finished = false, suiteVersion = 14, measurementVersion = 4, plannedTrials = plan.size, caseManifest = plan, fixtureRotationSeed = 0, executionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1)
+        val run = BenchmarkRun("run", "profile", "Profile", "OPENAI", "model", "configuration", false, BenchmarkMode.STANDARD, 1, listOf(observed), finished = false, suiteVersion = BenchmarkSuiteRegistry.VERSION, measurementVersion = 4, plannedTrials = plan.size, caseManifest = plan, fixtureRotationSeed = 0, executionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1)
         val snapshot = DynamicScoreEngine.snapshot(listOf(run), 1, 101, mapOf("profile" to "configuration"))
         val projected = benchmarkExportComparisonRun(run)
         assertTrue(benchmarkRunSelection(listOf(run), snapshot, null).single().hasMeasuredCapability)

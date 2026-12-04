@@ -114,9 +114,13 @@ class BenchmarkRunner(
     }
 
     private suspend fun runOnce(test: BenchmarkCase, supportsTools: Boolean, limitMs: Long): BenchmarkSample {
-        if (test.category == "json" || test.id.startsWith("intelligence-batch-")) {
-            val expected = test.expected ?: "{\"status\":\"ready\",\"count\":3,\"items\":[\"red\",\"green\",\"blue\"]}"
-            if (runCatching { Json.parseToJsonElement(expected) }.isFailure) return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.ERROR, error = "FIXTURE_INVALID: Expected JSON cannot be parsed; no model request was sent.", failureCategory = "FIXTURE_INVALID", requestDispatched = false, workload = test.workload)
+        benchmarkFixtureSchemaIssue(test)?.let { issue ->
+            return BenchmarkSample(
+                test.id, test.label, test.category, BenchmarkOutcome.ERROR,
+                error = issue, failureCategory = "FIXTURE_INVALID", runtimeStage = "fixture_validation",
+                requestDispatched = false, requestAdmitted = false, workload = test.workload,
+                failure = BenchmarkFailure("FIXTURE_INVALID", "fixture_validation", issue, owner = "benchmark", scope = "request", failureScope = BenchmarkFailureScope.REQUEST, recoveryAction = BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES)
+            )
         }
         if (test.imageCode != null && test.attachments.none { it.mimeType.startsWith("image/") }) {
             return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.ERROR, error = "Required diagnostic image was not prepared; no provider request sent.", failureCategory = "FIXTURE_INPUT", requestDispatched = false, workload = test.workload)
@@ -161,6 +165,7 @@ internal fun benchmarkManifestIssue(suite: List<BenchmarkCase>): String? {
     val seen = mutableSetOf<String>()
     val all = ids.toSet()
     for (test in suite) {
+        benchmarkFixtureSchemaIssue(test)?.let { return it }
         if (test.engineeringBudget?.valid() == false) return "FIXTURE_INVALID: Invalid engineering budget."
         if (test.dependsOn.any { it !in all }) return "FIXTURE_INVALID: A required predecessor is missing."
         if (test.dependsOn.any { it !in seen }) return "FIXTURE_INVALID: Case order contains a forward or cyclic dependency."

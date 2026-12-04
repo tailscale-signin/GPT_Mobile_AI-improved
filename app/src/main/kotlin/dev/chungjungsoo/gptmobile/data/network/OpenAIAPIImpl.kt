@@ -502,7 +502,7 @@ class OpenAIAPIImpl @Inject constructor(
             val errorBody = readProviderErrorBody(response, if (free != null) 16_384 else 256 * 1024)
             val structuredFailure = structuredProviderFailure(errorBody, response.status.value)
             val waitRefusal = providerRateLimitWaitRefusal(config, commandId, dispatchRetryGuard.remoteOutcomeUnknown || receivedGatewayToolActivity, receivedAssistantPayload, response.headers["X-Gateway-Job-ID"], structuredFailure)
-            val failureDetails = JsonObject(
+            val rejectionDetails = JsonObject(
                 kotlinx.serialization.json.buildJsonObject {
                     put("failed_stage", "model_invocation")
                     put("http_status", response.status.value)
@@ -518,7 +518,20 @@ class OpenAIAPIImpl @Inject constructor(
                         response.headers::get
                     )
             )
-            val retainedGatewayAttempts = hasRetainedGatewayAttempts(failureDetails)
+            val retainedGatewayAttempts = hasRetainedGatewayAttempts(rejectionDetails)
+            val failureDetails = providerSchemaRejectionBoundary(
+                rejectionDetails,
+                response.status.value,
+                receivedPayload = receivedAssistantPayload || receivedGatewayToolActivity,
+                remoteOutcomeUnknown = dispatchRetryGuard.remoteOutcomeUnknown,
+                gatewayBound = commandId != null ||
+                    config.requireGatewayConversation ||
+                    config.gatewayConversationSync ||
+                    config.gatewayConversationId != null ||
+                    config.gatewayConversationKey != null ||
+                    response.headers["X-Gateway-Job-ID"] != null ||
+                    retainedGatewayAttempts
+            )
             // Error responses also own durable job identity. Publish trusted headers
             // before any saved-result lookup which may itself lose connectivity.
             gatewayResponseMetadata { response.headers[it] }?.let { metadata ->
@@ -1106,12 +1119,25 @@ class OpenAIAPIImpl @Inject constructor(
             val errorBody = readProviderErrorBody(response, 256 * 1024)
             val structuredFailure = structuredProviderFailure(errorBody, response.status.value)
             val waitRefusal = providerRateLimitWaitRefusal(effectiveConfig, commandId, dispatchRetryGuard.remoteOutcomeUnknown, receivedResponsePayload, response.headers["X-Gateway-Job-ID"], structuredFailure)
-            val failureDetails = JsonObject(
-                mapOf("failed_stage" to JsonPrimitive("model_invocation")) +
+            val rejectionDetails = JsonObject(
+                mapOf("failed_stage" to JsonPrimitive("model_invocation"), "http_status" to JsonPrimitive(response.status.value)) +
                     ProviderRejectionDiagnostics.response(response.status.value, errorBody, ProviderRejectionDiagnostics.Contract.OPENAI_RESPONSES, endpoint) +
                     structuredFailure.orEmpty()
             )
-            val retainedGatewayAttempts = hasRetainedGatewayAttempts(failureDetails)
+            val retainedGatewayAttempts = hasRetainedGatewayAttempts(rejectionDetails)
+            val failureDetails = providerSchemaRejectionBoundary(
+                rejectionDetails,
+                response.status.value,
+                receivedPayload = receivedResponsePayload,
+                remoteOutcomeUnknown = dispatchRetryGuard.remoteOutcomeUnknown,
+                gatewayBound = commandId != null ||
+                    effectiveConfig.requireGatewayConversation ||
+                    effectiveConfig.gatewayConversationSync ||
+                    effectiveConfig.gatewayConversationId != null ||
+                    effectiveConfig.gatewayConversationKey != null ||
+                    response.headers["X-Gateway-Job-ID"] != null ||
+                    retainedGatewayAttempts
+            )
             providerBudgetFailure(
                 errorBody,
                 response.status.value,

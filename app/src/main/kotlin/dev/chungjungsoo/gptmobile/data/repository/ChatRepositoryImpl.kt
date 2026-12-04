@@ -828,7 +828,7 @@ class ChatRepositoryImpl(
         val requested = kotlinx.coroutines.currentCoroutineContext()[BenchmarkRequestContext] ?: BenchmarkRequestContext()
         val schema = requested.responseSchemaJson ?: when (benchmarkCategory) {
             dev.chungjungsoo.gptmobile.data.benchmark.IntelligenceBenchmark.CATEGORY -> dev.chungjungsoo.gptmobile.data.benchmark.IntelligenceBenchmark.responseSchemaJson
-            "json" -> "{\"type\":\"object\"}"
+            "json" -> dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureSchemas.basicJson
             else -> null
         }
         val defaultBudget = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkCompletionBudget(platform, benchmarkCategory)
@@ -837,11 +837,24 @@ class ChatRepositoryImpl(
         dev.chungjungsoo.gptmobile.data.benchmark.requireBenchmarkOutputContract(platform, benchmarkCategory, outputBudget)
         val target = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkProfile(platform, tools.isNotEmpty(), benchmarkCategory, requested.executionPolicy)
         val local = target.compatibleType == ClientType.LITERT_LM
-        val mode = dev.chungjungsoo.gptmobile.data.localruntime.LocalStructuredOutputMode.valueOf(requested.structuredOutputMode.name)
+        val mode = when (requested.structuredOutputMode) {
+            BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1,
+            BenchmarkStructuredOutputMode.PROVIDER_JSON_OBJECT_V1,
+            BenchmarkStructuredOutputMode.PROMPT_JSON_REMOTE_VERIFIED_V1 -> dev.chungjungsoo.gptmobile.data.localruntime.LocalStructuredOutputMode.NATIVE_JSON_SAFE_V1
+            BenchmarkStructuredOutputMode.PROMPT_JSON_VERIFIED_V1 -> dev.chungjungsoo.gptmobile.data.localruntime.LocalStructuredOutputMode.PROMPT_JSON_VERIFIED_V1
+        }
+        check(!local || requested.structuredOutputMode !in setOf(BenchmarkStructuredOutputMode.PROVIDER_JSON_OBJECT_V1, BenchmarkStructuredOutputMode.PROMPT_JSON_REMOTE_VERIFIED_V1)) {
+            "Remote structured-output receipts cannot authorize a local runtime"
+        }
         if (schema != null && requested.structuredOutputMode == BenchmarkStructuredOutputMode.PROMPT_JSON_VERIFIED_V1) {
             check(local) { "Prompt JSON compatibility must be established on an observable local runtime" }
             check(requested.readinessProbe || !requested.verifiedStructuredCompatibilityKey.isNullOrBlank()) {
                 "Prompt JSON mode requires an exact-schema compatibility receipt"
+            }
+        }
+        if (schema != null && requested.structuredOutputMode in setOf(BenchmarkStructuredOutputMode.PROVIDER_JSON_OBJECT_V1, BenchmarkStructuredOutputMode.PROMPT_JSON_REMOTE_VERIFIED_V1)) {
+            check(requested.readinessProbe || !requested.verifiedStructuredCompatibilityKey.isNullOrBlank()) {
+                "Remote JSON compatibility requires three observed exact-schema readiness probes"
             }
         }
         val llamaReasoningMode = if (target.compatibleType == ClientType.LLAMA) {

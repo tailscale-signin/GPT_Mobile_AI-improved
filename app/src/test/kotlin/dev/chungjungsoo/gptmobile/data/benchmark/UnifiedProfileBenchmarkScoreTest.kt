@@ -43,7 +43,7 @@ class UnifiedProfileBenchmarkScoreTest {
 
     private fun run(samples: List<BenchmarkSample> = plan.map(::sample)) = BenchmarkRun(
         "run", "profile", "Profile", "fixture", "model-v1", "configuration-v1", false,
-        BenchmarkMode.STANDARD, 1, samples, suiteVersion = 14, plannedTrials = plan.size,
+        BenchmarkMode.STANDARD, 1, samples, suiteVersion = BenchmarkSuiteRegistry.VERSION, plannedTrials = plan.size,
         caseManifest = plan, fixtureRotationSeed = 0, executionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1
     )
 
@@ -165,7 +165,16 @@ class UnifiedProfileBenchmarkScoreTest {
     @Test fun oldSuiteCannotBeReinterpretedAsTheNewBenchmark() {
         assertNull(unifiedProfileBenchmarkScore(run().copy(suiteVersion = 13)))
         assertTrue(benchmarkSuiteForVersion(13, BenchmarkMode.STANDARD).isEmpty())
-        assertEquals(BenchmarkSuiteRegistry.cases(BenchmarkMode.QUICK, 0), benchmarkSuiteForVersion(13, BenchmarkMode.QUICK, 0))
+        assertEquals("{\"type\":\"object\"}", benchmarkSuiteForVersion(13, BenchmarkMode.QUICK, 0).single { it.id == "json" }.responseSchemaJson)
+        assertNull(unifiedProfileBenchmarkScore(run().copy(suiteVersion = 14))!!.overall)
+    }
+
+    @Test fun historicalStandardScoresUseTheirOriginalVersionedManifest() {
+        val historical = benchmarkSuiteForVersion(14, BenchmarkMode.STANDARD, 0)
+        val old = run(historical.map(::sample)).copy(suiteVersion = 14, caseManifest = historical)
+        assertEquals(100.0, unifiedProfileBenchmarkScore(old)!!.overall!!, 0.0001)
+        assertNull(unifiedProfileBenchmarkScore(old.copy(suiteVersion = BenchmarkSuiteRegistry.VERSION))!!.overall)
+        assertEquals("{\"type\":\"object\"}", old.caseManifest!!.single { it.id == "json" }.responseSchemaJson)
     }
 
     @Test fun capabilityTiersKeepLowerLevelEvidenceWhenEngineeringIsUngraded() {

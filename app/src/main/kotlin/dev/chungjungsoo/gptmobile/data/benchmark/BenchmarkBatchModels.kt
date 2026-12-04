@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 enum class BenchmarkBatchState { QUEUED, RUNNING, STOPPED, INTERRUPTED, STORAGE_PAUSED, COMPLETED, COMPLETED_WITH_FAILURES, COMPLETED_WITH_BLOCKERS }
@@ -35,7 +36,9 @@ data class BenchmarkFailure(
     val failureScope: BenchmarkFailureScope? = null,
     val recoveryAction: BenchmarkRecoveryAction? = null,
     /** Identity of this root incident; dependent dispositions reference it instead. */
-    val eventId: String? = null
+    val eventId: String? = null,
+    /** Closed provider evidence only; never raw error bodies, prompts or request identifiers. */
+    val providerFailureDetails: JsonObject? = null
 )
 
 /** Preparation is run-level work, never an attempted or graded fixture. */

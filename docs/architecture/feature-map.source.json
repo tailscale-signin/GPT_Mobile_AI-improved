@@ -3429,23 +3429,26 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UnifiedProfileBenchmarkPanel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileBenchmarkScreen.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkControls.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScoreTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AppAuditContentTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQueuePolicyTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQueuePolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemasTest.kt"
       ],
       "commands": [],
       "documents": [],
       "invariants": [
         "Only a complete canonical fixture manifest and matching executed observations can publish a comparable Standard overall score.",
-        "Unknown outcomes stay unknown, correctness dominates speed, and offline fixtures do not establish production qualification."
+        "Unknown outcomes stay unknown, correctness dominates speed, and offline fixtures do not establish production qualification.",
+        "Validate owned schemas before dispatch; current-suite retests use new identities. Preserve historical manifests, causal setup failures and observed adapter formats; unstarted cases remain unscored."
       ],
       "routing": {
         "role": "user_control",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileBenchmarkScreen.kt",
-        "proof": "Complete executed receipts for canonical suite 14 fixtures and the saved selected profile",
+        "proof": "Executed canonical v15 receipts or original v14 historical manifest, bound to the selected profile",
         "admission": "An available selected profile and the existing durable benchmark runner",
         "decline": "Show partial coverage without an overall comparable score when observations are missing or foreign",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScoreTest.kt#standardIncludesEveryCategoryAndReusesOnlyIsolatedFixtures",
@@ -3692,7 +3695,7 @@
         "Hold endpoints until input/EOS resolves source frontier including drained frames; never rewrite heard words/final intervals.",
         "Discard cancelled processors; slow tempo keeps duration ceilings. Residency ignores rate; factory identity rebinds rate callbacks.",
         "Per-device edits need explicit calibration. Hydrate saved values; idle edits await route, route loss clears comparison.",
-        "Volume defaults unity: 0\u2013200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0\u2013100%.",
+        "Volume defaults unity: 0–200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0–100%.",
         "Fresh/invalid/reset rate: 1.00x; retain finite saved rates. Independent benchmark playback stays unity gain."
       ],
       "routing": {
@@ -4124,11 +4127,11 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portuguese Android voices, experimental S\u00e3o Miguel pronunciation and translation",
+      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
-        "S\u00e3o Miguel",
+        "São Miguel",
         "pt-PT",
         "PT-20",
         "Portuguese voice candidate",
@@ -4176,7 +4179,7 @@
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
         "Portuguese uses pinned verified assets and real CPU JNI, two voices, full local phonemes, bounded phrases, duration captions and one Sonic tempo owner.",
-        "Azores/S\u00e3o Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
         "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked."

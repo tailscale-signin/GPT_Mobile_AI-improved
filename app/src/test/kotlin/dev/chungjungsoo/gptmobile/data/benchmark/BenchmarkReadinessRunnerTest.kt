@@ -5,6 +5,9 @@ import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeCleanupReceipt
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,7 +36,7 @@ class BenchmarkReadinessRunnerTest {
         val configuration = GenerationConfigReceipt(test.id, 1, "engine", null, 256, measuredPromptTokens = 10, structuredOutputCompatibilityKey = key, observedAtElapsedMs = 1)
         val execution = RuntimeExecutionReceipt(runtimeRequestId = test.id, nativeEntered = true, nativeReturned = true, terminalKind = "eos", promptTokens = 10, sampledTokens = 10, configuration = configuration)
         val answer = test.expected ?: "READY"
-        return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PASSED, outputCharacters = answer.length, canonicalAnswer = answer, terminalReceived = true, requestDispatched = true, runtimeExecutions = if (local) listOf(execution) else emptyList(), runtimeCleanup = cleanup().takeIf { local })
+        return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PASSED, outputCharacters = answer.length, canonicalAnswer = answer, terminalReceived = true, requestDispatched = true, runtimeExecutions = if (local) listOf(execution) else emptyList(), runtimeCleanup = cleanup().takeIf { local }, adapterRequestSettings = if (local || test.responseSchemaJson == null) emptyMap() else mapOf("responseFormatMode" to "JSON_SCHEMA_STRICT", "responseSchemaDigest" to benchmarkHash(test.responseSchemaJson), "responseSchemaContract" to "CHAT_COMPLETIONS", "responseFormatDigest" to benchmarkHash("wire:${test.responseSchemaJson}")))
     }
     private fun failed(test: BenchmarkCase, code: String, safe: Boolean = true) = BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.ERROR, canonicalAnswer = "{\"Math\":", failureCategory = code, failure = BenchmarkFailure(code, "generation", "Retained primary failure"), runtimeCleanup = cleanup(safe))
 
@@ -216,6 +219,135 @@ class BenchmarkReadinessRunnerTest {
             assertFalse(receipt.ready)
             assertFalse(receipt.independentCasesReady)
             assertTrue(receipt.scopedBlockedCheckIds.isEmpty())
+        }
+    }
+
+    private fun rejectedSchema(test: BenchmarkCase): BenchmarkSample {
+        val details = buildJsonObject {
+            put("http_status", 400)
+            put("payload_contract", "CHAT_COMPLETIONS")
+            put("provider_schema_rejection", true)
+            put("provider_request_rejected", true)
+        }
+        val failure = benchmarkFailure(BenchmarkProviderFailureException("The provider rejected the benchmark response schema.", "HTTP_400", failureDetails = details, responseSchemaDigest = benchmarkHash(requireNotNull(test.responseSchemaJson))))
+            .copy(eventId = "${test.id}:failure")
+        return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.ERROR, failureCategory = failure.code, failure = failure, providerHttpStatus = 400, requestDispatched = true, requestAdmitted = false, terminalReceived = false, cleanupReceipt = "not_required").withFailureScope(true)
+    }
+
+    @Test fun confirmedSchemaRejectionRetiresOnlyItsSchemaAndOtherReadinessContinues() = runTest {
+        val rejected = plan.single()
+        val other = BenchmarkCase("other", "Other schema", "json", "Return ready", "{\"status\":\"ready\"}", responseSchemaJson = "{\"type\":\"object\",\"properties\":{\"status\":{\"type\":\"string\"}}}")
+        val tool = BenchmarkCase("tool", "Tool", "tools", "Use fixture")
+        val plain = BenchmarkCase("plain", "Plain", "task", "Reply READY", "READY")
+        val calls = mutableListOf<String>()
+        val receipt = BenchmarkReadinessRunner(
+            { _, _ -> metadata(false).let { it.copy(checks = listOf(BenchmarkReadinessCheck("tools", BenchmarkReadinessStatus.UNKNOWN, "Awaiting the authorized offline fixture tool workflow")) + it.checks) } },
+            { test, _, retain ->
+                calls += test.id
+                (if (test.responseSchemaJson == rejected.responseSchemaJson) rejectedSchema(test) else passed(test, null, false).copy(cleanupReceipt = "not_required")).also { retain(it) }
+            },
+            {},
+            failureEventId = "run:readiness:failure"
+        ).run(listOf(rejected, other, tool, plain), policy, false, true, scopedCapabilities = true)
+        assertFalse(receipt.ready)
+        assertTrue(receipt.independentCasesReady)
+        assertEquals(6, calls.size)
+        assertEquals("readiness-text", calls.first())
+        assertEquals("readiness-tools", calls.last())
+        assertEquals("BENCHMARK_RESPONSE_SCHEMA_REJECTED", receipt.rootFailure?.code)
+        val disposition = requireNotNull(benchmarkReadinessDisposition(rejected, receipt))
+        assertEquals(receipt.rootFailure?.eventId, disposition.causedByEventId)
+        assertFalse(disposition.requestDispatched!!)
+        assertNull(benchmarkReadinessDisposition(other, receipt))
+        assertNull(benchmarkReadinessDisposition(tool, receipt))
+        assertNull(benchmarkReadinessDisposition(plain, receipt))
+        assertTrue(receipt.requiredCheckIds.all { id -> receipt.checks.count { it.id == id } == 1 })
+    }
+
+    @Test fun genericHttpRejectionStopsProfileButKeepsActualCauseAheadOfPendingTools() = runTest {
+        val other = plan.single().copy(id = "other", responseSchemaJson = "{\"type\":\"object\"}")
+        val tool = BenchmarkCase("tool", "Tool", "tools", "Use fixture")
+        var calls = 0
+        val receipt = BenchmarkReadinessRunner(
+            { _, _ -> metadata(false).let { it.copy(checks = listOf(BenchmarkReadinessCheck("tools", BenchmarkReadinessStatus.UNKNOWN, "Awaiting tools")) + it.checks) } },
+            { test, _, retain ->
+                calls++
+                (if (test.responseSchemaJson != null) rejectedSchema(test).copy(failureCategory = "HTTP_400", failure = BenchmarkFailure("HTTP_400", "provider_request", "Actual provider rejection", eventId = "actual-rejection")) else passed(test, null, false)).also { retain(it) }
+            },
+            {},
+            failureEventId = "run:readiness:failure"
+        ).run(plan + other + tool, policy, false, true, scopedCapabilities = true)
+        assertEquals(2, calls)
+        assertFalse(receipt.independentCasesReady)
+        assertEquals("Actual provider rejection", receipt.primaryFailure()?.message)
+        assertEquals("actual-rejection", receipt.rootFailure?.eventId)
+        assertEquals(BenchmarkReadinessStatus.NOT_STARTED, receipt.checks.single { it.id == "tools" }.status)
+        val unstarted = receipt.checks.filter { it.status == BenchmarkReadinessStatus.NOT_STARTED }
+        assertEquals(2, unstarted.size)
+        assertTrue(unstarted.all { it.causedByEventId == "actual-rejection" })
+        assertTrue(receipt.requiredCheckIds.all { id -> receipt.checks.count { it.id == id } == 1 })
+    }
+
+    @Test fun schemaRejectionRequiresPositiveRetirementAndExactSchemaWithoutOtherExecution() {
+        val test = plan.single()
+        val rejected = rejectedSchema(test)
+        val originalFailure = requireNotNull(rejected.failure)
+        fun withDetail(key: String, value: JsonPrimitive) = rejected.copy(failure = originalFailure.copy(providerFailureDetails = kotlinx.serialization.json.JsonObject(requireNotNull(originalFailure.providerFailureDetails) + (key to value))))
+        val checkId = "json:${benchmarkHash(test.responseSchemaJson!!)}"
+        assertTrue(benchmarkCanScopeReadinessFailure(checkId, rejected))
+        val unsafe = listOf(
+            rejected.copy(requestDispatched = null),
+            rejected.copy(requestAdmitted = true),
+            rejected.copy(cleanupReceipt = null),
+            rejected.copy(runtimeCleanup = cleanup()),
+            rejected.copy(gatewayJobIdHash = "gateway-job"),
+            rejected.copy(outputCharacters = 1),
+            rejected.copy(chunks = 1),
+            rejected.copy(toolCalls = 1),
+            rejected.copy(runtimeExecutions = listOf(RuntimeExecutionReceipt(runtimeRequestId = "native", nativeEntered = true))),
+            withDetail("provider_request_rejected", JsonPrimitive(false)),
+            withDetail("requires_reconciliation", JsonPrimitive(true)),
+            withDetail("remote_acceptance", JsonPrimitive("UNKNOWN")),
+            withDetail("remote_acceptance", JsonPrimitive("YES")),
+            withDetail("attempt_dispatch_state", JsonPrimitive("NOT_DISPATCHED"))
+        )
+        unsafe.forEach { assertFalse(benchmarkCanScopeReadinessFailure(checkId, it)) }
+        assertFalse(benchmarkCanScopeReadinessFailure("json:wrong", rejected))
+        assertFalse(benchmarkCanScopeReadinessFailure("tools", rejected))
+    }
+
+    @Test fun remoteStructuredQualificationRequiresMatchingObservedWireModeAndDigest() = runTest {
+        for ((wire, expected) in listOf("JSON_SCHEMA_STRICT" to BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, "JSON_OBJECT" to BenchmarkStructuredOutputMode.PROVIDER_JSON_OBJECT_V1, "PROMPT_ONLY" to BenchmarkStructuredOutputMode.PROMPT_JSON_REMOTE_VERIFIED_V1)) {
+            val receipt = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+                passed(test, null, false).let { it.copy(adapterRequestSettings = (if (wire == "PROMPT_ONLY") it.adapterRequestSettings - "responseFormatDigest" else it.adapterRequestSettings) + ("responseFormatMode" to wire)) }.also { retain(it) }
+            }, {}).run(plan, policy, false, false)
+            assertTrue(receipt.ready)
+            assertEquals(expected, receipt.schemaModes.values.single())
+            if (expected != BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1) {
+                assertTrue(receipt.verifiedStructuredCompatibilityKeys.getValue(benchmarkHash(plan.single().responseSchemaJson!!)).matches(Regex("[a-f0-9]{64}")))
+            }
+        }
+        for (changed in listOf(emptyMap(), mapOf("responseSchemaDigest" to "wrong"), mapOf("responseFormatMode" to "TEXT"))) {
+            val receipt = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+                passed(test, null, false).let { it.copy(adapterRequestSettings = if (changed.isEmpty()) emptyMap() else it.adapterRequestSettings + changed) }.also { retain(it) }
+            }, {}).run(plan, policy, false, false)
+            assertFalse(receipt.ready)
+            assertTrue(receipt.schemaModes.isEmpty())
+        }
+    }
+
+    @Test fun remoteProbesCannotCombineDifferentObservedContractsIntoOneQualification() = runTest {
+        for ((field, changed) in listOf("responseFormatMode" to "JSON_OBJECT", "responseFormatMode" to "JSON_SCHEMA", "responseSchemaContract" to "OPENAI_RESPONSES", "responseFormatDigest" to benchmarkHash("different wire format"))) {
+            var probe = 0
+            val receipt = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+                passed(test, null, false).let { sample ->
+                    sample.copy(adapterRequestSettings = sample.adapterRequestSettings + if (probe++ == 1) mapOf(field to changed) else emptyMap())
+                }.also { retain(it) }
+            }, {}).run(plan, policy, false, false)
+            assertEquals(3, probe)
+            assertFalse(receipt.ready)
+            assertTrue(receipt.schemaModes.isEmpty())
+            assertTrue(receipt.verifiedStructuredCompatibilityKeys.isEmpty())
         }
     }
 }

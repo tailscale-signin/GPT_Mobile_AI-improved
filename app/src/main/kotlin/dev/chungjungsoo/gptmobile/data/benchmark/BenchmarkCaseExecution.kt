@@ -37,6 +37,7 @@ internal class BenchmarkCaseExecution(
     private var nativeTerminalObserved = false
     private var validation: BenchmarkValidationResult? = null
     private var configured: ProviderEvent.RequestConfigured? = null
+    private var adapterSettings: Map<String, String> = emptyMap()
     private var first: Long? = null
     private var firstChunkCharacters = 0
     private var lastChunk: Long? = null
@@ -272,7 +273,7 @@ internal class BenchmarkCaseExecution(
                 benchmarkChannelArrival(raw, output.parts, textArrivals, BenchmarkOutputChannel.FINAL_ANSWER, it)
             },
             fixtureRoundRetired = fixtureRoundRetired.takeIf { test.category == "tools" },
-            adapterRequestSettings = configured?.let(::benchmarkAdapterSettings).orEmpty()
+            adapterRequestSettings = adapterSettings.toMap()
         )
     }
     private var roundCompleted = false
@@ -387,6 +388,8 @@ internal class BenchmarkCaseExecution(
             roundProviderTimingTruncated = false
             roundReportedModels.clear()
             roundSettings.clear()
+            adapterSettings = emptyMap()
+            configured = null
             roundCache.clear()
             roundSettingsConfirmed = null
             roundSettingsTruncated = false
@@ -419,7 +422,7 @@ internal class BenchmarkCaseExecution(
             val throughputCutoff = performanceCutoff || test.category == "speed" && onlyOutputLimitFailure && finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit") && text.length >= 100 && calls.isEmpty()
             providerFailure?.let {
                 if (it.errorCode == "POLICY_BLOCKED") throw BenchmarkPolicyBlockedException(it.message)
-                if (!throughputCutoff) throw BenchmarkProviderFailureException(it.message, it.errorCode, it.providerLimit)
+                if (!throughputCutoff) throw BenchmarkProviderFailureException(it.message, it.errorCode, it.providerLimit, it.failureDetails, test.responseSchemaJson?.let(::benchmarkHash))
             }
             check(roundCompleted || throughputCutoff) { "Provider ended without a completion event" }
             val outputMeasured = measuredUsageSource(roundOutputUsage.source, roundOutputUsage.phase)
@@ -540,8 +543,15 @@ internal class BenchmarkCaseExecution(
                 fixtureResult(event.call, event.result)
             }
             is ProviderEvent.RequestConfigured -> {
-                configured = event
+                configured = event.copy(
+                    inputImageCount = event.inputImageCount ?: configured?.inputImageCount,
+                    inputModalities = event.inputModalities.ifEmpty { configured?.inputModalities.orEmpty() },
+                    languageBackend = event.languageBackend ?: configured?.languageBackend,
+                    visionBackend = event.visionBackend ?: configured?.visionBackend,
+                    finalResponseFormat = event.finalResponseFormat ?: configured?.finalResponseFormat
+                )
                 val fields = benchmarkAdapterSettings(event)
+                adapterSettings = benchmarkMergeAdapterSettings(adapterSettings, event)
                 if (fields.isNotEmpty() && roundSettings.lastOrNull()?.fields != fields) {
                     if (roundSettings.size < 32) {
                         roundSettings.add(BenchmarkRoundSettingsObservation(roundStartedAt?.let { (now() - it).coerceAtLeast(0) }, fields))
@@ -549,9 +559,9 @@ internal class BenchmarkCaseExecution(
                         roundSettingsTruncated = true
                     }
                 }
-                requestedOutputTokens = event.requestedOutputTokens ?: event.configuredProfileOutputTokens
-                effectiveRequestOutputTokens = event.effectiveOutputTokens
-                requestedReasoningEffort = event.reasoningEffort
+                requestedOutputTokens = event.requestedOutputTokens ?: event.configuredProfileOutputTokens ?: requestedOutputTokens
+                effectiveRequestOutputTokens = event.effectiveOutputTokens ?: effectiveRequestOutputTokens
+                requestedReasoningEffort = event.reasoningEffort ?: requestedReasoningEffort
             }
             is ProviderEvent.GatewayMetadataCaptured -> {
                 event.metadata.takeIf { it.transportVerified }?.jobId?.let { gatewayJobIdHash = benchmarkHash(it) }

@@ -11,7 +11,8 @@ internal class BenchmarkReadinessRunner(
     private val metadata: suspend (Boolean, String?) -> BenchmarkReadinessReceipt,
     private val execute: suspend (BenchmarkCase, BenchmarkRequestContext, suspend (BenchmarkSample) -> Unit) -> BenchmarkSample,
     private val persist: suspend (BenchmarkReadinessReceipt) -> Unit,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val failureEventId: String = "readiness:${java.util.UUID.randomUUID()}:failure"
 ) {
     suspend fun run(
         plan: List<BenchmarkCase>,
@@ -28,7 +29,8 @@ internal class BenchmarkReadinessRunner(
         } catch (failure: Exception) {
             currentCoroutineContext().ensureActive()
             if (failure is BenchmarkStorageFailure) throw failure
-            BenchmarkReadinessReceipt(now(), null, listOf(BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.FAILED, benchmarkFailure(failure, "readiness").message)), setOf("configuration"), executionPolicy = policy)
+            val cause = benchmarkFailure(failure, "readiness").copy(eventId = failureEventId)
+            BenchmarkReadinessReceipt(now(), null, listOf(BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.FAILED, cause.message)), setOf("configuration"), executionPolicy = policy, rootFailure = cause)
         }
         var receipt = initial.copy(finishedAt = null, executionPolicy = policy, policy = if (scoped) "benchmark-readiness-scoped-v1" else initial.policy, scopedBlockedCheckIds = emptySet())
         receipt = receipt.copy(checks = receipt.checks.filterNot { it.id == "json" }, requiredCheckIds = receipt.requiredCheckIds - "json" + schemas.keys.map { "json:${benchmarkHash(it)}" } + (if (requiresTools) setOf("tools") else emptySet()))
@@ -47,12 +49,14 @@ internal class BenchmarkReadinessRunner(
             suspend fun retain(sample: BenchmarkSample) {
                 val key = sample.runtimeExecutions.takeIf { it.isNotEmpty() && it.all { execution -> !execution.configuration?.structuredOutputCompatibilityKey.isNullOrBlank() } }
                     ?.map { requireNotNull(it.configuration?.structuredOutputCompatibilityKey) }?.distinct()?.singleOrNull()
-                val strict = sample.outcome == BenchmarkOutcome.PASSED &&
+                val observedMode = if (local || schemaDigest == null) mode else benchmarkRemoteStructuredMode(sample, schemaDigest)
+                val strict = observedMode != null &&
+                    sample.outcome == BenchmarkOutcome.PASSED &&
                     !sample.answerTruncated &&
                     sample.terminalReceived == true &&
                     (test.category != "json" || runCatching { Json.parseToJsonElement(sample.canonicalAnswer.orEmpty()) == Json.parseToJsonElement(requireNotNull(test.expected)) }.getOrDefault(false)) &&
                     (!local || sample.runtimeCleanup?.safeForSuccessor == true)
-                val finished = pending.copy(sample = sample, compatibilityKey = key, passed = strict, state = if (sample.outcome == BenchmarkOutcome.CANCELED) "INTERRUPTED" else "TERMINAL")
+                val finished = pending.copy(sample = sample, structuredOutputMode = observedMode ?: mode, compatibilityKey = key, passed = strict, state = if (sample.outcome == BenchmarkOutcome.CANCELED) "INTERRUPTED" else "TERMINAL")
                 receipt = receipt.copy(probes = receipt.probes.dropLast(1) + finished)
                 if (strict && local && sample.runtimeExecutions.any { it.knownDispatched && it.hasNativeTerminal }) {
                     check("initialization", BenchmarkReadinessStatus.PASSED, "A matched native generation completed and cleanup was confirmed.")
@@ -71,7 +75,7 @@ internal class BenchmarkReadinessRunner(
         save()
         val preparationBlocker = receipt.checks.firstOrNull { it.id in receipt.requiredCheckIds && it.id in setOf("configuration", "model_header") && it.status != BenchmarkReadinessStatus.PASSED }
         if (preparationBlocker != null) {
-            receipt = receipt.copy(finishedAt = now())
+            receipt = receipt.terminalReadiness(now(), failureEventId)
             save()
             return receipt
         }
@@ -81,7 +85,7 @@ internal class BenchmarkReadinessRunner(
             val result = probe(test, BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
             check("initialization", if (result.passed) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED, sample = result.sample)
             if (!result.passed) {
-                receipt = receipt.copy(finishedAt = now())
+                receipt = receipt.terminalReadiness(now(), failureEventId)
                 save()
                 return receipt
             }
@@ -107,10 +111,18 @@ internal class BenchmarkReadinessRunner(
                     completed += probe(test, mode)
                 }
                 val keys = completed.map { it.compatibilityKey }.distinct()
-                val identityMatches = !local || keys.size == 1 && keys.single() != null
+                val observedModes = completed.map { it.structuredOutputMode }.distinct()
+                val wireModes = completed.map { it.sample?.adapterRequestSettings?.get("responseFormatMode") }.distinct()
+                val contracts = completed.map { it.sample?.adapterRequestSettings?.get("responseSchemaContract") }.distinct()
+                val formats = completed.map { it.sample?.adapterRequestSettings?.get("responseFormatDigest") }.distinct()
+                val identityMatches = if (local) keys.size == 1 && keys.single() != null else observedModes.size == 1 && wireModes.size == 1 && wireModes.single() != null && contracts.size == 1 && contracts.single() != null && formats.size == 1 && (formats.single() != null || observedModes.single() == BenchmarkStructuredOutputMode.PROMPT_JSON_REMOTE_VERIFIED_V1)
                 if (completed.size == 3 && completed.all { it.passed } && identityMatches) {
-                    accepted = mode
-                    acceptedKey = keys.singleOrNull()
+                    accepted = if (local) mode else observedModes.single()
+                    acceptedKey = if (local) {
+                        keys.singleOrNull()
+                    } else {
+                        benchmarkHash(listOf("remote-structured-v1", receipt.compatibilityKey, digest, requireNotNull(accepted).name, wireModes.single(), contracts.single(), formats.single() ?: "prompt-only").joinToString("\u0000"))
+                    }
                     break
                 }
                 if (mode == BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1) {
@@ -120,7 +132,7 @@ internal class BenchmarkReadinessRunner(
             }
             if (accepted == null) {
                 val failed = receipt.probes.lastOrNull()?.sample
-                check(checkId, BenchmarkReadinessStatus.FAILED, "Three strict JSON probes with one matching loaded configuration were not established.", failed)
+                check(checkId, BenchmarkReadinessStatus.FAILED, if (local) "Three strict JSON probes with one matching loaded configuration were not established." else "Three JSON probes with the exact schema and matching observed adapter format were not established.", failed)
                 if (scoped && failed != null && benchmarkCanScopeReadinessFailure(checkId, failed)) {
                     receipt = receipt.copy(scopedBlockedCheckIds = receipt.scopedBlockedCheckIds + checkId)
                     save()
@@ -130,9 +142,9 @@ internal class BenchmarkReadinessRunner(
             }
             receipt = receipt.copy(
                 schemaModes = receipt.schemaModes + (digest to accepted),
-                verifiedStructuredCompatibilityKeys = receipt.verifiedStructuredCompatibilityKeys + if (accepted == BenchmarkStructuredOutputMode.PROMPT_JSON_VERIFIED_V1 && acceptedKey != null) mapOf(digest to acceptedKey) else emptyMap()
+                verifiedStructuredCompatibilityKeys = receipt.verifiedStructuredCompatibilityKeys + if (accepted in setOf(BenchmarkStructuredOutputMode.PROMPT_JSON_VERIFIED_V1, BenchmarkStructuredOutputMode.PROVIDER_JSON_OBJECT_V1, BenchmarkStructuredOutputMode.PROMPT_JSON_REMOTE_VERIFIED_V1) && acceptedKey != null) mapOf(digest to acceptedKey) else emptyMap()
             )
-            check(checkId, BenchmarkReadinessStatus.PASSED, "Three separate strict JSON probes passed for the exact schema and loaded configuration; mode=${accepted.name}.")
+            check(checkId, BenchmarkReadinessStatus.PASSED, if (local) "Three separate strict JSON probes passed for the exact schema and loaded configuration; mode=${accepted.name}." else "Three JSON probes passed with the same observed adapter format and schema; mode=${accepted.name}. Prompt-only and JSON-object modes do not establish provider schema enforcement.")
             save()
         }
         if (requiresTools &&
@@ -148,7 +160,7 @@ internal class BenchmarkReadinessRunner(
             }
         }
         if (!supportsTools && plan.any { it.category == "tools" }) check("tools", BenchmarkReadinessStatus.UNSUPPORTED, "Tool support is unavailable; the main manifest retains unsupported tool cases.")
-        receipt = receipt.copy(finishedAt = now(), structuredOutputMode = receipt.schemaModes.values.distinct().singleOrNull() ?: BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, verifiedStructuredCompatibilityKey = receipt.verifiedStructuredCompatibilityKeys.values.distinct().singleOrNull())
+        receipt = receipt.copy(structuredOutputMode = receipt.schemaModes.values.distinct().singleOrNull() ?: BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, verifiedStructuredCompatibilityKey = receipt.verifiedStructuredCompatibilityKeys.values.distinct().singleOrNull()).terminalReadiness(now(), failureEventId)
         save()
         return receipt
     }
@@ -159,10 +171,32 @@ internal class BenchmarkReadinessRunner(
     }
 }
 
+/** Adapter configuration proves the sent format, never hidden provider enforcement. */
+internal fun benchmarkRemoteStructuredMode(sample: BenchmarkSample, schemaDigest: String): BenchmarkStructuredOutputMode? {
+    val fields = sample.adapterRequestSettings
+    val validFormat = if (fields["responseFormatMode"] == "PROMPT_ONLY") fields["responseFormatDigest"] == null else fields["responseFormatDigest"]?.matches(Regex("[a-f0-9]{64}")) == true
+    if (fields["responseSchemaDigest"] != schemaDigest ||
+        fields["responseSchemaContract"] !in setOf("CHAT_COMPLETIONS", "OPENAI_RESPONSES", "ANTHROPIC_MESSAGES", "GOOGLE_CONTENT") ||
+        !validFormat
+    ) {
+        return null
+    }
+    return when (fields["responseFormatMode"]) {
+        "JSON_SCHEMA_STRICT", "JSON_SCHEMA" -> BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1
+        "JSON_OBJECT" -> BenchmarkStructuredOutputMode.PROVIDER_JSON_OBJECT_V1
+        "PROMPT_ONLY" -> BenchmarkStructuredOutputMode.PROMPT_JSON_REMOTE_VERIFIED_V1
+        else -> null
+    }
+}
+
 /** Only positively retired, host-managed capability failures are scoped. No provider outage is ignored. */
 internal fun benchmarkCanScopeReadinessFailure(checkId: String, sample: BenchmarkSample): Boolean {
     if (checkId != "tools" && !checkId.startsWith("json:")) return false
     if (sample.cleanupReceipt != "not_required" || sample.runtimeCleanup != null || sample.runtimeExecutions.isNotEmpty() || sample.gatewayJobIdHash != null) return false
+    if (checkId.startsWith("json:") && sample.confirmedSchemaRequestRejection()) {
+        val digest = (sample.failure?.providerFailureDetails?.get("benchmark_response_schema_digest") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        return digest != null && checkId == "json:$digest"
+    }
     if (sample.terminalReceived != true || sample.requestDispatched != true || !sample.knownExecuted()) return false
     if (checkId == "tools" && sample.fixtureRoundRetired != true) return false
     if (sample.recoveryAction() != BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES) return false
@@ -181,6 +215,7 @@ internal fun benchmarkReadinessDisposition(test: BenchmarkCase, readiness: Bench
     if (checkId !in readiness.scopedBlockedCheckIds) return null
     val check = readiness.checks.singleOrNull { it.id == checkId } ?: return null
     val cause = check.sample?.failure?.eventId ?: check.sample?.attemptId?.let { "$it:failure" }
+        ?: readiness.rootFailure?.eventId ?: "readiness:${readiness.startedAt}:$checkId:failure"
     return benchmarkUnattemptedDisposition(
         test,
         BenchmarkFailure(

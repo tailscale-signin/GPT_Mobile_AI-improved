@@ -12,12 +12,15 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPerformanceSummary
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueueItem
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreRow
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStopOrigin
 import dev.chungjungsoo.gptmobile.data.benchmark.DynamicScoreEngine
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkCleanupMemoryTrend
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkCoverage
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkDiagnosticScenarioSummary
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIntelligenceSummary
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkMetricResults
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkPerformanceSummary
+import dev.chungjungsoo.gptmobile.data.benchmark.primaryFailure
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import java.text.DateFormat
 import java.util.Date
@@ -40,7 +43,10 @@ internal data class BenchmarkResultPresentation(
     val cleanupMemory: List<BenchmarkCleanupMemoryTrend> = latestRun?.takeIf { it.local }?.let(::benchmarkCleanupMemoryTrend).orEmpty()
 ) {
     val identity: String get() = "$profileUid:${mode.name}:${executionPolicy?.name ?: "UNKNOWN"}"
-    val failure: BenchmarkFailure? get() = latestQueueItem?.failure ?: latestRun?.samples?.lastOrNull { it.failure != null }?.failure
+    val failure: BenchmarkFailure? get() = latestRun?.primaryFailure() ?: latestQueueItem?.failure
+    val setupFailure: BenchmarkFailure? get() = latestRun?.takeIf {
+        it.finished && it.cancellationOrigin != BenchmarkStopOrigin.USER_STOP && benchmarkCoverage(it).executed == 0
+    }?.let { it.preparation?.failure ?: it.readiness?.primaryFailure() }
     val status: String get() = latestQueueItem?.state?.name ?: latestRun?.let { run ->
         run.state.takeUnless { it == "LEGACY_IMPORTED" } ?: when {
             !run.finished -> "RUNNING"

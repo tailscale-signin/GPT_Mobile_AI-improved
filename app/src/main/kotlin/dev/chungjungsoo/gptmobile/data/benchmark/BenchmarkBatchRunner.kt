@@ -152,8 +152,7 @@ class BenchmarkBatchRunner @Inject constructor(
                     return
                 }
                 val skipped = requestedStop == BenchmarkStopOrigin.USER_SKIP
-                val failure = result.preparation?.failure ?: result.samples.firstOrNull { it.outcome in setOf(BenchmarkOutcome.FAILED, BenchmarkOutcome.PARTIAL) || it.outcome == BenchmarkOutcome.UNSUPPORTED && it.failure != null || it.executionFailure() || it.cleanupReceipt == "cleanup_unconfirmed_local_blocked" }?.let { it.failure ?: BenchmarkFailure(it.failureCategory ?: "MODEL_QUALITY", it.runtimeStage ?: "validation", it.error ?: "A case did not meet its fixture requirements.", scope = "request", failureScope = BenchmarkFailureScope.REQUEST) }
-                    ?: result.readiness?.takeIf { !it.ready }?.let { readiness -> readiness.probes.firstNotNullOfOrNull { it.sample?.failure } ?: BenchmarkFailure("READINESS_NOT_VERIFIED", "readiness", result.stoppedReason ?: "Readiness did not complete.") }
+                val failure = result.primaryFailure()
                 val state = when {
                     skipped -> BenchmarkQueueState.SKIPPED
                     result.stoppedReason != null &&
@@ -459,7 +458,8 @@ class BenchmarkBatchRunner @Inject constructor(
                     persist = { receipt ->
                         run = run.copy(readiness = receipt, structuredOutputMode = receipt.structuredOutputMode, structuredSchemaModes = receipt.schemaModes, verifiedStructuredCompatibilityKeys = receipt.verifiedStructuredCompatibilityKeys)
                         checkpointAfterCleanup(batch.id, run, event = "READINESS_CHECKPOINT")
-                    }
+                    },
+                    failureEventId = "${run.id}:readiness:failure"
                 ).run(
                     suite,
                     policy,
@@ -468,9 +468,8 @@ class BenchmarkBatchRunner @Inject constructor(
                     scopedCapabilities = batch.mode == BenchmarkMode.STANDARD && item.auditModelBinding == null && primary.compatibleType in setOf(ClientType.OPENAI, ClientType.OPENROUTER, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.NVIDIA)
                 )
                 if (!readiness.independentCasesReady) {
-                    val blocker = readiness.checks.firstOrNull { it.id in readiness.requiredCheckIds && it.id !in readiness.scopedBlockedCheckIds && it.status != BenchmarkReadinessStatus.PASSED }
-                    val cause = blocker?.sample?.failure
-                        ?: BenchmarkFailure("READINESS_NOT_VERIFIED", "readiness", blocker?.detail ?: "Required readiness checks were not positively verified.", owner = "benchmark", scope = "profile", failureScope = BenchmarkFailureScope.PROFILE)
+                    val cause = readiness.primaryFailure("${run.id}:readiness:failure")
+                        ?: BenchmarkFailure("READINESS_NOT_VERIFIED", "readiness", "Required readiness checks were not positively verified.", owner = "benchmark", scope = "profile", failureScope = BenchmarkFailureScope.PROFILE, eventId = "${run.id}:readiness:failure")
                     return appendDependentSkips(run.copy(stoppedReason = cause.message), suite, cause)
                 }
                 checkpointAfterCleanup(batch.id, run, event = "READINESS_FINISHED")
@@ -719,6 +718,7 @@ class BenchmarkBatchRunner @Inject constructor(
                 else -> currentCaseFailureEventId ?: "${run.id}:profile-failure"
             }
             val failure = terminationFailure(error, failureStage, eventId)
+            if (stage == "readiness") run = run.copy(readiness = run.readiness?.terminalReadiness(System.currentTimeMillis(), eventId, failure))
             if (stage == "preflight" && failure.stage == "admission" && primary.compatibleType == ClientType.LLAMA) {
                 val checkId = if (failure.code.startsWith("SELECTED_MODEL_")) "initialization" else "reasoning_control"
                 val finishedAt = System.currentTimeMillis()

@@ -397,6 +397,7 @@ fun ProfileBenchmarkScreen(
                             requestCancel,
                             onResume = { viewModel.resumeRemaining(batch.id) },
                             onRetry = { viewModel.retryFailed(batch.id) },
+                            onRunCurrentSuite = { viewModel.runFailedWithCurrentSuite(batch.id) },
                             onRunWithProfileSettings = { viewModel.retryFailed(batch.id, BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) },
                             onResults = {
                                 mode = batch.mode
@@ -495,6 +496,7 @@ fun ProfileBenchmarkScreen(
                             requestCancel,
                             onResume = { viewModel.resumeRemaining(batch.id) },
                             onRetry = { viewModel.retryFailed(batch.id) },
+                            onRunCurrentSuite = { viewModel.runFailedWithCurrentSuite(batch.id) },
                             onRunWithProfileSettings = { viewModel.retryFailed(batch.id, BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) },
                             onResults = {
                                 selectedGitHubAuditId = batch.id

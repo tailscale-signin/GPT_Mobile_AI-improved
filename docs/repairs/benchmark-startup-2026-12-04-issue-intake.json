@@ -1,0 +1,220 @@
+{
+  "schema": "benchmark-startup-issue-intake.v1",
+  "date": "2026-12-04",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "inspectedHead": "fcacc68b0d812f6b96813a3208c30c4329851859",
+  "issues": [
+    {
+      "number": 3212,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3212",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 task_budget",
+      "stateAtInspection": "open",
+      "commentCountAtInspection": 0,
+      "reportCommit": "d11f1a2fe89a486498a87df116b8ab29b2fcebdc",
+      "reportOccurredAt": "2026-12-04T23:29:21.938Z",
+      "observations": {
+        "feature": "chat",
+        "stage": "task_budget",
+        "stopReason": "ACCEPTED_TASK_DEADLINE_REACHED",
+        "check": "ADMISSION",
+        "clock": "ACTIVE_EXCLUDING_USER_CHOICES",
+        "deadlineSource": "EXPLICIT_USER_REQUEST",
+        "renewed": false,
+        "windowSeconds": 1200,
+        "elapsedSeconds": 11217,
+        "overdueSeconds": 10017,
+        "remainingSeconds": 0,
+        "effectiveCallLimit": 64,
+        "usedCalls": 4,
+        "remainingCalls": 60,
+        "dispatched": false,
+        "retryable": false,
+        "resumeAllowed": true,
+        "recoveryAction": "AUTHORIZE_NEW_TIME_WINDOW",
+        "causalProvenance": "UNAVAILABLE",
+        "incidentEvidenceStatus": "CAUSAL_EVIDENCE_UNAVAILABLE"
+      },
+      "finding": {
+        "classification": "EXPIRED_RETAINED_TASK_WINDOW",
+        "conclusion": "The reported stop is consistent with enforcement of an already expired accepted task, not exhaustion of the tool-call allowance. No new production defect is established by this report.",
+        "arithmetic": "11217 elapsed seconds minus 1200 authorized seconds equals the reported 10017 overdue seconds.",
+        "historyLimit": "The accepted request text, absolute task timestamps, recorded choice-wait intervals, and the reason the earlier work consumed its window are not present in this report. The host probes reproduce its timing values with synthetic timestamps; they do not reconstruct the user's saved task.",
+        "versionComparison": "GitHubExecutionLimits.kt has the same Git blob 0ea635540b114795e3270d974398eed2e38335e1 in both the reporting commit and the inspected PR head. GitHubEvidenceBook.kt is also identical at blob f24a76e2853d56de3575fde404ae81340e5a3342. The documented explicit renewal mechanism already exists in both revisions."
+      },
+      "actionTaken": {
+        "productionCodeChange": false,
+        "action": "Traced the report to current deadline admission, verified source identity, reproduced its timing and renewal boundary, and documented the supported recovery below.",
+        "recovery": [
+          "In the same saved task, send an explicit bounded continuation such as Continue for 10 minutes. A plain Continue does not grant another expired time window.",
+          "The current implementation retains the original task/checkpoint and unused call allowance. A time grant does not grant mutation authority or bypass an unresolved operation, pending approval, or changed ownership.",
+          "Inspect the affected MCP connection's own recorded failure detail. Correct its saved endpoint/server or protocol settings and reconnect explicitly; a refused connection also requires checking whether the configured service is listening."
+        ],
+        "notPerformed": [
+          "No task was resumed and no new provider request was submitted.",
+          "No remote connection settings were changed and MCP connectivity was not verified.",
+          "No issue comment or closure was submitted by this investigation."
+        ]
+      },
+      "adjacentMcpEvents": {
+        "codes": [
+          "MCP_ENDPOINT_CONFIGURATION",
+          "CONNECTION_REFUSED",
+          "MCP_DISCOVERY_CONFIGURATION"
+        ],
+        "sequence": "The first listed GITHUB_TASK_INCOMPLETE event is 18.313 seconds before the final report; the first listed MCP warning follows that event by 6.945 seconds.",
+        "attribution": "The report provides no matching invocation or connection identity, endpoint, HTTP status, or original exception. These neighboring events do not establish the cause of the already expired task and cannot support a claim that MCP is repaired.",
+        "currentHandling": "McpClientManager and McpFailurePresentation distinguish endpoint/protocol reconfiguration from transient connection failure and retain explicit reconnect guidance. Their inspected source matches the latest PR head."
+      },
+      "validation": {
+        "kind": "EXACT_SOURCE_TIMING_AND_RENEWAL_PROBES",
+        "result": "passed",
+        "tests": 6,
+        "failures": 0,
+        "kotlinCompiler": "2.4.20",
+        "jvmTarget": "21",
+        "scope": "Whole GitHubDecisionWaitClock.kt plus exact GitHubExecutionLimits timing/admission-calculation/grant-validation/renewal-parser declarations and exact GitHubTaskContinuity request-normalization declarations. Admission's ProviderEvent-producing failure member and the complete task executor were outside this compile scope.",
+        "cases": [
+          "Reproduce window=1200, elapsed=11217, overdue=10017 after a synthetic recorded choice wait.",
+          "Repeated admission remains expired and does not mutate the accepted contract.",
+          "Plain continuation does not grant time; the documented bounded instruction does.",
+          "A valid explicit grant has its own bounded countdown and leaves the original contract intact.",
+          "A different task, stale message, automatic retry, or excessive duration cannot supply the grant.",
+          "Unrecorded idle time cannot be invented as a user-choice pause."
+        ],
+        "notRun": [
+          "Full GitHubTaskAdmissionTest or ConversationCompletionReplayTest execution.",
+          "Full Android/Room/AgentRunner continuation integration.",
+          "Installed-device task continuation or live MCP connection checks."
+        ],
+        "exactSourceSlices": [
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+            "sourceSha256": "c8c33a2c71c87862ee9e6f0ecfea5a403401f61251c09dd3ae677a346febad43",
+            "from": "    val deadlineSources =",
+            "until": "    enum class DeadlineCheck",
+            "sliceSha256": "5c009ce478f51b94ca9fd625e8fd70af8de2aa2001e5279c11a0ae59f0fe3cb1"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+            "sourceSha256": "c8c33a2c71c87862ee9e6f0ecfea5a403401f61251c09dd3ae677a346febad43",
+            "from": "    data class Admission(",
+            "until": " {\n        fun failure",
+            "sliceSha256": "9291e9e55983a46348ce56670f231e58ea84acfc9cfd722cc23711ddb48ce954"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+            "sourceSha256": "c8c33a2c71c87862ee9e6f0ecfea5a403401f61251c09dd3ae677a346febad43",
+            "from": "    fun admission(",
+            "until": "    fun validDeadlineGrant(",
+            "sliceSha256": "b5de37f973d4264781a4d04b99dc55579f3f4e021e52ad98abf0d8ce6e9f57b7"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+            "sourceSha256": "c8c33a2c71c87862ee9e6f0ecfea5a403401f61251c09dd3ae677a346febad43",
+            "from": "    fun validDeadlineGrant(",
+            "until": "    fun withDecisionWaits(",
+            "sliceSha256": "ff14dfb5d386fabd089d7d4c42df4ee8e2305a2f1e38072f01772f2277cd8060"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+            "sourceSha256": "c8c33a2c71c87862ee9e6f0ecfea5a403401f61251c09dd3ae677a346febad43",
+            "from": "    fun withDecisionWaits(",
+            "until": "    fun admissionFailure(",
+            "sliceSha256": "ac97e5f17a0baa802ce00e70315663dcdc19614c9bf3a503bc8f20ae3a520d96"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+            "sourceSha256": "c8c33a2c71c87862ee9e6f0ecfea5a403401f61251c09dd3ae677a346febad43",
+            "from": "    fun deadlineTiming(",
+            "until": "    fun expiredCheckpointKey(",
+            "sliceSha256": "e38b999b342df3a5e25576ef1e3e354d95bb0dea83fdc4887978eae911de3a55"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+            "sourceSha256": "c8c33a2c71c87862ee9e6f0ecfea5a403401f61251c09dd3ae677a346febad43",
+            "from": "    private val renewal =",
+            "until": "    fun isExpiredFailure(",
+            "sliceSha256": "0e99915d020b7364aeaa5e5d2d84a9f80ab0f9c17c13244ef3250189371e83f8"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
+            "sourceSha256": "e5ebff6071e67ab7b281a8a9a54909927594f08121e3d4dc4fece6fdb71d3f7c",
+            "from": "    private val workspaceHeader =",
+            "until": "    /** Explicit separate analysis request",
+            "sliceSha256": "2a89ca187de38305984426ee8395c35e372df5885ec2df301362ab2f4513c957"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
+            "sourceSha256": "e5ebff6071e67ab7b281a8a9a54909927594f08121e3d4dc4fece6fdb71d3f7c",
+            "from": "    fun request(text: String):",
+            "until": "    private fun headerRepository(",
+            "sliceSha256": "b6a91191f92677e99043eb3158862f965863e666f4659d39c08e8a1f95d15f73"
+          },
+          {
+            "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionWaitClock.kt",
+            "sourceSha256": "f53ce5a92cd7a51b291213bd77a2e609b6418a17e2764ce1149ed11adfa9f046",
+            "scope": "whole production file"
+          }
+        ]
+      },
+      "existingRegressionReview": [
+        "GitHubDeadlineAdmissionTest.sameContractTransitionsFromOpenToExpiredAtItsExactDeadline",
+        "GitHubTaskAdmissionTest.typedExpiredAdmissionRunsBeforeQueuedCallsRestoreOrProviderInference",
+        "GitHubTaskAdmissionTest.renewalPreservesPendingApprovalAndUnknownWriteInsteadOfGrantingExecution",
+        "ConversationCompletionReplayTest.expiredWindowRequiresExplicitFreshUserInstructionAndSurvivesRestart"
+      ],
+      "draftClosureText": "Investigated against PR #2651 at fcacc68b0d812f6b96813a3208c30c4329851859. This report comes from d11f1a2f and records an explicit 20-minute task window with 11,217 seconds elapsed, 10,017 seconds overdue, no renewal, and 60 of 64 calls still unused. The stop occurred at admission before another dispatch. This is an expired retained-task allowance; the call allowance does not extend the accepted time window. The deadline policy is byte-identical in the report build and the inspected head. The supported recovery is to send an explicit instruction such as Continue for 10 minutes in the same saved task. Current code preserves the checkpoint and unused calls and retains approval, ownership, and uncertain-outcome protections. Six exact-source timing/renewal probes passed with explicit host-only scope. The nearby MCP endpoint, connection-refused, and discovery errors lack causal/connection details and are not established as this deadline's cause; inspect and correct those connections from their own recorded diagnostics. Resolution action: investigated and documented the existing bounded recovery. No new deadline-code defect was reproduced, no deadline was silently extended, and live continuation or MCP repair is not claimed."
+    }
+  ],
+  "sourceEvidence": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt",
+      "gitBlob": "0ea635540b114795e3270d974398eed2e38335e1",
+      "sha256": "c8c33a2c71c87862ee9e6f0ecfea5a403401f61251c09dd3ae677a346febad43",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/fcacc68b0d812f6b96813a3208c30c4329851859/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLimits.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionWaitClock.kt",
+      "gitBlob": "7837a0472df3ad5af113ad55c8a006fd37aa561f",
+      "sha256": "f53ce5a92cd7a51b291213bd77a2e609b6418a17e2764ce1149ed11adfa9f046",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/fcacc68b0d812f6b96813a3208c30c4329851859/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionWaitClock.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "gitBlob": "f24a76e2853d56de3575fde404ae81340e5a3342",
+      "sha256": "7c7cf5132cf953c8331f87525b48a342dda955655c63debfcea440018098f668",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/fcacc68b0d812f6b96813a3208c30c4329851859/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
+      "gitBlob": "a5ffac7e3e9d5d9f3ec31f456e57128f395ceac8",
+      "sha256": "4abb8345a995564596ec8859656473c795de05312c9e4980e64e65e7987d2a3d",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/fcacc68b0d812f6b96813a3208c30c4329851859/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpFailurePresentation.kt",
+      "gitBlob": "2362a89e0f62690c4b4c098e3d236c02764cc777",
+      "sha256": "958f2ba534c753674b532cd90f005b2ddf40cee2b8e852436d4508a3e33c7e02",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/fcacc68b0d812f6b96813a3208c30c4329851859/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpFailurePresentation.kt"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDeadlineAdmissionTest.kt",
+      "gitBlob": "dee2f327b61acfabec41db843b0e2d1f717553f5",
+      "sha256": "8a171607609b2432d9d95d509700c296d918fcf207690e075b0b71e289673c01",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/fcacc68b0d812f6b96813a3208c30c4329851859/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDeadlineAdmissionTest.kt"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskAdmissionTest.kt",
+      "gitBlob": "fbd8f61d57ae5d70bbed183a74943e7b2c6817f7",
+      "sha256": "076353205f5919c67f4af1128c59de8b08766f948678a671f10be46379662eea",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/fcacc68b0d812f6b96813a3208c30c4329851859/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskAdmissionTest.kt"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
+      "gitBlob": "0fefbb0905d00f3a9fb7fe0167ff2325fc09317b",
+      "sha256": "e5ebff6071e67ab7b281a8a9a54909927594f08121e3d4dc4fece6fdb71d3f7c",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/blob/fcacc68b0d812f6b96813a3208c30c4329851859/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt"
+    }
+  ]
+}

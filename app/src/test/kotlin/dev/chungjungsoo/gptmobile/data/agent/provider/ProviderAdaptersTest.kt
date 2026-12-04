@@ -89,6 +89,45 @@ import org.junit.Test
 
 class ProviderAdaptersTest {
 
+    @Test fun benchmarkSchemaReachesEveryNativeProviderAndPublishesTheActualContract() = runBlocking {
+        val schema = dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureSchemas.basicJson
+        val expected = NetworkClient.json.parseToJsonElement(schema)
+        val constraints = RequestConstraints(finalResponseSchemaJson = schema, requestRole = "benchmark-readiness")
+        val openai = FakeOpenAIAPI(responseRounds = ArrayDeque(listOf(emptyFlow())))
+        val openaiEvents = OpenAIResponsesAdapter(openai, attachmentEncoder()).openSession(turns(), platform(ClientType.OPENAI), constraints)
+            .streamRound(emptyList(), emptyList()).toList()
+        val openaiFormat = requestJson(openai.responseRequests.single()).getValue("text").jsonObject.getValue("format").jsonObject
+        assertEquals(expected, openaiFormat["schema"])
+        assertEquals(JsonPrimitive(true), openaiFormat["strict"])
+        assertEquals("JSON_SCHEMA_STRICT", openaiEvents.filterIsInstance<ProviderEvent.RequestConfigured>().single { it.responseFormatMode != null }.responseFormatMode)
+
+        val anthropic = FakeAnthropicAPI(ArrayDeque(listOf(emptyFlow())))
+        val anthropicEvents = AnthropicMessagesAdapter(anthropic, attachmentEncoder()).openSession(turns(), platform(ClientType.ANTHROPIC), constraints)
+            .streamRound(emptyList(), emptyList()).toList()
+        val anthropicFormat = requestJson(anthropic.requests.single()).getValue("output_config").jsonObject.getValue("format").jsonObject
+        assertEquals(expected, anthropicFormat["schema"])
+        assertEquals("JSON_SCHEMA", anthropicEvents.filterIsInstance<ProviderEvent.RequestConfigured>().single { it.responseFormatMode != null }.responseFormatMode)
+
+        val google = FakeGoogleAPI(ArrayDeque(listOf(emptyFlow())))
+        val googleEvents = GeminiAdapter(google, attachmentEncoder()).openSession(turns(), platform(ClientType.GOOGLE), constraints)
+            .streamRound(emptyList(), emptyList()).toList()
+        val generation = requestJson(google.requests.single()).getValue("generationConfig").jsonObject
+        assertEquals(JsonPrimitive("application/json"), generation["responseMimeType"])
+        assertEquals(expected, generation["responseJsonSchema"])
+        assertEquals("JSON_SCHEMA", googleEvents.filterIsInstance<ProviderEvent.RequestConfigured>().single { it.responseFormatMode != null }.responseFormatMode)
+    }
+
+    @Test fun benchmarkOptionalToolArgumentsAreNotImplicitlyRequiredByResponsesStrictDefaults() = runBlocking {
+        val schema = NetworkClient.json.parseToJsonElement("""{"type":"object","properties":{"required":{"type":"string"},"optional":{"type":"integer"}},"required":["required"]}""").jsonObject
+        val tool = AgentToolDefinition("fixture_optional", "A bounded fixture", schema)
+        val api = FakeOpenAIAPI(responseRounds = ArrayDeque(listOf(emptyFlow())))
+        OpenAIResponsesAdapter(api, attachmentEncoder()).openSession(turns(), platform(ClientType.OPENAI), RequestConstraints(requestRole = "benchmark"))
+            .streamRound(listOf(tool), emptyList()).toList()
+        val sent = requireNotNull(api.responseRequests.single().tools).single()
+        assertEquals(false, sent.strict)
+        assertEquals(schema, sent.parameters)
+    }
+
     @Test fun githubRemoteAdaptersPublishPortableContractsButKeepHostValidation() = runBlocking {
         val definition = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_read")
         val fullHostContract = definition.inputSchema
@@ -484,9 +523,12 @@ class ProviderAdaptersTest {
         val schema = """{"type":"object","properties":{"status":{"type":"string"}},"required":["status"],"additionalProperties":false}"""
         for (provider in listOf(ClientType.LLAMA, ClientType.OPENROUTER)) {
             val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
-            OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+            val events = OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
                 .openSession(turns(), platform(provider), RequestConstraints(finalResponseSchemaJson = schema, requestRole = "benchmark-readiness"))
                 .streamRound(emptyList(), emptyList()).toList()
+            val receipt = events.filterIsInstance<ProviderEvent.RequestConfigured>().single { it.responseFormatMode != null }
+            assertEquals(if (provider == ClientType.LLAMA) "JSON_SCHEMA" else "JSON_SCHEMA_STRICT", receipt.responseFormatMode)
+            if (provider == ClientType.OPENROUTER) assertEquals(true, api.chatRequests.single().provider?.requireParameters)
             val format = requestJson(api.chatRequests.single()).getValue("response_format").jsonObject
             if (provider == ClientType.LLAMA) {
                 assertEquals("json_object", format.getValue("type").jsonPrimitive.content)

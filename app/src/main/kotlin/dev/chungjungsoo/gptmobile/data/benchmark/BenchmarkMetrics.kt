@@ -59,7 +59,7 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
         affectedCaseCount = incidentCounts.affectedCases,
         sourceCohortIds = cohorts,
         population = if (id == "profile_availability") {
-            "profiles with known admission outcome; user stops excluded"
+            "profiles with known admission outcome; user stops and benchmark-owned invalid setup excluded"
         } else if (id == "answer_correctness") {
             "evaluable answers only"
         } else if (id == "delivery_completion") {
@@ -70,7 +70,11 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
     )
     val graded = samples.filter { it.completed && it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) && (it.outputCharacters > 0 || it.preview.isNotBlank()) && it.failureCategory != "FIXTURE_INVALID" }
     val dispatched = samples.filter { it.requestDispatched == true || it.providerHttpStatus != null || it.knownExecuted() }
-    val eligibleProfiles = runs.filter { it.cancellationOrigin !in setOf(BenchmarkStopOrigin.USER_SKIP, BenchmarkStopOrigin.USER_STOP) && it.samples.any { sample -> sample.requestAdmitted != null || sample.requestDispatched == false || sample.knownExecuted() } }
+    val invalidSetup = runs.filter { run ->
+        run.samples.none { !it.dispositionOnly && (it.requestAdmitted == true || it.knownExecuted()) } &&
+            run.primaryFailure()?.let { it.owner == "benchmark" && it.code in setOf("FIXTURE_INVALID", "BENCHMARK_RESPONSE_SCHEMA_REJECTED") } == true
+    }
+    val eligibleProfiles = runs.filter { it !in invalidSetup && it.cancellationOrigin !in setOf(BenchmarkStopOrigin.USER_SKIP, BenchmarkStopOrigin.USER_STOP) && it.samples.any { sample -> sample.requestAdmitted != null || sample.requestDispatched == false || sample.knownExecuted() } }
     val admitted = eligibleProfiles.count { run -> run.samples.any { it.requestAdmitted == true || it.knownExecuted() } }
     val qualifiedSamples = runs.filter { benchmarkTimingExecutionExclusion(it) == null }.flatMap { it.samples }.filterNot { it.warmup }
     val contextExclusions = runs.mapNotNull(::benchmarkTimingExecutionExclusion).groupingBy { it }.eachCount()
@@ -108,7 +112,9 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
     return listOf(
         ratio("answer_correctness", graded.count { it.outcome == BenchmarkOutcome.PASSED }, graded.size, graded),
         ratio("delivery_completion", dispatched.count { it.completed && it.completionKind !in setOf("tool_round_limit", "tool_call_limit", "tool_no_progress") && it.outputCharacters > 0 && it.terminalReceived != false && it.failureCategory != "OUTPUT_PROTOCOL_INVALID" }, dispatched.size, dispatched),
-        ratio("profile_availability", admitted, eligibleProfiles.size, eligibleProfiles.flatMap { it.samples }),
+        ratio("profile_availability", admitted, eligibleProfiles.size, eligibleProfiles.flatMap { it.samples }).let { result ->
+            if (invalidSetup.isEmpty()) result else result.copy(exclusions = result.exclusions + ("BENCHMARK_SETUP_INVALID" to invalidSetup.size))
+        },
         ratio("planned_task_success", samples.count { it.outcome == BenchmarkOutcome.PASSED }, (planned - samples.count { it.outcome == BenchmarkOutcome.UNSUPPORTED }).coerceAtLeast(0), samples).let { result ->
             when {
                 !result.plannedKnown -> result.copy(value = null, denominator = 0, population = "planned supported trials; non-warmup plan is unavailable", exclusions = result.exclusions + ("PLANNED_POPULATION_UNKNOWN" to plannedCounts.count { it == null }))
@@ -140,6 +146,7 @@ private fun benchmarkIncidentCounts(runs: List<BenchmarkRun>): BenchmarkIncident
     val affected = runs.flatMap { it.samples }.filter { it.failure != null || it.failureCategory != null }
     val events = (
         runs.mapNotNull { run -> run.preparation?.takeIf { it.failure != null }?.let { it.failure?.eventId ?: it.eventId } } +
+            runs.flatMap { run -> listOfNotNull(run.readiness?.rootFailure?.eventId) + run.readiness?.probes.orEmpty().mapNotNull { it.sample?.failure?.eventId } } +
             affected.mapNotNull { it.causedByEventId ?: it.failure?.eventId }
         ).distinct().sorted()
     val unknown = affected.any { it.causedByEventId == null && it.failure?.eventId == null }

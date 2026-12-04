@@ -33,7 +33,7 @@ internal fun githubAuditExecutionPolicy(strictDeterministic: Boolean): Benchmark
     if (strictDeterministic) BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1 else BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1
 
 @Serializable
-enum class BenchmarkStructuredOutputMode { NATIVE_JSON_SAFE_V1, PROMPT_JSON_VERIFIED_V1 }
+enum class BenchmarkStructuredOutputMode { NATIVE_JSON_SAFE_V1, PROMPT_JSON_VERIFIED_V1, PROVIDER_JSON_OBJECT_V1, PROMPT_JSON_REMOTE_VERIFIED_V1 }
 
 /** Request-scoped benchmark intent; never mutates the saved chat profile. */
 class BenchmarkRequestContext(
@@ -110,6 +110,19 @@ internal fun benchmarkAdapterSettings(request: dev.chungjungsoo.gptmobile.data.a
     request.providerOutputCeiling?.let { put("providerOutputCeiling", it.toString()) }
     request.reasoningEffort?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,40}")) }?.let { put("reasoningEffort", it) }
     request.advertisedToolCount?.let { put("advertisedToolCount", it.toString()) }
+    request.finalResponseFormat?.takeIf { it in setOf("unconstrained", "NATIVE_JSON_SAFE_V1", "PROMPT_JSON_VERIFIED_V1") }?.let { put("finalResponseFormat", it) }
+    request.responseFormatMode?.takeIf { it in setOf("JSON_SCHEMA_STRICT", "JSON_SCHEMA", "JSON_OBJECT", "PROMPT_ONLY", "TEXT") }?.let { put("responseFormatMode", it) }
+    request.responseSchemaDigest?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { put("responseSchemaDigest", it) }
+    request.responseSchemaContract?.takeIf { it in setOf("CHAT_COMPLETIONS", "OPENAI_RESPONSES", "ANTHROPIC_MESSAGES", "GOOGLE_CONTENT") }?.let { put("responseSchemaContract", it) }
+    request.responseFormatDigest?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { put("responseFormatDigest", it) }
+}
+
+/** Budget and format observations can arrive separately within one physical request. */
+internal fun benchmarkMergeAdapterSettings(previous: Map<String, String>, request: dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.RequestConfigured): Map<String, String> = buildMap {
+    putAll(previous)
+    val fields = benchmarkAdapterSettings(request)
+    if ("responseFormatMode" in fields) keys.removeAll(setOf("responseFormatMode", "responseSchemaDigest", "responseSchemaContract", "responseFormatDigest"))
+    putAll(fields)
 }
 
 internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, policy: BenchmarkExecutionPolicy, sample: BenchmarkSample, context: BenchmarkRequestContext? = null): BenchmarkSettingsReceipt {
@@ -143,7 +156,7 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
         },
         acknowledgedGenerationIds = configurations.map { it.generationId }.toSet(), acknowledgedFields = configurations.flatMap { it.nativeAcknowledgedFields }.toSet(),
         sent = sample.adapterRequestSettings.takeIf { it.isNotEmpty() }?.let {
-            BenchmarkSettingsEvidence("ADAPTER_REQUEST_CONFIGURED", it, "Last adapter request observation; per-round settings preserve earlier reports. Neither establishes provider acceptance.")
+            BenchmarkSettingsEvidence("ADAPTER_REQUEST_CONFIGURED", it, "Merged adapter observations for the last model round; per-round settings preserve earlier reports. Neither establishes provider acceptance.")
         },
         acknowledged = configurations.takeIf { it.isNotEmpty() }?.let {
             BenchmarkSettingsEvidence("NATIVE_CONFIGURATION_RECEIPTS", mapOf("generationReceiptCount" to it.size.toString()), "Acknowledged field names and exact values remain in per-generation native configuration receipts.")
@@ -169,7 +182,7 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
 }
 
 @Serializable
-enum class BenchmarkReadinessStatus { PASSED, FAILED, UNSUPPORTED, UNKNOWN, NOT_REQUIRED }
+enum class BenchmarkReadinessStatus { PASSED, FAILED, UNSUPPORTED, UNKNOWN, NOT_REQUIRED, NOT_STARTED }
 
 @Serializable
 data class BenchmarkReadinessCheck(
@@ -177,7 +190,9 @@ data class BenchmarkReadinessCheck(
     val status: BenchmarkReadinessStatus,
     val detail: String? = null,
     val durationMs: Long? = null,
-    val sample: BenchmarkSample? = null
+    val sample: BenchmarkSample? = null,
+    /** Unstarted readiness work refers to the original failure, never a new provider incident. */
+    val causedByEventId: String? = null
 )
 
 @Serializable
@@ -206,7 +221,8 @@ data class BenchmarkReadinessReceipt(
     val schemaModes: Map<String, BenchmarkStructuredOutputMode> = emptyMap(),
     val verifiedStructuredCompatibilityKeys: Map<String, String> = emptyMap(),
     val policy: String = "benchmark-readiness-v1",
-    val scopedBlockedCheckIds: Set<String> = emptySet()
+    val scopedBlockedCheckIds: Set<String> = emptySet(),
+    val rootFailure: BenchmarkFailure? = null
 ) {
     val ready: Boolean get() = finishedAt != null && requiredCheckIds.isNotEmpty() && requiredCheckIds.all { id -> checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
 

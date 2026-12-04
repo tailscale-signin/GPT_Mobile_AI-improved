@@ -22,6 +22,9 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMetricResult
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReceipt
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReadinessCheck
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReadinessReceipt
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReadinessStatus
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreRow
@@ -74,6 +77,32 @@ class BenchmarkResultCardTest {
         compose.onNodeWithText("Admission wait: 32s · wait limit 30s").assertExists()
         compose.onNodeWithText("No fixture attempts are included in the effort calculation. Preparation is not a failed fixture.").assertExists()
         compose.onNodeWithText("Current failure stage:", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun readinessSchemaFailureExplainsWhyNoBenchmarkScoreExists() {
+        val failure = BenchmarkFailure("HTTP_400", "provider_request", "Invalid schema: object schema missing properties.", eventId = "readiness-failure")
+        val probe = BenchmarkSample("readiness-json", "JSON readiness", "json", BenchmarkOutcome.ERROR, failure = failure, requestDispatched = true, providerHttpStatus = 400)
+        val current = run("setup-failed", 1000).copy(
+            state = "FAILED",
+            stoppedReason = "Awaiting the authorized offline fixture tool workflow",
+            samples = listOf(BenchmarkSample("json", "JSON", "json", BenchmarkOutcome.SKIPPED, requestDispatched = false, dispositionOnly = true)),
+            readiness = BenchmarkReadinessReceipt(
+                1000,
+                2000,
+                listOf(
+                    BenchmarkReadinessCheck("tools", BenchmarkReadinessStatus.UNKNOWN, "Awaiting the authorized offline fixture tool workflow"),
+                    BenchmarkReadinessCheck("json:schema", BenchmarkReadinessStatus.FAILED, sample = probe)
+                ),
+                setOf("tools", "json:schema")
+            )
+        )
+        show(presentation(listOf(current)))
+        compose.onNodeWithText("Setup failed before benchmark cases started.").assertExists()
+        compose.onNodeWithText("Not measured · Unranked").assertExists()
+        compose.onNodeWithText("Overall: Not available").assertExists()
+        compose.onNodeWithText("Current failure stage: provider_request · HTTP_400").assertExists()
+        compose.onNodeWithText(failure.message).assertExists()
+        compose.onNodeWithText("Awaiting the authorized offline fixture tool workflow").assertDoesNotExist()
     }
 
     @Test fun collapsedAndExpandedPercentageMetricRenderWithoutInterpretingTheUnit() {

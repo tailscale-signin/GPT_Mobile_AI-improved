@@ -27,6 +27,65 @@ internal fun benchmarkAdmissionBlockerLabels(ownerIds: List<String>, benchmarkBl
     ownerIds.distinct().take(8).map { "${if (benchmarkBlocker) "Measurement" else "Inference"} ${benchmarkHash(it).take(12)}" }
         .ifEmpty { listOf(if (benchmarkBlocker) "Earlier queued measurement" else "Earlier queued inference") }
 
+/** Actual failures outrank pending checks regardless of metadata ordering. Legacy receipts remain readable. */
+internal fun BenchmarkReadinessReceipt.primaryFailure(eventId: String? = null): BenchmarkFailure? {
+    rootFailure?.let { return it.copy(eventId = it.eventId ?: eventId) }
+    if (ready) return null
+    val required = checks.filter { it.id in requiredCheckIds }
+    if (requiredCheckIds.isNotEmpty() && requiredCheckIds.all { id -> required.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }) return null
+    val check = required.firstOrNull { it.status == BenchmarkReadinessStatus.FAILED && it.id !in scopedBlockedCheckIds }
+        ?: required.firstOrNull { it.status == BenchmarkReadinessStatus.FAILED }
+    fun BenchmarkReadinessProbe.checkId(): String = schemaDigest?.let { "json:$it" } ?: if (id == "readiness-tools") "tools" else "initialization"
+    val probeSample = if (check?.sample == null) {
+        probes.lastOrNull { probe ->
+            !probe.passed &&
+                probe.state != "RUNNING" &&
+                if (check != null) {
+                    check.id == probe.checkId() || check.id == "json" && probe.schemaDigest != null
+                } else {
+                    checks.none { it.id == probe.checkId() && it.status == BenchmarkReadinessStatus.PASSED }
+                }
+        }?.sample
+    } else {
+        null
+    }
+    val observed = check?.sample?.failure ?: probeSample?.failure
+    if (observed != null) return observed.copy(eventId = observed.eventId ?: check?.sample?.attemptId?.let { "$it:failure" } ?: eventId)
+    val blocker = check ?: required.firstOrNull { it.status != BenchmarkReadinessStatus.PASSED }
+    if (blocker == null && requiredCheckIds.all { id -> required.any { it.id == id } }) return null
+    return BenchmarkFailure(
+        blocker?.sample?.failureCategory ?: "READINESS_NOT_VERIFIED",
+        "readiness",
+        blocker?.sample?.error ?: blocker?.detail ?: "Required readiness checks were not positively verified.",
+        owner = "benchmark",
+        failureScope = BenchmarkFailureScope.PROFILE,
+        eventId = blocker?.sample?.attemptId?.let { "$it:failure" } ?: eventId
+    )
+}
+
+/** Every declared check receives a final disposition, even if an earlier check stopped preparation. */
+internal fun BenchmarkReadinessReceipt.terminalReadiness(at: Long, failureEventId: String, failure: BenchmarkFailure? = null): BenchmarkReadinessReceipt {
+    val root = (failure ?: rootFailure ?: primaryFailure(failureEventId))?.let { it.copy(eventId = it.eventId ?: failureEventId) }
+    val byId = checks.associateBy { it.id }
+    val terminal = checks.map { check ->
+        if (check.id in requiredCheckIds && check.status in setOf(BenchmarkReadinessStatus.UNKNOWN, BenchmarkReadinessStatus.NOT_REQUIRED)) {
+            check.copy(status = BenchmarkReadinessStatus.NOT_STARTED, detail = "Not attempted because an earlier readiness check did not complete successfully.", causedByEventId = root?.eventId)
+        } else {
+            check
+        }
+    } + requiredCheckIds.filter { it !in byId }.map { id ->
+        BenchmarkReadinessCheck(id, BenchmarkReadinessStatus.NOT_STARTED, "Not attempted because an earlier readiness check did not complete successfully.", causedByEventId = root?.eventId)
+    }
+    return copy(finishedAt = at, checks = terminal, rootFailure = root)
+}
+
+/** Shared result/UI/export cause selection never substitutes an unstarted case for setup failure. */
+internal fun BenchmarkRun.primaryFailure(): BenchmarkFailure? =
+    preparation?.failure ?: readiness?.takeUnless { it.independentCasesReady }?.primaryFailure("$id:readiness:failure")
+        ?: samples.firstOrNull { !it.dispositionOnly && (it.outcome == BenchmarkOutcome.FAILED || it.executionFailure() || it.failure != null || it.failureCategory != null || it.cleanupReceipt == "cleanup_unconfirmed_local_blocked") }?.let { sample ->
+            sample.failure ?: BenchmarkFailure(sample.failureCategory ?: "MODEL_QUALITY", sample.runtimeStage ?: "validation", sample.error ?: "A case did not meet its fixture requirements.", scope = "request", failureScope = BenchmarkFailureScope.REQUEST, eventId = sample.attemptId?.let { "$it:failure" })
+        } ?: readiness?.primaryFailure("$id:readiness:failure")
+
 /** Recovery observes interruption but cannot invent when the lost process stopped measuring. */
 internal fun BenchmarkRun.withInterruptedPreparation(origin: BenchmarkStopOrigin): BenchmarkRun {
     val receipt = preparation?.takeIf { it.status in setOf("WAITING", "RUNNING") } ?: return this

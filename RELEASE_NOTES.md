@@ -1,5 +1,13 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Benchmark startup and saved-run recovery
+
+- Validate explicit suite 15 JSON fixture contracts before dispatch. Preserve historical suite manifests and add **Run current suite** for a fresh retest with linked run identities.
+- Send the schema through OpenRouter, OpenAI Responses, Anthropic and Gemini request formats. Record the actual format, schema and serialized-format digests; separate verified prompt-only/JSON-mode behavior from native schema requests.
+- Retain the original setup failure and causal identifiers, mark unstarted checks honestly, exclude harness configuration faults from provider availability and leave unmeasured scores unknown. Independent capabilities may continue only after a proven rejected schema request with no possible ongoing work.
+- Preserve optional benchmark tool parameters on Responses by disabling implicit strict normalization for those tool definitions.
+- Benchmark startup repairs have focused JVM contract and host validation; full Android/Compose execution and a fresh live provider benchmark from the rebuilt app remain separate qualification.
+
 ## Pocket caption timing and diagnostic recovery
 
 - Start bounded caption analysis after source/frame mapping and before playback queue waits; preserve speech PCM, rate and cancellation. Declare neighboring-audio context to the forced aligner so copied edge speech does not invalidate correctly matched target words.

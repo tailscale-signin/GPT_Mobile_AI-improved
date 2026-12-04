@@ -81,7 +81,14 @@ sealed interface ProviderEvent {
         val providerOutputCeiling: Int? = null,
         val serializedOutputTokens: Int? = null,
         /** Observed at the selected streamRound catalog; absent is not an empty catalog. */
-        val advertisedToolCount: Int? = null
+        val advertisedToolCount: Int? = null,
+        /** Adapter-configured contract; this receipt alone does not prove provider enforcement. */
+        val responseFormatMode: String? = null,
+        /** Identity of the requested schema, including when only a prompt carries it. */
+        val responseSchemaDigest: String? = null,
+        val responseSchemaContract: String? = null,
+        /** Digest of the actual serialized format selector, absent for prompt-only requests. */
+        val responseFormatDigest: String? = null
     ) : ProviderEvent
 
     // GatewayProgressUpdate is observational only. AgentRunner must never

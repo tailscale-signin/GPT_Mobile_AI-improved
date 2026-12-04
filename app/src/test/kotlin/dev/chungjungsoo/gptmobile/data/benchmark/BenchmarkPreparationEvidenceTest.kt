@@ -13,6 +13,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkPreparationEvidenceTest {
+    @Test fun recoveredProbeDoesNotMaskLaterFailedReadinessCheck() {
+        val recovered = BenchmarkSample("readiness-json-schema-0", "Schema", "json", BenchmarkOutcome.ERROR, failure = BenchmarkFailure("STRUCTURED_OUTPUT_MODE_UNSUPPORTED", "generation", "Recovered schema failure", eventId = "old-probe"))
+        val tool = BenchmarkSample("readiness-tools", "Tools", "tools", BenchmarkOutcome.FAILED, error = "Tool response was incorrect")
+        val receipt = BenchmarkReadinessReceipt(
+            1,
+            null,
+            listOf(BenchmarkReadinessCheck("json:schema", BenchmarkReadinessStatus.PASSED), BenchmarkReadinessCheck("tools", BenchmarkReadinessStatus.FAILED, sample = tool)),
+            setOf("json:schema", "tools"),
+            probes = listOf(BenchmarkReadinessProbe(recovered.testId, BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, recovered, null, false, "schema"))
+        ).terminalReadiness(2, "new-root")
+        assertEquals("Tool response was incorrect", receipt.primaryFailure()?.message)
+        assertEquals("new-root", receipt.rootFailure?.eventId)
+    }
+
     @Test fun ownDeadlineAndNestedChildTimeoutHaveDifferentOwners() = runTest {
         val own = runCatching { benchmarkWithinDeadline("preflight", 10) { delay(20) } }.exceptionOrNull()!!
         assertTrue(own is BenchmarkDeadlineExceededException)

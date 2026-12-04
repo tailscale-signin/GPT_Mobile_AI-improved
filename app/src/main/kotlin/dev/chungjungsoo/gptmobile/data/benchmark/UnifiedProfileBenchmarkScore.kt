@@ -69,8 +69,8 @@ data class UnifiedProfileBenchmarkScore(
  * interrupted, missing and duplicate samples stay unknown. No best-of history selection.
  */
 internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenchmarkScore? {
-    if (run.mode != BenchmarkMode.STANDARD || run.suiteVersion != 14) return null
-    val expected = BenchmarkWorkloadPlanner.adapt(UnifiedProfileBenchmarkSuite.cases(run.fixtureRotationSeed ?: 0), run.fixtureContextTokens, 1280)
+    if (run.mode != BenchmarkMode.STANDARD || run.suiteVersion !in setOf(14, 15)) return null
+    val expected = BenchmarkWorkloadPlanner.adapt(benchmarkSuiteForVersion(run.suiteVersion, run.mode, run.fixtureRotationSeed ?: 0), run.fixtureContextTokens, 1280)
     val manifest = run.caseManifest.orEmpty()
     val validManifest = manifest.size == expected.size && manifest.associateBy { it.id } == expected.associateBy { it.id }
     val byId = manifest.groupBy { it.id }

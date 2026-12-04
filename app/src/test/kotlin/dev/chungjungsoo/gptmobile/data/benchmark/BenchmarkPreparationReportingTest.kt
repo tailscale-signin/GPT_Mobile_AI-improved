@@ -24,6 +24,37 @@ class BenchmarkPreparationReportingTest {
 
     private fun metric(run: BenchmarkRun, id: String = "planned_task_success") = benchmarkMetricResults(listOf(run)).single { it.id == id }
 
+    @Test fun readinessRootLinksEveryUnstartedCaseAndInvalidFixtureDoesNotScoreProfileUnavailable() {
+        val root = BenchmarkFailure("BENCHMARK_RESPONSE_SCHEMA_REJECTED", "provider_request", "Benchmark schema rejected", owner = "benchmark", eventId = "schema-rejection")
+        val probe = BenchmarkSample("readiness-json", "JSON readiness", "json", BenchmarkOutcome.ERROR, failure = root, failureCategory = root.code, requestDispatched = true, requestAdmitted = false, providerHttpStatus = 400)
+        val readiness = BenchmarkReadinessReceipt(
+            startedAt,
+            startedAt + 500,
+            listOf(BenchmarkReadinessCheck("tools", BenchmarkReadinessStatus.UNKNOWN, "Awaiting tools"), BenchmarkReadinessCheck("json:digest", BenchmarkReadinessStatus.FAILED, sample = probe)),
+            setOf("tools", "json:digest", "json:second"),
+            probes = listOf(BenchmarkReadinessProbe("readiness-json", BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1, probe, null, false))
+        ).terminalReadiness(startedAt + 500, "readiness-failure")
+        val blocked = run(plan.map { benchmarkUnattemptedDisposition(it, requireNotNull(readiness.primaryFailure())) }).copy(readiness = readiness, finished = true, stoppedReason = root.message)
+        assertEquals(root, blocked.primaryFailure())
+        assertTrue(blocked.samples.all { it.causedByEventId == root.eventId && it.dispositionOnly && it.requestDispatched == false })
+        val measured = metric(blocked, "answer_correctness")
+        assertEquals(1, measured.rootIncidentCount)
+        assertEquals(listOf("schema-rejection"), measured.rootFailureEventIds)
+        assertEquals(26, measured.affectedCaseCount)
+        assertNull(measured.value)
+        val availability = metric(blocked, "profile_availability")
+        assertNull(availability.value)
+        assertEquals(0, availability.denominator)
+        assertEquals(1, availability.exclusions["BENCHMARK_SETUP_INVALID"])
+    }
+
+    @Test fun readinessFailureRemainsCountedWithoutAnyFixtureDisposition() {
+        val root = BenchmarkFailure("HTTP_400", "provider_request", "Rejected request", eventId = "readiness-root")
+        val retained = run().copy(readiness = BenchmarkReadinessReceipt(startedAt, startedAt + 1, listOf(BenchmarkReadinessCheck("configuration", BenchmarkReadinessStatus.FAILED)), setOf("configuration"), rootFailure = root))
+        assertEquals(1, metric(retained, "answer_correctness").rootIncidentCount)
+        assertEquals(listOf("readiness-root"), metric(retained, "answer_correctness").rootFailureEventIds)
+    }
+
     @Test fun frozenWarmupPopulationIsStableBeforeDuringAndAfterCancellation() {
         assertEquals(26, plan.size)
         assertEquals(1, plan.count { it.warmup })

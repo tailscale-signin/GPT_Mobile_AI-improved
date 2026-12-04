@@ -9,9 +9,13 @@ internal object UnifiedProfileBenchmarkSuite {
     val toolCaseIds = setOf("diagnostic-selection", "diagnostic-arguments", "diagnostic-reading", "diagnostic-distractors", "diagnostic-final-handling")
     val recoveryCaseIds = setOf("diagnostic-recovery", "diagnostic-no-retry", "diagnostic-call-limit")
 
-    fun cases(seed: Long): List<BenchmarkCase> {
+    fun cases(seed: Long): List<BenchmarkCase> = cases(seed, BenchmarkFixtureSchemas.basicJson)
+
+    fun historicalV14Cases(seed: Long): List<BenchmarkCase> = cases(seed, BenchmarkFixtureSchemas.LEGACY_BASIC_JSON)
+
+    private fun cases(seed: Long, basicJsonSchema: String): List<BenchmarkCase> {
         val basic = BenchmarkSuite9.quick.filter { it.category in setOf("task", "json") }.map { test ->
-            test.copy(validatorVersion = "benchmark-validator-v5", responseSchemaJson = if (test.category == "json") "{\"type\":\"object\"}" else null)
+            test.copy(validatorVersion = "benchmark-validator-v5", responseSchemaJson = basicJsonSchema.takeIf { test.category == "json" })
         }
         val tools = BenchmarkCapabilitySuiteV2.cases(seed).filter {
             it.id in toolCaseIds || it.id in recoveryCaseIds || it.id == "diagnostic-research"

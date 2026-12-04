@@ -250,11 +250,13 @@ class OpenAIResponsesAdapter @Inject constructor(
                             definition.name,
                             definition.description,
                             if (GitHubOperationTool.operationName(definition.name) != null) modelCompatibleGitHubToolSchema(definition.inputSchema) else definition.inputSchema,
-                            strict = false.takeIf { GitHubOperationTool.operationName(definition.name) != null }
+                            strict = false.takeIf { GitHubOperationTool.operationName(definition.name) != null || constraints.requestRole in setOf("benchmark", "benchmark-readiness") }
                         )
                     },
-                    parallelToolCalls = false.takeIf { tools.isNotEmpty() }
+                    parallelToolCalls = false.takeIf { tools.isNotEmpty() },
+                    text = ProviderResponseFormatPolicy.openAIResponses(constraints.finalResponseSchemaJson, strict = constraints.requestRole in setOf("benchmark", "benchmark-readiness"))
                 )
+                providerStructuredOutputReceipt(constraints.finalResponseSchemaJson, "OPENAI_RESPONSES", request.text?.get("format") as? JsonObject)?.let { emit(it) }
 
                 val attempts = candidateKeys.size
                 val startIndex = keyIndexCounter.get()
@@ -505,7 +507,13 @@ class OpenAICompatibleAdapter @Inject constructor(
         } else {
             null to null
         }
-        val parsedRouting = if (isOpenRouter) dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.resolve(routerSettings.routing, profileRouting).let { if (constraints.lockSelectedRoute) it.copy(allowFallbacks = false) else it } else null
+        val parsedRouting = if (isOpenRouter) {
+            dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.resolve(routerSettings.routing, profileRouting)
+                .let { if (constraints.lockSelectedRoute) it.copy(allowFallbacks = false) else it }
+                .let { if (constraints.finalResponseSchemaJson != null && constraints.requestRole in setOf("benchmark", "benchmark-readiness")) it.copy(requireParameters = true) else it }
+        } else {
+            null
+        }
         val fallbackModels = parsedOpenRouterOptions?.fallbackModels.orEmpty().takeIf {
             dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.officialEndpoint(platform.apiUrl) &&
                 (constraints.requestRole ?: "primary") in setOf("primary", "github-output-continuation")
@@ -656,7 +664,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             } else {
                 null
             },
-            responseFormat = ProviderResponseFormatPolicy.chatCompletions(platform.compatibleType, constraints.finalResponseSchemaJson),
+            responseFormat = ProviderResponseFormatPolicy.chatCompletions(platform.compatibleType, constraints.finalResponseSchemaJson, strict = constraints.requestRole in setOf("benchmark", "benchmark-readiness")),
             sessionId = openRouterSessionId,
             options = parsedOllamaOptions?.let { if (constraints.githubSampling == null) it else it.copy(temperature = effectiveTemperature, topP = null) }
         ).let { baseRequest ->
@@ -1011,6 +1019,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                     while (true) {
                         val requestConfig = delegatedLlamaRequestConfig(config, isLlama, effectiveOutputTokens, constraints.copy(allowGatewayLocalTools = gatewayToolsAllowed)).copy(captureGenerationReceipt = true)
                         val request = completionRequest(config, currentRequestMessages, requestTools, gatewayToolsAllowed, effectiveOutputTokens, mechanicalReasoning)
+                        providerStructuredOutputReceipt(constraints.finalResponseSchemaJson, "CHAT_COMPLETIONS", request.responseFormat)?.let { emit(it) }
                         val assembler = ChatCompletionsEventAssembler(request.tools.requestSchemas({ it.function.name }, { it.function.parameters }))
                         var lastFinishReason: String? = null
                         var terminalReceived = false
@@ -1322,6 +1331,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                 )
             )
         }
+        providerStructuredOutputReceipt(constraints.finalResponseSchemaJson, "CHAT_COMPLETIONS", null)?.let { emit(it) }
         val assembler = ChatCompletionsEventAssembler(request.tools.requestSchemas({ it.function.name }, { it.function.parameters }))
         val reasoningParser = GroqReasoningParser()
         var terminalReceived = false
@@ -1603,8 +1613,10 @@ class AnthropicMessagesAdapter @Inject constructor(
                     tools = tools.takeIf { it.isNotEmpty() }?.map { definition ->
                         AnthropicTool(definition.name, definition.description, definition.inputSchema)
                     },
-                    toolChoice = dev.chungjungsoo.gptmobile.data.dto.anthropic.request.AnthropicToolChoice().takeIf { tools.isNotEmpty() }
+                    toolChoice = dev.chungjungsoo.gptmobile.data.dto.anthropic.request.AnthropicToolChoice().takeIf { tools.isNotEmpty() },
+                    outputConfig = ProviderResponseFormatPolicy.anthropic(constraints.finalResponseSchemaJson)
                 )
+                providerStructuredOutputReceipt(constraints.finalResponseSchemaJson, "ANTHROPIC_MESSAGES", request.outputConfig?.get("format") as? JsonObject)?.let { emit(it) }
 
                 val attempts = candidateKeys.size
                 val startIndex = keyIndexCounter.get()
@@ -1855,6 +1867,7 @@ class GeminiAdapter @Inject constructor(
                     )
                 }
                 modelPartsByCall.keys.retainAll(exchanges.flatMap { it.calls }.map { it.callId }.toSet())
+                val responseSchema = ProviderResponseFormatPolicy.google(constraints.finalResponseSchemaJson)
                 val request = GenerateContentRequest(
                     contents = initialContents + exchanges.flatMap { exchange ->
                         val ids = exchange.calls.map { it.callId }.toSet()
@@ -1873,7 +1886,9 @@ class GeminiAdapter @Inject constructor(
                         maxOutputTokens = effectiveOutputTokens,
                         temperature = platform.temperature,
                         topP = platform.topP,
-                        thinkingConfig = if ((platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning) GoogleThinkingConfig(includeThoughts = true) else null
+                        thinkingConfig = if ((platform.reasoning || constraints.maximizeReasoning) && constraints.allowReasoning) GoogleThinkingConfig(includeThoughts = true) else null,
+                        responseMimeType = "application/json".takeIf { responseSchema != null },
+                        responseJsonSchema = responseSchema
                     ),
                     systemInstruction = SavedPageReading.systemPrompt(toolRoundSystemPrompt(platform.systemPrompt, tools.isNotEmpty(), constraints), exchanges)?.takeIf { it.isNotBlank() }?.let { prompt ->
                         Content(parts = listOf(Part.text(prompt)))
@@ -1896,6 +1911,13 @@ class GeminiAdapter @Inject constructor(
                         GoogleToolConfig(GoogleFunctionCallingConfig(mode = "AUTO"))
                     }
                 )
+                val serializedFormat = request.generationConfig?.responseJsonSchema?.let { schema ->
+                    buildJsonObject {
+                        put("responseMimeType", JsonPrimitive(request.generationConfig.responseMimeType))
+                        put("responseJsonSchema", schema)
+                    }
+                }
+                providerStructuredOutputReceipt(constraints.finalResponseSchemaJson, "GOOGLE_CONTENT", serializedFormat)?.let { emit(it) }
                 val schemas = request.tools.orEmpty().flatMap { it.functionDeclarations }.requestSchemas({ it.name }, { it.parameters })
 
                 val attempts = candidateKeys.size

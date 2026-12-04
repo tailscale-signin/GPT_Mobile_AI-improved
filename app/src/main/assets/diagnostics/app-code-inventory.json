@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a18f36c25a37bfaef2df817cacda585942d03f322faaa1bf9f131e4ae49a796a",
+  "source_digest": "1f50323846883a32091ccce55c08d23a59aad64489fb73c03e738a0e36099efc",
   "file_count": 3484,
-  "indexed_line_count": 609027,
+  "indexed_line_count": 609082,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 289,
-      "indexed_line_count": 54038
+      "indexed_line_count": 54093
     },
     {
       "id": "agent_tools",
@@ -2286,8 +2286,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryAction.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "5f76d544ba776bb4c9b344fc708040d4e4434ec11c7fb2b21ff7782094a0d2bd",
-      "indexed_lines": 148
+      "sha256": "82efed8e7fd06a7e55ffe6d65eead8651fde981bc743e63b6527562f7bee5821",
+      "indexed_lines": 179
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskVerificationFailure.kt",
@@ -13101,8 +13101,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "d56c675e01545f7d6506bc64d351951d6b4c649fe90567f395e8f39f74fae882",
-      "indexed_lines": 9409
+      "sha256": "dfc5d316d67c7dfe0c4b0667bd4886f3fc6bc6d204591060f2b325c6ec45c588",
+      "indexed_lines": 9433
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",

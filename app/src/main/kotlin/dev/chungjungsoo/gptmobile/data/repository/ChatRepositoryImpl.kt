@@ -16,6 +16,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolPayloadMetrics
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.agentRunnerForPlatform
 import dev.chungjungsoo.gptmobile.data.agent.bindAcceptedStage
+import dev.chungjungsoo.gptmobile.data.agent.bindAcceptedTask
 import dev.chungjungsoo.gptmobile.data.agent.forInvocationKind
 import dev.chungjungsoo.gptmobile.data.agent.incrementalSynthesis
 import dev.chungjungsoo.gptmobile.data.agent.liveRevisionId
@@ -3379,7 +3380,7 @@ class ChatRepositoryImpl(
             userMessages
         }
         val resumeDescriptor = assistantMessages.flatten().firstOrNull { it.currentRunId == runId }?.timeline?.mapNotNull { it.recovery }?.firstOrNull { it.generationId == runId }
-        val taskRecovery = if (resumeDescriptor != null) {
+        val resolvedRecovery = if (resumeDescriptor != null) {
             dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(savedUserTurns, resumeDescriptor)
         } else {
             val latestId = savedUserTurns.lastOrNull()?.id
@@ -3408,6 +3409,11 @@ class ChatRepositoryImpl(
                 sameWorkspace
             }
         }
+        val taskRecovery = if (resolvedRecovery != null) {
+            bindAcceptedRecovery(savedUserTurns, resolvedRecovery) ?: return null
+        } else {
+            null
+        }
         if ((recoveryAction != null || resumeDescriptor != null) && taskRecovery == null) {
             return null
         }
@@ -3418,7 +3424,9 @@ class ChatRepositoryImpl(
                     message
                 } else {
                     message.copy(
-                        content = taskRecovery.originalRequest + if (dev.chungjungsoo.gptmobile.data.agent.requiresNativeGitHubAcceptance(taskRecovery.originalRequest, true)) {
+                        content = taskRecovery.originalRequest + taskRecovery.acceptedFollowUpSuffix + if (dev.chungjungsoo.gptmobile.data.agent.requiresNativeGitHubAcceptance(taskRecovery.originalRequest, true) &&
+                            (message.id != taskRecovery.sourceMessageId || message.content != taskRecovery.originalRequest + taskRecovery.acceptedFollowUpSuffix)
+                        ) {
                             "\n\nCurrent instruction: " + dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.request(message.content)
                         } else {
                             ""
@@ -3430,6 +3438,22 @@ class ChatRepositoryImpl(
             userMessages
         }
         return RecoveryRequest(savedUserTurns, resumeDescriptor, taskRecovery, effectiveUserMessages)
+    }
+
+    private suspend fun bindAcceptedRecovery(
+        savedUserTurns: List<MessageV2>,
+        recovery: dev.chungjungsoo.gptmobile.data.agent.ResolvedTaskRecovery
+    ): dev.chungjungsoo.gptmobile.data.agent.ResolvedTaskRecovery? {
+        val chatId = savedUserTurns.lastOrNull()?.chatId ?: return null
+        val source = savedUserTurns.firstOrNull { it.chatId == chatId && it.id == recovery.sourceMessageId && it.platformType == null } ?: return null
+        val persistent = chatId > 0 && factVault?.scopeForChat(chatId)?.isTemporary == false
+        val accepted = researchSessions?.acceptedTask("$chatId:${source.id}", persistent) ?: return recovery
+        val consumed = if (source.content != accepted.taskText) {
+            pendingPromptDao?.forChat(chatId).orEmpty().filter { it.chatId == chatId && it.userMessageId == source.id }.map { it.text }
+        } else {
+            emptyList()
+        }
+        return recovery.bindAcceptedTask(source, accepted, consumed)
     }
 
     private fun prepareSearchStage(

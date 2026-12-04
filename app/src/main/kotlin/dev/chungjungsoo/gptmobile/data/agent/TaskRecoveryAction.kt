@@ -57,7 +57,7 @@ internal fun resolveTaskRecovery(messages: List<MessageV2>, descriptor: TaskResu
     )
 }
 
-internal data class ResolvedTaskRecovery(val action: TaskRecoveryAction, val sourceMessageId: Int, val originalRequest: String, val primaryOnly: Boolean, val retryUndispatchedBudgetFailures: Boolean = false, val renewsToolBudget: Boolean = false) {
+internal data class ResolvedTaskRecovery(val action: TaskRecoveryAction, val sourceMessageId: Int, val originalRequest: String, val primaryOnly: Boolean, val retryUndispatchedBudgetFailures: Boolean = false, val renewsToolBudget: Boolean = false, val acceptedFollowUpSuffix: String = "") {
     fun prompt(): String = "Original task and constraints:\n$originalRequest\n\n" +
         "Recovery action: ${action.name}. Continue unfinished work using the saved partial answer and evidence. " +
         "Do not search for the recovery command itself. Do not repeat completed tool actions; verify unknown action outcomes before retrying. " +
@@ -66,6 +66,37 @@ internal data class ResolvedTaskRecovery(val action: TaskRecoveryAction, val sou
             primaryOnly -> "Use the primary model and its permitted tools. Delegation and independent reviewer selection are disabled for this recovery."
             else -> "Retry only unfinished or failed work; preserve completed results."
         }
+}
+
+/** A queue transfer may append text to the original message, but cannot replace the accepted task. */
+internal fun ResolvedTaskRecovery.bindAcceptedTask(
+    source: MessageV2,
+    accepted: dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask,
+    consumedTexts: List<String>
+): ResolvedTaskRecovery? {
+    if (source.platformType != null ||
+        source.id != sourceMessageId ||
+        source.content != originalRequest ||
+        accepted.chatId != source.chatId ||
+        accepted.originatingUserMessageId != source.id ||
+        accepted.rootWorkId != "${source.chatId}:${source.id}"
+    ) {
+        return null
+    }
+    if (source.content == accepted.taskText) return this
+    if (consumedTexts.any { it.isBlank() }) return null
+    // The first consumed row can be the original queued prompt itself. Only an
+    // exact ordered reconstruction from the remaining durable queue transfers
+    // may explain a changed message. A textual marker alone is not authority.
+    val candidates = listOf(consumedTexts, consumedTexts.drop(1)).filterIndexed { index, _ ->
+        index == 0 || consumedTexts.firstOrNull() == accepted.taskText
+    }
+    val suffix = candidates.firstNotNullOfOrNull { texts ->
+        texts.joinToString(separator = "") { "\n\nFollow-up from user:\n$it" }.takeIf {
+            it.isNotEmpty() && accepted.taskText + it == source.content
+        }
+    } ?: return null
+    return copy(originalRequest = accepted.taskText, acceptedFollowUpSuffix = suffix)
 }
 
 private fun substantive(message: MessageV2) = message.content.isNotBlank() && TaskRecoveryAction.fromText(message.content) == null && !GitHubTaskContinuity.continuation(message.content)

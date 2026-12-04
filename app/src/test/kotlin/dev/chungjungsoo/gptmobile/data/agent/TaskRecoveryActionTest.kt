@@ -10,6 +10,48 @@ import org.junit.Test
 class TaskRecoveryActionTest {
     private fun user(id: Int, text: String) = MessageV2(id = id, chatId = 1, content = text, platformType = null)
 
+    @Test fun acceptedQueueFollowUpsKeepImmutableRecoveryIdentityAndRemainInContext() {
+        val original = "Test all GitHub tools"
+        val followUp = "Compare the interaction with the latest PR"
+        val second = "Report the remaining work"
+        val accepted = dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask(
+            taskId = dev.chungjungsoo.gptmobile.data.research.researchHash("task:1:4"),
+            rootWorkId = "1:4",
+            chatId = 1,
+            originatingUserMessageId = 4,
+            taskText = original,
+            intent = "REQUIRED",
+            participantUids = listOf("profile"),
+            primaryUid = "profile",
+            settingsRevision = "settings",
+            sourceAuthorityRevision = "authority",
+            acceptedAt = 1
+        )
+        val suffix = "\n\nFollow-up from user:\n$followUp\n\nFollow-up from user:\n$second"
+        val source = user(4, original + suffix)
+        val descriptor = TaskResumeDescriptor("1:4", 4, "resume", TaskRecoveryAction.RETRY_FAILED_STAGE, allowUndispatchedBudgetRetry = true)
+        val recovery = requireNotNull(resolveTaskRecovery(listOf(source), descriptor))
+        for (consumed in listOf(listOf(followUp, second), listOf(original, followUp, second))) {
+            val rebound = requireNotNull(recovery.bindAcceptedTask(source, accepted, consumed))
+            assertEquals(original, rebound.originalRequest)
+            assertEquals(suffix, rebound.acceptedFollowUpSuffix)
+            assertEquals(recovery.action, rebound.action)
+            assertEquals(recovery.sourceMessageId, rebound.sourceMessageId)
+            assertTrue(rebound.retryUndispatchedBudgetFailures)
+            assertFalse(rebound.renewsToolBudget)
+        }
+        assertNull(recovery.bindAcceptedTask(source, accepted, emptyList()))
+        assertNull(recovery.bindAcceptedTask(source, accepted, listOf(second, followUp)))
+        assertNull(recovery.bindAcceptedTask(source, accepted, listOf(followUp)))
+        assertNull(recovery.bindAcceptedTask(source, accepted.copy(chatId = 2), listOf(followUp, second)))
+        assertNull(recovery.bindAcceptedTask(source, accepted.copy(originatingUserMessageId = 5), listOf(followUp, second)))
+        assertNull(recovery.bindAcceptedTask(source, accepted.copy(rootWorkId = "1:5"), listOf(followUp, second)))
+        assertNull(recovery.bindAcceptedTask(source, accepted.copy(taskText = "Another task"), listOf(followUp, second)))
+        val unchanged = user(4, original)
+        val exact = requireNotNull(resolveTaskRecovery(listOf(unchanged), descriptor))
+        assertEquals(exact, exact.bindAcceptedTask(unchanged, accepted, emptyList()))
+    }
+
     @Test fun shortOperationalFollowUpsRetainRootAcrossRestartWithoutRenewingBudget() {
         val task = "Test all authorized GitHub integration tools.\nBudget: at most 256 tool calls and 60 minutes."
         val commands = listOf("do the remaining work", "finalize", "show the full report", "proceed", "finish the remaining work")

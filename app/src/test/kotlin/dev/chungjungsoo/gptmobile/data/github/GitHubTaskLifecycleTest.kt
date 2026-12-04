@@ -42,10 +42,13 @@ class GitHubTaskLifecycleTest {
                 put("task_outcome", "BLOCKED")
                 put("retryable_without_new_input", false)
                 put("evidence_retention_complete", true)
-                put("stop_reason", buildJsonObject {
-                    put("code", "GITHUB_REVIEW_COMPARISON_REQUIRED")
-                    put("recovery_action", "RESTORE_REVIEW_COMPARISON_EVIDENCE")
-                })
+                put(
+                    "stop_reason",
+                    buildJsonObject {
+                        put("code", "GITHUB_REVIEW_COMPARISON_REQUIRED")
+                        put("recovery_action", "RESTORE_REVIEW_COMPARISON_EVIDENCE")
+                    }
+                )
             }
             val details = GitHubTaskLifecycle.publicationFailureDetails(verdict, failure)
             val profile = ProfileFailureRecord.fromProvider(failure.message, failure.errorCode, details)

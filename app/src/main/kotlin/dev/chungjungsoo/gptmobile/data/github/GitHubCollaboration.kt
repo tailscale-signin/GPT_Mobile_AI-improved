@@ -216,20 +216,22 @@ internal object GitHubCollaboration {
         )
         val errors = response["errors"]
         if (errors != null && errors !is JsonArray) contractFailure("errors:array")
-        check((errors as? JsonArray).isNullOrEmpty()) { "GitHub returned an incomplete PR thread response. Check the selected repository and pull request access before resuming." }
+        if (!(errors as? JsonArray).isNullOrEmpty()) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.QUERY_INCOMPLETE)
         val data = response["data"] as? JsonObject ?: contractFailure("data:object")
         val repository = data["repository"]
         // Null resources may be inaccessible rather than absent. Do not infer
         // a permission failure or deleted PR from a nullable GraphQL result.
-        if (repository == null || repository == JsonNull) error("PR thread repository unavailable or inaccessible.")
+        if (repository == null) contractFailure("repository:object_or_null")
+        if (repository == JsonNull) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.RESOURCE_UNAVAILABLE)
         val repoObject = repository as? JsonObject ?: contractFailure("repository:object_or_null")
         val pull = repoObject["pullRequest"]
-        if (pull == null || pull == JsonNull) error("PR threads unavailable or inaccessible.")
+        if (pull == null) contractFailure("pullRequest:object_or_null")
+        if (pull == JsonNull) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.RESOURCE_UNAVAILABLE)
         val pr = pull as? JsonObject ?: contractFailure("pullRequest:object_or_null")
         val head = (pr["headRefOid"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) }
             ?: contractFailure("headRefOid:commit_sha")
-        check(args["expected_head_sha"] == null || args["expected_head_sha"] == JsonPrimitive(head)) { "The PR head changed. Refresh the first thread page." }
+        if (args["expected_head_sha"] != null && args["expected_head_sha"] != JsonPrimitive(head)) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.HEAD_CHANGED)
         val threads = pr["reviewThreads"] as? JsonObject ?: contractFailure("reviewThreads:object")
         val nodes = threads["nodes"] as? JsonArray ?: contractFailure("reviewThreads.nodes:array")
         if (nodes.any { it !is JsonObject }) contractFailure("reviewThreads.nodes:objects")
@@ -243,7 +245,8 @@ internal object GitHubCollaboration {
             put("coverage", "One thread page with the first comment of each thread.")
             if (more) {
                 val cursor = (page["endCursor"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                check(!cursor.isNullOrBlank() && cursor.length <= 1024 && cursor != after) { "GitHub did not advance the PR thread cursor." }
+                if (cursor.isNullOrBlank() || cursor.length > 1024) contractFailure("reviewThreads.pageInfo.endCursor:bounded_string")
+                if (cursor == after) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CURSOR_STALLED)
                 put("threads_continuation", JsonObject(args + mapOf("action" to JsonPrimitive("pr_threads"), "after" to JsonPrimitive(cursor), "expected_head_sha" to JsonPrimitive(head))))
             }
         }

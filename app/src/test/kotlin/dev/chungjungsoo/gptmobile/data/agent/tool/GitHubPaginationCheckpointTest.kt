@@ -63,6 +63,25 @@ class GitHubPaginationCheckpointTest {
         }
     }
 
+    @Test fun savingLaterPreservesTheCommitPagesOriginalObservationTime() {
+        var epoch = 100_000L
+        var monotonic = 0L
+        fun boundary() = GitHubPaginationBoundary(epochMillis = { epoch }, now = { monotonic })
+        val original = boundary()
+        val sha = "a".repeat(40)
+        fun args(page: Int) = json("""{"action":"list_commits","owner":"o","repo":"r","ref":"$sha","page":$page,"per_page":1}""")
+        val first = original.assessPage("github_context", args(1), json("""{"items":[{"sha":"$sha"}],"commit_sha":"$sha","has_more":true}"""))
+        // Wall and monotonic clocks may advance differently between receipt and persistence.
+        epoch += 5
+        monotonic += 9_000_000
+        val saved = requireNotNull(original.checkpoint("github_context", args(1), first.data)).second
+        assertEquals(JsonPrimitive(100_000L), (saved["pages"] as JsonArray).single().jsonObject["observed_at_ms"])
+        val resumed = boundary()
+        assertEquals("RESTORED", resumed.restore("github_context", args(2), saved))
+        epoch += 300_000
+        assertEquals("EXPIRED", boundary().restore("github_context", args(2), saved))
+    }
+
     @Test fun restoredOpaqueCursorCycleIsRejectedBeforeAnotherDispatch() {
         val original = GitHubPaginationBoundary()
         var response: JsonObject? = null

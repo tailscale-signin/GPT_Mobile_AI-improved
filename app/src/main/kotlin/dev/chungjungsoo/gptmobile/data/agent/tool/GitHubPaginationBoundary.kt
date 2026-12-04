@@ -18,7 +18,7 @@ internal class GitHubPaginationBoundary(
     private val now: () -> Long = System::nanoTime
 ) {
     private data class End(val page: Int, val at: Long, val errorCode: String? = null)
-    private data class Page(val identities: Set<String>, val at: Long, val terminal: Boolean)
+    private data class Page(val identities: Set<String>, val at: Long, val observedAtMillis: Long, val terminal: Boolean)
     private data class Pending(val page: Int, val at: Long)
     private data class Traversal(
         val generation: Long,
@@ -160,7 +160,6 @@ internal class GitHubPaginationBoundary(
         val state = traversals[query] ?: return null
         if (state.pages.isEmpty()) return null
         val instant = epochMillis()
-        val monotonic = now()
         val snapshot = buildJsonObject {
             put("schema", "github.pagination-checkpoint.v1")
             put("query_id", checkpointKey(operation, args, result))
@@ -177,7 +176,7 @@ internal class GitHubPaginationBoundary(
                     state.pages.entries.sortedBy { it.key }.map { (page, value) ->
                         buildJsonObject {
                             put("page", page)
-                            put("observed_at_ms", instant - ((monotonic - value.at) / 1_000_000L).coerceAtLeast(0))
+                            put("observed_at_ms", value.observedAtMillis)
                             put("terminal", value.terminal)
                             put("identities", JsonArray(value.identities.sorted().map(::JsonPrimitive)))
                         }
@@ -222,7 +221,7 @@ internal class GitHubPaginationBoundary(
                 (value as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[a-z_]+:[a-f0-9]{64}")) }?.content ?: return "MALFORMED"
             }.toSet()
             if (identities.size != ids.size) return "MALFORMED"
-            restored.pages[number] = Page(identities, monotonic - (instant - at) * 1_000_000L, terminal)
+            restored.pages[number] = Page(identities, monotonic - (instant - at) * 1_000_000L, at, terminal)
         }
         val cursors = snapshot["cursors"] as? JsonObject ?: return "MALFORMED"
         if (cursors.size > GitHubComparisonPage.MAX_COVERAGE_PAGES) return "MALFORMED"
@@ -521,7 +520,7 @@ internal class GitHubPaginationBoundary(
         if (state.total == null) state.total = total
         state.inconsistent = state.inconsistent || searchIncomplete || result["pagination_inconsistent"] == JsonPrimitive(true) || result["tree_complete"] == JsonPrimitive(false)
         val upstreamMore = if (comparisonLimited) result["upstream_has_more"] ?: result["has_more"] else result["has_more"]
-        state.pages[number] = Page(identities, now(), upstreamMore == JsonPrimitive(false))
+        state.pages[number] = Page(identities, now(), epochMillis(), upstreamMore == JsonPrimitive(false))
         while (traversals.size > 128) reset(traversals.keys.first())
         // Keep memory bounded without silently claiming complete coverage of a truncated traversal.
         if (state.pages.size > GitHubComparisonPage.MAX_COVERAGE_PAGES) {

@@ -1387,7 +1387,7 @@ class GitHubWorkspaceClientTest {
         }
     }
 
-    @Test fun unpinnedLivePrContextRetriesOneHeadRaceWithoutMutation() = runTest {
+    @Test fun ordinaryUnpinnedPrContextRetriesOneHeadRaceWithoutMutation() = runTest {
         val first = "a".repeat(40)
         val second = "b".repeat(40)
         val base = "c".repeat(40)
@@ -1418,7 +1418,6 @@ class GitHubWorkspaceClientTest {
                     put("owner", "o")
                     put("repo", "r")
                     put("pull_number", 7)
-                    put("verify_live", true)
                     put("include_checks", false)
                 }
             ).jsonObject

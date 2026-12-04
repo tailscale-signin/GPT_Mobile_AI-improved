@@ -561,20 +561,8 @@ class GitHubWorkspaceClient(
             "pull_request_reviews" -> pullRequestReviews(root, required("pull_number").toInt().also { require(it > 0) }, page)
             "pr_context" -> {
                 val number = required("pull_number").toInt().also { require(it > 0) }
-                try {
-                    prContext(root, number, args, page, perPage)
-                } catch (changed: IllegalArgumentException) {
-                    // A live unpinned *read* may race with a commit during file listing.
-                    // Never move a pinned review or a write to another revision.
-                    val pinned = listOf("expected_head", "expected_head_sha", "expected_base_sha").any {
-                        (args[it] as? JsonPrimitive)?.content?.isNotBlank() == true
-                    }
-                    val isConcurrentFileRead = changed.message == "Pull request head changed or its base changed while files were loading; restart the review at its new revision."
-                    if (args["verify_live"] != JsonPrimitive(true) || pinned || !isConcurrentFileRead) {
-                        throw changed
-                    }
-                    val refreshed = prContext(root, number, args, page, perPage)
-                    JsonObject(refreshed + ("pr_context_refresh_reason" to JsonPrimitive("HEAD_CHANGED_DURING_FILES")))
+                GitHubPrReadStage.readContext(args, page) { refresh ->
+                    prContext(root, number, args, page, perPage, refreshRevision = refresh)
                 }
             }
             "agent_merge_status", "agent_merge_enable", "agent_merge_update", "agent_merge_disable" ->
@@ -1084,11 +1072,11 @@ class GitHubWorkspaceClient(
         }
     }
 
-    private suspend fun prContext(root: String, number: Int, args: JsonObject, page: Int, filePageSize: Int, fullPatches: Boolean = false): JsonObject {
+    private suspend fun prContext(root: String, number: Int, args: JsonObject, page: Int, filePageSize: Int, fullPatches: Boolean = false, refreshRevision: Boolean = false): JsonObject {
         val credential = requestCredential().token
         val trace = GitHubPrReadStage.Trace()
         val (pr, head, base) = trace.observe("METADATA") {
-            val raw = request("$root/pulls/$number")
+            val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = refreshRevision)
             trace.decode {
                 val document = raw.jsonObject
                 val head = document["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
@@ -1098,9 +1086,9 @@ class GitHubWorkspaceClient(
             }
         }
         val expected = args["expected_head"]?.jsonPrimitive?.content.orEmpty().ifBlank { args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty() }
-        require(expected.isBlank() || expected == head) { "Pull request head changed; restart the review at its new head." }
+        if (expected.isNotBlank() && expected != head) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.HEAD_CHANGED)
         val expectedBase = args["expected_base_sha"]?.jsonPrimitive?.content.orEmpty()
-        require(expectedBase.isBlank() || expectedBase == base) { "Pull request base changed; restart the review at its new revision." }
+        if (expectedBase.isNotBlank() && expectedBase != base) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.BASE_CHANGED)
         val includeFiles = args["include_files"]?.jsonPrimitive?.booleanOrNull != false
         val includeChecks = args["include_checks"]?.jsonPrimitive?.booleanOrNull != false
         val checkPage = (args["check_page"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1).also { require(it in 1..1000) }
@@ -1108,7 +1096,7 @@ class GitHubWorkspaceClient(
         val withinRestLimit = (page - 1) * filePageSize < GitHubPullFileInventory.REST_LIMIT
         val files = if (includeFiles && withinRestLimit) {
             trace.observe("FILES", base, head) {
-                val raw = request("$root/pulls/$number/files?per_page=$filePageSize&page=$page")
+                val raw = requestUntracked("$root/pulls/$number/files?per_page=$filePageSize&page=$page", HttpMethod.Get, null, false, forceLiveRead = refreshRevision)
                 trace.decode { raw.jsonArray }
             }
         } else {
@@ -1118,10 +1106,14 @@ class GitHubWorkspaceClient(
             // The files endpoint is mutable, so an expected head checked only before
             // the read cannot establish which revision supplied the returned patch.
             trace.observe("REVISION_RECHECK", base, head) {
-                val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
-                require(after["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == head && after["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty() == base && after["changed_files"] == pr["changed_files"]) {
-                    "Pull request head changed or its base changed while files were loading; restart the review at its new revision."
+                val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
+                val sameRevision = trace.decode {
+                    val after = raw.jsonObject
+                    after["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == head &&
+                        after["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty() == base &&
+                        after["changed_files"] == pr["changed_files"]
                 }
+                if (!sameRevision) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.FILES_CHANGED)
             }
         }
         val coverage = if (includeFiles) {

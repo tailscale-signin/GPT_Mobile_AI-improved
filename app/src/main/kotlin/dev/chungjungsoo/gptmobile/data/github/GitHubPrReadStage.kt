@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
 /** Substep observations stay with this one composite request, including a possible head-race retry. */
@@ -46,6 +47,28 @@ internal class GitHubPrReadStage private constructor(val observation: JsonObject
     private class DecodeFailure : Exception(null, null, false, false)
     companion object {
         val stages = setOf("METADATA", "FILES", "REVISION_RECHECK", "FILE_COVERAGE", "CHECKS", "HEALTH")
+        suspend fun readContext(args: JsonObject, page: Int, read: suspend (Boolean) -> JsonObject): JsonObject = try {
+            read(false)
+        } catch (changed: GitHubPrReadFailure) {
+            val pinned = listOf("expected_head", "expected_head_sha", "expected_base_sha").any { key -> key in args }
+            // Both offsets must start at one to discard the entire superseded inventory.
+            val firstPages = page == 1 && (args["check_page"] == null || (args["check_page"] as? JsonPrimitive)?.intOrNull == 1)
+            if (pinned || !firstPages || changed.reason != GitHubPrReadFailure.Reason.FILES_CHANGED) throw changed
+            JsonObject(read(true) + ("pr_context_refresh_reason" to JsonPrimitive("HEAD_CHANGED_DURING_FILES")))
+        }
+
         private val revision = Regex("[a-f0-9]{40}")
+    }
+}
+
+/** A completed read may return HTTP 200 while its resource or revision is unusable. */
+internal class GitHubPrReadFailure(val reason: Reason) : IllegalArgumentException(reason.explanation) {
+    enum class Reason(val code: String, val explanation: String) {
+        FILES_CHANGED("GITHUB_PR_HEAD_CHANGED", "Pull request head changed or its base changed while files were loading; restart the review at its new revision."),
+        HEAD_CHANGED("GITHUB_PR_HEAD_CHANGED", "Pull request head changed. Refresh the first page before continuing."),
+        BASE_CHANGED("EVIDENCE_REVISION_MISMATCH", "Pull request base changed. Refresh the revision pair before continuing."),
+        RESOURCE_UNAVAILABLE("GITHUB_NOT_FOUND_OR_INACCESSIBLE", "The selected repository or pull request is unavailable or inaccessible."),
+        QUERY_INCOMPLETE("GITHUB_UNEXPECTED_RESPONSE", "GitHub returned an incomplete PR thread response. Inspect repository and pull request access before resuming."),
+        CURSOR_STALLED("GITHUB_PAGINATION_STALLED", "GitHub did not advance the PR thread cursor.")
     }
 }

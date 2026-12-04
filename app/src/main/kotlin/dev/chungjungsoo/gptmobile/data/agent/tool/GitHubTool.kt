@@ -2240,6 +2240,9 @@ class GitHubTool(
         if (detail.startsWith("EVIDENCE_UNAVAILABLE:")) {
             return AgentToolResult(callId, ToolResultContent.Text(detail), true, errorCode = "EVIDENCE_UNAVAILABLE", dispatched = false)
         }
+        if (throwable is dev.chungjungsoo.gptmobile.data.github.GitHubPrReadFailure) {
+            return AgentToolResult(callId, ToolResultContent.Text(throwable.reason.explanation), true, errorCode = throwable.reason.code)
+        }
         if (throwable is dev.chungjungsoo.gptmobile.data.github.GitHubReadValidation) {
             val receipt = buildJsonObject {
                 put("failed_stage", "tool_precheck")

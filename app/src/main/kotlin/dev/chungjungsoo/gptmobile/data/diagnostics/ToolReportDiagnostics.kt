@@ -324,13 +324,6 @@ internal object ToolReportDiagnostics {
             }
             (pathReceipt["available_tool_count"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..100_000 }?.let { put("round_catalog_tool_count", it) }
         }
-        if (result.errorCode == "INVALID_ARGUMENTS" &&
-            !result.dispatched &&
-            pathReceipt?.get("argument_validation_call_id") == JsonPrimitive(event.callId) &&
-            pathReceipt["reason_code"] == JsonPrimitive("TOOL_ARGUMENT_SCHEMA_REJECTED")
-        ) {
-            (pathReceipt["unknown_field_hashes"] as? JsonArray)?.let { put("unknown_field_hashes", it) }
-        }
         putAll(validatorFields(event, result))
         // The provider's persisted proposal and the validator input can differ.
         // Do not infer validator types from result prose or decoded argument text.
@@ -352,6 +345,8 @@ internal object ToolReportDiagnostics {
                     IssueReportIncidentCapsule.validValue("validator_source_hash", value)?.let { put("validator_source_hash", it) }
                 }
                 put("validator_schema_hash", fingerprint)
+                // Unknown-field hashes are evidence from the same validator input.
+                (pathReceipt["unknown_field_hashes"] as? JsonArray)?.let { put("unknown_field_hashes", it) }
                 val observed = pathReceipt["argument_validation_types"] as? JsonObject
                 for (field in listOf("names", "page", "per_page")) {
                     val kind = (observed?.get(field) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: continue

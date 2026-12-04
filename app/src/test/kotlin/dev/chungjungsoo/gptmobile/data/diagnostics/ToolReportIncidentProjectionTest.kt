@@ -525,6 +525,7 @@ class ToolReportIncidentProjectionTest {
             put("reason_code", "TOOL_ARGUMENT_SCHEMA_REJECTED")
             put("tool_schema_hash", schema)
             put("argument_validation_schema_fingerprint", schema)
+            put("unknown_field_hashes", JsonArray(listOf(JsonPrimitive("c".repeat(64)))))
             put(
                 "argument_validation_types",
                 buildJsonObject {
@@ -541,6 +542,7 @@ class ToolReportIncidentProjectionTest {
         assertEquals(JsonPrimitive("STRING"), snapshot.values["validator_names_type"])
         assertEquals(JsonPrimitive("NUMBER"), snapshot.values["validator_page_type"])
         assertEquals(JsonPrimitive(schema), snapshot.values["validator_schema_hash"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("c".repeat(64)))), snapshot.values["unknown_field_hashes"])
         assertNull(snapshot.values["validator_per_page_type"])
         assertTrue(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE in snapshot.requiredServiceFeatures())
         assertTrue(snapshot.isValid())
@@ -554,7 +556,9 @@ class ToolReportIncidentProjectionTest {
             result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_call_id" to JsonPrimitive("other-call")))),
             result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_schema_fingerprint" to JsonPrimitive("b".repeat(64)))))
         )) {
-            assertTrue(ToolReportDiagnostics.fields(call, invalid).keys.none { it in IssueReportIncidentCapsule.argumentValidatorTypeFields })
+            val fields = ToolReportDiagnostics.fields(call, invalid)
+            assertTrue(fields.keys.none { it in IssueReportIncidentCapsule.argumentValidatorTypeFields })
+            assertFalse("unknown_field_hashes" in fields)
         }
     }
 

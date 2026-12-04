@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b2cab8ae1b3b7351d8d0157ddc522aa44b73ccd3f1b78187ef36ffe9c5b6f86e",
+  "source_digest": "fdc8769453c6ccc4da1842cea6415a1366ab44e72438f81982ab3b5a29ad8c40",
   "file_count": 3484,
-  "indexed_line_count": 609320,
+  "indexed_line_count": 609326,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -131,7 +131,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 114,
-      "indexed_line_count": 18488
+      "indexed_line_count": 18494
     },
     {
       "id": "benchmark",
@@ -6724,8 +6724,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "ae10958a45f5b5e2cd3aceb42b291a6312900724647e77e4bcdf66e02f3fc707",
-      "indexed_lines": 836
+      "sha256": "96767cecbb495bb2c9fad50a17f45a032a19c3123727703e595d8dbe377bf948",
+      "indexed_lines": 842
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/VoiceExecutionDiagnostics.kt",

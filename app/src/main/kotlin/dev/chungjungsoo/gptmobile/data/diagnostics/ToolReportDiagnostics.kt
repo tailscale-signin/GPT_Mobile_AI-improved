@@ -349,7 +349,13 @@ internal object ToolReportDiagnostics {
                 (pathReceipt["unknown_field_hashes"] as? JsonArray)?.let { put("unknown_field_hashes", it) }
                 val observed = pathReceipt["argument_validation_types"] as? JsonObject
                 val entries = observed?.entries.orEmpty().asSequence()
-                    .filter { (field, kind) -> field.length <= 128 && (kind as? JsonPrimitive)?.isString == true }
+                    .filter { (field, kind) ->
+                        val value = (kind as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@filter false
+                        field.length <= 128 && IssueReportIncidentCapsule.validValue(
+                            "validator_argument_field_types",
+                            JsonArray(listOf(JsonPrimitive(value.uppercase(java.util.Locale.ROOT))))
+                        ) != null
+                    }
                     .sortedBy { it.key }.take(16).toList()
                 val hashes = entries.mapNotNull { (field, _) -> IssueReportContext.identifierHash("validator-input-field", field)?.let(::JsonPrimitive) }
                 val kinds = entries.mapNotNull { (_, kind) ->

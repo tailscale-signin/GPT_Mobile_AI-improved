@@ -147,6 +147,22 @@ class ProfileToolRegistryTest {
         assertNull(registry.read(key))
     }
 
+    @Test fun removingAnotherProfileDoesNotInterruptActiveDiscovery() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val active = async {
+            registry.reconcile(key, true, true, { true }) {
+                entered.complete(Unit)
+                resume.await()
+                listOf(tool("read"))
+            }
+        }
+        entered.await()
+        registry.forget("unrelated")
+        resume.complete(Unit)
+        assertEquals(active.await(), registry.read(key))
+    }
+
     @Test fun completeReconciliationReplacesChangedAndRemovedContracts() = runBlocking {
         val old = tool("read")
         save(old, tool("removed"))

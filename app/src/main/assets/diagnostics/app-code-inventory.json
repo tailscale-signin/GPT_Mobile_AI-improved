@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fe7ebb626f9707ff0f2a1387d30ccb0f545e395b94abe8dc386e073a4387e22a",
+  "source_digest": "ca193a033ff798ebfa1d88d9712ecea919959eb10b144355d26a9a2086dd1d46",
   "file_count": 3481,
-  "indexed_line_count": 608575,
+  "indexed_line_count": 608574,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -59,7 +59,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 106,
-      "indexed_line_count": 26221
+      "indexed_line_count": 26220
     },
     {
       "id": "mcp_plugins",
@@ -3441,8 +3441,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "69cadcf9e5a28c51cf7e8f01232a9a6ebbb6754d19796961e3f7fa3f7e4526d6",
-      "indexed_lines": 356
+      "sha256": "8b87d8bfcb31fe3f32203035f043fba6894ccdb8b919ef32ec93ef282c8220ac",
+      "indexed_lines": 355
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PublicAirbnbClient.kt",

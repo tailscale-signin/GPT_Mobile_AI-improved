@@ -84,8 +84,7 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
     }
     private val locks = Array(32) { RefreshSlot() }
     private val mutation = Mutex()
-    private val invalidation = AtomicLong()
-    internal val generation get() = invalidation.get()
+    private val profileLifetimes = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
     internal suspend fun read(key: ProfileInventoryKey): ProfileInventory? =
         inventoryMetadata { readFrom(helper, key) } ?: recovery?.let { backup ->
@@ -127,7 +126,7 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
         probeVersion: (suspend () -> String?)? = null,
         discover: suspend () -> List<ProfileToolEntry>
     ): ProfileInventory {
-        val epoch = generation
+        val lifetime = profileLifetimes.computeIfAbsent(key.profile) { Any() }
         val requestedAt = System.currentTimeMillis()
         val slot = locks[(key.hashCode() and Int.MAX_VALUE) % locks.size]
         val ticket = slot.serial.get()
@@ -152,7 +151,7 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
             val observed = System.currentTimeMillis()
             val version = providerVersion()
             val saved = mutation.withLock {
-                check(epoch == generation && current()) { "Profile inventory authority changed" }
+                check(profileLifetimes[key.profile] === lifetime && current()) { "Profile inventory authority changed" }
                 inventoryMetadata { publish(key, tools, observed, version) } != null
             }
             if (saved) {
@@ -293,7 +292,7 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
     }
 
     internal suspend fun forget(profile: String) = mutation.withLock {
-        invalidation.incrementAndGet()
+        profileLifetimes.remove(profile)
         synchronized(recoveryAttempts) { recoveryAttempts.keys.removeAll { it.profile == profile } }
         withContext(Dispatchers.IO) {
             var failure: Exception? = null

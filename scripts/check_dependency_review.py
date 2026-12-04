@@ -69,7 +69,7 @@ def changed_manifests(base, head):
     return changed
 
 
-def fetch_review(request, open_request=urllib.request.urlopen, sleep=time.sleep):
+def fetch_review(request, open_request, sleep):
     """Retry a transient compare failure using the same immutable GET and bounded wait."""
     for attempt in range(1, 4):
         try:
@@ -113,7 +113,7 @@ def main():
     req = urllib.request.Request(f'https://api.github.com/repos/{args.repository}/dependency-graph/compare/{args.base}...{args.head}',
         headers={'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'X-GitHub-Api-Version': '2022-11-28'})
     try:
-        blocked, attempts = fetch_review(req)
+        blocked, attempts = fetch_review(req, urllib.request.urlopen, time.sleep)
     except urllib.error.HTTPError as error:
         try:
             details = json.loads(error.read(8192))

@@ -74,9 +74,12 @@ internal fun ProfileToolIntelligencePanel(uid: String, prefs: GitHubChatProfileO
     GitHubSettingsSection("Tool Intelligence", if (prefs.persistentToolInventory) "Profile inventory enabled" else "Profile inventory off") {
         GitHubOverrideSwitch("Persistent inventory", "Save tool contracts in the encrypted local database.", prefs.persistentToolInventory, true) { onSettings(prefs.copy(persistentToolInventory = it)) }
         GitHubOverrideSwitch("Automatic schema updates", "Reconcile installed sources during active use.", prefs.automaticToolUpdates, prefs.persistentToolInventory) { onSettings(prefs.copy(automaticToolUpdates = it)) }
+        GitHubOverrideSwitch("Intelligent tool selection", "Select relevant contracts before the model requests more tools.", prefs.proactiveToolSelection, prefs.persistentToolInventory) { onSettings(prefs.copy(proactiveToolSelection = it)) }
+        GitHubOverrideSwitch("Automatic recovery", "Refresh the affected connection after a missing tool or a rejected schema.", prefs.automaticToolRecovery, prefs.persistentToolInventory) { onSettings(prefs.copy(automaticToolRecovery = it)) }
+        GitHubOverrideSwitch("Adaptive context optimization", "Resize the selected schemas when routing to a smaller model.", prefs.adaptiveToolContext, prefs.persistentToolInventory) { onSettings(prefs.copy(adaptiveToolContext = it)) }
         GitHubOverrideSwitch("Reliability ranking", "Prefer the more reliable tool when two tools match equally well.", prefs.toolReliabilityRanking, prefs.persistentToolInventory) { onSettings(prefs.copy(toolReliabilityRanking = it)) }
         GitHubOverrideSwitch("Automatic argument correction", "Correct unambiguous integer and boolean spellings before validation.", prefs.correctToolArgumentTypes, prefs.persistentToolInventory) { onSettings(prefs.copy(correctToolArgumentTypes = it)) }
-        Text("Arguments and permissions are checked at dispatch. Tool selection adapts to the task and model context.")
+        Text("Automatic argument validation and live permission checks are always active.")
         if (prefs.persistentToolInventory) key(uid) { ProfileToolInventoryControls(uid, workspace) }
     }
 }
@@ -190,6 +193,7 @@ private fun inventoryReport(sources: List<ProfileInventoryStatus>, authorized: S
                     put("complete_snapshot", source.snapshot != null)
                     put("recovered", source.snapshot?.recovered == true)
                     put("refresh_failed", source.refreshFailed)
+                    put("refresh_due", source.snapshot?.fresh(System.currentTimeMillis()) == false)
                     put("connection_blocked", source.blocked)
                     source.snapshot?.observedAt?.let { put("observed_at", it) }
                     put(

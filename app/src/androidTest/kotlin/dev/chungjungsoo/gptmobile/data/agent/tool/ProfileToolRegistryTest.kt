@@ -162,6 +162,19 @@ class ProfileToolRegistryTest {
         assertEquals(emptyList<ProfileToolEntry>(), registry.read(key)?.tools)
     }
 
+    @Test fun repeatedSchemaErrorsOnlyExpireTheMatchingConnectionOnce() = runBlocking {
+        val entry = tool("read")
+        save(entry)
+        val calls = (1..6).map { async { registry.beginRecovery(key, entry) } }.awaitAll()
+        assertEquals(1, calls.count { it })
+        assertEquals(-1L, registry.read(key)?.checkedAt)
+        assertTrue(requireNotNull(registry.read(key)).observedAt > 0)
+        val other = key.copy(source = "second")
+        save(tool("read", 2), target = other)
+        assertFalse(registry.beginRecovery(other, entry))
+        assertTrue(requireNotNull(registry.read(other)).observedAt > 0)
+    }
+
     @Test fun malformedRequiredFieldsCannotReplaceVerifiedSchema() = runBlocking {
         val complete = save(tool("read"))
         val broken = tool("read").copy(input = buildJsonObject { put("required", "path") })

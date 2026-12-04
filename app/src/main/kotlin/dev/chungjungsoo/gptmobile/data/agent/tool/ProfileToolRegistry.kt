@@ -65,7 +65,7 @@ internal data class ProfileInventory(
     val checkedAt: Long = observedAt,
     val persisted: Boolean = true
 ) {
-    fun fresh(now: Long) = !recovered && now - observedAt in 0 until 24 * 60 * 60_000L
+    fun fresh(now: Long) = !recovered && checkedAt >= 0 && now - observedAt in 0 until 24 * 60 * 60_000L
 }
 
 internal data class ProfileToolHealth(val successes: Int, val failures: Int, val lastAt: Long, val lastError: String?) {
@@ -134,7 +134,7 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
         return slot.mutex.withLock {
             val previous = read(key)
             if (previous != null && !previous.recovered) {
-                if (ticket != slot.serial.get() && slot.completed == key || !force && !autoUpdate && previous.observedAt > 0) return@withLock previous
+                if (ticket != slot.serial.get() && slot.completed == key || !force && !autoUpdate && previous.observedAt > 0 && previous.checkedAt >= 0) return@withLock previous
                 if (!force && previous.fresh(requestedAt)) {
                     if (previous.providerVersion == null || probeVersion == null || requestedAt - previous.checkedAt in 0 until 15 * 60_000L) return@withLock previous
                     val version = probeVersion()
@@ -264,12 +264,37 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
         results
     }
 
+    private val recoveryAttempts = linkedMapOf<ProfileInventoryKey, Long>()
+
+    /** A bad call can refresh its own source once per minute. A superseded contract cannot expire a newer one. */
+    internal suspend fun beginRecovery(key: ProfileInventoryKey, entry: ProfileToolEntry): Boolean {
+        val now = System.currentTimeMillis()
+        val admitted = synchronized(recoveryAttempts) {
+            recoveryAttempts.entries.removeAll { now - it.value !in 0 until 60_000L }
+            if (key in recoveryAttempts) {
+                false
+            } else {
+                if (recoveryAttempts.size >= 256) recoveryAttempts.remove(recoveryAttempts.keys.first())
+                recoveryAttempts[key] = now
+                true
+            }
+        }
+        if (!admitted) return false
+        return mutation.withLock {
+            val snapshot = read(key) ?: return@withLock false
+            if (snapshot.tools.none { it.name == entry.name && it.recordDigest == entry.recordDigest }) return@withLock false
+            expire(key)
+            true
+        }
+    }
+
     internal suspend fun expire(key: ProfileInventoryKey) = io { db ->
-        db.execSQL("UPDATE snapshot SET observed=0 WHERE profile=? AND source=? AND authority=?", key.args())
+        db.execSQL("UPDATE snapshot SET checked=-1 WHERE profile=? AND source=? AND authority=?", key.args())
     }
 
     internal suspend fun forget(profile: String) = mutation.withLock {
         invalidation.incrementAndGet()
+        synchronized(recoveryAttempts) { recoveryAttempts.keys.removeAll { it.profile == profile } }
         withContext(Dispatchers.IO) {
             var failure: Exception? = null
             for (store in listOfNotNull(helper, recovery)) {

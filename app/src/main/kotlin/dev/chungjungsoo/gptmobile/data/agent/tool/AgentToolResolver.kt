@@ -636,7 +636,7 @@ class AgentToolResolver @Inject constructor(
         // provenance wrappers as model-visible native operations.
         nativeGraphFallbacks.set(finalized.filter { it.nativeGitHub && it.realToolName == "github_context" })
         if (inventoryNativeOnly) return finalized
-        if (profileSources.isEmpty()) recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized)
+        recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized)
         val catalogTask = githubCatalogTask(profileUid, userMessage, hasGitHubRepositoryContext)
         val githubTaskScope = dev.chungjungsoo.gptmobile.data.agent.GitHubTaskScope.fromTools(userMessage?.content.orEmpty(), chatToolConfig?.github, finalized)
         val coldBindings = if (cachedCataloguesOnly && allowRemoteMcp && userMessage != null) {
@@ -679,7 +679,7 @@ class AgentToolResolver @Inject constructor(
         }
         if (coldBindings.isEmpty()) {
             if (finalized.none { it.nativeGitHub } && finalized.size <= dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog.INITIAL_TOOLS) return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform)
-            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onExecution = recordNative)
+            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onExecution = recordNative, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
             return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, progressiveCatalog = directory)
         }
         val discovered = java.util.concurrent.ConcurrentHashMap<String, ResolvedAgentTool>()
@@ -762,9 +762,9 @@ class AgentToolResolver @Inject constructor(
                 discovered[next.modelToolName] = next
             }
             dev.chungjungsoo.gptmobile.data.agent.GitHubToolInventory.recordDiscovered(userMessage?.chatId, chatToolConfig?.github, admitted)
-            if (profileSources.isEmpty()) recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized + discovered.values)
+            recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized + discovered.values)
             aggregateWebSearch(finalized + discovered.values).map { it.tool.definition }
-        }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onExecution = recordNative)
+        }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onExecution = recordNative, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
         return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { finalized + discovered.values }, progressiveCatalog = directory)
     }
 
@@ -2228,7 +2228,7 @@ class AgentToolResolver @Inject constructor(
         val census = when {
             inventorySource == null || registry == null -> null
             inventoryOnly -> cached
-            cached != null && cached.observedAt > 0 -> cached
+            cached != null && cached.observedAt > 0 && cached.checkedAt >= 0 -> cached
             cachedOnly && !GitHubProviderPolicy.isOfficialGitHub(connection) -> cached
             else -> try {
                 reconcileSource(inventorySource, inventoryModel, false)
@@ -2301,7 +2301,13 @@ class AgentToolResolver @Inject constructor(
                                         val run = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolRunContext]?.runId.orEmpty()
                                         registry?.observe(inventorySource.key, entry, "$run/${result.callId}", if (result.isError) result.errorCode ?: "TOOL_FAILURE" else null)
                                     }
-                                    if (result.errorCode in setOf("UNKNOWN_TOOL", "MCP_SCHEMA_CHANGED", "INVALID_ARGUMENTS")) registry?.expire(inventorySource.key)
+                                    if (inventorySource.settings.automaticToolRecovery &&
+                                        result.errorCode in setOf("UNKNOWN_TOOL", "MCP_SCHEMA_CHANGED", "INVALID_ARGUMENTS") &&
+                                        registry?.beginRecovery(inventorySource.key, entry) == true &&
+                                        profileIntelligence?.current(inventorySource, inventoryModel) == true
+                                    ) {
+                                        kotlinx.coroutines.withTimeoutOrNull(10_000L) { reconcileSource(inventorySource, inventoryModel, false) }
+                                    }
                                 }
                             }
                         }

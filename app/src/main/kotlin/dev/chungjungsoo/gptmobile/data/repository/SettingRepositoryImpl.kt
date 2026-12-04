@@ -478,12 +478,12 @@ class SettingRepositoryImpl @Inject constructor(
         chatPlatformModelV2Dao.deleteByPlatformUid(platform.uid)
         platformV2Dao.deletePlatform(platform)
         invalidatePlatformCache()
-        profileToolRegistry?.forget(platform.uid)
         mutateFeatureSettings { it }
         if (providerConnectionUid == null || platform.compatibleType == ClientType.FREE) {
             secretRef?.let { secretVault.delete(it) }
         }
         invalidatePlatformCache()
+        profileToolRegistry?.forget(platform.uid)
     }
 
     override suspend fun getPlatformV2ById(id: Int): PlatformV2? {

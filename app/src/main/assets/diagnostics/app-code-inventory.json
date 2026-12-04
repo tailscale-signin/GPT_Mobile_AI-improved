@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d631a99cc7a2ea4677f22345f744fe31f1d85b22eba2e22ca145dc711fecd238",
+  "source_digest": "fe7ebb626f9707ff0f2a1387d30ccb0f545e395b94abe8dc386e073a4387e22a",
   "file_count": 3481,
-  "indexed_line_count": 608534,
+  "indexed_line_count": 608575,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -41,7 +41,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 654,
-      "indexed_line_count": 116031
+      "indexed_line_count": 116035
     },
     {
       "id": "accessibility_and_localization",
@@ -53,13 +53,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 289,
-      "indexed_line_count": 54027
+      "indexed_line_count": 54030
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 106,
-      "indexed_line_count": 26190
+      "indexed_line_count": 26221
     },
     {
       "id": "mcp_plugins",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 381,
-      "indexed_line_count": 74486
+      "indexed_line_count": 74489
     },
     {
       "id": "research",
@@ -2006,8 +2006,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "9dad9fc72975c0462422592c77f4a33b6036da3ab073d4c4b8a14cc97f50bcfb",
-      "indexed_lines": 1326
+      "sha256": "0bbf350176a9fe85f5edb3cb1ee2fe5fe70e52b6c13f9e9a066e1101e5ad6cda",
+      "indexed_lines": 1329
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderLimitResumeWorker.kt",
@@ -2762,8 +2762,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "e659af5a3650017edfbef6c7364626982e3e848e8304a29422821b58ed64469a",
-      "indexed_lines": 2716
+      "sha256": "e0b590c879c41f53a4e41e1e14e65c42838f59532f30dc73470d566e760a8417",
+      "indexed_lines": 2722
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AirbnbMcpResultTool.kt",
@@ -3441,8 +3441,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "1bf2755671bbda5ea8ec6ae13dbb5a9cd3fcf7e0f89408b8ccfb13d7f58a19cd",
-      "indexed_lines": 331
+      "sha256": "69cadcf9e5a28c51cf7e8f01232a9a6ebbb6754d19796961e3f7fa3f7e4526d6",
+      "indexed_lines": 356
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PublicAirbnbClient.kt",
@@ -7732,8 +7732,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicy.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "982021677e32c41a00376f0f815487c4470f18d8c323e210c75a4e13dd419ec6",
-      "indexed_lines": 281
+      "sha256": "ce2390b6b94e17711e8ed89dcfee4e0ff3dafea524888a31734b8a401b19f980",
+      "indexed_lines": 284
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatProgress.kt",
@@ -13199,7 +13199,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SettingRepositoryImpl.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "6134dddce1ed2bc25c1b7464b3bf788408bcab509d8ca937aba47f5f9baa2e87",
+      "sha256": "19653d147f42bae080c9ba274cf8dc2dca81e67ccdb8a4c8fc0f348f1359fc42",
       "indexed_lines": 817
     },
     {
@@ -19289,8 +19289,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolIntelligencePanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5fdcf4a8d211abb6d61637d24f6296640ae5c8bb0f2111a03b8082526928cffc",
-      "indexed_lines": 216
+      "sha256": "823aa5225095a1af0130ad3f4a4841c32c458783ecd48c56130c9b6c80194701",
+      "indexed_lines": 220
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolsPanel.kt",

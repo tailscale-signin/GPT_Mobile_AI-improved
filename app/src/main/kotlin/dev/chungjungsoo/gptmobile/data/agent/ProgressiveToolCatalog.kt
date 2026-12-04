@@ -25,7 +25,9 @@ class ProgressiveToolCatalog(
     // Null retains the existing window for callers without route-capacity evidence.
     private var contextCeilingTokens: Int? = null,
     private val reliability: Map<String, Int> = emptyMap(),
-    internal val onExecution: (suspend (String, AgentToolResult) -> Unit)? = null
+    internal val onExecution: (suspend (String, AgentToolResult) -> Unit)? = null,
+    private val proactiveSelection: Boolean = true,
+    private val adaptiveContext: Boolean = true
 ) : AgentTool {
     // Local schema selection is not an external evidence operation. Cold acquisitions
     // retain their own wrapped child admission rather than charging this facade too.
@@ -400,7 +402,7 @@ class ProgressiveToolCatalog(
     /** The final routing decision may select a smaller model after profile discovery. */
     @Synchronized
     internal fun limitContext(tokens: Int) {
-        if (tokens in 1 until Int.MAX_VALUE) contextCeilingTokens = minOf(contextCeilingTokens ?: tokens, tokens)
+        if (adaptiveContext && tokens in 1 until Int.MAX_VALUE) contextCeilingTokens = minOf(contextCeilingTokens ?: tokens, tokens)
     }
 
     @Synchronized
@@ -1209,6 +1211,7 @@ class ProgressiveToolCatalog(
     }
 
     private fun ranked(query: String, repositoryHint: RepositoryToolHint? = null, explicitDiscovery: Boolean = false): List<AgentToolDefinition> {
+        if (!proactiveSelection && !explicitDiscovery) return emptyList()
         val needle = query.lowercase(java.util.Locale.ROOT).trim()
         val words = Regex("[\\p{L}\\p{N}]+").findAll(needle).map { it.value }.filter { it.length > 2 && it !in STOP_WORDS }.toSet()
         // An explicit catalog lookup is distinct from task initialization even when

@@ -100,17 +100,28 @@ gradle.beforeProject { project ->
     }
 }
 """
+# Publisher-verified JARs are atomically installed from owner-only temporary files.
+# The offline runner has a different UID. Only the public Robolectric coordinate
+# and its two parent directories need additional access inside the prepared image.
+ANDROID_RUNTIME_ACCESS = (
+    'sdk=/root/.m2/repository/org/robolectric/android-all-instrumented && '
+    'chmod a+x /root/.m2/repository/org /root/.m2/repository/org/robolectric "$sdk" && '
+    'for version in "$sdk"/*; do [ -d "$version" ] || continue; chmod a+x "$version" || exit 1; '
+    'for suffix in jar pom jar.sha512 pom.sha512; do '
+    'for file in "$version"/android-all-instrumented-*."$suffix"; do '
+    '[ ! -f "$file" ] || chmod a+r "$file" || exit 1; done; done; done'
+)
 ANDROID_WARM = """
 ENV GRADLE_USER_HOME=/opt/gradle-seed GPTMOBILE_PLUGIN_RESOLUTION_RECOVERY=1
 # Seed one public, read-only runtime store for the offline user. Keep an existing
 # Maven repository in a custom base usable during the online preparation.
-RUN mkdir -p /opt/robolectric /root/.m2 && if [ ! -e /root/.m2/repository ]; then ln -s /opt/robolectric /root/.m2/repository; fi
+RUN mkdir -p /opt/robolectric /root/.m2 && chmod a+rx /opt/robolectric && if [ ! -e /root/.m2/repository ]; then ln -s /opt/robolectric /root/.m2/repository; fi
 RUN if [ -f scripts/install_android_native_dependencies.sh ]; then GITHUB_ENV=/tmp/gateway-android-env bash scripts/install_android_native_dependencies.sh && mkdir -p /opt/gateway-native && cp -R "$(sed -n 's/^VULKAN_SDK=//p' /tmp/gateway-android-env)/." /opt/gateway-native/; fi
 ENV VULKAN_SDK=/opt/gateway-native CMAKE_PREFIX_PATH=/opt/gateway-native
-RUN if [ -f scripts/provision_memory_model.py ]; then python3 scripts/provision_memory_model.py; fi && if [ -f scripts/provision_robolectric_sdks.py ]; then python3 scripts/provision_robolectric_sdks.py; fi
+RUN if [ -f scripts/provision_memory_model.py ]; then python3 scripts/provision_memory_model.py; fi && if [ -f scripts/provision_robolectric_sdks.py ]; then python3 scripts/provision_robolectric_sdks.py && """ + ANDROID_RUNTIME_ACCESS + """; fi
 RUN if [ -f local-kokoro-runtime/src/main/cpp/prepare_streaming_asr_dependencies.py ]; then python3 local-kokoro-runtime/src/main/cpp/prepare_streaming_asr_dependencies.py --output /opt/gateway-kokoro-deps --qnn-manifest docs/audits/qnn-runtime-candidate.json; fi
 RUN gateway-gradle-build prepare :app:assembleDebug :app:gatewayPrepareAndroidDependencies :app:testDebugUnitTest --init-script /opt/gateway-prepare-android.gradle --no-configuration-cache && chmod -R a+rX /opt/gradle-seed
-RUN if [ ! /root/.m2/repository -ef /opt/robolectric ]; then cp -R /root/.m2/repository/. /opt/robolectric/; fi
+RUN if [ ! /root/.m2/repository -ef /opt/robolectric ]; then cp -a /root/.m2/repository/. /opt/robolectric/ && chmod a+x /opt/robolectric; fi
 """
 # Mirror the trusted host preflight into the installed image wrapper. This is
 # sealed by the prepared recipe and never loaded from a candidate checkout.

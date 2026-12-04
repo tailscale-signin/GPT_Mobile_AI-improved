@@ -59,21 +59,39 @@ class PreparedProfileTests(TestCase):
                 maven = root/'maven'/'repository'
                 public = root/'public'
                 if preseeded:
-                    maven.mkdir(parents=True)
+                    maven.mkdir(parents=True, mode=0o700)
                     (maven/'existing').write_text('base')
                 def execute(command):
                     command = command.replace('/opt/robolectric', '"$PUBLIC"').replace('/root/.m2', '"$MAVEN_HOME"')
                     subprocess.run(['sh', '-eu', '-c', command], check=True,
                                    env=dict(os.environ, PUBLIC=str(public), MAVEN_HOME=str(maven.parent)))
                 execute(prepare)
-                (maven/'runtime').write_text('verified')
+                coordinate = Path('org/robolectric/android-all-instrumented/test')
+                runtime = maven/coordinate/'android-all-instrumented-test.jar'
+                runtime.parent.mkdir(parents=True)
+                runtime.write_bytes(b'verified')
+                runtime.chmod(0o600)
+                (maven/'org').chmod(0o700)
+                (maven/'org/robolectric').chmod(0o700)
+                secret = runtime.parent/'unrelated'
+                secret.write_bytes(b'private base artifact')
+                secret.chmod(0o600)
+                self.assertIn('python3 scripts/provision_robolectric_sdks.py && ' + profiles.ANDROID_RUNTIME_ACCESS,
+                              profiles.ANDROID_WARM)
+                execute(profiles.ANDROID_RUNTIME_ACCESS)
                 execute(finish)
-                self.assertEqual('verified', (public/'runtime').read_text())
+                exported = public/coordinate/runtime.name
+                self.assertEqual(b'verified', exported.read_bytes())
+                self.assertTrue(exported.stat().st_mode & 0o004)
+                self.assertFalse(exported.stat().st_mode & 0o002)
+                for parent in (public, public/'org', public/'org/robolectric', exported.parent.parent, exported.parent):
+                    self.assertTrue(parent.stat().st_mode & 0o001)
+                self.assertEqual(0, (exported.parent/'unrelated').stat().st_mode & 0o077)
                 if preseeded:
                     self.assertEqual('base', (maven/'existing').read_text())
                     self.assertEqual('base', (public/'existing').read_text())
                 else:
-                    self.assertTrue((public/'runtime').samefile(maven/'runtime'))
+                    self.assertTrue(exported.samefile(runtime))
 
     def test_each_profile_has_readable_commands_and_frozen_execution_image(self):
         with tempfile.TemporaryDirectory() as directory:

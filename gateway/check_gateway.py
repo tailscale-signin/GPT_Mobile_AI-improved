@@ -9,6 +9,8 @@ STRESS_SUITE = 'test_gateway_diagnostic_stress.py'
 RECEIPT_QUALIFICATION_SUITE = 'test_github_intelligence_receipt_qualification.py'
 WINDOWS_ENGINEERING_SUITE = 'test_gateway_v14_engineering.py'
 WINDOWS_GRAPH_INDEX_SUITE = 'test_gateway_graph_index_jobs.py'
+WINDOWS_SOURCE_AUTHORITY_SUITE = 'test_gateway_engineering_source_authority.py'
+WINDOWS_EXTERNAL_REFERENCE_SUITE = 'test_gateway_external_reference_cli.py'
 
 
 def suite_timeout(pattern, platform=None):
@@ -25,6 +27,12 @@ def suite_timeout(pattern, platform=None):
         # followed by two completed tests and the next test starting. Keep
         # every durability and shutdown assertion, plus the hard deadline;
         # allow this particular disk-heavy suite a bounded Windows allowance.
+        return 300
+    if pattern in {WINDOWS_SOURCE_AUTHORITY_SUITE, WINDOWS_EXTERNAL_REFERENCE_SUITE} and (sys.platform if platform is None else platform) == 'win32':
+        # These suites exercise multiple durable SQLite commits through real
+        # Gateway transitions. Hosted Windows Python 3.13 can spend most of
+        # the ordinary deadline in filesystem and TestClient worker waits;
+        # retain every assertion and a finite deadline for genuine stalls.
         return 300
     return 120
 

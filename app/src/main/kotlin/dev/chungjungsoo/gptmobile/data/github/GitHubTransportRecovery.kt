@@ -76,6 +76,10 @@ internal object GitHubTransportRecovery {
             if (ToolArgumentValidator.errors(arguments, tool.inputSchema).isNotEmpty()) continue
             val superseded = receipts.withIndex().any { (otherIndex, other) ->
                 otherIndex != index &&
+                    // An untrusted or non-verifying projection cannot retire the exact
+                    // authorized failed read. Only an eligible receipt in this task can.
+                    other["trusted"] == JsonPrimitive(true) &&
+                    other["verification_eligible"] != JsonPrimitive(false) &&
                     (otherIndex > index || other.text("call_id").startsWith("transport-read-")) &&
                     other["binding"] == receipt["binding"] &&
                     other["repository"] == receipt["repository"] &&

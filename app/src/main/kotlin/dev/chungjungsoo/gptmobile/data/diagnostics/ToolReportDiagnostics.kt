@@ -353,9 +353,9 @@ internal object ToolReportDiagnostics {
                         val value = (kind as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@filter false
                         field.length <= 128 &&
                             IssueReportIncidentCapsule.validValue(
-                            "validator_argument_field_types",
-                            JsonArray(listOf(JsonPrimitive(value.uppercase(java.util.Locale.ROOT))))
-                        ) != null
+                                "validator_argument_field_types",
+                                JsonArray(listOf(JsonPrimitive(value.uppercase(java.util.Locale.ROOT))))
+                            ) != null
                     }
                     .sortedBy { it.key }.take(16).toList()
                 val hashes = entries.mapNotNull { (field, _) -> IssueReportContext.identifierHash("validator-input-field", field)?.let(::JsonPrimitive) }

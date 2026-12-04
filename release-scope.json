@@ -392,7 +392,8 @@
     "Record completed PR substeps and decoding failures, expose saved progress for expired tasks, and prioritize affected source ranges and matching interaction metrics.",
     "Bind resumed tasks to the immutable accepted request after an exact, ordered, receipt-backed queued-follow-up transfer; preserve the accepted follow-up text separately without renewing the tool budget or weakening authorization. Regression qualification remains pending.",
     "Keep PCM playback independent of displaced open estimated captions; reconcile pending and active prefix identity, suppress stale final markers, preserve ordered acoustic word boundaries, and add regression coverage for #3174 and #3175. Hosted and device qualification remain required.",
-    "Recover transient SDK range connection/read timeouts with the existing four-attempt bound; retain exact range and pinned header integrity checks, and add fault-injection tests. Hosted and physical-device qualification remain separate."
+    "Recover transient SDK range connection/read timeouts with the existing four-attempt bound; retain exact range and pinned header integrity checks, and add fault-injection tests. Hosted and physical-device qualification remain separate.",
+    "Recover saved-page note admission under bounded replay pressure by shortening only prior model-derived notes with explicit ellipses while preserving exact source receipt identities and checkpoint validation; add focused fit/no-fit regressions. Add transport-receipt eligibility regression coverage. The new diagnostics document reports evidence and remaining qualification limits. Hosted Android qualification remains pending."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
@@ -456,7 +457,8 @@
     "The shared tool-call cache change bounds idle entry count, not aggregate payload bytes; full Android coroutine and device memory qualification remain pending.",
     "The Sopro emulator smoke uses a disposable x86-64 emulator and synthetic eSpeak audio only; it does not qualify physical handset playback, human pronunciation quality, native Azorean accent authenticity, or GPU/NPU execution.",
     "The Sopro DSP oracle and Kotlin parity harness use deterministic synthetic host inputs; they do not establish human-perceived speech quality, reference-voice fidelity, physical handset execution, or Azorean accent authenticity.",
-    "The new Tugão Pocket Portuguese CPU route and experimental São Miguel readings have source-declared recording/model provenance; independent redistribution-rights verification, executed current-head runtime tests, native-listener accent accuracy and physical handset acoustic, thermal and battery qualification remain outstanding."
+    "The new Tugão Pocket Portuguese CPU route and experimental São Miguel readings have source-declared recording/model provenance; independent redistribution-rights verification, executed current-head runtime tests, native-listener accent accuracy and physical handset acoustic, thermal and battery qualification remain outstanding.",
+    "Saved-page context fitting may shorten prior model-derived notes with an explicit ellipsis when bounded replay space is exhausted; source receipt identities remain preserved, but reread the original source when exact wording or omitted detail is needed."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -1305,6 +1307,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RepositoryGraphReplayTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseContinuationPlanTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseRecoveryContextTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReadingCapacityTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceTranslationSessionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskRecoveryActionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentDiagnosticsTest.kt",
@@ -1579,6 +1582,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycleTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskTrustTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubToolCompletenessTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportReceiptEligibilityTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationReportRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationReserveTest.kt",
@@ -1856,6 +1860,7 @@
     "docs/architecture/github-out-of-box-intelligence.md",
     "docs/architecture/github-review-report-recovery.md",
     "docs/architecture/intelligence-engine-5.0-complete-feature-architecture.md",
+    "docs/architecture/intelligence-engine-7-resilient-execution.md",
     "docs/architecture/intelligence-execution-v2-diagnostic-follow-up-2026-11-27.md",
     "docs/architecture/intelligence-system-6.0.md",
     "docs/architecture/intelligence-system-7.0.md",

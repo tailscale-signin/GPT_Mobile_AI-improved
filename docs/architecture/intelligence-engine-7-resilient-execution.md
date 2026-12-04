@@ -49,7 +49,7 @@ The network failures are not treated as task progress or as evidence that GitHub
 
 | Component | Existing integration seam | Status at initial patch |
 | --- | --- | --- |
-| Transport eligibility | GitHubTransportRecovery.nextRead | Patched: untrusted/verification-ineligible matching projections cannot retire an eligible failed read. Same-scope eligible receipt and prior recovery still suppress duplicates. |
+| Transport eligibility | GitHubTransportRecovery.nextRead | Patched: untrusted/verification-ineligible matching projections cannot retire an eligible failed read. Trusted no-mutation receipts now include typed DNS, timeout, disconnect, EOF and service-unavailable read failures; same-scope eligible completion and prior recovery still suppress duplicates. |
 | Regression coverage | GitHubTransportReceiptEligibilityTest | Added; CI execution pending. |
 | Task lifecycle and waiting | GitHubEffectiveRecovery, GitHubTaskLifecycle | Existing typed recovery; audit scheduler wake proof and explicit blocked-transport action. |
 | Stagnation | AgentRunner, GitHubInvestigationProgress, GitHubChecklistSchedule | Existing progress guards; extend only with deterministic prerequisite/transport frontier and bounded recovery tests. |

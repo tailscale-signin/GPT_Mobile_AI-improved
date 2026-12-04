@@ -11,7 +11,12 @@ import kotlinx.serialization.json.longOrNull
 /** Transport recovery uses the exact retained operation and never renews its authorization. */
 internal object GitHubTransportRecovery {
     const val MAX_WAIT_MILLIS = 30_000L
-    val codes = setOf("GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_NETWORK", "GITHUB_TRANSIENT_SERVER")
+    val codes = setOf(
+        "GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_NETWORK", "GITHUB_TRANSIENT_SERVER",
+        "READ_DEADLINE", "READ_FAILED", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED",
+        "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE", "DNS_FAILED", "DNS_RECOVERY",
+        "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "PROVIDER_UNAVAILABLE"
+    )
 
     fun waitBlocker(waitMillis: Long, alreadyWaited: Boolean, remainingTaskMillis: Long?): String? = when {
         alreadyWaited -> "WAIT_ALREADY_USED"

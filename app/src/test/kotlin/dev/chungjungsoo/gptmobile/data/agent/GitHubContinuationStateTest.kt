@@ -109,14 +109,21 @@ class GitHubContinuationStateTest {
             AgentToolDefinition("github_read", "Read the retained source; preserve exact identity.", buildJsonObject { put("type", "object") }),
             AgentToolDefinition(ProgressiveToolCatalog.NAME, "Discover an authorized action.", buildJsonObject { put("type", "object") })
         )
-        val system = "Respect accepted authority and exact evidence. " + "s".repeat(6800)
-        fun plan(minimum: Int) = planResponseContinuation(
+        val baselineSystem = "Respect accepted authority and exact evidence. " + "s".repeat(6800)
+        fun plan(system: String, minimum: Int) = planResponseContinuation(
             current(), system, TokenBudgetSettings(contextTokens = 5632, outputTokens = 1310), "", "Finish the next outstanding requirement.",
             listOf(decision(), rejected(), pending), advertisedTools = tools, fitProviderBudget = true,
             retainedTaskContext = brief, protocolExchanges = listOf(pending), adaptToolSchemas = true, minimumOutputTokens = minimum
         )
-        assertThrows(IllegalArgumentException::class.java) { plan(1310) }
-        val continued = plan(1024)
+        assertEquals(1310, plan(baselineSystem, 1310).outputTokens)
+        // With no draft, the provider can spend the old replay allowance. Charge real
+        // mandatory instructions to exercise the smaller reply without inventing a tail.
+        val system = baselineSystem +
+            " Before submitting each finding, match its repository, commit, source path and line range to the saved read. " +
+            "Keep the original request and the selected action with its receipt. Recheck any mutable observation before treating it as current evidence."
+        val rejectedPlan = assertThrows(IllegalArgumentException::class.java) { plan(system, 1310) }
+        assertTrue(rejectedPlan.message.orEmpty().startsWith("CONTINUATION_CONTEXT_CAPACITY:"))
+        val continued = plan(system, 1024)
         assertEquals(1024, continued.outputTokens)
         val sent = continued.turns.single().userMessage.content
         assertTrue(sent.startsWith(task))

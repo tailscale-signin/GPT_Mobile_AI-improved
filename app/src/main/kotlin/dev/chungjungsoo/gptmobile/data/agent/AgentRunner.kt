@@ -557,7 +557,6 @@ class AgentRunner(
                             put("pending_saved_page_count", pending.size)
                             put("replay_allowance", admittedReplayLimit)
                             put("reopen_schema_available", reopenSchema != null)
-                            reopenSchema?.name?.let { put("reopen_tool", it) }
                             put("authorized_reopen_tool_count", authorizedPageTools.count { it.modelVisible })
                             put("reopen_tool_admitted", reopenSchema?.let { schema ->
                                 roundDefinitions.any { it.modelVisible && it.name == schema.name && it.name in executableToolByName }

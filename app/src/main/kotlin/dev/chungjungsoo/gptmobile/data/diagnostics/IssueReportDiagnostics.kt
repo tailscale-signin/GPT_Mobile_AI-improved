@@ -386,8 +386,12 @@ internal data class IssueReportDiagnostics(
         const val REPEAT_PRIOR_CAUSE_FEATURE = "TOOL_REPEAT_PRIOR_CAUSE_V1"
         const val PROFILE_BEHAVIOR_FEATURE = "PROFILE_BEHAVIOR_CHANGE_V1"
         const val SAVED_PAGE_REPLAY_FEATURE = "SAVED_PAGE_REPLAY_EVIDENCE_V1"
-        private val replayBudgetCounts = setOf("replay_allowance", "replay_tokens", "replay_exchange_count", "pending_saved_page_count", "minimum_page_body_tokens", "source_allowance")
-        internal val replayBudgetFields = replayBudgetCounts + "replay_budget_state"
+        private val replayBudgetCounts = setOf(
+            "replay_allowance", "replay_tokens", "replay_exchange_count", "pending_saved_page_count", "minimum_page_body_tokens", "source_allowance",
+            "authorized_reopen_tool_count", "observed_tool_calls", "observed_tool_call_limit", "execution_calls_remaining"
+        )
+        private val replayBudgetFlags = setOf("reopen_schema_available", "reopen_tool_admitted")
+        internal val replayBudgetFields = replayBudgetCounts + replayBudgetFlags + "replay_budget_state"
         internal val replaySourceFields = setOf("replay_missing_record", "replay_call_hash", "replay_source_hash", "replay_expected_body_hash")
         internal val replayMissingRecords = setOf("EXPECTED_BODY_DIGEST", "SAVED_PAGE_BODY", "BODY_ALLOWANCE", "PROJECTION_MATCH", "FRESH_PROVIDER_COMPLETION", "READING_NOTES", "NOTE_LIMIT", "UNSUPPORTED_OUTPUT", "CHECKPOINT_IDENTITY", "AUTHORIZED_REOPEN", "PRIVATE_RECEIPT_ALLOWANCE", "PRIVATE_SCHEMA_ALLOWANCE", "TERMINAL_FAILURE_DETAILS")
         private val reconciliationEvidenceFields = setOf("reconciliation_source", "reconciliation_tracked_signature_count")
@@ -489,6 +493,7 @@ internal data class IssueReportDiagnostics(
             "acceptance_fixture_creation_admissible", "acceptance_acquisition_allowed", "status_branch_protected", "status_policy_complete",
             "provider_wait_eligible", "provider_checkpoint_present", "provider_checkpoint_continuation_allowed",
             "transport_complete", "generation_completed", "request_replay_allowed", "logical_continuation_allowed", "privacy_zdr_required", "privacy_fallbacks_allowed",
+            "reopen_schema_available", "reopen_tool_admitted",
             "composer_enabled", "composer_window_focused", "composer_focused", "composer_ime_visible", "voice_engine_warm", "voice_permission_granted", "voice_foreground", "voice_muted", "voice_input_silenced", "voice_silenced_system_mic_muted", "voice_pronunciation_audio_queued", "voice_pronunciation_first_audio_observed", "gateway_admission_ready", "model_preparation_load_accepted"
         )
         private val attempts = completionEvidenceFields + setOf("backend_attempts", "backend_completed_attempts", "backend_failed_attempt", "repair_attempts", "repair_attempt_limit")

@@ -55,9 +55,12 @@ class KokoroStreamingOutputTest {
                 override val supportsStreaming = true
                 override val supportsIncrementalInput = incremental
                 private fun produce(update: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                    // Each packet stays within the six-second stream limit. Together
+                    // they exceed queue capacity; cues retain cumulative stream frames.
+                    if (!emit(VoicePcmChunk(FloatArray(24_000) { .1f }))) return
                     emit(
                         VoicePcmChunk(
-                            FloatArray(168_000) { .1f },
+                            FloatArray(144_000) { .1f },
                             wordCues = listOf(VoiceWordCue(0, 5, 0, 24_000), VoiceWordCue(6, 11, 24_000, 48_000)),
                             onTimelineAccepted = {
                                 update(

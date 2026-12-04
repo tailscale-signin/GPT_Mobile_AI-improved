@@ -150,7 +150,8 @@ internal object SavedPageReading {
 
     /** Existing source receipts stay byte-for-byte identical; only a note prefix may be shortened. */
     private fun preservesPrefix(old: List<kotlinx.serialization.json.JsonElement>, current: List<kotlinx.serialization.json.JsonElement>): Boolean =
-        current.size >= old.size && old.indices.all { index ->
+        current.size >= old.size &&
+            old.indices.all { index ->
             val before = old[index] as? JsonObject ?: return@all false
             val after = current[index] as? JsonObject ?: return@all false
             if (JsonObject(before.filterKeys { it != "notes" }) != JsonObject(after.filterKeys { it != "notes" })) return@all false

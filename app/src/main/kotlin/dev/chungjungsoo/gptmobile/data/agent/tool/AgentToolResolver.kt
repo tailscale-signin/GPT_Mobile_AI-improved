@@ -27,6 +27,7 @@ import dev.chungjungsoo.gptmobile.data.memory.MemoryGraphRepository
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
@@ -364,8 +365,8 @@ class AgentToolResolver @Inject constructor(
                 personalContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]
             )
         }
-        val researchSelection = chatToolConfig?.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(depth = featureSettings.delegationFor(profileUid).strategy)
-        fun paperAccess(features: AppFeatureSettings, current: PlatformV2?, selection: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection): Boolean = if (examinationRunKey == null) {
+        val researchSelection = chatToolConfig?.research ?: MultiSearchResearchSelection(depth = featureSettings.delegationFor(profileUid).strategy)
+        fun paperAccess(features: AppFeatureSettings, current: PlatformV2?, selection: MultiSearchResearchSelection): Boolean = if (examinationRunKey == null) {
             dev.chungjungsoo.gptmobile.data.model.academicUnlockReason(selection, features, profileUid, current?.disableRemoteTools == false && !current.disableAllTools) == null
         } else {
             current != null && dev.chungjungsoo.gptmobile.data.research.feature.examinationAdmission(features, current, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationRequest("", profileUid, userMessage?.chatId ?: 0, origin = dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOrigin.USER_EXAMINE), chatToolConfig ?: ChatMcpToolConfig()) == null
@@ -381,27 +382,7 @@ class AgentToolResolver @Inject constructor(
         }
         val resolved = mutableListOf<ResolvedAgentTool>()
 
-        val decisionWorkspace = chatToolConfig?.github
-        if (!disableLocal && chatToolConfig?.allToolsDisabled != true && platform?.enabled == true && decisionWorkspace?.mainProfileUid == profileUid && userMessage != null && userMessage.chatId > 0 && userMessage.id > 0 && gitHubDecisions != null) {
-            val tool = GitHubDecisionTool(
-                gitHubDecisions,
-                userMessage.chatId,
-                userMessage.id,
-                profileUid,
-                decisionWorkspace,
-                persistent = factVault?.scopeForChat(userMessage.chatId)?.isTemporary == false,
-                allowed = {
-                    val live = settingRepository.getFeatureSettings()
-                    val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, decisionWorkspace) }
-                    val selected = live.conversationGitHub[userMessage.chatId]
-                    current?.enabled == true && !current.disableAllTools && !current.disableLocalTools && selected?.sameWorkspace(decisionWorkspace) == true
-                },
-                offered = { gitHubDecisionNotifications?.offered(it) },
-                useSuggestion = { settingRepository.getFeatureSettings().githubDecisionMode(userMessage.chatId, decisionWorkspace) != GitHubDecisionMode.ASK },
-                conversationIdentity = settingRepository.ensureConversationIdentity(userMessage.chatId)
-            )
-            resolved += ResolvedAgentTool(tool, null, "GitHub decisions", tool.definition.name, tool.definition.name)
-        }
+        appendGitHubDecisionTool(resolved, profileUid, platform, chatToolConfig, userMessage, disableLocal)
 
         resolved += resolveHealthTools(profileUid, platform, featureSettings, chatToolConfig, disableLocal)
 
@@ -434,15 +415,7 @@ class AgentToolResolver @Inject constructor(
             return false
         }
         val voiceCatalogue = if (chatToolConfig?.voiceResponsePolicy != null && userMessage != null) voiceCatalogues[userMessage.chatId to profileUid]?.takeIf { it.current() } else null
-        val bindings = toolConnectionRepository.listBindingsWithConnections(profileUid)
-            .filter { binding ->
-                binding.connection?.type != ToolConnectionType.MCP ||
-                    allowRemoteMcp &&
-                    pluginEnabledForBinding(featureSettings, profileUid, binding) &&
-                    chatToolConfig?.isToolEnabled(listOfNotNull(binding.binding.connectionUid, binding.binding.toolName, binding.binding.connectionUid?.let { "$it:${binding.binding.toolName}" })) != false &&
-                    discoveryAllowed(binding)
-            }
-            .sortedWith(compareBy<AgentToolBindingWithConnection> { it.binding.toolName }.thenBy { it.binding.connectionUid ?: "" }.thenBy { it.binding.bindingUid })
+        val bindings = eligibleBindings(profileUid, featureSettings, chatToolConfig, allowRemoteMcp, ::discoveryAllowed)
         resolveExplicitBindings(bindings, resolved, featureSettings, profileUid, userMessage, disableRemote, disableLocal, allowDeviceLocation)
 
         val repositoryRead = if (allowRemoteMcp && chatToolConfig?.github == null && chatToolConfig?.allToolsDisabled != true && platform?.enabled == true) {
@@ -451,15 +424,7 @@ class AgentToolResolver @Inject constructor(
             null
         }
         val mcpGroups = if (allowRemoteMcp && !inventoryNativeOnly) {
-            bindings
-                .filter { it.connection?.type == ToolConnectionType.MCP }
-                .filter { examinationRunKey == null || it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
-                .filter { pluginEnabledForBinding(featureSettings, profileUid, it) }
-                .filter { it.connection?.alias != "deep_research" || academicAllowed && it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
-                .groupBy { requireNotNull(it.connection).connectionUid }
-                .toSortedMap()
-                .values
-                .toList()
+            eligibleMcpGroups(bindings, featureSettings, profileUid, examinationRunKey, researchSelection, academicAllowed)
         } else {
             emptyList()
         }
@@ -526,100 +491,9 @@ class AgentToolResolver @Inject constructor(
             }
         }
 
-        val academicRemote = resolved.filter { tool -> DeepResearchTool.OPERATIONS.any { operation -> tool.realToolName == "deep_research_$operation" || tool.realToolName == "academic__deep_research_$operation" } }
-        resolved.removeAll(academicRemote.toSet())
-        if (academicAllowed && academicClient != null) {
-            val access: suspend () -> Boolean = {
-                val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }
-                val features = settingRepository.getFeatureSettings()
-                val selection = userMessage?.chatId?.let { features.conversationResearch[it] } ?: chatToolConfig?.research ?: researchSelection
-                selection == researchSelection &&
-                    current?.enabled == true &&
-                    !current.disableAllTools &&
-                    paperAccess(features, current, selection)
-            }
-            val persistentAcademicEvidence = userMessage?.chatId?.let { factVault?.scopeForChat(it)?.isTemporary == false } == true
-            val academicPlan = dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(featureSettings, profileUid, researchSelection)
-            val academicOptions = academicPlan.settings
-            val sharedTurnBudget = userMessage?.let { message ->
-                researchSessions?.journal("academic:${examinationRunKey ?: "${message.chatId}:${message.id}"}", message.chatId, persistentAcademicEvidence, examinationRunKey ?: "${message.chatId}:${message.id}")?.goalBudget(academicPlan)
-            }
-            val academicBudget = AcademicRunBudget(shared = sharedTurnBudget ?: dev.chungjungsoo.gptmobile.data.agent.ResearchBudget(1, ledger = dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger(academicPlan.fingerprint, academicPlan.limits)), goalDriven = true)
-            DeepResearchTool.OPERATIONS.forEach { operation ->
-                val remote = academicRemote.singleOrNull {
-                    it.connectionUid == researchSelection.gatewayConnectionUid && it.shareableReadOnly && it.realToolName.endsWith("deep_research_$operation")
-                }
-                val liveAccess: suspend () -> Boolean = {
-                    access() &&
-                        (
-                            remote == null ||
-                                (
-                                    settingRepository.getFeatureSettings().remoteMcpConnections &&
-                                        toolConnectionRepository.getConnection(remote.connectionUid!!)?.let { current ->
-                                            current.authType != ToolConnectionAuthType.NONE &&
-                                                remote.realToolName in current.approvedReadTools.lines().map(String::trim) &&
-                                                toolConnectionRepository.listBindingsWithConnections(profileUid).any { it.binding.connectionUid == remote.connectionUid && it.binding.toolName == remote.realToolName }
-                                        } == true
-                                    )
-                            )
-                }
-                val facade = DeepResearchTool(
-                    operation,
-                    academicClient,
-                    researchSelection,
-                    academicOptions,
-                    liveAccess,
-                    remote?.tool,
-                    academicBudget,
-                    persistentEvidence = persistentAcademicEvidence,
-                    peerReviewedOnly = featureSettings.researchFeature.peerReviewedOnly,
-                    runKey = examinationRunKey ?: userMessage?.let { "${it.chatId}:${it.id}" }.orEmpty(),
-                    remoteCapability = {
-                        val statusTool = academicRemote.singleOrNull { it.connectionUid == researchSelection.gatewayConnectionUid && it.realToolName.endsWith("deep_research_status") && it.shareableReadOnly }
-                        val statusAllowed = statusTool?.connectionUid?.let { uid ->
-                            toolConnectionRepository.getConnection(uid)?.let { connection ->
-                                statusTool.realToolName in connection.approvedReadTools.lines().map(String::trim) &&
-                                    toolConnectionRepository.listBindingsWithConnections(profileUid).any { it.binding.connectionUid == uid && it.binding.toolName == statusTool.realToolName }
-                            }
-                        } == true
-                        if (statusTool == null || !statusAllowed || !liveAccess()) {
-                            false
-                        } else {
-                            val result = statusTool.tool.execute("research-capability", JsonObject(emptyMap()))
-                            val payload = (result.content as? dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json)?.value as? JsonObject
-                                ?: (result.content as? dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Text)?.text?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
-                            !result.isError && (payload?.get("researchPolicyVersions") as? kotlinx.serialization.json.JsonArray)?.any { it.toString() == "3" } == true
-                        }
-                    }
-                )
-                resolved += ResolvedAgentTool(facade, remote?.connectionUid, "Deep Research", remote?.realToolName ?: facade.definition.name, facade.definition.name, shareableReadOnly = false, canReuseResult = access)
-            }
-        }
+        appendAcademicTools(resolved, profileUid, featureSettings, chatToolConfig, userMessage, examinationRunKey, researchSelection, academicAllowed, ::paperAccess)
 
-        if (researchArchive != null && articleExaminations != null && platform?.enabled == true && !disableLocal && featureSettings.researchFeature.enabled && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.DEEP_RESEARCH)) {
-            val sourceChatId = userMessage?.chatId ?: 0
-            val persistentResearch = sourceChatId == 0 || factVault?.scopeForChat(sourceChatId)?.isTemporary == false
-            if (persistentResearch) {
-                dev.chungjungsoo.gptmobile.data.research.feature.ResearchEvidenceTool.OPERATIONS.filter { it != "examine_article" || academicAllowed }.forEach { operation ->
-                    val access: suspend () -> Boolean = {
-                        val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }
-                        val features = settingRepository.getFeatureSettings()
-                        current != null &&
-                            platform != null &&
-                            dev.chungjungsoo.gptmobile.data.agent.sameRecoveryDestination(platform, current) &&
-                            current.enabled &&
-                            !current.disableAllTools &&
-                            !current.disableLocalTools &&
-                            features.researchFeature.enabled &&
-                            features.isToolPluginEnabledForProfile(profileUid, ToolPluginId.DEEP_RESEARCH) &&
-                            (chatToolConfig?.isToolEnabled(listOf("research_$operation", "deep_research")) != false) &&
-                            (sourceChatId == 0 || factVault?.scopeForChat(sourceChatId)?.isTemporary == false)
-                    }
-                    val tool = dev.chungjungsoo.gptmobile.data.research.feature.ResearchEvidenceTool(operation, researchArchive, { articleExaminations.get() }, profileUid, sourceChatId, "public", chatToolConfig ?: ChatMcpToolConfig(), access, featureSettings.researchFeature.comparisonLimit, userMessage?.let { "${it.chatId}:${it.id}" })
-                    resolved += ResolvedAgentTool(tool, null, "Research", tool.definition.name, tool.definition.name, shareableReadOnly = operation != "examine_article", canReuseResult = access)
-                }
-            }
-        }
+        appendResearchEvidenceTools(resolved, profileUid, platform, featureSettings, chatToolConfig, userMessage, disableLocal, academicAllowed)
 
         suspend fun admittedTools() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             finalizeResolvedTools(resolved, profileUid, platform, featureSettings, bindings, chatToolConfig, freeProfile, disableRemote, disableLocal, onConnectionError, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = discoveryContext)
@@ -640,12 +514,7 @@ class AgentToolResolver @Inject constructor(
         val catalogTask = githubCatalogTask(profileUid, userMessage, hasGitHubRepositoryContext)
         val githubTaskScope = dev.chungjungsoo.gptmobile.data.agent.GitHubTaskScope.fromTools(userMessage?.content.orEmpty(), chatToolConfig?.github, finalized)
         val coldBindings = if (cachedCataloguesOnly && allowRemoteMcp && userMessage != null) {
-            bindings.filter { binding ->
-                binding.connection?.type == ToolConnectionType.MCP &&
-                    pluginEnabledForBinding(featureSettings, profileUid, binding) &&
-                    finalized.none { it.connectionUid == binding.binding.connectionUid && it.realToolName == binding.binding.toolName } &&
-                    chatToolConfig?.isToolEnabled(listOfNotNull(binding.binding.connectionUid, binding.binding.toolName, binding.binding.connectionUid?.let { "$it:${binding.binding.toolName}" })) != false
-            }
+            coldMcpBindings(bindings, finalized, featureSettings, profileUid, chatToolConfig)
         } else {
             emptyList()
         }
@@ -766,6 +635,204 @@ class AgentToolResolver @Inject constructor(
             aggregateWebSearch(finalized + discovered.values).map { it.tool.definition }
         }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onExecution = recordNative, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
         return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { finalized + discovered.values }, progressiveCatalog = directory)
+    }
+
+    private suspend fun appendGitHubDecisionTool(
+        resolved: MutableList<ResolvedAgentTool>,
+        profileUid: String,
+        platform: PlatformV2?,
+        chatToolConfig: ChatMcpToolConfig?,
+        userMessage: MessageV2?,
+        disableLocal: Boolean
+    ) {
+        val decisionWorkspace = chatToolConfig?.github
+        if (!disableLocal && chatToolConfig?.allToolsDisabled != true && platform?.enabled == true && decisionWorkspace?.mainProfileUid == profileUid && userMessage != null && userMessage.chatId > 0 && userMessage.id > 0 && gitHubDecisions != null) {
+            val tool = GitHubDecisionTool(
+                gitHubDecisions,
+                userMessage.chatId,
+                userMessage.id,
+                profileUid,
+                decisionWorkspace,
+                persistent = factVault?.scopeForChat(userMessage.chatId)?.isTemporary == false,
+                allowed = {
+                    val live = settingRepository.getFeatureSettings()
+                    val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, decisionWorkspace) }
+                    val selected = live.conversationGitHub[userMessage.chatId]
+                    current?.enabled == true && !current.disableAllTools && !current.disableLocalTools && selected?.sameWorkspace(decisionWorkspace) == true
+                },
+                offered = { gitHubDecisionNotifications?.offered(it) },
+                useSuggestion = { settingRepository.getFeatureSettings().githubDecisionMode(userMessage.chatId, decisionWorkspace) != GitHubDecisionMode.ASK },
+                conversationIdentity = settingRepository.ensureConversationIdentity(userMessage.chatId)
+            )
+            resolved += ResolvedAgentTool(tool, null, "GitHub decisions", tool.definition.name, tool.definition.name)
+        }
+    }
+
+    private suspend fun eligibleBindings(
+        profileUid: String,
+        featureSettings: AppFeatureSettings,
+        chatToolConfig: ChatMcpToolConfig?,
+        allowRemoteMcp: Boolean,
+        discoveryAllowed: (AgentToolBindingWithConnection) -> Boolean
+    ): List<AgentToolBindingWithConnection> =
+        toolConnectionRepository.listBindingsWithConnections(profileUid)
+            .filter { binding ->
+                binding.connection?.type != ToolConnectionType.MCP ||
+                    allowRemoteMcp &&
+                    pluginEnabledForBinding(featureSettings, profileUid, binding) &&
+                    chatToolConfig?.isToolEnabled(listOfNotNull(binding.binding.connectionUid, binding.binding.toolName, binding.binding.connectionUid?.let { "$it:${binding.binding.toolName}" })) != false &&
+                    discoveryAllowed(binding)
+            }
+            .sortedWith(compareBy<AgentToolBindingWithConnection> { it.binding.toolName }.thenBy { it.binding.connectionUid ?: "" }.thenBy { it.binding.bindingUid })
+
+    private fun coldMcpBindings(
+        bindings: List<AgentToolBindingWithConnection>,
+        finalized: List<ResolvedAgentTool>,
+        featureSettings: AppFeatureSettings,
+        profileUid: String,
+        chatToolConfig: ChatMcpToolConfig?
+    ): List<AgentToolBindingWithConnection> =
+        bindings.filter { binding ->
+            binding.connection?.type == ToolConnectionType.MCP &&
+                pluginEnabledForBinding(featureSettings, profileUid, binding) &&
+                finalized.none { it.connectionUid == binding.binding.connectionUid && it.realToolName == binding.binding.toolName } &&
+                chatToolConfig?.isToolEnabled(listOfNotNull(binding.binding.connectionUid, binding.binding.toolName, binding.binding.connectionUid?.let { "$it:${binding.binding.toolName}" })) != false
+        }
+
+    private fun eligibleMcpGroups(
+        bindings: List<AgentToolBindingWithConnection>,
+        featureSettings: AppFeatureSettings,
+        profileUid: String,
+        examinationRunKey: String?,
+        researchSelection: MultiSearchResearchSelection,
+        academicAllowed: Boolean
+    ): List<List<AgentToolBindingWithConnection>> =
+        bindings
+            .filter { it.connection?.type == ToolConnectionType.MCP }
+            .filter { examinationRunKey == null || it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
+            .filter { pluginEnabledForBinding(featureSettings, profileUid, it) }
+            .filter { it.connection?.alias != "deep_research" || academicAllowed && it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
+            .groupBy { requireNotNull(it.connection).connectionUid }
+            .toSortedMap()
+            .values
+            .toList()
+
+    private suspend fun appendAcademicTools(
+        resolved: MutableList<ResolvedAgentTool>,
+        profileUid: String,
+        featureSettings: AppFeatureSettings,
+        chatToolConfig: ChatMcpToolConfig?,
+        userMessage: MessageV2?,
+        examinationRunKey: String?,
+        researchSelection: MultiSearchResearchSelection,
+        academicAllowed: Boolean,
+        paperAccess: (AppFeatureSettings, PlatformV2?, MultiSearchResearchSelection) -> Boolean
+    ) {
+        val academicRemote = resolved.filter { tool -> DeepResearchTool.OPERATIONS.any { operation -> tool.realToolName == "deep_research_$operation" || tool.realToolName == "academic__deep_research_$operation" } }
+        resolved.removeAll(academicRemote.toSet())
+        if (academicAllowed && academicClient != null) {
+            val access: suspend () -> Boolean = {
+                val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }
+                val features = settingRepository.getFeatureSettings()
+                val selection = userMessage?.chatId?.let { features.conversationResearch[it] } ?: chatToolConfig?.research ?: researchSelection
+                selection == researchSelection &&
+                    current?.enabled == true &&
+                    !current.disableAllTools &&
+                    paperAccess(features, current, selection)
+            }
+            val persistentAcademicEvidence = userMessage?.chatId?.let { factVault?.scopeForChat(it)?.isTemporary == false } == true
+            val academicPlan = dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(featureSettings, profileUid, researchSelection)
+            val academicOptions = academicPlan.settings
+            val sharedTurnBudget = userMessage?.let { message ->
+                researchSessions?.journal("academic:${examinationRunKey ?: "${message.chatId}:${message.id}"}", message.chatId, persistentAcademicEvidence, examinationRunKey ?: "${message.chatId}:${message.id}")?.goalBudget(academicPlan)
+            }
+            val academicBudget = AcademicRunBudget(shared = sharedTurnBudget ?: dev.chungjungsoo.gptmobile.data.agent.ResearchBudget(1, ledger = dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger(academicPlan.fingerprint, academicPlan.limits)), goalDriven = true)
+            DeepResearchTool.OPERATIONS.forEach { operation ->
+                val remote = academicRemote.singleOrNull {
+                    it.connectionUid == researchSelection.gatewayConnectionUid && it.shareableReadOnly && it.realToolName.endsWith("deep_research_$operation")
+                }
+                val liveAccess: suspend () -> Boolean = {
+                    access() &&
+                        (
+                            remote == null ||
+                                (
+                                    settingRepository.getFeatureSettings().remoteMcpConnections &&
+                                        toolConnectionRepository.getConnection(remote.connectionUid!!)?.let { current ->
+                                            current.authType != ToolConnectionAuthType.NONE &&
+                                                remote.realToolName in current.approvedReadTools.lines().map(String::trim) &&
+                                                toolConnectionRepository.listBindingsWithConnections(profileUid).any { it.binding.connectionUid == remote.connectionUid && it.binding.toolName == remote.realToolName }
+                                        } == true
+                                    )
+                            )
+                }
+                val facade = DeepResearchTool(
+                    operation,
+                    academicClient,
+                    researchSelection,
+                    academicOptions,
+                    liveAccess,
+                    remote?.tool,
+                    academicBudget,
+                    persistentEvidence = persistentAcademicEvidence,
+                    peerReviewedOnly = featureSettings.researchFeature.peerReviewedOnly,
+                    runKey = examinationRunKey ?: userMessage?.let { "${it.chatId}:${it.id}" }.orEmpty(),
+                    remoteCapability = {
+                        val statusTool = academicRemote.singleOrNull { it.connectionUid == researchSelection.gatewayConnectionUid && it.realToolName.endsWith("deep_research_status") && it.shareableReadOnly }
+                        val statusAllowed = statusTool?.connectionUid?.let { uid ->
+                            toolConnectionRepository.getConnection(uid)?.let { connection ->
+                                statusTool.realToolName in connection.approvedReadTools.lines().map(String::trim) &&
+                                    toolConnectionRepository.listBindingsWithConnections(profileUid).any { it.binding.connectionUid == uid && it.binding.toolName == statusTool.realToolName }
+                            }
+                        } == true
+                        if (statusTool == null || !statusAllowed || !liveAccess()) {
+                            false
+                        } else {
+                            val result = statusTool.tool.execute("research-capability", JsonObject(emptyMap()))
+                            val payload = (result.content as? dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json)?.value as? JsonObject
+                                ?: (result.content as? dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Text)?.text?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+                            !result.isError && (payload?.get("researchPolicyVersions") as? kotlinx.serialization.json.JsonArray)?.any { it.toString() == "3" } == true
+                        }
+                    }
+                )
+                resolved += ResolvedAgentTool(facade, remote?.connectionUid, "Deep Research", remote?.realToolName ?: facade.definition.name, facade.definition.name, shareableReadOnly = false, canReuseResult = access)
+            }
+        }
+    }
+
+    private suspend fun appendResearchEvidenceTools(
+        resolved: MutableList<ResolvedAgentTool>,
+        profileUid: String,
+        platform: PlatformV2?,
+        featureSettings: AppFeatureSettings,
+        chatToolConfig: ChatMcpToolConfig?,
+        userMessage: MessageV2?,
+        disableLocal: Boolean,
+        academicAllowed: Boolean
+    ) {
+        if (researchArchive != null && articleExaminations != null && platform?.enabled == true && !disableLocal && featureSettings.researchFeature.enabled && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.DEEP_RESEARCH)) {
+            val sourceChatId = userMessage?.chatId ?: 0
+            val persistentResearch = sourceChatId == 0 || factVault?.scopeForChat(sourceChatId)?.isTemporary == false
+            if (persistentResearch) {
+                dev.chungjungsoo.gptmobile.data.research.feature.ResearchEvidenceTool.OPERATIONS.filter { it != "examine_article" || academicAllowed }.forEach { operation ->
+                    val access: suspend () -> Boolean = {
+                        val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }
+                        val features = settingRepository.getFeatureSettings()
+                        current != null &&
+                            platform != null &&
+                            dev.chungjungsoo.gptmobile.data.agent.sameRecoveryDestination(platform, current) &&
+                            current.enabled &&
+                            !current.disableAllTools &&
+                            !current.disableLocalTools &&
+                            features.researchFeature.enabled &&
+                            features.isToolPluginEnabledForProfile(profileUid, ToolPluginId.DEEP_RESEARCH) &&
+                            (chatToolConfig?.isToolEnabled(listOf("research_$operation", "deep_research")) != false) &&
+                            (sourceChatId == 0 || factVault?.scopeForChat(sourceChatId)?.isTemporary == false)
+                    }
+                    val tool = dev.chungjungsoo.gptmobile.data.research.feature.ResearchEvidenceTool(operation, researchArchive, { articleExaminations.get() }, profileUid, sourceChatId, "public", chatToolConfig ?: ChatMcpToolConfig(), access, featureSettings.researchFeature.comparisonLimit, userMessage?.let { "${it.chatId}:${it.id}" })
+                    resolved += ResolvedAgentTool(tool, null, "Research", tool.definition.name, tool.definition.name, shareableReadOnly = operation != "examine_article", canReuseResult = access)
+                }
+            }
+        }
     }
 
     /** Apply explicitly configured built-ins without expanding the resolver coroutine. */

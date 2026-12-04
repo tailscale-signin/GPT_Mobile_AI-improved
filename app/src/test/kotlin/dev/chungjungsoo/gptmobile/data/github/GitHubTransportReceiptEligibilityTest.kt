@@ -35,15 +35,18 @@ class GitHubTransportReceiptEligibilityTest {
         put("success", false)
         put("remote_mutation", false)
         put("error_code", "GITHUB_TRANSIENT_NETWORK")
-        put("execution", buildJsonObject {
-            put("schema", "github.dispatch.v1")
-            put("phase", "READ_FAILED")
-            put("requires_reconciliation", false)
-            put("mutation_requests", 0)
-            put("accepted_mutations", 0)
-            put("rejected_mutations", 0)
-            put("unknown_mutations", 0)
-        })
+        put(
+            "execution",
+            buildJsonObject {
+                put("schema", "github.dispatch.v1")
+                put("phase", "READ_FAILED")
+                put("requires_reconciliation", false)
+                put("mutation_requests", 0)
+                put("accepted_mutations", 0)
+                put("rejected_mutations", 0)
+                put("unknown_mutations", 0)
+            }
+        )
     }
 
     @Test fun untrustedOrIneligibleProjectionCannotRetireExactFailedRead() {

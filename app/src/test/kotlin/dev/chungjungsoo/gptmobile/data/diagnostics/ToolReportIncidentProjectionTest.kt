@@ -521,6 +521,7 @@ class ToolReportIncidentProjectionTest {
         val schema = "a".repeat(64)
         val receipt = buildJsonObject {
             put("argument_validation_call_id", call.callId)
+            put("argument_validation_tool", call.modelToolName)
             put("reason_code", "TOOL_ARGUMENT_SCHEMA_REJECTED")
             put("tool_schema_hash", schema)
             put("argument_validation_schema_fingerprint", schema)
@@ -547,6 +548,9 @@ class ToolReportIncidentProjectionTest {
         for (invalid in listOf(
             result.copy(dispatched = true),
             result.copy(isError = false),
+            result.copy(callId = "other-result"),
+            result.copy(executionReceipt = JsonObject(receipt - "argument_validation_tool")),
+            result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_tool" to JsonPrimitive("other-tool")))),
             result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_call_id" to JsonPrimitive("other-call")))),
             result.copy(executionReceipt = JsonObject(receipt + ("argument_validation_schema_fingerprint" to JsonPrimitive("b".repeat(64)))))
         )) {

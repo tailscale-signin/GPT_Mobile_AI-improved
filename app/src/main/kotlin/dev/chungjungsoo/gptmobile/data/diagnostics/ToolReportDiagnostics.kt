@@ -334,22 +334,22 @@ internal object ToolReportDiagnostics {
         putAll(validatorFields(event, result))
         // The provider's persisted proposal and the validator input can differ.
         // Do not infer validator types from result prose or decoded argument text.
+        // Legacy unbound receipts cannot establish the input of the current validator.
         if (result.isError &&
             !result.dispatched &&
+            result.callId == event.callId &&
             result.errorCode == "INVALID_ARGUMENTS" &&
             pathReceipt?.get("argument_validation_call_id") == JsonPrimitive(event.callId) &&
+            pathReceipt["argument_validation_tool"] == JsonPrimitive(event.modelToolName) &&
             pathReceipt["reason_code"] == JsonPrimitive("TOOL_ARGUMENT_SCHEMA_REJECTED")
         ) {
             val fingerprint = pathReceipt["argument_validation_schema_fingerprint"] as? JsonPrimitive
             if (fingerprint != null &&
                 fingerprint == pathReceipt["tool_schema_hash"] &&
-                (pathReceipt["argument_validation_tool"] == null || pathReceipt["argument_validation_tool"] == JsonPrimitive(event.modelToolName)) &&
                 IssueReportIncidentCapsule.validValue("validator_schema_hash", fingerprint) != null
             ) {
-                if (pathReceipt["argument_validation_tool"] == JsonPrimitive(event.modelToolName)) {
-                    pathReceipt["argument_validator_source"]?.let { value ->
-                        IssueReportIncidentCapsule.validValue("validator_source_hash", value)?.let { put("validator_source_hash", it) }
-                    }
+                pathReceipt["argument_validator_source"]?.let { value ->
+                    IssueReportIncidentCapsule.validValue("validator_source_hash", value)?.let { put("validator_source_hash", it) }
                 }
                 put("validator_schema_hash", fingerprint)
                 val observed = pathReceipt["argument_validation_types"] as? JsonObject

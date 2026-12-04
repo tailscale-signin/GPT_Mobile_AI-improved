@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Require explicit model-tool and result-call identity for validator type and schema diagnostic projection; reject legacy unbound, stale and mismatched receipts while retaining persisted proposal types and existing receiver fields. Add native negative controls; hosted qualification remains pending.",
     "Read outstanding PR reviews without repeating check inventories, reuse complete prior review receipts for the same head and base, and allow one bounded recovery of a missing decision. Reject malformed review decisions and GraphQL error envelopes before declaring merge eligibility.",
     "Preserve parser-owned frame failures and the published answer boundary together for OpenAI-compatible streams, including code-less upstream failures and rejected tool frames after visible output.",
     "Use the verified prompt allowance for draftless GitHub synthesis without reserving tokens for a nonexistent answer tail. Preserve the full replay allowance when a partial draft exists.",

@@ -121,7 +121,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/gradle_retry.py -- :app:kaptDebugKotlin --no-daemon --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee unit-kapt.log
+          python3 scripts/check_android_compile_memory.py | tee unit-kapt-memory.log
+          python3 scripts/gradle_retry.py -- :app:kaptDebugKotlin --no-daemon --console=plain --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/unit-kapt-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee unit-kapt.log
 
       - name: Compile unit-test production sources
         timeout-minutes: 25
@@ -468,6 +469,8 @@ jobs:
             ci-diagnostics.json
             unit-ksp.log
             unit-kapt.log
+            unit-kapt-memory.log
+            ${{ runner.temp }}/unit-kapt-gc.log*
             unit-production.log
             unit-production-memory.log
             ${{ runner.temp }}/unit-production-gc.log*
@@ -538,7 +541,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/build_metrics.py --label lint-kapt --output build/reports/profile/lint-kapt-metrics.json -- python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:kaptDebugKotlin --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee lint-kapt.log
+          python3 scripts/check_android_compile_memory.py | tee lint-kapt-memory.log
+          python3 scripts/build_metrics.py --label lint-kapt --output build/reports/profile/lint-kapt-metrics.json -- python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:kaptDebugKotlin --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/lint-kapt-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee lint-kapt.log
 
       - name: Compile production sources before lint in a separate process
         timeout-minutes: 20
@@ -579,6 +583,8 @@ jobs:
           path: |
             lint-ksp.log
             lint-kapt.log
+            lint-kapt-memory.log
+            ${{ runner.temp }}/lint-kapt-gc.log*
             build/reports/profile/lint-ksp-metrics.json
             build/reports/profile/lint-kapt-metrics.json
             lint-compile.log

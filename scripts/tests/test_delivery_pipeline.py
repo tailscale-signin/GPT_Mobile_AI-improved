@@ -209,7 +209,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertTrue(any(f'{prefix}-production-gc.log*' in candidate for candidate in uploads))
                 self.assertTrue(any(f'{prefix}-production-memory.log' in candidate or f'{prefix}-*.log' in candidate for candidate in uploads))
         audit = (root / '.github/workflows/audit-workspace.yml').read_text()
-        self.assertEqual(['4096', '6144', '4096', '4096', '4096'], re.findall(r'-Xmx(\d+)m', audit))
+        self.assertEqual(['6144', '6144', '4096', '4096', '4096'], re.findall(r'-Xmx(\d+)m', audit))
         for required in ('timeout-minutes: 135', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
             self.assertIn(required, audit)
 
@@ -218,7 +218,7 @@ class PipelineTest(unittest.TestCase):
             'build-apk.yml',
             [('kspDebugKotlin',), ('kaptDebugKotlin',),
              ('compileDebugKotlin', 'compileDebugJavaWithJavac'), ('assembleDebug',)],
-            job_timeout=90, heap_by_stage=[4096, 4096, 6144, 4096],
+            job_timeout=90, heap_by_stage=[4096, 6144, 6144, 4096],
         )
         provenance = next(i for i, step in enumerate(steps) if 'python3 scripts/check_qnn_provenance.py' in step)
         generation = next(i for i, step in enumerate(steps) if ':app:kspDebugKotlin' in step)

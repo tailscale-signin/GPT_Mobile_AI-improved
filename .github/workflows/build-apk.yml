@@ -79,10 +79,11 @@ jobs:
 
       - name: Generate application annotations
         timeout-minutes: 15
-        run: >-
-          python3 scripts/gradle_retry.py -- :app:kaptDebugKotlin
-          --no-daemon --max-workers=1 --console=plain --stacktrace
-          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/check_android_compile_memory.py | tee build-apk-kapt-memory.log
+          python3 scripts/gradle_retry.py -- :app:kaptDebugKotlin --no-daemon --max-workers=1 --console=plain --stacktrace "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/build-apk-kapt-gc.log:time,level,tags:filecount=2,filesize=8M"
 
       - name: Compile application sources
         timeout-minutes: 25

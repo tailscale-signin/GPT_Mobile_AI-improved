@@ -351,7 +351,8 @@ internal object ToolReportDiagnostics {
                 val entries = observed?.entries.orEmpty().asSequence()
                     .filter { (field, kind) ->
                         val value = (kind as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@filter false
-                        field.length <= 128 && IssueReportIncidentCapsule.validValue(
+                        field.length <= 128 &&
+                            IssueReportIncidentCapsule.validValue(
                             "validator_argument_field_types",
                             JsonArray(listOf(JsonPrimitive(value.uppercase(java.util.Locale.ROOT))))
                         ) != null

@@ -1089,7 +1089,16 @@ class OpenAICompatibleAdapter @Inject constructor(
                                             "PARTIAL_TEXT_EMITTED"
                                         }
                                     )
-                                )
+                                ) + if (publishedVisible) {
+                                    // A provider error after visible output is not authority to replay
+                                    // the request or continue a remote operation.
+                                    mapOf(
+                                        "request_replay_allowed" to JsonPrimitive(false),
+                                        "logical_continuation_allowed" to JsonPrimitive(false)
+                                    )
+                                } else {
+                                    emptyMap()
+                                }
                             )
                         }
 

@@ -916,8 +916,14 @@ class ProviderAdaptersTest {
             .streamRound(emptyList(), emptyList()).toList()
         assertEquals("Saved words", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
         val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
-        assertEquals("INCOMPLETE_PROVIDER_STREAM", failure.errorCode)
+        // A provider error value is different from a missing transport terminal receipt.
+        assertEquals("PROVIDER_INVOCATION_FAILED", failure.errorCode)
+        assertEquals(JsonPrimitive("ABSENT"), failure.failureDetails?.get("provider_error_code_state"))
+        assertEquals(JsonPrimitive("OPENAI_COMPAT_STREAM_ERROR_VALUE"), failure.failureDetails?.get("provider_error_origin"))
+        assertEquals(JsonPrimitive("PARTIAL_TEXT_EMITTED"), failure.failureDetails?.get("stream_answer_state"))
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("logical_continuation_allowed"))
+        assertFalse(failure.transportComplete)
         assertFalse(events.contains(ProviderEvent.Completed))
         assertEquals(1, api.chatRequests.size)
     }

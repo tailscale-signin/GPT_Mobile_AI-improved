@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Preserve code-less provider stream-error identity after published output while explicitly denying request replay and logical continuation; reconcile the failing OpenRouter adapter fixture from GenieX job 144694713585. Hosted execution remains required.",
     "Persist complete profile-scoped tool contracts and execution history, reconcile native, MCP and Gateway inventories, and qualify snapshot recovery and live dispatch guards.",
     "Qualify provider argument provenance after the observed GenieX job 144694713585 failures: preserve full event equality for four parser fixtures and four adapter replays using captured wire evidence, replay the observed call and exercise mixed JSON types and changed call/schema rejection. Hosted execution remains required.",
     "Record the concurrent Intelligence 7.0 planning snapshot, task-call allowance reconciliation, diagnostic database/export regressions and architecture document as seven exact scope paths. Restore the three malformed Kotlin line separators that prevented Android compilation, without changing catalog policy. Full hosted qualification of the combined source is required.",

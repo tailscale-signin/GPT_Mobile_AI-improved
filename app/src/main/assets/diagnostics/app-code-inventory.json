@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9f1be61a3a5706df931e149aeab8bd6ac4c4e74554c0170cbfcf812a37325a8f",
+  "source_digest": "df7f7397c3c4cd1030dd116e1a9f20e925c57c358f31147aa103c6d9fe2c638f",
   "file_count": 3482,
-  "indexed_line_count": 608777,
+  "indexed_line_count": 608786,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -77,7 +77,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 69,
-      "indexed_line_count": 9944
+      "indexed_line_count": 9953
     },
     {
       "id": "models_and_profiles",
@@ -2678,8 +2678,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "de431645e419d54d88648edc9916f1411cffdfd499e8b3c3b580733446656f16",
-      "indexed_lines": 2137
+      "sha256": "0703896c8f412bab7e28f2474dfa10629c338d0fad093ef7fa26889d75fccd2d",
+      "indexed_lines": 2146
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAttachmentEncoder.kt",

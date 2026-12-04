@@ -152,12 +152,12 @@ internal object SavedPageReading {
     private fun preservesPrefix(old: List<kotlinx.serialization.json.JsonElement>, current: List<kotlinx.serialization.json.JsonElement>): Boolean =
         current.size >= old.size &&
             old.indices.all { index ->
-            val before = old[index] as? JsonObject ?: return@all false
-            val after = current[index] as? JsonObject ?: return@all false
-            if (JsonObject(before.filterKeys { it != "notes" }) != JsonObject(after.filterKeys { it != "notes" })) return@all false
-            val oldNote = (before["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@all false
-            val newNote = (after["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@all false
-            oldNote == newNote || newNote == "…" || newNote.endsWith("…") && oldNote.startsWith(newNote.dropLast(1))
+                val before = old[index] as? JsonObject ?: return@all false
+                val after = current[index] as? JsonObject ?: return@all false
+                if (JsonObject(before.filterKeys { it != "notes" }) != JsonObject(after.filterKeys { it != "notes" })) return@all false
+                val oldNote = (before["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@all false
+                val newNote = (after["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@all false
+                oldNote == newNote || newNote == "…" || newNote.endsWith("…") && oldNote.startsWith(newNote.dropLast(1))
         }
 
     private fun context(value: JsonObject?, noteBytes: Int?): JsonObject = buildJsonObject {

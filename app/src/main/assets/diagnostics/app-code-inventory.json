@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "10f926393f4ec14b318ef70b3b891ab8e09b0da9eef10be78d856b05feaf963c",
+  "source_digest": "f6aec5939fb608ddeb44021be8b24f0d03a530451e8e90a950093caf9287b3e6",
   "file_count": 3484,
-  "indexed_line_count": 609327,
+  "indexed_line_count": 609348,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -131,7 +131,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 114,
-      "indexed_line_count": 18495
+      "indexed_line_count": 18513
     },
     {
       "id": "benchmark",
@@ -173,7 +173,7 @@
       "id": "authentication_service",
       "label": "Authentication broker software",
       "file_count": 10,
-      "indexed_line_count": 3090
+      "indexed_line_count": 3093
     },
     {
       "id": "external_integrations",
@@ -6458,8 +6458,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "af540f43af20d1f5b52909dc0e1bb03cb8d764cf9064887a256235148ad7982c",
-      "indexed_lines": 943
+      "sha256": "7ba3f817c16f9e1926ee046be55795c8e73be816854dff83174641882c7a164d",
+      "indexed_lines": 954
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportGitHubSubmission.kt",
@@ -6472,8 +6472,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "bda45c5a58638531f6bc412e685673e963c7c88c2bd97e7c498ee49ae4ddaabc",
-      "indexed_lines": 724
+      "sha256": "96f93c4df3c1be5f6c1cf3ed730aa2e0118d9982e8f459cae63edf0a96de6264",
+      "indexed_lines": 731
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidents.kt",
@@ -21816,8 +21816,8 @@
       "path": "authentication/incident_report_contract.py",
       "area_id": "authentication_service",
       "kind": "source",
-      "sha256": "9bff56e426157073649b98017decb8ac9f82ed53b272d3f62e2ec0ad84425929",
-      "indexed_lines": 1006
+      "sha256": "9f98f6436de42eb778cd9a86eeb18050c3c14780eb5c3181b80bbdb7df1da022",
+      "indexed_lines": 1009
     },
     {
       "path": "authentication/issue_report_app.py",

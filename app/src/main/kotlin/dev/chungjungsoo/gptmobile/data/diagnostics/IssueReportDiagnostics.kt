@@ -742,7 +742,12 @@ internal data class IssueReportDiagnostics(
             val values = linkedMapOf<String, JsonElement>()
             if (mode != "NO_CAPTURE") {
                 allowed.forEach { key ->
-                    element(fields[key], if (key == "semantic_ci_rules") 9 else MAX_CRITERIA)?.let { validatedValue(key, it) }?.let { values[key] = it }
+                    val maxListItems = when (key) {
+                        "semantic_ci_rules" -> 9
+                        in IssueReportIncidentCapsule.validatorArgumentPairFields -> 16
+                        else -> MAX_CRITERIA
+                    }
+                    element(fields[key], maxListItems)?.let { validatedValue(key, it) }?.let { values[key] = it }
                 }
             }
             val omitted = mutableListOf<String>()
@@ -776,6 +781,10 @@ internal data class IssueReportDiagnostics(
             }
             if (!PrivacyFinalRequestFailureEvidence.valid(values)) {
                 PrivacyFinalRequestFailureEvidence.fields.forEach(values::remove)
+            }
+            if (!IssueReportIncidentCapsule.validatorArgumentTypesAligned(values)) {
+                // Never retain one half of generalized validator evidence or an unbound pair.
+                IssueReportIncidentCapsule.validatorArgumentPairFields.forEach(values::remove)
             }
             if (version == 3 && !IssueReportIncidentCapsule.aligned(values)) {
                 listOf("argument_field_names", "argument_field_types", "resolved_argument_field_names", "resolved_argument_field_types").filter { it in values }.forEach {
@@ -822,6 +831,8 @@ internal data class IssueReportDiagnostics(
                     key in setOf("composer_generation", "composer_events_dropped") -> listOf(key) + composerSlotFields.filter { it in values }
                     key in criterionFields -> criterionFields.filter { it in values }
                     shapePair != null -> listOf("${shapePair}_field_names", "${shapePair}_field_types").filter { it in values }
+                    key == "validator_schema_hash" || key in IssueReportIncidentCapsule.validatorArgumentPairFields ->
+                        (listOf(key) + IssueReportIncidentCapsule.validatorArgumentPairFields.filter { it in values }).distinct()
                     else -> listOf(key)
                 }
                 val removedFields = if (IssueReportIncidentCapsule.repeatHistoryFields.any { it in values } &&

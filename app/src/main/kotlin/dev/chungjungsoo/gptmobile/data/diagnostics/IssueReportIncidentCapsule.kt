@@ -443,7 +443,14 @@ internal object IssueReportIncidentCapsule {
         repeatHistoryAligned(values) &&
         executionCountsAligned(values, "tool_result_bytes_used", "tool_result_bytes_limit") &&
         executionCountsAligned(values, "tool_budget_calls_used", "tool_budget_calls_limit") &&
-        alignedPair(values, "validator_argument_field_hashes", "validator_argument_field_types")
+        validatorArgumentTypesAligned(values)
+
+    internal val validatorArgumentPairFields = setOf("validator_argument_field_hashes", "validator_argument_field_types")
+
+    internal fun validatorArgumentTypesAligned(values: Map<String, JsonElement>): Boolean =
+        alignedPair(values, "validator_argument_field_hashes", "validator_argument_field_types") &&
+            (validatorArgumentPairFields.none { it in values } ||
+                values["validator_schema_hash"]?.let { validValue("validator_schema_hash", it) } != null)
 
     private fun alignedPair(values: Map<String, JsonElement>, first: String, second: String): Boolean {
         val left = values[first] as? JsonArray

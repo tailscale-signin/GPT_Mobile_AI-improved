@@ -552,6 +552,7 @@ class ToolReportIncidentProjectionTest {
         assertNull(snapshot.values["validator_per_page_type"])
         assertTrue(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE in snapshot.requiredServiceFeatures())
         assertTrue(snapshot.isValid())
+        assertFalse(snapshot.copy(values = snapshot.values - "validator_schema_hash").isValid())
         assertFalse(snapshot.values.toString().contains("private"))
         for (invalid in listOf(
             result.copy(dispatched = true),
@@ -565,6 +566,35 @@ class ToolReportIncidentProjectionTest {
             val fields = ToolReportDiagnostics.fields(call, invalid)
             assertTrue(fields.keys.none { it in IssueReportIncidentCapsule.argumentValidatorTypeFields })
             assertFalse("unknown_field_hashes" in fields)
+        }
+    }
+
+    @Test fun generalizedValidatorEvidenceRequiresSchemaAndRetainsBoundedPairs() {
+        val hashes = (1..16).map { it.toString(16).padStart(64, '0') }
+        val types = List(16) { "STRING" }
+        val fields = mapOf(
+            "diagnostic_area" to "TOOL",
+            "validator_schema_hash" to "a".repeat(64),
+            "validator_argument_field_hashes" to hashes,
+            "validator_argument_field_types" to types,
+            "validator_names_type" to "STRING"
+        )
+        fun capture(input: Map<String, Any?>) =
+            requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", input, 1_800_000_000_000))
+        val bound = capture(fields)
+        assertEquals(JsonArray(hashes.map(::JsonPrimitive)), bound.values["validator_argument_field_hashes"])
+        assertEquals(JsonArray(types.map(::JsonPrimitive)), bound.values["validator_argument_field_types"])
+        assertTrue(bound.isValid())
+        for (invalid in listOf(
+            fields - "validator_schema_hash",
+            fields - "validator_argument_field_types",
+            fields + ("validator_argument_field_types" to types.dropLast(1)),
+            fields + ("validator_argument_field_hashes" to List(16) { hashes.first() })
+        )) {
+            val snapshot = capture(invalid)
+            assertTrue(snapshot.values.keys.none { it in IssueReportIncidentCapsule.validatorArgumentPairFields })
+            assertEquals(JsonPrimitive("STRING"), snapshot.values["validator_names_type"])
+            assertTrue(snapshot.isValid())
         }
     }
 

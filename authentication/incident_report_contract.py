@@ -949,7 +949,10 @@ def aligned(values):
     validator_hashes, validator_types = values.get('validator_argument_field_hashes'), values.get('validator_argument_field_types')
     if (validator_hashes is None) != (validator_types is None) or validator_hashes is not None and len(validator_hashes) != len(validator_types):
         return False
-    if validator_hashes is not None and len(validator_hashes) != len(set(validator_hashes)):
+    if validator_hashes is not None and (
+        not valid_value('validator_schema_hash', values.get('validator_schema_hash'))
+        or len(validator_hashes) != len(set(validator_hashes))
+    ):
         return False
     for prefix in ('argument', 'resolved_argument'):
         names, types = values.get(prefix + '_field_names'), values.get(prefix + '_field_types')

@@ -72,19 +72,17 @@ internal object GitHubInteractionComparison {
             val result = delta?.takeIf { it["success"] == JsonPrimitive(true) }?.let(::data)?.takeIf { it.text("base_sha") == from && it.text("head_sha") == head }
             val files = (result?.get("files") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
             val changed = files.flatMap { listOf(it.text("filename"), it.text("previous_filename")) }.filter(String::isNotBlank).toSet()
-            val previousPaths = if (role == "PREVIOUS_PR_HEAD" && result != null) {
-                receipts.values.filter { row ->
-                    matchesTarget(row) &&
-                        row["trusted"] == JsonPrimitive(true) &&
-                        row["success"] == JsonPrimitive(true) &&
-                        row["verification_eligible"] != JsonPrimitive(false) &&
-                        row.text("tool").githubOperationFamily() == "github_read" &&
-                        data(row).text("commit_sha") == from
-                }.flatMap(GitHubCriterionAcceptance::observedSourcePaths).toSet()
-            } else {
-                emptySet()
-            }
+            fun sourceRanges(revision: String) = receipts.values.asSequence().filter { row ->
+                matchesTarget(row) &&
+                    row["trusted"] == JsonPrimitive(true) &&
+                    row["success"] == JsonPrimitive(true) &&
+                    row["verification_eligible"] != JsonPrimitive(false) &&
+                    data(row).text("commit_sha") == revision
+            }.flatMap { GitHubCriterionAcceptance.observedSourceRanges(it) }.distinct().toList()
+            val previousRanges = if (role == "PREVIOUS_PR_HEAD" && result != null) sourceRanges(from) else emptyList()
+            val previousPaths = previousRanges.mapTo(linkedSetOf()) { it.path }
             val affected = previousPaths.intersect(changed)
+            val dependents = if (previousPaths.isEmpty()) emptySet() else GitHubReviewDependencyImpact.candidates(receipts.values, repository, from, changed, previousPaths, matchesTarget)
             observations += buildJsonObject {
                 put("origin", role)
                 put("base_sha", from)
@@ -107,12 +105,34 @@ internal object GitHubInteractionComparison {
                         put("directly_affected_paths", affected.size)
                         put("affected_path_preview", JsonArray(affected.sorted().take(8).map(::JsonPrimitive)))
                         put("historical_claims_remain_bound_to", from)
-                        put("dependency_coverage", "UNVERIFIED")
+                        put("dependent_paths_to_recheck", dependents.size)
+                        put("dependent_path_preview", JsonArray(dependents.sorted().take(8).map(::JsonPrimitive)))
+                        put("dependency_coverage", if (dependents.isEmpty()) "UNVERIFIED" else "RETAINED_LEXICAL_CANDIDATES")
+                        put("dependency_completeness_verified", false)
                     }
                 }
             }
             if (from == head || !acquire) continue
+            if (dependents.isNotEmpty()) {
+                val fresh = sourceRanges(head).groupBy { it.path }
+                for (old in previousRanges.filter { it.path in dependents }.sortedWith(compareBy({ it.path }, { it.start }))) {
+                    val length = minOf(48, old.end - old.start + 1)
+                    if (fresh[old.path].orEmpty().any { it.start <= old.start && it.end >= old.start + length - 1 }) continue
+                    val range = buildJsonObject {
+                        put("path", old.path)
+                        put("start_line", old.start)
+                        put("max_lines", length)
+                    }
+                    val arguments = buildJsonObject {
+                        put("commit_sha", head)
+                        put("ranges", JsonArray(listOf(range)))
+                    }
+                    val next = call("github_read", arguments, null)
+                    if (next != null) return Result(observations, next = next, state = "INTERACTION_SOURCE_REQUIRED", detail = "Recheck the previously inspected range whose dependency changed at the new PR head.")
+                }
+            }
             if (result != null && delta != null) {
+                if (role == "PREVIOUS_PR_HEAD" && affected.isEmpty()) continue
                 // Recheck the observed paths that this delta touched before unrelated changes.
                 val preferred = if (affected.isEmpty()) {
                     delta

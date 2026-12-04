@@ -12,6 +12,10 @@ internal object GitHubCriterionAcceptance {
     /** The review prerequisite uses the same source proof as explicit inspection criteria. */
     fun observedSourcePaths(receipt: JsonObject): Set<String> = sourceObservations(receipt).mapTo(linkedSetOf()) { it.path }
 
+    data class ObservedRange(val path: String, val start: Int, val end: Int)
+
+    fun observedSourceRanges(receipt: JsonObject): List<ObservedRange> = sourceObservations(receipt).map { ObservedRange(it.path, it.start, it.end) }
+
     fun evaluate(
         criterion: GitHubAcceptanceContract.Criterion,
         acceptance: JsonObject?,

@@ -51,6 +51,34 @@ class GitHubInteractionAuditTest {
         assertEquals(null, historical.next)
     }
 
+    @Test fun aChangedDependencyRechecksOnlyThePriorObservedCallerAtTheNewHead() {
+        val old = "a".repeat(40)
+        val head = "b".repeat(40)
+        val base = "c".repeat(40)
+        val blob = "d".repeat(40)
+        fun metadata(sha: String) = json("""{"success":true,"result":{"pull_request":{"head":{"sha":"$sha","repo":{"full_name":"o/r"}},"base":{"sha":"$base","repo":{"full_name":"o/r"}}}}}""")
+        fun source(sha: String) = json("""{"trusted":true,"success":true,"tool":"github_read","arguments":{"ranges":[]},"source_head_sha":"$sha","result":{"commit_sha":"$sha","items":[{"path":"Caller.kt","commit_sha":"$sha","sha":"$blob","expected_blob_sha":"$blob","start_line":19,"end_line":27,"total_lines":90,"content":"actual range","range_complete":true}]}}""")
+        fun graph(sha: String) = json("""{"trusted":true,"success":true,"tool":"repository_graph","result":{"graph":{"repository":"o/r","commit_sha":"$sha","relationship_evidence_schema":"github.relationship-evidence.v1"},"nodes":[{"id":"a","path":"Caller.kt"},{"id":"b","path":"Middle.kt"},{"id":"c","path":"Dependency.kt"}],"edges":[{"source":"a","target":"b","relation":"call_candidate","evidence_kind":"LEXICAL","source_sha":"$sha"},{"source":"b","target":"c","relation":"import_candidate","evidence_kind":"LEXICAL","source_sha":"$sha"},{"source":"b","target":"a","relation":"call_candidate","evidence_kind":"LEXICAL","source_sha":"$sha"}]}}""")
+        val delta = json("""{"trusted":true,"success":true,"tool":"github_context","receipt_id":"delta","arguments":{"action":"changes","base_sha":"$old","commit_sha":"$head"},"result":{"base_sha":"$old","head_sha":"$head","files":[{"filename":"Dependency.kt","status":"modified"}]}}""")
+        val current = metadata(head)
+        fun plan(edges: JsonObject, alreadyRead: Boolean = false, allowGraph: Boolean = true): GitHubInteractionComparison.Result {
+            val rows = mutableMapOf("delta" to delta, "earlier" to source(old), "graph" to edges)
+            if (alreadyRead) rows["fresh"] = source(head)
+            return GitHubInteractionComparison.plan("Audit this GitHub interaction", listOf(metadata(old), current), current, head, base, "o/r", "binding", rows, true, { allowGraph || it !== edges }) { name, args, _ ->
+                dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall("next", name, args)
+            }
+        }
+        val comparison = plan(graph(old))
+        assertEquals("github_read", comparison.next?.name)
+        val args = requireNotNull(comparison.next).arguments
+        assertEquals(JsonPrimitive(head), args["commit_sha"])
+        assertEquals(Json.parseToJsonElement("""[{"path":"Caller.kt","start_line":19,"max_lines":9}]"""), args["ranges"])
+        assertEquals(JsonPrimitive(false), comparison.observations.last()["dependency_completeness_verified"])
+        assertEquals(null, plan(graph(head)).next)
+        assertEquals(null, plan(graph(old), alreadyRead = true).next)
+        assertEquals(null, plan(graph(old), allowGraph = false).next)
+    }
+
     @Test fun expiredProgressAndRenewalActionAreStableUntilTheGrantChanges() {
         val contract = json("""{"binding":"binding","request_digest":"request","source_message_id":1,"deadline_at_ms":61000}""")
         val id = GitHubExecutionLimits.expiredCheckpointKey(contract, null)

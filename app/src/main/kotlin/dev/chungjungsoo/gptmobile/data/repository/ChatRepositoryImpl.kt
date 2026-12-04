@@ -4753,8 +4753,11 @@ class ChatRepositoryImpl(
         val binding = (pointer["binding"] as? JsonPrimitive)?.content?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return null
         val key = "github-evidence:$binding:"
         val contract = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContractJournal(
-            binding, repo, load = { id -> store.protectedSynthesisCheckpoint(key + id) },
-            save = { _, _ -> error("Admission is read-only") }, exists = { id -> store.dao.get(key + id) != null }
+            binding,
+            repo,
+            load = { id -> store.protectedSynthesisCheckpoint(key + id) },
+            save = { _, _ -> error("Admission is read-only") },
+            exists = { id -> store.dao.get(key + id) != null }
         ).read() ?: return null
         if (contract["schema"] != JsonPrimitive("github.task-contract.v1") ||
             contract["binding"] != JsonPrimitive(binding) ||
@@ -5582,6 +5585,9 @@ class ChatRepositoryImpl(
                 requireAcceptedContract = true,
                 nextActionMode = nextActionMode,
                 chooseNextAction = catalog?.let { directory -> directory::nextAction },
+                claimDeadlineWindow = { grant, request ->
+                    !persistentEvidence || workspace?.claimGitHubWindow(binding, grant, request, user.chatId, runId) == true
+                },
                 authorizeTaskContinuation = {
                     dispatchAuthority.validate()
                     val run = agentPersistenceDao.rawRecoveryRun(runId)
@@ -5688,6 +5694,7 @@ class ChatRepositoryImpl(
                     it.retainDecisionWaits(gitHubDecisions.decisions.value, user.chatId, githubContext)
                 }
                 if (reuse) it.authorizeTimeWindow(originalUserRequest, user.id, user.createdAt, executionAllowed = !verificationOnlyRequested && providerResumeContext == null)
+                if (reuse && !verificationOnlyRequested && providerResumeContext == null && !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(originalUserRequest)) it.admitGrantedExecution(user.id)
                 it.retainPolicy(dispatchAuthority.revision, definitions)
             }
         }

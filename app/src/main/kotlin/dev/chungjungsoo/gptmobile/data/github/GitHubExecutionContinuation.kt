@@ -448,8 +448,12 @@ internal object GitHubExecutionContinuation {
                 tool.name == name &&
                 (tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true &&
                 ToolArgumentValidator.errors(live, tool.inputSchema).isEmpty()
-            val key = "freshness-" + GitHubEvidenceBook.digest("$requestKey|$name|" + JsonObject(live.toSortedMap())).take(24)
-            if (receipts.values.any { it["call_id"] == JsonPrimitive(key) }) continue
+            val binding = (receipt["binding"] as? JsonPrimitive)?.content.orEmpty()
+            val repository = (receipt["repository"] as? JsonPrimitive)?.content.orEmpty()
+            val identity = GitHubActionIdentity.digest(binding, repository, name, live) ?: "$name|${JsonObject(live.toSortedMap())}"
+            val key = "freshness-" + GitHubEvidenceBook.digest("$requestKey|$identity").take(24)
+            val previousKey = "freshness-" + GitHubEvidenceBook.digest("$requestKey|$name|" + JsonObject(live.toSortedMap())).take(24)
+            if (receipts.values.any { it["call_id"] == JsonPrimitive(key) || it["call_id"] == JsonPrimitive(previousKey) }) continue
             if (tools.singleOrNull(::accepts) != null) return ProviderEvent.ToolCall(key, name, live)
             val exact = authorizedTools.singleOrNull(::accepts) ?: continue
             val catalog = tools.singleOrNull { it.modelVisible && it.name == GitHubAuthorizedCatalog.TOOL } ?: continue

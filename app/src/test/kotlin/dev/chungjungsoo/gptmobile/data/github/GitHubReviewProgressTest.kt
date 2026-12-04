@@ -75,6 +75,18 @@ class GitHubReviewProgressTest {
         assertEquals(JsonPrimitive(false), stopped.checkpoint["comparison_verified"])
     }
 
+    @Test fun broadApplicationFailureCanUseOneSmallerAuthorizedRead() {
+        val request = "Inspect PR #2651"
+        val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val tools = listOf(pull, contextTool, readTool)
+        val broad = JsonObject(receipt(pull.name, json("""{"action":"context","pull_number":2651}"""), json("{}"), success = false) + ("error_code" to JsonPrimitive("APP_ERROR")))
+        val retry = requireNotNull(GitHubReviewComparison.plan(request, tools, mapOf("failed" to broad))?.nextCall)
+        assertEquals(JsonPrimitive(false), retry.arguments["include_files"])
+        assertEquals(JsonPrimitive(false), retry.arguments["include_checks"])
+        val narrower = JsonObject(broad + ("arguments" to retry.arguments))
+        assertNull(GitHubReviewComparison.plan(request, tools, mapOf("failed" to broad, "narrow" to narrower))?.nextCall)
+    }
+
     @Test fun explicitLargePullUsesAuthorizedNativeInventoryAndRefreshesAfterMovement() {
         val task = "Inspect PR #2651"
         val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")

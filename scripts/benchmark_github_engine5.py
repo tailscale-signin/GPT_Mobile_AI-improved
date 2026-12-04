@@ -75,6 +75,10 @@ ENGINE6_SCENARIOS = {
 
 
 ENGINE7_SCENARIOS = {
+    'interaction_single_grant': 'workspace.ProtectedSynthesisCheckpointTest.competingWorkersShareOneDurableTimeGrantAcrossRepositoryRestarts',
+    'interaction_streamed_incident': 'diagnostics.DiagnosticDatabaseSourceTest.terminalIncidentIsStreamedBeforeNewerActiveRunAndOptionalHistory',
+    'interaction_duplicate_delivery': 'github.GitHubReviewInventoryTest.completedCheckpointCanBeRedeliveredWithoutRefetchAndDamagedStateRecovers',
+    'interaction_metadata_recovery': 'github.GitHubReviewProgressTest.broadApplicationFailureCanUseOneSmallerAuthorizedRead',
     'interaction_prompt_scope': 'github.GitHubInteractionAuditTest.auditPromptSelectsPrReviewAndExplicitConformanceSelectsCatalog',
     'interaction_expiry': 'github.GitHubInteractionAuditTest.preflightUsesTheSameClockAcrossExpiredGrantsAndPendingChoices',
     'interaction_compact_incident': 'github.GitHubInteractionAuditTest.compactIncidentJoinsOnlyItsRunAndOmitsFreeformContent',

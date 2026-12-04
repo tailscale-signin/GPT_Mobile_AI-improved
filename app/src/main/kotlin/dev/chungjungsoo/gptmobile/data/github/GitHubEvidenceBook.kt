@@ -47,7 +47,8 @@ internal class GitHubEvidenceBook(
     internal val nextActionMode: GitHubNextActionMode = GitHubNextActionMode.ACTIVE,
     private val chooseNextAction: ((JsonObject) -> dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.Decision)? = null,
     private val toolWebOrigins: Map<String, String> = emptyMap(),
-    private val retainedRecordExists: suspend (String) -> Boolean = { false }
+    private val retainedRecordExists: suspend (String) -> Boolean = { false },
+    private val claimDeadlineWindow: suspend (Int, Int) -> Boolean = { _, _ -> true }
 ) {
     init {
         require(retentionLimitRecords in 1..4096)
@@ -967,6 +968,14 @@ internal class GitHubEvidenceBook(
         renewalFailure = null
     }
 
+    suspend fun admitGrantedExecution(requestMessageId: Int) = mutex.withLock {
+        val grant = (deadlineGrant?.get("grant_message_id") as? JsonPrimitive)?.intOrNull ?: return@withLock
+        if (renewalFailure != null) return@withLock
+        if (!claimDeadlineWindow(grant, maxOf(grant, requestMessageId))) {
+            renewalFailure = GitHubExecutionLimits.admissionFailure("GITHUB_GRANT_ALREADY_CLAIMED", "Another run owns this time allowance. Open its saved progress to continue.", "RESTORE_ACCEPTED_TASK_CONTRACT")
+        }
+    }
+
     private fun validDeadlineGrant(grant: JsonObject, contract: JsonObject): Boolean = GitHubExecutionLimits.validDeadlineGrant(grant, contract, now())
 
     /** Retain local decision timing with its original task; this cannot grant a new allowance. */
@@ -1450,18 +1459,20 @@ internal class GitHubEvidenceBook(
 
     /** Full projections replace only their task-current slot; immutable operation evidence is never rewritten. */
     private suspend fun saveCurrent(kind: String, snapshot: JsonObject) {
+        val id = "${kind}_current_" + digest(binding).take(24)
+        val previous = load(id)
         val value = if (kind == "verification") {
+            val contract = taskContract ?: taskJournal.read()
             JsonObject(
                 snapshot + mapOf(
                     "work_measurement" to GitHubWorkMeasurement.from(snapshot).json(),
-                    GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(snapshot, taskContract ?: taskJournal.read())
+                    "interaction_measurement" to GitHubInteractionMeasurement.project(snapshot, records, contract, previous?.get("interaction_measurement") as? JsonObject, now()),
+                    GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(snapshot, contract)
                 )
             )
         } else {
             snapshot
         }
-        val id = "${kind}_current_" + digest(binding).take(24)
-        val previous = load(id)
         fun comparisonContent(snapshot: JsonObject): JsonObject {
             val fields = snapshot.filterKeys { it != "observed_at_ms" }
             val observed = snapshot["observed_at_ms"]

@@ -1401,7 +1401,25 @@ internal class GitHubVerifiedSession(
                     } else {
                         event
                     }
-                    val repaired = evidence.repairSourceRead(verificationCall)
+                    val focused = if (verificationCall.name.githubOperationFamily() == "github_pr" &&
+                        verificationCall.arguments["action"] == JsonPrimitive("context") &&
+                        verificationCall.arguments.keys.all { it in setOf("owner", "repo", "action", "pull_number", "verify_live") } &&
+                        GitHubReviewComparison.matches(task)
+                    ) {
+                        val plan = GitHubReviewComparison.plan(task, tools, evidence.snapshot().first, authorizedTools, acquireSource = false)
+                        val target = plan?.nextCall?.takeIf {
+                            plan.checkpoint["state"] == JsonPrimitive("HEAD_REQUIRED") &&
+                                it.name == verificationCall.name &&
+                                it.arguments["include_files"] == JsonPrimitive(false) &&
+                                it.arguments["include_checks"] == JsonPrimitive(false) &&
+                                it.arguments["pull_number"] == verificationCall.arguments["pull_number"] &&
+                                listOf("owner", "repo").all { key -> verificationCall.arguments[key] == null || verificationCall.arguments[key] == it.arguments[key] }
+                        }
+                        if (target == null) verificationCall else verificationCall.captureProviderInvocation().copy(arguments = target.arguments)
+                    } else {
+                        verificationCall
+                    }
+                    val repaired = evidence.repairSourceRead(focused)
                     val contract = if (ciDiagnosis) evidence.acceptedPromptContract() else null
                     val target = if (ciDiagnosis) evidence.acceptedHeadSha(workspaceHead) else null
                     val repository = (contract?.get("repository") as? JsonPrimitive)?.contentOrNull

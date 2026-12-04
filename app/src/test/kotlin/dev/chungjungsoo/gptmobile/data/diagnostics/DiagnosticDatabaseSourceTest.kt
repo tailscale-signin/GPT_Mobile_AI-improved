@@ -743,6 +743,30 @@ class DiagnosticDatabaseSourceTest {
         assertEquals("older-policy", refs.single().jsonObject.getValue("run_id").jsonPrimitive.content)
     }
 
+    @Test fun terminalIncidentIsStreamedBeforeNewerActiveRunAndOptionalHistory() = runBlocking {
+        val chat = createRun("terminal", "private error detail")
+        val failed = requireNotNull(database.agentPersistenceDao().rawRecoveryRun("terminal"))
+        database.agentPersistenceDao().insertRun(failed.copy(runId = "active", status = "RUNNING", createdAt = failed.createdAt + 1, terminalError = null))
+        val binding = "b".repeat(64)
+        val id = dev.chungjungsoo.gptmobile.data.github.GitHubRunIncident.key("terminal")
+        val incident = buildJsonObject {
+            put("schema", "github.run-incident.v1")
+            put("run_id", "terminal")
+            put("pr_read_stage", "CHECKS")
+        }
+        assertTrue(workspace.saveProtectedSynthesisCheckpoint("github-evidence:$binding:$id", chat, "terminal", incident))
+        val rows = mutableListOf<JsonObject>()
+        source.causalRunIndex(chat, {}) { rows += it }
+        assertEquals(listOf("terminal", "active"), rows.map { it.getValue("run_id").jsonPrimitive.content })
+        assertEquals(incident, rows.first()["incident"])
+        assertEquals(JsonPrimitive("NOT_RETAINED"), rows.last()["incident_availability"])
+        assertFalse(rows.toString().contains("private error detail"))
+        val partial = mutableListOf<JsonObject>()
+        val stopped = runCatching { source.causalRunIndex(chat, { if (partial.isNotEmpty()) throw CancellationException("deferred") }) { partial += it } }.exceptionOrNull()
+        assertTrue(stopped is CancellationException)
+        assertEquals(listOf(rows.first()), partial)
+    }
+
     private suspend fun createRun(id: String, terminalError: String?): Int {
         val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = id)).toInt()
         val user = database.agentPersistenceDao().insertMessage(MessageV2(chatId = chat, content = "request", platformType = null)).toInt()

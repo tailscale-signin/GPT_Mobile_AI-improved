@@ -155,6 +155,33 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         dao.save(WorkspaceRecord(id, "synthesis_checkpoint", "Combined writing progress", serialized, chatId, runId))
     }
 
+    /** A signed-in task and a single explicit grant share one execution owner across workers. */
+    internal suspend fun claimGitHubWindow(binding: String, grant: Int, request: Int, chatId: Int, runId: String): Boolean =
+        database.withMeasuredCheckpointTransaction {
+            require(binding.matches(Regex("[a-f0-9]{64}")) && grant > 0 && request >= grant)
+            val runs = database.agentPersistenceDao()
+            val run = runs.rawRecoveryRun(runId) ?: return@withMeasuredCheckpointTransaction false
+            val message = runs.rawRecoveryMessage(run.assistantMessageId) ?: return@withMeasuredCheckpointTransaction false
+            if (run.chatId != chatId || message.chatId != chatId || message.currentRunId != runId || message.ownershipFence != run.ownershipFence) return@withMeasuredCheckpointTransaction false
+            val id = "github-window:$binding:$grant"
+            val previous = dao.get(id)
+            if (previous != null) {
+                if (previous.chatId != chatId || previous.kind != "github_window_owner") return@withMeasuredCheckpointTransaction false
+                if (previous.runId == runId) return@withMeasuredCheckpointTransaction true
+                val prior = previous.runId?.let { runs.rawRecoveryRun(it) } ?: return@withMeasuredCheckpointTransaction false
+                val priorRequest = previous.payload.toIntOrNull() ?: return@withMeasuredCheckpointTransaction false
+                if (prior.status !in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal ||
+                    request < priorRequest ||
+                    request == priorRequest &&
+                    prior.status != dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.INTERRUPTED
+                ) {
+                    return@withMeasuredCheckpointTransaction false
+                }
+            }
+            dao.save(WorkspaceRecord(id, "github_window_owner", "GitHub time allowance", request.toString(), chatId, runId))
+            true
+        }
+
     /** Each encrypted chunk fits the vault limit. Publish metadata only after all chunks exist. */
     suspend fun saveProtectedSynthesisCheckpoint(id: String, chatId: Int, runId: String, payload: kotlinx.serialization.json.JsonObject, appendOnly: Boolean = false, engineeringMemory: Boolean = false, expectedDigest: String? = null, expectedRunFence: Long? = null): Boolean =
         saveProtectedCheckpointResult(id, chatId, runId, payload, appendOnly, engineeringMemory, expectedDigest, expectedRunFence).requireSaved()

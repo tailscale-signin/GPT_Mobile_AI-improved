@@ -233,10 +233,10 @@ internal suspend fun writeStagedChatDiagnostics(
         }
         val stages = mutableListOf(
             DiagnosticCaptureStage("latest_state", "latest-state.jsonl", critical = true, lowMemorySafe = true, resumableRecords = true, refreshOnResume = true) { sink ->
-                database.causalRunIndex(room.id) {
+                database.causalRunIndex(room.id, {
                     authorized()
                     sink.checkBudget()
-                }.forEach { sink.emit(it, evidence = false) }
+                }) { sink.emit(it, evidence = false) }
                 val latestFailure = database.latestFailureSummary(
                     room.id,
                     BuildConfig.VERSION_NAME,

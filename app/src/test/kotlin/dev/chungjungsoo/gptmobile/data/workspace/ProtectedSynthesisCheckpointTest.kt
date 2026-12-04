@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubDecisionMode
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
 import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContractJournal
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -334,6 +335,28 @@ class ProtectedSynthesisCheckpointTest {
         assertEquals(mapOf(chat to user), store.chatsByOutcome("decision", setOf(chat)))
         assertTrue(store.chatsByOutcome("build", setOf(chat)).isEmpty())
         assertTrue(database.agentRunDao().chatsWithRecordedOutcome("INTERRUPTED").isEmpty())
+    }
+
+    @Test fun competingWorkersShareOneDurableTimeGrantAcrossRepositoryRestarts() = runBlocking {
+        val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Window")).toInt()
+        val user = database.agentPersistenceDao().insertMessage(MessageV2(chatId = chat, content = "Continue", platformType = null)).toInt()
+        suspend fun worker(id: String): AgentRun {
+            val answer = database.agentPersistenceDao().insertMessage(MessageV2(chatId = chat, content = "", platformType = "p", currentRunId = id, ownershipFence = 3)).toInt()
+            return AgentRun(id, chat, user, answer, "p", "CUSTOM", "model", "RUNNING", ownershipFence = 3).also { database.agentRunDao().upsert(it) }
+        }
+        val first = worker("first")
+        val second = worker("second")
+        val binding = "a".repeat(64)
+        val claims = listOf(first, second).map { owner ->
+            async(kotlinx.coroutines.Dispatchers.IO) { WorkspaceRepository(database, vault).claimGitHubWindow(binding, 11, 11, chat, owner.runId) }
+        }.map { it.await() }
+        assertEquals(1, claims.count { it })
+        val winner = if (claims.first()) first else second
+        val other = if (claims.first()) second else first
+        database.agentRunDao().upsert(winner.copy(status = "COMPLETED"))
+        val reopened = WorkspaceRepository(database, vault)
+        assertFalse(reopened.claimGitHubWindow(binding, 11, 11, chat, other.runId))
+        assertTrue(reopened.claimGitHubWindow(binding, 11, 12, chat, other.runId))
     }
 
     @Test fun conditionalRecoveryCheckpointCannotReplaceChangedEvidenceOrASupersededOwner() = runBlocking {

@@ -342,11 +342,13 @@ internal object GitHubReviewComparison {
             if (receipts.values.any { targetReceipt(it) && it["trusted"] == JsonPrimitive(true) && it["tool"] == JsonPrimitive(tool.name) && it["arguments"] == arguments && it["verification_eligible"] != JsonPrimitive(false) }) return null
             return ProviderEvent.ToolCall("review-base-${receipts.size}-${GitHubEvidenceBook.digest(arguments.toString()).take(8)}", tool.name, arguments)
         }
+        val auditDeltas = mutableListOf<JsonObject>()
         fun state(code: String, detail: String, next: ProviderEvent.ToolCall? = null, failure: JsonObject? = null, observation: String? = null) = Plan(
             buildJsonObject {
                 put("state", code)
                 put("detail", detail)
                 put("comparison_policy", policy)
+                if (auditDeltas.isNotEmpty()) put("interaction_revision_comparisons", JsonArray(auditDeltas))
                 selectedPull?.let { put("pull_number", it.number) }
                 if (latestPull) put("requested_pr_selector", "LATEST_OPEN_PR")
                 observation?.let { put("github_prerequisite_observation", it) }
@@ -722,6 +724,85 @@ internal object GitHubReviewComparison {
                     put("verify_live", true)
                 }
                 return state("HEAD_REQUIRED", "The PR moved during inventory collection. Refresh its metadata before interpreting the remaining evidence.", call("github_pr", refresh))
+            }
+            if (GitHubRequestCompletion.interactionReview(task)) {
+                val runtime = prior["runtime_identity"] as? JsonObject
+                val installed = runtime?.takeIf { it.text("identity_source") == "RUNNING_PROCESS_BUILD_CONFIG" && it.text("app_source_repository").equals(observedRepo, true) }?.text("app_source_sha")
+                val before = observed.takeWhile { it !== prior }.lastOrNull {
+                    val refs = data(it)["pull_request"] as? JsonObject ?: data(it)
+                    val oldHead = refs["head"] as? JsonObject
+                    val oldBase = refs["base"] as? JsonObject
+                    it["success"] == JsonPrimitive(true) &&
+                        oldHead != null &&
+                        oldBase != null &&
+                        repositoryOf(oldHead).equals(observedRepo, true) &&
+                        repositoryOf(oldBase).equals(observedRepo, true) &&
+                        oldBase.text("sha") == baseRef.text("sha") &&
+                        oldHead.text("sha") != head
+                }
+                val beforePr = before?.let { (data(it)["pull_request"] as? JsonObject) ?: data(it) }
+                val oldHead = (beforePr?.get("head") as? JsonObject)?.text("sha")
+                for ((role, from) in listOf("RUNNING_BUILD" to installed, "PREVIOUS_PR_HEAD" to oldHead)) {
+                    if (from == null || !sha.matches(from)) {
+                        if (role == "RUNNING_BUILD") {
+                            auditDeltas += buildJsonObject {
+                                put("origin", role)
+                                put("state", "SOURCE_IDENTITY_UNAVAILABLE")
+                            }
+                        }
+                        continue
+                    }
+                    val arguments = buildJsonObject {
+                        put("action", "changes")
+                        put("base_sha", from)
+                        put("commit_sha", head)
+                        put("include_patches", true)
+                    }
+                    val delta = receipts.values.lastOrNull {
+                        targetReceipt(it) &&
+                            it["trusted"] == JsonPrimitive(true) &&
+                            it["verification_eligible"] != JsonPrimitive(false) &&
+                            operation(it) == "github_context" &&
+                            args(it).text("action") == "changes" &&
+                            args(it).text("base_sha") == from &&
+                            args(it).text("commit_sha") == head
+                    }
+                    val matched = delta != null && delta["success"] == JsonPrimitive(true) && data(delta).text("base_sha") == from && data(delta).text("head_sha") == head
+                    auditDeltas += buildJsonObject {
+                        put("origin", role)
+                        put("base_sha", from)
+                        put("head_sha", head)
+                        put(
+                            "state",
+                            when {
+                                from == head -> "IDENTICAL_REVISIONS"
+                                matched -> "PINNED_CHANGE_OBSERVATION"
+                                delta == null -> "OBSERVATION_REQUIRED"
+                                else -> "OBSERVATION_UNAVAILABLE"
+                            }
+                        )
+                        if (delta != null) delta["receipt_id"]?.let { put("receipt_id", it) }
+                        if (matched) {
+                            val result = data(requireNotNull(delta))
+                            put("paths_in_observation", (result["files"] as? JsonArray)?.size ?: 0)
+                            put("source_review_verified", false)
+                        }
+                    }
+                    if (from != head && matched && acquireSource && delta != null) {
+                        val observationId = delta.text("receipt_id")
+                        val work = GitHubReviewSourceQueue.plan(task, mapOf(observationId to delta), receipts, from, head, targetRepository, targetBinding, preview = true)
+                        sourceWork = work
+                        val next = work.recipes.firstNotNullOfOrNull { recipe ->
+                            val range = recipe["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
+                            call("github_read", range, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in range })
+                        }
+                        if (next != null) return state("INTERACTION_SOURCE_REQUIRED", "Inspect the changed source at the recorded revision and PR head before attributing a fix.", next)
+                    }
+                    if (from != head && delta == null && acquireSource) {
+                        val next = call("github_context", arguments)
+                        if (next != null) return state("INTERACTION_DELTA_REQUIRED", "Read the changes between the recorded revision and the current PR head.", next)
+                    }
+                }
             }
             val requestedBase = requestedPull.baseline
             if (requestedBase == null || requestedBase == baseRef.text("ref") || requestedBase.equals(baseRef.text("sha"), true)) {

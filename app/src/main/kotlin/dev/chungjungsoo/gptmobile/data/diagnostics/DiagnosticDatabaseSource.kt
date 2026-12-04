@@ -31,7 +31,7 @@ class DiagnosticDatabaseSource @Inject constructor(
     private val researchDatabase: ResearchDatabase,
     private val workspace: WorkspaceRepository
 ) {
-    internal suspend fun causalRunIndex(chatId: Int, beforeRead: suspend () -> Unit): List<JsonObject> = withContext(Dispatchers.IO) {
+    internal suspend fun causalRunIndex(chatId: Int, beforeRead: suspend () -> Unit, emit: suspend (JsonObject) -> Unit): Unit = withContext(Dispatchers.IO) {
         require(chatId > 0)
         val sql = database.openHelper.readableDatabase
         suspend fun row(role: String, selector: String): JsonObject? {
@@ -54,10 +54,8 @@ class DiagnosticDatabaseSource @Inject constructor(
             val incident = id?.let { workspace.protectedSynthesisCheckpoint(it) }?.takeIf { it["schema"] == JsonPrimitive("github.run-incident.v1") && it["run_id"] == run["run_id"] }
             return JsonObject(run + if (incident == null) mapOf("incident_availability" to JsonPrimitive(if (id == null) "NOT_RETAINED" else "UNAVAILABLE")) else mapOf("incident" to incident))
         }
-        listOfNotNull(
-            row("LATEST_TERMINAL_FAILURE", "status IN ('BLOCKED','FAILED','INTERRUPTED','PARTIAL','EVIDENCE_MISSING') ORDER BY COALESCE(completed_at, created_at) DESC, rowid DESC"),
-            row("LATEST_ACTIVE_RUN", "status IN ('RUNNING','QUEUED','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB','WAITING_FOR_APPROVAL') ORDER BY created_at DESC, rowid DESC")
-        )
+        row("LATEST_TERMINAL_FAILURE", "status IN ('BLOCKED','FAILED','INTERRUPTED','PARTIAL','EVIDENCE_MISSING') ORDER BY COALESCE(completed_at, created_at) DESC, rowid DESC")?.let { emit(it) }
+        row("LATEST_ACTIVE_RUN", "status IN ('RUNNING','QUEUED','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB','WAITING_FOR_APPROVAL') ORDER BY created_at DESC, rowid DESC")?.let { emit(it) }
     }
 
     /** A small, bounded failure index is emitted before heavier diagnostic sections. */

@@ -172,6 +172,20 @@ class GitHubReviewInventoryTest {
         assertEquals((reference["review_inventory"] as JsonObject)["inventory_sha256"], (result["review_inventory"] as JsonObject)["inventory_sha256"])
     }
 
+    @Test fun completedCheckpointCanBeRedeliveredWithoutRefetchAndDamagedStateRecovers() = runBlocking {
+        val fixture = Fixture(455)
+        while (fixture.collect(4)["file_inventory_complete"] != JsonPrimitive(true)) Unit
+        val downloaded = fixture.reads.size
+        val complete = fixture.collect(4)
+        assertEquals(downloaded, fixture.reads.size)
+        assertEquals(JsonPrimitive(0), (complete.getValue("review_inventory") as JsonObject)["pages_fetched_this_attempt"])
+        val entry = fixture.saved.entries.single { "body" in it.value }
+        fixture.saved[entry.key] = JsonObject(entry.value + ("digest" to JsonPrimitive("broken")))
+        val rebuilt = fixture.collect(4)
+        assertEquals(complete.getValue("files"), rebuilt.getValue("files"))
+        assertEquals((complete.getValue("review_inventory") as JsonObject)["inventory_sha256"], (rebuilt.getValue("review_inventory") as JsonObject)["inventory_sha256"])
+    }
+
     @Test fun duplicateAcrossRestoredCheckpointCannotQualify() = runBlocking {
         val fixture = Fixture(251)
         fixture.collect(4)

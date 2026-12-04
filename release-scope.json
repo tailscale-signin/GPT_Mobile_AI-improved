@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Apply the existing guarded 6 GiB isolated compiler budget to Gateway offline development image KAPT after run 47338798542 job 145061187977 exhausted the 4 GiB Java heap in kaptGenerateStubsDebugKotlin. Independently check memory before both KAPT and production compilation, retain the worker and offline isolation policies and propagate stage failures. Add launcher regression cases for denial at either gate and KAPT failure; hosted preparation and offline execution remain required.",
     "Bind unknown-field hash diagnostic evidence to the same validated call, tool, schema and rejection identity as validator type metadata; preserve valid evidence and reject stale or mismatched receipts.",
     "Split the integration checklist from GitHubVerifiedSession.runRepositoryWorkflow after the R8 mapping identified its 16,872-code-unit DEX method. Preserve checklist ordering and verify the resulting APK with the existing all-method gate.",
     "Restore exact issued cursor and exclusive field guidance in compact GitHub tool schemas while retaining the ordinary catalog size bound.",

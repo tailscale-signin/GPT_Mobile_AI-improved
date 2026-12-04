@@ -144,7 +144,7 @@ class PreparedProfileTests(TestCase):
                 validate_policy_entry(entry)
 
 
-    def launch(self, *, mode='offline', repository=True, memory_exit=0, fail_phase=''):
+    def launch(self, *, mode='offline', repository=True, memory_exit=0, memory_fail_at=1, fail_phase=''):
         if not shutil.which('sh'):
             self.skipTest('requires a POSIX shell')
         with tempfile.TemporaryDirectory() as folder:
@@ -160,8 +160,10 @@ class PreparedProfileTests(TestCase):
             binary = root/'bin'
             binary.mkdir()
             probe = binary/'python3'
-            probe.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > probe-arguments\n'
-                             'cat > observed-memory-check.py\nexit ' + str(memory_exit) + '\n', newline='\n')
+            probe.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> probe-arguments\n'
+                             'cat > observed-memory-check.py\n'
+                             'if [ "$(wc -l < probe-arguments)" -eq ' + str(memory_fail_at) + ' ]; then exit ' +
+                             str(memory_exit) + '; fi\nexit 0\n', newline='\n')
             probe.chmod(0o755)
             (root/'launcher').write_text(profiles.GRADLE_BUILD, newline='\n')
             target = ':app:testDebugUnitTest'
@@ -185,11 +187,11 @@ class PreparedProfileTests(TestCase):
         self.assertIn(':app:compileDebugKotlin', calls[2])
         self.assertEqual(original, calls[3][3:7])
         self.assertFalse(any('org.gradle.jvmargs' in arg for arg in calls[0]))
-        self.assertTrue(any('-Xmx4096m' in arg for arg in calls[1]))
+        self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[1]))
         self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[2]))
         self.assertTrue(any('-Xmx4096m' in arg for arg in calls[3]))
         self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
-        self.assertEqual('-I -', probe_arguments)
+        self.assertEqual(['-I -', '-I -'], probe_arguments.splitlines())
 
     def test_preparation_retains_its_mode_and_generic_repositories_do_not_run_the_probe(self):
         prepared, calls, original, observed, _ = self.launch(mode='prepare')
@@ -204,13 +206,17 @@ class PreparedProfileTests(TestCase):
         self.assertIsNone(observed)
 
     def test_resource_or_prior_stage_failure_never_starts_production_or_final_phase(self):
-        for options in ({'memory_exit': 1}, {'fail_phase': ':app:kaptDebugKotlin'}):
+        cases = [({'memory_exit': 1}, 1, 1),
+                 ({'memory_exit': 1, 'memory_fail_at': 2}, 2, 2),
+                 ({'fail_phase': ':app:kaptDebugKotlin'}, 2, 1)]
+        for options, expected_calls, expected_probes in cases:
             with self.subTest(options=options):
-                result, calls, _, observed, _ = self.launch(**options)
+                result, calls, _, observed, probe_arguments = self.launch(**options)
                 self.assertNotEqual(0, result.returncode)
-                self.assertEqual(2, len(calls))
+                self.assertEqual(expected_calls, len(calls))
                 self.assertTrue(all(':app:compileDebugKotlin' not in row and ':app:testDebugUnitTest' not in row for row in calls))
-                self.assertEqual('memory_exit' in options, observed is not None)
+                self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
+                self.assertEqual(['-I -'] * expected_probes, probe_arguments.splitlines())
 
     def test_embedded_memory_probe_matches_reviewed_source_and_keeps_resource_policy(self):
         source = Path(__file__).resolve().parents[2]/'scripts/check_android_compile_memory.py'

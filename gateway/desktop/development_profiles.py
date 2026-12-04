@@ -273,7 +273,8 @@ if [ -f scripts/android_pipeline.py ] && [ -d app/src/main/kotlin/dev/chungjungs
             heap='-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
             compile_heap='-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
             run_gradle :app:kspDebugKotlin
-            run_gradle :app:kaptDebugKotlin "$heap"
+            check_production_memory
+            run_gradle :app:kaptDebugKotlin "$compile_heap"
             check_production_memory
             run_gradle :app:compileDebugKotlin :app:compileDebugJavaWithJavac "$compile_heap"
             run_gradle "$@" "$heap"

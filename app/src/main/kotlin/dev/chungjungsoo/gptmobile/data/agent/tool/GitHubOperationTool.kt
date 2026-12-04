@@ -1383,7 +1383,7 @@ internal class GitHubOperationTool(
                     put("type", "string")
                     put(
                         "description",
-                        "Copy the issued view_cursor alone."
+                        "Use exact issued cursor (ONLY field)."
                     )
                 }
             )

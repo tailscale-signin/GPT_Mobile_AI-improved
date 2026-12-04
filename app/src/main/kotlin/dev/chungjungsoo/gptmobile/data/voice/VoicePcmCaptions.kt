@@ -97,7 +97,7 @@ internal class VoicePcmCaptions(
                 if (!cue.finalEnd || open != null) require(mapped.endFrame <= produced + frames) { "STREAM_CUE_UNOBSERVED" }
                 val retained = if (open == null) {
                     require(mapped.frame >= lastStreamEnd) { "STREAM_CUE_OVERLAP" }
-                    pending.addLast(mapped)
+                    enqueueStreamCue(mapped)
                     mapped
                 } else {
                     val previous = open.second
@@ -115,15 +115,17 @@ internal class VoicePcmCaptions(
                     if (mapped == previous) {
                         previous
                     } else {
-                        // An open cue is always the last queued cue or the current one.
-                        // Replace it in place, rather than retaining one event per callback.
-                        if (pending.lastOrNull() === previous) {
-                            pending.removeLast()
-                            pending.addLast(mapped)
-                        } else {
-                            check(current === previous && pending.isEmpty()) { "STREAM_CUE_STATE" }
-                            current = mapped
-                            currentRevised = true
+                        // Acoustic replacement may reorder the queue or suppress an
+                        // overlapping estimate before the SDK finishes its prefix.
+                        // Preserve producer identity without reviving a discarded word.
+                        val index = pending.indexOfFirst { it === previous }
+                        when {
+                            index >= 0 -> pending[index] = mapped
+                            current === previous -> {
+                                current = mapped
+                                currentRevised = true
+                            }
+                            else -> check(previous.provenance == VoiceWordCueProvenance.ESTIMATED) { "STREAM_CUE_STATE" }
                         }
                         mapped
                     }
@@ -131,10 +133,27 @@ internal class VoicePcmCaptions(
                 openStreamCue = if (cue.finalEnd) null else streamStart to retained
                 lastStreamEnd = retained.endFrame
                 lastStreamIdentity = streamStart to cue.startByte
-                if (cue.finalEnd) pending.addLast(retained.copy(frame = retained.endFrame, range = IntRange.EMPTY))
+                if (cue.finalEnd && (current === retained || pending.any { it === retained })) {
+                    enqueueStreamCue(retained.copy(frame = retained.endFrame, range = IntRange.EMPTY))
+                }
             }
         }
         produced += frames
+    }
+
+    /** Preserve frame order when an acoustic cue extends beyond a raw SDK interval. */
+    private fun enqueueStreamCue(cue: VoicePcmCue) {
+        val tail = pending.lastOrNull()
+        if (tail == null || tail.frame < cue.frame ||
+            tail.frame == cue.frame && (!cue.range.isEmpty() || tail.range.isEmpty())
+        ) {
+            pending.addLast(cue)
+            return
+        }
+        val index = pending.indexOfFirst {
+            it.frame > cue.frame || it.frame == cue.frame && cue.range.isEmpty() && !it.range.isEmpty()
+        }
+        if (index < 0) pending.addLast(cue) else pending.add(index, cue)
     }
 
     /**

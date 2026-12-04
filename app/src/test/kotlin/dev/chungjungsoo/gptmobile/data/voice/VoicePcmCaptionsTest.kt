@@ -295,6 +295,43 @@ class VoicePcmCaptionsTest {
         assertEquals(200L, captions.streamStart())
     }
 
+    @Test fun suppressedOpenEstimateCanFinishWithoutCrashingOrErasingAcousticWord() {
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+        val text = "one two three"
+        val first = VoiceStreamCue(0..2, 0, 100, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3)
+        val second = VoiceStreamCue(4..6, 100, 150, VoiceWordCueProvenance.ESTIMATED, startByte = 4, endByte = 7, finalEnd = false)
+        captions.appendStream(0, text, 0, listOf(first, second), 300)
+        val measured = VoicePcmCue(0, 0, text, 0..2, 250, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 0, 3)
+        assertTrue(captions.replaceStream(0, 0, 3, listOf(measured)))
+        assertEquals(0..2, captions.consumed(120)?.range)
+        captions.appendStream(0, text, 0, listOf(second.copy(endFrame = 180)), 0)
+        captions.appendStream(0, text, 0, listOf(second.copy(endFrame = 200, finalEnd = true)), 0)
+        assertNull(captions.consumed(200))
+        assertEquals(0..2, captions.active()?.range)
+        val third = VoiceStreamCue(8..12, 260, 290, VoiceWordCueProvenance.ESTIMATED, startByte = 8, endByte = 13)
+        captions.appendStream(0, text, 0, listOf(third), 0)
+        assertEquals(IntRange.EMPTY, captions.consumed(250)?.range)
+        assertEquals(8..12, captions.consumed(260)?.range)
+        assertEquals(IntRange.EMPTY, captions.consumed(290)?.range)
+        assertEquals(300L, captions.streamStart())
+    }
+
+    @Test fun activeOpenPrefixCanFinalizeWithFutureAcousticCuesQueued() {
+        val captions = VoicePcmCaptions(preferAcousticCorrections = true)
+        val text = "one two"
+        val first = VoiceStreamCue(0..2, 0, 100, VoiceWordCueProvenance.ESTIMATED, startByte = 0, endByte = 3, finalEnd = false)
+        captions.appendStream(0, text, 0, listOf(first), 300)
+        assertEquals(0..2, captions.consumed(50)?.range)
+        val measured = VoicePcmCue(220, 0, text, 4..6, 280, VoiceWordCueProvenance.FORCED_ALIGNMENT, 0, 4, 7)
+        assertTrue(captions.replaceStream(0, 4, 7, listOf(measured)))
+        captions.appendStream(0, text, 0, listOf(first.copy(endFrame = 200, finalEnd = true)), 0)
+        assertEquals(200L, captions.consumed(100)?.endFrame)
+        assertEquals(IntRange.EMPTY, captions.consumed(200)?.range)
+        assertEquals(4..6, captions.consumed(220)?.range)
+        assertEquals(IntRange.EMPTY, captions.consumed(280)?.range)
+        assertEquals(300L, captions.streamStart())
+    }
+
     @Test fun unchangedEndCanFinalizeAndStartTheNextPrefixInTheSameCallback() {
         val captions = VoicePcmCaptions()
         val first = VoiceStreamCue(0..2, 0, 10, VoiceWordCueProvenance.NATIVE_DURATION, finalEnd = false)

@@ -168,11 +168,12 @@
     *** completeSubmissionAdmission(...);
 }
 
-# Keep the publication renderer and metadata assembly separate from its Flow state machine.
+# Keep the integration checklist and publication helpers separate from the repository workflow state machine.
 -keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession {
     *** renderPublicationStatus(...);
     *** renderPublicationCoverage(...);
     *** buildRetainedPublicationReport(...);
+    *** runIntegrationChecklist(...);
 }
 
 # Boundaries extracted from minified coroutine methods that exceeded the ART limit.

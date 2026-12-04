@@ -619,176 +619,7 @@ internal class GitHubVerifiedSession(
             }
         }
         if (GitHubTestChecklist.integration(task)) {
-            val receipts = evidence.snapshot().first
-            val fixturePreflight = withContext(computationDispatcher) {
-                evidence.classifyBeforeAcquisition(task, authorizedTools, receipts, evidence.refreshFixtureConsent(task, authorizedTools, receipts))
-            }
-            val planningRemaining = remainingToolCalls()
-            val planningBudget = evidence.stageBudget(receipts, planningRemaining, GitHubSelfTestFixtures.minimumCalls(authorizedTools))
-            val (checkpoint, schedule) = withContext(computationDispatcher) {
-                val schedule = GitHubTestChecklist.schedule(
-                    task,
-                    authorizedTools,
-                    tools,
-                    receipts,
-                    planningRemaining,
-                    fixturePreflight,
-                    verificationReserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
-                )
-                JsonObject(
-                    GitHubTestChecklist.checkpoint(task, receipts, authorizedTools, planningRemaining, fixturePreflight, planningBudget) +
-                        ("execution_plan" to schedule.snapshot)
-                ) to schedule
-            }
-            val discovery = tools.firstOrNull { it.name == GitHubAuthorizedCatalog.TOOL && it.modelVisible }
-            val catalogNext = GitHubAuthorizedCatalog.next(tools, receipts, authorizedTools)
-            val catalogComplete = GitHubAuthorizedCatalog.snapshot(receipts, authorizedTools)["complete"] == kotlinx.serialization.json.JsonPrimitive(true)
-            val next = schedule.next
-            val advertisedOperations = GitHubCapabilityReadiness.hasExecutableOperations(tools)
-            val authorizedOperations = GitHubCapabilityReadiness.hasExecutableOperations(authorizedTools)
-            if (checkpoint != lastChecklist) {
-                val firstCheckpoint = lastChecklist == null
-                if (receipts.isNotEmpty()) withContext(computationDispatcher) { evidence.retainChecklist(checkpoint) }
-                lastChecklist = checkpoint
-                val prerequisites = if (firstCheckpoint) " " + GitHubIntegrationPreparation.preflightSummary(task, fixturePreflight) else ""
-                if (receipts.isEmpty()) {
-                    val limit = planningBudget["effective_call_limit"] ?: planningRemaining
-                    val reserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
-                    if (!advertisedOperations && !authorizedOperations && next == null && catalogNext == null) {
-                        progress("GitHub integration checks are blocked by the missing repository tool inventory.")
-                    } else {
-                        progress("Starting GitHub integration checks" + (limit?.let { " with $it tool calls available and $reserve reserved for verification" } ?: "") + ".$prerequisites")
-                    }
-                } else {
-                    progress(GitHubTestChecklist.progressSummary(checkpoint, next) + prerequisites)
-                }
-            }
-            if (next != null) {
-                val retryAt = GitHubTransportRecovery.retryNotBefore(receipts.values, next)
-                val wait = retryAt?.minus(now())?.coerceAtLeast(0) ?: 0L
-                if (wait > 0 && next.name != "discover_available_tools" && "view_cursor" !in next.arguments) {
-                    val stop = GitHubTransportRecovery.waitBlocker(wait, transportWaited, evidence.remainingTaskMillis())
-                    if (stop != null) {
-                        emitAll(
-                            publish(
-                                null,
-                                GitHubAcceptancePublicationEvidence.Entry.INTEGRATION_COOLDOWN,
-                                originalFailure = ProviderEvent.Failed(
-                                    "GitHub transport is cooling down. Resume the saved task after the retry time.",
-                                    errorCode = "GITHUB_CIRCUIT_OPEN",
-                                    taskOutcome = "BLOCKED",
-                                    failureDetails = buildJsonObject {
-                                        put("failed_stage", "tool_continuation")
-                                        put("retry_after_ms", wait)
-                                        put("retry_not_before_ms", retryAt)
-                                        put("github_cooldown_stop", stop)
-                                        put("dispatched", false)
-                                    }
-                                )
-                            )
-                        )
-                        return
-                    }
-                    transportWaited = true
-                    progress("Waiting for GitHub transport before resuming the saved check")
-                    delay(wait)
-                    validatePublication()
-                }
-                lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
-                emit(next.copy(callId = next.callId + "-${receipts.size}"))
-                emit(ProviderEvent.Completed)
-                return
-            }
-            val preparation = checkpoint["preparation"] as? JsonObject
-            if (preparation?.get("fixture_approval_plan") is JsonObject &&
-                (fixturePreflight["exact_fixture_consent"] as? JsonObject)?.get("state") !in setOf(JsonPrimitive("APPROVED"), JsonPrimitive("DECLINED"))
-            ) {
-                validatePublication()
-                val requested = evidence.refreshFixtureConsent(task, authorizedTools, receipts, request = true)
-                val consent = requested["exact_fixture_consent"] as? JsonObject
-                if (consent?.get("state") == JsonPrimitive("PENDING")) {
-                    val pending = ProviderEvent.Failed(
-                        "Review the saved fixture plan to continue. Completed reads are retained.",
-                        errorCode = "GITHUB_CHOICE_PENDING",
-                        taskOutcome = "BLOCKED",
-                        failureDetails = buildJsonObject {
-                            put("choice_prompt_id", consent.getValue("choice_prompt_id"))
-                            put("fixture_plan_id", consent.getValue("plan_id"))
-                            put("dispatched", false)
-                            put("failed_stage", "fixture_approval")
-                            put("resume_from_checkpoint", true)
-                        }
-                    )
-                    retainProgress(tools, pending)
-                    emit(pending)
-                    return
-                }
-            }
-            // The host may have finished while the independent audit ran. One
-            // final read can unlock its source queries before saving a partial
-            // report, without polling continuously or repeating the index write.
-            val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls())
-            if (remaining == null || remaining > GitHubChecklistBudget.cleanupReserve(receipts)) {
-                GitHubSelfTestGraph.statusForSavedIndex(tools, receipts.values.toList(), "$resumeRequestKey:after-independent-reads")?.let { call ->
-                    validatePublication()
-                    progress("Checking whether saved indexing finished during the GitHub audit")
-                    emit(call)
-                    emit(ProviderEvent.Completed)
-                    return
-                }
-            }
-            // Coverage fields come exclusively from the cumulative ledger. No model draft
-            // or answer rewrite can supply missing executions or unlock a blocked dependency.
-            val acceptanceComplete = (checkpoint["requirements"] as? JsonArray)?.isNotEmpty() == true &&
-                (checkpoint["remaining_requirements"] as? JsonArray)?.isEmpty() == true
-            val catalogObservation = when {
-                receipts.isNotEmpty() || catalogComplete || catalogNext != null -> null
-                discovery == null -> "CATALOG_TOOL_NOT_EXPOSED"
-                else -> "CATALOG_INITIAL_REQUEST_UNAVAILABLE"
-            }
-            val capabilityReadiness = GitHubCapabilityReadiness.observe(tools, authorizedTools, catalogObservation)
-            val availabilityBlocker = catalogObservation != null ||
-                !advertisedOperations &&
-                (discovery == null || catalogComplete && !authorizedOperations)
-            val executionBlocker = when {
-                acceptanceComplete -> null
-                remainingToolCalls() == 0 -> "TOOL_BUDGET_EXHAUSTED"
-                availabilityBlocker -> GitHubCapabilityReadiness.blockerCode(capabilityReadiness)
-                else -> null
-            }
-            if (executionBlocker == null) {
-                emitAll(publish(null, GitHubAcceptancePublicationEvidence.Entry.INTEGRATION_CHECKPOINT))
-            } else {
-                emitAll(
-                    publish(
-                        null,
-                        GitHubAcceptancePublicationEvidence.Entry.INTEGRATION_BLOCKED,
-                        failureCode = executionBlocker,
-                        originalFailure = ProviderEvent.Failed(
-                            if (executionBlocker == "TOOL_BUDGET_EXHAUSTED") {
-                                "The accepted tool allowance is exhausted. Saved operation, catalog and fixture receipts are retained. Review the remaining work and explicitly authorize a new allowance before continuing execution."
-                            } else {
-                                GitHubCapabilityReadiness.guidance((capabilityReadiness["github_prerequisite_observation"] as? JsonPrimitive)?.content)
-                            },
-                            errorCode = executionBlocker,
-                            taskOutcome = "BLOCKED",
-                            failureDetails = buildJsonObject {
-                                put("failed_stage", "tool_admission")
-                                put("stop_reason", executionBlocker)
-                                if (availabilityBlocker && executionBlocker != "TOOL_BUDGET_EXHAUSTED") {
-                                    capabilityReadiness.forEach { (key, value) -> put(key, value) }
-                                    put("failure_origin", "APPLICATION")
-                                    put("recovery_action", if (executionBlocker == "REQUIRED_TOOL_SCHEMA_UNAVAILABLE") "REFRESH_TOOL_CATALOG" else "RESTORE_AUTHORIZED_CONFIGURATION")
-                                    put("resume_from_checkpoint", true)
-                                    put("permission_bypass_allowed", false)
-                                }
-                                put("dispatched", false)
-                                put("retryable", false)
-                            }
-                        )
-                    )
-                )
-            }
+            runIntegrationChecklist(tools)
             return
         }
         if ((lookup != null || issueIntake) && !delegate.handlesToolsInternally && !resumeClaimExtraction && !initialLookupIssued) {
@@ -904,6 +735,179 @@ internal class GitHubVerifiedSession(
             }
         }
         runEvidenceRound(tools, exchanges)
+    }
+
+    private suspend fun FlowCollector<ProviderEvent>.runIntegrationChecklist(tools: List<AgentToolDefinition>) {
+        val receipts = evidence.snapshot().first
+        val fixturePreflight = withContext(computationDispatcher) {
+            evidence.classifyBeforeAcquisition(task, authorizedTools, receipts, evidence.refreshFixtureConsent(task, authorizedTools, receipts))
+        }
+        val planningRemaining = remainingToolCalls()
+        val planningBudget = evidence.stageBudget(receipts, planningRemaining, GitHubSelfTestFixtures.minimumCalls(authorizedTools))
+        val (checkpoint, schedule) = withContext(computationDispatcher) {
+            val schedule = GitHubTestChecklist.schedule(
+                task,
+                authorizedTools,
+                tools,
+                receipts,
+                planningRemaining,
+                fixturePreflight,
+                verificationReserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+            )
+            JsonObject(
+                GitHubTestChecklist.checkpoint(task, receipts, authorizedTools, planningRemaining, fixturePreflight, planningBudget) +
+                    ("execution_plan" to schedule.snapshot)
+            ) to schedule
+        }
+        val discovery = tools.firstOrNull { it.name == GitHubAuthorizedCatalog.TOOL && it.modelVisible }
+        val catalogNext = GitHubAuthorizedCatalog.next(tools, receipts, authorizedTools)
+        val catalogComplete = GitHubAuthorizedCatalog.snapshot(receipts, authorizedTools)["complete"] == kotlinx.serialization.json.JsonPrimitive(true)
+        val next = schedule.next
+        val advertisedOperations = GitHubCapabilityReadiness.hasExecutableOperations(tools)
+        val authorizedOperations = GitHubCapabilityReadiness.hasExecutableOperations(authorizedTools)
+        if (checkpoint != lastChecklist) {
+            val firstCheckpoint = lastChecklist == null
+            if (receipts.isNotEmpty()) withContext(computationDispatcher) { evidence.retainChecklist(checkpoint) }
+            lastChecklist = checkpoint
+            val prerequisites = if (firstCheckpoint) " " + GitHubIntegrationPreparation.preflightSummary(task, fixturePreflight) else ""
+            if (receipts.isEmpty()) {
+                val limit = planningBudget["effective_call_limit"] ?: planningRemaining
+                val reserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+                if (!advertisedOperations && !authorizedOperations && next == null && catalogNext == null) {
+                    progress("GitHub integration checks are blocked by the missing repository tool inventory.")
+                } else {
+                    progress("Starting GitHub integration checks" + (limit?.let { " with $it tool calls available and $reserve reserved for verification" } ?: "") + ".$prerequisites")
+                }
+            } else {
+                progress(GitHubTestChecklist.progressSummary(checkpoint, next) + prerequisites)
+            }
+        }
+        if (next != null) {
+            val retryAt = GitHubTransportRecovery.retryNotBefore(receipts.values, next)
+            val wait = retryAt?.minus(now())?.coerceAtLeast(0) ?: 0L
+            if (wait > 0 && next.name != "discover_available_tools" && "view_cursor" !in next.arguments) {
+                val stop = GitHubTransportRecovery.waitBlocker(wait, transportWaited, evidence.remainingTaskMillis())
+                if (stop != null) {
+                    emitAll(
+                        publish(
+                            null,
+                            GitHubAcceptancePublicationEvidence.Entry.INTEGRATION_COOLDOWN,
+                            originalFailure = ProviderEvent.Failed(
+                                "GitHub transport is cooling down. Resume the saved task after the retry time.",
+                                errorCode = "GITHUB_CIRCUIT_OPEN",
+                                taskOutcome = "BLOCKED",
+                                failureDetails = buildJsonObject {
+                                    put("failed_stage", "tool_continuation")
+                                    put("retry_after_ms", wait)
+                                    put("retry_not_before_ms", retryAt)
+                                    put("github_cooldown_stop", stop)
+                                    put("dispatched", false)
+                                }
+                            )
+                        )
+                    )
+                    return
+                }
+                transportWaited = true
+                progress("Waiting for GitHub transport before resuming the saved check")
+                delay(wait)
+                validatePublication()
+            }
+            lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+            emit(next.copy(callId = next.callId + "-${receipts.size}"))
+            emit(ProviderEvent.Completed)
+            return
+        }
+        val preparation = checkpoint["preparation"] as? JsonObject
+        if (preparation?.get("fixture_approval_plan") is JsonObject &&
+            (fixturePreflight["exact_fixture_consent"] as? JsonObject)?.get("state") !in setOf(JsonPrimitive("APPROVED"), JsonPrimitive("DECLINED"))
+        ) {
+            validatePublication()
+            val requested = evidence.refreshFixtureConsent(task, authorizedTools, receipts, request = true)
+            val consent = requested["exact_fixture_consent"] as? JsonObject
+            if (consent?.get("state") == JsonPrimitive("PENDING")) {
+                val pending = ProviderEvent.Failed(
+                    "Review the saved fixture plan to continue. Completed reads are retained.",
+                    errorCode = "GITHUB_CHOICE_PENDING",
+                    taskOutcome = "BLOCKED",
+                    failureDetails = buildJsonObject {
+                        put("choice_prompt_id", consent.getValue("choice_prompt_id"))
+                        put("fixture_plan_id", consent.getValue("plan_id"))
+                        put("dispatched", false)
+                        put("failed_stage", "fixture_approval")
+                        put("resume_from_checkpoint", true)
+                    }
+                )
+                retainProgress(tools, pending)
+                emit(pending)
+                return
+            }
+        }
+        // The host may have finished while the independent audit ran. One
+        // final read can unlock its source queries before saving a partial
+        // report, without polling continuously or repeating the index write.
+        val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls())
+        if (remaining == null || remaining > GitHubChecklistBudget.cleanupReserve(receipts)) {
+            GitHubSelfTestGraph.statusForSavedIndex(tools, receipts.values.toList(), "$resumeRequestKey:after-independent-reads")?.let { call ->
+                validatePublication()
+                progress("Checking whether saved indexing finished during the GitHub audit")
+                emit(call)
+                emit(ProviderEvent.Completed)
+                return
+            }
+        }
+        // Coverage fields come exclusively from the cumulative ledger. No model draft
+        // or answer rewrite can supply missing executions or unlock a blocked dependency.
+        val acceptanceComplete = (checkpoint["requirements"] as? JsonArray)?.isNotEmpty() == true &&
+            (checkpoint["remaining_requirements"] as? JsonArray)?.isEmpty() == true
+        val catalogObservation = when {
+            receipts.isNotEmpty() || catalogComplete || catalogNext != null -> null
+            discovery == null -> "CATALOG_TOOL_NOT_EXPOSED"
+            else -> "CATALOG_INITIAL_REQUEST_UNAVAILABLE"
+        }
+        val capabilityReadiness = GitHubCapabilityReadiness.observe(tools, authorizedTools, catalogObservation)
+        val availabilityBlocker = catalogObservation != null ||
+            !advertisedOperations &&
+            (discovery == null || catalogComplete && !authorizedOperations)
+        val executionBlocker = when {
+            acceptanceComplete -> null
+            remainingToolCalls() == 0 -> "TOOL_BUDGET_EXHAUSTED"
+            availabilityBlocker -> GitHubCapabilityReadiness.blockerCode(capabilityReadiness)
+            else -> null
+        }
+        if (executionBlocker == null) {
+            emitAll(publish(null, GitHubAcceptancePublicationEvidence.Entry.INTEGRATION_CHECKPOINT))
+        } else {
+            emitAll(
+                publish(
+                    null,
+                    GitHubAcceptancePublicationEvidence.Entry.INTEGRATION_BLOCKED,
+                    failureCode = executionBlocker,
+                    originalFailure = ProviderEvent.Failed(
+                        if (executionBlocker == "TOOL_BUDGET_EXHAUSTED") {
+                            "The accepted tool allowance is exhausted. Saved operation, catalog and fixture receipts are retained. Review the remaining work and explicitly authorize a new allowance before continuing execution."
+                        } else {
+                            GitHubCapabilityReadiness.guidance((capabilityReadiness["github_prerequisite_observation"] as? JsonPrimitive)?.content)
+                        },
+                        errorCode = executionBlocker,
+                        taskOutcome = "BLOCKED",
+                        failureDetails = buildJsonObject {
+                            put("failed_stage", "tool_admission")
+                            put("stop_reason", executionBlocker)
+                            if (availabilityBlocker && executionBlocker != "TOOL_BUDGET_EXHAUSTED") {
+                                capabilityReadiness.forEach { (key, value) -> put(key, value) }
+                                put("failure_origin", "APPLICATION")
+                                put("recovery_action", if (executionBlocker == "REQUIRED_TOOL_SCHEMA_UNAVAILABLE") "REFRESH_TOOL_CATALOG" else "RESTORE_AUTHORIZED_CONFIGURATION")
+                                put("resume_from_checkpoint", true)
+                                put("permission_bypass_allowed", false)
+                            }
+                            put("dispatched", false)
+                            put("retryable", false)
+                        }
+                    )
+                )
+            )
+        }
     }
 
     private suspend fun refreshVerificationCriteria(report: JsonObject?): Int {

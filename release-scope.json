@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Split the integration checklist from GitHubVerifiedSession.runRepositoryWorkflow after the R8 mapping identified its 16,872-code-unit DEX method. Preserve checklist ordering and verify the resulting APK with the existing all-method gate.",
     "Restore exact issued cursor and exclusive field guidance in compact GitHub tool schemas while retaining the ordinary catalog size bound.",
     "Require explicit model-tool and result-call identity for validator type and schema diagnostic projection; reject legacy unbound, stale and mismatched receipts while retaining persisted proposal types and existing receiver fields. Add native negative controls; hosted qualification remains pending.",
     "Read outstanding PR reviews without repeating check inventories, reuse complete prior review receipts for the same head and base, and allow one bounded recovery of a missing decision. Reject malformed review decisions and GraphQL error envelopes before declaring merge eligibility.",

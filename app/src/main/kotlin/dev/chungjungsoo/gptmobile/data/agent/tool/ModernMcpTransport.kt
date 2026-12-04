@@ -332,6 +332,13 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
             val result = rpc(config, method, buildJsonObject { cursor?.let { put("cursor", it) } })
             val page = result[field] as? JsonArray
                 ?: throw McpProtocolConfigurationException("MCP_CATALOG_SCHEMA_INVALID", "The $method response must contain a $field array. Correct the server or bridge response.")
+            if (field == "tools") {
+                val names = mutableSetOf<String>()
+                for (entry in page) {
+                    val name = ((entry as? JsonObject)?.get("name") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+                    if (!names.add(name)) throw McpProtocolConfigurationException("MCP_CATALOG_SCHEMA_INVALID", "Duplicate MCP tool names in one catalogue page. Correct the server's tools/list response.")
+                }
+            }
             values.addAll(page)
             if (values.size > 1000) throw McpProtocolConfigurationException("MCP_CATALOG_LIMIT_EXCEEDED", "The MCP catalogue exceeds 1,000 entries. Reduce the server catalogue or split it between connections.")
             val next = result["nextCursor"]

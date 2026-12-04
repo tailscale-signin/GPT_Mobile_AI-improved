@@ -23,7 +23,8 @@ internal class GitHubPrReadStage private constructor(val observation: JsonObject
                     buildJsonObject {
                         put("pr_read_stage", stage)
                         put("pr_completed_stages", completedStages())
-                        if (failure.suppressedExceptions.any { it is DecodeFailure }) put("pr_failure_phase", "DECODE")
+                        // The REST client checks the consumed JSON envelope before the local section decoder runs.
+                        if (failure is GitHubApiContractFailure || failure.suppressedExceptions.any { it is DecodeFailure }) put("pr_failure_phase", "DECODE")
                         if (base.matches(revision) && head.matches(revision)) {
                             put("observed_pr_base_sha", base)
                             put("observed_pr_head_sha", head)

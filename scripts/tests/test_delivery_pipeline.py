@@ -324,6 +324,26 @@ class PipelineTest(unittest.TestCase):
                 uploads = [candidate for candidate in steps if 'actions/upload-artifact@' in candidate and 'if: always()' in candidate]
                 self.assertTrue(any(f'{prefix}-gc.log*' in candidate for candidate in uploads))
 
+    def test_codeql_traces_ksp_kapt_and_compilation_with_independent_heaps(self):
+        workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/codeql.yml').read_text()
+        steps = workflow.split("    - if: matrix.build-mode == 'manual'")
+        ksp = next(step for step in steps if ':app:clean :app:kspDebugKotlin' in step)
+        kapt = next(step for step in steps if ':app:kaptDebugKotlin' in step)
+        compiler = next(step for step in steps if ':app:compileDebugKotlin' in step)
+        self.assertLess(workflow.index(ksp), workflow.index(kapt))
+        self.assertLess(workflow.index(kapt), workflow.index(compiler))
+        self.assertIn('-Xmx4096m', ksp)
+        self.assertNotIn(':app:kapt', ksp)
+        self.assertNotIn(':app:ksp', kapt)
+        self.assertNotIn('--rerun-tasks', kapt)
+        self.assertIn(':app:kaptDebugKotlin --rerun', kapt)
+        for step in (kapt, compiler):
+            self.assertIn('-Xmx6144m', step)
+            self.assertLess(step.index('check_android_compile_memory.py'), step.index('gradle_retry.py'))
+            self.assertIn('--no-build-cache', step)
+            self.assertIn('--max-workers=1', step)
+        self.assertIn('codeql-kapt-gc.log*', workflow)
+
     def test_complete_preview_and_release_unit_suites_have_time_to_report(self):
         workflows = Path(__file__).resolve().parents[2] / '.github/workflows'
         candidates = [('geniex-preview.yml', 'Run isolated preview unit tests'),

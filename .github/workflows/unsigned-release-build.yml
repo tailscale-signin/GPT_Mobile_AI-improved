@@ -103,19 +103,8 @@ jobs:
       - name: Require qualified QNN dispatch provenance
         run: python3 scripts/check_qnn_provenance.py
 
-      # Release KAPT exhausted the former 4 GiB generator process while rendering
-      # stubs on the exact PR head. Isolate annotation generation with the same
-      # bounded 6 GiB allowance already qualified by the native and debug builds.
-      - name: Generate release annotations in a fresh process
-        timeout-minutes: 22
-        shell: bash
-        run: |
-          set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee unsigned-release-kapt-memory.log
-          python3 scripts/gradle_retry.py --timeout-seconds 1200 -- :app:kaptReleaseKotlin \
-            --no-daemon --max-workers=1 --console=plain --stacktrace \
-            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/unsigned-release-kapt-gc.log:time,level,tags:filecount=2,filesize=8M"
-
+      # The shared compile phase runs KSP, guarded 6 GiB KAPT and production
+      # compilation in separate JVMs. Its memory and GC evidence is uploaded below.
       - name: Shrink release code in a separate process
         run: |
           # Isolate generation and production compilation on this cold runner.

@@ -144,8 +144,10 @@ internal class VoicePcmCaptions(
     /** Preserve frame order when an acoustic cue extends beyond a raw SDK interval. */
     private fun enqueueStreamCue(cue: VoicePcmCue) {
         val tail = pending.lastOrNull()
-        if (tail == null || tail.frame < cue.frame ||
-            tail.frame == cue.frame && (!cue.range.isEmpty() || tail.range.isEmpty())
+        if (tail == null ||
+            tail.frame < cue.frame ||
+            tail.frame == cue.frame &&
+            (!cue.range.isEmpty() || tail.range.isEmpty())
         ) {
             pending.addLast(cue)
             return

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "80a686dca8801dd9f3a82bc241b45c0f2459c2df9abd15c6efafe60ae52c358e",
+  "source_digest": "ecf896a3dd125d6ac8fca20786115ff070872de3fd3e6ada6e0807f59b375493",
   "file_count": 3484,
-  "indexed_line_count": 609101,
+  "indexed_line_count": 609111,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -65,7 +65,7 @@
       "id": "mcp_plugins",
       "label": "MCP connections and tool catalogues",
       "file_count": 31,
-      "indexed_line_count": 4922
+      "indexed_line_count": 4929
     },
     {
       "id": "marketplace_plugins",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 383,
-      "indexed_line_count": 74777
+      "indexed_line_count": 74778
     },
     {
       "id": "research",
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 267,
-      "indexed_line_count": 45753
+      "indexed_line_count": 45755
     },
     {
       "id": "portable_domain",
@@ -3385,8 +3385,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt",
       "area_id": "mcp_plugins",
       "kind": "source",
-      "sha256": "620a9da4b5e777b455ad4321a656d4c086b7eef66a59e37401746955ef2f4090",
-      "indexed_lines": 666
+      "sha256": "c67823f198f60ee8c751970d134098d938316899667f104555408c1fd0225fb2",
+      "indexed_lines": 673
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
@@ -8663,8 +8663,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPrReadStage.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "6c4241ac385de3fee79af51ee8f1f04b40b27b2afbce7386ffe25dd2484a8418",
-      "indexed_lines": 50
+      "sha256": "20d1b073e2906cf075397f75cd5276f50fad42fd215e61bc235e3adea7d861ac",
+      "indexed_lines": 51
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPrimaryPatchReview.kt",
@@ -15089,8 +15089,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePcmCaptions.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "3d401f224d7693c95e3367a772bae98e788ec3841267a9800db9eea5c81c4fc5",
-      "indexed_lines": 537
+      "sha256": "bd571e9cf2a0954c00ff774965d91e4580bfcbe13e9a613d33ce6d391ae9b20c",
+      "indexed_lines": 539
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceExport.kt",

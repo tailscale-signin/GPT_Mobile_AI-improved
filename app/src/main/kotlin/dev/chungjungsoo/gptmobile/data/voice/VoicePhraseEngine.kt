@@ -28,7 +28,9 @@ internal data class VoiceWordCue(
 internal data class VoicePcmChunk(
     val samples: FloatArray,
     val sampleRate: Int = VOICE_PCM_SAMPLE_RATE,
-    val wordCues: List<VoiceWordCue> = emptyList()
+    val wordCues: List<VoiceWordCue> = emptyList(),
+    /** Bounded optional analysis handoff after frame mapping, before playback queue waits. Never waits for inference. */
+    val onTimelineAccepted: (() -> Unit)? = null
 )
 
 /**

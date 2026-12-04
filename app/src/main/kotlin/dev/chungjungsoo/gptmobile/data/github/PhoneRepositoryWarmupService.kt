@@ -3,7 +3,6 @@ package dev.chungjungsoo.gptmobile.data.github
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
-import dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import javax.inject.Inject
@@ -29,7 +28,7 @@ class PhoneRepositoryWarmupService @Inject constructor(
         authority = { context, chatId ->
             PhoneRepositoryWarmupAdmission.authority(context, chatId, settings, rooms, connections, authentication)
         },
-        foregroundBusy = { maps.hasForegroundReads || InferenceAdmission.hasLocalRuntimeWork || InferenceAdmission.isExclusiveBusy },
+        foregroundBusy = { PhoneRepositoryWarmupActivity.foregroundBusy(maps.hasForegroundReads) },
         index = { context -> maps.executeForMap(context, buildJsonObject { put("action", "index") }).result },
         schedule = { key, id, replace, continuation -> PhoneRepositoryWarmupWorker.schedule(application, key, id, replace, continuation) },
         cancel = { key -> PhoneRepositoryWarmupWorker.cancel(application, key) },

@@ -38,7 +38,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositorySourceIndex.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphRepository.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriority.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextRankerFactory.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContextRankerFactory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupActivity.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCodeContextTest.kt",
@@ -212,7 +213,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePcmCaptions.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamPause.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamDeliveryCadence.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackWork.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTimingTest.kt",
@@ -252,7 +254,8 @@
         "Cue prefixes may extend. Trimmed endings clear only presented words during refill; never advance clocks, later onsets or focus pause.",
         "Learn reserves from retained-PCM gaps before completion, excluding callback/queue waits: one active/eight completed maxima; separate phrase/word costs. Keep queue/caption/pause/cancel bounds; no host acoustic proof.",
         "Preserve source/heard onsets; order original/correction/dependent cues through tempo/pause. Expire intervals, freeze pauses; never reopen words or restart same-word emphasis.",
-        "Phrase cues follow accepted PCM; separate counts/provenance. Phrase coverage cannot qualify word timing."
+        "Phrase cues follow accepted PCM; separate counts/provenance. Phrase coverage cannot qualify word timing.",
+        "Repository warmup yields through active playback, capture and native work, including cancelled workers awaiting retirement."
       ],
       "routing": {
         "role": "presentation",

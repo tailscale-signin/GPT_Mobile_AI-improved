@@ -1,5 +1,12 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Pocket caption timing and diagnostic recovery
+
+- Start bounded caption analysis after source/frame mapping and before playback queue waits; preserve speech PCM, rate and cancellation. Declare neighboring-audio context to the forced aligner so copied edge speech does not invalidate correctly matched target words.
+- Preserve unresolved microphone-silencing failures until actual PCM arrives. Background repository indexing yields during playback, capture and native voice work, including cancelled workers awaiting retirement.
+- Fix the generic JSON benchmark response format rejected by Azure and stop automatic MCP inventory initialization from bypassing configuration quarantine and transport backoff. Review stops retain their concrete baseline or PR selection recovery action.
+- Pocket context-window alignment and early-analysis handoff have host/native regression coverage; physical handset acoustic accuracy and full Android/JVM qualification of this repair remain pending.
+
 ## Saved-page context recovery
 
 - Saved-page context fitting may shorten prior model-derived notes with an explicit ellipsis when bounded replay space is exhausted; source receipt identities remain preserved, but reread the original source when exact wording or omitted detail is needed.

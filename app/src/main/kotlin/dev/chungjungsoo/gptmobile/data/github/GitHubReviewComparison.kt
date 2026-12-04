@@ -192,8 +192,11 @@ internal object GitHubReviewComparison {
                         else -> "RESTORE_REVIEW_COMPARISON_EVIDENCE"
                     }
                     put("next_action", recovery)
+                    // Publication also projects acceptance recovery. Keep the
+                    // primary comparison's concrete action in the typed field
+                    // so that projection cannot replace a required selection.
+                    put("recovery_action", recovery)
                     if (configurationBlocked) {
-                        put("recovery_action", recovery)
                         put("resume_from_checkpoint", true)
                         put("failure_origin", "APPLICATION")
                         put("permission_bypass_allowed", false)

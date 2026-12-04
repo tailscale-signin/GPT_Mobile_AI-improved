@@ -709,6 +709,8 @@ internal class KokoroVoiceOutput(
         @Volatile var spelledLetters = 0
 
         @Volatile var removedFormatCharacters = 0
+
+        val foregroundWork = VoicePlaybackWork.acquire()
     }
 
     private val memoryCallbacks = object : ComponentCallbacks2 {
@@ -921,9 +923,13 @@ internal class KokoroVoiceOutput(
             main.removeCallbacks(playback.watchdog)
             main.postDelayed(playback.watchdog, 1_000)
             // Android can allocate the output track while the synthesis worker loads the model.
-            output.execute { play(playback, playbackAttributes, VOICE_PCM_SAMPLE_RATE) }
+            output.execute {
+                VoicePlaybackWork.acquire().use { play(playback, playbackAttributes, VOICE_PCM_SAMPLE_RATE) }
+            }
             synthesis.execute {
-                ConversationPrivacyContext.withCaptured(playback.privacy) { synthesize(playback, speed) }
+                VoicePlaybackWork.acquire().use {
+                    ConversationPrivacyContext.withCaptured(playback.privacy) { synthesize(playback, speed) }
+                }
             }
         }
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -1412,6 +1418,10 @@ internal class KokoroVoiceOutput(
                     }
                     retained
                 }
+                // Frame/source mapping must exist before optional results can arrive.
+                // Submit analysis before queuePcm can spend the generated lead waiting
+                // for playback space; the callback never waits for acoustic inference.
+                if (active === playback) runCatching { chunk.onTimelineAccepted?.invoke() }
                 measuredSynthesis.update {
                     it.copy(synthesisMs = (callbackStarted - started - callbackMs).coerceAtLeast(0), generatedAudioMs = stream.retainedFrames * 1_000 / chunk.sampleRate, executionProvider = engine.executionProvider)
                 }
@@ -1485,6 +1495,7 @@ internal class KokoroVoiceOutput(
                     }
                     retained
                 }
+                if (active === playback) runCatching { chunk.onTimelineAccepted?.invoke() }
                 measuredSynthesis.update {
                     it.copy(synthesisMs = (callbackStarted - started - callbackMs).coerceAtLeast(0), generatedAudioMs = stream.retainedFrames * 1_000 / chunk.sampleRate, executionProvider = engine.executionProvider)
                 }
@@ -1578,13 +1589,14 @@ internal class KokoroVoiceOutput(
             epoch,
             "VoiceTiming",
             "kokoro_caption_window · playbackId=${playback.id} · window=$ordinal · outcome=$outcome · alignmentStatus=$status" +
+                " · selectedBackend=${playback.key.factory.selectedBackend.name} · windowStartFrame=${update.startFrame} · windowEndFrame=${update.endFrame}" +
                 " · measuredWords=${update.wordCues.size} · captionFrameAtApply=${observation?.captionFrame ?: "unobserved"}" +
                 " · presentedFrameAtObservation=${playback.presentedFrames} · scheduledWords=${observation?.queuedWords ?: "unobserved"}" +
                 " · expiredWords=${observation?.expiredWords ?: "unobserved"} · sourceBlockedWords=${observation?.sourceBlockedWords ?: "unobserved"}" +
                 " · recoveredWords=${observation?.recoveredWords ?: "unobserved"} · comparedEstimates=$compared" +
                 " · minimumOnsetShiftMs=${minimum?.let { it * 1_000 / VOICE_PCM_SAMPLE_RATE } ?: "unobserved"}" +
                 " · maximumOnsetShiftMs=${maximum?.let { it * 1_000 / VOICE_PCM_SAMPLE_RATE } ?: "unobserved"}" +
-                " · alignmentElapsedMs=${update.alignmentEvidence?.elapsedMs ?: "unobserved"}"
+                " · alignmentElapsedMs=${update.alignmentEvidence?.elapsedMs ?: "unobserved"} · alignmentElapsedScope=ATTEMPT_CUMULATIVE"
         )
     }
 
@@ -1597,6 +1609,7 @@ internal class KokoroVoiceOutput(
             epoch,
             "VoiceTiming",
             "kokoro_caption_summary · playbackId=${playback.id} · alignmentStatus=$status" +
+                " · selectedBackend=${playback.key.factory.selectedBackend.name}" +
                 " · windowsObserved=${playback.captionWindowObservations.get()} · windowsAccepted=${playback.captionWindowsAccepted.get()}" +
                 " · scheduledWords=${playback.captionWordsScheduled.get()} · expiredWords=${playback.captionWordsExpired.get()}" +
                 " · estimatedCueCrossings=${playback.estimatedCueCrossings.get()} · acousticCueCrossings=${playback.acousticCueCrossings.get()}" +
@@ -2286,25 +2299,29 @@ internal class KokoroVoiceOutput(
         if (active !== playback) return
         playback.cancelledAt = SystemClock.elapsedRealtime()
         active = null
-        playback.firstPcmOrTerminal.countDown()
-        measuredOutput.value = null
-        measuredSynthesis.update { it.copy(bufferState = "idle") }
-        main.removeCallbacks(playback.watchdog)
-        playback.segments.cancel()
-        playback.pcm.clear()
-        val underruns = playback.trackLock.withLock {
-            playback.track?.let { track ->
-                observeUnderruns(track, playback, if (reason == "complete") "draining" else "cancelled")
-                silence(track)
+        try {
+            playback.firstPcmOrTerminal.countDown()
+            measuredOutput.value = null
+            measuredSynthesis.update { it.copy(bufferState = "idle") }
+            main.removeCallbacks(playback.watchdog)
+            playback.segments.cancel()
+            playback.pcm.clear()
+            val underruns = playback.trackLock.withLock {
+                playback.track?.let { track ->
+                    observeUnderruns(track, playback, if (reason == "complete") "draining" else "cancelled")
+                    silence(track)
+                }
+                playback.underruns
             }
-            playback.underruns
+            runCatching { playback.measurements?.terminal(underruns, playback.bufferRestarts, playback.longestRefillMs, playback.clockBasis, playback.route) }
+            runCatching { captionTerminalDiagnostic(playback) }
+            if (cancelPreparation) cancelPendingPreparation(playback.key.factory, if (reason == "session_closed") VoicePreparationCancellationOrigin.OUTPUT_CLOSED else VoicePreparationCancellationOrigin.PLAYBACK_ENDED)
+            runCatching { loaded?.engine?.cancel() }
+            runCatching { audioManager?.abandonAudioFocusRequest(playback.focus) }
+            timing("terminal", playback, "reason=$reason · cancellationOrigin=${cancellationOrigin ?: "none"} · textChars=${playback.inputChars} · firstPcm=${playback.firstPcm} · firstOutputFrame=${playback.firstFrame} · inputComplete=${playback.sealed} · drainComplete=${reason == "complete"} · underruns=${underruns ?: "unmeasured"} · bufferRestarts=${playback.bufferRestarts} · longestRefillMs=${playback.longestRefillMs} · rate=${playback.rate} · performance=${playback.performance.name} · pause=${playback.pause.name} · knownWords=${playback.knownWords} · initialisms=${playback.initialisms} · unknownWords=${playback.unknownWords} · spelledLetters=${playback.spelledLetters} · normalizedFormats=${playback.removedFormatCharacters}")
+        } finally {
+            playback.foregroundWork.close()
         }
-        runCatching { playback.measurements?.terminal(underruns, playback.bufferRestarts, playback.longestRefillMs, playback.clockBasis, playback.route) }
-        runCatching { captionTerminalDiagnostic(playback) }
-        if (cancelPreparation) cancelPendingPreparation(playback.key.factory, if (reason == "session_closed") VoicePreparationCancellationOrigin.OUTPUT_CLOSED else VoicePreparationCancellationOrigin.PLAYBACK_ENDED)
-        runCatching { loaded?.engine?.cancel() }
-        runCatching { audioManager?.abandonAudioFocusRequest(playback.focus) }
-        timing("terminal", playback, "reason=$reason · cancellationOrigin=${cancellationOrigin ?: "none"} · textChars=${playback.inputChars} · firstPcm=${playback.firstPcm} · firstOutputFrame=${playback.firstFrame} · inputComplete=${playback.sealed} · drainComplete=${reason == "complete"} · underruns=${underruns ?: "unmeasured"} · bufferRestarts=${playback.bufferRestarts} · longestRefillMs=${playback.longestRefillMs} · rate=${playback.rate} · performance=${playback.performance.name} · pause=${playback.pause.name} · knownWords=${playback.knownWords} · initialisms=${playback.initialisms} · unknownWords=${playback.unknownWords} · spelledLetters=${playback.spelledLetters} · normalizedFormats=${playback.removedFormatCharacters}")
     }
 
     private fun fail(playback: Playback, reason: String, message: String, canFallback: Boolean = true, cause: Throwable? = null) {

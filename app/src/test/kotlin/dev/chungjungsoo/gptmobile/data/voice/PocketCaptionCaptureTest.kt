@@ -9,9 +9,63 @@ class PocketCaptionCaptureTest {
     private data class Window(val text: String, val startByte: Int, val startFrame: Long, val samples: FloatArray)
 
     @Test
+    fun onlyCopiedNeighboringAudioGetsContextPermissionAndFinalTailStaysStrict() {
+        val contexts = mutableListOf<Pair<Int, Int>>()
+        val windows = mutableListOf<Window>()
+        PocketCaptionCapture(true, { text, byte, frame, pcm, leading, trailing ->
+            windows += Window(text, byte, frame, pcm)
+            contexts += leading to trailing
+        }, { error(it.name) }, acousticContextFrames = 6_000).use { capture ->
+            capture.appendText("One. Two. Three.")
+            capture.accept(VoicePcmChunk(FloatArray(30_000), wordCues = listOf(VoiceWordCue(0, 4, 0, 24_000))))
+            assertEquals(listOf(0 to 6_000), contexts)
+            capture.accept(VoicePcmChunk(FloatArray(24_000), wordCues = listOf(VoiceWordCue(5, 9, 24_000, 48_000))))
+            assertEquals(listOf(0 to 6_000, 6_000 to 6_000), contexts)
+            capture.accept(VoicePcmChunk(FloatArray(18_000), wordCues = listOf(VoiceWordCue(10, 16, 48_000, 72_000))))
+            capture.finish()
+            assertEquals(listOf(0 to 6_000, 6_000 to 6_000, 6_000 to 0), contexts)
+            assertEquals(listOf("One.", "Two.", "Three."), windows.map { it.text })
+            assertEquals(listOf(0L, 18_000L, 42_000L), windows.map { it.startFrame })
+        }
+    }
+
+    @Test
+    fun partitionedLongTailRetainsTheAlreadyCopiedLeadingContext() {
+        val contexts = mutableListOf<Pair<Int, Int>>()
+        val starts = mutableListOf<Long>()
+        PocketCaptionCapture(true, { _, _, frame, _, leading, trailing ->
+            starts += frame
+            contexts += leading to trailing
+        }, { error(it.name) }, acousticContextFrames = 6_000, sealedPhrase = true).use { capture ->
+            capture.appendText("Start. one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen")
+            capture.accept(VoicePcmChunk(FloatArray(30_000), wordCues = listOf(VoiceWordCue(0, 6, 0, 24_000))))
+            capture.accept(VoicePcmChunk(FloatArray(240_000)))
+            capture.finish()
+            assertTrue(contexts.size > 2)
+            assertEquals(18_000L, starts[1])
+            assertEquals(6_000, contexts[1].first)
+            assertEquals(0, contexts.last().second)
+        }
+    }
+
+    @Test
+    fun completeCueLessPhraseNeverAllowsUnmatchedNeighboringSpeech() {
+        PocketCaptionCapture(false, { text, _, _, pcm, leading, trailing ->
+            assertEquals("One two.", text)
+            assertEquals(24_000, pcm.size)
+            assertEquals(0, leading)
+            assertEquals(0, trailing)
+        }, { error(it.name) }, acousticContextFrames = 6_000).use { capture ->
+            capture.appendText("One two.")
+            capture.accept(VoicePcmChunk(FloatArray(24_000)))
+            capture.finish()
+        }
+    }
+
+    @Test
     fun sealedSdkPhraseAlignsPrefixDuringSynthesisAndRetainsUnreportedTail() {
         val windows = mutableListOf<Window>()
-        PocketCaptionCapture(true, { text, byte, frame, pcm -> windows += Window(text, byte, frame, pcm) }, { error(it.name) }, acousticContextFrames = 6_000, sealedPhrase = true).use { capture ->
+        PocketCaptionCapture(true, { text, byte, frame, pcm, _, _ -> windows += Window(text, byte, frame, pcm) }, { error(it.name) }, acousticContextFrames = 6_000, sealedPhrase = true).use { capture ->
             capture.appendText("Olá mundo. Até logo.")
             val first = "Olá mundo.".toByteArray().size
             capture.accept(VoicePcmChunk(FloatArray(30_000) { .25f }, wordCues = listOf(VoiceWordCue(5, first, 12_000, 24_000))))
@@ -30,7 +84,7 @@ class PocketCaptionCaptureTest {
         val windows = mutableListOf<Window>()
         val pcm = FloatArray(40_000) { it / 40_000f }
         val text = "Olá café. Já voltou. Até logo."
-        PocketCaptionCapture(true, { part, byte, frame, audio -> windows += Window(part, byte, frame, audio) }, { error(it.name) }, acousticContextFrames = 1_000).use { capture ->
+        PocketCaptionCapture(true, { part, byte, frame, audio, _, _ -> windows += Window(part, byte, frame, audio) }, { error(it.name) }, acousticContextFrames = 1_000).use { capture ->
             fun cue(word: String, start: Long, end: Long): VoiceWordCue {
                 val offset = text.substringBefore(word).toByteArray().size
                 return VoiceWordCue(offset, offset + word.toByteArray().size, start, end)
@@ -54,7 +108,7 @@ class PocketCaptionCaptureTest {
     @Test
     fun incrementalUnicodeWordsUseExactCopiedPcmWithoutSplittingSynthesisInput() {
         val windows = mutableListOf<Window>()
-        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) })
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples, _, _ -> windows += Window(text, byte, frame, samples) }, { error(it.name) })
         capture.appendText("Ca")
         capture.appendText("fé one two three four five six seven eight nine")
         val source = "Café one two three four five six seven eight nine"
@@ -86,7 +140,7 @@ class PocketCaptionCaptureTest {
     @Test
     fun multilingualAnalysisSubmitsAUsefulPrefixWithoutWaitingForEightWords() {
         val windows = mutableListOf<Window>()
-        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples, _, _ -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)
         val text = "Olá mundo aqui vamos continuar"
         capture.appendText(text)
         val pcm = FloatArray(48_000) { it / 48_000f }
@@ -119,7 +173,7 @@ class PocketCaptionCaptureTest {
     @Test
     fun anEnglishWindowDoesNotUseTheMultilingualEarlyFlushPolicy() {
         val windows = mutableListOf<Window>()
-        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) })
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples, _, _ -> windows += Window(text, byte, frame, samples) }, { error(it.name) })
         capture.appendText("one two three")
         val cues = listOf(
             VoiceWordCue(0, 3, 0, 8_000),
@@ -136,7 +190,7 @@ class PocketCaptionCaptureTest {
     @Test
     fun multilingualAnalysisWaitsForActualTrailingAudioInsteadOfCuttingAtAnEstimatedEnd() {
         val windows = mutableListOf<Window>()
-        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples, _, _ -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)
         val text = "Olá mundo. Bonjour."
         capture.appendText(text)
         val first = VoiceWordCue(0, 4, 2_000, 10_000)
@@ -166,7 +220,7 @@ class PocketCaptionCaptureTest {
     @Test
     fun multilingualAnalysisUsesRevisedEstimateBeforeSubmittingItsGuardedWindow() {
         val windows = mutableListOf<Window>()
-        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples, _, _ -> windows += Window(text, byte, frame, samples) }, { error(it.name) }, acousticContextFrames = 6_000)
         capture.appendText("Bonjour.")
         val estimate = VoiceWordCue(0, 8, 0, 8_000)
         val pcm = FloatArray(23_000) { it / 23_000f }
@@ -183,7 +237,7 @@ class PocketCaptionCaptureTest {
     fun delayedMetadataOutsideRollingAudioLimitDropsOnlyAnalysis() {
         val windows = mutableListOf<Window>()
         val reasons = mutableListOf<PocketCaptionStatus>()
-        val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, reasons::add)
+        val capture = PocketCaptionCapture(true, { text, byte, frame, samples, _, _ -> windows += Window(text, byte, frame, samples) }, reasons::add)
         capture.appendText("hello.")
         val block = FloatArray(24_000) { .25f }
         repeat(9) { capture.accept(VoicePcmChunk(block)) }
@@ -198,7 +252,7 @@ class PocketCaptionCaptureTest {
     @Test
     fun cueLessStreamCopiesWholeAudioOnceAndNeverChangesTheProducerArray() {
         val windows = mutableListOf<Window>()
-        val capture = PocketCaptionCapture(false, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) })
+        val capture = PocketCaptionCapture(false, { text, byte, frame, samples, _, _ -> windows += Window(text, byte, frame, samples) }, { error(it.name) })
         capture.appendText("Bonjour à tous")
         val pcm = FloatArray(4_000) { if (it % 2 == 0) .25f else -.25f }
         capture.accept(VoicePcmChunk(pcm))
@@ -214,7 +268,7 @@ class PocketCaptionCaptureTest {
     @Test
     fun oversizedTextDoesNotTriggerSynthesisSubdivisionOrUnboundedAnalysis() {
         val reasons = mutableListOf<PocketCaptionStatus>()
-        val capture = PocketCaptionCapture(false, { _, _, _, _ -> error("Oversized analysis must not run") }, reasons::add)
+        val capture = PocketCaptionCapture(false, { _, _, _, _, _, _ -> error("Oversized analysis must not run") }, reasons::add)
         capture.appendText("word ".repeat(100))
         capture.accept(VoicePcmChunk(floatArrayOf(.1f, -.1f)))
         capture.finish()

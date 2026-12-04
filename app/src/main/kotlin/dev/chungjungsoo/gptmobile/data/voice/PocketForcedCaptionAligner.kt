@@ -21,20 +21,35 @@ internal class PocketForcedCaptionAligner private constructor(
     override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment =
         align(text, samples, null, checkActive)
 
-    override fun align(text: String, samples: FloatArray, languageTag: String?, checkActive: () -> Unit): PocketCaptionAlignment = synchronized(operationLock) {
+    override fun align(text: String, samples: FloatArray, languageTag: String?, checkActive: () -> Unit): PocketCaptionAlignment =
+        alignWindow(text, samples, languageTag, 0, 0, checkActive)
+
+    override fun alignWindow(
+        text: String,
+        samples: FloatArray,
+        languageTag: String?,
+        leadingContextFrames: Int,
+        trailingContextFrames: Int,
+        checkActive: () -> Unit
+    ): PocketCaptionAlignment = synchronized(operationLock) {
         check(!closed && native != null)
         checkActive()
         if (languageTag == null || !PocketForcedAlignmentModelStore.supportsLanguage(languageTag)) {
             return@synchronized PocketCaptionAlignment(PocketCaptionStatus.UNSUPPORTED_LANGUAGE)
         }
         if (samples.size !in 1..PocketCaptionPolicy.MAX_PHRASE_FRAMES) return@synchronized PocketCaptionAlignment(PocketCaptionStatus.AUDIO_LIMIT)
+        if (leadingContextFrames !in 0..VOICE_PCM_SAMPLE_RATE / 2 || trailingContextFrames !in 0..VOICE_PCM_SAMPLE_RATE / 2 ||
+            leadingContextFrames.toLong() + trailingContextFrames >= samples.size
+        ) {
+            return@synchronized PocketCaptionAlignment(PocketCaptionStatus.INVALID_TIMING)
+        }
         if (!samples.all(Float::isFinite)) return@synchronized PocketCaptionAlignment(PocketCaptionStatus.INVALID_TIMING)
         val request = PocketForcedCaptionSource.prepare(text, vocabulary) ?: return@synchronized PocketCaptionAlignment(PocketCaptionStatus.UNSUPPORTED_TEXT)
         val result = try {
             PocketCaptionNativeGate.exclusive {
                 checkActive()
                 if (admission?.invoke(true) != true) return@exclusive null
-                checkNotNull(native).align(samples, VOICE_PCM_SAMPLE_RATE, request.tokenIds, request.wordIndices).also { checkActive() }
+                checkNotNull(native).alignWindow(samples, VOICE_PCM_SAMPLE_RATE, request.tokenIds, request.wordIndices, leadingContextFrames, trailingContextFrames).also { checkActive() }
             }
         } catch (failure: PocketForcedAlignment.Failure) {
             if (failure.code == "CAPTION_ALIGNMENT_CANCELLED") throw CancellationException("Pocket caption alignment cancelled").also { it.initCause(failure) }
@@ -174,12 +189,16 @@ internal class PocketForcedCaptionAligner private constructor(
 /** Native boundary injection tests ownership and source policy without substituting fake acoustics. */
 internal interface PocketForcedCaptionNativeApi : AutoCloseable {
     fun align(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray): PocketForcedAlignment.Result
+    fun alignWindow(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, leadingContextFrames: Int, trailingContextFrames: Int): PocketForcedAlignment.Result =
+        align(samples, sampleRate, tokens, words)
     fun cancel()
 }
 
 private class JniPocketForcedCaptionNativeApi(model: File) : PocketForcedCaptionNativeApi {
     private val native = PocketForcedAlignment(model.absolutePath, 2)
     override fun align(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray) = native.align(samples, sampleRate, tokens, words)
+    override fun alignWindow(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, leadingContextFrames: Int, trailingContextFrames: Int) =
+        native.alignWindow(samples, sampleRate, tokens, words, leadingContextFrames, trailingContextFrames)
     override fun cancel() = native.cancel()
     override fun close() = native.close()
 }

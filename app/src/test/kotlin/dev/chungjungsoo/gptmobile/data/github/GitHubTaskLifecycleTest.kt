@@ -1,12 +1,15 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
+import dev.chungjungsoo.gptmobile.data.agent.AgentRunTerminalDiagnostics
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.GitHubNoOutputProgress
+import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -21,6 +24,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubTaskLifecycleTest {
+    @Test fun comparisonSelectionRecoverySurvivesAcceptancePublicationAndTerminalProjection() {
+        for ((state, action) in listOf("BASELINE_REQUIRED" to "SELECT_REVIEW_BASELINE", "PR_SELECTION_REQUIRED" to "SELECT_REVIEW_PULL_REQUEST")) {
+            val plan = GitHubReviewComparison.Plan(
+                buildJsonObject {
+                    put("state", state)
+                    put("user_input_required", true)
+                    put("detail", "The review requires a concrete selection.")
+                },
+                nextCall = null
+            )
+            val failure = GitHubReviewComparison.blockedFailure(plan)
+            val verdict = buildJsonObject {
+                put("failure_code", "GITHUB_REVIEW_COMPARISON_REQUIRED")
+                put("original_failure", GitHubTaskLifecycle.failureMetadata(failure))
+                put("completion_verified", false)
+                put("task_outcome", "BLOCKED")
+                put("retryable_without_new_input", false)
+                put("evidence_retention_complete", true)
+                put("stop_reason", buildJsonObject {
+                    put("code", "GITHUB_REVIEW_COMPARISON_REQUIRED")
+                    put("recovery_action", "RESTORE_REVIEW_COMPARISON_EVIDENCE")
+                })
+            }
+            val details = GitHubTaskLifecycle.publicationFailureDetails(verdict, failure)
+            val profile = ProfileFailureRecord.fromProvider(failure.message, failure.errorCode, details)
+            val terminal = AgentRunTerminalDiagnostics.from("BLOCKED", profile)
+            val context = IssueReportContext.fromFields("CHAT_FAILURE", details)
+            assertEquals(JsonPrimitive(action), details["recovery_action"])
+            assertEquals("REVIEW_INPUT_REQUIRED", terminal.reason)
+            assertEquals("review_comparison", terminal.stage)
+            assertEquals(action, terminal.recoveryAction)
+            assertEquals(action, context.recoveryAction)
+            assertEquals(false, terminal.dispatched)
+            assertFalse(profile.retryAllowed)
+            assertEquals(false, profile.requestReplayAllowed)
+        }
+    }
+
     @Test fun publicationPreservesHistoricalCauseWithoutTreatingItAsCurrentDispatch() {
         val verdict = buildJsonObject {
             put("acceptance_ledger", buildJsonObject { put("requirements", JsonArray(emptyList())) })

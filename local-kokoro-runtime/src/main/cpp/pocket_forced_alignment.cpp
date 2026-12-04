@@ -151,7 +151,8 @@ class Session {
   }
 
   NativeResult Align(std::vector<float> samples, int sample_rate,
-                     const std::vector<int32_t> &targets, const std::vector<int32_t> &owners) {
+                     const std::vector<int32_t> &targets, const std::vector<int32_t> &owners,
+                     int leading_context, int trailing_context) {
     std::lock_guard<std::mutex> serial(execution_mutex_);
     auto run = std::make_shared<ActiveRun>();
     {
@@ -170,7 +171,13 @@ class Session {
       result.alignment.status = "INVALID_TARGET";
       return result;
     }
-    if (sample_rate != 16000 && sample_rate != 24000) {
+    if ((sample_rate != 16000 && sample_rate != 24000) ||
+        leading_context < 0 || trailing_context < 0 ||
+        leading_context > sample_rate / 2 || trailing_context > sample_rate / 2) {
+      result.alignment.status = "INVALID_AUDIO";
+      return result;
+    }
+    if (static_cast<int64_t>(leading_context) + trailing_context >= static_cast<int64_t>(samples.size())) {
       result.alignment.status = "INVALID_AUDIO";
       return result;
     }
@@ -253,7 +260,7 @@ class Session {
     result.emission_frames = expected_frames;
     const auto alignment_started = Clock::now();
     result.alignment = pocket_alignment::Align(values[0].GetTensorData<float>(), expected_frames, kVocabularySize,
-        targets, owners, sample_rate, result.input_frames, [&] { run->Check(); });
+        targets, owners, sample_rate, result.input_frames, [&] { run->Check(); }, leading_context, trailing_context);
     result.alignment_micros = Micros(alignment_started);
     return result;
   }
@@ -291,7 +298,8 @@ Java_dev_melo_kokoro_PocketForcedAlignment_nativeCreate(JNIEnv *env, jclass, jst
 
 extern "C" JNIEXPORT jobject JNICALL
 Java_dev_melo_kokoro_PocketForcedAlignment_nativeAlign(JNIEnv *env, jclass, jlong handle, jfloatArray mono,
-                                                     jint sample_rate, jintArray token_ids, jintArray word_indices) {
+                                                     jint sample_rate, jintArray token_ids, jintArray word_indices,
+                                                     jint leading_context, jint trailing_context) {
   try {
     auto model = Borrow(handle);
     NativeResult rejected;
@@ -303,7 +311,13 @@ Java_dev_melo_kokoro_PocketForcedAlignment_nativeAlign(JNIEnv *env, jclass, jlon
     const jsize frames = env->GetArrayLength(mono);
     if (env->ExceptionCheck()) return nullptr;
     rejected.input_frames = frames;
-    if (sample_rate != 16000 && sample_rate != 24000) {
+    if ((sample_rate != 16000 && sample_rate != 24000) ||
+        leading_context < 0 || trailing_context < 0 ||
+        leading_context > sample_rate / 2 || trailing_context > sample_rate / 2) {
+      rejected.alignment.status = "INVALID_AUDIO";
+      return JavaResult(env, rejected);
+    }
+    if (static_cast<int64_t>(leading_context) + trailing_context >= frames) {
       rejected.alignment.status = "INVALID_AUDIO";
       return JavaResult(env, rejected);
     }
@@ -331,7 +345,7 @@ Java_dev_melo_kokoro_PocketForcedAlignment_nativeAlign(JNIEnv *env, jclass, jlon
     if (env->ExceptionCheck()) return nullptr;
     env->GetIntArrayRegion(word_indices, 0, count, owners.data());
     if (env->ExceptionCheck()) return nullptr;
-    return JavaResult(env, model->Align(std::move(samples), sample_rate, targets, owners));
+    return JavaResult(env, model->Align(std::move(samples), sample_rate, targets, owners, leading_context, trailing_context));
   } catch (const std::exception &error) { Failure(env, error); return nullptr; }
 }
 

@@ -2,7 +2,7 @@ package dev.melo.kokoro;
 
 /** Known-text CTC alignment of the actual Pocket PCM; never uses ASR emission points as word ends. */
 public final class PocketForcedAlignment implements AutoCloseable {
-    public static final String RUNTIME_ID = "ort1.31-omnilingual-ctc-v2-forced1";
+    public static final String RUNTIME_ID = "ort1.31-omnilingual-ctc-v2-forced2-context";
     public static final int SAMPLE_RATE = 16000;
     public static final int FRAME_STRIDE = 320;
     public static final int RECEPTIVE_FIELD = 400;
@@ -65,7 +65,17 @@ public final class PocketForcedAlignment implements AutoCloseable {
      * estimates of the acoustic boundaries; they are not a sample-accuracy guarantee.
      */
     public synchronized Result align(float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices) {
-        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices);
+        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, 0, 0);
+    }
+
+    /**
+     * Streaming windows may include neighboring speech only within the explicitly copied
+     * edge context (at most half a second per edge, in original input frames). The complete
+     * target and each word still require acoustic evidence. Complete utterances use align().
+     */
+    public synchronized Result alignWindow(float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices,
+                                           int leadingContextFrames, int trailingContextFrames) {
+        return nativeAlign(checkedHandle(), mono, sampleRate, tokenIds, wordIndices, leadingContextFrames, trailingContextFrames);
     }
 
     /** Only the currently active call is cancelled. An idle cancel does not poison the next call. */
@@ -103,7 +113,8 @@ public final class PocketForcedAlignment implements AutoCloseable {
     }
 
     private static native long nativeCreate(String modelPath, int threads);
-    private static native Result nativeAlign(long handle, float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices);
+    private static native Result nativeAlign(long handle, float[] mono, int sampleRate, int[] tokenIds, int[] wordIndices,
+                                             int leadingContextFrames, int trailingContextFrames);
     private static native void nativeCancel(long handle);
     private static native void nativeDelete(long handle);
 }

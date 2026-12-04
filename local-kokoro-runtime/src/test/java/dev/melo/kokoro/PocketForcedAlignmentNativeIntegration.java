@@ -289,6 +289,20 @@ public final class PocketForcedAlignmentNativeIntegration {
                                  List<String> projectionChecks, Path directory) throws Exception {
         Target target = fixture.target;
         Wave original = fixture.wave;
+        var strictWindow = model.alignWindow(original.samples, original.rate, target.tokens, target.owners, 0, 0);
+        require(strictWindow.status.equals(reference.status)
+            && Arrays.equals(strictWindow.tokenStartFrames, reference.tokenStartFrames)
+            && Arrays.equals(strictWindow.tokenEndFrames, reference.tokenEndFrames),
+            "Zero-context streaming API changed strict whole-utterance alignment");
+        records.add(record("zero_context_preserves_strict_alignment", strictWindow, target));
+        for (int[] context : new int[][]{{-1, 0}, {0, -1}, {original.rate / 2 + 1, 0}, {0, original.rate / 2 + 1}}) {
+            var invalid = model.alignWindow(original.samples, original.rate, target.tokens, target.owners, context[0], context[1]);
+            rejected(invalid, "INVALID_AUDIO");
+            require(invalid.inferenceMicros == 0 && invalid.alignmentMicros == 0, "Invalid edge context reached model inference");
+        }
+        var allContext = model.alignWindow(new float[16000], 16000, target.tokens, target.owners, 8000, 8000);
+        rejected(allContext, "INVALID_AUDIO");
+        require(allContext.inferenceMicros == 0, "All-context audio reached inference");
         rejected(align(model, new Wave(new float[original.samples.length], original.rate), target), "SILENCE");
         float[] constant = new float[16000];
         Arrays.fill(constant, .25f);

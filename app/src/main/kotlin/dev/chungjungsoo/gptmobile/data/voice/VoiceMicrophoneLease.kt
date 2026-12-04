@@ -35,6 +35,8 @@ internal object VoiceMicrophoneLease {
     private var lease: Lease? = null
     private var generation = 0L
 
+    @Synchronized fun isHeld(): Boolean = lease != null
+
     @Synchronized fun acquire(candidate: String, kind: OwnerKind = OwnerKind.UNKNOWN, attemptGeneration: Long = 0): Boolean =
         acquireObserved(candidate, kind, attemptGeneration).acquired
 

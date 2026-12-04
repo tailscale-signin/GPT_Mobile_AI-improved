@@ -15,10 +15,11 @@ std::vector<float> Peaks(const std::vector<int> &path, int vocabulary = 12) {
 
 pocket_alignment::Result Run(const std::vector<float> &logits,
                             const std::vector<int32_t> &targets,
-                            const std::vector<int32_t> &owners, int rate = 16000) {
+                            const std::vector<int32_t> &owners, int rate = 16000,
+                            int leading_context = 0, int trailing_context = 0) {
   const int frames = static_cast<int>(logits.size() / 12);
   const int input = (400 + (frames - 1) * 320) * rate / 16000;
-  return pocket_alignment::Align(logits.data(), frames, 12, targets, owners, rate, input, [] {});
+  return pocket_alignment::Align(logits.data(), frames, 12, targets, owners, rate, input, [] {}, leading_context, trailing_context);
 }
 
 // Independent exhaustive oracle for tiny paths: enumerate every valid state
@@ -103,6 +104,53 @@ void WordMismatch() {
         "rejected paths must not leak plausible-looking spans");
 }
 
+void StreamingContext() {
+  const std::vector<int32_t> target{5, 6, 4, 7, 8};
+  const std::vector<int32_t> owners{0, 0, -1, 1, 1};
+  const std::vector<int> path{9, 0, 10, 0, 9, 0, 5, 0, 6, 0, 4, 0, 7, 0, 8, 0, 10, 0, 9, 0};
+  const auto logits = Peaks(path);
+  Check(Run(logits, target, owners).status == "TEXT_MISMATCH",
+        "whole utterance must still reject unexplained neighboring speech");
+  const auto contextual = Run(logits, target, owners, 16000, 1960, 1680);
+  Check(contextual.status == "ALIGNED", "exact target inside declared edge context must align");
+  Check(contextual.starts == std::vector<int32_t>({1960, 2600, 3240, 3880, 4520}),
+        "context handling must preserve target positions inside original PCM");
+  Check(contextual.ends == std::vector<int32_t>({2280, 2920, 3560, 4200, 4840}),
+        "edge speech must not be stretched into target word endings");
+  Check(contextual.agreement == 1 && contextual.minimum_word_score > .99f,
+        "context acceptance must retain complete target evidence");
+  const auto scaled = Run(logits, target, owners, 24000, 2940, 2520);
+  Check(scaled.status == "ALIGNED", "context bounds must use the original 24 kHz domain");
+  for (size_t i = 0; i < target.size(); ++i) {
+    Check(scaled.starts[i] == contextual.starts[i] * 3 / 2, "context start double-scaled");
+    Check(scaled.ends[i] == contextual.ends[i] * 3 / 2, "context end double-scaled");
+  }
+  Check(Run(logits, target, owners, 16000, 0, 1680).status == "TEXT_MISMATCH",
+        "trailing permission must not hide undeclared leading speech");
+  Check(Run(logits, target, owners, 16000, 1960, 0).status == "TEXT_MISMATCH",
+        "leading permission must not hide undeclared trailing speech");
+  auto substituted = path;
+  substituted[12] = 11;
+  Check(Run(Peaks(substituted), target, owners, 16000, 1960, 1680).status == "TEXT_MISMATCH",
+        "context must not excuse an interior substituted target word");
+  Check(Run(Peaks(std::vector<int>(path.size(), 0)), target, owners, 16000, 1960, 1680).status == "TEXT_MISMATCH",
+        "silent core must not produce contextual word bounds");
+  Check(Run(logits, {11, 11}, {0, 0}, 16000, 1960, 1680).status == "TEXT_MISMATCH",
+        "unrelated text must remain rejected with context");
+  const auto outside = Peaks({5, 0, 6, 0, 4, 0, 7, 0, 8, 0, 9, 0, 10, 0, 9, 0, 10, 0, 9, 0});
+  Check(Run(outside, target, owners, 16000, 1960, 1680).status == "TEXT_MISMATCH",
+        "a correct target in the wrong window cannot explain unrelated core speech");
+  const auto ambiguous = Peaks({5, 0, 6, 0, 0, 0, 5, 0, 6, 0});
+  Check(Run(ambiguous, {5, 6}, {0, 0}, 16000, 1320, 1320).status == "TEXT_MISMATCH",
+        "omitting a repeated complete target must retain ambiguous status");
+  Check(Run(logits, target, owners, 16000, -1, 0).status == "INVALID_AUDIO",
+        "negative context must be rejected");
+  Check(Run(logits, target, owners, 16000, 8001, 0).status == "INVALID_AUDIO",
+        "streaming context cannot exceed half a second");
+  Check(Run(logits, target, owners, 16000, 4000, 4000).status == "INVALID_AUDIO",
+        "context cannot consume the whole audio window");
+}
+
 void OriginalDomainClipping() {
   using pocket_alignment::OriginalSample;
   // Independent golden coordinates for the same emission boundaries. The
@@ -145,9 +193,10 @@ int main() {
     RepetitionsAndSilence();
     OriginalDomainClipping();
     WordMismatch();
+    StreamingContext();
     InvalidInputAndCancellation();
     std::cout << "PASS: 42 exhaustive CTC paths, repeated labels, acoustic gaps, source-domain bounds, "
-                 "word mismatch, malformed targets and cancellation\n";
+                 "word mismatch, bounded streaming context, malformed targets and cancellation\n";
     return 0;
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';

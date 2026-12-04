@@ -21,6 +21,13 @@ internal object ProviderResponseFormatPolicy {
                 put("schema", schema)
             }
         } else {
+            // A generic object asks only for valid JSON. Wrapping it as json_schema
+            // makes providers such as Azure reject the request before inference
+            // because that dialect requires declared properties. JSON mode preserves
+            // this contract; the benchmark still validates the exact returned value.
+            if (schema.size == 1 && schema["type"] == JsonPrimitive("object")) {
+                return buildJsonObject { put("type", "json_object") }
+            }
             buildJsonObject {
                 put("type", "json_schema")
                 put(

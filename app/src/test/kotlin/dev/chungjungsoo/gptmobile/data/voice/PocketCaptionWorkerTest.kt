@@ -17,6 +17,41 @@ import org.junit.Test
 /** Background ownership and request policy with controlled, bounded native callbacks. */
 class PocketCaptionWorkerTest {
     @Test
+    fun contextualRequestRetainsItsExactFramePermissionsAcrossTheBackgroundBoundary() {
+        val observed = java.util.concurrent.LinkedBlockingQueue<Pair<Int, Int>>()
+        val completed = CountDownLatch(1)
+        val worker = PocketCaptionWorker({
+            object : PocketCaptionAlignmentEngine {
+                override fun align(text: String, samples: FloatArray, checkActive: () -> Unit): PocketCaptionAlignment = error("Context must not be lost")
+                override fun alignWindow(text: String, samples: FloatArray, languageTag: String?, leadingContextFrames: Int, trailingContextFrames: Int, checkActive: () -> Unit): PocketCaptionAlignment {
+                    checkActive()
+                    assertEquals("hello", text)
+                    assertEquals("en-US", languageTag)
+                    observed.add(leadingContextFrames to trailingContextFrames)
+                    return PocketCaptionAlignment(PocketCaptionStatus.ALIGNED)
+                }
+                override fun close() = Unit
+            }
+        }, { error("Unexpected cleanup failure") })
+        worker.use {
+            it.submit(
+                PocketCaptionWorker.Request(
+                    "hello",
+                    "en-US",
+                    FloatArray(24_000),
+                    {},
+                    { _, _ -> completed.countDown() },
+                    { error("Request unexpectedly discarded") },
+                    leadingContextFrames = 6_000,
+                    trailingContextFrames = 4_800
+                )
+            )
+            assertTrue(completed.await(3, TimeUnit.SECONDS))
+            assertEquals(6_000 to 4_800, observed.poll())
+        }
+    }
+
+    @Test
     fun idlePrewarmOpensWithoutInferenceAndRetainsTheSessionForLiveSpeech() {
         val opened = CountDownLatch(1)
         val completed = CountDownLatch(1)

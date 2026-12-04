@@ -210,6 +210,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val capturedChunks = AtomicInteger()
         val captureAttempts = AtomicInteger()
         val failure = AtomicReference<RecognitionFailure?>()
+        val pendingCaptureRecovery = AtomicReference<LocalVoiceCaptureException?>()
 
         // A cold model can initialize while the already requested microphone captures
         // the beginning of the turn. Never drop its first words or grow without bound.
@@ -460,6 +461,15 @@ internal class MoonshineVoiceRecognizer internal constructor(
             requestEnd(run)
             // stop is capture-only. It never calls native stop/free from this thread's callers.
             joinCapture(run)
+            // Creating a replacement recorder does not prove that Android restored
+            // microphone input. Done speaking may arrive during its route handoff,
+            // before the next read reports silencing. Keep the actual capture cause
+            // until a replacement has delivered PCM instead of finalizing no input.
+            if (!run.cancelled.get()) {
+                run.pendingCaptureRecovery.get()?.let { failure ->
+                    recordFailure(run, failure.code, requireNotNull(failure.message), failure)
+                }
+            }
             val interruptedInput = run.failure.get()?.code == "MICROPHONE_CAPTURE_SILENCED" &&
                 (run.acceptedChunks.get() > 0 || run.audio.isNotEmpty())
             if (!run.cancelled.get() && (run.failure.get() == null || interruptedInput)) {
@@ -611,6 +621,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         // bounded backoff, never by immediately recreating the same denied request.
         val retryInput = failureCode in setOf("MICROPHONE_FOCUS_DENIED", "MICROPHONE_CAPTURE_SILENCED") &&
             (failureCode != "MICROPHONE_CAPTURE_SILENCED" || run.captureAttempts.get() < 3) &&
+            run.pendingCaptureRecovery.get() == null &&
             captureFailure?.retryable == true &&
             captureFailure.capturedSamples == 0L &&
             run.capturedChunks.get() == 0
@@ -653,6 +664,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
             "ending" to run.ending.get(), "acceptedChunks" to run.acceptedChunks.get(),
             "capturedChunks" to run.capturedChunks.get(), "captureAttempts" to run.captureAttempts.get(),
             "queuedChunks" to run.audio.size, "transcriptChars" to run.transcript.length,
+            "captureRecoveryCode" to run.pendingCaptureRecovery.get()?.code,
             "failureCode" to (failure?.code ?: "none"), "permissionGranted" to hasPermission()
         ) + (failure?.cause as? LocalVoiceCaptureException)?.diagnosticFields().orEmpty() + extra
         if (stage in nativeBoundaryStages) {
@@ -686,6 +698,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
                     !run.ending.get() &&
                     mayRecreateVoiceCapture(failure, run.captureAttempts.get(), run.capturedChunks.get())
                 ) {
+                    run.pendingCaptureRecovery.set(failure)
                     engineEvent(run, "capture_recreate", failure.diagnosticFields())
                     // Release ownership before giving Android time to settle the input route.
                     if (failure.code == "MICROPHONE_CAPTURE_SILENCED") {
@@ -728,8 +741,11 @@ internal class MoonshineVoiceRecognizer internal constructor(
                 try {
                     if (run.ending.get() && !run.cancelled.get() && (run.failure.get() == null || run.failure.get()?.code == "MICROPHONE_CAPTURE_SILENCED")) {
                         val remainder = capture?.drainPending() ?: FloatArray(0)
-                        if (remainder.isNotEmpty() && !run.offerAudio(CapturedAudio(remainder, System.nanoTime()) {})) {
-                            recordFailure(run, "AUDIO_QUEUE_OVERFLOW", "Local speech could not keep up with the microphone. Your captured text is retained; close other heavy apps and try again.")
+                        if (remainder.isNotEmpty()) {
+                            run.pendingCaptureRecovery.set(null)
+                            if (!run.offerAudio(CapturedAudio(remainder, System.nanoTime()) {})) {
+                                recordFailure(run, "AUDIO_QUEUE_OVERFLOW", "Local speech could not keep up with the microphone. Your captured text is retained; close other heavy apps and try again.")
+                            }
                         }
                     }
                 } catch (failure: Throwable) {
@@ -796,6 +812,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
                 capture.recycle(samples)
                 continue
             }
+            run.pendingCaptureRecovery.set(null)
             if (run.capturedChunks.incrementAndGet() == 1) engineEvent(run, "first_pcm")
             if (!run.offerAudio(CapturedAudio(samples, System.nanoTime(), capture::recycle))) {
                 capture.recycle(samples)

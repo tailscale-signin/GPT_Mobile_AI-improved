@@ -123,7 +123,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             null
         }
         val analysis = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
-            PocketCaptionCapture(sourceWordTiming, { source, startByte, startFrame, samples ->
+            PocketCaptionCapture(sourceWordTiming, { source, startByte, startFrame, samples, leadingContextFrames, trailingContextFrames ->
                 worker.submit(
                     PocketCaptionWorker.Request(
                         source,
@@ -139,7 +139,9 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                             replayPhrase?.remember(cues, startFrame, samples)
                             onCaptionUpdate(VoiceCaptionUpdate(startByte, startByte + source.toByteArray(Charsets.UTF_8).size, startFrame, startFrame + samples.size, cues, current.evidence()))
                         },
-                        discarded = { current.unavailable(PocketCaptionStatus.BACKLOG) }
+                        discarded = { current.unavailable(PocketCaptionStatus.BACKLOG) },
+                        leadingContextFrames = leadingContextFrames,
+                        trailingContextFrames = trailingContextFrames
                     )
                 )
             }, current::unavailable, acousticContextFrames, sealedPhrase = phraseClock && text != null)
@@ -170,26 +172,41 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             checkActive()
             require(chunk.sampleRate == VOICE_PCM_SAMPLE_RATE) { "POCKET_CAPTION_SAMPLE_RATE" }
             require(chunk.samples.all(Float::isFinite)) { "STREAM_PCM_INVALID" }
-            val end = frames + chunk.samples.size
-            val output = if (fallback != null) {
+            val start = frames
+            val end = start + chunk.samples.size
+            val captured = AtomicBoolean()
+            fun acceptCaptionAudio() {
+                if (!captured.compareAndSet(false, true)) return
+                if (cancelled.get() || ticket != generation.get()) return
+                if (analysis != null) runCatching { chunk.onTimelineAccepted?.invoke() }
+                if (!enabled) return
+                observe { it.accept(chunk) }
+                if (onCaptionUpdate != null) {
+                    replayPhrase?.observe(start, chunk.samples, { enabled && !cancelled.get() && ticket == generation.get() }) { cue ->
+                        onCaptionUpdate(VoiceCaptionUpdate(cue.startByte, cue.endByte, cue.startFrame, cue.endFrame, listOf(cue)))
+                    }
+                }
+            }
+            val captioned = if (fallback != null) {
                 chunk.copy(wordCues = listOfNotNull(PocketCaptionPolicy.segment(fallback, 0, end, finalEnd = false)))
             } else {
                 chunk
+            }
+            val output = if (analysis != null) {
+                // The output has mapped this PCM but has not waited for its bounded
+                // queue yet. Copy analysis now so backpressure cannot consume its lead.
+                captioned.copy(onTimelineAccepted = ::acceptCaptionAudio)
+            } else {
+                captioned
             }
             if (!emit(output)) {
                 cancel()
                 throw CancellationException("Pocket caption playback cancelled")
             }
             frames = end
-            // Only a copied analysis window is retained. The original PCM is already queued.
-            if (enabled) {
-                if (onCaptionUpdate != null) {
-                    replayPhrase?.observe(end - chunk.samples.size, chunk.samples, { enabled && ticket == generation.get() }) { cue ->
-                        onCaptionUpdate(VoiceCaptionUpdate(cue.startByte, cue.endByte, cue.startFrame, cue.endFrame, listOf(cue)))
-                    }
-                }
-                observe { it.accept(chunk) }
-            }
+            // Other consumers may not expose early timeline acceptance. Their successful
+            // callback is the fallback acknowledgement; a declined chunk is never copied.
+            acceptCaptionAudio()
             return true
         }
         try {

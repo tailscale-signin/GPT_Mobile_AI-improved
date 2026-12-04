@@ -84,7 +84,8 @@ inline int OriginalSample(int emission_boundary, int input_rate, int input_frame
 }
 
 /**
- * Globally constrained CTC Viterbi, including blank/repetition transitions.
+ * Complete-target CTC Viterbi, including blank/repetition transitions. Optional
+ * edge context is explicit; zero-context calls remain globally constrained.
  * Target-state occupancy gives both ends; unconstrained recognition timestamps
  * are never substituted. Scores reject weak/mismatched paths, not certify truth.
  * Memory is bounded by 400 frames x 1025 states plus two score rows.
@@ -92,7 +93,8 @@ inline int OriginalSample(int emission_boundary, int input_rate, int input_frame
 inline Result Align(const float *logits, int frames, int vocabulary,
                     const std::vector<int32_t> &targets,
                     const std::vector<int32_t> &owners, int input_rate,
-                    int input_frames, const std::function<void()> &check_active) {
+                    int input_frames, const std::function<void()> &check_active,
+                    int leading_context = 0, int trailing_context = 0) {
   Result result;
   if (!ValidTargets(targets, owners, vocabulary)) {
     result.status = "INVALID_TARGET";
@@ -101,7 +103,10 @@ inline Result Align(const float *logits, int frames, int vocabulary,
   if (!logits || frames <= 0 || frames > kMaximumSeconds * kSampleRate / kFrameStride ||
       vocabulary <= kSpace || vocabulary > kVocabularySize ||
       (input_rate != 16000 && input_rate != 24000) || input_frames <= 0 ||
-      input_frames > input_rate * kMaximumSeconds) {
+      input_frames > input_rate * kMaximumSeconds ||
+      leading_context < 0 || trailing_context < 0 ||
+      leading_context > input_rate / 2 || trailing_context > input_rate / 2 ||
+      static_cast<int64_t>(leading_context) + trailing_context >= input_frames) {
     result.status = "INVALID_AUDIO";
     return result;
   }
@@ -115,6 +120,7 @@ inline Result Align(const float *logits, int frames, int vocabulary,
   std::vector<float> normalizers(frames);
   std::vector<uint8_t> back(static_cast<size_t>(frames) * states, 0);
   std::vector<int32_t> greedy;
+  std::vector<int32_t> greedy_labels(frames);
   int last_greedy = -1;
   double unconstrained_score = 0;
 
@@ -138,9 +144,14 @@ inline Result Align(const float *logits, int frames, int vocabulary,
     if (best_label != kBlank && best_label != last_greedy && best_label != kSpace)
       greedy.push_back(best_label);
     last_greedy = best_label;
+    greedy_labels[t] = best_label;
+    // Only the explicitly copied neighboring context can emit unrelated speech.
+    // Interior blank states remain CTC blanks; target words cannot be skipped.
+    const bool leading_edge = OriginalSample(t + 1, input_rate, input_frames, true) <= leading_context;
+    const bool trailing_edge = OriginalSample(t, input_rate, input_frames, false) >= input_frames - trailing_context;
 
     if (t == 0) {
-      previous[0] = row[kBlank] - normalizer;
+      previous[0] = (leading_edge ? maximum : row[kBlank]) - normalizer;
       previous[1] = row[targets[0]] - normalizer;
       continue;
     }
@@ -151,7 +162,8 @@ inline Result Align(const float *logits, int frames, int vocabulary,
       if (s > 0 && previous[s - 1] > best) { best = previous[s - 1]; step = 1; }
       if (s > 1 && labels[s] != kBlank && labels[s] != labels[s - 2] &&
           previous[s - 2] > best) { best = previous[s - 2]; step = 2; }
-      current[s] = best + row[labels[s]] - normalizer;
+      const bool context_state = (s == 0 && leading_edge) || (s == states - 1 && trailing_edge);
+      current[s] = best + (context_state ? maximum : row[labels[s]]) - normalizer;
       back[static_cast<size_t>(t) * states + s] = step;
     }
     previous.swap(current);
@@ -177,6 +189,34 @@ inline Result Align(const float *logits, int frames, int vocabulary,
       ++counts[token];
     }
     state -= back[static_cast<size_t>(t) * states + state];
+  }
+  if (leading_context > 0 || trailing_context > 0) {
+    const auto decode = [&](int first, int end) {
+      std::vector<int32_t> text;
+      int previous_label = -1;
+      for (int t = first; t < end; ++t) {
+        const int label = greedy_labels[t];
+        if (label != kBlank && label != previous_label && label != kSpace) text.push_back(label);
+        previous_label = label;
+      }
+      return text;
+    };
+    // Exclude only declared edge context, not unexplained speech between words or
+    // in the non-context core. A whole-utterance call retains its original gate.
+    int first = 0;
+    while (first < starts.front() && OriginalSample(first + 1, input_rate, input_frames, true) <= leading_context) ++first;
+    int end = frames;
+    while (end > ends.back() && OriginalSample(end - 1, input_rate, input_frames, false) >= input_frames - trailing_context) --end;
+    result.agreement = TextAgreement(lexical, decode(first, end));
+    // Repeated complete targets inside an omitted edge cannot establish which
+    // occurrence owns these source bytes. Keep those ambiguous windows unqualified.
+    const auto contains_target = [&](const std::vector<int32_t> &text) {
+      return std::search(text.begin(), text.end(), lexical.begin(), lexical.end()) != text.end();
+    };
+    if (contains_target(decode(0, first)) || contains_target(decode(end, frames))) {
+      result.status = "TEXT_MISMATCH";
+      return result;
+    }
   }
   const int words = *std::max_element(owners.begin(), owners.end()) + 1;
   std::vector<double> word_log_scores(words, 0);

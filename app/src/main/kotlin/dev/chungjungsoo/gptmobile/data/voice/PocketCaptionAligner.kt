@@ -11,6 +11,16 @@ internal interface PocketCaptionAlignmentEngine : AutoCloseable {
     fun align(text: String, samples: FloatArray, languageTag: String?, checkActive: () -> Unit): PocketCaptionAlignment =
         align(text, samples, checkActive)
 
+    /** Only copied streaming windows may contain neighboring speech outside the known target. */
+    fun alignWindow(
+        text: String,
+        samples: FloatArray,
+        languageTag: String?,
+        leadingContextFrames: Int,
+        trailingContextFrames: Int,
+        checkActive: () -> Unit
+    ): PocketCaptionAlignment = align(text, samples, languageTag, checkActive)
+
     /** Must be nonblocking and safe while the serialized synthesis owner is in native inference. */
     fun cancel() = Unit
 }

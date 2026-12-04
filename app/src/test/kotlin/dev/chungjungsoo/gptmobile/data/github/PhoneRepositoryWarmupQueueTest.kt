@@ -4,6 +4,7 @@ import android.content.Context
 import dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission
 import dev.chungjungsoo.gptmobile.data.localruntime.ResourceRequest
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackWork
 import io.mockk.every
 import io.mockk.mockk
 import java.nio.file.Files
@@ -135,6 +136,55 @@ class PhoneRepositoryWarmupQueueTest {
         foreground = false
         assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
         assertEquals(1, calls)
+    }
+
+    @Test fun voicePlaybackDefersAndPreemptsWarmupWithoutDiscardingItsPlanOrConsumingRetries() = runBlocking {
+        val store = GitHubRepositoryStateStore()
+        val works = mutableListOf<Work>()
+        var playback: AutoCloseable? = VoicePlaybackWork.acquire()
+        var preemptNext = true
+        var calls = 0
+        val queue = PhoneRepositoryWarmupQueue(
+            store,
+            { _, _ -> "account" },
+            { PhoneRepositoryWarmupActivity.foregroundBusy(false) },
+            { context ->
+                calls++
+                val budget = requireNotNull(currentCoroutineContext()[PhoneRepositoryWarmupBudget])
+                budget.check()
+                if (preemptNext) {
+                    preemptNext = false
+                    playback = VoicePlaybackWork.acquire()
+                    budget.check()
+                }
+                response(context, 16, false)
+            },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {}
+        )
+        try {
+            queue.select(null, selected, 0, false)
+            val work = works.single()
+            assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
+            assertEquals(0, calls)
+            playback?.close()
+            playback = null
+            assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
+            assertEquals(1, calls)
+            val deferred = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
+            assertEquals(JsonPrimitive("PENDING"), deferred["status"])
+            assertEquals(JsonPrimitive(0), deferred["failures"])
+            assertEquals(JsonPrimitive(0), deferred["no_progress"])
+            playback?.close()
+            playback = null
+            assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, queue.runBatch(work.key, work.id))
+            assertEquals(2, calls)
+            val completed = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
+            assertEquals(JsonPrimitive("COMPLETE"), completed["status"])
+            assertEquals(JsonPrimitive(16), completed["frontier"])
+        } finally {
+            playback?.close()
+        }
     }
 
     @Test fun concurrentWorkersCoalesceAndLateSupersededResultsCannotScheduleMoreWork() = runBlocking {

@@ -45,6 +45,62 @@ class PocketCaptionVoicePhraseEngineTest {
         override fun close() = Unit
     }
 
+    @Test fun timelineAcknowledgementStartsAlignmentBeforePlaybackBackpressureReturns() {
+        val pcm = FloatArray(30_000) { .25f }
+        val cue = VoiceWordCue(0, 6, 0, 24_000)
+        val measured = cue.copy(startFrame = 240, endFrame = 23_760, provenance = VoiceWordCueProvenance.FORCED_ALIGNMENT)
+        val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+        val calls = AtomicInteger()
+        val acknowledgements = AtomicInteger()
+        val source = Source { _, emit -> emit(VoicePcmChunk(pcm, wordCues = listOf(cue), onTimelineAccepted = { acknowledgements.incrementAndGet() })) }
+        PocketCaptionVoicePhraseEngine(source, {
+            aligner { text, audio ->
+                calls.incrementAndGet()
+                assertEquals("Hello.", text)
+                assertArrayEquals(pcm, audio, 0f)
+                PocketCaptionAlignment(PocketCaptionStatus.ALIGNED, listOf(measured))
+            }
+        }, sourceWordTiming = true, acousticContextFrames = 6_000).use { engine ->
+            engine.setCaptionAlignmentEnabled(true)
+            engine.streamCaptioned("Hello.", 0, 1f, updates::add) { chunk ->
+                assertEquals(0, calls.get())
+                assertTrue(chunk.samples === pcm)
+                // The real output invokes this only after its source/frame map exists,
+                // before waiting for queue space. Alignment can finish during that wait.
+                requireNotNull(chunk.onTimelineAccepted).invoke()
+                assertEquals(listOf(measured), updates.poll(3, TimeUnit.SECONDS)?.wordCues)
+                chunk.onTimelineAccepted?.invoke()
+                true
+            }
+            assertEquals(1, calls.get())
+            assertEquals(1, acknowledgements.get())
+            assertEquals(.25f, pcm.first())
+            assertNull(updates.poll())
+        }
+    }
+
+    @Test fun declinedChunkAndItsLateTimelineAcknowledgementCannotStartCaptionWork() {
+        val calls = AtomicInteger()
+        val late = AtomicReference<(() -> Unit)?>()
+        val source = Source { _, emit ->
+            emit(VoicePcmChunk(FloatArray(30_000), wordCues = listOf(VoiceWordCue(0, 6, 0, 24_000))))
+        }
+        PocketCaptionVoicePhraseEngine(source, {
+            calls.incrementAndGet()
+            aligner { _, _ -> error("Declined audio must not enter inference") }
+        }, sourceWordTiming = true, acousticContextFrames = 6_000).use { engine ->
+            engine.setCaptionAlignmentEnabled(true)
+            assertThrows(CancellationException::class.java) {
+                engine.streamCaptioned("Hello.", 0, 1f, { error("Retired playback cannot publish") }) { chunk ->
+                    late.set(chunk.onTimelineAccepted)
+                    false
+                }
+            }
+            requireNotNull(late.get()).invoke()
+            assertEquals(0, calls.get())
+        }
+    }
+
     @Test fun multilingualPhraseUsesItsOwnPcmAndSuppressesPrematureSdkWords() {
         val text = "São Miguel"
         val pcm = FloatArray(8_000) { .2f }
@@ -160,7 +216,7 @@ class PocketCaptionVoicePhraseEngineTest {
 
     @Test fun aCaptionTextLimitCannotInterruptTheProducer() {
         val statuses = mutableListOf<PocketCaptionStatus>()
-        PocketCaptionCapture(false, { _, _, _, _ -> error("Truncated text cannot own the whole phrase") }, statuses::add).use { capture ->
+        PocketCaptionCapture(false, { _, _, _, _, _, _ -> error("Truncated text cannot own the whole phrase") }, statuses::add).use { capture ->
             capture.appendText("início")
             capture.appendText("á".repeat(VoiceIncrementalStreamLimits.MAX_INPUT_BYTES))
             capture.accept(VoicePcmChunk(floatArrayOf(.25f)))
@@ -249,7 +305,9 @@ class PocketCaptionVoicePhraseEngineTest {
             val speechOwner = Thread {
                 try {
                     engine.streamCaptioned("Hello. Voice.", 0, 1f, { error("Disabled acoustic metadata escaped") }) {
-                        observed += it
+                        // A one-shot timeline acknowledgement is ownership metadata;
+                        // audio and source-owned cues must still be identical.
+                        observed += it.copy(onTimelineAccepted = null)
                         true
                     }
                 } catch (error: Throwable) {

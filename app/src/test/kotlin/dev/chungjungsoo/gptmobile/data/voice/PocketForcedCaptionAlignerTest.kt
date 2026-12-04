@@ -34,6 +34,20 @@ class PocketForcedCaptionAlignerTest {
         assertEquals(1, fixture.closed)
     }
 
+    @Test fun streamingContextIsExplicitBoundedAndNeverInheritedByWholeUtterances() {
+        val fixture = Fixture()
+        fixture.open().use { engine ->
+            val pcm = FloatArray(24_000)
+            assertEquals(PocketCaptionStatus.ALIGNED, engine.alignWindow("hello", pcm, "en-US", 6_000, 4_800) {}.status)
+            assertEquals(PocketCaptionStatus.ALIGNED, engine.align("hello", pcm, "en-US") {}.status)
+            assertEquals(listOf(6_000 to 4_800, 0 to 0), fixture.contexts)
+            for ((leading, trailing) in listOf(-1 to 0, 0 to -1, 12_001 to 0, 0 to 12_001, 12_000 to 12_000)) {
+                assertEquals(PocketCaptionStatus.INVALID_TIMING, engine.alignWindow("hello", pcm, "en-US", leading, trailing) {}.status)
+            }
+            assertEquals(2, fixture.calls)
+        }
+    }
+
     @Test fun selectedLanguageIsRequiredOnEveryCallAndAllSevenProfilesAreSupported() {
         val fixture = Fixture()
         val engine = fixture.open()
@@ -172,6 +186,7 @@ class PocketForcedCaptionAlignerTest {
         var released = false
         var opens = 0
         var calls = 0
+        val contexts = mutableListOf<Pair<Int, Int>>()
         var closed = 0
         var failClose = false
         var retained: Any? = null
@@ -187,6 +202,10 @@ class PocketForcedCaptionAlignerTest {
                 override fun align(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray): PocketForcedAlignment.Result {
                     calls++
                     return result(samples, sampleRate, tokens, words)
+                }
+                override fun alignWindow(samples: FloatArray, sampleRate: Int, tokens: IntArray, words: IntArray, leadingContextFrames: Int, trailingContextFrames: Int): PocketForcedAlignment.Result {
+                    contexts += leadingContextFrames to trailingContextFrames
+                    return align(samples, sampleRate, tokens, words)
                 }
                 override fun cancel() = Unit
                 override fun close() {

@@ -17,7 +17,9 @@ internal class PocketCaptionWorker(
         val checkActive: () -> Unit,
         val completed: (PocketCaptionAlignment, Long) -> Unit,
         val discarded: () -> Unit,
-        val warmOnly: Boolean = false
+        val warmOnly: Boolean = false,
+        val leadingContextFrames: Int = 0,
+        val trailingContextFrames: Int = 0
     ) {
         val privacy = ConversationPrivacyContext.capture()
     }
@@ -198,7 +200,7 @@ internal class PocketCaptionWorker(
                 started = nanoTime()
                 working = true
                 try {
-                    current.align(request.text, request.samples, request.languageTag) { checkRequest(request) }
+                    current.alignWindow(request.text, request.samples, request.languageTag, request.leadingContextFrames, request.trailingContextFrames) { checkRequest(request) }
                 } finally {
                     synchronized(state) { activeAlignment = null }
                 }

@@ -345,6 +345,19 @@ class ProviderAdaptersTest {
         assertEquals(NetworkClient.json.parseToJsonElement("""{"type":"json_object","schema":$schema}"""), wire["response_format"])
     }
 
+    @Test fun openRouterGenericJsonReadinessDoesNotSendAnInvalidStructuredSchema() = runBlocking {
+        val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+        OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+            .openSession(
+                turns(),
+                platform(ClientType.OPENROUTER).copy(apiUrl = "https://openrouter.ai/api/v1"),
+                RequestConstraints(finalResponseSchemaJson = """{"type":"object"}""", requestRole = "benchmark")
+            )
+            .streamRound(emptyList(), emptyList()).toList()
+        val wire = NetworkClient.json.parseToJsonElement(NetworkClient.json.encodeToString(ChatCompletionRequest.serializer(), api.chatRequests.single())).jsonObject
+        assertEquals(NetworkClient.json.parseToJsonElement("""{"type":"json_object"}"""), wire["response_format"])
+    }
+
     @Test fun githubClaimExtractionSendsStrictSchemaAndUsesLowAdvertisedReasoning() = runBlocking {
         val unspecified = OpenRouterModelItem("audit/claim-unspecified", supportedParameters = listOf("reasoning"))
         val low = unspecified.copy(

@@ -184,7 +184,11 @@ class AgentToolResolver @Inject constructor(
             } else {
                 // The awaited listing either reaches the final page or throws. Optional/cached-only
                 // discovery can return an empty list while a producer is pending and cannot publish here.
-                val result = discoverMcpToolsWithReceipt(connection, forceRefresh = true, awaitCompletion = true)
+                // Automatic inventory repair still respects the transport's revision-bound
+                // configuration quarantine and recovery backoff. Only a requested refresh
+                // may bypass those gates; awaiting completion already prevents a partial
+                // catalogue from being published as the full inventory.
+                val result = discoverMcpToolsWithReceipt(connection, forceRefresh = force, awaitCompletion = true)
                 val raw = mcpClientManager.declarations(connection.connectionUid, source.revision)
                 result.tools.map { ProfileToolIntelligence.entry(source, it, raw[it.name]) }
             }

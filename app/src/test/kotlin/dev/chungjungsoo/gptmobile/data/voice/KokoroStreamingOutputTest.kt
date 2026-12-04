@@ -44,6 +44,102 @@ import org.robolectric.shadows.ShadowSystemClock
 @Config(sdk = [34], application = Application::class, shadows = [KokoroPlaybackObservationTest.ImmediatePcmTrack::class])
 @LooperMode(LooperMode.Mode.PAUSED)
 class KokoroStreamingOutputTest {
+    @Test
+    @Config(shadows = [BackpressurePcmTrack::class])
+    fun captionAnalysisStartsAfterTimelineMappingBeforePlaybackQueueWaits() {
+        for (incremental in listOf(false, true)) {
+            val mapped = CountDownLatch(1)
+            val returned = AtomicBoolean()
+            val failures = CopyOnWriteArrayList<VoicePlaybackFailure>()
+            val engine = object : VoicePhraseEngine {
+                override val supportsStreaming = true
+                override val supportsIncrementalInput = incremental
+                private fun produce(update: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                    emit(
+                        VoicePcmChunk(
+                            FloatArray(168_000) { .1f },
+                            wordCues = listOf(VoiceWordCue(0, 5, 0, 24_000), VoiceWordCue(6, 11, 24_000, 48_000)),
+                            onTimelineAccepted = {
+                                update(
+                                    VoiceCaptionUpdate(
+                                        0, 11, 0, 168_000,
+                                        listOf(
+                                            VoiceWordCue(0, 5, 400, 22_000, VoiceWordCueProvenance.FORCED_ALIGNMENT),
+                                            VoiceWordCue(6, 11, 25_000, 46_000, VoiceWordCueProvenance.FORCED_ALIGNMENT)
+                                        )
+                                    )
+                                )
+                            }
+                        )
+                    )
+                    returned.set(true)
+                }
+                override fun streamCaptioned(text: String, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) = produce(onCaptionUpdate, emit)
+                override fun streamInputCaptioned(nextText: () -> String?, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                    assertEquals("hello voice.", nextText())
+                    assertEquals(null, nextText())
+                    produce(onCaptionUpdate, emit)
+                }
+                override fun resetCancellation() = Unit
+                override fun cancel() = Unit
+                override fun close() = Unit
+            }
+            val observer = object : VoicePlaybackMeasurementObserver {
+                override fun captionTimingObserved(segment: Int, range: IntRange, provenance: VoiceWordCueProvenance, revision: Int) {
+                    if (provenance == VoiceWordCueProvenance.FORCED_ALIGNMENT) mapped.countDown()
+                }
+            }
+            withStreamingOutput(false, VoicePauseDuration.NATURAL, engine, observer) { output ->
+                BackpressurePcmTrack.allowWrites.set(false)
+                BackpressurePcmTrack.blockedWrites.set(0)
+                try {
+                    output.bindTimedSpokenRange { _, _, _, _ -> }
+                    output.speakWithFailure("hello voice.", KokoroVoice.HEART, {}, { failure, _ -> failures += failure })
+                    assertTrue("Acoustic metadata needs an accepted source/frame map", mapped.await(3, TimeUnit.SECONDS))
+                    assertTrue(awaitMainCondition { BackpressurePcmTrack.blockedWrites.get() >= 3 })
+                    assertFalse("The PCM callback must still be waiting for queue space", returned.get())
+                    assertTrue(failures.isEmpty())
+                    output.stop()
+                } finally {
+                    BackpressurePcmTrack.allowWrites.set(true)
+                }
+            }
+        }
+    }
+
+    @Test fun stoppingPlaybackKeepsBackgroundWorkDeferredUntilSynthesisRetires() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val cancelled = AtomicBoolean()
+        val engine = object : VoicePhraseEngine {
+            override val supportsStreaming = true
+            override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+            }
+            override fun resetCancellation() = Unit
+            override fun cancel() {
+                cancelled.set(true)
+            }
+            override fun close() = Unit
+        }
+        assertFalse(VoicePlaybackWork.hasActiveWork())
+        withStreamingOutput(false, VoicePauseDuration.NATURAL, engine) { output ->
+            try {
+                output.speakWithFailure("hello voice.", KokoroVoice.HEART, {}, { _, _ -> })
+                assertTrue("Accepted playback must defer background indexing", VoicePlaybackWork.hasActiveWork())
+                assertTrue(entered.await(3, TimeUnit.SECONDS))
+                output.stop()
+                assertTrue(cancelled.get())
+                assertTrue("Requesting cancellation does not retire the synthesis worker", VoicePlaybackWork.hasActiveWork())
+            } finally {
+                release.countDown()
+            }
+            assertTrue(awaitMainCondition { !VoicePlaybackWork.hasActiveWork() })
+        }
+        assertFalse(VoicePlaybackWork.hasActiveWork())
+    }
+
     @Test fun normalAudioRouteHasOneFinalBoundedFocusRecovery() {
         assertEquals(1_500L, voiceReplyFocusRetryDelay(3, android.media.AudioManager.MODE_NORMAL))
         assertEquals(null, voiceReplyFocusRetryDelay(4, android.media.AudioManager.MODE_NORMAL))

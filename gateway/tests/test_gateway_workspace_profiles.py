@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 from unittest import TestCase
+from unittest.mock import patch
 
 from desktop import development_profiles as profiles
 from desktop import repository_validation as setup
@@ -30,6 +31,49 @@ class PreparedProfileTests(TestCase):
             with self.subTest(name=name):
                 self.assertIn('/opt/gateway-kokoro-deps/' + name, profiles.ANDROID_TOOLS)
                 self.assertIn(digest, profiles.ANDROID_TOOLS)
+
+    def test_image_preparation_allows_android_export_and_returns_the_received_image_id(self):
+        head = 'a' * 40
+        def checkout(job, mirror, changes, root, cancel):
+            (root/'source.tar').touch()
+            (root/'gradlew').touch()
+            return root
+        with patch('v14.engineering_validation.materialize_checkout', side_effect=checkout):
+            for profile, minutes in ((profiles.ANDROID, 90), (profiles.PYTHON, 60), (profiles.NODE, 60)):
+                with self.subTest(profile=profile):
+                    digest = 'sha256:' + 'b' * 64
+                    def build(args, *, cancel, timeout, label):
+                        self.assertEqual(minutes * 60, timeout)
+                        Path(args[args.index('--iidfile') + 1]).write_text(digest)
+                    image = profiles.prepare_image(profile, 'fixture@sha256:' + 'c' * 64, None, head, None, run_build=build)
+                    self.assertEqual((digest, head), (image['image_id'], image['source_sha']))
+
+    def test_warmed_android_runtime_files_share_storage_and_preseeded_maven_remains_readable(self):
+        if not shutil.which('sh'):
+            self.skipTest('requires a POSIX shell')
+        prepare, finish = [line[4:] for line in profiles.ANDROID_WARM.splitlines()
+                           if line.startswith('RUN ') and '/opt/robolectric' in line]
+        for preseeded in (False, True):
+            with self.subTest(preseeded=preseeded), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                maven = root/'maven'/'repository'
+                public = root/'public'
+                if preseeded:
+                    maven.mkdir(parents=True)
+                    (maven/'existing').write_text('base')
+                def execute(command):
+                    command = command.replace('/opt/robolectric', '"$PUBLIC"').replace('/root/.m2', '"$MAVEN_HOME"')
+                    subprocess.run(['sh', '-eu', '-c', command], check=True,
+                                   env=dict(os.environ, PUBLIC=str(public), MAVEN_HOME=str(maven.parent)))
+                execute(prepare)
+                (maven/'runtime').write_text('verified')
+                execute(finish)
+                self.assertEqual('verified', (public/'runtime').read_text())
+                if preseeded:
+                    self.assertEqual('base', (maven/'existing').read_text())
+                    self.assertEqual('base', (public/'existing').read_text())
+                else:
+                    self.assertTrue((public/'runtime').samefile(maven/'runtime'))
 
     def test_each_profile_has_readable_commands_and_frozen_execution_image(self):
         with tempfile.TemporaryDirectory() as directory:

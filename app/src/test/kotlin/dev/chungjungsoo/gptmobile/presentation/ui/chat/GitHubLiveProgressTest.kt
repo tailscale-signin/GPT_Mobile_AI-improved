@@ -97,7 +97,7 @@ class GitHubLiveProgressTest {
         var timeline by mutableStateOf(listOf(line(summary, true), first))
         var colors by mutableStateOf(lightColorScheme())
         compose.mainClock.autoAdvance = false
-        compose.setContent { MaterialTheme(colorScheme = colors) { GitHubLiveProgressCard(timeline, "Fix the loading bar") } }
+        compose.setContent { MaterialTheme(colorScheme = colors) { GitHubLiveProgressCard(timeline, "Fix the loading bar", expanded = true) } }
         compose.mainClock.advanceTimeBy(1600)
         compose.onNodeWithText("Working in your repository").assertDoesNotExist()
         val title = compose.onNodeWithTag("github_activity_summary").fetchSemanticsNode()
@@ -143,6 +143,22 @@ class GitHubLiveProgressTest {
         compose.setContent { MaterialTheme { GitHubLiveProgressCard(emptyList(), "status") } }
         compose.onNodeWithText(dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.introduction("status")).assertExists()
         compose.onAllNodesWithTag("github_latest_preview").assertCountEquals(0)
+    }
+
+    @Test fun compactProgressShowsTheLatestFindingAndActionWithEarlierActivityAvailable() {
+        val earlier = "The workflow file is available."
+        val finding = "The signing step failed; the build is incomplete."
+        val current = "Reading the signing error"
+        val timeline = listOf(line(earlier, true), line("Inspecting the workflow"), line(finding, true), line(current))
+        compose.setContent { MaterialTheme { GitHubLiveProgressCard(timeline) } }
+        compose.onAllNodesWithTag("github_activity_summary").assertCountEquals(1)
+        compose.onNodeWithTag("github_activity_summary").assertTextEquals(finding)
+        compose.onNodeWithTag("github_latest_preview").assertTextEquals(current)
+        compose.onNodeWithText(earlier).assertDoesNotExist()
+        compose.onNodeWithTag("github_activity_show_earlier").performClick()
+        compose.onNodeWithText(earlier).assertExists()
+        compose.onNodeWithText("Inspecting the workflow").assertExists()
+        compose.onNodeWithTag("github_latest_preview").assertTextEquals(current)
     }
 
     @Test fun revealingEarlierRetainedActivityDoesNotAddLinePacingTime() {
@@ -198,7 +214,7 @@ class GitHubLiveProgressTest {
     @Test fun countersChangeInTheSameSingleLineRowsWithoutMovingOrDuplicatingThem() {
         var timeline by mutableStateOf(listOf(line("I will verify the checks and changed files.", true), line("Check 2/8"), line("Files 1/3")))
         compose.mainClock.autoAdvance = false
-        compose.setContent { MaterialTheme { GitHubLiveProgressCard(timeline) } }
+        compose.setContent { MaterialTheme { GitHubLiveProgressCard(timeline, expanded = true) } }
         compose.mainClock.advanceTimeBy(1600)
         val checks = compose.onNodeWithText("Check 2/8").fetchSemanticsNode()
         val files = compose.onNodeWithText("Files 1/3").fetchSemanticsNode()
@@ -222,7 +238,7 @@ class GitHubLiveProgressTest {
         val checks = line("Checks: 1/103 complete").copy(progressSequence = 1)
         val files = line("Files: 1/3 complete").copy(progressSequence = 2)
         var timeline by mutableStateOf(listOf(checks, files))
-        compose.setContent { MaterialTheme { GitHubLiveProgressCard(timeline) } }
+        compose.setContent { MaterialTheme { GitHubLiveProgressCard(timeline, expanded = true) } }
         val original = compose.onNodeWithText(checks.content).fetchSemanticsNode()
         val originalTop = original.boundsInRoot.top
         compose.onNodeWithTag("github_latest_preview").assertTextEquals(files.content)
@@ -467,7 +483,7 @@ class GitHubLiveProgressTest {
         val colors = lightColorScheme()
         compose.setContent {
             MaterialTheme(colorScheme = colors) {
-                Surface { Column(Modifier.width(320.dp)) { GitHubLiveProgressCard(timeline) } }
+                Surface { Column(Modifier.width(320.dp)) { GitHubLiveProgressCard(timeline, expanded = true) } }
             }
         }
         compose.mainClock.advanceTimeBy(1600)
@@ -500,7 +516,8 @@ class GitHubLiveProgressTest {
                         line("Searching the internet for relevant information."),
                         line("Examining source files."),
                         line("Waiting for the build checks.")
-                    )
+                    ),
+                    expanded = true
                 )
             }
         }

@@ -1,5 +1,12 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Natural GitHub summary previews
+
+- Open with the purpose of the current task instead of repeating a truncated request. Describe new findings and blockers in direct, concise sentences.
+- Show the latest substantive summary and current activity in the compact preview. Keep earlier activity available on expansion, and fold repeated read notices while preserving distinct targets.
+- Preserve model-authored wording, source identities, uncertainty, failures and structured check tables. A read response is described as a response until its source content is verified.
+- Natural GitHub summary previews have focused production-source JVM and host validation; full Android/Compose execution and physical-device presentation remain separate qualification.
+
 ## Benchmark startup and saved-run recovery
 
 - Validate explicit suite 15 JSON fixture contracts before dispatch. Preserve historical suite manifests and add **Run current suite** for a fresh retest with linked run identities.

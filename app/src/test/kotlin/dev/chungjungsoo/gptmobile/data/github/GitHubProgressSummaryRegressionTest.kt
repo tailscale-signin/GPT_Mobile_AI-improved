@@ -112,7 +112,9 @@ class GitHubProgressSummaryRegressionTest {
         progress.tick()
         val args = """{"issue_number":2432}"""
         complete(progress, "failed", "github_issue", args, "tool_failed")
-        assertTrue(progress.tick().filterIsInstance<ApiState.ActivitySummary>().single().text.contains("failed"))
+        val failed = progress.tick().filterIsInstance<ApiState.ActivitySummary>().single().text
+        assertTrue(failed.contains("couldn’t load issue #2432"))
+        assertFalse(failed.contains("fixed") || failed.contains("completed"))
 
         complete(progress, "unrelated", "github_issue", """{"issue_number":2435}""")
         clock = 45_000
@@ -358,7 +360,8 @@ class GitHubProgressSummaryRegressionTest {
         assertNotEquals(introduction.publicationId, transition.publicationId)
         assertFalse(transition.modelAuthored)
         assertEquals(null, transition.invocationId)
-        assertTrue(transition.text.contains("failed"))
+        assertEquals("I couldn’t read src/Reader.kt.", transition.text)
+        assertEquals(1, progress.summarySnapshot().failed)
         val selected = ApiState.ActivitySummary(
             "Reader.kt still needs its source read before I can inspect cancellation.",
             modelAuthored = true,

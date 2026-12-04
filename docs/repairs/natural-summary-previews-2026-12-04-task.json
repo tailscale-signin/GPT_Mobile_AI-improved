@@ -1,0 +1,71 @@
+{
+  "schema": "engineering-task-checkpoint.v1",
+  "task": "Natural, specific summary descriptions and activity previews",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "integration_branch": "feature/windows-native-benchmark-kit",
+  "integration_head_at_start": "fcacc68b0d812f6b96813a3208c30c4329851859",
+  "working_branch": "work/natural-summary-previews",
+  "parent_pr": 2651,
+  "intent": "Replace truncated prompt interpolation and repetitive machine notices with concise, task-aware previews and evidence-bound conversational summaries; preserve complete execution history and explicit result limits.",
+  "state": "implemented_pending_android_ci",
+  "acceptance": [
+    "No truncated user imperative is inserted into a canned opening sentence.",
+    "Known repeated review, PR and repository read notices coalesce without losing distinct targets or findings.",
+    "Routine non-table summaries use direct sentences instead of compulsory headings and labels.",
+    "Compact presentation prioritizes the latest substantive summary and current activity while older entries remain available.",
+    "Model-authored text, provenance, source identifiers, changed counts and uncertainty retain their meaning."
+  ],
+  "validation": {
+    "host_jvm": {
+      "passed": 125,
+      "failed": 0,
+      "record": "docs/repairs/evidence/natural-summary-previews-2026-12-04/host-validation.json",
+      "source_inputs_unchanged_after_integration": true
+    },
+    "kotlin_format": {
+      "tool": "ktlint 1.3.1",
+      "changed_kotlin_files_checked": 13,
+      "result": "passed"
+    },
+    "canonical_host": {
+      "command": "bash scripts/validate-local.sh fast",
+      "result": "passed",
+      "exit_code": 0,
+      "tests_run": 1206,
+      "tests_passed": 1199,
+      "tests_skipped": 7,
+      "tests_failed": 0,
+      "generated_references": "passed",
+      "generated_app_audit_inventory": "passed",
+      "android_regex": {
+        "literal_patterns": 2571,
+        "dynamic_patterns_skipped": 169,
+        "errors": 0
+      },
+      "resource_preflight": {
+        "xml_files": 38,
+        "result": "passed"
+      },
+      "integrated_parent_sha": "bf98cdef6950a19eb73f1ee6a80fb9a4e57e5c26"
+    },
+    "android_compose": {
+      "result": "not_run",
+      "reason": "No Android SDK in this host; required CI remains separate."
+    },
+    "independent_review": {
+      "result": "completed",
+      "corrections": [
+        "Preserve case-sensitive semantic targets during final adjacent coalescing.",
+        "Show only newest summary when compact history has no activity.",
+        "Keep generic source-read results at response scope without claiming acquired source bytes."
+      ]
+    }
+  },
+  "design": "docs/design/natural-summary-previews-2026-12-04.md",
+  "integrated_remote_head": "bf98cdef6950a19eb73f1ee6a80fb9a4e57e5c26",
+  "concurrent_changes_preserved": [
+    "bf98cdef6950a19eb73f1ee6a80fb9a4e57e5c26"
+  ]
+}

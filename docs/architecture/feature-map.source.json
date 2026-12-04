@@ -1714,7 +1714,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMcpRepositoryTool.kt",
         "gateway/v14/copilot_tasks.py",
-        "gateway/v14/agent_runs.py"
+        "gateway/v14/agent_runs.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubActivityLines.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/PublicProgressInstructionsTest.kt",
@@ -1740,18 +1741,19 @@
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
-        "Primary preview instructions remain outside the bounded repository snapshot and leave tool-free finalization; no extra remote narration call is added.",
-        "Publish completed public commentary with existing output lineage; never use private reasoning as progress text.",
-        "Each closed streamed preview is independent, bounded and owned by one model invocation; incomplete or mixed-origin blocks cannot publish.",
-        "New analysis can use already-read evidence; suppress repeated wording only within the same observed state and preserve new blockers and recoveries.",
-        "Issue and pull-request titles are descriptive data, not evidence of current failures or check counts.",
-        "Charts and exports preserve structured check counts, source identity and complete or incomplete captured coverage.",
-        "Routine summaries retain the existing 45-second first and 135-second follow-up cadence.",
-        "Only a bounded, call-bound immutable source capture can refresh preview repetition after a commit or result change; saved, negative, malformed or mismatched receipts do not gain current-source or completion authority.",
-        "Only admitted summaries receive a fresh opaque publication identity; the collector rejects replay before sequence allocation, preserves distinct same-text publications within one invocation and carries identity through display. Caller-supplied identities are overwritten without mutating the input.",
-        "Copilot previews name its bounded purpose and observed phase; preparation intent and opaque MCP responses do not prove cloud acceptance or completion.",
-        "Source-owned Copilot phase transitions drain before final-answer onset without bypassing public-state ownership validation, deduplication or privacy.",
-        "The optional agent adapter maps actual Copilot lifecycle states into its supported schema without changing selected backend or consent."
+        "Keep primary preview instructions outside bounded repository context, allow tool-free finalization, and add no remote narration call.",
+        "Publish completed public commentary with its output lineage; never expose private reasoning.",
+        "Each streamed preview must be closed, bounded and owned by one invocation; suppress incomplete or mixed-origin blocks.",
+        "New analysis may reuse read evidence; suppress repeated wording only in the same observed state, preserving blockers and recoveries.",
+        "Issue and PR titles describe subjects, not current failures or check counts.",
+        "Charts and exports keep structured counts, source identity and complete or incomplete captured coverage.",
+        "Keep routine summary cadence at 45 seconds initially and 135 seconds thereafter.",
+        "Only bounded, call-bound immutable source captures refresh repetition after commit/result changes. Saved, negative, malformed or mismatched receipts grant no current-source or completion authority.",
+        "Only admitted summaries get new opaque IDs. Reject replays before sequence allocation; preserve distinct same-text publications within one invocation through display. Replace supplied IDs without mutating input.",
+        "Copilot previews state bounded purpose and observed phase; intent and opaque MCP responses prove neither acceptance nor completion.",
+        "Drain source-owned Copilot phase transitions before final-answer onset while enforcing ownership, deduplication and privacy.",
+        "Map actual Copilot lifecycle states into the adapter schema without changing backend or consent.",
+        "Use task-aware prose without changing evidence scope. Show latest summary/activity with expandable history; coalesce only known notices and exact targets."
       ],
       "routing": {
         "role": "presentation",
@@ -3695,7 +3697,7 @@
         "Hold endpoints until input/EOS resolves source frontier including drained frames; never rewrite heard words/final intervals.",
         "Discard cancelled processors; slow tempo keeps duration ceilings. Residency ignores rate; factory identity rebinds rate callbacks.",
         "Per-device edits need explicit calibration. Hydrate saved values; idle edits await route, route loss clears comparison.",
-        "Volume defaults unity: 0–200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0–100%.",
+        "Volume defaults unity: 0\u2013200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0\u2013100%.",
         "Fresh/invalid/reset rate: 1.00x; retain finite saved rates. Independent benchmark playback stays unity gain."
       ],
       "routing": {
@@ -4127,11 +4129,11 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
+      "title": "Portuguese Android voices, experimental S\u00e3o Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
-        "São Miguel",
+        "S\u00e3o Miguel",
         "pt-PT",
         "PT-20",
         "Portuguese voice candidate",
@@ -4179,7 +4181,7 @@
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
         "Portuguese uses pinned verified assets and real CPU JNI, two voices, full local phonemes, bounded phrases, duration captions and one Sonic tempo owner.",
-        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Azores/S\u00e3o Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
         "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked."

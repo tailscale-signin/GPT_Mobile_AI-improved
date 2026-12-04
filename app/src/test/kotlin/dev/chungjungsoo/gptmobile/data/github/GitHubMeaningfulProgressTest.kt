@@ -54,7 +54,8 @@ class GitHubMeaningfulProgressTest {
         clock = 1000
         val failed = event("read-1", "tool_failed", sequence = 10)
         progress.observe(failed)
-        assertTrue(summaries(progress).single().text.contains("failed"))
+        assertEquals("I couldn’t read src/Reader.kt.", summaries(progress).single().text)
+        assertEquals(1, progress.summarySnapshot().failed)
         progress.observe(failed.copy(progress = failed.progress.copy(sequence = 11, message = "The display changed")))
         progress.observe(event("retry-1", "tool_failed", sequence = 12))
         clock = 2000

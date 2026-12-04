@@ -220,7 +220,9 @@ internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.da
     val sourcePositions = remember(timeline) { timeline.mapIndexed { index, item -> (item.progressSequence ?: item.content) to index }.toMap() }
     fun identity(item: dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem): Any =
         item.progressId ?: "summary:${sourcePositions[item.progressSequence ?: item.content] ?: item.content}"
-    var visibleEntries by remember(task, expanded) { androidx.compose.runtime.mutableIntStateOf(20) }
+    // Lead with the latest useful paragraph and current action. The activity
+    // disclosure retains earlier findings and the full projected history.
+    var visibleEntries by remember(task, expanded) { androidx.compose.runtime.mutableIntStateOf(if (expanded) 20 else 2) }
     // Saved history and rows revealed by "Show earlier" are already available;
     // reserve the entrance fade for new arrivals during this presentation.
     val seenEntries = remember(task) { lines.mapTo(mutableSetOf()) { identity(it) to it.statusSummary } }

@@ -205,7 +205,10 @@ internal class GitHubChatProgress(
         val transitions = pendingTransitions.values.toList()
         if (transitions.isEmpty()) return null
         val latest = transitions.takeLast(4)
-        val text = latest.joinToString("\n") { if (latest.size == 1) it.text else "- ${it.text}" } +
+        // Use the same public wording for immediate blockers and routine updates.
+        // Identity and reported evidence below remain bound to the original facts.
+        val descriptions = latest.map { GitHubRichSummaryPresentation.observationText(it.text) }
+        val text = (if (descriptions.size <= 2) descriptions.joinToString(" ") else descriptions.joinToString("\n") { "- $it" }) +
             if (transitions.size > latest.size) "\nAdditional blocker and recovery observations remain in activity details." else ""
         acknowledgeTransitions()
         summary = text

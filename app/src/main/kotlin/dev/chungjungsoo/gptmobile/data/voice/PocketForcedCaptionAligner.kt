@@ -40,8 +40,8 @@ internal class PocketForcedCaptionAligner private constructor(
         if (samples.size !in 1..PocketCaptionPolicy.MAX_PHRASE_FRAMES) return@synchronized PocketCaptionAlignment(PocketCaptionStatus.AUDIO_LIMIT)
         if (
             leadingContextFrames !in 0..VOICE_PCM_SAMPLE_RATE / 2 ||
-                trailingContextFrames !in 0..VOICE_PCM_SAMPLE_RATE / 2 ||
-                leadingContextFrames.toLong() + trailingContextFrames >= samples.size
+            trailingContextFrames !in 0..VOICE_PCM_SAMPLE_RATE / 2 ||
+            leadingContextFrames.toLong() + trailingContextFrames >= samples.size
         ) {
             return@synchronized PocketCaptionAlignment(PocketCaptionStatus.INVALID_TIMING)
         }

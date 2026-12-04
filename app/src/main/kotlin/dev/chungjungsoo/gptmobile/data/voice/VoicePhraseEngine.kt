@@ -148,6 +148,9 @@ internal interface VoicePhraseEngineFactory {
     val preparationTimeoutMs: Long get() = 30_000
     val requiresKokoroAssets: Boolean get() = true
 
+    /** Cached availability of the acoustic word timer selected by this factory. */
+    val hasAcousticWordTiming: Boolean get() = false
+
     /** A failed native destructor cannot authorize a replacement owner or model removal. */
     val nativeCleanupPending: Boolean get() = false
     fun isReady(): Boolean = true

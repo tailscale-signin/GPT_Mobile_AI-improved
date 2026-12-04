@@ -16,11 +16,17 @@ data class VoiceCaptionTiming(
     val routeEpoch: Long = 0,
     val bufferedEndFrame: Long = wordEndFrame,
     val cueProvenance: VoiceWordCueProvenance = VoiceWordCueProvenance.NATIVE_DURATION,
-    val reconcilesEstimate: Boolean = false
+    val reconcilesEstimate: Boolean = false,
+    val acousticWordTimingSelected: Boolean = false
 ) {
     init {
         require(sampleRate > 0 && wordStartFrame >= 0 && wordEndFrame >= wordStartFrame && presentedFrame >= 0)
     }
+
+    /** The reader uses the observed audio frame. Queued PCM and animation time cannot select a word. */
+    internal fun showsSpokenWord(): Boolean = presentedFrame in wordStartFrame until wordEndFrame &&
+        cueProvenance != VoiceWordCueProvenance.SYNTHESIS_SEGMENT &&
+        !(acousticWordTimingSelected && cueProvenance == VoiceWordCueProvenance.ESTIMATED)
 
     /** A source correction must describe the word at the observed presentation position. */
     internal fun authorizesSourceCorrection(): Boolean = reconcilesEstimate &&

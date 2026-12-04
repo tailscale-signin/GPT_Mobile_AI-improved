@@ -26,6 +26,32 @@ class PocketCaptionCaptureTest {
     }
 
     @Test
+    fun incrementalAlignmentRecoversMissingLeadingMiddleAndFinalWordsWithTheirAudio() {
+        val windows = mutableListOf<Window>()
+        val pcm = FloatArray(40_000) { it / 40_000f }
+        val text = "Olá café. Já voltou. Até logo."
+        PocketCaptionCapture(true, { part, byte, frame, audio -> windows += Window(part, byte, frame, audio) }, { error(it.name) }, acousticContextFrames = 1_000).use { capture ->
+            fun cue(word: String, start: Long, end: Long): VoiceWordCue {
+                val offset = text.substringBefore(word).toByteArray().size
+                return VoiceWordCue(offset, offset + word.toByteArray().size, start, end)
+            }
+            capture.appendText(text.substringBefore(" voltou"))
+            capture.accept(VoicePcmChunk(pcm.copyOfRange(0, 18_000), wordCues = listOf(cue("café.", 8_000, 16_000))))
+            capture.appendText(" voltou. Até logo.")
+            capture.accept(VoicePcmChunk(pcm.copyOfRange(18_000, 40_000), wordCues = listOf(cue("voltou.", 24_000, 30_000))))
+            capture.finish()
+        }
+        assertEquals(text, windows.joinToString("") { it.text })
+        assertEquals(listOf("Olá café.", " Já voltou.", " Até logo."), windows.map { it.text })
+        assertEquals(listOf(0, "Olá café.".toByteArray().size, "Olá café. Já voltou.".toByteArray().size), windows.map { it.startByte })
+        assertEquals(listOf(0L, 15_000L, 29_000L), windows.map { it.startFrame })
+        for (window in windows) {
+            val start = window.startFrame.toInt()
+            assertArrayEquals(pcm.copyOfRange(start, start + window.samples.size), window.samples, 0f)
+        }
+    }
+
+    @Test
     fun incrementalUnicodeWordsUseExactCopiedPcmWithoutSplittingSynthesisInput() {
         val windows = mutableListOf<Window>()
         val capture = PocketCaptionCapture(true, { text, byte, frame, samples -> windows += Window(text, byte, frame, samples) }, { error(it.name) })

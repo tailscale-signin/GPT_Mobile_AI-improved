@@ -89,14 +89,41 @@ class MediaPipeWordCueMapperTest {
         assertEquals(listOf(VoiceWordCue(6, 8, 4_800, 7_200, VoiceWordCueProvenance.ESTIMATED)), cues)
     }
 
-    @Test fun futureCueWaitsForAudioAndOverlappingUpdatedSpansAreNotRepeated() {
+    @Test fun futureCueWaitsForAudioAndOnlyTheUncontestedPartOfTheNextWordIsPublished() {
         val mapper = MediaPipeWordCueMapper("one two")
         val first = WordTimestamp("one", 0, 3, 0f, .5f)
         assertEquals(listOf(VoiceWordCue(0, 3, 0, 1_000, finalEnd = false)), mapper.accept(listOf(first), 1_000))
         assertTrue(mapper.accept(listOf(first), 1_000).isEmpty())
         assertEquals(listOf(VoiceWordCue(0, 3, 0, 12_000)), mapper.accept(emptyList(), 12_000))
         assertTrue(mapper.accept(listOf(first.copy(endChar = 4, startSec = .5f, endSec = .6f)), 14_400).isEmpty())
-        assertTrue(mapper.accept(listOf(WordTimestamp("two", 4, 7, .4f, .6f)), 14_400).isEmpty())
+        val overlap = WordTimestamp("two", 4, 7, .4f, .6f)
+        assertEquals(listOf(VoiceWordCue(4, 7, 12_000, 14_400)), mapper.accept(listOf(overlap), 14_400))
+        assertTrue(mapper.accept(listOf(overlap), 14_400).isEmpty())
+    }
+
+    @Test fun adjacentOverlappingWordsHoldTheirFullRemainingIntervalsOnPlaybackAndReplay() {
+        repeat(2) {
+            val text = "one two three"
+            val mapper = MediaPipeWordCueMapper(text)
+            val frames = VoiceStreamFrames(text)
+            val captions = VoicePcmCaptions()
+            val words = listOf(
+                WordTimestamp("one", 0, 3, .1f, .5f),
+                WordTimestamp("two", 4, 7, .4f, .8f),
+                WordTimestamp("three", 8, 13, .75f, 1f)
+            )
+            var generated = 0
+            for (end in listOf(4_000, 13_000, 14_000, 20_000, 24_000)) {
+                val pcm = VoicePcmChunk(FloatArray(end - generated) { .2f }, wordCues = mapper.accept(words, end.toLong()))
+                captions.appendStream(0, text, 0, frames.accept(pcm), pcm.samples.size)
+                generated = end
+            }
+            frames.finish()
+            for ((frame, range) in listOf(2399L to null, 2400L to 0..2, 11999L to 0..2, 12000L to 4..6, 19199L to 4..6, 19200L to 8..12, 23999L to 8..12, 24000L to IntRange.EMPTY)) {
+                captions.consumed(frame)
+                assertEquals("frame=$frame", range, captions.active()?.range)
+            }
+        }
     }
 
     @Test fun truncatedEstimateClosesAtTheLastProducedFrameAndFutureWordsStayUnpublished() {

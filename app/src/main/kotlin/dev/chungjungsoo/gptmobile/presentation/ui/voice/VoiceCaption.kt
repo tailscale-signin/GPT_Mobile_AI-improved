@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionTiming
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
@@ -13,6 +14,11 @@ internal data class VoiceCaption(val text: String, val speaker: String, val live
         speaker == "AI reply" && lastSpoken >= 0 -> lastSpoken
         speaking || preview -> 0
         else -> text.length
+    }
+
+    fun playbackWord(observed: IntRange?, words: List<IntRange>, timing: VoiceCaptionTiming?): IntRange? {
+        if (timing?.showsSpokenWord() == false) return null
+        return highlightRange(observed, words)
     }
 
     /** Speech engines may report a phrase. Never illuminate more than one spoken word. */

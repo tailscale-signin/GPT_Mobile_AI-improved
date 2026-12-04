@@ -95,7 +95,10 @@ internal class PocketCaptionCapture(
             }
             val enough = group.size == PocketCaptionPolicy.MAX_PHRASE_WORDS || punctuationEnd != null || earlyEnd != null || selected !== group.last()
             if (!enough && !final) break
-            val coreStart = maxOf(submittedFrame, first.startFrame)
+            // Streaming SDK metadata can skip a source word entirely. Give the aligner
+            // that text and its audio, including when the only cue belongs to a later word.
+            val missingPrefix = first.startByte > submittedByte && text(submittedByte, first.startByte)?.isNotBlank() == true
+            val coreStart = if (missingPrefix) submittedFrame else maxOf(submittedFrame, first.startFrame)
             // The SDK's end is an estimate, not an acoustic cut. Wait only on the
             // copied analysis path for real trailing PCM, never on the speech path.
             val contextEnd = selected.endFrame + acousticContextFrames
@@ -107,10 +110,12 @@ internal class PocketCaptionCapture(
                 (coreStart - acousticContextFrames).coerceAtLeast(0)
             }
             val lastGroup = final && selected == words.lastEntry().value
-            val end = if (lastGroup) frames else minOf(frames, contextEnd)
+            val sourceSize = synchronized(this) { source.size() }
+            val hasTail = lastGroup && selected.endByte < sourceSize && text(selected.endByte, sourceSize)?.isNotBlank() == true
+            val end = if (lastGroup && !hasTail) frames else minOf(frames, contextEnd)
             // The SDK can omit words. For known input, include the entire source prefix
             // and let the acoustic model decide whether it matches this PCM window.
-            flush(if (sealedPhrase) submittedByte else first.startByte, selected.endByte, start, end)
+            flush(if (sealedPhrase || missingPrefix) submittedByte else first.startByte, selected.endByte, start, end)
             submittedByte = selected.endByte
             submittedFrame = selected.endFrame
             words.headMap(submittedByte).clear()
@@ -129,10 +134,12 @@ internal class PocketCaptionCapture(
             } else {
                 flush(submittedByte, size, start, frames)
             }
-        } else if (sourceWordTiming && words.isNotEmpty()) {
-            drainReady(final = true)
-        } else if (submittedByte == 0) {
-            flush(0, size, 0, frames)
+        } else {
+            if (sourceWordTiming) drainReady(final = true)
+            if (submittedByte < size && submittedFrame < frames && text(submittedByte, size)?.isNotBlank() == true) {
+                val start = (submittedFrame - acousticContextFrames).coerceAtLeast(0)
+                flush(submittedByte, size, start, frames)
+            }
         }
     }
 

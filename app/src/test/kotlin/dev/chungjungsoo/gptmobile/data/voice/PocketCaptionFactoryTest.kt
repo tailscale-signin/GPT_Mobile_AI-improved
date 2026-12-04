@@ -90,6 +90,7 @@ class PocketCaptionFactoryTest {
             assertTrue(benchmark.residentIdentity.contains(PocketForcedAlignmentModelStore.MODEL_SHA256))
             assertTrue(benchmark.residentIdentity.contains(PocketForcedAlignmentModelStore.TOKENS_SHA256))
             assertFalse(forced.isReady())
+            assertFalse(ordinary.hasAcousticWordTiming)
         } finally {
             scope.cancel()
         }
@@ -143,6 +144,7 @@ class PocketCaptionFactoryTest {
                     admission += resident
                     false
                 }
+                assertTrue(factory.hasAcousticWordTiming)
                 factory.create(files.root, "unused", 2).use { engine ->
                     engine.setCaptionAlignmentEnabled(true)
                     val cues = mutableListOf<VoiceWordCue>()
@@ -285,6 +287,7 @@ class PocketCaptionFactoryTest {
                 }
             }.use {
                 val factory = mediaPipeSpeechBenchmarkFactory(models, captions, configuration, VoiceSpeechBackend.POCKET_CPU)
+                assertEquals(installed, factory.hasAcousticWordTiming)
                 val measurement = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.POCKET_CPU, 0, nanoTime = now::get)
                 // This is the actual benchmark's factory type and preparation-observer attachment.
                 factory.playbackMeasurement = measurement

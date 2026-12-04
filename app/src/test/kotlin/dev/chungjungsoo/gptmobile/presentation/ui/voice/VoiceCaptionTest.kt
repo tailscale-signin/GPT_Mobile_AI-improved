@@ -1,8 +1,10 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionTiming
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
+import dev.chungjungsoo.gptmobile.data.voice.VoiceWordCueProvenance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -72,6 +74,24 @@ class VoiceCaptionTest {
 
     @Test fun emptyRecognitionDoesNotResurfaceTheLastReply() {
         assertNull(VoiceCaption.from(VoiceState(phase = VoicePhase.LISTENING, reply = "An old answer")))
+    }
+
+    @Test fun playbackWordUsesTheWholePresentedIntervalAndClearsAtItsEnd() {
+        val caption = VoiceCaption("Say go go.", "AI reply", true)
+        val words = caption.wordRanges()
+        val cue = VoiceCaptionTiming("replay", 100, 200, 100, 24_000, 1, true, bufferedEndFrame = 2_000)
+        for (frame in listOf(99L, 100L, 101L, 199L, 200L, 201L)) {
+            val expected = (4..5).takeIf { frame in 100L..199L }
+            assertEquals(expected, caption.playbackWord(4..5, words, cue.copy(presentedFrame = frame)))
+        }
+        assertEquals(4..5, caption.playbackWord(4..5, words, cue.copy(playing = false)))
+        assertEquals(7..8, caption.playbackWord(7..8, words, cue.copy(wordStartFrame = 200, wordEndFrame = 220, presentedFrame = 200)))
+        assertNull(caption.playbackWord(0..8, words, cue.copy(cueProvenance = VoiceWordCueProvenance.SYNTHESIS_SEGMENT)))
+        val earlyGuess = cue.copy(cueProvenance = VoiceWordCueProvenance.ESTIMATED, acousticWordTimingSelected = true)
+        assertNull(caption.playbackWord(7..8, words, earlyGuess))
+        assertEquals(4..5, caption.playbackWord(4..5, words, earlyGuess.copy(cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT)))
+        assertEquals(7..8, caption.playbackWord(7..8, words, earlyGuess.copy(acousticWordTimingSelected = false)))
+        assertEquals(4..5, caption.playbackWord(4..5, words, null))
     }
 
     @Test fun highlightingRequiresAnObservedRangeInsideTheReply() {

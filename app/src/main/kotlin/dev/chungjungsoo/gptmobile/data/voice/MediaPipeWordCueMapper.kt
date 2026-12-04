@@ -68,8 +68,8 @@ internal class MediaPipeWordCueMapper(
             val open = openPrefix
             if (open != null && start == open.startByte) {
                 if (end != open.endByte) continue
-                if (startFrame == open.startFrame && endFrame >= open.endFrame) {
-                    pending[start] = next
+                if (maxOf(startFrame, lastEndFrame) == open.startFrame && endFrame >= open.endFrame) {
+                    pending[start] = next.copy(startFrame = open.startFrame)
                     openCorrection = null
                 } else {
                     // Metadata can precede its audio. Retain this correction even when
@@ -129,11 +129,14 @@ internal class MediaPipeWordCueMapper(
         } while (revisedAny && corrections.isNotEmpty())
         val entries = pending.entries.iterator()
         while (entries.hasNext()) {
-            val cue = entries.next().value
-            if (cue.startByte < lastEndByte || cue.startFrame < lastEndFrame) {
+            val candidate = entries.next().value
+            if (candidate.startByte < lastEndByte || candidate.endFrame <= lastEndFrame) {
                 entries.remove()
                 continue
             }
+            // Adjacent SDK estimates can overlap. Preserve the preceding word through its
+            // accepted end and retain the audible remainder of the following word.
+            val cue = if (candidate.startFrame < lastEndFrame) candidate.copy(startFrame = lastEndFrame) else candidate
             if (cue.startFrame >= availableFrames) break
             if (cue.endFrame > availableFrames) {
                 val prefix = cue.copy(endFrame = availableFrames, finalEnd = false)

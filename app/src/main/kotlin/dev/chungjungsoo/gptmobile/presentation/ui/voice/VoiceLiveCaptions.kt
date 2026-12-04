@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -94,8 +95,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
     val words = remember(caption.text) { wordCache.update(caption) }
     val phrase = spokenRange?.takeIf { speaking && timing?.cueProvenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT && !it.isEmpty() }
     val active = when {
-        phrase != null -> null
-        speaking -> caption.highlightRange(spokenRange, words)
+        speaking -> caption.playbackWord(spokenRange, words, timing)
         caption.live && caption.speaker == "You" -> recognition?.timings?.lastOrNull()?.range ?: words.lastOrNull()
         else -> null
     }
@@ -138,9 +138,15 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         val motion = remember { VoiceCaptionMotion(target) }
         val highlights = remember { VoiceCaptionHighlights() }
         val motionLease = remember(motion) { VoiceCaptionAnimationLease(motion::playing) }
-        val highlightLease = remember(highlights) { VoiceCaptionAnimationLease(highlights::playing) }
         val drawnPosition = remember { mutableFloatStateOf(target) }
         val frameNanos = remember { mutableLongStateOf(0L) }
+        // Draw reply emphasis from the current playback observation in this composition.
+        // A short word must not wait for (or be cancelled by) the scrolling animation.
+        val reply = caption.speaker == "AI reply"
+        val replyHighlights by rememberUpdatedState(remember(active) { active?.let { listOf(VoiceCaptionHighlight(it, true, 1f)) }.orEmpty() })
+        val visibleHighlights = remember(reply, highlights) {
+            { if (reply) replyHighlights else highlights.visible(frameNanos.longValue) }
+        }
         var previousLines by remember { mutableStateOf(emptyList<VoiceCaptionLine>()) }
 
         fun move(pixels: Float): Float {
@@ -165,7 +171,6 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                 else -> timing?.playing != false
             }
             motionLease.observe(playbackMoving, timing?.observedAtNanos?.takeUnless { manualMotion }, now)
-            highlightLease.observe(timing?.playing != false, timing?.observedAtNanos, now)
             if (previousLines !== lines) {
                 val current = motion.sample(now).position
                 val mapped = captionReflowPosition(previousLines, lines, current)
@@ -176,16 +181,9 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
             val wordMs = timing?.let { captionWordMotionDurationMs(it.wordStartFrame, it.wordEndFrame, it.frameAt(now), it.sampleRate) } ?: 320
             motion.retarget(reader.position(liveLine, lastLine), now, animate && reader.following, wordMs)
             if (timing != null && reader.following && animate) motion.refreshClock(now, wordMs)
-            val onset = timing?.let {
-                captionWordOnsetNanos(it.wordStartFrame, it.wordEndFrame, it.presentedFrame, it.bufferedEndFrame, it.sampleRate, it.observedAtNanos, now, it.playing)
-            } ?: now
-            val wordNanos = timing?.takeIf { it.sampleRate > 0 && it.wordEndFrame > it.wordStartFrame }
-                ?.let { (it.wordEndFrame - it.wordStartFrame) * 1_000_000_000L / it.sampleRate }
-            highlights.update(active, onset, now, animate && timing == null, wordNanos)
-            if (timing != null) highlights.refreshClock(active, onset, now)
+            if (!reply) highlights.update(active, now, now, animate)
             do {
                 motionLease.frame(now)
-                highlightLease.frame(now)
                 frameNanos.longValue = now
                 drawnPosition.floatValue = motion.sample(now).position.coerceIn(0f, lastLine.toFloat())
                 if (!motion.moving(now) && !highlights.animating(now)) break
@@ -227,8 +225,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                                 measurer = measurer,
                                 ink = ink,
                                 accent = accent,
-                                highlights = highlights,
-                                nowNanos = { frameNanos.longValue },
+                                visibleHighlights = visibleHighlights,
                                 modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                                     .height(with(density) { (lineHeight * 2).toDp() })
                                     .graphicsLayer {

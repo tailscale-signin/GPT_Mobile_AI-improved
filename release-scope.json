@@ -2793,7 +2793,9 @@
     ".github/workflows/build-apk.yml",
     ".github/workflows/marketplace-contracts.yml",
     ".github/workflows/ui-review-apk.yml",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDeclarations.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDeclarations.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionDrawnLine.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

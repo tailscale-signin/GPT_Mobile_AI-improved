@@ -98,6 +98,13 @@ internal class MediaPipeVoicePhraseEngineFactory(
     private val useForcedAlignment = engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL ||
         engine == MediaPipeSpeechEngine.POCKET &&
         forcedAlignmentModelStore?.isReady() == true
+    override val hasAcousticWordTiming: Boolean
+        get() = when {
+            !isPocket -> false
+            useForcedAlignment -> forcedAlignmentAdmission != null && forcedAlignmentModelStore?.isReady() == true
+            else -> captionModelStore?.isReady() == true
+        }
+
     private val captionIdentity = if (isPocket) {
         val alignment = when {
             useForcedAlignment && forcedAlignmentModelStore != null ->

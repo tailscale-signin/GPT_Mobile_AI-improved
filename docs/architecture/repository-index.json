@@ -201,6 +201,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationTestMode.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceLevel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligencePlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInteractionComparison.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInteractionMeasurement.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInventoryObservation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInventoryQuery.kt",

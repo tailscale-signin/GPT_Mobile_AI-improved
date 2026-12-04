@@ -37,6 +37,10 @@ internal object GitHubRunIncident {
             failed.string("tool")?.githubOperationFamily()?.takeIf { it.matches(Regex("github_[a-z_]{1,32}")) }?.let { put("operation", it) }
             (failed?.get("arguments") as? JsonObject).string("action")?.takeIf { it.matches(Regex("[a-z_]{1,32}")) }?.let { put("action", it) }
             transport.string("pr_read_stage")?.takeIf { it in GitHubPrReadStage.stages }?.let { put("pr_read_stage", it) }
+            if (transport.string("pr_failure_phase") == "DECODE") put("pr_failure_phase", "DECODE")
+            (transport?.get("pr_completed_stages") as? kotlinx.serialization.json.JsonArray)?.let { steps ->
+                put("pr_completed_stages", kotlinx.serialization.json.JsonArray(steps.filter { it is JsonPrimitive && it.isString && it.content in GitHubPrReadStage.stages }.distinct().take(GitHubPrReadStage.stages.size)))
+            }
             for (field in listOf("observed_pr_base_sha", "observed_pr_head_sha")) transport.string(field)?.takeIf(revision::matches)?.let { put(field, it) }
             ((transport?.get("last_http_status") ?: transport?.get("http_status")) as? JsonPrimitive)?.intOrNull?.takeIf { it in 100..599 }?.let { put("http_status", it) }
         }

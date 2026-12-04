@@ -31,6 +31,34 @@ class GitHubInteractionAuditTest {
         assertEquals("WINDOW_OPEN", GitHubExecutionLimits.withDecisionWaits(waiting, null, 63000, true).observation)
     }
 
+    @Test fun comparisonUsesBuildAndPreviousHeadOnlyWithinTheVerifiedRepository() {
+        val installed = "a".repeat(40)
+        val previous = "b".repeat(40)
+        val head = "c".repeat(40)
+        val base = "d".repeat(40)
+        fun receipt(sha: String, sourceRepo: String) = json("""{"success":true,"runtime_identity":{"identity_source":"RUNNING_PROCESS_BUILD_CONFIG","app_source_sha":"$installed","app_source_repository":"$sourceRepo"},"result":{"pull_request":{"head":{"sha":"$sha","repo":{"full_name":"o/r"}},"base":{"sha":"$base","repo":{"full_name":"o/r"}}}}}""")
+        val old = receipt(previous, "o/r")
+        fun plan(sourceRepo: String, acquire: Boolean): GitHubInteractionComparison.Result {
+            val current = receipt(head, sourceRepo)
+            return GitHubInteractionComparison.plan("Audit this GitHub interaction", listOf(old, current), current, head, base, "o/r", "binding", emptyMap(), acquire, { true }) { name, arguments, _ ->
+                dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall("next", name, arguments)
+            }
+        }
+        assertEquals(JsonPrimitive(installed), plan("o/r", true).next?.arguments?.get("base_sha"))
+        assertEquals(JsonPrimitive(previous), plan("other/repo", true).next?.arguments?.get("base_sha"))
+        val historical = plan("o/r", false)
+        assertEquals(listOf(JsonPrimitive(installed), JsonPrimitive(previous)), historical.observations.map { it["base_sha"] })
+        assertEquals(null, historical.next)
+    }
+
+    @Test fun expiredProgressAndRenewalActionAreStableUntilTheGrantChanges() {
+        val contract = json("""{"binding":"binding","request_digest":"request","source_message_id":1,"deadline_at_ms":61000}""")
+        val id = GitHubExecutionLimits.expiredCheckpointKey(contract, null)
+        assertEquals(id, GitHubExecutionLimits.expiredCheckpointKey(JsonObject(contract.toMap()), null))
+        assertFalse(id == GitHubExecutionLimits.expiredCheckpointKey(contract, json("""{"grant_message_id":8,"deadline_at_ms":121000}""")))
+        assertTrue(GitHubExecutionLimits.isExpiredFailure(GitHubExecutionLimits.expiredTaskFailure().message))
+    }
+
     @Test fun compactIncidentJoinsOnlyItsRunAndOmitsFreeformContent() {
         val rows = listOf(
             json("""{"source_run_id":"r","trusted":true,"success":true,"receipt_id":"first"}"""),

@@ -1438,6 +1438,27 @@ internal class GitHubEvidenceBook(
         if (sourceRunId != null && explained["task_outcome"] in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("PARTIAL"), JsonPrimitive("INTERRUPTED"), JsonPrimitive("FAILED"))) {
             save(GitHubRunIncident.key(sourceRunId), GitHubRunIncident.project(sourceRunId, now(), receipts.values, explained))
         }
+        if ((explained["stop_reason"] as? JsonObject)?.get("code") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) {
+            val contract = taskContract ?: taskJournal.read()
+            if (contract != null) {
+                val id = GitHubExecutionLimits.expiredCheckpointKey(contract, deadlineGrant)
+                if (load(id) == null) {
+                    val count = GitHubWorkMeasurement.from(explained)
+                    save(
+                        id,
+                        buildJsonObject {
+                            put("schema", "github.expired-progress.v1")
+                            put("binding", binding)
+                            contract["request_digest"]?.let { put("request_digest", it) }
+                            if (count.assessed) {
+                                put("verified", count.passing)
+                                put("required", count.required)
+                            }
+                        }
+                    )
+                }
+            }
+        }
         // A terminal page can land after the last planning checkpoint. Mirror the
         // receipt-fenced final cursor so reopening the checklist uses that same page.
         val finalChecklist = explained["test_checklist"] as? JsonObject
@@ -1532,7 +1553,7 @@ internal class GitHubEvidenceBook(
         private const val SIMPLE_RECEIPT_MAX_BYTES = 1_400_000
         private const val ORIGINAL_RECEIPT_MAX_BYTES = 8 * 1024 * 1024
 
-        fun currentSnapshot(id: String): Boolean = id.matches(Regex("(?:verification|incident|checklist|answer|answer_useful|claim_extraction|fixture_classification|task_refinement)_current_[a-f0-9]{24}"))
+        fun currentSnapshot(id: String): Boolean = id.matches(Regex("(?:verification|incident|deadline_progress|checklist|answer|answer_useful|claim_extraction|fixture_classification|task_refinement)_current_[a-f0-9]{24}"))
 
         /** Preparing a verdict does not prove that its visible delivery completed. */
         fun publishedChecklistDigest(checkpoint: JsonObject?): JsonPrimitive? =

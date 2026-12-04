@@ -59,8 +59,20 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
                 val snapshot = "github-evidence:$binding:verification_current_$suffix"
                 val verdict = protectedSynthesisCheckpoint(snapshot)?.takeIf { it["binding"] == kotlinx.serialization.json.JsonPrimitive(binding) }
                 val contract = protectedSynthesisCheckpoint(key)?.takeIf { it["binding"] == kotlinx.serialization.json.JsonPrimitive(binding) }
-                val measurement = dev.chungjungsoo.gptmobile.data.github.GitHubWorkMeasurement.from(verdict, dao.taskSnapshotRunState(chatId, snapshot, key))
-                measurement.copy(timing = gitHubWorkTiming(chatId, binding, contract, decisions, measurement, dao.get(snapshot)?.updatedAt, observedAtMillis))
+                val runState = dao.taskSnapshotRunState(chatId, snapshot, key)
+                val measurement = dev.chungjungsoo.gptmobile.data.github.GitHubWorkMeasurement.from(verdict, runState)
+                val snapshotRecord = dao.get(snapshot)
+                val incidentAvailable = if (runState in setOf("BLOCKED", "PARTIAL", "FAILED", "INTERRUPTED", "EVIDENCE_MISSING")) {
+                    val run = snapshotRecord?.runId ?: dao.get(key)?.runId
+                    val incident = run?.let { protectedSynthesisCheckpoint("github-evidence:$binding:" + dev.chungjungsoo.gptmobile.data.github.GitHubRunIncident.key(it)) }
+                    run != null &&
+                        incident?.get("schema") == kotlinx.serialization.json.JsonPrimitive("github.run-incident.v1") &&
+                        incident["run_id"] == kotlinx.serialization.json.JsonPrimitive(run) &&
+                        (incident["stop_reason"] != null || incident["error_code"] != null)
+                } else {
+                    null
+                }
+                measurement.copy(timing = gitHubWorkTiming(chatId, binding, contract, decisions, measurement, snapshotRecord?.updatedAt, observedAtMillis), terminalIncidentAvailable = incidentAvailable)
             } else {
                 dev.chungjungsoo.gptmobile.data.github.GitHubWorkMeasurement.from(null)
             }
@@ -162,7 +174,7 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
             val runs = database.agentPersistenceDao()
             val run = runs.rawRecoveryRun(runId) ?: return@withMeasuredCheckpointTransaction false
             val message = runs.rawRecoveryMessage(run.assistantMessageId) ?: return@withMeasuredCheckpointTransaction false
-            if (run.chatId != chatId || message.chatId != chatId || message.currentRunId != runId || message.ownershipFence != run.ownershipFence) return@withMeasuredCheckpointTransaction false
+            if (run.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal || run.chatId != chatId || message.chatId != chatId || message.currentRunId != runId || message.ownershipFence != run.ownershipFence) return@withMeasuredCheckpointTransaction false
             val id = "github-window:$binding:$grant"
             val previous = dao.get(id)
             if (previous != null) {
@@ -170,7 +182,8 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
                 if (previous.runId == runId) return@withMeasuredCheckpointTransaction true
                 val prior = previous.runId?.let { runs.rawRecoveryRun(it) } ?: return@withMeasuredCheckpointTransaction false
                 val priorRequest = previous.payload.toIntOrNull() ?: return@withMeasuredCheckpointTransaction false
-                if (prior.status !in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal ||
+                if (prior.status == dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.WAITING_FOR_APPROVAL ||
+                    prior.status !in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal ||
                     request < priorRequest ||
                     request == priorRequest &&
                     prior.status != dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.INTERRUPTED

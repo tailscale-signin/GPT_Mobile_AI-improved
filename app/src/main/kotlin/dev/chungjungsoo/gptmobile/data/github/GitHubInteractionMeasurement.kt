@@ -15,6 +15,34 @@ internal object GitHubInteractionMeasurement {
     private fun JsonObject?.time(field: String) = (this?.get(field) as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
     private val receiptId = Regex("ev_[a-f0-9]{24}")
 
+    fun description(tasks: List<GitHubWorkMeasurement>): String? {
+        val measured = tasks.mapNotNull { task -> task.interaction?.let { task to it } }
+        if (measured.isEmpty()) return null
+        val expired = measured.count { (_, row) -> row["accepted_window_expired"] == JsonPrimitive(true) }
+        val eligible = measured.filter { (_, row) -> row["eligibility"] == JsonPrimitive("ACCEPTED_TASK") }
+        val complete = eligible.filter { (_, row) -> row["retention"] == JsonPrimitive("COMPLETE") }
+        val calls = complete.sumOf { (_, row) -> row.time("dispatched_calls") ?: 0L }
+        val duplicates = complete.sumOf { (_, row) -> row.time("duplicate_reads") ?: 0L }
+        val reads = complete.sumOf { (_, row) -> row.time("normalized_reads") ?: 0L }
+        val first = complete.mapNotNull { (_, row) -> row.time("time_to_first_observed_verification_ms") }.sorted()
+        val incidents = tasks.mapNotNull { it.terminalIncidentAvailable }
+        return buildString {
+            append("Verified delivery on ${eligible.count { (task, _) -> task.completed }} of ${eligible.size} eligible measured tasks. $expired expired windows.")
+            if (measured.size < tasks.size) append(" ${tasks.size - measured.size} tasks have no interaction measurement.")
+            if (reads > 0) append(" $duplicates repeated reads across $reads normalized read calls.")
+            if (calls > 0) {
+                val criteria = complete.sumOf { (_, row) -> (row["verified_criterion_ids"] as? JsonArray)?.size ?: 0 }
+                append(" ${String.format(java.util.Locale.ROOT, "%.1f", 10.0 * criteria / calls)} distinct criteria first verified per ten calls across ${complete.size} tasks with complete receipts.")
+            }
+            if (first.isNotEmpty()) {
+                val middle = first.size / 2
+                val median = if (first.size % 2 == 1) first[middle] else first[middle - 1] + (first[middle] - first[middle - 1]) / 2
+                append(" Median time to first observed verification was ${median / 1000}s across ${first.size} tasks.")
+            }
+            if (incidents.isNotEmpty()) append(" ${incidents.count { it }} of ${incidents.size} latest terminal failures have a usable causal record.")
+        }
+    }
+
     fun project(verdict: JsonObject, receipts: Map<String, JsonObject>, contract: JsonObject?, previous: JsonObject?, now: Long): JsonObject {
         val measured = GitHubWorkMeasurement.from(verdict)
         val binding = contract.text("binding")

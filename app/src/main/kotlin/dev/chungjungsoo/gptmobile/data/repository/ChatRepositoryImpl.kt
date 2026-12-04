@@ -4777,7 +4777,15 @@ class ChatRepositoryImpl(
         if (timing.observation != "WINDOW_EXPIRED") return null
         authority.validate()
         val denied = requireNotNull(timing.failure())
-        return ApiState.Error(denied.message, errorCode = denied.errorCode, taskOutcome = denied.taskOutcome, failureDetails = JsonObject(denied.failureDetails.orEmpty() + timing.timing + ("dispatched" to JsonPrimitive(false))))
+        val slot = dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.expiredCheckpointKey(contract, grant)
+        val saved = store.protectedSynthesisCheckpoint(key + slot)?.takeIf {
+            it["schema"] == JsonPrimitive("github.expired-progress.v1") && it["binding"] == JsonPrimitive(binding) && it["request_digest"] == contract["request_digest"]
+        }
+        val total = (saved?.get("required") as? JsonPrimitive)?.content?.toIntOrNull()
+        val passed = (saved?.get("verified") as? JsonPrimitive)?.content?.toIntOrNull()
+        val progress = if (total != null && total > 0 && passed != null && passed in 0..total) " Saved progress: $passed of $total required items verified." else ""
+        authority.validate()
+        return ApiState.Error(denied.message + progress, errorCode = denied.errorCode, taskOutcome = denied.taskOutcome, failureDetails = JsonObject(denied.failureDetails.orEmpty() + timing.timing + mapOf("dispatched" to JsonPrimitive(false), "renewal_decision_id" to JsonPrimitive(slot))))
     }
 
     /** A non-inline suspension boundary keeps admission's registers out of later dispatch. */

@@ -1375,6 +1375,8 @@ class GitHubWorkspaceClientTest {
             }
             val failure = requireNotNull(runCatching { client.execute("pr_context", arguments) }.exceptionOrNull())
             val evidence = failure.suppressedExceptions.filterIsInstance<GitHubPrReadStage>().single().observation
+            assertEquals(JsonPrimitive("DECODE"), evidence["pr_failure_phase"])
+            assertEquals(kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("METADATA"))), evidence["pr_completed_stages"])
             assertEquals(JsonPrimitive("FILES"), evidence["pr_read_stage"])
             assertEquals(JsonPrimitive(base), evidence["observed_pr_base_sha"])
             assertEquals(JsonPrimitive(head), evidence["observed_pr_head_sha"])

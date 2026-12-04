@@ -75,6 +75,8 @@ ENGINE6_SCENARIOS = {
 
 
 ENGINE7_SCENARIOS = {
+    'interaction_revision_delta': 'github.GitHubInteractionAuditTest.comparisonUsesBuildAndPreviousHeadOnlyWithinTheVerifiedRepository',
+    'interaction_renewal_identity': 'github.GitHubInteractionAuditTest.expiredProgressAndRenewalActionAreStableUntilTheGrantChanges',
     'interaction_single_grant': 'workspace.ProtectedSynthesisCheckpointTest.competingWorkersShareOneDurableTimeGrantAcrossRepositoryRestarts',
     'interaction_streamed_incident': 'diagnostics.DiagnosticDatabaseSourceTest.terminalIncidentIsStreamedBeforeNewerActiveRunAndOptionalHistory',
     'interaction_duplicate_delivery': 'github.GitHubReviewInventoryTest.completedCheckpointCanBeRedeliveredWithoutRefetchAndDamagedStateRecovers',

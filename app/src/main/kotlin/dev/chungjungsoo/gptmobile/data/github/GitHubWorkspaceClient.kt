@@ -1086,10 +1086,17 @@ class GitHubWorkspaceClient(
 
     private suspend fun prContext(root: String, number: Int, args: JsonObject, page: Int, filePageSize: Int, fullPatches: Boolean = false): JsonObject {
         val credential = requestCredential().token
-        val pr = GitHubPrReadStage.observe("METADATA") { request("$root/pulls/$number").jsonObject }
-        val head = pr["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
-        val base = pr["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
-        require(head.isNotBlank()) { "Pull request head is unavailable; refresh before reviewing files or checks." }
+        val trace = GitHubPrReadStage.Trace()
+        val (pr, head, base) = trace.observe("METADATA") {
+            val raw = request("$root/pulls/$number")
+            trace.decode {
+                val document = raw.jsonObject
+                val head = document["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
+                val base = document["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
+                require(head.isNotBlank()) { "Pull request head is unavailable; refresh before reviewing files or checks." }
+                Triple(document, head, base)
+            }
+        }
         val expected = args["expected_head"]?.jsonPrimitive?.content.orEmpty().ifBlank { args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty() }
         require(expected.isBlank() || expected == head) { "Pull request head changed; restart the review at its new head." }
         val expectedBase = args["expected_base_sha"]?.jsonPrimitive?.content.orEmpty()
@@ -1100,14 +1107,17 @@ class GitHubWorkspaceClient(
         val total = (pr["changed_files"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
         val withinRestLimit = (page - 1) * filePageSize < GitHubPullFileInventory.REST_LIMIT
         val files = if (includeFiles && withinRestLimit) {
-            GitHubPrReadStage.observe("FILES", base, head) { request("$root/pulls/$number/files?per_page=$filePageSize&page=$page").jsonArray }
+            trace.observe("FILES", base, head) {
+                val raw = request("$root/pulls/$number/files?per_page=$filePageSize&page=$page")
+                trace.decode { raw.jsonArray }
+            }
         } else {
             JsonArray(emptyList())
         }
         if (includeFiles) {
             // The files endpoint is mutable, so an expected head checked only before
             // the read cannot establish which revision supplied the returned patch.
-            GitHubPrReadStage.observe("REVISION_RECHECK", base, head) {
+            trace.observe("REVISION_RECHECK", base, head) {
                 val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
                 require(after["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == head && after["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty() == base && after["changed_files"] == pr["changed_files"]) {
                     "Pull request head changed or its base changed while files were loading; restart the review at its new revision."
@@ -1115,7 +1125,7 @@ class GitHubWorkspaceClient(
             }
         }
         val coverage = if (includeFiles) {
-            GitHubPrReadStage.observe("FILE_COVERAGE", base, head) {
+            trace.observe("FILE_COVERAGE", base, head) {
                 synchronized(credentialLock) {
                     require(token == credential) { "GitHub account changed while PR files were loading. Restart the review." }
                     pullFileInventory.observe(root, number, base, head, total, filePageSize, page, files, args["verify_live"] == JsonPrimitive(true))
@@ -1126,13 +1136,16 @@ class GitHubWorkspaceClient(
         }
         val more = coverage?.get("has_more") == JsonPrimitive(true)
         val checks = if (includeChecks) {
-            GitHubPrReadStage.observe("CHECKS", base, head) { compactChecks(request("$root/commits/${segment(head)}/check-runs?per_page=30&page=$checkPage").jsonObject, checkPage) }
+            trace.observe("CHECKS", base, head) {
+                val raw = request("$root/commits/${segment(head)}/check-runs?per_page=30&page=$checkPage")
+                trace.decode { compactChecks(raw.jsonObject, checkPage) }
+            }
         } else {
             null
         }
         val patches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
         val health = if (args["include_health"]?.jsonPrimitive?.booleanOrNull == true) {
-            GitHubPrReadStage.observe("HEALTH", base, head) {
+            trace.observe("HEALTH", base, head) {
                 val parts = root.removePrefix("/repos/").split('/')
                 gitHubPullRequestHealth(
                     graphQl(
@@ -1151,6 +1164,7 @@ class GitHubWorkspaceClient(
             null
         }
         return buildJsonObject {
+            put("pr_completed_stages", trace.completedStages())
             put("pull_request", project(pr, "id", "number", "title", "state", "draft", "merged", "updated_at", "mergeable", "mergeable_state", "html_url", "changed_files", "additions", "deletions", "head", "base"))
             (pr["body"] as? JsonPrimitive)?.takeIf { it.isString }?.let { put("body_sha256", GitHubRepositoryStateStore.digest(it.content)) }
             health?.let { put("merge_health", json.encodeToJsonElement(GitHubPullRequestHealth.serializer(), it)) }

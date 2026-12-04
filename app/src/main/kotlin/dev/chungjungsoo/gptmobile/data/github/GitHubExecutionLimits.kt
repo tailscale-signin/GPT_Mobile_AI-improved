@@ -137,6 +137,12 @@ internal object GitHubExecutionLimits {
         }
     }
 
+    fun expiredCheckpointKey(contract: JsonObject, grant: JsonObject?): String {
+        val window = grant ?: contract
+        val components = listOf(contract["binding"], contract["request_digest"], contract["source_message_id"], window["grant_message_id"], window["deadline_at_ms"])
+        return "deadline_progress_current_" + GitHubEvidenceBook.digest(components.joinToString("|")).take(24)
+    }
+
     private val renewal = Regex("""(?i)(?:please )?(?:resume|continue) for (?:another )?([1-9][0-9]{0,4}) (seconds?|minutes?|hours?)[.!]?""")
     const val RENEWAL_EXAMPLE = "Continue for 10 minutes"
     fun renewedDuration(text: String): Long? {
@@ -150,10 +156,12 @@ internal object GitHubExecutionLimits {
     }
 
     fun isExpiredFailure(details: String?): Boolean = details != null &&
-        ("ACCEPTED_TASK_DEADLINE_REACHED" in details || "The task's time limit has been reached" in details)
+        ("ACCEPTED_TASK_DEADLINE_REACHED" in details || "The task's time limit has been reached" in details || EXPIRED_MESSAGE in details)
+
+    private const val EXPIRED_MESSAGE = "The accepted task time window ended before every criterion was verified."
 
     fun expiredTaskFailure(check: DeadlineCheck? = null) = ProviderEvent.Failed(
-        "The accepted task time window ended before every criterion was verified. The exact checkpoint, receipts and unused tool-call allowance are saved. Send “$RENEWAL_EXAMPLE” to resume this same task; completed or uncertain operations will not be replayed.",
+        "$EXPIRED_MESSAGE The exact checkpoint, receipts and unused tool-call allowance are saved. Send “$RENEWAL_EXAMPLE” to resume this same task; completed or uncertain operations will not be replayed.",
         errorCode = "GITHUB_TASK_INCOMPLETE",
         taskOutcome = "BLOCKED",
         failureDetails = buildJsonObject {

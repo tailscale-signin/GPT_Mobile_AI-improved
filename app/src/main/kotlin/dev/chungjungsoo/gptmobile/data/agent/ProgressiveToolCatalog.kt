@@ -23,7 +23,9 @@ class ProgressiveToolCatalog(
     val githubMode: Boolean = false,
     // The selected provider's admitted context, not the user's preferred maximum.
     // Null retains the existing window for callers without route-capacity evidence.
-    private val contextCeilingTokens: Int? = null
+    private var contextCeilingTokens: Int? = null,
+    private val reliability: Map<String, Int> = emptyMap(),
+    internal val onExecution: (suspend (String, AgentToolResult) -> Unit)? = null
 ) : AgentTool {
     // Local schema selection is not an external evidence operation. Cold acquisitions
     // retain their own wrapped child admission rather than charging this facade too.
@@ -395,6 +397,12 @@ class ProgressiveToolCatalog(
         }
     }
 
+    /** The final routing decision may select a smaller model after profile discovery. */
+    @Synchronized
+    internal fun limitContext(tokens: Int) {
+        if (tokens in 1 until Int.MAX_VALUE) contextCeilingTokens = minOf(contextCeilingTokens ?: tokens, tokens)
+    }
+
     @Synchronized
     fun selected(allowed: List<AgentToolDefinition>): List<AgentToolDefinition> {
         val definitions = allowed.filter { it.modelVisible }.associateBy { it.name }
@@ -408,7 +416,18 @@ class ProgressiveToolCatalog(
             candidates[selection.name]?.let(::contractFingerprint) == selection.contract && selection.name in definitions
         }?.name
         val ordered = listOfNotNull(pending, next) + active.filterNot { next != null && it in stagedRequiredOperations } + NAME
-        return ordered.distinct().mapNotNull(definitions::get).map(::presented)
+        val contracts = ordered.distinct().mapNotNull(definitions::get)
+        if (contextCeilingTokens == null) return contracts.map(::presented)
+        var remaining = contextSchemaAllowance(contextCeilingTokens) - 256
+        return buildList {
+            for (tool in contracts.map(::presented)) {
+                val cost = schemaTokens(tool)
+                if (tool.name == NAME || cost <= remaining) {
+                    add(tool)
+                    if (tool.name != NAME) remaining -= cost
+                }
+            }
+        }
     }
 
     /** Choose an existing authorized read contract before fitting its next provider request. */
@@ -1244,7 +1263,7 @@ class ProgressiveToolCatalog(
                 else -> words.sumOf { word -> (if (word in name) 8 else 0) + (if (word in description) 1 else 0) }
             }
             tool to score
-        }.filter { it.second > 0 }.sortedWith(compareByDescending<Pair<AgentToolDefinition, Int>> { it.second }.thenBy { it.first.name }).map { it.first }
+        }.filter { it.second > 0 }.sortedWith(compareByDescending<Pair<AgentToolDefinition, Int>> { it.second }.thenByDescending { reliability[it.first.name] ?: 50 }.thenBy { it.first.name }).map { it.first }
     }
 
     companion object {

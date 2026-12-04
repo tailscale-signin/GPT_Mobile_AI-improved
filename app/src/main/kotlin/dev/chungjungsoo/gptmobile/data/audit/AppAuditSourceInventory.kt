@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "d3303dcc770c41f24ea914c38ccee928f0d9b5b7715a7f43eaa127834e916c83"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "f9244b34bb7859b492d0a374e9870749d6de180b70b064362024f7ee161615e8"
-    val fileCount: Int = 3478
-    val lineCount: Int = 607522
+    val sourceDigest: String = "d631a99cc7a2ea4677f22345f744fe31f1d85b22eba2e22ca145dc711fecd238"
+    val fileCount: Int = 3481
+    val lineCount: Int = 608534
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -25,29 +25,29 @@ object AppAuditSourceInventory {
         "mcp/"
     )
     val areas: List<AppAuditSourceArea> = listOf(
-        AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 9027),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 653, 115814),
+        AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 9029),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 654, 116031),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 202, 9309),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 289, 53977),
-        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 104, 25512),
-        AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 31, 4881),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 289, 54027),
+        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 106, 26190),
+        AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 31, 4905),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),
         AppAuditSourceArea("model_providers", "Model providers and adapters", 69, 9944),
         AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 41, 4112),
         AppAuditSourceArea("local_inference", "Local inference and admission", 111, 14904),
-        AppAuditSourceArea("gateway_client", "Android gateway client", 40, 7468),
-        AppAuditSourceArea("network", "Networking and readiness", 119, 12360),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 381, 74482),
+        AppAuditSourceArea("gateway_client", "Android gateway client", 40, 7474),
+        AppAuditSourceArea("network", "Networking and readiness", 119, 12378),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 381, 74486),
         AppAuditSourceArea("research", "Research and source acquisition", 115, 14259),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 47, 5095),
-        AppAuditSourceArea("persistence", "Databases, backup and storage", 111, 15370),
+        AppAuditSourceArea("persistence", "Databases, backup and storage", 111, 15372),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 114, 18465),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 159, 27285),
-        AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 56, 8339),
+        AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 56, 8341),
         AppAuditSourceArea("voice_and_media", "Voice and media", 267, 45707),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
-        AppAuditSourceArea("gateway_software", "Companion gateway software", 302, 111629),
+        AppAuditSourceArea("gateway_software", "Companion gateway software", 302, 111638),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3080),
         AppAuditSourceArea("external_integrations", "External integration servers", 63, 6507),
         AppAuditSourceArea("other_production", "Additional production source", 62, 2875)

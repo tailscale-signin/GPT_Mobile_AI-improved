@@ -46,7 +46,15 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
     private val endpointDiscoveryCache = ConcurrentHashMap<String, Endpoint>()
     private val locks = ConcurrentHashMap<String, Mutex>()
     private val taskLocks = Array(64) { Mutex() }
-    private val schemas = ConcurrentHashMap<String, Map<String, JsonObject>>()
+    private data class Catalog(val revision: String?, val definitions: Map<String, JsonObject>)
+    private val schemas = ConcurrentHashMap<String, Catalog>()
+    internal fun declarations(uid: String, revision: String?) = schemas[uid]?.takeIf { it.revision == revision }?.definitions.orEmpty()
+
+    internal fun inventoryVersion(uid: String): String? {
+        val info = endpoints[uid]?.discovery?.get("serverInfo") as? JsonObject ?: return null
+        val version = (info["version"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+        return dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(version)
+    }
     private data class RpcResponse(val result: JsonObject, val httpStatus: Int)
 
     suspend fun supports(config: McpConnectionConfig, refresh: Boolean = false): Boolean = locks.getOrPut(config.connectionUid) { Mutex() }.withLock {
@@ -194,7 +202,7 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
                 field
             )
         }
-        val definitions = entries.map { element ->
+        val definitions = entries.distinct().map { element ->
             val definition = element as? JsonObject
                 ?: throw McpProtocolConfigurationException("MCP_CATALOG_SCHEMA_INVALID", "An MCP tool definition is not an object. Correct the server's tools/list response.")
             val schema = definition["inputSchema"] as? JsonObject
@@ -214,13 +222,13 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
         } catch (failure: IllegalArgumentException) {
             throw McpProtocolConfigurationException("MCP_CATALOG_SCHEMA_INVALID", failure.message.orEmpty() + " Correct the server's tools/list response.")
         }
-        schemas[config.connectionUid] = definitions.associate { it.getValue("name").jsonPrimitive.content to it.getValue("inputSchema").jsonObject }
+        schemas[config.connectionUid] = Catalog(config.configurationRevision, definitions.associateBy { it.getValue("name").jsonPrimitive.content })
         return tools
     }
 
     suspend fun callTool(config: McpConnectionConfig, name: String, arguments: JsonObject, callId: String? = null, metadata: JsonObject? = null, beforeDispatch: (suspend () -> Unit)? = null): CallToolResult {
-        if (schemas[config.connectionUid]?.containsKey(name) != true) listTools(config)
-        val schema = requireNotNull(schemas[config.connectionUid]?.get(name)) { "Tool was removed or has an invalid HTTP header schema. Refresh the connection." }
+        if (name !in declarations(config.connectionUid, config.configurationRevision)) listTools(config)
+        val schema = requireNotNull(declarations(config.connectionUid, config.configurationRevision)[name]?.get("inputSchema") as? JsonObject) { "Tool was removed or has an invalid HTTP header schema. Refresh the connection." }
         val result = request(
             config,
             "tools/call",

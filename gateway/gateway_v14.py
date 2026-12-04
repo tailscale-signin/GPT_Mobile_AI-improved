@@ -168,7 +168,7 @@ async def dashboard_snapshot():
 
 @app.get("/gateway/dashboard")
 @app.get("/v1/gateway/dashboard")
-async def mobile_dashboard_snapshot(request: Request, inventory_page_size: int | None = None, inventory_cursor: str | None = None, inventory_preview: bool = False):
+async def mobile_dashboard_snapshot(request: Request, inventory_page_size: int | None = None, inventory_cursor: str | None = None, inventory_preview: bool = False, inventory_contracts: bool = False):
     principal = request.state.principal
     if inventory_page_size is not None or inventory_cursor is not None:
         if 'tools' not in principal.scopes:
@@ -176,7 +176,7 @@ async def mobile_dashboard_snapshot(request: Request, inventory_page_size: int |
         from v14.capability_inventory import capability_inventory, InventoryChanged
         try:
             page = await asyncio.to_thread(capability_inventory, runtime, activity, principal.id,
-                                           page_size=inventory_page_size, cursor=inventory_cursor)
+                                           page_size=inventory_page_size, cursor=inventory_cursor, include_contracts=inventory_contracts)
         except InventoryChanged as error:
             raise HTTPException(409, str(error)) from error
         except ValueError as error:

@@ -43,6 +43,22 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(250, inventory['tools'][0]['metrics']['p50Millis'])
         self.assertIn('outside the selected Gateway', inventory['reason'])
 
+    def test_full_contract_pages_keep_nested_constraints_and_revision_bound_output(self):
+        fields = {'type': 'object', 'properties': {'items': {'type': 'array', 'items': {'type': 'integer'}}}, 'required': ['items']}
+        runtime = SimpleNamespace(
+            get_all_mcp_tools=lambda: [{'function': {'name': name, 'parameters': fields}} for name in ('one', 'two')],
+            mcp_tool_metadata={name: {'server': 'github', 'outputSchema': {'type': 'boolean'}} for name in ('one', 'two')},
+        )
+        tracker = ActivityTracker()
+        preview = capability_inventory(runtime, tracker, 'profile', page_size=1)
+        self.assertNotIn('inputSchema', preview['tools'][0])
+        first = capability_inventory(runtime, tracker, 'profile', page_size=1, include_contracts=True)
+        self.assertEqual(fields, first['tools'][0]['inputSchema'])
+        self.assertEqual({'type': 'boolean'}, first['tools'][0]['outputSchema'])
+        runtime.mcp_tool_metadata['two']['outputSchema'] = {'type': 'integer'}
+        with self.assertRaises(InventoryChanged):
+            capability_inventory(runtime, tracker, 'profile', page_size=1, cursor=first['nextCursor'], include_contracts=True)
+
     def test_inventory_is_complete_only_for_fully_discovered_authorized_gateway_sources(self):
         tracker = ActivityTracker(now=lambda: 100.0)
         catalogue = SimpleNamespace(

@@ -6028,6 +6028,7 @@ class ChatRepositoryImpl(
             }
             ).also { catalog ->
             catalog?.bindExecutionContracts(runnerTools.map { tool -> tool.definition })
+            catalog?.limitContext(contextCeilingTokens)
             catalog?.stageRequiredOperations(contextPlan.stagedGitHubOperations)
         }
 

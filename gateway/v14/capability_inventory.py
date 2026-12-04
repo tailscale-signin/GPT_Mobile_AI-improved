@@ -96,7 +96,9 @@ class InventoryChanged(ValueError):
     """A continuation cannot use a changed catalog or a different principal."""
 
 
-def capability_inventory(runtime, tracker, principal=None, now=time.time, *, page_size=None, cursor=None):
+def capability_inventory(runtime, tracker, principal=None, now=time.time, *, page_size=None, cursor=None, include_contracts=False):
+    if include_contracts and (page_size is None or page_size > 16):
+        raise ValueError('Full contracts require pages of at most 16 tools.')
     if page_size is not None and (type(page_size) is not int or not 1 <= page_size <= 256):
         raise ValueError('Inventory pages must contain between 1 and 256 tools.')
     if cursor is not None and (page_size is None or not isinstance(cursor, str) or not re.fullmatch(r'[a-f0-9]{64}:[1-9][0-9]{0,9}', cursor)):
@@ -168,8 +170,9 @@ def capability_inventory(runtime, tracker, principal=None, now=time.time, *, pag
                source_health[s].get('executionTool'), source_health[s].get('executionAvailable'),
                source_health[s].get('reasonCode')) for s in sorted(configured)]
     fingerprint = hashlib.sha256(json.dumps([principal, states, discovery_error], separators=(',', ':')).encode())
-    for _, _, stable, _, function, _, _ in descriptors:
+    for _, _, stable, _, function, metadata, _ in descriptors:
         fingerprint.update(stable.encode())
+        fingerprint.update(json.dumps(metadata.get('outputSchema'), sort_keys=True).encode())
         fingerprint.update(hashlib.sha256(str(function.get('description') or '').encode()).digest())
     lineage = fingerprint.hexdigest()
     offset = 0
@@ -182,6 +185,12 @@ def capability_inventory(runtime, tracker, principal=None, now=time.time, *, pag
     has_more = end < discovered_count
     metrics = _metric_rows(tracker, principal)
     rows = [_tool_row(*item, metrics) for item in descriptors[offset:end]]
+    if include_contracts:
+        for row, (_, _, _, _, function, metadata, _) in zip(rows, descriptors[offset:end]):
+            row['description'] = function.get('description') or ''
+            row['inputSchema'] = function.get('parameters') or {'type': 'object'}
+            if isinstance(metadata.get('outputSchema'), dict):
+                row['outputSchema'] = metadata['outputSchema']
     visible_by_source = Counter(row['sourceId'] for row in rows)
     remaining_sources = {item[0] for item in descriptors[end:]}
     observed_at = now()

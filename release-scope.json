@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Persist complete profile-scoped tool contracts and execution history, reconcile native, MCP and Gateway inventories, and qualify snapshot recovery and live dispatch guards.",
     "Qualify provider argument provenance after the observed GenieX job 144694713585 failures: preserve full event equality for four parser fixtures and four adapter replays using captured wire evidence, replay the observed call and exercise mixed JSON types and changed call/schema rejection. Hosted execution remains required.",
     "Record the concurrent Intelligence 7.0 planning snapshot, task-call allowance reconciliation, diagnostic database/export regressions and architecture document as seven exact scope paths. Restore the three malformed Kotlin line separators that prevented Android compilation, without changing catalog policy. Full hosted qualification of the combined source is required.",
     "Keep a speech reserve for uninterruptible cold Pocket caption model construction during open-reply text gaps, while permitting interruptible warm alignment in idle gaps. Preserve active speech admission and live caption-off behavior; hosted regression qualification remains required.",
@@ -2771,7 +2772,18 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInteractionAuditTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubObservationFreshnessTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInteractionMeasurement.kt",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRuntimeIdentity.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRuntimeIdentity.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolIntelligence.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayDashboardClient.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EncryptedChatDatabase.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/di/SettingRepositoryModule.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolIntelligencePanel.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueExecutionSafetyTest.kt",
+    "gateway/tests/test_gateway_dashboard.py",
+    "gateway/v14/capability_inventory.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -41,7 +41,11 @@ data class GitHubChatProfileOverride(
     val recoveryExecutionConsent: String? = null,
     val primaryPatchReviewConsent: String? = null,
     val nextActionPolicy: GitHubNextActionMode = GitHubNextActionMode.ACTIVE,
-    val evidenceElaboration: Boolean = true
+    val evidenceElaboration: Boolean = true,
+    val persistentToolInventory: Boolean = true,
+    val automaticToolUpdates: Boolean = true,
+    val toolReliabilityRanking: Boolean = true,
+    val correctToolArgumentTypes: Boolean = true
 ) {
     companion object {
         // Persisted overrides may omit fields equal to the original defaults. Use

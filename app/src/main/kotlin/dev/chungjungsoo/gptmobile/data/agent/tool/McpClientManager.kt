@@ -170,6 +170,13 @@ class McpClientManager internal constructor(
     private val restoredCatalogues = ConcurrentHashMap.newKeySet<String>()
     private val catalogueProducers = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<Tool>>>()
 
+    internal fun declarations(uid: String, revision: String?) = modern?.declarations(uid, revision).orEmpty()
+    internal fun inventoryVersion(uid: String) = modern?.inventoryVersion(uid)
+    internal suspend fun probeInventoryVersion(config: McpConnectionConfig): String? {
+        dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
+        return modernTransport(config)?.inventoryVersion(config.connectionUid)
+    }
+
     fun catalogueDiscovery(connectionUid: String): ToolCatalogConnectionDiscovery {
         val health = healthSnapshot(connectionUid)
         val policyEpoch = dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch
@@ -550,7 +557,7 @@ class McpClientManager internal constructor(
                         cursor = page.nextCursor
                         check(cursor == null || seenCursors.add(cursor)) { "MCP server returned a repeated tools cursor." }
                     } while (cursor != null)
-                    tools.toList().also {
+                    tools.distinct().also {
                         validateMcpCatalogue(it)
                         observedNetwork = true
                         session.toolCatalog = ToolCatalog(it, nowMs())
@@ -576,7 +583,9 @@ class McpClientManager internal constructor(
         arguments: JsonObject,
         callId: String? = null,
         metadata: JsonObject? = null,
-        beforeDispatch: (suspend () -> Unit)? = null
+        beforeDispatch: (suspend () -> Unit)? = null,
+        expectedTool: Tool? = null,
+        expectedDeclaration: JsonObject? = null
     ): CallToolResult {
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         val key = config.validatedKey()
@@ -592,7 +601,14 @@ class McpClientManager internal constructor(
             listTools(config, awaitCompletion = true)
         }
         if (!catalogueAvailability(config).executionAvailable) throw McpLocalToolRejection("MCP_DISCOVERY_REQUIRED", "MCP_DISCOVERY_REQUIRED: refresh the live tool catalogue before execution.")
-        if (executableTools.none { it.name == toolName }) throw McpLocalToolRejection("UNKNOWN_TOOL", "MCP_TOOL_UNAVAILABLE: the live catalogue no longer advertises this tool.")
+        val liveTool = executableTools.singleOrNull { it.name == toolName } ?: throw McpLocalToolRejection("UNKNOWN_TOOL", "MCP_TOOL_UNAVAILABLE: the live catalogue no longer advertises this tool.")
+        if (expectedTool != null && liveTool != expectedTool) throw McpLocalToolRejection("MCP_SCHEMA_CHANGED", "The tool declaration changed. Prepare a new call using its current schema.")
+        val declaration = declarations(config.connectionUid, config.configurationRevision)[toolName]
+        if (expectedDeclaration != null && declaration != expectedDeclaration) throw McpLocalToolRejection("MCP_SCHEMA_CHANGED", "The server changed its tool contract. Prepare a new call.")
+        val schema = declaration?.get("inputSchema") as? JsonObject ?: kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), liveTool.inputSchema) as JsonObject
+        if (dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, schema).isNotEmpty()) {
+            throw McpLocalToolRejection("INVALID_ARGUMENTS", "Arguments do not satisfy the current tool schema.", "arguments")
+        }
         val observation = healthOrder.begin(config.connectionUid, key, config.configurationRevision)
         fun recordQuota(message: String) {
             if (isMcpQuotaFailure(message)) {
@@ -1212,7 +1228,7 @@ class McpClientManager internal constructor(
 
     private fun McpConnectionConfig.validatedKey(): String {
         validateLocalConfiguration()
-        return "$endpointUrl|${authorizationHeader.orEmpty().sha256()}|${googleApiKey.orEmpty().sha256()}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
+        return "$endpointUrl|${connectionUid.sha256()}|${configurationRevision.orEmpty()}|${authorizationHeader.orEmpty().sha256()}|${googleApiKey.orEmpty().sha256()}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
     }
 
     private class Session(val key: String, val client: Client) {

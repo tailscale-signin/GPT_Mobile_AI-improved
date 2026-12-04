@@ -23,6 +23,17 @@ class AdaptiveToolCatalogContextTest {
     private val system = "s".repeat(6144)
     private val limits = TokenBudgetSettings(contextTokens = 5632, outputTokens = 1408)
 
+    @Test fun profileCatalogRespectsLateModelCeilingAndRevokedDefinitions() {
+        val many = (1..129).map { reader.definition.copy(name = "find_file_$it") }
+        val catalog = ProgressiveToolCatalog(many, "find file")
+        catalog.limitContext(900)
+        val allowed = many.drop(1) + catalog.definition
+        val selected = catalog.selected(allowed)
+        assertTrue(selected.all { schema -> allowed.any { it.name == schema.name } })
+        assertTrue(selected.none { it.name == many.first().name })
+        assertTrue(selected.size < 8)
+    }
+
     @Test fun ordinaryCatalogCarriesAdaptiveOutputPermissionAndRequiredReaderIntoReplanning() {
         val plan = planAuthorizedToolContext(
             listOf(turn),

@@ -869,6 +869,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NewsFeedResult.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NewsLocationQuery.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NewsTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolIntelligence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PublicAirbnbClient.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PublicNewsClient.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt",

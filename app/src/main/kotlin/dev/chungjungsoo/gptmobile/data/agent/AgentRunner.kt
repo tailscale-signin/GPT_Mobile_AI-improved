@@ -2157,6 +2157,7 @@ class AgentRunner(
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.completeTool(call: ProviderEvent.ToolCall, result: AgentToolResult, invalidatedAuthority: AtomicReference<AgentToolResult?>): AgentToolResult {
         checkpoint?.complete(call, result)
         healthCatalog?.recordObservation(call.name, result, arguments = call.arguments)
+        healthCatalog?.onExecution?.invoke(call.name, result)
         val observed = try {
             onToolResult?.invoke(call, result)
             onToolResultCommitted?.invoke(call, result)
@@ -3621,7 +3622,11 @@ class AgentRunner(
         // Catalog selectors have the same bounded local normalization in both
         // runner-owned and budget-owned execution. Keep the provider invocation
         // unchanged; only the exact advertised selector may be canonicalized.
-        val arguments = if (!tool.managesExecutionBudget) tool.argumentCatalog()?.canonicalArguments(call.arguments) ?: call.arguments else call.arguments
+        val arguments = if (!tool.managesExecutionBudget) {
+            ToolArgumentNormalization.declaredScalars(tool.argumentCatalog()?.canonicalArguments(call.arguments) ?: call.arguments, tool.definition)
+        } else {
+            call.arguments
+        }
         if (!tool.managesExecutionBudget) {
             val errors = ToolArgumentValidator.errors(arguments, tool.definition.inputSchema)
             if (errors.isNotEmpty()) return requireNotNull(kotlinx.coroutines.currentCoroutineContext()[ToolArgumentRepairScope]).budget.rejection(call.callId, tool.definition, call.arguments, errors, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog())

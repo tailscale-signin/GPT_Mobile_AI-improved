@@ -189,7 +189,7 @@ class ToolExecutionBudget(
             val arguments = GitHubRecoveryCalls.repairSourceRead(
                 ProviderEvent.ToolCall(callId, definition.name, tool.argumentCatalog()?.canonicalArguments(arguments) ?: arguments),
                 tool
-            ).arguments
+            ).arguments.let { ToolArgumentNormalization.declaredScalars(it, tool.definition) }
             val signature = "$executionOwner:${tool.definition.name}:" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(arguments)
             val replayableRead = ToolReplaySafety.isReplayableRead(tool.definition.name, arguments, tool) ||
                 AgentToolCapability.USER_DECISION in tool.definition.capabilities

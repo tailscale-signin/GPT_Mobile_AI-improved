@@ -102,8 +102,8 @@ class McpCatalogueExecutionSafetyTest {
         }
     }
 
-    @Test fun duplicateToolNamesCannotPublishSuccessfulReadiness() = runBlocking {
-        catalogueClient { """{"tools":[{"name":"write","inputSchema":{"type":"object"}},{"name":"write","inputSchema":{"type":"object"}}]}""" }.use { client ->
+    @Test fun conflictingToolNamesCannotPublishSuccessfulReadiness() = runBlocking {
+        catalogueClient { """{"tools":[{"name":"write","inputSchema":{"type":"object"}},{"name":"write","description":"Different","inputSchema":{"type":"object"}}]}""" }.use { client ->
             val manager = McpClientManager(client, modern = ModernMcpTransport(client))
             val config = McpConnectionConfig("duplicate-catalog", "https://duplicate.example/mcp", false)
             try {
@@ -112,6 +112,29 @@ class McpCatalogueExecutionSafetyTest {
                 assertFalse(manager.healthSnapshot(config.connectionUid).toolsReady)
                 assertFalse(manager.catalogueAvailability(config).executionAvailable)
                 assertTrue(manager.healthSnapshot(config.connectionUid).availableToolCount == null)
+            } finally {
+                manager.closeAll()
+            }
+        }
+    }
+
+    @Test fun warmDeclarationIsRevalidatedIncludingTopLevelConstraintsBeforeDispatch() = runBlocking {
+        var allowAdditional = true
+        catalogueClient {
+            """{"tools":[{"name":"write","inputSchema":{"type":"object","additionalProperties":$allowAdditional,"properties":{"value":{"type":"boolean"}}}}]}"""
+        }.use { client ->
+            val manager = McpClientManager(client, modern = ModernMcpTransport(client))
+            val config = McpConnectionConfig("schema-change", "https://schema.example/mcp", false)
+            try {
+                val expected = manager.listTools(config, awaitCompletion = true).single()
+                val original = manager.declarations(config.connectionUid, null).getValue("write")
+                manager.close(config.connectionUid)
+                allowAdditional = false
+                val changed = runCatching { manager.callTool(config, "write", buildJsonObject {}, expectedTool = expected, expectedDeclaration = original) }.exceptionOrNull()
+                assertEquals("MCP_SCHEMA_CHANGED", (changed as? McpLocalToolRejection)?.code)
+                val invalid = runCatching { manager.callTool(config, "write", buildJsonObject { put("value", "maybe") }) }.exceptionOrNull()
+                assertEquals("INVALID_ARGUMENTS", (invalid as? McpLocalToolRejection)?.code)
+                assertFalse(manager.catalogueAvailability(config).executionVerified == true)
             } finally {
                 manager.closeAll()
             }

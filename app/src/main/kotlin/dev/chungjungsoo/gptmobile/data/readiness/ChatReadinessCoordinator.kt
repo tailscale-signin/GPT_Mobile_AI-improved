@@ -110,6 +110,24 @@ class ChatReadinessCoordinator @Inject constructor(
                 }
             }
         }
+        scope.launchReadinessObserver("profile-inventory") {
+            StartupRecoveryGate.await()
+            combine(settings.observeFeatureSettings(), settings.observePlatformV2s(), ReadinessInvalidation.changes, AppForegroundTracker.visibility) { features, _, _, visible ->
+                visible && features.readiness.enabled
+            }.collectLatest { enabled ->
+                if (!enabled) return@collectLatest
+                while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                    val policy = settings.getFeatureSettings().readiness
+                    val eligible = { idle() && networkAllowed(policy.warmMeteredNetworks) && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() }
+                    if (eligible()) {
+                        tools.initializeGitHubInventories(eligible)
+                        delay(15 * 60_000L)
+                    } else {
+                        delay(5_000L)
+                    }
+                }
+            }
+        }
         scope.launchReadinessObserver("configuration") {
             StartupRecoveryGate.await()
             combine(settings.observeFeatureSettings(), settings.observePlatformV2s(), selected) { features, profiles, hints -> Triple(features, profiles, hints) }

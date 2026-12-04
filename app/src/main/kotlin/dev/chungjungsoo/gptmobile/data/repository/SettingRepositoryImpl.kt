@@ -41,7 +41,8 @@ class SettingRepositoryImpl @Inject constructor(
     private val secretVault: SecretVault,
     private val walletLocal: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterWalletLocalStore? = null,
     private val providerActivation: dev.chungjungsoo.gptmobile.data.permissions.ProviderActivationStore? = null,
-    private val personalToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null
+    private val personalToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null,
+    private val profileToolRegistry: dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolRegistry? = null
 ) : SettingRepository {
 
     private val jsonSerializer = Json {
@@ -477,6 +478,7 @@ class SettingRepositoryImpl @Inject constructor(
         chatPlatformModelV2Dao.deleteByPlatformUid(platform.uid)
         platformV2Dao.deletePlatform(platform)
         invalidatePlatformCache()
+        profileToolRegistry?.forget(platform.uid)
         mutateFeatureSettings { it }
         if (providerConnectionUid == null || platform.compatibleType == ClientType.FREE) {
             secretRef?.let { secretVault.delete(it) }

@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -2079,13 +2080,17 @@ class ProviderAdaptersTest {
         val session = adapter.openSession(turns(), platform(ClientType.CUSTOM))
         val configured = ProviderEvent.RequestConfigured(effectiveOutputTokens = 4096)
 
+        val firstRound = session.streamRound(listOf(definition), emptyList()).toList()
+        val expectedCall = ProviderWireEvidence.capture(call, api.chatRequests.single().tools!!.single().function.parameters)
         assertEquals(
-            listOf(configured, ProviderEvent.Usage(finishReason = "tool_calls"), call, ProviderEvent.Completed),
-            session.streamRound(listOf(definition), emptyList()).toList()
+            listOf(configured, ProviderEvent.Usage(finishReason = "tool_calls"), expectedCall, ProviderEvent.Completed),
+            firstRound
         )
+        val observedCall = firstRound.filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertTrue(requireNotNull(observedCall.wireEvidence).matches(observedCall))
         assertEquals(
             listOf(configured, ProviderEvent.TextDelta("done", OutputLineage(OutputOrigin.MODEL_TEXT)), ProviderEvent.Usage(finishReason = "stop"), ProviderEvent.Completed),
-            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(observedCall), listOf(result)))).toList()
         )
         assertEquals(listOf(4096, 4096), api.chatRequests.map { it.maxTokens })
         val continuation = api.chatRequests.last().messages.takeLast(2)
@@ -2450,13 +2455,17 @@ class ProviderAdaptersTest {
         val session = OpenAICompatibleAdapter(FakeOpenAIAPI(), groq, attachmentEncoder())
             .openSession(turns(), profile)
 
+        val firstRound = session.streamRound(listOf(definition), emptyList()).toList()
+        val expectedCall = ProviderWireEvidence.capture(call, groq.requests.single().tools!!.single().function.parameters)
         assertEquals(
-            listOf(ProviderEvent.Usage(finishReason = "tool_calls"), call, ProviderEvent.Completed),
-            session.streamRound(listOf(definition), emptyList()).toList()
+            listOf(ProviderEvent.Usage(finishReason = "tool_calls"), expectedCall, ProviderEvent.Completed),
+            firstRound
         )
+        val observedCall = firstRound.filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertTrue(requireNotNull(observedCall.wireEvidence).matches(observedCall))
         assertEquals(
             listOf(ProviderEvent.TextDelta("done", OutputLineage(OutputOrigin.MODEL_TEXT)), ProviderEvent.Usage(finishReason = "stop"), ProviderEvent.Completed),
-            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(observedCall), listOf(result)))).toList()
         )
         assertEquals("weather", groq.requests.first().tools!!.single().function.name)
         val continuation = groq.requests.last().messages.takeLast(2)
@@ -2525,10 +2534,14 @@ class ProviderAdaptersTest {
         val session = AnthropicMessagesAdapter(api, attachmentEncoder())
             .openSession(turns(), profile)
 
-        assertEquals(listOf(call, ProviderEvent.Completed), session.streamRound(listOf(definition), emptyList()).toList())
+        val firstRound = session.streamRound(listOf(definition), emptyList()).toList()
+        val expectedCall = ProviderWireEvidence.capture(call, api.requests.single().tools!!.single().inputSchema)
+        assertEquals(listOf(expectedCall, ProviderEvent.Completed), firstRound)
+        val observedCall = firstRound.filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertTrue(requireNotNull(observedCall.wireEvidence).matches(observedCall))
         assertEquals(
             listOf(ProviderEvent.TextDelta("done", OutputLineage(OutputOrigin.MODEL_TEXT)), ProviderEvent.Completed),
-            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(observedCall), listOf(result)))).toList()
         )
         val continuation = api.requests.last().messages.takeLast(2)
         val toolUse = continuation[0].content.single() as dev.chungjungsoo.gptmobile.data.dto.anthropic.common.ToolUseContent
@@ -2953,10 +2966,14 @@ class ProviderAdaptersTest {
         val session = GeminiAdapter(api, attachmentEncoder())
             .openSession(turns(), profile)
 
-        assertEquals(listOf(call, ProviderEvent.Usage(finishReason = "STOP"), ProviderEvent.Completed), session.streamRound(listOf(definition), emptyList()).toList())
+        val firstRound = session.streamRound(listOf(definition), emptyList()).toList()
+        val expectedCall = ProviderWireEvidence.capture(call, api.requests.single().tools!!.single().functionDeclarations.single().parameters)
+        assertEquals(listOf(expectedCall, ProviderEvent.Usage(finishReason = "STOP"), ProviderEvent.Completed), firstRound)
+        val observedCall = firstRound.filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertTrue(requireNotNull(observedCall.wireEvidence).matches(observedCall))
         assertEquals(
             listOf(ProviderEvent.TextDelta("done", OutputLineage(OutputOrigin.MODEL_TEXT)), ProviderEvent.Usage(finishReason = "STOP"), ProviderEvent.Completed),
-            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+            session.streamRound(listOf(definition), listOf(AgentToolExchange(listOf(observedCall), listOf(result)))).toList()
         )
         assertEquals("AUTO", api.requests.first().toolConfig?.functionCallingConfig?.mode)
         assertEquals("weather", api.requests.first().tools!!.single().functionDeclarations.single().name)

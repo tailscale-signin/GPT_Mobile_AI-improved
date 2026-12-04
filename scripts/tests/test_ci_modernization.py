@@ -434,6 +434,42 @@ class WorkflowHealthTest(unittest.TestCase):
 
 
 class DependencyReviewTest(unittest.TestCase):
+    def test_transient_compare_failure_retries_exact_request_and_keeps_findings(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        from unittest.mock import Mock, call
+
+        review = module('check_dependency_review')
+        request = object()
+        payload = b'[{"name":"updated","change_type":"added","vulnerabilities":[{"severity":"high"}]}]'
+        open_request = Mock(side_effect=[
+            HTTPError('https://example.test/compare', 502, 'upstream', {}, BytesIO()),
+            BytesIO(payload),
+        ])
+        sleep = Mock()
+        blocked, attempts = review.fetch_review(request, open_request, sleep)
+        self.assertEqual(['updated'], [item['package'] for item in blocked])
+        self.assertEqual(2, attempts)
+        self.assertEqual([call(request, timeout=30)] * 2, open_request.call_args_list)
+        sleep.assert_called_once_with(2)
+
+    def test_persistent_or_unauthorized_dependency_reviews_still_fail(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        from unittest.mock import Mock
+
+        review = module('check_dependency_review')
+        for code, headers, count in ((403, {}, 1), (503, {'Retry-After': '90'}, 1), (502, {}, 3)):
+            with self.subTest(code=code):
+                failures = [HTTPError('https://example.test/compare', code, 'blocked', headers, BytesIO()) for _ in range(count)]
+                open_request, sleep = Mock(side_effect=failures), Mock()
+                with self.assertRaises(HTTPError) as caught:
+                    review.fetch_review(object(), open_request, sleep)
+                self.assertIs(caught.exception, failures[-1])
+                self.assertEqual(count, open_request.call_count)
+                self.assertEqual(count - 1, sleep.call_count)
+                caught.exception.close()
+
     def test_manifest_selection_includes_deletions_and_nested_dependency_files(self):
         review = module('check_dependency_review')
         for path in ('gradle/libs.versions.toml', 'gateway/requirements.txt', 'app/build.gradle.kts', 'nested/package-lock.json', 'gradle/wrapper/gradle-wrapper.properties'):

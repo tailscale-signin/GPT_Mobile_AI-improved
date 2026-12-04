@@ -29,6 +29,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -381,7 +382,8 @@ class BenchmarkBatchRunnerTest {
                 store.history.first { records -> records.any { it.batchId == selected.id && it.preparation?.status == "WAITING" && it.preparation.blockerLabels.isNotEmpty() } }
             }.single { it.batchId == selected.id }
             assertEquals("admission", waiting.preparation?.stage)
-            assertEquals(BENCHMARK_ADMISSION_QUEUE_TIMEOUT_MS, waiting.preparation?.queueDeadlineMs)
+            // Durable admission waits until resources are available or the user cancels.
+            assertNull(waiting.preparation?.queueDeadlineMs)
             assertFalse(waiting.preparation!!.blockerLabels.any { it.contains(privateOwner) || it.contains("@") })
             assertEquals(0, validations)
             assertEquals(0, executions)
@@ -390,6 +392,7 @@ class BenchmarkBatchRunnerTest {
             val run = store.history.value.single { it.batchId == selected.id }
             val preparation = checkNotNull(run.preparation)
             assertEquals("CANCELED", preparation.status)
+            assertNull(preparation.queueDeadlineMs)
             assertEquals("USER_STOP", preparation.failure?.code)
             assertEquals(BenchmarkStopOrigin.USER_STOP, run.cancellationOrigin)
             assertTrue(preparation.elapsedMs != null && preparation.queueWaitMs != null)

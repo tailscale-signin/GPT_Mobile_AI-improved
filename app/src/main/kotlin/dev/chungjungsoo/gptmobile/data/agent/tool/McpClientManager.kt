@@ -170,7 +170,10 @@ class McpClientManager internal constructor(
     private val restoredCatalogues = ConcurrentHashMap.newKeySet<String>()
     private val catalogueProducers = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<Tool>>>()
 
-    internal fun declarations(uid: String, revision: String?) = modern?.declarations(uid, revision).orEmpty()
+    private val legacyHttp by lazy { LegacyMcpDeclarations.observing(httpClient) }
+    private val legacyContracts = ConcurrentHashMap<String, Pair<String?, Map<String, JsonObject>>>()
+    internal fun declarations(uid: String, revision: String?) =
+        legacyContracts[uid]?.takeIf { it.first == revision }?.second ?: modern?.declarations(uid, revision).orEmpty()
     internal fun inventoryVersion(uid: String) = modern?.inventoryVersion(uid)
     internal suspend fun probeInventoryVersion(config: McpConnectionConfig): String? {
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
@@ -531,6 +534,7 @@ class McpClientManager internal constructor(
         modernTransport(config, forceRefresh)?.let { transport ->
             return transport.listTools(config).also {
                 validateMcpCatalogue(it)
+                legacyContracts.remove(config.connectionUid)
                 dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.recordHandshakeSuccess(config.endpointUrl)
                 recordSuccess(config.connectionUid, availableToolCount = it.size, observation = observation, discoveredTools = it)
                 recordCatalog(config, it)
@@ -542,14 +546,22 @@ class McpClientManager internal constructor(
                 val now = nowMs()
                 session.toolCatalog?.takeIf { !forceRefresh && catalogueAvailability(config).executionAvailable && now - it.loadedAtMs < TOOL_CATALOG_TTL_MS }?.tools ?: withMcpConnectivityLease(config) {
                     val tools = mutableListOf<Tool>()
+                    val declarations = mutableMapOf<String, JsonObject>()
+                    var contractBytes = 0L
                     val seenCursors = mutableSetOf<String>()
                     var pageCount = 0
                     var cursor: String? = null
                     do {
                         check(++pageCount <= MAX_TOOL_PAGES) { "MCP server returned too many tool pages." }
-                        val page = session.client.listTools(
-                            request = if (cursor == null) ListToolsRequest() else ListToolsRequest(PaginatedRequestParams(cursor))
-                        )
+                        val (page, raw) = session.declarations.list {
+                            session.client.listTools(request = if (cursor == null) ListToolsRequest() else ListToolsRequest(PaginatedRequestParams(cursor)))
+                        }
+                        raw.zip(page.tools).forEach { (declaration, tool) ->
+                            val existing = declarations.put(tool.name, declaration)
+                            require(existing == null || existing == declaration) { "Conflicting MCP tool declarations" }
+                            if (existing == null) contractBytes += declaration.toString().toByteArray().size
+                            require(contractBytes <= 4L * 1024 * 1024) { "MCP catalogue exceeds metadata bounds" }
+                        }
                         kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.MetadataResponseObservation]?.responded()
                         dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.success(URI(config.endpointUrl).host)
                         tools += page.tools
@@ -560,6 +572,7 @@ class McpClientManager internal constructor(
                     tools.distinct().also {
                         validateMcpCatalogue(it)
                         observedNetwork = true
+                        legacyContracts[config.connectionUid] = config.configurationRevision to declarations.toMap()
                         session.toolCatalog = ToolCatalog(it, nowMs())
                     }
                 }
@@ -991,6 +1004,7 @@ class McpClientManager internal constructor(
         resetHealth(connectionUid)
         statistics?.observeHealth(connectionUid, "NOT_CHECKED", "CONFIG_CHANGED", nowMs())
         modern?.close(connectionUid)
+        legacyContracts.remove(connectionUid)
         val session = takeSession(connectionUid) ?: return
         runCatching { session.client.close() }
     }
@@ -1006,6 +1020,7 @@ class McpClientManager internal constructor(
             statistics?.observeHealth(uid, "NOT_CHECKED", "CONFIG_CHANGED", nowMs())
         }
         modern?.closeAll()
+        legacyContracts.clear()
         mutex.lock()
         val active = try {
             sessions.values.toList().also { sessions.clear() }
@@ -1112,7 +1127,9 @@ class McpClientManager internal constructor(
                 val connectivity = dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared
                 val lease = connectivity.acquire(endpointHost) ?: error("DNS_RECOVERY: MCP connection is waiting for the single connectivity probe; retryAfterMs=${connectivity.recoveryDelayMillis(endpointHost)}.")
                 try {
-                    val transport = StreamableHttpClientTransport(httpClient, config.endpointUrl) {
+                    val declarations = LegacyMcpDeclarations()
+                    val transport = StreamableHttpClientTransport(legacyHttp, config.endpointUrl) {
+                        declarations.mark(this)
                         responseEvidence?.let { attributes.put(dev.chungjungsoo.gptmobile.data.network.MetadataResponseObservation.requestAttribute, it) }
                         timeout {
                             connectTimeoutMillis = transportConnectTimeoutMs
@@ -1142,7 +1159,7 @@ class McpClientManager internal constructor(
                         }
                         if (connected != true) throw McpInitializationTimeoutException()
                         AppLogRecorder.record("MCP", "Connect completed · operation_id=${observation.operationId} · connection=${config.connectionUid} · host=$endpointHost · elapsedMs=${nowMs() - connectStartedAtMs}")
-                        Session(key, client)
+                        Session(key, client, declarations)
                     } catch (cancelled: CancellationException) {
                         withContext(NonCancellable) { runCatching { withTimeoutOrNull(2_000) { client.close() } } }
                         // Parent cancellation is not a server outage and must not trip the MCP circuit.
@@ -1231,7 +1248,7 @@ class McpClientManager internal constructor(
         return "$endpointUrl|${connectionUid.sha256()}|${configurationRevision.orEmpty()}|${authorizationHeader.orEmpty().sha256()}|${googleApiKey.orEmpty().sha256()}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
     }
 
-    private class Session(val key: String, val client: Client) {
+    private class Session(val key: String, val client: Client, val declarations: LegacyMcpDeclarations) {
         val toolCatalogMutex = Mutex()
         var toolCatalog: ToolCatalog? = null
     }

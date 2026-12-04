@@ -141,6 +141,62 @@ class McpCatalogueExecutionSafetyTest {
         }
     }
 
+    @Test fun legacySdkListingRetainsWireSchemasWithoutAnotherToolsList() = runBlocking {
+        var lists = 0
+        val schema = Json.parseToJsonElement("""{"type":"object","additionalProperties":false,"maxProperties":2}""")
+        val output = Json.parseToJsonElement("""{"type":"object","additionalProperties":false}""")
+        HttpClient(
+            MockEngine { request ->
+                if (request.method.value == "GET") return@MockEngine respond("", io.ktor.http.HttpStatusCode.MethodNotAllowed)
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                val result = when (body.getValue("method").jsonPrimitive.content) {
+                    "initialize" -> Json.parseToJsonElement("""{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"legacy","version":"1"}}""")
+                    "notifications/initialized" -> return@MockEngine respond("", io.ktor.http.HttpStatusCode.Accepted)
+                    "tools/list" -> {
+                        lists++
+                        Json.parseToJsonElement("""{"tools":[{"name":"echo","inputSchema":$schema,"outputSchema":$output}]}""")
+                    }
+                    else -> error("Unexpected request")
+                }
+                respond(
+                    buildJsonObject {
+                        put("jsonrpc", "2.0")
+                        put("id", body.getValue("id"))
+                        put("result", result)
+                    }.toString(),
+                    headers = headersOf("Content-Type", "application/json")
+                )
+            }
+        ) { install(io.ktor.client.plugins.sse.SSE) }.use { client ->
+            val manager = McpClientManager(client)
+            val config = McpConnectionConfig("legacy-schema", "https://catalog.example/mcp", false)
+            try {
+                assertEquals("echo", manager.listTools(config, awaitCompletion = true).single().name)
+                val declaration = manager.declarations(config.connectionUid, null).getValue("echo")
+                assertEquals(schema, declaration["inputSchema"])
+                assertEquals(output, declaration["outputSchema"])
+                val result = runCatching { manager.callTool(config, "echo", buildJsonObject { put("unknown", 1) }) }
+                assertEquals("INVALID_ARGUMENTS", (result.exceptionOrNull() as? McpLocalToolRejection)?.code)
+                assertEquals(1, lists)
+            } finally {
+                manager.closeAll()
+            }
+        }
+    }
+
+    @Test fun legacyEventStreamSkipsNotificationsAndMatchesTheRequestId() = runBlocking {
+        val frames = listOf(
+            """data: {"jsonrpc":"2.0","method":"notifications/progress"}""",
+            "",
+            """data: {"jsonrpc":"2.0","id":"other","result":{"tools":[]}}""",
+            "",
+            """data: {"jsonrpc":"2.0","id":"mine","result":{"tools":[{"name":"read","inputSchema":{"type":"object","additionalProperties":false}}]}}""",
+            ""
+        ).joinToString("\n")
+        val response = LegacyMcpDeclarations.read(io.ktor.utils.io.ByteReadChannel(frames.toByteArray()), true, kotlinx.serialization.json.JsonPrimitive("mine"))
+        assertTrue(response.toString().contains("additionalProperties"))
+    }
+
     private fun catalogueClient(listing: suspend () -> String): HttpClient = HttpClient(
         MockEngine { request ->
             val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject

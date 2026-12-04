@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "955e53b7a7666ac9b78bb36bd4a9ac84cd33a4174025490cfe7d53623c43dacb",
-  "file_count": 3482,
-  "indexed_line_count": 608787,
+  "source_digest": "5a9cbd4e771f9b2f10992cbaea93a558242ae946e91309bbc9d6d417b093cfce",
+  "file_count": 3483,
+  "indexed_line_count": 608904,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -58,14 +58,14 @@
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
-      "file_count": 106,
-      "indexed_line_count": 26220
+      "file_count": 107,
+      "indexed_line_count": 26320
     },
     {
       "id": "mcp_plugins",
       "label": "MCP connections and tool catalogues",
       "file_count": 31,
-      "indexed_line_count": 4905
+      "indexed_line_count": 4922
     },
     {
       "id": "marketplace_plugins",
@@ -3172,6 +3172,13 @@
       "indexed_lines": 144
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDeclarations.kt",
+      "area_id": "agent_tools",
+      "kind": "source",
+      "sha256": "769ab0052e19f32ee1cba921e65447a6c684958dc4bd6e90ec7d78e8282fceb1",
+      "indexed_lines": 100
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacySearchArguments.kt",
       "area_id": "agent_tools",
       "kind": "source",
@@ -3238,8 +3245,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
       "area_id": "mcp_plugins",
       "kind": "source",
-      "sha256": "8cc1970d09b2e371add32467d9b984e1eff40e2961eb6adb9a68877fe15edaee",
-      "indexed_lines": 1308
+      "sha256": "4abb8345a995564596ec8859656473c795de05312c9e4980e64e65e7987d2a3d",
+      "indexed_lines": 1325
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpConfigurationRevision.kt",

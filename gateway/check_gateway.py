@@ -9,6 +9,7 @@ STRESS_SUITE = 'test_gateway_diagnostic_stress.py'
 RECEIPT_QUALIFICATION_SUITE = 'test_github_intelligence_receipt_qualification.py'
 WINDOWS_ENGINEERING_SUITE = 'test_gateway_v14_engineering.py'
 WINDOWS_GRAPH_INDEX_SUITE = 'test_gateway_graph_index_jobs.py'
+WINDOWS_REPOSITORY_INDEX_SUITE = 'test_gateway_repository_index_sync.py'
 WINDOWS_SOURCE_AUTHORITY_SUITE = 'test_gateway_engineering_source_authority.py'
 WINDOWS_EXTERNAL_REFERENCE_SUITE = 'test_gateway_external_reference_cli.py'
 
@@ -22,11 +23,10 @@ def suite_timeout(pattern, platform=None):
         # transactions. On Windows runners it can exceed the ordinary 120s gate.
         # Preserve the entire test and its faulthandler watchdog with a finite cap.
         return 480
-    if pattern == WINDOWS_GRAPH_INDEX_SUITE and (sys.platform if platform is None else platform) == 'win32':
-        # The Windows 3.12 CI watchdog captured a synchronous SQLite commit,
-        # followed by two completed tests and the next test starting. Keep
-        # every durability and shutdown assertion, plus the hard deadline;
-        # allow this particular disk-heavy suite a bounded Windows allowance.
+    if pattern in {WINDOWS_GRAPH_INDEX_SUITE, WINDOWS_REPOSITORY_INDEX_SUITE} and (sys.platform if platform is None else platform) == 'win32':
+        # The Windows CI watchdog captured synchronous SQLite graph-index work,
+        # followed by completed tests and the next test starting. Keep all
+        # durability and shutdown assertions, with a bounded Windows deadline.
         return 300
     if pattern in {WINDOWS_SOURCE_AUTHORITY_SUITE, WINDOWS_EXTERNAL_REFERENCE_SUITE} and (sys.platform if platform is None else platform) == 'win32':
         # These suites exercise multiple durable SQLite commits through real

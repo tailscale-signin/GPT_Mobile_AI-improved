@@ -558,9 +558,14 @@ class AgentRunner(
                             put("replay_allowance", admittedReplayLimit)
                             put("reopen_schema_available", reopenSchema != null)
                             put("authorized_reopen_tool_count", authorizedPageTools.count { it.modelVisible })
-                            put("reopen_tool_admitted", reopenSchema?.let { schema ->
-                                roundDefinitions.any { it.modelVisible && it.name == schema.name && it.name in executableToolByName }
-                            } == true)
+                            val reopenToolAdmitted = reopenSchema?.let { schema ->
+                                roundDefinitions.any { tool ->
+                                    tool.modelVisible &&
+                                        tool.name == schema.name &&
+                                        tool.name in executableToolByName
+                                }
+                            } == true
+                            put("reopen_tool_admitted", reopenToolAdmitted)
                             put("observed_tool_calls", observedToolCalls)
                             put("observed_tool_call_limit", observedLimit)
                             ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount)?.let { put("execution_calls_remaining", it) }

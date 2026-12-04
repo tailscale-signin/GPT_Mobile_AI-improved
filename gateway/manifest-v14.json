@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "646c1630aca61415a2e55a33251aa42b061c01c5",
+  "sourceCommit": "5aaf2eb885d5779c95c147be6374625e5161364a",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "DIAGNOSTICS.md": "2899dadea84f2a973e8b541f95c2f32f96a87a71206c0d82ee45510500c4e687",
@@ -436,7 +436,7 @@
     "tests/test_gateway_workspace_lifecycle.py": "1da3d3f8b0f31cb88d194c34eae47adbec7e4753de94055550d399269163597e",
     "tests/test_gateway_workspace_lsp.py": "3a7e98e7f1c35a529f81d0b7ba273e8eee3c921715604251d1d3cc84526a0d89",
     "tests/test_gateway_workspace_outputs.py": "3bb8b8e0c478260843a12325eec8f9eaf7f69516fcb1ab045d13f981ac34d8f2",
-    "tests/test_gateway_workspace_profiles.py": "08e8e36941a016931a0d4c4b16588b70b6970fe999fa979688d4502b727e2acb",
+    "tests/test_gateway_workspace_profiles.py": "953ac5e30076923deac90488705ba5a34da66fb6be2de6c97607106d5017c3d0",
     "tests/test_gateway_workspace_qualification.py": "2c39c3f92b2929934fcaed778f7ac6dc2d989f7541fdd834d6f7bf19eefc5620",
     "tests/test_gateway_workspace_terminal.py": "58d3cea0bdc18a6f9fea703574fa24159c90ffb5a6931c8e60a6f6341adaf19d",
     "tests/test_gateway_workspace_timeline.py": "505a5cee08d2f4270090613cc06f7c9a2e1b25f99a1883914171b1a3b98f6205",

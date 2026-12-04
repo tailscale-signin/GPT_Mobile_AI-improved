@@ -82,15 +82,20 @@ class PreparedProfileTests(TestCase):
                 execute(finish)
                 exported = public/coordinate/runtime.name
                 self.assertEqual(b'verified', exported.read_bytes())
-                self.assertTrue(exported.stat().st_mode & 0o004)
-                self.assertFalse(exported.stat().st_mode & 0o002)
-                for parent in (public, public/'org', public/'org/robolectric', exported.parent.parent, exported.parent):
-                    self.assertTrue(parent.stat().st_mode & 0o001)
-                self.assertEqual(0, (exported.parent/'unrelated').stat().st_mode & 0o077)
+                unrelated = exported.parent/'unrelated'
+                self.assertEqual(b'private base artifact', unrelated.read_bytes())
+                # Windows stat exposes the read-only attribute, not Unix group and other permission bits.
+                if os.name == 'posix':
+                    self.assertTrue(exported.stat().st_mode & 0o004)
+                    self.assertFalse(exported.stat().st_mode & 0o002)
+                    for parent in (public, public/'org', public/'org/robolectric', exported.parent.parent, exported.parent):
+                        self.assertTrue(parent.stat().st_mode & 0o001)
+                    self.assertEqual(0, unrelated.stat().st_mode & 0o077)
                 if preseeded:
                     self.assertEqual('base', (maven/'existing').read_text())
                     self.assertEqual('base', (public/'existing').read_text())
-                else:
+                elif os.name == 'posix' or maven.samefile(public):
+                    # MSYS can emulate ln -s by copying when native symlinks are disabled.
                     self.assertTrue(exported.samefile(runtime))
 
     def test_each_profile_has_readable_commands_and_frozen_execution_image(self):

@@ -65,7 +65,10 @@ class KokoroStreamingOutputTest {
                             onTimelineAccepted = {
                                 update(
                                     VoiceCaptionUpdate(
-                                        0, 11, 0, 168_000,
+                                        0,
+                                        11,
+                                        0,
+                                        168_000,
                                         listOf(
                                             VoiceWordCue(0, 5, 400, 22_000, VoiceWordCueProvenance.FORCED_ALIGNMENT),
                                             VoiceWordCue(6, 11, 25_000, 46_000, VoiceWordCueProvenance.FORCED_ALIGNMENT)

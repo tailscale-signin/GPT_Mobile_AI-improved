@@ -51,7 +51,8 @@ internal object ToolArgumentValidator {
                 ""
             }
             "github_read" ->
-                "Use one to eight ranges with a repository-relative path and start_line>=1. " +
+                "Supply a retained evidence_id or one to eight ranges with an observed repository-relative path and start_line>=1. " +
+                    "If the path is unknown, search the selected repository and copy the returned source_read_call. " +
                     "Choose either max_lines (1..2000) or end_line, never both; omit both for a bounded default read. end_line=-1 means bounded EOF. " +
                     "Use commit_sha for an immutable revision; resolve a symbolic ref through github_context before reading. Do not discard the requested ref. "
             "github_ci" ->

@@ -111,6 +111,8 @@ class ToolArgumentDiagnosticsTest {
         val schema = GitHubOperationTool.definition("github_read").inputSchema
         val rejected = ToolArgumentValidator.rejection("missing-source", "github_read", args, schema)
         assertFalse(rejected.dispatched)
+        val message = ((rejected.content as ToolResultContent.Json).value as JsonObject).getValue("message").toString()
+        assertTrue(message.contains("retained evidence_id") && message.contains("source_read_call"))
         val receipt = requireNotNull(rejected.executionReceipt)
         assertEquals(JsonArray(listOf(JsonPrimitive("SOURCE_REQUIRED"))), receipt["semantic_read_rules"])
         assertEquals(JsonArray(listOf("evidence_id", "ranges").map(::JsonPrimitive)), receipt["validation_field_names"])

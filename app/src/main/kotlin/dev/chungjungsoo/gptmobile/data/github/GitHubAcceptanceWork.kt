@@ -22,9 +22,15 @@ internal object GitHubAcceptanceWork {
 
     /** Rehydrate proof for actionable criteria and their prerequisites, including already-passed prerequisites. */
     fun replayReceiptIds(report: JsonObject?): Set<String> {
-        val ledger = report?.get("acceptance_ledger") as? JsonObject ?: return emptySet()
-        val rows = (ledger["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().associateBy { it.text("id") }
-        val pending = ArrayDeque(outstanding(report))
+        if (report == null) return emptySet()
+        // Older saved verdicts carry the same criterion rows directly on the report.
+        // A present ledger is authoritative even when damaged or empty.
+        val source = if ("acceptance_ledger" in report) report["acceptance_ledger"] as? JsonObject ?: return emptySet() else report
+        val all = (source["requirements"] ?: source["remaining_requirements"]) as? JsonArray ?: return emptySet()
+        val rows = all.filterIsInstance<JsonObject>().groupBy { it.text("id") }.mapNotNull { (id, candidates) ->
+            candidates.singleOrNull()?.let { id to it }
+        }.toMap()
+        val pending = ArrayDeque(outstanding(report).mapNotNull { rows[it.text("id")] })
         val visited = mutableSetOf<String>()
         val receipts = linkedSetOf<String>()
         while (pending.isNotEmpty()) {

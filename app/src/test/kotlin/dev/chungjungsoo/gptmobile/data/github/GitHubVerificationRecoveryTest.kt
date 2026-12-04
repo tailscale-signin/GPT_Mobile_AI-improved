@@ -44,6 +44,15 @@ class GitHubVerificationRecoveryTest {
         assertFalse(advice.contains("private-secret") || advice.contains("private-value") || advice.contains("private-payload"))
     }
 
+    @Test fun deliveryFailureNamesTheChangedGitHubSettingsWithoutReattachingTools() {
+        val failure = json("""{"tool":"github_watch_checks","error_code":"DISPATCH_POLICY_CHANGED","execution":{"changed_policy_fields":["githubProfileOverride","githubProfileOverride.contextVariant","githubProfileOverride.intelligenceLevel","private-setting-value"]}}""")
+        val advice = GitHubVerificationRecovery.advice(listOf(failure))
+        assertTrue(advice.contains("githubProfileOverride.contextVariant"))
+        assertTrue(advice.contains("githubProfileOverride.intelligenceLevel"))
+        assertFalse(advice.contains("private-setting-value"))
+        assertFalse(GitHubVerificationRecovery.watchPlanningChange(failure))
+    }
+
     @Test fun unknownOutcomeRecoveryTakesPrecedenceOverPolicyRefresh() {
         val policy = json("""{"error_code":"DISPATCH_POLICY_CHANGED","dispatched":false}""")
         for (unknown in listOf(

@@ -99,6 +99,63 @@ class StreamingAsrInputsTest(unittest.TestCase):
         self.assertEqual({}, stream.cache)
         self.assertEqual(0, stream.tell())
 
+    def test_sdk_read_timeout_retries_same_range_without_partial_cache(self):
+        class InterruptedResponse(Response):
+            def read(self, size=-1):
+                super().read(2)
+                raise TimeoutError("read timed out")
+
+        stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+        stream.block_size = 8
+        interrupted = InterruptedResponse(b"ijklmnop", content_range="bytes 8-15/16")
+        responses = [Response(b"abcdefgh"), interrupted,
+                     Response(b"ijklmnop", content_range="bytes 8-15/16")]
+        with patch.object(headers.urllib.request, "urlopen", side_effect=responses) as request, \
+                patch.object(headers.time, "sleep") as sleep:
+            self.assertEqual(b"abcdefghijklmnop", stream.read(16))
+            self.assertTrue(interrupted.closed)
+            stream.seek(0)
+            self.assertEqual(b"abcdefghijklmnop", stream.read(16))
+        self.assertEqual(["bytes=0-7", "bytes=8-15", "bytes=8-15"],
+                         [call.args[0].get_header("Range") for call in request.call_args_list])
+        sleep.assert_called_once_with(1)
+
+    def test_sdk_wrapped_connect_timeout_is_retried(self):
+        stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+        stream.block_size = 8
+        failure = headers.urllib.error.URLError(TimeoutError("connect timed out"))
+        with patch.object(headers.urllib.request, "urlopen", side_effect=[failure, Response(b"abcdefgh")]) as request, \
+                patch.object(headers.time, "sleep") as sleep:
+            self.assertEqual(b"abcdefgh", stream.read(8))
+        self.assertEqual(2, request.call_count)
+        sleep.assert_called_once_with(1)
+
+    def test_sdk_timeout_exhaustion_is_bounded(self):
+        stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+        stream.block_size = 8
+        failures = [TimeoutError("read timed out") for _ in range(4)]
+        with patch.object(headers.urllib.request, "urlopen", side_effect=failures) as request, \
+                patch.object(headers.time, "sleep") as sleep:
+            with self.assertRaises(TimeoutError) as observed:
+                stream.read(8)
+        self.assertIs(observed.exception, failures[-1])
+        self.assertEqual(4, request.call_count)
+        self.assertEqual([1, 2, 4], [call.args[0] for call in sleep.call_args_list])
+        self.assertEqual({}, stream.cache)
+        self.assertEqual(0, stream.tell())
+
+    def test_sdk_non_timeout_url_error_is_not_retried(self):
+        stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)
+        stream.block_size = 8
+        failure = headers.urllib.error.URLError(OSError("TLS rejected"))
+        with patch.object(headers.urllib.request, "urlopen", side_effect=failure) as request, \
+                patch.object(headers.time, "sleep") as sleep:
+            with self.assertRaises(headers.urllib.error.URLError):
+                stream.read(8)
+        request.assert_called_once()
+        sleep.assert_not_called()
+        self.assertEqual({}, stream.cache)
+
     def test_sdk_nontransient_http_and_integrity_errors_are_not_retried(self):
         for code in (401, 403, 404, 416, 501):
             stream = headers.RemoteZip("https://example.invalid/sdk.zip", 16)

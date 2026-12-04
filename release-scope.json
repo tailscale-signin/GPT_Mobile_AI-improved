@@ -391,7 +391,8 @@
     "Bind explicit time grants to one run, stream run-specific diagnostics, record interaction measurements, and compare verified build and previous PR revisions against the live head.",
     "Record completed PR substeps and decoding failures, expose saved progress for expired tasks, and prioritize affected source ranges and matching interaction metrics.",
     "Bind resumed tasks to the immutable accepted request after an exact, ordered, receipt-backed queued-follow-up transfer; preserve the accepted follow-up text separately without renewing the tool budget or weakening authorization. Regression qualification remains pending.",
-    "Keep PCM playback independent of displaced open estimated captions; reconcile pending and active prefix identity, suppress stale final markers, preserve ordered acoustic word boundaries, and add regression coverage for #3174 and #3175. Hosted and device qualification remain required."
+    "Keep PCM playback independent of displaced open estimated captions; reconcile pending and active prefix identity, suppress stale final markers, preserve ordered acoustic word boundaries, and add regression coverage for #3174 and #3175. Hosted and device qualification remain required.",
+    "Recover transient SDK range connection/read timeouts with the existing four-attempt bound; retain exact range and pinned header integrity checks, and add fault-injection tests. Hosted and physical-device qualification remain separate."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",

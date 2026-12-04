@@ -100,7 +100,7 @@ class RemoteZip(io.RawIOBase):
             stop = min(start + self.block_size, self.size) - 1
             if index not in self.cache:
                 request = urllib.request.Request(self.url, headers={"Range": f"bytes={start}-{stop}"})
-                # Retry only transient HTTP responses for this immutable bounded read.
+                # Retry transient HTTP responses and timeouts for this immutable bounded read.
                 # Never retry integrity failures, authorization failures or other HTTP errors.
                 for attempt in range(4):
                     try:
@@ -113,7 +113,12 @@ class RemoteZip(io.RawIOBase):
                         if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 3:
                             raise
                         error.close()
-                        time.sleep(2 ** attempt)
+                    except (TimeoutError, urllib.error.URLError) as error:
+                        if isinstance(error, urllib.error.URLError) and not isinstance(error.reason, TimeoutError):
+                            raise
+                        if attempt == 3:
+                            raise
+                    time.sleep(2 ** attempt)
                 if len(data) != stop - start + 1:
                     raise ValueError("Incomplete SDK ZIP range")
                 self.cache[index] = data

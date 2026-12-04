@@ -445,16 +445,17 @@ internal object IssueReportIncidentCapsule {
         executionCountsAligned(values, "tool_budget_calls_used", "tool_budget_calls_limit") &&
         validatorArgumentTypesAligned(values)
 
-    internal val validatorArgumentPairFields = setOf("validator_argument_field_hashes", "validator_argument_field_types")
+    private const val VALIDATOR_ARGUMENT_HASHES = "validator_argument_field_hashes"
+    private const val VALIDATOR_ARGUMENT_TYPES = "validator_argument_field_types"
+
+    internal val validatorArgumentPairFields = setOf(VALIDATOR_ARGUMENT_HASHES, VALIDATOR_ARGUMENT_TYPES)
 
     internal fun validatorArgumentTypesAligned(values: Map<String, JsonElement>): Boolean =
-        alignedPair(
-            values,
-            "validator_argument_field_hashes",
-            "validator_argument_field_types"
-        ) &&
-            (validatorArgumentPairFields.none { it in values } ||
-                values["validator_schema_hash"]?.let { validValue("validator_schema_hash", it) } != null)
+        alignedPair(values, VALIDATOR_ARGUMENT_HASHES, VALIDATOR_ARGUMENT_TYPES) && validatorSchemaAligned(values)
+
+    private fun validatorSchemaAligned(values: Map<String, JsonElement>): Boolean =
+        validatorArgumentPairFields.none { it in values } ||
+            values["validator_schema_hash"]?.let { validValue("validator_schema_hash", it) } != null
 
     private fun alignedPair(values: Map<String, JsonElement>, first: String, second: String): Boolean {
         val left = values[first] as? JsonArray

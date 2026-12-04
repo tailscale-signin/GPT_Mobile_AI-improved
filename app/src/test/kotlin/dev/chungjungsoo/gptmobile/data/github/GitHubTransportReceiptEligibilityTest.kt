@@ -51,10 +51,22 @@ class GitHubTransportReceiptEligibilityTest {
         val base = requireNotNull(GitHubTransportRecovery.nextRead(tools, listOf(failed)))
         assertEquals(arguments, base.arguments)
         for (projection in listOf(
-            JsonObject(failed + mapOf("trusted" to JsonPrimitive(false), "success" to JsonPrimitive(true))),
-            JsonObject(failed + mapOf("verification_eligible" to JsonPrimitive(false), "success" to JsonPrimitive(true)))
+            JsonObject(
+                failed + mapOf(
+                    "trusted" to JsonPrimitive(false),
+                    "success" to JsonPrimitive(true)
+                )
+            ),
+            JsonObject(
+                failed + mapOf(
+                    "verification_eligible" to JsonPrimitive(false),
+                    "success" to JsonPrimitive(true)
+                )
+            )
         )) {
-            val later = JsonObject(projection + ("call_id" to JsonPrimitive("later-projection")))
+            val later = JsonObject(
+                projection + ("call_id" to JsonPrimitive("later-projection"))
+            )
             assertEquals(base, GitHubTransportRecovery.nextRead(tools, listOf(failed, later)))
         }
     }

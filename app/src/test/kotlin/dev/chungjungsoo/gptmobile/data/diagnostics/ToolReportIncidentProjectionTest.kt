@@ -542,6 +542,12 @@ class ToolReportIncidentProjectionTest {
         assertEquals(JsonPrimitive("STRING"), snapshot.values["validator_names_type"])
         assertEquals(JsonPrimitive("NUMBER"), snapshot.values["validator_page_type"])
         assertEquals(JsonPrimitive(schema), snapshot.values["validator_schema_hash"])
+        val expectedValidatorHashes = listOf("names", "page", "private-field").map { field ->
+            JsonPrimitive(requireNotNull(IssueReportContext.identifierHash("validator-input-field", field)))
+        }
+        assertEquals(JsonArray(expectedValidatorHashes), snapshot.values["validator_argument_field_hashes"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("STRING"), JsonPrimitive("NUMBER"), JsonPrimitive("STRING"))), snapshot.values["validator_argument_field_types"])
+        assertTrue(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_V2_FEATURE in snapshot.requiredServiceFeatures())
         assertEquals(JsonArray(listOf(JsonPrimitive("c".repeat(64)))), snapshot.values["unknown_field_hashes"])
         assertNull(snapshot.values["validator_per_page_type"])
         assertTrue(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE in snapshot.requiredServiceFeatures())

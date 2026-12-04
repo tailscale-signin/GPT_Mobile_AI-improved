@@ -348,6 +348,19 @@ internal object ToolReportDiagnostics {
                 // Unknown-field hashes are evidence from the same validator input.
                 (pathReceipt["unknown_field_hashes"] as? JsonArray)?.let { put("unknown_field_hashes", it) }
                 val observed = pathReceipt["argument_validation_types"] as? JsonObject
+                val entries = observed?.entries.orEmpty().asSequence()
+                    .filter { (field, kind) -> field.length <= 128 && (kind as? JsonPrimitive)?.isString == true }
+                    .sortedBy { it.key }.take(16).toList()
+                val hashes = entries.mapNotNull { (field, _) -> IssueReportContext.identifierHash("validator-input-field", field)?.let(::JsonPrimitive) }
+                val kinds = entries.mapNotNull { (_, kind) ->
+                    val value = (kind as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                    IssueReportIncidentCapsule.validValue("validator_argument_field_types", JsonArray(listOf(JsonPrimitive(value.uppercase(java.util.Locale.ROOT)))))
+                        ?.let { (it as JsonArray).single() }
+                }
+                if (hashes.size == entries.size && kinds.size == entries.size && entries.isNotEmpty()) {
+                    put("validator_argument_field_hashes", JsonArray(hashes))
+                    put("validator_argument_field_types", JsonArray(kinds))
+                }
                 for (field in listOf("names", "page", "per_page")) {
                     val kind = (observed?.get(field) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: continue
                     val key = "validator_${field}_type"

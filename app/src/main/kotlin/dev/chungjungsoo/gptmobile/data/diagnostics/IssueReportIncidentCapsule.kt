@@ -136,10 +136,11 @@ internal object IssueReportIncidentCapsule {
         "remote_pagination_reason"
     )
     const val ARGUMENT_VALIDATOR_TYPE_FEATURE = "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V1"
+    const val ARGUMENT_VALIDATOR_TYPE_V2_FEATURE = "ARGUMENT_VALIDATOR_TYPE_EVIDENCE_V2"
     const val PROVENANCE_FEATURE = "TOOL_ARGUMENT_PROVENANCE_V1"
     val provenanceHashes = setOf("provider_wire_shape_hash", "provider_advertised_schema_hash", "admission_schema_hash", "validator_source_hash")
     val provenanceFields = provenanceHashes + setOf("provider_wire_format", "provider_wire_field_names", "provider_wire_field_types")
-    val argumentValidatorTypeFields = setOf("validator_schema_hash", "validator_names_type", "validator_page_type", "validator_per_page_type")
+    val argumentValidatorTypeFields = setOf("validator_schema_hash", "validator_names_type", "validator_page_type", "validator_per_page_type", "validator_argument_field_hashes", "validator_argument_field_types")
     private val toolFields = provenanceFields + argumentValidatorTypeFields + setOf(
         "pr_read_stage", "native_tool_action", "tool_contract_version", "action_schema_generation_hash", "validation_field_names", "validation_path_hashes", "unknown_field_hashes", "unknown_field_count", "issue_continuation_state",
         "argument_field_names", "argument_field_types", "resolved_argument_field_names", "resolved_argument_field_types", "resolved_argument_shape_hash",
@@ -161,7 +162,7 @@ internal object IssueReportIncidentCapsule {
     ) + gatewayDeliveryFields + providerExecutionFields
     private val voiceFields = VoiceExecutionDiagnostics.fields + setOf("voice_pronunciation_unknown_word_length", "run_id_hash", "invocation_id_hash", "voice_reply_failed", "voice_reply_terminal_status", "voice_reply_failure_evidence", "voice_chat_failure_code", "voice_chat_failure_code_hash", "voice_chat_failure_phase", "voice_focus_last_transition", "voice_focus_transition_count", "voice_pronunciation_unknown_words", "voice_pronunciation_initialisms", "voice_pronunciation_failure_kind", "voice_pronunciation_audio_queued", "voice_pronunciation_first_audio_observed")
     private val hashes = provenanceHashes + setOf("validator_schema_hash", "provider_wait_observed_checkpoint_hash", "claim_extraction_schema_hash", "causal_id_hash", "action_schema_generation_hash", "resolved_argument_shape_hash", "saved_view_connection_hash", "saved_view_scope_hash", "saved_view_source_hash", "saved_view_cursor_hash", "saved_view_restore_error_hash", "server_request_id_hash", "command_id_hash", "gateway_source_commit_hash", "gateway_package_digest_hash", "argument_repair_signature_hash", "provider_error_type_hash", "provider_parameter_path_hash", "voice_chat_failure_code_hash", "mcp_connection_hash", "search_id_hash", "search_cursor_hash", "search_query_hash", "provider_wait_checkpoint_hash", "provider_wait_claim_hash", "provider_route_hash") + handoffReconciliationHashes
-    private val hashLists = setOf("validation_path_hashes", "unknown_field_hashes", "evidence_ref_hashes", "exception_type_hashes", "dependency_call_id_hashes", "pending_tool_identity_hashes")
+    private val hashLists = setOf("validation_path_hashes", "unknown_field_hashes", "evidence_ref_hashes", "exception_type_hashes", "dependency_call_id_hashes", "pending_tool_identity_hashes", "validator_argument_field_hashes")
     private val flags = failedEventFields + setOf("tls_response_started", "tls_request_body_completed", "tls_connection_reused", "provider_local_budget_block", "saved_view_cursor_issued", "saved_view_expired", "provider_wait_persisted", "argument_repair_exhausted", "voice_reply_failed", "dispatch_policy_resume_required", "chat_delivery_counts_capped", "tool_event_write_attempted", "inventory_restart_offered", "claim_extraction_completed", "remote_pagination_contiguous", "remote_pagination_changed", "pr_context_revision_changed", "voice_pronunciation_audio_queued", "voice_pronunciation_first_audio_observed", "app_search_permission_bypass_allowed")
     private val counts = setOf("acceptance_advertised_tool_count", "continuation_saved_characters", "continuation_attempt_count", "continuation_output_cap", "recovery_attempt_count", "unknown_field_count", "eligible_receipt_count", "excluded_receipt_count", "required_capability_count", "verified_capability_count", "blocked_capability_count", "untested_capability_count", "privacy_catalog_entries", "privacy_model_endpoint_count", "privacy_compatible_endpoint_count", "privacy_allowlist_excluded_count", "privacy_denylist_excluded_count", "privacy_fallback_excluded_count", "claim_extraction_response_characters", "claim_extraction_max_claims", "dependency_count", "dependency_failed_count", "pending_tool_count", "remote_pagination_page", "remote_pagination_pages_observed", "remote_pagination_reported_total", "remote_pagination_unique_records", "remote_pagination_duplicate_records", "pr_context_read_requests", "pr_context_read_responses", "voice_focus_transition_count", "voice_pronunciation_unknown_words", "voice_pronunciation_initialisms") + policyCounts
     private val executionCounts = setOf("round_catalog_tool_count", "tool_result_bytes_used", "tool_result_bytes_limit", "tool_budget_calls_used", "tool_budget_calls_limit", "combined_issue_count", "combined_failed_check_count", "combined_unverified_check_count", "combined_repair_rounds") + acceptanceBlockerFields
@@ -172,6 +173,7 @@ internal object IssueReportIncidentCapsule {
         "validator_names_type" to types,
         "validator_page_type" to types,
         "validator_per_page_type" to types,
+        "validator_argument_field_types" to types,
         "search_argument_field" to setOf("query", "mode", "file_extension", "path_prefix", "batch_size", "max_new_blobs", "path_suffix", "case_sensitive", "fuzzy_match", "fuzzy_threshold", "min_lines", "max_lines", "context_lines"),
         "search_argument_rule" to dev.chungjungsoo.gptmobile.data.github.GitHubSearchArgumentFailure.Rule.entries.mapTo(mutableSetOf()) { it.name },
         "search_argument_expected" to dev.chungjungsoo.gptmobile.data.github.GitHubSearchArgumentFailure.Expected.entries.mapTo(mutableSetOf()) { it.name },
@@ -294,6 +296,7 @@ internal object IssueReportIncidentCapsule {
         "validation_field_names" to fieldNames,
         "provider_wire_field_names" to fieldNames,
         "provider_wire_field_types" to types,
+        "validator_argument_field_types" to types,
         "argument_field_names" to fieldNames,
         "resolved_argument_field_names" to fieldNames,
         "argument_field_types" to types,
@@ -399,6 +402,8 @@ internal object IssueReportIncidentCapsule {
                 if (items.size !in 1..4 || items.distinct().size != items.size) return null
             } else if (key in claimFreshnessFields || key in policyResponseHeaderFields) {
                 if (items.size !in 0..4 || items.distinct().size != items.size) return null
+            } else if (key == "validator_argument_field_hashes" || key == "validator_argument_field_types") {
+                if (items.size !in 1..16 || key == "validator_argument_field_hashes" && items.distinct().size != items.size) return null
             } else if (items.size !in 1..if (key == "privacy_blockers") 4 else 8) {
                 return null
             }
@@ -437,7 +442,14 @@ internal object IssueReportIncidentCapsule {
         policyAligned(values) &&
         repeatHistoryAligned(values) &&
         executionCountsAligned(values, "tool_result_bytes_used", "tool_result_bytes_limit") &&
-        executionCountsAligned(values, "tool_budget_calls_used", "tool_budget_calls_limit")
+        executionCountsAligned(values, "tool_budget_calls_used", "tool_budget_calls_limit") &&
+        alignedPair(values, "validator_argument_field_hashes", "validator_argument_field_types")
+
+    private fun alignedPair(values: Map<String, JsonElement>, first: String, second: String): Boolean {
+        val left = values[first] as? JsonArray
+        val right = values[second] as? JsonArray
+        return left == null && right == null || left != null && right != null && left.size == right.size
+    }
 
     /** History is one observed group; the pre-existing admission operands remain independently valid without it. */
     fun repeatHistoryAligned(values: Map<String, JsonElement>, currentCallIdHash: JsonElement? = null): Boolean {

@@ -425,6 +425,7 @@ HASHES = {
 } | HANDOFF_RECONCILIATION_HASHES | VOICE_CAUSE_HASHES
 
 HASH_LISTS = {
+    'validator_argument_field_hashes',
     'dependency_call_id_hashes', 'pending_tool_identity_hashes',
     'exception_type_hashes',
     'evidence_ref_hashes',
@@ -697,6 +698,7 @@ ENUM_LISTS = {
     'validation_field_names': FIELD_NAMES,
     'provider_wire_field_names': FIELD_NAMES,
     'provider_wire_field_types': TYPES,
+    'validator_argument_field_types': TYPES,
     'argument_field_names': FIELD_NAMES,
     'resolved_argument_field_names': FIELD_NAMES,
     'argument_field_types': TYPES,
@@ -835,10 +837,11 @@ TOOL_FIELDS.update(PROVENANCE_HASHES | {'provider_wire_format', 'provider_wire_f
 
 ARGUMENT_VALIDATOR_TYPE_FIELDS = {
     'validator_schema_hash', 'validator_names_type', 'validator_page_type', 'validator_per_page_type',
+    'validator_argument_field_hashes', 'validator_argument_field_types',
 }
 TOOL_FIELDS.update(ARGUMENT_VALIDATOR_TYPE_FIELDS)
 HASHES.add('validator_schema_hash')
-ENUMS.update({key: TYPES for key in ARGUMENT_VALIDATOR_TYPE_FIELDS if key != 'validator_schema_hash'})
+ENUMS.update({key: TYPES for key in ARGUMENT_VALIDATOR_TYPE_FIELDS if key not in {'validator_schema_hash', 'validator_argument_field_hashes'}})
 
 
 def fields_for(area):
@@ -881,7 +884,8 @@ def valid_value(key, value):
             isinstance(item, str) and item in ENUM_LISTS[key] for item in value
         ) and len(set(value)) == len(value)
     if key in HASH_LISTS or key in ENUM_LISTS:
-        return isinstance(value, list) and 1 <= len(value) <= (4 if key == 'privacy_blockers' else 8) and all(
+        limit = 16 if key in {'validator_argument_field_hashes', 'validator_argument_field_types'} else (4 if key == 'privacy_blockers' else 8)
+        return isinstance(value, list) and 1 <= len(value) <= limit and all(
             isinstance(item, str) and (bool(re.fullmatch(r'[a-f0-9]{64}', item)) if key in HASH_LISTS else item in ENUM_LISTS[key]) for item in value
         )
     if key in HASHES:
@@ -942,6 +946,11 @@ def aligned(values):
     for used, limit in (('tool_result_bytes_used', 'tool_result_bytes_limit'), ('tool_budget_calls_used', 'tool_budget_calls_limit')):
         if used in values and limit in values and values[used] > values[limit]:
             return False
+    validator_hashes, validator_types = values.get('validator_argument_field_hashes'), values.get('validator_argument_field_types')
+    if (validator_hashes is None) != (validator_types is None) or validator_hashes is not None and len(validator_hashes) != len(validator_types):
+        return False
+    if validator_hashes is not None and len(validator_hashes) != len(set(validator_hashes)):
+        return False
     for prefix in ('argument', 'resolved_argument'):
         names, types = values.get(prefix + '_field_names'), values.get(prefix + '_field_types')
         if (names is None) != (types is None) or names is not None and len(names) != len(types):

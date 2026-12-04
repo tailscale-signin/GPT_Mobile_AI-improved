@@ -241,8 +241,7 @@ internal object ToolArgumentValidator {
                     put(
                         "argument_validation_types",
                         buildJsonObject {
-                            for (field in listOf("names", "page", "per_page")) {
-                                if (field !in declaredFields) continue
+                            for (field in arguments.keys.asSequence().filter(declaredFields::contains).sorted().take(16)) {
                                 val value = arguments[field] ?: continue
                                 put(
                                     field,

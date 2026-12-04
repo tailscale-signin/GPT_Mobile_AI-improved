@@ -980,9 +980,15 @@ class IncidentReportContractTest(unittest.TestCase):
             "validator_page_type": "NUMBER",
             "validator_per_page_type": "STRING",
             "validator_schema_hash": "a" * 64,
+            "validator_argument_field_hashes": ["b" * 64, "c" * 64],
+            "validator_argument_field_types": ["STRING", "NUMBER"],
         }
         capture = self.capture("TOOL", values)
         self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+        with self.assertRaises(ValueError):
+            validate_diagnostics(self.capture("TOOL", {"validator_argument_field_hashes": ["b" * 64], "validator_argument_field_types": ["STRING", "NUMBER"]}))
+        with self.assertRaises(ValueError):
+            validate_diagnostics(self.capture("TOOL", {"validator_argument_field_hashes": ["b" * 64, "b" * 64], "validator_argument_field_types": ["STRING", "NUMBER"]}))
         for field in capsule.ARGUMENT_VALIDATOR_TYPE_FIELDS:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 validate_diagnostics(self.capture("TOOL", {**values, field: "private argument value"}))

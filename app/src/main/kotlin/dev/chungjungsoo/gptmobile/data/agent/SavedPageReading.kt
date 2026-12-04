@@ -15,6 +15,7 @@ internal object SavedPageReading {
     private const val SCHEMA = "saved_page_reading.v1"
     private const val MAX_BYTES = 64 * 1024
     private const val MAX_NOTE_BYTES = 1536
+    private const val MIN_NEXT_NOTE_ALLOWANCE = 64
     private fun bytes(value: String): Int = value.toByteArray(Charsets.UTF_8).size
     private fun tokens(value: String): Int = ((bytes(value).toLong() + 2) / 3).toInt()
     private fun reads(value: JsonObject?): List<kotlinx.serialization.json.JsonElement> = (value?.get("reads") as? JsonArray).orEmpty()
@@ -48,6 +49,33 @@ internal object SavedPageReading {
         val capacity = minOf(MAX_BYTES, (replayTokens.toLong() * 3 / 2).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         // JSON escaping can expand every output byte by six. Admission uses the same serialized representation as persistence.
         return minOf(MAX_NOTE_BYTES, ((capacity - bytes(append(previous, sources, "").toString())) / 6).coerceAtLeast(0))
+    }
+
+    /** Shorten only old model-derived notes when they consume all room for the next page. */
+    fun fitPreviousForAppend(previous: JsonObject?, sources: JsonObject, replayTokens: Int): JsonObject? {
+        if (previous == null || noteAllowance(previous, sources, replayTokens) > 0) return previous
+        val originalRows = reads(previous)
+        if (originalRows.isEmpty()) return previous
+        val rows = originalRows.toMutableList()
+        var candidate = previous
+        var firstUsable: JsonObject? = null
+        for (index in rows.indices) {
+            val row = rows[index] as? JsonObject ?: return previous
+            val original = (row["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return previous
+            var shortened = original
+            while (shortened != "…") {
+                val codePoints = shortened.codePointCount(0, shortened.length)
+                val retainedCodePoints = codePoints / 2
+                val end = shortened.offsetByCodePoints(0, retainedCodePoints)
+                shortened = if (retainedCodePoints == 0) "…" else shortened.substring(0, end).trimEnd() + "…"
+                rows[index] = JsonObject(row + ("notes" to JsonPrimitive(shortened)))
+                candidate = JsonObject(previous + ("reads" to JsonArray(rows.toList())))
+                val allowance = noteAllowance(candidate, sources, replayTokens)
+                if (allowance >= MIN_NEXT_NOTE_ALLOWANCE) return candidate
+                if (allowance > 0 && firstUsable == null) firstUsable = candidate
+            }
+        }
+        return firstUsable ?: previous
     }
 
     fun validate(value: JsonObject, fingerprints: Map<String, String>, delivered: Map<String, String>) {
@@ -107,7 +135,7 @@ internal object SavedPageReading {
     fun canRefresh(previous: JsonObject?, latest: JsonObject?, knownCalls: Map<String, String>): Boolean {
         val old = reads(previous)
         val current = reads(latest)
-        return current.size > old.size && current.take(old.size) == old && fingerprints(latest).all { (id, fingerprint) -> knownCalls[id] == fingerprint }
+        return current.size > old.size && preservesPrefix(old, current) && fingerprints(latest).all { (id, fingerprint) -> knownCalls[id] == fingerprint }
     }
 
     fun requireAppend(previous: JsonObject?, next: JsonObject, ids: Set<String>) {
@@ -115,10 +143,21 @@ internal object SavedPageReading {
         val current = reads(next)
         require(
             current.size == old.size + 1 &&
-                current.take(old.size) == old &&
+                preservesPrefix(old, current) &&
                 ((current.last() as? JsonObject)?.get("sources") as? JsonObject)?.keys == ids
         ) { "A saved-page acknowledgement must atomically append its own notes without replacing earlier context." }
     }
+
+    /** Existing source receipts stay byte-for-byte identical; only a note prefix may be shortened. */
+    private fun preservesPrefix(old: List<kotlinx.serialization.json.JsonElement>, current: List<kotlinx.serialization.json.JsonElement>): Boolean =
+        current.size >= old.size && old.indices.all { index ->
+            val before = old[index] as? JsonObject ?: return@all false
+            val after = current[index] as? JsonObject ?: return@all false
+            if (JsonObject(before.filterKeys { it != "notes" }) != JsonObject(after.filterKeys { it != "notes" })) return@all false
+            val oldNote = (before["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@all false
+            val newNote = (after["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@all false
+            oldNote == newNote || newNote == "…" || newNote.endsWith("…") && oldNote.startsWith(newNote.dropLast(1))
+        }
 
     private fun context(value: JsonObject?, noteBytes: Int?): JsonObject = buildJsonObject {
         put("schema", SCHEMA)

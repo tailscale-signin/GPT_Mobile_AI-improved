@@ -10,6 +10,16 @@ The tool conformance report is tied to main at 6435462ac6f306d63b720205a9f2aafc3
 
 Initial inspected PR #2651 head f3fae38d70315a8aef46dfc95228e0b524c32649. Later branch changes must be assessed using their own immutable revisions; the installed build is older.
 
+## Follow-up diagnostic snapshot (2026-12-04)
+
+The newly supplied `partial-diagnostics` archive is a separate capture from the baseline above. Its manifest reports 90% stage completion, 5,124 exported evidence records (including chunks and repeated projections), and four retained runs, all `BLOCKED`. Two stages have retained-source omissions and two protected workspace payloads were omitted; the capture is resumable but incomplete. Do not merge these counts with the earlier archive.
+
+The four run records identify two no-progress stops and two application recovery failures: two runs stopped after the progress arbiter found no new work, one checkpoint could not authorize reopening its original source page, and one saved-page delivery exhausted the remaining room for another note. The critical logs also show two `GITHUB_TRANSIENT_NETWORK` reads, each with three requests and no fully observed response, plus repeated `TOOL_CONTEXT_PRUNED` warnings for relevant schemas. These are separate causes: transport outage, recovery/carry exhaustion, and provider context admission.
+
+The source-page note exhaustion is now addressed on the active PR branch. When prior derived notes alone consume the bounded allowance, the runner shortens the oldest notes with an explicit ellipsis while preserving their exact source receipt identities, then appends the new note through the existing checkpoint validation. It still blocks when the source identities themselves or the provider's actual replay cannot fit. This does not enlarge the accepted context or weaken page-delivery proof. Exact-head CI and runtime qualification remain pending.
+
+The network failures are not treated as task progress or as evidence that GitHub is unavailable globally. Existing transport recovery remains limited to trusted, eligible read receipts with proven no-mutation outcomes and the same task binding. The schema-pruning warnings remain visible admission outcomes; the runner must not overrun the selected model's context to hide them. Exact omitted-tool selection and whether the affected task could proceed through an authorized alternative remain unqualified by this partial capture.
+
 ## Design invariants
 
 - Android task coordinator owns the accepted scope, deadlines, progress journal and wake ownership; Gateway workers operate on fenced leases. Model output proposes work but cannot grant authorization, certify completion or invent evidence.

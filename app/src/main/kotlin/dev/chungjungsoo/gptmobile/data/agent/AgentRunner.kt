@@ -3049,7 +3049,8 @@ class AgentRunner(
             }
             // Include synchronous stream construction failures in the upstream boundary.
             val readingSources = if (deliveryOnly) SavedPageReading.sources(exchanges, deliveredBodies) else null
-            val noteBytes = readingSources?.let { SavedPageReading.noteAllowance(savedPageReading, it, replayLimit) }
+            val readingContext = readingSources?.let { SavedPageReading.fitPreviousForAppend(savedPageReading, it, replayLimit) } ?: savedPageReading
+            val noteBytes = readingSources?.let { SavedPageReading.noteAllowance(readingContext, it, replayLimit) }
             if (noteBytes != null && noteBytes == 0) {
                 emit(
                     SavedPageDeliveryRound.blocked("No bounded space remains for the next saved-page reading note. Prior notes and pending source pages remain checkpointed.", "planning") {
@@ -3062,7 +3063,7 @@ class AgentRunner(
             }
             val (preparedExchanges, projectedTokens) = SavedPageReading.providerProjection(
                 ToolReplayPreparation.retainRequiredAnnotations(replayExchanges, replayControl.requiredAnnotations),
-                savedPageReading,
+                readingContext,
                 noteBytes,
                 replayLimit,
                 replayRenderCache,
@@ -3120,7 +3121,7 @@ class AgentRunner(
                     (
                         if (deliveryOnly) {
                             SavedPageDeliveryRound.read(session, preparedExchanges, requireNotNull(noteBytes)) { notes ->
-                                completedReading = SavedPageReading.append(savedPageReading, requireNotNull(readingSources), notes)
+                                completedReading = SavedPageReading.append(readingContext, requireNotNull(readingSources), notes)
                             }
                         } else {
                             PreparedTurn.freeze(exposedDefinitions, preparedExchanges).stream(session)

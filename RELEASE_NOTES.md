@@ -7,6 +7,7 @@
 ## GitHub tool diagnostics
 
 - A proven no-mutation GitHub read failure can now receive one exact retry for typed DNS, timeout, disconnect, EOF and service-unavailable errors, alongside the existing transient GitHub transport failures. Authorization, retry identity and task budgets remain enforced.
+- A blocked saved-page reopen now records schema availability, round admission and remaining call ceilings to identify whether recovery stopped on missing authority, context admission or exhausted budget.
 - Active schema selection now honors wait, verification-only and unavailable-route decisions instead of reviving legacy acquisition focus. Pending remote-outcome reconciliation can retain its authorized read focus even when ordinary criteria are empty; regression coverage includes expiry, CI waiting and reserved verification calls.
 
 - Incident reports can identify the argument types from a decoded provider call, the schema advertised to that provider, and the schema and validator implementation used on the phone. An alias or a privacy redaction can change the execution view without overwriting the provider observation. Reports carry allowlisted field names, types and fingerprints.

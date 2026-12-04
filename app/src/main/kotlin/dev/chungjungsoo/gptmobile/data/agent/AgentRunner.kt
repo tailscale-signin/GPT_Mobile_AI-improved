@@ -556,6 +556,15 @@ class AgentRunner(
                         SavedPageDeliveryRound.blocked("The original source page could not be reopened from this checkpoint. Earlier notes and tool results are saved.", "planning") {
                             put("pending_saved_page_count", pending.size)
                             put("replay_allowance", admittedReplayLimit)
+                            put("reopen_schema_available", reopenSchema != null)
+                            reopenSchema?.name?.let { put("reopen_tool", it) }
+                            put("authorized_reopen_tool_count", authorizedPageTools.count { it.modelVisible })
+                            put("reopen_tool_admitted", reopenSchema?.let { schema ->
+                                roundDefinitions.any { it.modelVisible && it.name == schema.name && it.name in executableToolByName }
+                            } == true)
+                            put("observed_tool_calls", observedToolCalls)
+                            put("observed_tool_call_limit", observedLimit)
+                            ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount)?.let { put("execution_calls_remaining", it) }
                             put("replay_missing_record", "AUTHORIZED_REOPEN")
                             val missing = pending.entries.firstOrNull()
                             replaySource(exchanges, missing?.key, missing?.value)

@@ -83,6 +83,25 @@ class GitHubTransportReceiptEligibilityTest {
         assertNull(GitHubTransportRecovery.nextRead(tools, listOf(attempted, failed)))
     }
 
+    @Test fun transientReadCodesRequireProvenNoMutationBeforeAutomaticRecovery() {
+        val original = failedReceipt()
+        val execution = original.getValue("execution") as JsonObject
+        for (code in listOf("READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "TRANSPORT_EOF", "PROVIDER_UNAVAILABLE")) {
+            val transient = JsonObject(original + ("error_code" to JsonPrimitive(code)))
+            assertNotNull(code, GitHubTransportRecovery.nextRead(tools, listOf(transient)))
+
+            val mutation = JsonObject(transient + ("remote_mutation" to JsonPrimitive(true)))
+            assertNull(code, GitHubTransportRecovery.nextRead(tools, listOf(mutation)))
+
+            val uncertain = JsonObject(
+                transient + ("execution" to JsonObject(execution + ("requires_reconciliation" to JsonPrimitive(true))))
+            )
+            assertNull(code, GitHubTransportRecovery.nextRead(tools, listOf(uncertain)))
+        }
+        val denied = JsonObject(original + ("error_code" to JsonPrimitive("AUTHORIZATION_DENIED")))
+        assertNull(GitHubTransportRecovery.nextRead(tools, listOf(denied)))
+    }
+
     @Test fun successfulReceiptFromAnotherBranchOrBindingDoesNotRetireRead() {
         val failed = failedReceipt()
         for (scope in listOf("branch", "binding")) {

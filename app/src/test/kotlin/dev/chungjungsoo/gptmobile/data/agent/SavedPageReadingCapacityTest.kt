@@ -33,7 +33,23 @@ class SavedPageReadingCapacityTest {
         assertEquals(oldRow.getValue("sources"), fittedRow.getValue("sources"))
 
         val appended = SavedPageReading.append(fitted, nextSources, "New page finding.")
-        SavedPageReading.requireAppend(fitted, appended, setOf("page-2"))
+        // The durable checkpoint still owns the original, unfitted context.
+        SavedPageReading.requireAppend(previous, appended, setOf("page-2"))
+        val knownCalls = mapOf("page-1" to "a".repeat(64), "page-2" to "a".repeat(64))
+        assertTrue(SavedPageReading.canRefresh(previous, appended, knownCalls))
+        SavedPageReading.validate(
+            appended,
+            knownCalls,
+            mapOf("page-1" to "b".repeat(64), "page-2" to "b".repeat(64))
+        )
+
+        val rewritten = SavedPageReading.append(
+            SavedPageReading.append(null, oldSources, "Invented finding."),
+            nextSources,
+            "New page finding."
+        )
+        assertTrue(runCatching { SavedPageReading.requireAppend(previous, rewritten, setOf("page-2")) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(!SavedPageReading.canRefresh(previous, rewritten, knownCalls))
     }
 
     @Test

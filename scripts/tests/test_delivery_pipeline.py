@@ -235,8 +235,11 @@ class PipelineTest(unittest.TestCase):
             [('kspNativeSmokeKotlin',), ('kaptNativeSmokeKotlin',),
              ('compileNativeSmokeKotlin', 'compileNativeSmokeJavaWithJavac'),
              ('minifyNativeSmokeWithR8',)],
-            job_timeout=100, heap_by_stage=[4096, 4096, 6144, 4096],
+            job_timeout=100, heap_by_stage=[4096, 6144, 6144, 4096],
         )
+        self.assertIn("apk_artifact_id: ${{ steps.share_apks.outputs.artifact-id }}", workflow)
+        self.assertIn("needs.smoke.result == 'success' || needs.smoke.outputs.apk_artifact_id != ''", workflow)
+        self.assertIn("id: share_apks", next(step for step in steps if "name: minified-native-smoke-apks" in step and "actions/upload-artifact@" in step))
         for step in steps:
             if 'scripts/gradle_retry.py' in step:
                 self.assertIn('-PnativeMemorySmoke=true', step)
@@ -295,6 +298,8 @@ class PipelineTest(unittest.TestCase):
         for filename, name, task, prefix, memory_log, seconds in (
             ('geniex-preview.yml', 'Process isolated preview annotations in a separate process',
              'kaptDebugKotlin', 'geniex-annotation', 'build/geniex-validation/annotation-memory.log', 540),
+            ('native-memory-smoke.yml', 'Generate native test app annotations in a fresh process',
+             'kaptNativeSmokeKotlin', 'native-smoke-kapt', 'native-smoke-kapt-memory.log', 1200),
             ('release-build.yml', 'Generate debug KAPT sources',
              'kaptDebugKotlin', 'release-validation-kapt', 'release-validation-kapt-memory.log', 1200),
             ('release-build.yml', 'Generate release KAPT sources',

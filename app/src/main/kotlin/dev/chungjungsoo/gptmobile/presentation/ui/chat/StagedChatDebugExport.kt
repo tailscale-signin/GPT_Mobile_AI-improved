@@ -68,6 +68,7 @@ internal suspend fun writeStagedChatDiagnostics(
     fullHistory: Boolean = false,
     workspace: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository? = null,
     contentMode: DiagnosticContentMode = DiagnosticContentMode.REDACTED,
+    memorySampler: () -> DiagnosticExportMemory = AndroidDiagnosticExportMemory::sample,
     stillAuthorized: () -> Unit
 ): DiagnosticCaptureResult = DiagnosticExportGate.run {
     withContext(Dispatchers.IO) {
@@ -86,14 +87,14 @@ internal suspend fun writeStagedChatDiagnostics(
         val includeHistory = resumed?.third ?: fullHistory
         val identity = resumed?.second ?: diagnosticCaptureIdentity(room.id, includeHistory, contentMode)
         var sessionDirectory: File? = null
-        val initialMemory = AndroidDiagnosticExportMemory.sample()
+        val initialMemory = memorySampler()
         val useReducedMemory = diagnosticCaptureUsesReducedMemory(reducedMemory, initialMemory)
         val automaticReducedMemory = useReducedMemory && !reducedMemory
         var releaseRedactionReuse: () -> Unit = {}
         val options = DiagnosticCaptureOptions(
             reducedMemory = useReducedMemory,
             minimumHeadroomBytes = if (useReducedMemory) 4L * 1024 * 1024 else 16L * 1024 * 1024,
-            memorySampler = AndroidDiagnosticExportMemory::sample,
+            memorySampler = memorySampler,
             guard = {
                 guard()
                 stillAuthorized()

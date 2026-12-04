@@ -2698,6 +2698,7 @@
     "scripts/github_conformance_core.py",
     "scripts/github_live_acceptance.py",
     "scripts/github_routing_replay.py",
+    "scripts/heap-stress.init.gradle",
     "scripts/pocket_portuguese_voice.py",
     "scripts/prepare_kokoro_native_host.py",
     "scripts/prepare_pocket_alignment_inputs.py",

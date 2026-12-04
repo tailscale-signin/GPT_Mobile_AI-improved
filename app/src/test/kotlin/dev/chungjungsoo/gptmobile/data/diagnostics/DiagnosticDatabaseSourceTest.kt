@@ -765,6 +765,37 @@ class DiagnosticDatabaseSourceTest {
         val stopped = runCatching { source.causalRunIndex(chat, { if (partial.isNotEmpty()) throw CancellationException("deferred") }) { partial += it } }.exceptionOrNull()
         assertTrue(stopped is CancellationException)
         assertEquals(listOf(rows.first()), partial)
+
+        val activeId = dev.chungjungsoo.gptmobile.data.github.GitHubRunIncident.key("active")
+        val activeIncident = JsonObject(incident + mapOf("run_id" to JsonPrimitive("active"), "pr_read_stage" to JsonPrimitive("FILES")))
+        assertTrue(workspace.saveProtectedSynthesisCheckpoint("github-evidence:$binding:$activeId", chat, "active", activeIncident))
+        val mib = 1024L * 1024
+        if (java.lang.Boolean.getBoolean("gptmobile.heapStress")) assertTrue(Runtime.getRuntime().maxMemory() <= 256 * mib)
+        val context = RuntimeEnvironment.getApplication()
+        val directory = File(context.cacheDir, "causal-index-heap-test").apply { mkdirs() }
+        try {
+            val capture = writeStagedChatDiagnostics(
+                context, directory, ChatRoomV2(id = chat, title = "Causal evidence"), emptyList(),
+                ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(), source, null, false, false,
+                fullHistory = true, workspace = workspace,
+                memorySampler = { DiagnosticExportMemory.sample().copy(javaHeadroomBytes = 2 * mib) }
+            ) {}
+            assertFalse(capture.complete)
+            assertEquals(capture.manifest, StagedDiagnosticCapture.verify(capture.file))
+            val stages = capture.manifest.getValue("stages").jsonArray.map { it.jsonObject }
+            assertTrue(stages.any { it["omissionReason"] == JsonPrimitive("JAVA_HEAP_PRESSURE") })
+            ZipFile(capture.file).use { archive ->
+                val index = archive.getInputStream(archive.getEntry("latest-state.jsonl")).bufferedReader().useLines { lines ->
+                    lines.map { Json.parseToJsonElement(it).jsonObject }.filter { it["kind"] == JsonPrimitive("causal_run_index") }.toList()
+                }
+                assertEquals(listOf("LATEST_TERMINAL_FAILURE", "LATEST_ACTIVE_RUN"), index.map { it.getValue("role").jsonPrimitive.content })
+                assertEquals(listOf(incident, activeIncident), index.map { it["incident"] })
+                assertFalse(index.toString().contains("private error detail"))
+            }
+        } finally {
+            DiagnosticCaptureStorage.deleteChat(context, chat)
+            directory.deleteRecursively()
+        }
     }
 
     private suspend fun createRun(id: String, terminalError: String?): Int {

@@ -668,6 +668,15 @@ class GitHubStatusCorrectnessTest {
         assertEquals(JsonPrimitive(head), next.arguments["expected_head_sha"])
         assertEquals(JsonPrimitive(other), next.arguments["expected_base_sha"])
         assertEquals(JsonPrimitive(false), next.arguments["include_files"])
+        assertEquals(JsonPrimitive(false), next.arguments["include_checks"])
+        val emptyReview = receipt("github_pr", next.arguments, JsonObject(emptyMap()))
+        records["empty-review"] = emptyReview
+        val retry = requireNotNull(GitHubStatusRequest.nextCall(tools, records, now, 0, health))
+        assertEquals(next.arguments, retry.arguments)
+        records["second-empty-review"] = emptyReview
+        assertNull(GitHubStatusRequest.nextCall(tools, records, now, 0, health))
+        records.remove("empty-review")
+        records.remove("second-empty-review")
         val observed = buildJsonObject {
             put(
                 "merge_health",
@@ -678,6 +687,10 @@ class GitHubStatusCorrectnessTest {
                 }
             )
         }
+        // A prior combined check/health read can already prove this same revision pair.
+        records["legacy-review"] = receipt("github_pr", JsonObject(next.arguments + ("include_checks" to JsonPrimitive(true))), observed)
+        assertNull(GitHubStatusRequest.nextCall(tools, records, now, 0, health))
+        records.remove("legacy-review")
         records["review"] = receipt("github_pr", next.arguments, observed)
         assertEquals(JsonPrimitive(true), requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second["completion_verified"])
         records["review"] = receipt(

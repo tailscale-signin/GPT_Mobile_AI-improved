@@ -45,6 +45,12 @@ internal object GitHubStatusRequest {
             val executable = family.firstOrNull { ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty() }
             val tool = executable ?: family.singleOrNull() ?: return null
             val action = (arguments["action"] as? JsonPrimitive)?.content.orEmpty()
+            val reviewOnly = operation == "github_pr" && action == "context" && arguments["include_health"] == JsonPrimitive(true)
+            fun reviewed(receipt: JsonObject) = GitHubStatusEvidence.hasReviewDecision(
+                GitHubStatusEvidence.data(receipt),
+                (arguments["expected_head_sha"] as? JsonPrimitive)?.content.orEmpty(),
+                (arguments["expected_base_sha"] as? JsonPrimitive)?.content.orEmpty()
+            )
             val candidates = if (afterReceiptId == null) selectedReceipts.values else selectedReceipts.entries.dropWhile { it.key != afterReceiptId }.map { it.value }
             val attempts = candidates.filter {
                 sameOperation((it["tool"] as? JsonPrimitive)?.content.orEmpty(), tool.name) &&
@@ -59,6 +65,7 @@ internal object GitHubStatusRequest {
                         val actual = (it["arguments"] as? JsonObject)?.get(key)
                         when (key) {
                             "response_detail" -> true
+                            "include_checks" -> actual == value || reviewOnly && it["success"] == JsonPrimitive(true) && reviewed(it)
                             "per_page" -> action != "list" || !health(task) || actual == value || GitHubStatusEvidence.data(it)?.get("has_more") == JsonPrimitive(false)
                             "page" -> (actual ?: JsonPrimitive(1)) == value
                             "state" -> (actual ?: JsonPrimitive("open")) == value
@@ -97,7 +104,8 @@ internal object GitHubStatusRequest {
                 val workflowUnavailable = action == "status" &&
                     successful.lastOrNull()?.let(GitHubStatusEvidence::data)
                         ?.get("status_availability")?.let { it as? JsonObject }?.get("latest_workflow") == JsonPrimitive("Workflow read was unavailable")
-                val recoverableObservation = truncatedSource || incompleteChecks || workflowUnavailable
+                val incompleteReview = reviewOnly && last["success"] == JsonPrimitive(true) && !reviewed(last)
+                val recoverableObservation = truncatedSource || incompleteChecks || workflowUnavailable || incompleteReview
                 if (!recoverableObservation && (successful.isNotEmpty() || !retryable)) return null
             }
             if (executable == null) {
@@ -257,7 +265,7 @@ internal object GitHubStatusRequest {
                         put("expected_base_sha", pullBase)
                         put("include_health", true)
                         put("include_files", false)
-                        put("include_checks", true)
+                        put("include_checks", false)
                     }
                 )?.let { return it }
             }

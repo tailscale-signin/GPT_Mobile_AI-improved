@@ -220,6 +220,15 @@ internal object GitHubStatusEvidence {
         return pages.toSortedMap().values.toMap()
     }
 
+    fun hasReviewDecision(data: JsonObject?, head: String, base: String): Boolean {
+        val health = data?.get("merge_health") as? JsonObject ?: return false
+        return head.isNotBlank() &&
+            base.isNotBlank() &&
+            health.text("headSha") == head &&
+            health.text("baseSha") == base &&
+            health.text("review") in setOf("APPROVED", "NOT_REQUIRED", "REVIEW_REQUIRED", "CHANGES_REQUESTED")
+    }
+
     fun coverage(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, checks: CheckInventory): List<Coverage> {
         val current = receipts.filterValues { it["success"] == JsonPrimitive(true) && fresh(it, now, epoch) }
         fun matching(tool: String, action: String, predicate: (JsonObject, JsonObject) -> Boolean = { _, _ -> true }) = current.filterValues { receipt ->
@@ -326,8 +335,7 @@ internal object GitHubStatusEvidence {
                 pullBase.isNotBlank() &&
                 reviews.values.any { receipt ->
                     val args = receipt["arguments"] as? JsonObject
-                    val health = data(receipt)?.get("merge_health") as? JsonObject
-                    health != null && args?.integer("pull_number") == number && health.text("headSha") == pullHead && health.text("baseSha") == pullBase && health.text("review") in setOf("APPROVED", "NOT_REQUIRED", "REVIEW_REQUIRED", "CHANGES_REQUESTED")
+                    args?.integer("pull_number") == number && hasReviewDecision(data(receipt), pullHead, pullBase)
                 }
         }
         rows += Coverage("Outstanding review decisions", inventoryComplete && reviewsKnown, pulls.keys + reviews.keys, if (inventoryComplete && reviewsKnown) "" else "Every observed open PR needs a current head/base-matching review decision and the open-PR inventory must be complete.")

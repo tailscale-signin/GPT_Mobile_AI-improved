@@ -102,12 +102,14 @@ private fun planResponseContinuationAttempt(
     }
     fun required(source: List<ConversationTurn>) = if (preserveFullInput) source else source.filter { it.isCurrentTurn }
     val minimumBrief = GitHubEngineeringMemoryPolicy.minimumWorkingBrief(retainedTaskContext)
+    // Empty drafts add no replay tail. The instruction and provider safety margin are already counted.
+    val replayMargin = if (draft.isBlank()) 0 else 160
     val selectedTools = if (adaptToolSchemas && fitProviderBudget && !preserveFullInput && limits.contextTokens != Int.MAX_VALUE) {
         GitHubContinuationTools.select(advertisedTools, exchanges + protocolExchanges, protocolExchanges.flatMap { it.calls }.mapTo(hashSetOf()) { it.name }) { candidate ->
             val input = appendResponseContinuationContext(turns, instruction, "", emptyList(), minimumBrief, mandatoryReading)
             val inputCost = ContextBudgetService.breakdown(required(input), system, candidate).total.toLong() + protocolTokens
             val resultReserve = if (candidate.isEmpty()) 0 else minOf(512, limits.contextTokens / 8)
-            inputCost + (if (draft.isBlank()) 80 else 160) <= RequestAdmission.maximumEstimatedPrompt(limits.contextTokens.toLong() - reserve - resultReserve) - 256
+            inputCost + replayMargin <= RequestAdmission.maximumEstimatedPrompt(limits.contextTokens.toLong() - reserve - resultReserve) - 256
         }
     } else {
         advertisedTools
@@ -116,7 +118,6 @@ private fun planResponseContinuationAttempt(
     fun cost(source: List<ConversationTurn>) = ContextBudgetService.breakdown(source, system, selectedTools).total.toLong() + protocolTokens
     // A future tool result is only a planning reserve. Fit it around the exact
     // current request and schemas before rejecting a continuation locally.
-    val replayMargin = if (draft.isBlank()) 80 else 160
     val toolResultReserve = if (fitProviderBudget && !preserveFullInput && defaultResultReserve > 0 && limits.contextTokens != Int.MAX_VALUE) {
         val input = appendResponseContinuationContext(turns, instruction, "", emptyList(), minimumBrief, mandatoryReading)
         val requiredPrompt = cost(required(input)) + 256 + replayMargin

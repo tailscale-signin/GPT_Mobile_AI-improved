@@ -43,6 +43,27 @@ class ProviderEventAssemblerTest {
         assertFalse(wire.copy(schemaHash = null).matches(call))
     }
 
+    @Test fun malformedToolFrameAfterPublishedTextKeepsThePartialAnswerAndDeniesReplay() {
+        val failure = toolCall("call", "read", "{", reportedModelId = null, schema = null).single() as ProviderEvent.Failed
+        val details = requireNotNull(chatStreamFailureDetails(failure.failureDetails, false, failure.errorCode, true, "stop"))
+        assertEquals(JsonPrimitive("MALFORMED_JSON"), details["tool_protocol_frame_kind"])
+        assertEquals(JsonPrimitive("AFTER_VISIBLE_OUTPUT"), details["failure_boundary"])
+        assertEquals(JsonPrimitive("PARTIAL_TEXT_EMITTED"), details["stream_answer_state"])
+        assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+        assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
+    }
+
+    @Test fun codeLessStreamErrorAfterVisibleTextKeepsItsOriginAndPublishedState() {
+        val source = buildJsonObject { put("provider_error_origin", "OPENAI_COMPAT_STREAM_ERROR_VALUE") }
+        val details = requireNotNull(chatStreamFailureDetails(source, true, null, true, null))
+        assertEquals(source["provider_error_origin"], details["provider_error_origin"])
+        assertEquals(JsonPrimitive("PARTIAL_TEXT_EMITTED"), details["stream_answer_state"])
+        assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
+        val before = requireNotNull(chatStreamFailureDetails(source, true, null, false, null))
+        assertEquals(JsonPrimitive("NO_TEXT_EMITTED"), before["stream_answer_state"])
+        assertEquals(source, chatStreamFailureDetails(source, false, null, true, "stop"))
+    }
+
     @Test fun toolCallObservationUsesOnlyItsOwnResponseModel() {
         val first = toolCall("first", "repository_workspace", "{}", "served-model").single() as ProviderEvent.ToolCall
         val second = toolCall("second", "repository_workspace", "{}").single() as ProviderEvent.ToolCall

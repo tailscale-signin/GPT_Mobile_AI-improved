@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.network.gateway
 
+import dev.chungjungsoo.gptmobile.data.network.ConnectionHealth
+import dev.chungjungsoo.gptmobile.data.network.LocalServiceUnavailableException
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import java.io.EOFException
 import java.net.ConnectException
@@ -26,6 +28,28 @@ class GatewayCapabilityFailureEvidenceTest {
         assertFalse("dispatched" in details)
         assertFalse("remote_acceptance" in details)
         assertFalse(details.toString().contains("PRIVATE_"))
+    }
+
+    @Test fun localPreflightFailureRetainsItsTransportCategoryWithoutDisclosingTheEndpoint() {
+        for ((health, kind) in listOf(
+            ConnectionHealth.DNS_RECOVERY to "DNS",
+            ConnectionHealth.CONNECT_TIMEOUT to "CONNECT_TIMEOUT",
+            ConnectionHealth.TLS_FAILED to "TLS",
+            ConnectionHealth.REQUEST_TIMEOUT to "TIMEOUT",
+            ConnectionHealth.ROUTE_UNAVAILABLE to "CONNECTION",
+            ConnectionHealth.UNKNOWN to "CONNECTION"
+        )) {
+            val local = LocalServiceUnavailableException(health, "PRIVATE_ENDPOINT", 9000)
+            val failure = GatewayCapabilityDiscoveryException("PRIVATE_MESSAGE", local)
+            val details = GatewayCapabilityFailureEvidence.failureDetails(failure, partialOutput = true)
+            assertEquals(JsonPrimitive(kind), details[GatewayCapabilityFailureEvidence.KIND])
+            assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+            assertFalse(details.toString().contains("PRIVATE"))
+            assertFalse("http_status" in details)
+        }
+        val nested = LocalServiceUnavailableException(ConnectionHealth.ROUTE_UNAVAILABLE, "PRIVATE", 0, cause = UnknownHostException())
+        val result = GatewayCapabilityFailureEvidence.failureDetails(GatewayCapabilityDiscoveryException("PRIVATE", nested), false)
+        assertEquals(JsonPrimitive("DNS"), result[GatewayCapabilityFailureEvidence.KIND])
     }
 
     @Test fun knownTransportTypesRemainDistinctAndProseDoesNotBecomeEvidence() {

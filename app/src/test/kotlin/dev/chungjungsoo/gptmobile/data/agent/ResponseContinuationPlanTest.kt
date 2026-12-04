@@ -39,6 +39,23 @@ class ResponseContinuationPlanTest {
         assertTrue(prompt + dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimateSafety(prompt) + 512 <= 4096)
     }
 
+    @Test fun missingDraftDoesNotReserveAnAnswerTailWhenTheRequiredInputAlreadyFits() {
+        val settings = TokenBudgetSettings(contextTokens = 2048, outputTokens = 512)
+        val ceiling = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.maximumEstimatedPrompt(1536) - 256
+        val instruction = "Render the retained verdict."
+        val request = (24..12_000 step 24).asSequence().map { "x".repeat(it) }.first { text ->
+            val continued = current("$text\n\nContinuation instructions:\n$instruction")
+            ContextBudgetService.breakdown(listOf(continued), "", emptyList()).total.toLong() in ceiling - 60..ceiling - 1
+        }
+        val plan = planResponseContinuation(listOf(current(request)), "", settings, "", instruction, emptyList(), fitProviderBudget = true)
+        assertEquals("$request\n\nContinuation instructions:\n$instruction", plan.turns.single().userMessage.content)
+        assertEquals(512, plan.outputTokens)
+        val withTail = runCatching {
+            planResponseContinuation(listOf(current(request)), "", settings, "Spoken draft", instruction, emptyList(), fitProviderBudget = true)
+        }.exceptionOrNull()
+        assertTrue(withTail is IllegalArgumentException && withTail.message.orEmpty().startsWith("CONTINUATION_CONTEXT_CAPACITY:"))
+    }
+
     @Test fun sixteenKContinuationFitsRankedFindingsWithoutDroppingSchemasOrTheOriginalRequest() {
         val request = "Report on repository integration."
         val schema = AgentToolDefinition("github_read", "S".repeat(14_700), buildJsonObject { put("type", "object") })

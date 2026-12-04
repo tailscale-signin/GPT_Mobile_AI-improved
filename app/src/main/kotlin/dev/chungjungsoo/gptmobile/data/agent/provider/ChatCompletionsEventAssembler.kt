@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.dto.openai.response.ChatToolCallDelta
 import dev.chungjungsoo.gptmobile.data.repository.GroqReasoningParser
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -144,6 +145,28 @@ class ChatCompletionsEventAssembler(private val schemas: Map<String, JsonObject>
         if (discarded.isEmpty()) return text
         discarded.forEach(pending::remove)
         return text + invalidToolFrame("Provider stopped before completing the tool call. No incomplete tool was run.", "UNFINISHED_STREAM")
+    }
+}
+
+/** Answer state comes from emitted text. A rejected tool frame cannot certify a final answer. */
+internal fun chatStreamFailureDetails(details: JsonObject?, observedStreamError: Boolean, errorCode: String?, publishedVisible: Boolean, finishReason: String?): JsonObject? {
+    if (details == null) return null
+    val rejectedFrame = errorCode == "TOOL_PROTOCOL_INVALID_FRAME" && "tool_protocol_frame_kind" in details
+    val providerError = observedStreamError && details["provider_error_origin"] == JsonPrimitive("OPENAI_COMPAT_STREAM_ERROR_VALUE")
+    if (!providerError && !rejectedFrame) return details
+    val answerState = when {
+        !publishedVisible -> "NO_TEXT_EMITTED"
+        !rejectedFrame && finishReason == "stop" -> "FINAL_TEXT_EMITTED"
+        else -> "PARTIAL_TEXT_EMITTED"
+    }
+    return buildJsonObject {
+        details.forEach { (key, value) -> put(key, value) }
+        put("failure_boundary", if (publishedVisible) "AFTER_VISIBLE_OUTPUT" else "BEFORE_VISIBLE_OUTPUT")
+        put("stream_answer_state", answerState)
+        if (publishedVisible) {
+            put("request_replay_allowed", false)
+            put("logical_continuation_allowed", false)
+        }
     }
 }
 

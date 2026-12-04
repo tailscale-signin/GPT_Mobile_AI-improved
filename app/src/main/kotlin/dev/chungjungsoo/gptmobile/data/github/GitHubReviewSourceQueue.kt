@@ -26,12 +26,17 @@ internal object GitHubReviewSourceQueue {
         val windowLines = if (preview) PREVIEW_LINES else WINDOW_LINES
         val maxWindows = if (preview) PREVIEW_WINDOWS else MAX_WINDOWS
         val integrationReview = Regex("(?i)github[ /-]+(?:integration|tools?|gateway)|gateway[ /-]+(?:integration|tools?)").containsMatchIn(task)
-        val files = comparison.values.flatMap { (data(it)["files"] as? JsonArray).orEmpty() }.filterIsInstance<JsonObject>()
+        val audit = GitHubRequestCompletion.interactionReview(task)
+        val files = comparison.values.flatMap { row ->
+            val value = data(row)
+            (if (audit) (value["incident_sample"] as? JsonArray).orEmpty() else emptyList()) + (value["files"] as? JsonArray).orEmpty()
+        }.filterIsInstance<JsonObject>()
             .filter { validPath(it.text("filename")) }.distinctBy { it.text("filename") }
         val ranked = files.sortedWith(
             compareByDescending<JsonObject> { row ->
                 val path = row.text("filename")
                 (if (task.contains(path) || task.contains(path.substringAfterLast('/'))) 32 else 0) +
+                    (if (audit && (path.contains("/github/", true) || path.contains("/diagnostics/", true))) 16 else 0) +
                     (if (integrationReview && (path.contains("github", true) || path.contains("gateway", true))) 8 else 0) +
                     (if (source.containsMatchIn(path)) 4 else 0) + (if (test.containsMatchIn(path)) 0 else 2)
             }.thenBy { it.text("filename") }

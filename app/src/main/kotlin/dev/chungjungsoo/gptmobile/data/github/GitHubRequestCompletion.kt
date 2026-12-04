@@ -71,6 +71,8 @@ internal object GitHubRequestCompletion {
                 )
     }
 
+    fun interactionReview(task: String): Boolean = sessionReview(intentText(task))
+
     private fun sessionReview(request: String): Boolean = sessionReviewIntent.containsMatchIn(request) && sessionReviewSource.containsMatchIn(request)
 
     /** A saved-session review may ask for current mutable facts alongside historical findings. */

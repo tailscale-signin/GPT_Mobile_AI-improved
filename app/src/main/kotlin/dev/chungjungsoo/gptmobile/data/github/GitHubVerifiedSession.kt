@@ -1178,7 +1178,7 @@ internal class GitHubVerifiedSession(
         }
         val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls())
         if (remaining != null && remaining <= GitHubChecklistBudget.cleanupReserve(receipts)) return false
-        val live = GitHubExecutionContinuation.staleRead(staleIds, tools, receipts, resumeRequestKey)
+        val live = GitHubExecutionContinuation.staleRead(staleIds, tools, receipts, resumeRequestKey, authorizedTools)
         val call = live ?: if (GitHubRequestCompletion.requiresRepositoryEvidence(task) &&
             GitHubExecutionContinuation.canResume(report, receipts, remaining, evidence.remainingTaskMillis()) &&
             (report["stage_budget"] as? JsonObject)?.get("acquisition_allowed") == JsonPrimitive(true)

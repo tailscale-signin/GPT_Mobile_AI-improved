@@ -941,7 +941,9 @@ class GitHubTool(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
-            classifyGitHubFailure(callId, action, arguments, throwable)
+            val result = classifyGitHubFailure(callId, action, arguments, throwable)
+            val stage = throwable.suppressed.filterIsInstance<dev.chungjungsoo.gptmobile.data.github.GitHubPrReadStage>().singleOrNull()
+            if (stage == null) result else result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + stage.observation))
         }
     }
 

@@ -220,6 +220,8 @@ internal object ToolReportDiagnostics {
         if (event == null || event.callId != result.callId) return@buildMap
         put("diagnostic_area", "TOOL")
         put("diagnostic_capture_mode", "INCIDENT")
+        (result.executionReceipt?.get("pr_read_stage") as? JsonPrimitive)?.contentOrNull
+            ?.takeIf { it in dev.chungjungsoo.gptmobile.data.github.GitHubPrReadStage.stages }?.let { put("pr_read_stage", it) }
         if (verificationReserveReached(event, result)) {
             // Acquisition stopped with calls still reserved for verification. Keep
             // that reason without calling the entire task allowance exhausted.

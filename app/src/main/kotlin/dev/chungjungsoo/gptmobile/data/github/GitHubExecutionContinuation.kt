@@ -421,7 +421,7 @@ internal object GitHubExecutionContinuation {
         }
     }.toList()
 
-    fun staleRead(ids: List<String>, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, requestKey: String): ProviderEvent.ToolCall? {
+    fun staleRead(ids: List<String>, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, requestKey: String, authorizedTools: List<AgentToolDefinition> = tools): ProviderEvent.ToolCall? {
         for (id in ids) {
             var receipt = receipts[id] ?: continue
             val seen = mutableSetOf(id)
@@ -443,12 +443,24 @@ internal object GitHubExecutionContinuation {
             val args = receipt["arguments"] as? JsonObject ?: continue
             val name = (receipt["tool"] as? JsonPrimitive)?.content ?: continue
             if ("view_cursor" in args || !GitHubAuthorizationBoundary.isReplayableRead(name, args) || GitHubAuthorizationBoundary.isBranchSelection(name, args)) continue
-            val tool = tools.singleOrNull { it.name == name && it.modelVisible } ?: continue
-            if ((tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") != true) continue
             val live = JsonObject(args + ("verify_live" to JsonPrimitive(true)))
-            if (ToolArgumentValidator.errors(live, tool.inputSchema).isNotEmpty()) continue
+            fun accepts(tool: AgentToolDefinition) = tool.modelVisible &&
+                tool.name == name &&
+                (tool.inputSchema["properties"] as? JsonObject)?.containsKey("verify_live") == true &&
+                ToolArgumentValidator.errors(live, tool.inputSchema).isEmpty()
             val key = "freshness-" + GitHubEvidenceBook.digest("$requestKey|$name|" + JsonObject(live.toSortedMap())).take(24)
-            if (receipts.values.none { it["call_id"] == JsonPrimitive(key) }) return ProviderEvent.ToolCall(key, name, live)
+            if (receipts.values.any { it["call_id"] == JsonPrimitive(key) }) continue
+            if (tools.singleOrNull(::accepts) != null) return ProviderEvent.ToolCall(key, name, live)
+            val exact = authorizedTools.singleOrNull(::accepts) ?: continue
+            val catalog = tools.singleOrNull { it.modelVisible && it.name == GitHubAuthorizedCatalog.TOOL } ?: continue
+            val discoveryKey = "$key-schema"
+            if (receipts.values.any { it["call_id"] == JsonPrimitive(discoveryKey) }) continue
+            val discovery = buildJsonObject {
+                put("names", JsonArray(listOf(JsonPrimitive(exact.name))))
+                val action = (args["action"] as? JsonPrimitive)?.content.orEmpty()
+                if (dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(exact, action) != null) put("action", action)
+            }
+            if (ToolArgumentValidator.errors(discovery, catalog.inputSchema).isEmpty()) return ProviderEvent.ToolCall(discoveryKey, catalog.name, discovery)
         }
         return null
     }
@@ -673,6 +685,8 @@ internal class GitHubReadRoundProgress(private val detectFailedReads: Boolean = 
             "view_cursor" !in it.arguments &&
                 (
                     it.name.githubOperationFamily() in setOf("github_read", "github_search") ||
+                        it.name.githubOperationFamily() == "github_pr" &&
+                        it.arguments["action"] == JsonPrimitive("context") ||
                         it.name.githubOperationFamily() == "github_ci" &&
                         (it.arguments["action"] as? JsonPrimitive)?.content in setOf("run", "runs", "jobs", "job", "logs", "failure", "workflows", "status") ||
                         it.name.githubOperationFamily() == "github_context" &&
@@ -681,7 +695,18 @@ internal class GitHubReadRoundProgress(private val detectFailedReads: Boolean = 
         }
         // Match exact selectors, binding and typed errors. Credential, provider, write and unknown outcomes
         // have their own recovery paths. A healthy or materially different round breaks this circuit.
-        val failures = if (detectFailedReads && readsOnly && exchange.results.size == exchange.calls.size && exchange.results.all { it.isError && it.errorCode in failureCodes }) {
+        val failures = if (detectFailedReads &&
+            readsOnly &&
+            exchange.results.size == exchange.calls.size &&
+            exchange.results.all { result ->
+                result.isError &&
+                    (
+                        result.errorCode in failureCodes ||
+                            result.errorCode in setOf("APP_ERROR", "GITHUB_UNEXPECTED_RESPONSE", "GITHUB_RESPONSE_TOO_LARGE") &&
+                            exchange.calls.any { it.callId == result.callId && it.name.githubOperationFamily() == "github_pr" && it.arguments["action"] == JsonPrimitive("context") }
+                        )
+            }
+        ) {
             val results = exchange.results.associateBy { it.callId }
             exchange.calls.mapNotNull { item -> results[item.callId]?.errorCode?.let { Triple(item.name, item.arguments, it) } }.toSet()
         } else {

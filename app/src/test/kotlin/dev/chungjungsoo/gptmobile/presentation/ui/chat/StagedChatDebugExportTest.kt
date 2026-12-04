@@ -98,6 +98,7 @@ class StagedChatDebugExportTest {
             }
             DiagnosticLogSnapshot(sources, 123, true, 0, snapshotDirectory = directory)
         }
+        coEvery { database.causalRunIndex(any(), any()) } returns emptyList()
         coEvery { database.latestFailureSummary(any(), any(), any(), any(), any(), any()) } coAnswers {
             arg<suspend () -> Unit>(4)()
             buildJsonObject { put("kind", "compact_failure_summary") }

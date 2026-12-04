@@ -31,6 +31,35 @@ class DiagnosticDatabaseSource @Inject constructor(
     private val researchDatabase: ResearchDatabase,
     private val workspace: WorkspaceRepository
 ) {
+    internal suspend fun causalRunIndex(chatId: Int, beforeRead: suspend () -> Unit): List<JsonObject> = withContext(Dispatchers.IO) {
+        require(chatId > 0)
+        val sql = database.openHelper.readableDatabase
+        suspend fun row(role: String, selector: String): JsonObject? {
+            beforeRead()
+            val run = sql.query(SimpleSQLiteQuery("SELECT run_id, status, created_at, completed_at FROM agent_runs WHERE chat_id = ? AND $selector LIMIT 1", arrayOf<Any?>(chatId))).use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                buildJsonObject {
+                    put("kind", "causal_run_index")
+                    put("role", role)
+                    put("run_id", cursor.getString(0))
+                    put("status", cursor.getString(1))
+                    put("created_at_seconds", cursor.getLong(2))
+                    if (!cursor.isNull(3)) put("completed_at_seconds", cursor.getLong(3))
+                }
+            }
+            val runId = (run.getValue("run_id") as JsonPrimitive).content
+            beforeRead()
+            val suffix = dev.chungjungsoo.gptmobile.data.github.GitHubRunIncident.key(runId)
+            val id = sql.query(SimpleSQLiteQuery("SELECT id FROM workspace_records WHERE chatId = ? AND runId = ? AND id GLOB ? ORDER BY updatedAt DESC, rowid DESC LIMIT 1", arrayOf<Any?>(chatId, runId, "github-evidence:*:$suffix"))).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            val incident = id?.let { workspace.protectedSynthesisCheckpoint(it) }?.takeIf { it["schema"] == JsonPrimitive("github.run-incident.v1") && it["run_id"] == run["run_id"] }
+            return JsonObject(run + if (incident == null) mapOf("incident_availability" to JsonPrimitive(if (id == null) "NOT_RETAINED" else "UNAVAILABLE")) else mapOf("incident" to incident))
+        }
+        listOfNotNull(
+            row("LATEST_TERMINAL_FAILURE", "status IN ('BLOCKED','FAILED','INTERRUPTED','PARTIAL','EVIDENCE_MISSING') ORDER BY COALESCE(completed_at, created_at) DESC, rowid DESC"),
+            row("LATEST_ACTIVE_RUN", "status IN ('RUNNING','QUEUED','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB','WAITING_FOR_APPROVAL') ORDER BY created_at DESC, rowid DESC")
+        )
+    }
+
     /** A small, bounded failure index is emitted before heavier diagnostic sections. */
     internal suspend fun latestFailureSummary(
         chatId: Int,

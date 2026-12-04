@@ -4729,8 +4729,60 @@ class ChatRepositoryImpl(
         val capacityDecision: dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.PrimaryContextDecision
     )
 
+    private suspend fun expiredGitHubContinuation(input: PrimaryPreparationInput, authority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard): ApiState.Error? {
+        val context = input.chatToolConfig?.github ?: return null
+        val instruction = input.savedUserTurns.lastOrNull() ?: return null
+        val source = input.acceptedSourceMessageId?.takeIf { it > 0 } ?: return null
+        val store = workspace ?: return null
+        if (input.verificationOnlyRequested ||
+            input.readReference != null ||
+            input.chatToolConfig.voiceResponsePolicy?.translationOnly == true ||
+            (!dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.control(instruction.content) && !(source == instruction.id && input.continuingAcceptedTask)) ||
+            dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.renewedDuration(instruction.content) != null ||
+            dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation.matches(instruction.content) ||
+            dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(instruction.content)
+        ) {
+            return null
+        }
+        authority.validate()
+        val account = agentToolResolver.savedGitHubAccountScope(context.connectionUid) ?: return null
+        val repo = "${context.owner}/${context.repo}"
+        val scope = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest("${instruction.chatId}:${input.platform.uid}:${context.connectionUid}:$account:$repo:${context.ref}")
+        val pointer = store.protectedSynthesisCheckpoint(dev.chungjungsoo.gptmobile.data.github.GitHubTaskEvidenceIdentity.sourceKey("github-active-task:$scope", source)) ?: return null
+        if (pointer["authorization_revision"] != JsonPrimitive(authority.revision) || pointer["source_message_id"] != JsonPrimitive(source)) return null
+        val binding = (pointer["binding"] as? JsonPrimitive)?.content?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return null
+        val key = "github-evidence:$binding:"
+        val contract = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContractJournal(
+            binding, repo, load = { id -> store.protectedSynthesisCheckpoint(key + id) },
+            save = { _, _ -> error("Admission is read-only") }, exists = { id -> store.dao.get(key + id) != null }
+        ).read() ?: return null
+        if (contract["schema"] != JsonPrimitive("github.task-contract.v1") ||
+            contract["binding"] != JsonPrimitive(binding) ||
+            contract["repository"] != JsonPrimitive(repo) ||
+            contract["source_message_id"] != JsonPrimitive(source) ||
+            contract["accepted_branch"] != JsonPrimitive(context.ref)
+        ) {
+            return null
+        }
+        // A choice may have just been answered by a different worker. Let the normal admission
+        // reconcile durable decision state before deciding whether the clock is paused.
+        if (gitHubDecisions?.decisions?.value.orEmpty().any { it.chatId == instruction.chatId && it.sourceMessageId == source }) return null
+        val newest = store.dao.githubTaskEvidence(instruction.chatId, key + "deadline_grant_").maxByOrNull { it.id.substringAfterLast('_').toIntOrNull() ?: 0 }
+        val now = System.currentTimeMillis()
+        val grant = newest?.let { row -> store.protectedSynthesisCheckpoint(row.id)?.takeIf { dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.validDeadlineGrant(it, contract, now) } ?: return null }
+        val timing = dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.withDecisionWaits(contract, grant, now, true)
+        if (timing.observation != "WINDOW_EXPIRED") return null
+        authority.validate()
+        val denied = requireNotNull(timing.failure())
+        return ApiState.Error(denied.message, errorCode = denied.errorCode, taskOutcome = denied.taskOutcome, failureDetails = JsonObject(denied.failureDetails.orEmpty() + timing.timing + ("dispatched" to JsonPrimitive(false))))
+    }
+
     /** A non-inline suspension boundary keeps admission's registers out of later dispatch. */
     private suspend fun preparePrimaryAdmission(input: PrimaryPreparationInput, dispatchAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard, emit: suspend (ApiState) -> Unit): PrimaryRunAdmission? {
+        expiredGitHubContinuation(input, dispatchAuthority)?.let { blocked ->
+            emit(blocked)
+            return null
+        }
         val platform = input.platform
         val runId = input.runId
         val effectiveUserMessages = input.effectiveUserMessages

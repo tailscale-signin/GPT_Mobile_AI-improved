@@ -1352,6 +1352,37 @@ class GitHubWorkspaceClientTest {
         }
     }
 
+    @Test fun malformedFilesPreserveMetadataObservationAndOriginalError() = runTest {
+        val base = "a".repeat(40)
+        val head = "b".repeat(40)
+        val http = HttpClient(
+            MockEngine { request ->
+                when (request.url.encodedPath) {
+                    "/repos/o/r/pulls/7" -> respond("""{"number":7,"state":"open","changed_files":1,"head":{"sha":"$head"},"base":{"sha":"$base"}}""")
+                    "/repos/o/r/pulls/7/files" -> respond("""{"message":"not a file list"}""")
+                    else -> error("Unexpected read path")
+                }
+            }
+        )
+        try {
+            val client = GitHubWorkspaceClient("token", http, conditionalReads = false)
+            val arguments = buildJsonObject {
+                put("owner", "o")
+                put("repo", "r")
+                put("pull_number", 7)
+                put("include_checks", false)
+                put("verify_live", true)
+            }
+            val failure = requireNotNull(runCatching { client.execute("pr_context", arguments) }.exceptionOrNull())
+            val evidence = failure.suppressedExceptions.filterIsInstance<GitHubPrReadStage>().single().observation
+            assertEquals(JsonPrimitive("FILES"), evidence["pr_read_stage"])
+            assertEquals(JsonPrimitive(base), evidence["observed_pr_base_sha"])
+            assertEquals(JsonPrimitive(head), evidence["observed_pr_head_sha"])
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun unpinnedLivePrContextRetriesOneHeadRaceWithoutMutation() = runTest {
         val first = "a".repeat(40)
         val second = "b".repeat(40)

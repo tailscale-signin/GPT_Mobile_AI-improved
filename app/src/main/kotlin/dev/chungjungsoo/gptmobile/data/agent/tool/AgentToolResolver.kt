@@ -1490,6 +1490,15 @@ class AgentToolResolver @Inject constructor(
         ).execute(callId)
     }
 
+    /** A local identity hint can deny an expired run. Live tool resolution owns dispatch authorization. */
+    internal suspend fun savedGitHubAccountScope(connectionUid: String): String? = try {
+        gitHubPublicAuth?.durableIdentity(connectionUid)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
     private suspend fun resolveGitHub(connection: ToolConnection?, profileUid: String, userMessage: MessageV2?, workspaceContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null, requestedModel: String? = null): ResolvedAgentTool {
         val actualConnection = connection
         var authorizationFailed = false

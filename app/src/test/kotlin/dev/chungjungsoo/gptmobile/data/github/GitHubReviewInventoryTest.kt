@@ -29,6 +29,7 @@ class GitHubReviewInventoryTest {
     private inner class Fixture(val total: Int) {
         val saved = mutableMapOf<String, JsonObject>()
         val reads = mutableListOf<Int>()
+        var cachedPageReads = 0
         var stopAt: Int? = null
         var duplicate = false
         var moved = false
@@ -75,7 +76,7 @@ class GitHubReviewInventoryTest {
                     }
                 )
             },
-            load = saved::get,
+            load = { key -> saved[key]?.also { if ("files" in it) cachedPageReads++ } },
             save = { key, value -> saved[key] = value },
             checkAuthority = { check(!denied) }
         )
@@ -158,6 +159,26 @@ class GitHubReviewInventoryTest {
         fixture.denied = true
         assertThrows(IllegalStateException::class.java) { runBlocking { fixture.collect() } }
         Unit
+    }
+
+    @Test fun fourPageBatchesDoNotReadPreviouslyCommittedPrefixRows() = runBlocking {
+        val fixture = Fixture(2307)
+        var result = fixture.collect(4)
+        while (result["file_inventory_complete"] == JsonPrimitive(false)) result = fixture.collect(4)
+        assertEquals((1..47).toList(), fixture.reads)
+        assertEquals(0, fixture.cachedPageReads)
+        val reference = Fixture(2307).collect()
+        assertEquals(reference["files"], result["files"])
+        assertEquals((reference["review_inventory"] as JsonObject)["inventory_sha256"], (result["review_inventory"] as JsonObject)["inventory_sha256"])
+    }
+
+    @Test fun duplicateAcrossRestoredCheckpointCannotQualify() = runBlocking {
+        val fixture = Fixture(251)
+        fixture.collect(4)
+        fixture.duplicate = true
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", assertThrows(GitHubReadValidation::class.java) { runBlocking { fixture.collect(4) } }.code)
+        fixture.duplicate = false
+        assertEquals(251, GitHubReviewInventory.verifiedTotal(args, fixture.collect(4), repository))
     }
 
     @Test fun readDeadlineAtPageSeventeenRetainsProgressAcrossTwoResumes() = runBlocking {

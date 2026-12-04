@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
@@ -39,6 +40,54 @@ internal object GitHubExecutionLimits {
             else -> null
         }
         return Admission(observation, remaining, timing, contractRequired)
+    }
+
+    fun validDeadlineGrant(grant: JsonObject, contract: JsonObject, observed: Long): Boolean {
+        fun JsonObject.number(key: String) = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+        val source = contract.number("source_message_id") ?: return false
+        val start = grant.number("accepted_at_ms") ?: return false
+        val end = grant.number("deadline_at_ms") ?: return false
+        val originalEnd = contract.number("deadline_at_ms") ?: return false
+        val previousEnd = grant.number("previous_deadline_at_ms") ?: return false
+        val duration = grant.number("authorized_duration_ms") ?: return false
+        return grant["schema"] == JsonPrimitive("github.deadline-grant.v1") &&
+            grant["binding"] == contract["binding"] &&
+            grant["source_message_id"] == contract["source_message_id"] &&
+            (grant["repository"] == null || grant["repository"] == contract["repository"]) &&
+            grant["authorization_source"] == JsonPrimitive("EXPLICIT_USER_MESSAGE") &&
+            (grant.number("grant_message_id") ?: 0) > source &&
+            start in 0..observed &&
+            previousEnd >= originalEnd &&
+            previousEnd - start <= 999 &&
+            duration in 60_000L..86_400_000L &&
+            end >= start &&
+            end - start == duration
+    }
+
+    fun withDecisionWaits(contract: JsonObject?, grant: JsonObject?, observed: Long, contractRequired: Boolean): Admission {
+        val effective = grant ?: contract
+
+        val acceptedAt = (effective?.get("accepted_at_ms") as? JsonPrimitive)?.longOrNull
+        val waits = (contract?.get("decision_waits") as? JsonObject)?.values.orEmpty().mapNotNull { value ->
+            val row = value as? JsonObject ?: return@mapNotNull null
+            val offered = (row["offered_at_ms"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+            offered to (row["answered_at_ms"] as? JsonPrimitive)?.longOrNull
+        }
+        val requestedTask = (contract?.get("requested_actions") as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val paused = if (GitHubDecisionWaitClock.allowsPause(requestedTask)) acceptedAt?.let { GitHubDecisionWaitClock.pausedMillis(it, observed, waits) } ?: 0 else 0
+        val admission = admission(effective, observed - paused, contractRequired)
+        return if (paused == 0L) {
+            admission
+        } else {
+            admission.copy(
+                timing = JsonObject(
+                    admission.timing + buildJsonObject {
+                        put("task_deadline_clock", "ACTIVE_EXCLUDING_USER_CHOICES")
+                        put("task_user_choice_wait_ms", paused)
+                    }
+                )
+            )
+        }
     }
 
     fun admissionFailure(code: String, message: String, recovery: String): ProviderEvent.Failed = ProviderEvent.Failed(

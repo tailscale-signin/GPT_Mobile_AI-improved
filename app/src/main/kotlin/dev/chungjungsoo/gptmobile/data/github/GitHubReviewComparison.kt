@@ -660,7 +660,10 @@ internal object GitHubReviewComparison {
             }
             if (prior == null) return readRevisions(null)
             if (prior["success"] == JsonPrimitive(false) &&
-                prior.text("error_code") == "READ_DEADLINE" &&
+                prior.text("error_code") in setOf("READ_DEADLINE", "APP_ERROR", "GITHUB_UNEXPECTED_RESPONSE", "GITHUB_RESPONSE_TOO_LARGE") &&
+                args(prior)["expected_head_sha"] == null &&
+                args(prior)["expected_base_sha"] == null &&
+                args(prior)["expected_head"] == null &&
                 observed.none { args(it)["include_files"] == JsonPrimitive(false) && args(it)["include_checks"] == JsonPrimitive(false) }
             ) {
                 val recovery = readRevisions(prior)

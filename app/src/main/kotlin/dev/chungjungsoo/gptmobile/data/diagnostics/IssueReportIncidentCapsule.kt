@@ -141,7 +141,7 @@ internal object IssueReportIncidentCapsule {
     val provenanceFields = provenanceHashes + setOf("provider_wire_format", "provider_wire_field_names", "provider_wire_field_types")
     val argumentValidatorTypeFields = setOf("validator_schema_hash", "validator_names_type", "validator_page_type", "validator_per_page_type")
     private val toolFields = provenanceFields + argumentValidatorTypeFields + setOf(
-        "native_tool_action", "tool_contract_version", "action_schema_generation_hash", "validation_field_names", "validation_path_hashes", "unknown_field_hashes", "unknown_field_count", "issue_continuation_state",
+        "pr_read_stage", "native_tool_action", "tool_contract_version", "action_schema_generation_hash", "validation_field_names", "validation_path_hashes", "unknown_field_hashes", "unknown_field_count", "issue_continuation_state",
         "argument_field_names", "argument_field_types", "resolved_argument_field_names", "resolved_argument_field_types", "resolved_argument_shape_hash",
         "saved_view_owner_operation", "saved_view_connection_hash", "saved_view_scope_hash", "saved_view_source_hash", "saved_view_cursor_hash", "saved_view_cursor_issued", "saved_view_expired", "saved_view_restore_state", "saved_view_restore_error_hash",
         "github_validation_endpoint", "github_error_resources", "github_error_fields", "github_error_codes", "server_request_id_hash", "argument_repair_signature_hash", "argument_repair_attempt", "argument_repair_exhausted",
@@ -246,6 +246,7 @@ internal object IssueReportIncidentCapsule {
         "voice_pronunciation_failure_kind" to setOf("UNKNOWN_WORD", "UNSUPPORTED_SCRIPT", "MISSING_LETTER"),
         "voice_focus_last_transition" to setOf("RESTORE", "PAUSE", "DUCK", "STOP"),
         "github_validation_endpoint" to setOf("COMMIT_LOOKUP", "TREE_READ", "REVISION_COMPARE"),
+        "pr_read_stage" to dev.chungjungsoo.gptmobile.data.github.GitHubPrReadStage.stages,
         "native_tool_action" to actions,
         "saved_view_owner_operation" to IssueReportContext.operations,
         "saved_view_restore_state" to setOf("NOT_FOUND", "LOAD_FAILED", "IDENTITY_REJECTED", "RESTORED", "BODY_MISSING", "BODY_MISSING_INDEX_PRESENT", "BODY_UNREADABLE", "CURSOR_INDEX_MISSING", "CURSOR_INDEX_INVALID", "INVALID_VIEW_ID"),

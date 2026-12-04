@@ -75,6 +75,13 @@ ENGINE6_SCENARIOS = {
 
 
 ENGINE7_SCENARIOS = {
+    'interaction_prompt_scope': 'github.GitHubInteractionAuditTest.auditPromptSelectsPrReviewAndExplicitConformanceSelectsCatalog',
+    'interaction_expiry': 'github.GitHubInteractionAuditTest.preflightUsesTheSameClockAcrossExpiredGrantsAndPendingChoices',
+    'interaction_compact_incident': 'github.GitHubInteractionAuditTest.compactIncidentJoinsOnlyItsRunAndOmitsFreeformContent',
+    'interaction_shared_refresh': 'github.GitHubObservationFreshnessTest.displacedReadSchemaIsReacquiredOnceForAllClaims',
+    'interaction_inventory_2307': 'github.GitHubReviewInventoryTest.fourPageBatchesDoNotReadPreviouslyCommittedPrefixRows',
+    'interaction_duplicate_after_restart': 'github.GitHubReviewInventoryTest.duplicateAcrossRestoredCheckpointCannotQualify',
+    'interaction_pr_substep': 'github.GitHubWorkspaceClientTest.malformedFilesPreserveMetadataObservationAndOriginalError',
     **ENGINE6_SCENARIOS,
     'admitted_settings': 'github.GitHubChatPolicyTest.admittedPlanHonorsSavedControlsAndProtectsWorkflowAndConsentText',
     'accepted_allowance': 'github.GitHubChecklistReliabilityTest.resumedAllowanceRebasesConsumedCallsBeforeReservingProof',

@@ -64,11 +64,22 @@ internal object GitHubReviewInventory {
         }
         val total = observePair()
         val scope = "$SCHEMA|$repository|$pull|$base|$head|$total|$PAGE_SIZE"
-        val names = mutableSetOf<String>()
-        val files = mutableListOf<JsonObject>()
-        val pages = mutableListOf<String>()
+        val lastPage = maxOf(1, (total + PAGE_SIZE - 1) / PAGE_SIZE)
+        val checkpointKey = GitHubRepositoryStateStore.digest("$scope|checkpoint-v2")
+        val checkpoint = if (maxNewPages < Int.MAX_VALUE) load(checkpointKey) else null
+        val body = checkpoint?.get("body") as? JsonObject
+        val restored = body?.takeIf {
+            it.text("scope") == checkpointKey && checkpoint.text("digest") == GitHubRepositoryStateStore.digest(it.toString())
+        }
+        val pages = (restored?.get("pages") as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }.toMutableList()
+        val prefixCount = minOf(total, pages.size * PAGE_SIZE)
+        val pathIndex = restored?.text("path_index").orEmpty()
+        require(pages.size <= lastPage && pathIndex.length == prefixCount * 64 && pages.all(digest::matches))
+        val addedPaths = mutableSetOf<String>()
+        val files = (restored?.get("sample") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().toMutableList()
+        val incidentFiles = (restored?.get("incident_sample") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().toMutableList()
         var fetched = 0
-        for (number in 1..maxOf(1, (total + PAGE_SIZE - 1) / PAGE_SIZE)) {
+        for (number in pages.size + 1..lastPage) {
             checkAuthority()
             val key = GitHubRepositoryStateStore.digest("$scope|$number")
             val expected = (total - (number - 1) * PAGE_SIZE).coerceIn(0, PAGE_SIZE)
@@ -76,7 +87,7 @@ internal object GitHubReviewInventory {
             val cachedRows = cached?.get("files") as? JsonArray
             fun consistent(rows: JsonArray): Boolean {
                 val paths = rows.map { (it as? JsonObject)?.text("filename").orEmpty() }
-                return paths.size == expected && paths.all { validPath(it) && it !in names } && paths.distinct().size == paths.size
+                return paths.size == expected && paths.all { validPath(it) } && paths.distinct().size == paths.size
             }
             val rows = if (cachedRows != null &&
                 cached.text("identity") == key &&
@@ -87,12 +98,28 @@ internal object GitHubReviewInventory {
             } else {
                 if (fetched == maxNewPages) {
                     if (observePair() != total) reject("PR_CHANGED_DURING_READ")
+                    checkAuthority()
+                    val state = buildJsonObject {
+                        put("scope", checkpointKey)
+                        put("pages", JsonArray(pages.map(::JsonPrimitive)))
+                        put("path_index", mergePathIndex(pathIndex, addedPaths))
+                        put("sample", JsonArray(sample(files)))
+                        put("incident_sample", JsonArray(incidentSample(incidentFiles)))
+                    }
+                    save(
+                        checkpointKey,
+                        buildJsonObject {
+                            put("body", state)
+                            put("digest", GitHubRepositoryStateStore.digest(state.toString()))
+                        }
+                    )
                     return buildJsonObject {
                         put("base_sha", base)
                         put("head_sha", head)
                         put("pull_number", pull)
                         put("files_total", total)
-                        put("verified_paths", names.size)
+                        put("incident_sample", JsonArray(incidentSample(incidentFiles)))
+                        put("verified_paths", prefixCount + addedPaths.size)
                         put("inventory_after_page", number - 1)
                         put("file_inventory_complete", false)
                         put("source_review_verified", false)
@@ -102,7 +129,14 @@ internal object GitHubReviewInventory {
                 fetched++
                 if (raw.size != expected) reject("INCONSISTENT_PR_FILE_PAGE")
                 val projected = JsonArray(raw.map { project(it as? JsonObject ?: reject("INVALID_PR_FILE")) })
-                if (!consistent(projected)) reject("DUPLICATE_OR_INVALID_PR_PATH")
+                if (!consistent(projected) ||
+                    projected.any {
+                        val hash = GitHubRepositoryStateStore.digest((it as JsonObject).text("filename"))
+                        hash in addedPaths || indexed(pathIndex, hash)
+                    }
+                ) {
+                    reject("DUPLICATE_OR_INVALID_PR_PATH")
+                }
                 if (observePair() != total) reject("PR_CHANGED_DURING_READ")
                 save(
                     key,
@@ -116,19 +150,16 @@ internal object GitHubReviewInventory {
             }
             for (entry in rows) {
                 val file = entry as? JsonObject ?: reject("INVALID_PR_FILE")
-                if (!validPath(file.text("filename")) || !names.add(file.text("filename"))) reject("DUPLICATE_OR_INVALID_PR_PATH")
+                val hash = GitHubRepositoryStateStore.digest(file.text("filename"))
+                if (indexed(pathIndex, hash) || !addedPaths.add(hash)) reject("DUPLICATE_OR_INVALID_PR_PATH")
                 files += file
+                if (incidentPath.containsMatchIn(file.text("filename").substringAfterLast('/'))) incidentFiles += file
             }
             pages += GitHubRepositoryStateStore.digest(rows.toString())
         }
-        if (observePair() != total || files.size != total) reject("INCOMPLETE_PR_FILE_INVENTORY")
+        if (observePair() != total || prefixCount + addedPaths.size != total) reject("INCOMPLETE_PR_FILE_INVENTORY")
         checkAuthority()
-        val ranked = files.sortedWith(
-            compareByDescending<JsonObject> { source.containsMatchIn(it.text("filename")) }
-                .thenByDescending { it.number("changes") ?: 0 }.thenBy { it.text("filename") }
-        )
-        val sample = (listOfNotNull(ranked.firstOrNull { !test.containsMatchIn(it.text("filename")) }, ranked.firstOrNull { test.containsMatchIn(it.text("filename")) }) + ranked)
-            .distinctBy { it.text("filename") }.take(SAMPLE_SIZE)
+        val sample = sample(files)
         return buildJsonObject {
             put("owner", repository.substringBefore('/'))
             put("repo", repository.substringAfter('/'))
@@ -136,6 +167,7 @@ internal object GitHubReviewInventory {
             put("head_sha", head)
             put("files_total", total)
             put("files", JsonArray(sample))
+            put("incident_sample", JsonArray(incidentSample(incidentFiles)))
             put("file_inventory_complete", true)
             put("has_more", false)
             put(
@@ -147,7 +179,7 @@ internal object GitHubReviewInventory {
                     put("base_sha", base)
                     put("head_sha", head)
                     put("expected_paths", total)
-                    put("unique_paths", names.size)
+                    put("unique_paths", prefixCount + addedPaths.size)
                     put("page_size", PAGE_SIZE)
                     put("pages_verified", pages.size)
                     put("pages_fetched_this_attempt", fetched)
@@ -158,6 +190,43 @@ internal object GitHubReviewInventory {
                 }
             )
         }
+    }
+
+    /** Binary search over fixed-width SHA-256 keys without hydrating the old file rows. */
+    private fun indexed(index: String, key: String): Boolean {
+        var low = 0
+        var high = index.length / 64 - 1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val order = index.substring(mid * 64, mid * 64 + 64).compareTo(key)
+            if (order == 0) return true
+            if (order < 0) low = mid + 1 else high = mid - 1
+        }
+        return false
+    }
+
+    private fun mergePathIndex(index: String, additions: Set<String>): String = buildString(index.length + additions.size * 64) {
+        var offset = 0
+        for (key in additions.sorted()) {
+            while (offset < index.length && index.substring(offset, offset + 64) < key) {
+                append(index, offset, offset + 64)
+                offset += 64
+            }
+            append(key)
+        }
+        append(index, offset, index.length)
+    }
+
+    private val incidentPath = Regex("(?i)(?:GitHub(?:Review|Evidence|Verified|Execution|Claim|Task|Read|Checklist|PrRead|RunIncident)|Diagnostic(?:Capture|Database|Failure)|StagedChatDebug|ToolReportDiagnostic|ChatRepositoryImpl|IssueReportIncident)")
+    private fun incidentSample(files: List<JsonObject>): List<JsonObject> = sample(files.filter { incidentPath.containsMatchIn(it.text("filename").substringAfterLast('/')) })
+
+    private fun sample(files: List<JsonObject>): List<JsonObject> {
+        val ranked = files.sortedWith(
+            compareByDescending<JsonObject> { source.containsMatchIn(it.text("filename")) }
+                .thenByDescending { it.number("changes") ?: 0 }.thenBy { it.text("filename") }
+        )
+        return (listOfNotNull(ranked.firstOrNull { !test.containsMatchIn(it.text("filename")) }, ranked.firstOrNull { test.containsMatchIn(it.text("filename")) }) + ranked)
+            .distinctBy { it.text("filename") }.take(SAMPLE_SIZE)
     }
 
     /** A cursor changes the next attempt identity. It never authorizes skipping a cached page. */

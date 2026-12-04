@@ -85,6 +85,9 @@ class GitHubWorkspaceClient(
     private var authenticationRejected = authenticationRejected ?: if (sharedCredentialAdmission) GitHubSessionCaches.authenticationForCredential(token, apiOrigins.hostIdentity) else java.util.concurrent.atomic.AtomicBoolean()
     private var refAvailability = refAvailability ?: if (sharedCredentialAdmission) GitHubSessionCaches.refsForCredential(token, apiOrigins.hostIdentity) else GitHubRefAvailability()
     private val pullFileInventory = GitHubPullFileInventory()
+
+    // With disk caching disabled, retain only bounded review progress for this client.
+    private val reviewCheckpoints = linkedMapOf<String, JsonObject>()
     private val restPagination = GitHubRestPagination()
     private val credentialLock = Any()
     private fun requestCredential() = synchronized(credentialLock) { GitHubRequestCredential(token, authenticationRejected, refAvailability) }
@@ -278,6 +281,7 @@ class GitHubWorkspaceClient(
                 responseCache.clear()
                 restPagination.clear()
                 pullFileInventory.clear()
+                reviewCheckpoints.clear()
                 refAvailability = if (sharedCredentialAdmission) GitHubSessionCaches.refsForCredential(refreshed, apiOrigins.hostIdentity) else GitHubRefAvailability()
                 authenticationRejected = if (sharedCredentialAdmission) GitHubSessionCaches.authenticationForCredential(refreshed, apiOrigins.hostIdentity) else java.util.concurrent.atomic.AtomicBoolean()
             }
@@ -1082,7 +1086,7 @@ class GitHubWorkspaceClient(
 
     private suspend fun prContext(root: String, number: Int, args: JsonObject, page: Int, filePageSize: Int, fullPatches: Boolean = false): JsonObject {
         val credential = requestCredential().token
-        val pr = request("$root/pulls/$number").jsonObject
+        val pr = GitHubPrReadStage.observe("METADATA") { request("$root/pulls/$number").jsonObject }
         val head = pr["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
         val base = pr["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
         require(head.isNotBlank()) { "Pull request head is unavailable; refresh before reviewing files or checks." }
@@ -1095,40 +1099,54 @@ class GitHubWorkspaceClient(
         val checkPage = (args["check_page"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1).also { require(it in 1..1000) }
         val total = (pr["changed_files"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
         val withinRestLimit = (page - 1) * filePageSize < GitHubPullFileInventory.REST_LIMIT
-        val files = if (includeFiles && withinRestLimit) request("$root/pulls/$number/files?per_page=$filePageSize&page=$page").jsonArray else JsonArray(emptyList())
+        val files = if (includeFiles && withinRestLimit) {
+            GitHubPrReadStage.observe("FILES", base, head) { request("$root/pulls/$number/files?per_page=$filePageSize&page=$page").jsonArray }
+        } else {
+            JsonArray(emptyList())
+        }
         if (includeFiles) {
             // The files endpoint is mutable, so an expected head checked only before
             // the read cannot establish which revision supplied the returned patch.
-            val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
-            require(after["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == head && after["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty() == base && after["changed_files"] == pr["changed_files"]) {
-                "Pull request head changed or its base changed while files were loading; restart the review at its new revision."
+            GitHubPrReadStage.observe("REVISION_RECHECK", base, head) {
+                val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
+                require(after["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == head && after["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty() == base && after["changed_files"] == pr["changed_files"]) {
+                    "Pull request head changed or its base changed while files were loading; restart the review at its new revision."
+                }
             }
         }
         val coverage = if (includeFiles) {
-            synchronized(credentialLock) {
-                require(token == credential) { "GitHub account changed while PR files were loading. Restart the review." }
-                pullFileInventory.observe(root, number, base, head, total, filePageSize, page, files, args["verify_live"] == JsonPrimitive(true))
+            GitHubPrReadStage.observe("FILE_COVERAGE", base, head) {
+                synchronized(credentialLock) {
+                    require(token == credential) { "GitHub account changed while PR files were loading. Restart the review." }
+                    pullFileInventory.observe(root, number, base, head, total, filePageSize, page, files, args["verify_live"] == JsonPrimitive(true))
+                }
             }
         } else {
             null
         }
         val more = coverage?.get("has_more") == JsonPrimitive(true)
-        val checks = if (includeChecks) compactChecks(request("$root/commits/${segment(head)}/check-runs?per_page=30&page=$checkPage").jsonObject, checkPage) else null
+        val checks = if (includeChecks) {
+            GitHubPrReadStage.observe("CHECKS", base, head) { compactChecks(request("$root/commits/${segment(head)}/check-runs?per_page=30&page=$checkPage").jsonObject, checkPage) }
+        } else {
+            null
+        }
         val patches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
         val health = if (args["include_health"]?.jsonPrimitive?.booleanOrNull == true) {
-            val parts = root.removePrefix("/repos/").split('/')
-            gitHubPullRequestHealth(
-                graphQl(
-                    gitHubPullRequestHealthQuery,
-                    buildJsonObject {
-                        put("owner", parts[0])
-                        put("repo", parts[1])
-                        put("number", number)
-                    }
-                ),
-                head,
-                base
-            )
+            GitHubPrReadStage.observe("HEALTH", base, head) {
+                val parts = root.removePrefix("/repos/").split('/')
+                gitHubPullRequestHealth(
+                    graphQl(
+                        gitHubPullRequestHealthQuery,
+                        buildJsonObject {
+                            put("owner", parts[0])
+                            put("repo", parts[1])
+                            put("number", number)
+                        }
+                    ),
+                    head,
+                    base
+                )
+            }
         } else {
             null
         }
@@ -1301,11 +1319,23 @@ class GitHubWorkspaceClient(
         return GitHubReviewInventory.withCollectionLock("$scope|$path|$base|$head") {
             GitHubReviewInventory.collect(
                 root.removePrefix("/repos/"), number, base, head,
-                maxNewPages = if (generation == null) Int.MAX_VALUE else 4,
+                maxNewPages = 4,
                 metadata = { requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true).jsonObject },
                 page = { page, size -> requestUntracked("$path/files?per_page=$size&page=$page", HttpMethod.Get, null, false, forceLiveRead = true).jsonArray },
-                load = { if (generation == null) null else repositoryState.read(scope, "source-diff:review:$it") },
-                save = { key, value -> if (generation != null) repositoryState.write(scope, "source-diff:review:$key", value) },
+                load = { key ->
+                    if (generation == null) synchronized(credentialLock) { reviewCheckpoints["$scope:$key"] } else repositoryState.read(scope, "source-diff:review:$key")
+                },
+                save = { key, value ->
+                    if (generation != null) {
+                        repositoryState.write(scope, "source-diff:review:$key", value)
+                    } else if ("body" in value) {
+                        synchronized(credentialLock) {
+                            require(requestCredential() == credential)
+                            reviewCheckpoints["$scope:$key"] = value
+                            if (reviewCheckpoints.size > 4) reviewCheckpoints.remove(reviewCheckpoints.keys.first())
+                        }
+                    }
+                },
                 checkAuthority = {
                     require(!credential.authenticationRejected.get() && requestCredential() == credential && (generation == null || immutableDiffCache.currentAuthority(authority, root) == generation)) {
                         "The selected GitHub connection changed during inventory collection. Recheck repository access."

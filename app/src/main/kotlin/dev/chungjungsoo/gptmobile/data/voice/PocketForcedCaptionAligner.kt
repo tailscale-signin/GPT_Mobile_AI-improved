@@ -38,8 +38,10 @@ internal class PocketForcedCaptionAligner private constructor(
             return@synchronized PocketCaptionAlignment(PocketCaptionStatus.UNSUPPORTED_LANGUAGE)
         }
         if (samples.size !in 1..PocketCaptionPolicy.MAX_PHRASE_FRAMES) return@synchronized PocketCaptionAlignment(PocketCaptionStatus.AUDIO_LIMIT)
-        if (leadingContextFrames !in 0..VOICE_PCM_SAMPLE_RATE / 2 || trailingContextFrames !in 0..VOICE_PCM_SAMPLE_RATE / 2 ||
-            leadingContextFrames.toLong() + trailingContextFrames >= samples.size
+        if (
+            leadingContextFrames !in 0..VOICE_PCM_SAMPLE_RATE / 2 ||
+                trailingContextFrames !in 0..VOICE_PCM_SAMPLE_RATE / 2 ||
+                leadingContextFrames.toLong() + trailingContextFrames >= samples.size
         ) {
             return@synchronized PocketCaptionAlignment(PocketCaptionStatus.INVALID_TIMING)
         }

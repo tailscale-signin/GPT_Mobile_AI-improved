@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -55,6 +57,29 @@ internal class GitHubPrReadStage private constructor(val observation: JsonObject
             val firstPages = page == 1 && (args["check_page"] == null || (args["check_page"] as? JsonPrimitive)?.intOrNull == 1)
             if (pinned || !firstPages || changed.reason != GitHubPrReadFailure.Reason.FILES_CHANGED) throw changed
             JsonObject(read(true) + ("pr_context_refresh_reason" to JsonPrimitive("HEAD_CHANGED_DURING_FILES")))
+        }
+
+        fun revisionOf(document: JsonObject, field: String): String {
+            val ref = document[field]
+            if (field == "base" && (ref == null || ref == JsonNull)) return ""
+            val sha = (ref as? JsonObject)?.get("sha") as? JsonPrimitive
+            if (field == "base" && ref is JsonObject && "sha" !in ref) return ""
+            return sha?.takeIf { it.isString && it.content.isNotBlank() }?.content
+                ?: GitHubApiContract.invalidField("$field.sha:nonempty_string")
+        }
+
+        fun filePage(payload: JsonElement, includePatches: Boolean): JsonArray {
+            val rows = payload as? JsonArray ?: GitHubApiContract.invalidField("files:array")
+            for (entry in rows) {
+                val row = entry as? JsonObject ?: GitHubApiContract.invalidField("files[]:object")
+                if (includePatches) {
+                    val patch = row["patch"]
+                    if (patch != null && patch != JsonNull && (patch !is JsonPrimitive || !patch.isString)) {
+                        GitHubApiContract.invalidField("files[].patch:string_or_null")
+                    }
+                }
+            }
+            return rows
         }
 
         private val revision = Regex("[a-f0-9]{40}")

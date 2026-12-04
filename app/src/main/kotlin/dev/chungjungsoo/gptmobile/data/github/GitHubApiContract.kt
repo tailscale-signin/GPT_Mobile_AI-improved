@@ -44,6 +44,17 @@ internal object GitHubApiContract {
         )
     }
 
+    fun invalidField(field: String): Nothing = throw GitHubApiContractFailure(
+        buildJsonObject {
+            put("schema", "github.api-contract.v1")
+            put("status", "FAILED")
+            put("scope", "CONSUMED_RESPONSE_ENVELOPE")
+            put("additive_fields_accepted", true)
+            put("breaking_change_cause", "UNDETERMINED")
+            put("missing_or_invalid_fields", JsonArray(listOf(JsonPrimitive(field))))
+        }
+    )
+
     /** Validate the consumed REST/GraphQL envelope while accepting additional fields. */
     fun assess(path: String, status: Int, payload: JsonElement, transport: String = "REST", method: String = "GET"): JsonObject {
         val route = path.substringBefore('?')

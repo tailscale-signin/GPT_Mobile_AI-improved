@@ -204,40 +204,30 @@ internal object GitHubCollaboration {
         // A malformed nested GraphQL response must not become an opaque cast
         // exception or a successful empty thread page. Keep evidence limited to
         // fixed public contract paths; never copy remote error text or bodies.
-        fun contractFailure(field: String): Nothing = throw GitHubApiContractFailure(
-            buildJsonObject {
-                put("schema", "github.api-contract.v1")
-                put("status", "FAILED")
-                put("scope", "CONSUMED_RESPONSE_ENVELOPE")
-                put("additive_fields_accepted", true)
-                put("breaking_change_cause", "UNDETERMINED")
-                put("missing_or_invalid_fields", JsonArray(listOf(JsonPrimitive(field))))
-            }
-        )
         val errors = response["errors"]
-        if (errors != null && errors !is JsonArray) contractFailure("errors:array")
+        if (errors != null && errors !is JsonArray) GitHubApiContract.invalidField("errors:array")
         if (!(errors as? JsonArray).isNullOrEmpty()) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.QUERY_INCOMPLETE)
-        val data = response["data"] as? JsonObject ?: contractFailure("data:object")
+        val data = response["data"] as? JsonObject ?: GitHubApiContract.invalidField("data:object")
         val repository = data["repository"]
         // Null resources may be inaccessible rather than absent. Do not infer
         // a permission failure or deleted PR from a nullable GraphQL result.
-        if (repository == null) contractFailure("repository:object_or_null")
+        if (repository == null) GitHubApiContract.invalidField("repository:object_or_null")
         if (repository == JsonNull) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.RESOURCE_UNAVAILABLE)
-        val repoObject = repository as? JsonObject ?: contractFailure("repository:object_or_null")
+        val repoObject = repository as? JsonObject ?: GitHubApiContract.invalidField("repository:object_or_null")
         val pull = repoObject["pullRequest"]
-        if (pull == null) contractFailure("pullRequest:object_or_null")
+        if (pull == null) GitHubApiContract.invalidField("pullRequest:object_or_null")
         if (pull == JsonNull) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.RESOURCE_UNAVAILABLE)
-        val pr = pull as? JsonObject ?: contractFailure("pullRequest:object_or_null")
+        val pr = pull as? JsonObject ?: GitHubApiContract.invalidField("pullRequest:object_or_null")
         val head = (pr["headRefOid"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) }
-            ?: contractFailure("headRefOid:commit_sha")
+            ?: GitHubApiContract.invalidField("headRefOid:commit_sha")
         if (args["expected_head_sha"] != null && args["expected_head_sha"] != JsonPrimitive(head)) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.HEAD_CHANGED)
-        val threads = pr["reviewThreads"] as? JsonObject ?: contractFailure("reviewThreads:object")
-        val nodes = threads["nodes"] as? JsonArray ?: contractFailure("reviewThreads.nodes:array")
-        if (nodes.any { it !is JsonObject }) contractFailure("reviewThreads.nodes:objects")
-        val page = threads["pageInfo"] as? JsonObject ?: contractFailure("reviewThreads.pageInfo:object")
+        val threads = pr["reviewThreads"] as? JsonObject ?: GitHubApiContract.invalidField("reviewThreads:object")
+        val nodes = threads["nodes"] as? JsonArray ?: GitHubApiContract.invalidField("reviewThreads.nodes:array")
+        if (nodes.any { it !is JsonObject }) GitHubApiContract.invalidField("reviewThreads.nodes:objects")
+        val page = threads["pageInfo"] as? JsonObject ?: GitHubApiContract.invalidField("reviewThreads.pageInfo:object")
         val more = (page["hasNextPage"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
-            ?: contractFailure("reviewThreads.pageInfo.hasNextPage:boolean")
+            ?: GitHubApiContract.invalidField("reviewThreads.pageInfo.hasNextPage:boolean")
         return buildJsonObject {
             put("pull_number", number)
             put("head_sha", head)
@@ -245,7 +235,7 @@ internal object GitHubCollaboration {
             put("coverage", "One thread page with the first comment of each thread.")
             if (more) {
                 val cursor = (page["endCursor"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                if (cursor.isNullOrBlank() || cursor.length > 1024) contractFailure("reviewThreads.pageInfo.endCursor:bounded_string")
+                if (cursor.isNullOrBlank() || cursor.length > 1024) GitHubApiContract.invalidField("reviewThreads.pageInfo.endCursor:bounded_string")
                 if (cursor == after) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CURSOR_STALLED)
                 put("threads_continuation", JsonObject(args + mapOf("action" to JsonPrimitive("pr_threads"), "after" to JsonPrimitive(cursor), "expected_head_sha" to JsonPrimitive(head))))
             }

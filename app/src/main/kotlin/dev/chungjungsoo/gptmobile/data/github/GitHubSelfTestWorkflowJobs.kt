@@ -75,8 +75,12 @@ internal object GitHubSelfTestWorkflowJobs {
         )
         val byRun = runs.associateBy { it["id"] }
         val jobReads = observations.filter {
+            val args = it["arguments"] as? JsonObject
+            val observedAttempt = byRun[args?.get("run_id")]?.get("run_attempt")
             it.text("tool").githubOperationFamily() == "github_ci" &&
-                (it["arguments"] as? JsonObject)?.text("action") == "jobs"
+                args?.text("action") == "jobs" &&
+                (commitSha == null || args["expected_head_sha"] == null || args["expected_head_sha"] == commitSha) &&
+                (observedAttempt == null || args["run_attempt"] == null || args["run_attempt"] == observedAttempt)
         }
         val logAttempts = observations.filter {
             it.text("tool").githubOperationFamily() == "github_ci" &&
@@ -88,13 +92,13 @@ internal object GitHubSelfTestWorkflowJobs {
             (root["jobs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { job ->
                 val runId = job["run_id"]
                 val run = byRun[runId]
-                val attempt = job["run_attempt"] ?: root["run_attempt"] ?: args["run_attempt"]
+                val attempts = listOfNotNull(job["run_attempt"], root["run_attempt"], args["run_attempt"]).distinct()
                 val runAttempt = run?.get("run_attempt")
                 (job["id"] as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true &&
                     (args["run_id"] == null || args["run_id"] == runId) &&
                     (commitSha == null || run != null && (job["head_sha"] == null || job["head_sha"] == commitSha)) &&
-                    (commitSha == null || args["expected_head_sha"] == null || args["expected_head_sha"] == commitSha) &&
-                    (runAttempt == null || attempt == runAttempt)
+                    attempts.size <= 1 &&
+                    (runAttempt == null || attempts.singleOrNull() == runAttempt)
             }
         }.associateBy { it["run_id"] to it["id"] }.values
         val available = jobs.filter { candidate ->

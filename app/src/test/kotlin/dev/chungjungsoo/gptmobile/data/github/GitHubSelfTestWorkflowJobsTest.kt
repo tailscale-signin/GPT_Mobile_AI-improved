@@ -58,6 +58,26 @@ class GitHubSelfTestWorkflowJobsTest {
         assertEquals(JsonPrimitive(2), selection.nextRun?.get("run_attempt"))
     }
 
+    @Test fun failedReadsOfEarlierAttemptsAndHeadsCannotBlockTheCurrentJobsQuery() {
+        val current = receipt("runs", """{"workflow_runs":[${run(10, attempt = 2)}]}""")
+        val oldAttempt = jobs(10)
+        val oldHead = receipt("jobs", """{"jobs":[]}""", """, "run_id":10, "run_attempt":2, "expected_head_sha":"${"b".repeat(40)}" """)
+        for (prior in listOf(oldAttempt, oldHead)) {
+            val failed = JsonObject(prior + ("success" to JsonPrimitive(false)))
+            val selection = select(current, failed)
+            assertNull(selection.job)
+            assertEquals(JsonPrimitive(2), selection.nextRun?.get("run_attempt"))
+        }
+        val currentFailure = JsonObject(jobs(10, attempt = 2) + ("success" to JsonPrimitive(false)))
+        assertNull(select(current, currentFailure).nextRun)
+    }
+
+    @Test fun contradictoryParentAndRowAttemptsCannotAuthorizeLogRetrieval() {
+        val current = receipt("runs", """{"workflow_runs":[${run(10, attempt = 2)}]}""")
+        val differentParent = receipt("jobs", """{"run_attempt":1,"jobs":[${job(1, 10, attempt = 2)}]}""", """, "run_id":10, "run_attempt":2""")
+        assertNull(select(current, differentParent).job)
+    }
+
     @Test fun matchingShaFromAnotherRepositoryOrBindingCannotSupplyAJob() {
         val own = runs(10)
         val ownJobs = jobs(10, job(1, 10))

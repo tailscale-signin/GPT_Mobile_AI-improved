@@ -1079,9 +1079,8 @@ class GitHubWorkspaceClient(
             val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = refreshRevision)
             trace.decode {
                 val document = raw.jsonObject
-                val head = document["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
-                val base = document["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
-                require(head.isNotBlank()) { "Pull request head is unavailable; refresh before reviewing files or checks." }
+                val head = GitHubPrReadStage.revisionOf(document, "head")
+                val base = GitHubPrReadStage.revisionOf(document, "base")
                 Triple(document, head, base)
             }
         }
@@ -1094,10 +1093,11 @@ class GitHubWorkspaceClient(
         val checkPage = (args["check_page"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1).also { require(it in 1..1000) }
         val total = (pr["changed_files"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
         val withinRestLimit = (page - 1) * filePageSize < GitHubPullFileInventory.REST_LIMIT
+        val patches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
         val files = if (includeFiles && withinRestLimit) {
             trace.observe("FILES", base, head) {
                 val raw = requestUntracked("$root/pulls/$number/files?per_page=$filePageSize&page=$page", HttpMethod.Get, null, false, forceLiveRead = refreshRevision)
-                trace.decode { raw.jsonArray }
+                trace.decode { GitHubPrReadStage.filePage(raw, patches) }
             }
         } else {
             JsonArray(emptyList())
@@ -1109,8 +1109,8 @@ class GitHubWorkspaceClient(
                 val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
                 val sameRevision = trace.decode {
                     val after = raw.jsonObject
-                    after["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == head &&
-                        after["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty() == base &&
+                    GitHubPrReadStage.revisionOf(after, "head") == head &&
+                        GitHubPrReadStage.revisionOf(after, "base") == base &&
                         after["changed_files"] == pr["changed_files"]
                 }
                 if (!sameRevision) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.FILES_CHANGED)
@@ -1135,7 +1135,6 @@ class GitHubWorkspaceClient(
         } else {
             null
         }
-        val patches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
         val health = if (args["include_health"]?.jsonPrimitive?.booleanOrNull == true) {
             trace.observe("HEALTH", base, head) {
                 val parts = root.removePrefix("/repos/").split('/')
@@ -1199,7 +1198,7 @@ class GitHubWorkspaceClient(
                             buildJsonObject {
                                 project(item, "filename", "status", "additions", "deletions", "changes", "sha", "previous_filename").forEach { (key, value) -> put(key, value) }
                                 if (patches) {
-                                    val patch = item["patch"]?.jsonPrimitive?.content
+                                    val patch = (item["patch"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                                     patch?.let { put("patch", if (fullPatches) it else GitHubRepositorySession.utf8Prefix(it, 2000)) }
                                     put("patch_truncated", patch == null || !fullPatches && patch.encodeToByteArray().size > 2000)
                                 }

@@ -70,6 +70,34 @@ class GitHubPrReadRecoveryTest {
         assertEquals(2, attempts)
     }
 
+    @Test fun fileProjectionRejectsMalformedRowsBeforeCoverageAndMarksTheDecodeStage() = runBlocking {
+        val trace = GitHubPrReadStage.Trace()
+        trace.observe("METADATA") { Unit }
+        for (raw in listOf("[null]", """[{"patch":{"private":"value"}}]""", """[{"patch":42}]""")) {
+            val failure = runCatching {
+                trace.observe("FILES") { GitHubPrReadStage.filePage(Json.parseToJsonElement(raw), true) }
+            }.exceptionOrNull() as GitHubApiContractFailure
+            val diagnostic = failure.suppressedExceptions.filterIsInstance<GitHubPrReadStage>().single().observation
+            assertEquals(JsonPrimitive("FILES"), diagnostic["pr_read_stage"])
+            assertEquals(JsonPrimitive("DECODE"), diagnostic["pr_failure_phase"])
+            assertEquals("""["METADATA"]""", diagnostic["pr_completed_stages"].toString())
+            assertFalse(failure.evidence.toString().contains("private"))
+        }
+        val page = Json.parseToJsonElement("""[{},{"patch":null},{"patch":"diff"}]""")
+        assertSame(page, GitHubPrReadStage.filePage(page, true))
+        val unusedPatch = Json.parseToJsonElement("""[{"patch":{"future":1}}]""")
+        assertSame(unusedPatch, GitHubPrReadStage.filePage(unusedPatch, false))
+    }
+
+    @Test fun nullOrNonTextHeadCannotBecomeARevisionOrTriggerFreshRead() {
+        for (body in listOf("{}", """{"head":{"sha":null}}""", """{"head":{"sha":101}}""", """{"head":[]}""")) {
+            val failure = runCatching { GitHubPrReadStage.revisionOf(json(body), "head") }.exceptionOrNull()
+            assertTrue(failure is GitHubApiContractFailure)
+        }
+        assertEquals("abcd", GitHubPrReadStage.revisionOf(json("""{"head":{"sha":"abcd"}}"""), "head"))
+        assertEquals("", GitHubPrReadStage.revisionOf(json("{}"), "base"))
+    }
+
     @Test fun threadReadSeparatesGraphErrorsMissingFieldsAndUnavailableResources() = runBlocking {
         suspend fun response(payload: String): Throwable? = runCatching {
             GitHubCollaboration.execute("/repos/o/r", "pr_threads", json("""{"pull_number":7}"""), "", { _, _, _ -> error("unexpected REST request") }) { _, _ -> json(payload) }

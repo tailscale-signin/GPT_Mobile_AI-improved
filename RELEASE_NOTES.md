@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Saved-page context recovery
+
+- Saved-page context fitting may shorten prior model-derived notes with an explicit ellipsis when bounded replay space is exhausted; source receipt identities remain preserved, but reread the original source when exact wording or omitted detail is needed.
+
 ## GitHub tool diagnostics
 
 - Active schema selection now honors wait, verification-only and unavailable-route decisions instead of reviving legacy acquisition focus. Pending remote-outcome reconciliation can retain its authorized read focus even when ordinary criteria are empty; regression coverage includes expiry, CI waiting and reserved verification calls.

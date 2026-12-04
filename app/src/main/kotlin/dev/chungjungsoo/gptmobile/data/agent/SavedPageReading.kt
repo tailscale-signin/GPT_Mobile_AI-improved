@@ -158,7 +158,7 @@ internal object SavedPageReading {
                 val oldNote = (before["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@all false
                 val newNote = (after["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return@all false
                 oldNote == newNote || newNote == "…" || newNote.endsWith("…") && oldNote.startsWith(newNote.dropLast(1))
-        }
+            }
 
     private fun context(value: JsonObject?, noteBytes: Int?): JsonObject = buildJsonObject {
         put("schema", SCHEMA)

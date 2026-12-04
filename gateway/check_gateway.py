@@ -24,9 +24,10 @@ def suite_timeout(pattern, platform=None):
         # Preserve the entire test and its faulthandler watchdog with a finite cap.
         return 480
     if pattern in {WINDOWS_GRAPH_INDEX_SUITE, WINDOWS_REPOSITORY_INDEX_SUITE} and (sys.platform if platform is None else platform) == 'win32':
-        # The Windows CI watchdog captured synchronous SQLite graph-index work,
-        # followed by completed tests and the next test starting. Keep all
-        # durability and shutdown assertions, with a bounded Windows deadline.
+        # The Windows 3.12 CI watchdog captured a synchronous SQLite commit,
+        # followed by two completed tests and the next test starting. Keep
+        # every durability and shutdown assertion, plus the hard deadline;
+        # allow the graph-index durability suites a bounded Windows allowance.
         return 300
     if pattern in {WINDOWS_SOURCE_AUTHORITY_SUITE, WINDOWS_EXTERNAL_REFERENCE_SUITE} and (sys.platform if platform is None else platform) == 'win32':
         # These suites exercise multiple durable SQLite commits through real

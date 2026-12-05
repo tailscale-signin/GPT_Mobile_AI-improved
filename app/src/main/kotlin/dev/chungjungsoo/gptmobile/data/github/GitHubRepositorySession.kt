@@ -280,26 +280,10 @@ internal class GitHubRepositorySession(
 
     private suspend fun retainSymbols(context: GitHubTaskSnapshot, sha: String, blob: JsonObject, fillOnly: Boolean = false) {
         val index = blob["index"] as? JsonObject ?: return
-        val names = (index["definitions"] as? JsonArray).orEmpty().take(2000).mapNotNull { (it as? JsonObject)?.s("name") }
-        val text = GitHubTaskContextBundle.terms(names.joinToString(" "), 2048).joinToString(" ").take(8192)
-        val references = (index["references"] as? JsonArray).orEmpty().take(6000).mapNotNull { (it as? JsonObject)?.s("name") }
-            .filter { it.length > 2 }.distinct().take(2048).joinToString("\n").take(16_384)
         val sourceScope = blobScope(context)
         val catalogKey = "source-symbols:${PhoneRepositoryGraph.PARSER_VERSION}:catalog-v2:${sha.take(2)}"
         val existing = store.read(sourceScope, catalogKey)?.get(sha) as? JsonObject
-        val documentation = (index["documentation"] as? JsonPrimitive)?.content.orEmpty().take(1200)
-            .ifBlank { (existing?.get("documentation") as? JsonPrimitive)?.content.orEmpty().take(1200) }
-        val record = if (fillOnly && existing != null) {
-            if (documentation.isBlank() || existing["documentation"] == JsonPrimitive(documentation)) return
-            JsonObject(existing + ("documentation" to JsonPrimitive(documentation)))
-        } else {
-            buildJsonObject {
-                put("definitions", text)
-                put("references", references)
-                if (documentation.isNotBlank()) put("documentation", documentation)
-                put("compiler_resolution", false)
-            }
-        }
+        val record = GitHubContextSymbols.retain(index, existing, fillOnly)
         if (existing == record) return
         var changed = false
         store.update(sourceScope, catalogKey) { prior ->
@@ -1017,13 +1001,11 @@ internal class GitHubRepositorySession(
                     entries.values.map { entry ->
                         val blobSha = entry.s("sha")
                         val catalog = catalogs[blobSha.take(2)]?.get(blobSha)
-                        GitHubContextFile(
+                        GitHubContextSymbols.file(
                             entry.s("path"),
                             blobSha,
                             (entry["size"] as? JsonPrimitive)?.longOrNull ?: 0,
-                            (catalog as? JsonObject)?.s("definitions") ?: (catalog as? JsonPrimitive)?.content.orEmpty(),
-                            (catalog as? JsonObject)?.s("references").orEmpty(),
-                            (catalog as? JsonObject)?.s("documentation").orEmpty().take(1200)
+                            catalog
                         )
                     }
                 val keys = mutableListOf<String>()

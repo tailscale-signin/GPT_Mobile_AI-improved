@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,18 +12,45 @@ class GitHubHybridRankingTest {
     private val sha = "a".repeat(40)
 
     @Test fun retainedCallersCanEnterTheBoundedSemanticPoolWithoutMatchingTheQuestion() {
-        val primary = GitHubContextFile("core/Store.kt", sha, symbols = "resumeTask")
-        val caller = GitHubContextFile("zz/tests/ProcessRecovery.kt", sha, references = "resumeTask\notherCall")
+        val primary = retainedFile("core/Store.kt", "class ResumeStore {\nfun resumeTask() = true\nfun closeStore() {}\n}")
+        val caller = retainedFile("zz/tests/ProcessRecovery.kt", "fun recoverScreen() = resumeTask()")
+        val differentCase = retainedFile("zz/tests/DifferentCase.kt", "fun recoverOtherScreen() = ResumeTask()")
         val distractors = (0..200).map { GitHubContextFile("module$it/File.kt", sha, symbols = "Unrelated$it") }
-        val selected = GitHubHybridRanking.semanticCandidates(distractors + primary + caller, mapOf(primary.path to 10.0))
+        val files = distractors + primary + caller + differentCase
+        val scores = GitHubHybridRanking.score("Inspect core/Store.kt", files)
+        assertEquals("resume store task close", primary.symbols)
+        assertEquals(listOf("ResumeStore", "resumeTask", "closeStore"), primary.declaredNames)
+        assertEquals(0.0, scores.getValue(caller.path), 0.0)
+        val selected = GitHubHybridRanking.semanticCandidates(files, scores)
         assertEquals(48, selected.size)
         assertEquals(primary, selected.first())
         assertTrue(caller in selected)
-        assertTrue(GitHubHybridRanking.summary(caller).contains("Reference candidates: resumeTask"))
+        assertFalse(differentCase in selected)
+        assertTrue(GitHubHybridRanking.summary(caller).contains("resumeTask"))
+        assertEquals(scores, GitHubHybridRanking.score("Inspect core/Store.kt", files.map { it.copy(declaredNames = emptyList()) }))
+    }
+
+    @Test fun legacySearchTokensCannotInventExactNamesAndRetainedSourceCanUpgradeThem() {
+        val index = GitHubLocalIndex.build("class ResumeStore {\nfun resumeTask() = true\nfun closeStore() {}\n}")
+        val retained = GitHubContextSymbols.retain(index)
+        val legacy = JsonObject(retained - "declared_names")
+        val before = GitHubContextSymbols.file("core/Store.kt", sha, 0, legacy)
+        assertTrue(before.declaredNames.isEmpty())
+        val upgraded = GitHubContextSymbols.retain(index, legacy, fillOnly = true)
+        val after = GitHubContextSymbols.file(before.path, sha, 0, upgraded)
+        assertEquals(before.symbols, after.symbols)
+        assertEquals(before.references, after.references)
+        assertEquals(listOf("ResumeStore", "resumeTask", "closeStore"), after.declaredNames)
+        assertEquals(upgraded, GitHubContextSymbols.retain(index, upgraded, fillOnly = true))
+        val caller = retainedFile("zz/tests/ProcessRecovery.kt", "fun recoverScreen() = resumeTask()")
+        val distractors = (0..200).map { GitHubContextFile("module$it/File.kt", sha, symbols = "unrelated") }
+        val scores = mapOf(before.path to 10.0)
+        assertFalse(caller in GitHubHybridRanking.semanticCandidates(distractors + before + caller, scores))
+        assertTrue(caller in GitHubHybridRanking.semanticCandidates(distractors + after + caller, scores))
     }
 
     @Test fun nonfiniteScoresAndRepetitiveReferencesCannotCrowdOutDiverseCandidates() {
-        val primary = GitHubContextFile("core/Store.kt", sha, symbols = "resumeTask")
+        val primary = retainedFile("core/Store.kt", "fun resumeTask() = true")
         val callers = (0..99).map { GitHubContextFile("callers/Caller$it.kt", sha, references = "resumeTask\n".repeat(2100)) }
         val unrelated = (0..39).map { GitHubContextFile("module$it/Other.kt", sha, symbols = "Other$it") }
         val scores = mapOf(primary.path to 10.0, unrelated.first().path to Double.POSITIVE_INFINITY)
@@ -30,6 +59,12 @@ class GitHubHybridRankingTest {
         assertEquals(48, selected.map { it.path }.distinct().size)
         assertEquals(primary, selected.first())
         assertTrue(selected.count { it.path.startsWith("module") } >= 30)
+    }
+
+    private fun retainedFile(path: String, source: String): GitHubContextFile {
+        val catalog = GitHubContextSymbols.retain(GitHubLocalIndex.build(source))
+        val restored = Json.parseToJsonElement(catalog.toString())
+        return GitHubContextSymbols.file(path, sha, source.toByteArray().size.toLong(), restored)
     }
 
     @Test fun sourceRootWordsDoNotPromoteUnrelatedFilesIntoThePrimarySet() {

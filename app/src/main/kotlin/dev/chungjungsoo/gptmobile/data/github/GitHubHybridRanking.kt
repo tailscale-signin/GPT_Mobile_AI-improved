@@ -66,7 +66,7 @@ internal object GitHubHybridRanking {
         val used = lexical.mapTo(hashSetOf()) { it.path }
         // Retained references add bounded dependency candidates before alphabetical
         // directory sampling. These are lexical candidates, never compiler proof.
-        val symbols = lexical.asSequence().flatMap { it.symbols.lineSequence().take(256) }
+        val symbols = lexical.asSequence().flatMap { it.declaredNames.asSequence().take(256) }
             .filter { it.length in 3..160 }.distinct().take(256).toSet()
         val related = eligible.asSequence().filter { it.path !in used && it.references.isNotBlank() }
             .map { file -> file to file.references.lineSequence().take(2048).distinct().count(symbols::contains) }

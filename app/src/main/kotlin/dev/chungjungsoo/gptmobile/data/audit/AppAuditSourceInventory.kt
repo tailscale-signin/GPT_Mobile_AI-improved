@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "759e513bbb01f288c4c887b2425f6903fcc8166f8203442d487bc8d31bd01fb7"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "4fc8fdc0ae83ea8c9a994699b5bdee9bcb8a26e3a69c07d04b26703543d778f4"
+    val sourceDigest: String = "ef7b12aa8eb6e3d75ffa483e0e0b55ccdd5a04d4440fd4f25f4ffc128ad16f64"
     val fileCount: Int = 3583
-    val lineCount: Int = 623695
+    val lineCount: Int = 623673
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -26,7 +26,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 9032),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 685, 118452),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 685, 118425),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 202, 9312),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 295, 56078),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 112, 27155),
@@ -42,7 +42,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 48, 5122),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 112, 15435),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 115, 18694),
-        AppAuditSourceArea("benchmark", "Benchmarks and app audit", 167, 28563),
+        AppAuditSourceArea("benchmark", "Benchmarks and app audit", 167, 28568),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 56, 8341),
         AppAuditSourceArea("voice_and_media", "Voice and media", 271, 46382),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),

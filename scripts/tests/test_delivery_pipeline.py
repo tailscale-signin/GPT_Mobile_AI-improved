@@ -1,6 +1,7 @@
 import binascii
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -239,6 +240,64 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                 self.assertEqual(expected_count, len(receipts))
                 self.assertEqual('READY' if outcome == 'recovered' else 'UNKNOWN' if outcome == 'unknown' else 'EXPIRED', receipts[-1]['admission']['state'])
 
+    def test_apk_download_unit_compilation_refusal_blocks_both_fresh_processes(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / '.github/workflows/github-build-downloads.yml').read_text()
+        steps = re.split(r'(?m)^      - ', workflow)
+        compile_step = next(row for row in steps if row.startswith('name: Compile APK catalog unit tests in a fresh process\n'))
+        test_step = next(row for row in steps if row.startswith('name: Run APK catalog and download tests\n'))
+        for step in (compile_step, test_step):
+            self.assertIn('        shell: bash\n', step)
+        command = '\n'.join(textwrap.dedent(step.split('        run: |\n', 1)[1]) for step in (compile_step, test_step))
+        for outcome, compiler_exit in (('sufficient', 0), ('insufficient', 0), ('unknown', 0), ('sufficient', 7)):
+            with self.subTest(outcome=outcome, compiler_exit=compiler_exit), tempfile.TemporaryDirectory() as directory:
+                workspace = Path(directory)
+                guard = workspace / 'guard.py'
+                files = self.files(compile_memory.REQUIRED_BYTES if outcome == 'sufficient' else compile_memory.REQUIRED_BYTES - 1024)
+                if outcome == 'unknown':
+                    files.pop('/proc/self/cgroup')
+                guard.write_text(textwrap.dedent(f'''\
+                    import sys
+                    sys.path.insert(0, {str(root / 'scripts')!r})
+                    import check_android_compile_memory as memory
+                    files = {files!r}
+                    raise SystemExit(memory.main(sys.argv[1:], observer=lambda: memory.observe(files.get)))
+                '''))
+                gradle = workspace / 'gradlew'
+                gradle.write_text(f'#!{sys.executable}\n' + textwrap.dedent(f'''\
+                    import json, os, sys
+                    from pathlib import Path
+                    with Path('gradle-calls.jsonl').open('a') as stream:
+                        stream.write(json.dumps({{'pid': os.getpid(), 'arguments': sys.argv[1:]}}) + '\\n')
+                    raise SystemExit({compiler_exit} if ':app:compileDebugUnitTestKotlin' in sys.argv else 0)
+                '''))
+                gradle.chmod(0o755)
+                run = command.replace('python3 scripts/check_android_compile_memory.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(guard))}')
+                run = run.replace('python3 scripts/gradle_retry.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(root / "scripts/gradle_retry.py"))}')
+                # The workflow body must preserve pipeline failure itself; do not
+                # add pipefail here and accidentally repair a broken command.
+                result = subprocess.run(['bash', '-e', '-c', run], cwd=workspace,
+                                        env=dict(os.environ, RUNNER_TEMP=directory), capture_output=True, text=True, timeout=10)
+                expected_exit = compiler_exit if outcome == 'sufficient' else 1
+                self.assertEqual(expected_exit, result.returncode, result.stdout + result.stderr)
+                receipt = json.loads((workspace / 'github-build-downloads-test-memory.log').read_text())
+                self.assertEqual(outcome.upper(), receipt['status'])
+                self.assertEqual(8960 * compile_memory.MIB, receipt['requiredBytes'])
+                self.assertFalse(receipt['swapCountsAsHeadroom'])
+                journal = workspace / 'gradle-calls.jsonl'
+                calls = [json.loads(line) for line in journal.read_text().splitlines()] if journal.exists() else []
+                self.assertEqual(0 if outcome != 'sufficient' else 1 if compiler_exit else 2, len(calls))
+                if calls:
+                    self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[0]['arguments'][:2])
+                if len(calls) == 2:
+                    self.assertNotEqual(calls[0]['pid'], calls[1]['pid'])
+                    self.assertEqual(':app:testDebugUnitTest', calls[1]['arguments'][0])
+                    for call, heap in zip(calls, (6144, 4096)):
+                        self.assertIn('--no-daemon', call['arguments'])
+                        self.assertIn('--max-workers=1', call['arguments'])
+                        jvm = next(argument for argument in call['arguments'] if argument.startswith('-Dorg.gradle.jvmargs='))
+                        self.assertEqual([str(heap)], re.findall(r'-Xmx(\d+)m', jvm))
+
 
 class PipelineTest(unittest.TestCase):
     def assert_android_compile_stages(self, filename, stages, job_timeout, device_abi=False, heap_by_stage=None):
@@ -392,8 +451,9 @@ class PipelineTest(unittest.TestCase):
         _, steps, test_index = self.assert_android_compile_stages(
             'github-build-downloads.yml',
             [('kspDebugKotlin',), ('kaptDebugKotlin',),
-             ('compileDebugKotlin', 'compileDebugJavaWithJavac'), ('testDebugUnitTest',)],
-            job_timeout=40, heap_by_stage=[4096, 6144, 6144, 4096],
+             ('compileDebugKotlin', 'compileDebugJavaWithJavac'),
+             ('compileDebugUnitTestKotlin', 'compileDebugUnitTestJavaWithJavac'), ('testDebugUnitTest',)],
+            job_timeout=40, heap_by_stage=[4096, 6144, 6144, 6144, 4096],
         )
         annotations = next(step for step in steps if ':app:kaptDebugKotlin' in step)
         self.assertIn('set -o pipefail', annotations)
@@ -415,6 +475,9 @@ class PipelineTest(unittest.TestCase):
         for name in classes:
             self.assertIn(f'app/build/test-results/testDebugUnitTest/TEST-{name}.xml', steps[evidence])
         self.assertIn('app/build/reports/tests/testDebugUnitTest/', steps[evidence])
+        for retained in ('github-build-downloads-test-memory.log', 'github-build-downloads-unit-compile-gc.log*',
+                         'github-build-downloads-tests-gc.log*'):
+            self.assertIn(retained, steps[evidence])
 
     def test_preview_and_signed_release_kapt_keep_guarded_isolated_heap(self):
         root = Path(__file__).resolve().parents[2] / '.github/workflows'

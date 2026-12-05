@@ -145,7 +145,6 @@ import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationState
 import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
-import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -160,9 +159,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSele
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentMode
 import dev.chungjungsoo.gptmobile.data.diagnostics.UiOperationContext
-import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
-import dev.chungjungsoo.gptmobile.data.model.AvailableChatTool
-import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ProfileColorIdentity
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.excludesMemory
@@ -176,7 +172,6 @@ import dev.chungjungsoo.gptmobile.presentation.common.appOverlayTokens
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.common.glassBackdrop
 import dev.chungjungsoo.gptmobile.presentation.common.hasGlassBackdrop
-import dev.chungjungsoo.gptmobile.presentation.ui.setup.DownloadedLocalModelOption
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -697,51 +692,15 @@ private fun ChatScreenContent(
         pendingJumpKey = null
     }
     if (showExportOptions) {
-        val diagnosticNotice by chatViewModel.diagnosticExportNotice.collectAsStateWithLifecycle()
-        var resumableCapture by remember { mutableStateOf(false) }
-        var resumableForensicCapture by remember { mutableStateOf(false) }
-        LaunchedEffect(chatRoom.id, diagnosticNotice) {
-            resumableCapture = chatViewModel.hasResumableDiagnosticCapture()
-            resumableForensicCapture = chatViewModel.hasResumableDiagnosticCapture(DiagnosticContentMode.FULL_FORENSIC)
-        }
-        ChatExportDialog(
-            onDismiss = { showExportOptions = false },
+        ChatExportOptionsDialog(
+            chatViewModel = chatViewModel,
+            chatId = chatRoom.id,
             debugMode = debugMode,
             includeUserMessages = chatToolConfig.github != null,
-            diagnosticNotice = diagnosticNotice,
-            forensicPreview = chatViewModel::forensicDiagnosticPreview,
-            onForensicDebugExport = {
-                showExportOptions = false
-                scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
-            },
-            onResumeForensicExport = if (resumableForensicCapture) {
-                {
-                    showExportOptions = false
-                    scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
-                }
-            } else {
-                null
-            },
-            onFullDebugExport = {
-                showExportOptions = false
-                scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true) }
-            },
-            onReducedDebugExport = {
-                showExportOptions = false
-                scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, reducedMemory = true) }
-            },
-            onResumeDebugExport = if (resumableCapture) {
-                {
-                    showExportOptions = false
-                    scope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true) }
-                }
-            } else {
-                null
-            }
-        ) { format ->
-            showExportOptions = false
-            scope.launch { exportChat(context, chatViewModel, format) }
-        }
+            context = context,
+            exportScope = scope,
+            onDismiss = { showExportOptions = false }
+        )
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -1597,25 +1556,112 @@ private fun ChatScreenContent(
         }
 
         if (isChatModelDialogOpen) {
-            ChatModelSettingsDialog(
-                chatViewModel = chatViewModel,
-                chatRoom = chatRoom,
-                appAllPlatforms = appAllPlatforms,
-                availableChatTools = availableChatTools,
-                activePlatformUids = activePlatformUids,
-                disabledPlatformUids = disabledPlatformUids,
-                groupedMessages = groupedMessages,
-                indexStates = indexStates,
-                featureSettings = featureSettings,
-                chatToolConfig = chatToolConfig,
-                chatPlatformModels = chatPlatformModels,
+            val dialogPlatformOrder = appAllPlatforms.filter { it.enabled }.map { it.uid }
+            val platformNames = appAllPlatforms.associate { it.uid to it.name }
+            val locationToolIds = availableChatTools.filter { tool ->
+                val searchable = (tool.name + " " + tool.description + " " + tool.source).lowercase()
+                "location" in searchable || "maps" in searchable || "geolocation" in searchable
+            }.map { it.id }
+            val webSearchToolIds = availableChatTools.filter { tool ->
+                val searchable = (tool.name + " " + tool.description + " " + tool.source).lowercase()
+                "web search" in searchable ||
+                    "web-search" in searchable ||
+                    "search web" in searchable ||
+                    "firecrawl" in searchable ||
+                    "perplexity" in searchable ||
+                    "exa" in searchable
+            }.map { it.id }
+            val initialCreativity = appAllPlatforms
+                .filter { it.uid in activePlatformUids }
+                .mapNotNull { it.temperature }
+                .average()
+                .takeIf { !it.isNaN() }
+                ?.toFloat()
+                ?: 0.5f
+            val initialProfileUid = groupedMessages.assistantMessages.lastOrNull()
+                ?.getOrNull(indexStates.lastOrNull() ?: 0)?.platformType
+                ?.takeIf { it in activePlatformUids && it !in disabledPlatformUids }
+                ?: activePlatformUids.firstOrNull { it !in disabledPlatformUids }.orEmpty()
+            var currentProfileUid by remember(initialProfileUid) { mutableStateOf(initialProfileUid) }
+            val combinedSaveState by chatViewModel.combinedSettingsSaveState.collectAsStateWithLifecycle()
+            val combinedConversationIdentity by chatViewModel.combinedConversationIdentity.collectAsStateWithLifecycle()
+            val githubCopilotPluginOn =
+                dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.pluginEnabled(featureSettings)
+            ChatModelDialog(
+                conversationMode = chatRoom.conversationMode,
+                conversationIdentity = combinedConversationIdentity,
+                chatId = chatRoom.id,
+                combinedSettings = featureSettings.conversationCombined[chatRoom.id] ?: dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings(),
+                combinedSaveState = combinedSaveState,
+                onConfirmCombined = chatViewModel::saveCombinedChatSettings,
+                onSelectedProfileChanged = { currentProfileUid = it },
+                isTemporary = chatRoom.isTemporary,
+                onTemporaryChanged = chatViewModel::setTemporary,
+                onForgetMemories = chatViewModel::forgetConversationMemories,
+                parentChatId = chatRoom.parentChatId,
+                onOpenParent = { onOpenConversation(it, false) },
+                initialSelectedProfile = currentProfileUid,
+                platformOrder = dialogPlatformOrder,
+                activePlatformUids = activePlatformUids.toSet(),
+                initialModels = appAllPlatforms.associate { it.uid to it.model } + chatPlatformModels,
+                platformNames = platformNames,
+                platformClientTypes = appAllPlatforms.associate { it.uid to it.compatibleType },
+                platformApiUrls = appAllPlatforms.associate { it.uid to it.apiUrl },
                 downloadedLocalModels = downloadedLocalModels,
+                delegationSettings = chatToolConfig.effectiveDelegation(featureSettings.delegationFor(currentProfileUid)),
+                delegationProfiles = appAllPlatforms.filter { it.enabled && it.uid !in activePlatformUids && !it.excludesMemory() },
+                usesDefaultDelegation = chatToolConfig.delegation == null,
+                researchSelection = chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(depth = featureSettings.delegationFor(currentProfileUid).strategy),
+                researchUnlockReason = dev.chungjungsoo.gptmobile.data.model.researchReadinessReason(chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(), featureSettings, currentProfileUid, appAllPlatforms.firstOrNull { it.uid == currentProfileUid }?.let { !it.disableAllTools && !it.disableRemoteTools } == true),
                 academicGateways = academicGateways,
-                context = context,
-                onOpenConversation = onOpenConversation,
+                onResearchChanged = chatViewModel::setConversationResearch,
+                onAcademicConsent = { chatViewModel.grantAcademicResearch(currentProfileUid, chatToolConfig.research?.scope != dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY) },
+                onSaveResearchDefault = { chatViewModel.saveResearchDepthDefault(currentProfileUid, chatToolConfig.research?.depth ?: featureSettings.delegationFor(currentProfileUid).strategy) },
+                onDelegationChanged = chatViewModel::setConversationDelegation,
+                conversationReasoning = chatToolConfig.reasoning,
+                onReasoningChanged = chatViewModel::setConversationReasoning,
+                githubConversation = chatToolConfig.github != null,
+                githubCopilotAvailable = chatToolConfig.github != null && !chatRoom.isTemporary && githubCopilotPluginOn,
+                githubCopilotEnabled = dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.enabled(
+                    featureSettings,
+                    chatRoom.id,
+                    chatToolConfig.github
+                ),
+                onGitHubCopilotChanged = chatViewModel::setGitHubCopilotEnabled,
+                localAssist = featureSettings.localAssist,
+                onLocalAssistChanged = chatViewModel::setLocalAssist,
+                initialCreativity = initialCreativity,
+                locationToolsEnabled = locationToolIds.isNotEmpty() &&
+                    availableChatTools.any { it.id in locationToolIds && it.isEnabled && chatToolConfig.isToolEnabled(it.id) },
+                webSearchToolsEnabled = webSearchToolIds.isNotEmpty() &&
+                    availableChatTools.any { it.id in webSearchToolIds && it.isEnabled && chatToolConfig.isToolEnabled(it.id) },
+                locationToolsAvailable = locationToolIds.isNotEmpty(),
+                webSearchToolsAvailable = availableChatTools.any { it.id in webSearchToolIds && it.isEnabled },
+                disabledPlatformUids = disabledPlatformUids,
+                onPlatformActiveChanged = chatViewModel::setPlatformMembership,
+                onLocationToolsChanged = { enabled ->
+                    if (enabled && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                        locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    } else {
+                        chatViewModel.setDeviceLocationEnabled(enabled)
+                        chatViewModel.setChatToolsEnabled(locationToolIds, enabled)
+                    }
+                },
+                mcpTools = availableChatTools.filter { it.source == "MCP" },
+                isToolEnabled = chatToolConfig::isToolEnabled,
+                onToolChanged = { id, enabled -> chatViewModel.setChatToolsEnabled(listOf(id), enabled) },
+                loadModels = chatViewModel::loadProfileModels,
+                onWebSearchToolsChanged = { enabled ->
+                    chatViewModel.setChatToolsEnabled(webSearchToolIds, enabled)
+                },
                 onNavigateToLocalModels = onNavigateToLocalModels,
-                onRequestLocationPermission = {
-                    locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                onDismissRequest = {
+                    if (chatRoom.conversationMode == ConversationMode.COMBINED) chatViewModel.abortCombinedChatSettingsSave() else chatViewModel.closeChatModelDialog()
+                },
+                onConfirmRequest = { models, creativity ->
+                    chatViewModel.updateChatPlatformModels(models)
+                    chatViewModel.updateChatCreativity(creativity)
+                    chatViewModel.closeChatModelDialog()
                 }
             )
         }
@@ -1683,135 +1729,62 @@ private fun ChatScreenContent(
     }
 }
 
-/** Keep model settings and their conditional state out of the transcript's DEX method. */
+/** Dialog-local state stays conditional; exports use the parent scope after dismissal. */
 @Composable
-private fun ChatModelSettingsDialog(
+private fun ChatExportOptionsDialog(
     chatViewModel: ChatViewModel,
-    chatRoom: ChatRoomV2,
-    appAllPlatforms: List<PlatformV2>,
-    availableChatTools: List<AvailableChatTool>,
-    activePlatformUids: List<String>,
-    disabledPlatformUids: Set<String>,
-    groupedMessages: ChatViewModel.GroupedMessages,
-    indexStates: List<Int>,
-    featureSettings: AppFeatureSettings,
-    chatToolConfig: ChatMcpToolConfig,
-    chatPlatformModels: Map<String, String>,
-    downloadedLocalModels: List<DownloadedLocalModelOption>,
-    academicGateways: Map<String, String>,
+    chatId: Int,
+    debugMode: Boolean,
+    includeUserMessages: Boolean,
     context: Context,
-    onOpenConversation: (Int, Boolean) -> Unit,
-    onNavigateToLocalModels: () -> Unit,
-    onRequestLocationPermission: () -> Unit
+    exportScope: kotlinx.coroutines.CoroutineScope,
+    onDismiss: () -> Unit
 ) {
-    val dialogPlatformOrder = appAllPlatforms.filter { it.enabled }.map { it.uid }
-    val platformNames = appAllPlatforms.associate { it.uid to it.name }
-    val locationToolIds = availableChatTools.filter { tool ->
-        val searchable = (tool.name + " " + tool.description + " " + tool.source).lowercase()
-        "location" in searchable || "maps" in searchable || "geolocation" in searchable
-    }.map { it.id }
-    val webSearchToolIds = availableChatTools.filter { tool ->
-        val searchable = (tool.name + " " + tool.description + " " + tool.source).lowercase()
-        "web search" in searchable ||
-            "web-search" in searchable ||
-            "search web" in searchable ||
-            "firecrawl" in searchable ||
-            "perplexity" in searchable ||
-            "exa" in searchable
-    }.map { it.id }
-    val initialCreativity = appAllPlatforms
-        .filter { it.uid in activePlatformUids }
-        .mapNotNull { it.temperature }
-        .average()
-        .takeIf { !it.isNaN() }
-        ?.toFloat()
-        ?: 0.5f
-    val initialProfileUid = groupedMessages.assistantMessages.lastOrNull()
-        ?.getOrNull(indexStates.lastOrNull() ?: 0)?.platformType
-        ?.takeIf { it in activePlatformUids && it !in disabledPlatformUids }
-        ?: activePlatformUids.firstOrNull { it !in disabledPlatformUids }.orEmpty()
-    var currentProfileUid by remember(initialProfileUid) { mutableStateOf(initialProfileUid) }
-    val combinedSaveState by chatViewModel.combinedSettingsSaveState.collectAsStateWithLifecycle()
-    val combinedConversationIdentity by chatViewModel.combinedConversationIdentity.collectAsStateWithLifecycle()
-    val githubCopilotPluginOn =
-        dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.pluginEnabled(featureSettings)
-    ChatModelDialog(
-        conversationMode = chatRoom.conversationMode,
-        conversationIdentity = combinedConversationIdentity,
-        chatId = chatRoom.id,
-        combinedSettings = featureSettings.conversationCombined[chatRoom.id] ?: dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings(),
-        combinedSaveState = combinedSaveState,
-        onConfirmCombined = chatViewModel::saveCombinedChatSettings,
-        onSelectedProfileChanged = { currentProfileUid = it },
-        isTemporary = chatRoom.isTemporary,
-        onTemporaryChanged = chatViewModel::setTemporary,
-        onForgetMemories = chatViewModel::forgetConversationMemories,
-        parentChatId = chatRoom.parentChatId,
-        onOpenParent = { onOpenConversation(it, false) },
-        initialSelectedProfile = currentProfileUid,
-        platformOrder = dialogPlatformOrder,
-        activePlatformUids = activePlatformUids.toSet(),
-        initialModels = appAllPlatforms.associate { it.uid to it.model } + chatPlatformModels,
-        platformNames = platformNames,
-        platformClientTypes = appAllPlatforms.associate { it.uid to it.compatibleType },
-        platformApiUrls = appAllPlatforms.associate { it.uid to it.apiUrl },
-        downloadedLocalModels = downloadedLocalModels,
-        delegationSettings = chatToolConfig.effectiveDelegation(featureSettings.delegationFor(currentProfileUid)),
-        delegationProfiles = appAllPlatforms.filter { it.enabled && it.uid !in activePlatformUids && !it.excludesMemory() },
-        usesDefaultDelegation = chatToolConfig.delegation == null,
-        researchSelection = chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(depth = featureSettings.delegationFor(currentProfileUid).strategy),
-        researchUnlockReason = dev.chungjungsoo.gptmobile.data.model.researchReadinessReason(chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(), featureSettings, currentProfileUid, appAllPlatforms.firstOrNull { it.uid == currentProfileUid }?.let { !it.disableAllTools && !it.disableRemoteTools } == true),
-        academicGateways = academicGateways,
-        onResearchChanged = chatViewModel::setConversationResearch,
-        onAcademicConsent = { chatViewModel.grantAcademicResearch(currentProfileUid, chatToolConfig.research?.scope != dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY) },
-        onSaveResearchDefault = { chatViewModel.saveResearchDepthDefault(currentProfileUid, chatToolConfig.research?.depth ?: featureSettings.delegationFor(currentProfileUid).strategy) },
-        onDelegationChanged = chatViewModel::setConversationDelegation,
-        conversationReasoning = chatToolConfig.reasoning,
-        onReasoningChanged = chatViewModel::setConversationReasoning,
-        githubConversation = chatToolConfig.github != null,
-        githubCopilotAvailable = chatToolConfig.github != null && !chatRoom.isTemporary && githubCopilotPluginOn,
-        githubCopilotEnabled = dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.enabled(
-            featureSettings,
-            chatRoom.id,
-            chatToolConfig.github
-        ),
-        onGitHubCopilotChanged = chatViewModel::setGitHubCopilotEnabled,
-        localAssist = featureSettings.localAssist,
-        onLocalAssistChanged = chatViewModel::setLocalAssist,
-        initialCreativity = initialCreativity,
-        locationToolsEnabled = locationToolIds.isNotEmpty() &&
-            availableChatTools.any { it.id in locationToolIds && it.isEnabled && chatToolConfig.isToolEnabled(it.id) },
-        webSearchToolsEnabled = webSearchToolIds.isNotEmpty() &&
-            availableChatTools.any { it.id in webSearchToolIds && it.isEnabled && chatToolConfig.isToolEnabled(it.id) },
-        locationToolsAvailable = locationToolIds.isNotEmpty(),
-        webSearchToolsAvailable = availableChatTools.any { it.id in webSearchToolIds && it.isEnabled },
-        disabledPlatformUids = disabledPlatformUids,
-        onPlatformActiveChanged = chatViewModel::setPlatformMembership,
-        onLocationToolsChanged = { enabled ->
-            if (enabled && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                onRequestLocationPermission()
-            } else {
-                chatViewModel.setDeviceLocationEnabled(enabled)
-                chatViewModel.setChatToolsEnabled(locationToolIds, enabled)
+    val diagnosticNotice by chatViewModel.diagnosticExportNotice.collectAsStateWithLifecycle()
+    var resumableCapture by remember { mutableStateOf(false) }
+    var resumableForensicCapture by remember { mutableStateOf(false) }
+    LaunchedEffect(chatId, diagnosticNotice) {
+        resumableCapture = chatViewModel.hasResumableDiagnosticCapture()
+        resumableForensicCapture = chatViewModel.hasResumableDiagnosticCapture(DiagnosticContentMode.FULL_FORENSIC)
+    }
+    ChatExportDialog(
+        onDismiss = { onDismiss() },
+        debugMode = debugMode,
+        includeUserMessages = includeUserMessages,
+        diagnosticNotice = diagnosticNotice,
+        forensicPreview = chatViewModel::forensicDiagnosticPreview,
+        onForensicDebugExport = {
+            onDismiss()
+            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
+        },
+        onResumeForensicExport = if (resumableForensicCapture) {
+            {
+                onDismiss()
+                exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
             }
+        } else {
+            null
         },
-        mcpTools = availableChatTools.filter { it.source == "MCP" },
-        isToolEnabled = chatToolConfig::isToolEnabled,
-        onToolChanged = { id, enabled -> chatViewModel.setChatToolsEnabled(listOf(id), enabled) },
-        loadModels = chatViewModel::loadProfileModels,
-        onWebSearchToolsChanged = { enabled ->
-            chatViewModel.setChatToolsEnabled(webSearchToolIds, enabled)
+        onFullDebugExport = {
+            onDismiss()
+            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true) }
         },
-        onNavigateToLocalModels = onNavigateToLocalModels,
-        onDismissRequest = {
-            if (chatRoom.conversationMode == ConversationMode.COMBINED) chatViewModel.abortCombinedChatSettingsSave() else chatViewModel.closeChatModelDialog()
+        onReducedDebugExport = {
+            onDismiss()
+            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, reducedMemory = true) }
         },
-        onConfirmRequest = { models, creativity ->
-            chatViewModel.updateChatPlatformModels(models)
-            chatViewModel.updateChatCreativity(creativity)
-            chatViewModel.closeChatModelDialog()
+        onResumeDebugExport = if (resumableCapture) {
+            {
+                onDismiss()
+                exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true) }
+            }
+        } else {
+            null
         }
-    )
+    ) { format ->
+        onDismiss()
+        exportScope.launch { exportChat(context, chatViewModel, format) }
+    }
 }
 
 /** Keep dialog composition out of the large transcript method so ART can compile each independently. */

@@ -70,7 +70,9 @@ The four affected test modules now explicitly close their SQLite connections whi
 
 ## Packaged chat method size
 
-The same hosted UI Review APK reported `ChatScreenContent` at 16,767 DEX code units, exceeding the existing 16,383-unit ART gate. Its model-settings dialog composition is extracted into a private composable in the same file, still called inside the original dialog-open condition. Parent saveable state and the location permission launcher retain their ownership; the helper forwards the original inputs and permission request callback. The moved body is source-equivalent after that callback substitution, and changed-file Kotlin formatting passes. These source checks do not establish runtime UI behavior or the resulting DEX size. Android compilation, the relevant instrumented settings behavior and the unchanged packaged-method gate remain hosted qualification requirements.
+The hosted UI Review APK reported `ChatScreenContent` at 16,767 DEX code units, exceeding the existing 16,383-unit ART gate. The first model-settings extraction was source-equivalent but moved code from a nested `Scaffold` lambda: the subsequent APK contained the new helper at 4,648 units while the outer method remained at 16,767. The original lambda was already within the limit at 5,487 units. APK/source identity and executed debug compilation were verified; this was not an R8 inlining issue.
+
+That first extraction is reverted. The replacement moves only the pre-`Scaffold` export-dialog block into a same-file private composable, called under the original open condition. Its lifecycle collection, remembered capture flags and effect keys remain conditional. The existing parent coroutine scope is passed through, preserving every dismiss-before-launch sequence so closing the dialog cannot cancel an export. Export formats, capture modes, optional resume callbacks and parent visibility state are unchanged. Source-equivalence checks and independent review confirm that reversing this extraction restores the original pre-repair file; changed-file Kotlin formatting passes. No new DEX size or Compose runtime result is claimed locally. Repackaging, relevant instrumented behavior and the unchanged method-size gate remain required.
 
 ## Managed retry refusal and restored continuation admission
 
@@ -92,3 +94,19 @@ Three fixtures with the same direct scrolling pattern now import the v2 rule: `P
 2. Run required verification against the resulting PR commit; do not accept missing, skipped, cancelled or failed required jobs as green.
 3. Merge the qualified head and verify the actual resulting main commit.
 4. Verify signed Android and paired Gateway publication, tag targets, asset completeness and downloaded publication evidence before marking the task published.
+
+## APK contract compiler and test process isolation
+
+The exact `3fbda30c` GitHub build downloads job exhausted its 4 GiB Gradle heap during `compileDebugUnitTestKotlin`, before selected tests began. The concurrent `ff7f477a` change used the existing 6 GiB compiler allowance, but left compilation and test preparation in one process and introduced a memory-check pipeline without explicit failure propagation. The host pipeline contract also rejected the larger test-phase heap.
+
+The workflow now compiles unit-test Kotlin and Java in a separate process, admitted by the unchanged 8,960 MiB RAM/cgroup check, then executes the original two selected test classes in a fresh 4 GiB Gradle process. Both stages retain one worker and `--no-daemon`; compiler admission, GC logs and JUnit evidence remain available. Explicit Bash and `pipefail` prevent `tee` from masking a failed or unknown memory admission. The existing job and test deadlines are unchanged.
+
+Sixteen focused memory and workflow checks pass. The behavioral regression executes the actual workflow command bodies with the real memory parser and Gradle retry wrapper, injected resource observations and a controlled Gradle child. Insufficient or unknown memory launches no child; exactly sufficient memory launches distinct compiler and test processes; a compiler failure prevents tests. Removing only the body-level `pipefail` makes the refusal cases fail. This evidence qualifies command ordering and failure propagation; actual Android compilation and measured JVM memory remain hosted requirements.
+
+## Benchmark service stop ownership
+
+The `f865d322` hosted `BenchmarkForegroundServiceTest` suite passed eight ownership cases but failed `theCurrentPromotionFailureStillStopsItsOwnService` at its immediate self-stop assertion. The current-session failure callback assertion had passed. The service read the session state and then checked execution ownership separately. Coordinator retirement could clear the owner between those reads, leaving a failed foreground promotion without either a self-stop or the normal ready-service cleanup.
+
+The stop helper now holds the existing coordinator monitor across the session snapshot, execution-identity check and `stopSelf(startId)` effect. Retirement and new execution admission already use that monitor. This preserves current or idle self-stop behavior and the protection against stale sessions, stale executions of the same batch, and missing identities. It also prevents a successor from being admitted between a valid idle decision and its stop effect.
+
+A source-bound JVM proof executes the exact old and repaired helper and production ownership predicate with explicit Android-stop, session-state and retirement/admission ports. Real threads and observed JVM monitor ownership force the interleavings without guessed delays: the old helper skips the required stop during retirement and permits successor admission before the stop effect; the repaired helper serializes both transitions. All 16 source-version and ownership controls pass. This proof does not qualify Android Binder, Hilt, notifications or coroutine lifecycle behavior. The existing nine hosted service test assertions remain unchanged and must pass on the final source.

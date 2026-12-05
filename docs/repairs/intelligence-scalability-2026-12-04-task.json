@@ -210,12 +210,13 @@
     },
     {
       "scope": "ChatScreenContent model-dialog composable extraction",
-      "result": "SOURCE_EQUIVALENCE_AND_FORMATTING_PASSED_HOSTED_DEX_PENDING",
+      "result": "SOURCE_EQUIVALENT_BUT_OUTER_DEX_UNCHANGED_REVERTED",
       "baseRevision": "5c6e5bcd74316600011674f0b8a2288143e8a307",
       "observedDexCodeUnits": 16767,
       "unchangedDexLimitCodeUnits": 16383,
       "sourceEquivalence": "Dialog body and named input mappings are preserved apart from forwarding the existing location permission launch through a callback. Parent saveable state and permission launcher remain unchanged.",
-      "qualification": "No local Compose runtime or packaged DEX result is claimed. Actual Android compilation, instrumented settings behavior and the existing packaged-method size gate must pass on the final source."
+      "qualification": "No local Compose runtime or packaged DEX result is claimed. Actual Android compilation, instrumented settings behavior and the existing packaged-method size gate must pass on the final source.",
+      "followup": "Verified f865 APK contains the extracted helper at 4,648 code units but the unchanged outer method at 16,767. The original Scaffold lambda was within the limit at 5,487. The first extraction is reverted in favor of the pre-Scaffold export-dialog extraction."
     },
     {
       "scope": "Managed retry refusal current-invocation dispatch accounting",
@@ -249,6 +250,35 @@
       "result": "PASSED",
       "cases": 1,
       "qualification": "Executes the actual workflow shell with controlled Gradle exits and verifies exact selectors, timeout and separate failure evidence. Adds only the existing managed/unmanaged current-dispatch matrix; full Android execution remains hosted."
+    },
+    {
+      "scope": "ChatScreenContent outer export-dialog extraction",
+      "result": "SOURCE_EQUIVALENCE_REVIEW_AND_FORMATTING_PASSED_HOSTED_DEX_PENDING",
+      "baseRevision": "7140aac3431943f3b5f31c4b1c303fc4be66286c",
+      "sourceSha256": "54f69f14fa2def78e0057ce53ac4f330827998b136ef43601e9c72f2f6035c56",
+      "observedPriorOuterDexCodeUnits": 16767,
+      "unchangedDexLimitCodeUnits": 16383,
+      "qualification": "Reverts the unnecessary model-dialog extraction. Only the pre-Scaffold export block moves; the parent scope, conditional state and effects, effect keys, export flags, and dismiss-before-launch ordering are preserved. Reversing the export extraction yields the original e165 source exactly. Actual repackaged DEX size and Compose behavior remain hosted requirements."
+    },
+    {
+      "scope": "APK catalog unit compiler isolation and fail-closed memory admission",
+      "result": "PASSED",
+      "cases": 16,
+      "baseRevision": "7140aac3431943f3b5f31c4b1c303fc4be66286c",
+      "workflowSha256": "decdca44552c102dfa3fc316f81926f573f5c8b6f7098a46e5ec9fdde3b54754",
+      "unchangedAdmissionBytes": 9395240960,
+      "compilerHeapMiB": 6144,
+      "testHeapMiB": 4096,
+      "qualification": "Actual workflow shell, real admission parser/CLI and Gradle retry wrapper, injected resource observations and controlled Gradle child. Refusals launch zero children; sufficient admission launches distinct compile/test children; compiler failure blocks tests. Negative control removing body pipefail fails. Full Android compilation and JVM memory remain hosted requirements."
+    },
+    {
+      "scope": "Atomic benchmark service current-or-idle stop ownership",
+      "result": "PASSED",
+      "cases": 16,
+      "baseRevision": "7140aac3431943f3b5f31c4b1c303fc4be66286c",
+      "serviceSha256": "871c6270864405026ab7fd90ea37245d4e788d505d3d5b7359dd25bf3422bd63",
+      "coordinatorSha256": "154a82d649fc60d80b7dd6e0486ea7bacbd3b56934b7b0692b4aef3226ccee86",
+      "qualification": "Exact old/new production helper and exact ownership predicate on the JVM, with declared Android stop, session-state, retirement and admission ports. Real monitor-controlled interleavings reproduce the old missed stop and successor-admission races and verify the repaired ordering. Twelve current, idle, stale and missing-identity controls also pass. No full Android or coroutine lifecycle claim; all nine existing hosted service assertions remain required and unchanged."
     }
   ],
   "release": {
@@ -289,6 +319,11 @@
     "639f013ef8179536a8f9689f63517c68320ab6db",
     "e165371b1405b7e69a2bd40d45c37ae1bc19e68e",
     "4cf290f9b4f0823d5f3cafd6e9f3f051f10c489c",
-    "f865d3222b3bc935f27eb2465733579bec3bd89b"
+    "f865d3222b3bc935f27eb2465733579bec3bd89b",
+    "3fbda30c742524bfda990e972cad7ebefb50f683",
+    "7215b67fd3d01a067206296fe1090a5dcb918b55",
+    "54a14a3073c3eb466b32b9adadf06f8841d8376e",
+    "ff7f477a0056451fd43cee23ba29175a53cbdd47",
+    "7140aac3431943f3b5f31c4b1c303fc4be66286c"
   ]
 }

@@ -103,8 +103,13 @@ class BenchmarkForegroundService : Service() {
     }
 
     private fun stopCurrentOrIdleStart(requestedSession: String?, requestedExecution: String?, startId: Int) {
-        val currentSession = coordinator.sessionId.value
-        if (currentSession == null || coordinator.ownsServiceExecution(requestedSession, requestedExecution)) stopSelf(startId)
+        val executionCoordinator = coordinator
+        // Retirement and successor admission use this monitor too. Keep the two
+        // ownership reads and the Android stop together so neither can race them.
+        synchronized(executionCoordinator) {
+            val currentSession = executionCoordinator.sessionId.value
+            if (currentSession == null || executionCoordinator.ownsServiceExecution(requestedSession, requestedExecution)) stopSelf(startId)
+        }
     }
 
     private fun buildNotification(progress: BenchmarkProgress? = null): Notification {

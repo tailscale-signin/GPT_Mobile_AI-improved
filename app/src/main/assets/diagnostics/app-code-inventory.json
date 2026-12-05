@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4fc8fdc0ae83ea8c9a994699b5bdee9bcb8a26e3a69c07d04b26703543d778f4",
+  "source_digest": "ef7b12aa8eb6e3d75ffa483e0e0b55ccdd5a04d4440fd4f25f4ffc128ad16f64",
   "file_count": 3583,
-  "indexed_line_count": 623695,
+  "indexed_line_count": 623673,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -41,7 +41,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 685,
-      "indexed_line_count": 118452
+      "indexed_line_count": 118425
     },
     {
       "id": "accessibility_and_localization",
@@ -137,7 +137,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 167,
-      "indexed_line_count": 28563
+      "indexed_line_count": 28568
     },
     {
       "id": "auth_and_security",
@@ -16769,8 +16769,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/service/BenchmarkForegroundService.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "6df16631951e142063b9aa3729e6d5babce1933a65277fdc37e450273d576a55",
-      "indexed_lines": 163
+      "sha256": "871c6270864405026ab7fd90ea37245d4e788d505d3d5b7359dd25bf3422bd63",
+      "indexed_lines": 168
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/service/VoicePlaybackService.kt",
@@ -17182,8 +17182,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "863d2d3633d5d253116eb32b23ad99625e63be1d63a18a126984e16714ad9a84",
-      "indexed_lines": 3539
+      "sha256": "54f69f14fa2def78e0057ce53ac4f330827998b136ef43601e9c72f2f6035c56",
+      "indexed_lines": 3512
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScrollInput.kt",

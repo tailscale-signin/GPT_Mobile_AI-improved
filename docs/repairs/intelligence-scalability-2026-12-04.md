@@ -62,6 +62,16 @@ The checkpoint now records the interrupted claim before replaying a read. That h
 
 The merged production-source suite passes 236 cases with 155 source hashes, 53 compiled slices and its shared fixture verified. Three supplemental capacity/restart cases pass. The unmodified-source negative control has exactly two targeted failures among twelve journal cases; the fresh-refusal control passes. Full AgentRunner assertions are added for hosted Android execution and are not claimed as portable-runner qualification. The new cold-history suite separately passes 22 cases and the canonical Gateway manifest verifies 609 files; exact-head hosted and publication checks remain required.
 
+## Windows fixture portability qualification
+
+Hosted Gateway validation at `5c6e5bcd74316600011674f0b8a2288143e8a307` exposed Windows-specific fixture failures. SQLite connection context managers committed or rolled back transactions but did not close their handles, so temporary database cleanup failed with `WinError 32`. The shared contract fixture also depended on the platform's default text encoding.
+
+The four affected test modules now explicitly close their SQLite connections while retaining their transaction contexts, and read the shared Unicode contract fixture as UTF-8. Concurrent fixture and manifest fixes through `e165371b1405b7e69a2bd40d45c37ae1bc19e68e` are preserved; the additional journal-trigger fixture closes its remaining connection. The reconciled focused host run passes all 47 cases. A separate control retains every SQLite connection from the ten affected cases: the original fixtures leave 20 of 126 handles open, while the repaired fixtures leave none open without relying on garbage collection. A simulated CP1252 default reproduces the old fixture-decoding failure and accepts the explicit UTF-8 repair. Production behavior and workflow requirements are unchanged by these fixture repairs; actual Windows and complete exact-head hosted qualification remain required.
+
+## Packaged chat method size
+
+The same hosted UI Review APK reported `ChatScreenContent` at 16,767 DEX code units, exceeding the existing 16,383-unit ART gate. Its model-settings dialog composition is extracted into a private composable in the same file, still called inside the original dialog-open condition. Parent saveable state and the location permission launcher retain their ownership; the helper forwards the original inputs and permission request callback. The moved body is source-equivalent after that callback substitution, and changed-file Kotlin formatting passes. These source checks do not establish runtime UI behavior or the resulting DEX size. Android compilation, the relevant instrumented settings behavior and the unchanged packaged-method gate remain hosted qualification requirements.
+
 ## Release sequence
 
 1. Reconcile the live PR head using a non-forced expected-head update.

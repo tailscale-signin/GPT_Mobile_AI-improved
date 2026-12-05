@@ -192,6 +192,30 @@
       "baseRevision": "b4df501b2fc9402c36fc4cd1218816ffbd828a50",
       "negativeControl": "Two targeted regressions fail among twelve journal cases against unchanged 6b7 source; the fresh local refusal remains zero-cost.",
       "qualification": "Actual checkpoint/journal/retry/scheduler classes preserve prior charge across reopen and compaction without changing the current dispatched=false receipt. Full AgentRunner durable-count assertions remain hosted Android scope."
+    },
+    {
+      "scope": "Windows Gateway fixture resource ownership and Unicode decoding",
+      "result": "PASSED_SCOPED_HOST_QUALIFICATION",
+      "cases": 47,
+      "baseRevision": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+      "handleControl": {
+        "affectedCases": 10,
+        "retainedConnections": 126,
+        "beforeUnclosed": 20,
+        "afterUnclosed": 0
+      },
+      "encodingControl": "A simulated CP1252 default reproduces the old fixture decoding failure; explicit UTF-8 accepts the repaired shared contract fixture.",
+      "qualification": "Four test-only repairs preserve SQLite commit/rollback semantics and explicitly close handles. Actual Windows and complete exact-head hosted qualification remain required.",
+      "reconciledSourceRevision": "e165371b1405b7e69a2bd40d45c37ae1bc19e68e"
+    },
+    {
+      "scope": "ChatScreenContent model-dialog composable extraction",
+      "result": "SOURCE_EQUIVALENCE_AND_FORMATTING_PASSED_HOSTED_DEX_PENDING",
+      "baseRevision": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+      "observedDexCodeUnits": 16767,
+      "unchangedDexLimitCodeUnits": 16383,
+      "sourceEquivalence": "Dialog body and named input mappings are preserved apart from forwarding the existing location permission launch through a callback. Parent saveable state and permission launcher remain unchanged.",
+      "qualification": "No local Compose runtime or packaged DEX result is claimed. Actual Android compilation, instrumented settings behavior and the existing packaged-method size gate must pass on the final source."
     }
   ],
   "release": {
@@ -225,6 +249,11 @@
     "d80fb1e3910a198b7f742738f12db7f438a94583",
     "7947bd7122deaeb6ad32abb9f89b82f0f35cc21a",
     "6b7bb757b8b3487d303e1f2bba70d07b9f3c317a",
-    "b4df501b2fc9402c36fc4cd1218816ffbd828a50"
+    "b4df501b2fc9402c36fc4cd1218816ffbd828a50",
+    "8c7f42604c73159bbd208aaefc98100fd2d59465",
+    "cb02683af30e3fcd0e9111a040b403f462098774",
+    "5c6e5bcd74316600011674f0b8a2288143e8a307",
+    "639f013ef8179536a8f9689f63517c68320ab6db",
+    "e165371b1405b7e69a2bd40d45c37ae1bc19e68e"
   ]
 }

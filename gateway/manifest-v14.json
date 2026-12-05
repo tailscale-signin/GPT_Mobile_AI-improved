@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "26744d40b86af0164cdce66336261545056cf9bb",
+  "sourceCommit": "e165371b1405b7e69a2bd40d45c37ae1bc19e68e",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "DIAGNOSTICS.md": "2899dadea84f2a973e8b541f95c2f32f96a87a71206c0d82ee45510500c4e687",
@@ -356,7 +356,7 @@
     "tests/test_gateway_intelligence_defaults.py": "c006c1b1108ab79def78d7cfd64a40140603ab9bd8de45348dbcc5418b28d34f",
     "tests/test_gateway_intelligence_evidence.py": "e23b6b5e729ed91cd01811f65d7f9fafa6f0a7efba5b743b14b94b4befbb6d44",
     "tests/test_gateway_intelligence_target_review.py": "fa81a8ba8d99970942ace4aef9d7a44c1f6207cba6cb466f5479fa6126d36d23",
-    "tests/test_gateway_journal_scalability.py": "07b33f555099e07afd0dc1589ac3ca3782fb3e8c053bd52d0d6746dcbb6dc0dc",
+    "tests/test_gateway_journal_scalability.py": "ec0af65189a02841a120386af0c1981a8c137873b122d2b77d6d258376add5ce",
     "tests/test_gateway_jvm_impact.py": "d633ca6220dad66ea6868cc27e10de930dbd45b6d90b2d62fe5e4b22d6250eb5",
     "tests/test_gateway_large_pr_retrieval.py": "67966ee790c7db92c41781c525a6de1e2a54468471d77faf9e125c68d197aeeb",
     "tests/test_gateway_live_benchmark.py": "e8ecc744e8d27de00dd9a0ded4e13d7f2ce09328308b73b33719bbd45aecc444",

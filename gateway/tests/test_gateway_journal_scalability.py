@@ -163,7 +163,7 @@ class JournalScalabilityTests(unittest.TestCase):
         self.runtime.update_gateway_job('scalability', {'sequence': 1, 'event': 'tool_started', 'message': 'before'})
         async def scenario():
             async with self.runtime.gateway_event_notifications.subscribe('scalability') as changed:
-                with sqlite3.connect(self.db) as db:
+                with closing(sqlite3.connect(self.db)) as db, db:
                     db.execute("CREATE TRIGGER refuse_progress BEFORE UPDATE ON gateway_jobs BEGIN SELECT RAISE(ABORT,'injected storage failure'); END")
                 with self.assertRaises(DurableCommitError):
                     self.runtime.update_gateway_job('scalability', {'sequence': 2, 'event': 'tool_completed', 'message': 'uncommitted'})

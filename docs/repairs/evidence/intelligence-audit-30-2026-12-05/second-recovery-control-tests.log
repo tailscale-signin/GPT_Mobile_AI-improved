@@ -33,4 +33,3 @@ java.lang.AssertionError: expected:<"INSPECT_VERIFICATION_FAILURE"> but was:<"RE
 
 FAILURES!!!
 Tests run: 32,  Failures: 4
-

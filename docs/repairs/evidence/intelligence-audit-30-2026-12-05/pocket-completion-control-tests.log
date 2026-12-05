@@ -28,4 +28,3 @@ java.lang.AssertionError: Caption worker did not finish its bounded fixture
 
 FAILURES!!!
 Tests run: 8,  Failures: 5
-

@@ -12,4 +12,3 @@ java.lang.AssertionError: expected:<10.0> but was:<100.0>
 
 FAILURES!!!
 Tests run: 28,  Failures: 1
-

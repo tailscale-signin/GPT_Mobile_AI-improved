@@ -2,7 +2,9 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics
 import kotlinx.serialization.json.Json
@@ -308,7 +310,16 @@ class ToolArgumentDiagnosticsTest {
         assertEquals(JsonArray(listOf(JsonPrimitive("query"))), receipt["invalid_fields"])
         assertEquals(JsonPrimitive(1), receipt["unknown_field_count"])
         assertFalse(receipt.toString().contains("private"))
-        assertFalse(receipt.toString().contains("42"))
+        // A digest can contain the digits 42 without disclosing the query.
+        // Verify every permitted hash exactly, then inspect all remaining fields.
+        val expectedHashes = mapOf(
+            "tool_schema_hash" to JsonPrimitive(ToolContractFingerprint.schema(searchSchema)),
+            "argument_validation_schema_fingerprint" to JsonPrimitive(ToolContractFingerprint.schema(searchSchema)),
+            "argument_validator_source" to JsonPrimitive(AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST),
+            "unknown_field_hashes" to JsonArray(listOf(JsonPrimitive(requireNotNull(IssueReportContext.identifierHash("undeclared-tool-field", "private-token-field")))))
+        )
+        expectedHashes.forEach { (field, expected) -> assertEquals(expected, receipt[field]) }
+        assertFalse(JsonObject(receipt - expectedHashes.keys).toString().contains("42"))
         assertEquals(JsonPrimitive(1), receipt["invalid_field_count"])
         assertEquals(JsonArray(listOf(JsonPrimitive("UNKNOWN_FIELD"), JsonPrimitive("WRONG_TYPE"))), receipt["invalid_field_classes"])
     }

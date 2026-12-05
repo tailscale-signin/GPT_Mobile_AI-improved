@@ -632,9 +632,20 @@ class ToolExecutionBudget(
                     }
                     val readGuidance = if (!retryRefused && ToolFailureMetadata.authorityCode(error) == null) " Completed evidence remains available; a bounded read retry may continue." else " Completed evidence remains available."
                     val failure = ToolResultEnvelope.error(callId, if (readOnly) ToolFailureMetadata.authorityCode(error) ?: requireNotNull(reason) else "DISPATCH_OUTCOME_UNKNOWN", failureMessage(error) + if (readOnly) readGuidance else " Dispatch outcome is unknown; reconcile before repeating an action.", dispatched = readDispatched)
-                    val observed = ToolFailureMetadata.withAuthorityFailure(failure, error, "tool_execution")?.let {
+                    val retryReceipt = retryAllowance?.takeIf { retryRefused }?.let { runCatching { it.receipt() }.getOrNull() }
+                    val failureWithRetry = if (retryReceipt == null) {
+                        failure
+                    } else {
+                        failure.copy(
+                            executionReceipt = buildJsonObject {
+                                put("retry_allowance", retryReceipt)
+                                retryReceipt["retry_not_before_ms"]?.let { put("retry_not_before_ms", it) }
+                            }
+                        )
+                    }
+                    val observed = ToolFailureMetadata.withAuthorityFailure(failureWithRetry, error, "tool_execution")?.let {
                         ToolFailureMetadata.receipt(it, definition.name, diagnosticCode = ToolFailureMetadata.authorityCode(error), replaySafe = readOnly)
-                    } ?: failure
+                    } ?: failureWithRetry
                     if (!readOnly) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), observed))
                     recordAuthorityFailure(observed)
                     val boundedResult = bounded(contractIdentity.attach(observed))

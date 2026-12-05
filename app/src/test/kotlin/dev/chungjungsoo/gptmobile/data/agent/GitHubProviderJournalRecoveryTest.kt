@@ -838,7 +838,9 @@ class GitHubProviderJournalRecoveryTest {
         }
     }
 
-    private fun rewriteStoredResult(directory: File, callId: String, field: String = "result", transform: (JsonObject) -> JsonObject) {
+    private suspend fun rewriteStoredResult(directory: File, callId: String, field: String = "result", transform: (JsonObject) -> JsonObject) {
+        // Materialize the append-only transitions before changing retained result bytes.
+        ToolBatchCheckpoint.forTurn(directory, 2, originalBinding, persistent = true).compact()
         val file = File(directory, "tool-batches/2").listFiles()!!.single { it.extension == "json" }
         val saved = Json.parseToJsonElement(file.readText()) as JsonObject
         val entries = saved.getValue("entries") as JsonObject
@@ -884,6 +886,7 @@ class GitHubProviderJournalRecoveryTest {
                             assertTrue(stopped is java.io.IOException)
                         }
                     }
+                    journal.compact()
                     return journal
                 }
                 val original = populate(directory, changed = false).recoverySnapshot().completedExchanges
@@ -897,8 +900,8 @@ class GitHubProviderJournalRecoveryTest {
                     // A retained invocation fingerprint alone does not bind the current call ID.
                     assertEquals(resolved.evidenceDigest, GitHubProviderReplayEvidence.digest(GitHubProviderReplayEvidence.receipts(changed)))
                 }
-                val fileName = File(directory, "tool-batches/2").listFiles()!!.single { it.extension == "json" }.name
-                File(replacement, "tool-batches/2/$fileName").copyTo(File(directory, "tool-batches/2/$fileName"), overwrite = true)
+                // Replace a consistent journal, including its committed transition head.
+                File(replacement, "tool-batches/2").copyRecursively(File(directory, "tool-batches/2"), overwrite = true)
                 val guarded = ToolBatchCheckpoint.forTurn(directory, 2, resolved.binding, persistent = true, expectedProviderEvidenceDigest = resolved.evidenceDigest, expectedProviderJournalDigest = resolved.journalDigest)
                 val unknownOutcome = change in setOf("unknown", "started")
                 val reason = if (unknownOutcome) "PROVIDER_WAIT_OUTCOME_UNKNOWN" else "PROVIDER_WAIT_CHECKPOINT_CHANGED"

@@ -192,13 +192,25 @@ class GitHubReviewContinuationTest {
         restoredSessionAdmission(dynamicOnly = true, restoreRunnerCheckpoint = true)
     }
 
-    private suspend fun restoredSessionAdmission(dynamicOnly: Boolean, restoreRunnerCheckpoint: Boolean) {
+    @Test fun restoredSessionResumesPrHistoryOutsideItsInitialExecutorInventory() = runBlocking {
+        restoredSessionAdmission(dynamicOnly = true, restoreRunnerCheckpoint = true, retainAdmittedHistory = false)
+    }
+
+    private suspend fun restoredSessionAdmission(dynamicOnly: Boolean, restoreRunnerCheckpoint: Boolean, retainAdmittedHistory: Boolean = true) {
         val saved = mutableMapOf<String, JsonObject>()
         fun book() = GitHubEvidenceBook("review-continuation", "owner/repo", "main", tools.map { it.name }.toSet(), load = { saved[it] }, save = { id, row -> saved[id] = row }, retainedIds = { saved.keys.filter { it.startsWith("ev_") } })
         val firstBook = book()
         firstBook.retainTaskContract(task, 1, tools, 64)
         val checkpoint = if (restoreRunnerCheckpoint) ToolBatchCheckpoint(null, "review-continuation") else null
         val rows = pendingRows()
+        if (dynamicOnly && retainAdmittedHistory) {
+            // PR receipts are retained by the evidence book, but the runner can
+            // initially restore only tools in its current executable inventory.
+            // Keep a native remote receipt whose executor is still admitted so
+            // this case really bypasses fresh-task capability preflight.
+            val status = requireNotNull(GitHubCapabilityReadiness.statusProbe(listOf(context)))
+            rows["retained-context"] = receipt(status, json("""{"repository":"owner/repo","ref":"main"}"""))
+        }
         for (row in rows.values) {
             val call = ProviderEvent.ToolCall((row.getValue("call_id") as JsonPrimitive).content, (row.getValue("tool") as JsonPrimitive).content, row.getValue("arguments").jsonObject)
             val result = AgentToolResult(call.callId, ToolResultContent.Json(row.getValue("result").jsonObject), false)
@@ -212,6 +224,17 @@ class GitHubReviewContinuationTest {
         checkpoint?.recoverySnapshot()?.let { retained ->
             assertEquals(rows.size, retained.dispatchedCount)
             assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(retained.completedExchanges))
+            if (dynamicOnly) {
+                val admittedHistory = retained.completedExchanges.filter { exchange -> exchange.calls.all { it.name != pull.name } }
+                if (retainAdmittedHistory) {
+                    assertEquals(1, admittedHistory.size)
+                    assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(admittedHistory))
+                } else {
+                    // Even when no completed exchange can enter the initial
+                    // schema window, retained remote work owns its continuation.
+                    assertTrue(admittedHistory.isEmpty())
+                }
+            }
         }
         var providerCalls = 0
         fun verified(book: GitHubEvidenceBook, remaining: Int = 44) = GitHubVerifiedSession(

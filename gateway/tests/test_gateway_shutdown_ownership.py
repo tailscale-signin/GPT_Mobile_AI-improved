@@ -1,6 +1,5 @@
 """Actual cross-process ownership through bounded shutdown and physical commits."""
 import asyncio
-import gc
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 import sqlite3
@@ -23,7 +22,6 @@ class ShutdownOwnershipTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.addCleanup(gc.collect)
         self.database = Path(self.temp.name) / 'jobs.db'
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('CREATE TABLE evidence(value TEXT)')

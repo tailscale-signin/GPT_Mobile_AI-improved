@@ -1,12 +1,15 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.provider.toChatMessages
+import dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance
+import dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -929,40 +932,61 @@ class ToolBatchCheckpointTest {
     }
 
     @Test fun interruptedCiReadDoesNotMaskAnApprovalRequiredAfterReplay() = runBlocking {
-        val journal = ToolBatchCheckpoint(null, "same-github-task")
-        val read = ProviderEvent.ToolCall(
-            "ci-read",
-            "github_ci__github_api",
-            buildJsonObject {
-                put("action", "run")
-                put("run_id", 42)
-            }
-        )
-        journal.enqueue(listOf(read))
+        val directory = kotlin.io.path.createTempDirectory("ci-read-approval").toFile()
         try {
-            journal.execute(read) { throw CancellationException("Interrupted after the CI read started") }
-        } catch (_: CancellationException) { }
-        assertEquals(1, journal.recoverySnapshot().unknownCount)
+            val journal = ToolBatchCheckpoint(File(directory, "checkpoint.json"), "same-github-task")
+            val limits = AgentRunLimits(githubTask = true)
+            val read = ProviderEvent.ToolCall(
+                "ci-read",
+                "github_ci__github_api",
+                buildJsonObject {
+                    put("action", "run")
+                    put("run_id", 42)
+                }
+            )
+            val target = "GET /repos/owner/repo/actions/runs/42"
+            val retries = GitHubRetryAllowance(journal.retryStorageFile, journal.taskBinding)
+            val retry = retries.operation(read.name + ":" + ScopedToolGrant.canonicalHash(read.arguments), limits.runTimeoutMillis)
+            journal.enqueue(listOf(read))
+            try {
+                journal.execute(read) {
+                    // Persist the original physical-read identity before simulating
+                    // its lost response, as the runner does before real dispatch.
+                    journal.retainRetryOperation(read, read.arguments, retry.rootOperationKey)
+                    assertEquals(1, retry.claim(target))
+                    throw CancellationException("Interrupted after the CI read started")
+                }
+            } catch (_: CancellationException) { }
+            assertEquals(1, journal.recoverySnapshot().unknownCount)
 
-        var reads = 0
-        val tool = object : AgentTool {
-            override val definition = AgentToolDefinition(read.name, "Read workflow run", buildJsonObject {})
-            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-                reads++
-                return AgentToolResult(callId, ToolResultContent.Text("Workflow run observed"), false)
+            var reads = 0
+            val tool = object : AgentTool {
+                override val definition = AgentToolDefinition(read.name, "Read workflow run", buildJsonObject {})
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    val resumed = requireNotNull(currentCoroutineContext()[GitHubRetryAllowance.OperationScope])
+                    assertEquals(retry.rootOperationKey, resumed.rootOperationKey)
+                    assertEquals(2, resumed.claim(target))
+                    reads++
+                    resumed.observed(target, 200)
+                    return AgentToolResult(callId, ToolResultContent.Text("Workflow run observed"), false)
+                }
             }
-        }
-        val session = object : AgentProviderSession {
-            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
-                assertTrue(exchanges.flatMap { it.results }.any { it.callId == read.callId && !it.isError })
-                emit(ProviderEvent.Failed("Approve the staged change.", errorCode = "WAITING_FOR_APPROVAL", taskOutcome = "WAITING_FOR_APPROVAL"))
+            val session = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    assertTrue(exchanges.flatMap { it.results }.any { it.callId == read.callId && !it.isError })
+                    emit(ProviderEvent.Failed("Approve the staged change.", errorCode = "WAITING_FOR_APPROVAL", taskOutcome = "WAITING_FOR_APPROVAL"))
+                }
             }
+            val events = AgentRunner(limits, journal).run(session, listOf(tool)).toList()
+            val failure = events.filterIsInstance<AgentRunEvent.Provider>().mapNotNull { it.event as? ProviderEvent.Failed }.single()
+            assertEquals("WAITING_FOR_APPROVAL", failure.errorCode)
+            assertEquals(1, reads)
+            assertEquals(0, journal.recoverySnapshot().unknownCount)
+            assertEquals(JsonPrimitive(2), retry.receipt()["physical_attempts"])
+            assertEquals(JsonPrimitive(1), retry.receipt()["retries_used"])
+        } finally {
+            directory.deleteRecursively()
         }
-        val events = AgentRunner(AgentRunLimits(githubTask = true), journal).run(session, listOf(tool)).toList()
-        val failure = events.filterIsInstance<AgentRunEvent.Provider>().mapNotNull { it.event as? ProviderEvent.Failed }.single()
-        assertEquals("WAITING_FOR_APPROVAL", failure.errorCode)
-        assertEquals(1, reads)
-        assertEquals(0, journal.recoverySnapshot().unknownCount)
     }
 
     @Test fun deferredReplayCannotReplaceAnInFlightWriteReceipt() = runBlocking {

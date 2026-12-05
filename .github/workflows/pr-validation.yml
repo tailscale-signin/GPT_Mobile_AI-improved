@@ -194,6 +194,7 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionReAdmitsItsOmittedPrActionBeforeReadingTheNextNativePages' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredRunnerAndEvidenceBookResumeTheirExactNativeInventoryPages' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionMaterializesItsAuthorizedPrActionWithoutGenericPreflight' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionResumesPrHistoryOutsideItsInitialExecutorInventory' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerRetryAccountingTest.interruptedOriginalReadRestoresItsBoundRetryDebtBeforeAnyPhysicalRequest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerRetryAccountingTest.retainedRetryRefusalPreservesWhetherThisInvocationAlreadyStartedAPhysicalRead' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerChildIsolationTest.nestedChildSchedulingKeepsUnknownOperationsBehindFailedPrerequisites' \

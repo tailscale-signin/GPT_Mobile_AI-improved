@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -115,13 +116,16 @@ class ToolExecutionContractIdentityTest {
 
     @Test fun aLaterPresentationFailureCannotOverwriteAnObservedContractRejection() = runBlocking {
         var currentDefinition = AgentToolDefinition("read_page", "Read", schema)
-        var afterPreparation = false
-        var definitionReads = 0
+        var changedSchemaInspected = false
+        var presentationFailed = false
         var executions = 0
         val backend = object : AgentTool {
             override val definition: AgentToolDefinition
                 get() {
-                    if (afterPreparation && ++definitionReads > 2) throw IOException("Definition unavailable after rejection")
+                    if (changedSchemaInspected) {
+                        presentationFailed = true
+                        throw IOException("Definition unavailable after rejection")
+                    }
                     return currentDefinition
                 }
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
@@ -131,11 +135,22 @@ class ToolExecutionContractIdentityTest {
         }
         val bounded = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2)).bind(backend) as PreparableAgentTool
         val prepared = bounded.prepareExecution("rejected", Json.parseToJsonElement("""{"page":1}""").jsonObject)
-        currentDefinition = currentDefinition.copy(inputSchema = Json.parseToJsonElement("""{"type":"object","required":["new_field"]}""").jsonObject)
-        afterPreparation = true
+        val replacement = Json.parseToJsonElement("""{"type":"object","required":["new_field"]}""").jsonObject
+        // Arm the later failure when the changed schema is actually inspected,
+        // independently of metadata lookups during execution preflight.
+        currentDefinition = currentDefinition.copy(
+            inputSchema = JsonObject(object : Map<String, JsonElement> by replacement {
+                override val entries: Set<Map.Entry<String, JsonElement>>
+                    get() {
+                        changedSchemaInspected = true
+                        return replacement.entries
+                    }
+            })
+        )
         val result = prepared()
         assertEquals(0, executions)
-        assertTrue(definitionReads > 2)
+        assertTrue(changedSchemaInspected)
+        assertTrue(presentationFailed)
         assertEquals("TOOL_CONTRACT_CHANGED", result.errorCode)
         assertFalse(result.dispatched)
         val chain = result.executionReceipt?.get("tool_contract_chain") as JsonArray

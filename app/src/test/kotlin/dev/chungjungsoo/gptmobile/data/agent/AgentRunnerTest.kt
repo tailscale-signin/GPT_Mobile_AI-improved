@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -149,28 +150,39 @@ class AgentRunnerTest {
     }
 
     @Test fun adaptiveReadFeedbackSurvivesRoundsAndResetsForNextCollection() = runBlocking {
-        val reader = tool("github_read") { id, _ ->
-            AgentToolResult(id, ToolResultContent.Text("source receipt"), isError = id == "read-1", errorCode = if (id == "read-1") "REMOTE_UNAVAILABLE" else null)
-        }
-        fun provider(): AgentProviderSession {
-            var round = 0
-            return session { _, _ ->
-                flow {
-                    round++
-                    if (round <= 2) {
-                        emit(toolCall("read-$round", "github_read", buildJsonObject { put("path", "source-$round.kt") }))
-                    } else {
-                        emit(ProviderEvent.TextDelta("Finished checking the independent source."))
+        for ((failure, expected) in listOf("GITHUB_TRANSIENT_SERVER" to listOf(5, 2), "REMOTE_UNAVAILABLE" to listOf(5, 5))) {
+            val laneWindows = mutableListOf<Int>()
+            val unrelatedWindows = mutableListOf<Int>()
+            lateinit var reader: AgentTool
+            reader = tool("github_read") { id, arguments ->
+                val window = requireNotNull(currentCoroutineContext()[AdaptiveBatchScope]).window
+                laneWindows += window.capacity(toolExecutionLane(toolCall(id, "github_read", arguments), reader))
+                unrelatedWindows += window.capacity("independent-service")
+                AgentToolResult(id, ToolResultContent.Text("source receipt"), isError = id == "read-1", errorCode = failure.takeIf { id == "read-1" })
+            }
+            fun provider(): AgentProviderSession {
+                var round = 0
+                return session { _, _ ->
+                    flow {
+                        round++
+                        if (round <= 2) {
+                            emit(toolCall("read-$round", "github_read", buildJsonObject { put("path", "source-$round.kt") }))
+                        } else {
+                            emit(ProviderEvent.TextDelta("Finished checking the independent source."))
+                        }
+                        emit(ProviderEvent.Completed)
                     }
-                    emit(ProviderEvent.Completed)
                 }
             }
-        }
-        val runner = AgentRunner(AgentRunLimits(maxRounds = 3, maxToolCalls = 4, maxConcurrentTools = 5))
-        repeat(2) {
-            val starts = runner.run(provider(), listOf(reader)).toList().filterIsInstance<AgentRunEvent.BatchProgress>()
-                .map { it.progress }.filter { it.completed == 0 && it.active == 0 }
-            assertEquals(listOf(5, 2), starts.map { it.concurrency })
+            val runner = AgentRunner(AgentRunLimits(maxRounds = 3, maxToolCalls = 4, maxConcurrentTools = 5))
+            repeat(2) {
+                laneWindows.clear()
+                unrelatedWindows.clear()
+                val events = runner.run(provider(), listOf(reader)).toList()
+                assertEquals(expected, laneWindows)
+                assertEquals(listOf(5, 5), unrelatedWindows)
+                assertEquals(listOf("read-1", "read-2"), events.filterIsInstance<AgentRunEvent.ToolFinished>().map { it.call.callId })
+            }
         }
     }
 

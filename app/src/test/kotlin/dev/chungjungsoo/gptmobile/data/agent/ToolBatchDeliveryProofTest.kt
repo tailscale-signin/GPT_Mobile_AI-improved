@@ -446,12 +446,17 @@ class ToolBatchDeliveryProofTest {
     }
 
     @Test fun malformedPersistedProofIsRejectedBeforeReconstruction() = runBlocking {
-        val file = File.createTempFile("delivery-proof", ".json").apply { delete() }
+        val directory = kotlin.io.path.createTempDirectory("delivery-proof").toFile()
+        val file = File(directory, "checkpoint.json")
         try {
             val original = result()
             val journal = stored(file, original)
             val digest = ToolResultDeliveryProof.digest(original.content)
             journal.markConsumed(setOf(original.callId), mapOf(original.callId to digest))
+            // Corrupt the authoritative state, after its retained transitions
+            // have been committed to the snapshot and the journal rotated.
+            journal.compact()
+            assertEquals(digest, ToolBatchCheckpoint(file, "same-grant").recoverySnapshot().deliveredResultDigests[original.callId])
             val valid = Json.parseToJsonElement(file.readText()).jsonObject
             val proofs = listOf(
                 buildJsonObject { put(original.callId, "not-a-digest") },
@@ -478,7 +483,7 @@ class ToolBatchDeliveryProofTest {
                 assertTrue(runCatching { ToolBatchCheckpoint(file, "same-grant").recoverySnapshot() }.isFailure)
             }
         } finally {
-            file.delete()
+            directory.deleteRecursively()
         }
     }
 

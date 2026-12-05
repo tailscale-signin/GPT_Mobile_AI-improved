@@ -251,4 +251,19 @@ class AgentRunnerRetryAccountingTest {
             assertEquals(JsonPrimitive("FAILED"), identity["outcome"])
         }
     }
+    @Test fun budgetBoundRetryRefusalWithoutOperationEvidenceKeepsDispatchConservative() = runBlocking {
+        val reader = object : AgentTool, ApprovedReadOnlyAgentTool {
+            override val definition = AgentToolDefinition("read", "Approved read", JsonObject(emptyMap()))
+            override val approvedReadOnly = true
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
+                throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("No invocation-local attempt evidence is available")
+        }
+        val result = ToolExecutionBudget(AgentRunLimits()).bind(reader).execute("read-call", JsonObject(emptyMap()))
+        assertEquals("RETRY_ALLOWANCE_EXHAUSTED", result.errorCode)
+        assertTrue(result.isError)
+        assertTrue(result.dispatched)
+        val identity = (result.executionReceipt?.get("tool_contract_chain") as JsonArray).last().jsonObject
+        assertEquals(JsonPrimitive(true), identity["dispatched"])
+        assertEquals(JsonPrimitive("FAILED"), identity["outcome"])
+    }
 }

@@ -83,11 +83,14 @@
     ]
   },
   "delivery": {
-    "draft": true,
+    "draft": false,
     "pushed_commit": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
     "merged_commit": null,
     "release_url": null,
-    "latest_completed_followup_push": "562b8c9726dd73d80b964c92babcecb68f39798c"
+    "latest_completed_followup_push": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+    "initial_delivery_was_draft": true,
+    "last_observed_remote_head": "3fbda30c742524bfda990e972cad7ebefb50f683",
+    "draft_observation": "Another worker marked the shared PR ready; qualification remains blocked until all exact-head checks pass."
   },
   "integrated_concurrent_commits": [
     "94cf1da65e46d116276eb7d3384294c56306b54b",
@@ -109,7 +112,16 @@
     "b4df501b2fc9402c36fc4cd1218816ffbd828a50",
     "8c7f42604c73159bbd208aaefc98100fd2d59465",
     "26744d40b86af0164cdce66336261545056cf9bb",
-    "cb02683af30e3fcd0e9111a040b403f462098774"
+    "cb02683af30e3fcd0e9111a040b403f462098774",
+    "fe1558ab20fecaf916d56212f0b551e9f3cec739",
+    "34fe3a0e7c947c73d4a0fd99780488c912a5cd16",
+    "12638d8f435820d0ea4e9500ae10067423c6f946",
+    "f10b7a5d0a49f97ba0329575be8b4c2be5b2007a",
+    "639f013ef8179536a8f9689f63517c68320ab6db",
+    "e165371b1405b7e69a2bd40d45c37ae1bc19e68e",
+    "4cf290f9b4f0823d5f3cafd6e9f3f051f10c489c",
+    "f865d3222b3bc935f27eb2465733579bec3bd89b",
+    "3fbda30c742524bfda990e972cad7ebefb50f683"
   ],
   "local_validation": {
     "root_jvm_tests": 29,
@@ -234,6 +246,186 @@
       "omission_subtests": 124,
       "result": "passed",
       "scope": "Actual package runtime tests using locked Gateway dependencies; mandatory closure omissions fail before runtime composition."
+    },
+    "provider_journal_fixture": {
+      "base": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "commit": "ee4ca400ffbeec26b43cdf7bd8007951c76a86d6",
+      "negative_control": {
+        "tests": 5,
+        "failures": 5
+      },
+      "positive_control": {
+        "tests": 5,
+        "failures": 0,
+        "boundary_variants": 9
+      },
+      "repair": "Compact actual durable state before editing a stored projection; replace snapshot, journal and committed head together when testing an altered journal boundary.",
+      "assertions": "Original exact identity, result semantics, projection, legacy compatibility, no redispatch and unknown-outcome assertions are preserved.",
+      "scope": "Whole actual checkpoint, transition journal, provider checkpoint binding and failure classes; five source-copied tests with declared Android and unused integration ports. Full Android execution remains pending."
+    },
+    "dynamic_continuation_fixture": {
+      "tests": 24,
+      "result": "passed",
+      "repair": "Retain one admitted native context exchange so the dynamic-only restored session exercises protected continuation without becoming a fresh empty-history turn.",
+      "assertions": "Exact PR calls, native pages 17 through 20, one discovery, no provider reopening and no errors remain asserted.",
+      "scope": "Actual source filter/preparation methods and protected wrapper cases with declared ports; full Android execution remains pending."
+    },
+    "rejection_fixture_repairs": {
+      "base_sha": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "production_edits": false,
+      "fixed_host_tests": 12,
+      "baseline_expected_failures": {
+        "checkpoint": 1,
+        "contract_and_privacy": 2
+      },
+      "findings": {
+        "privacy": "The validator source digest contains 42. Assert exact permitted hashes and absence of raw argument value in every other diagnostic field.",
+        "approval": "The old synthetic interrupted CI read lacked original retry identity/debt. Persist real retry scope inside the fresh dispatch claim and assert the resumed physical request is attempt 2 before unchanged approval assertions.",
+        "delivery_proof": "The old fixture corrupted a stale snapshot that the retained journal legitimately superseded. Compact first, verify intact reopening, then retain all original corruption rejection cases.",
+        "contract": "The old third-getter exception occurred during physical precheck, before contract rejection. Arm the injected later exception when replacement schema bytes are inspected; preserve no dispatch, exact rejection, and chain assertions."
+      },
+      "boundaries": [
+        "Actual ToolBatchCheckpoint, DurableTransitionJournal, ToolResultDeliveryProof and GitHubRetryAllowance compiled/executed with filesystem AtomicFile host adapter; no Android atomic-file implementation qualification.",
+        "Actual public rejection receipt builder, recursive contract validator, hash helpers, contract identity/fingerprint and whole ToolContractIdentityTest executed. Provider-facing message/correction paths excluded through named ports.",
+        "Contract test phase ordering is an exact-source boundary probe with whole fixture body and named budget-class substitution; full ToolExecutionBudget is not executed locally.",
+        "Full AgentRunner approval publication and complete four test classes remain hosted qualification. No memory gate was changed."
+      ],
+      "source_hashes": {
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentDiagnosticsTest.kt": "a6a9508815cafb3eb867119d522f636344c334f4f7be2fd6fd0970912557c241",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpointTest.kt": "73e5303e8ae9930190092248b8aa3e0735db77f9b2a11f50d2d1c254856bd84d",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchDeliveryProofTest.kt": "2e3b9043235ca033bbd96983e694af53e168ab8270fd955d7c0d456577a6eada",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt": "624715ebdaab39e2cdc973dee078ce60f0d0bc04895633b3a29211e85dbe11d9"
+      },
+      "source_commit": "f43469c3d45604865be398c5cbf88ad44611d71b"
+    },
+    "agent_budget_repairs": {
+      "base": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "commit": "e84fb80b0d4210c3182e4eb261baa104248371f4",
+      "causes": {
+        "capacity": "Invalid fixture inputSchema used invocation data; bounded compiler rejects operation_id as unsupported schema keyword before dispatch.",
+        "adaptive": "Global progress concurrency no longer represents per-service capacity; REMOTE_UNAVAILABLE is not an observed congestion signal.",
+        "retry": "Budget-owned executor catches GitHubRetryAllowanceExhausted generically and falsely labels a refused recovery attempt READ_FAILED/dispatched=true."
+      },
+      "fix": "Typed replayable-read retry catch preserves invocation scope claims and earlier receipt facts; updates three fixture classes without changing budgets.",
+      "proof": {
+        "host_tests": 10,
+        "host_scope": "Whole real checkpoint/journal/retry ledger/scheduler/compiled contracts and contract identity. Exact typed ToolExecutionBudget catch and pre-fix generic fallback in declared outer-budget/telemetry/output ports. Does not execute complete AgentRunner or Android.",
+        "negative_control_retry_failures": 5,
+        "negative_control_schema_failures": 1,
+        "minimum_source_result_bytes": 256,
+        "original_five_restored_retry_variants_unchanged": true,
+        "all_capacity_assertions_unchanged": true,
+        "source_hashes_current": true,
+        "ktlint_format_exit": 0,
+        "diff_check_exit": 0,
+        "canonical_fast": "CI policy passed; stopped because generated repository references are stale. Root owns regeneration.",
+        "android_compile": "Not run: required full Android memory gate remains UNKNOWN; exact-head CI required.",
+        "ktlint_check_exit": 0
+      },
+      "regressions": [
+        "interruptedOriginalReadRestoresItsBoundRetryDebtBeforeAnyPhysicalRequest (unchanged five restoration/debt cases)",
+        "retainedRetryRefusalPreservesWhetherThisInvocationAlreadyStartedAPhysicalRead (expanded bound/unbound \u00d7 prior/no prior claim)",
+        "budgetBoundRetryRefusalWithoutOperationEvidenceKeepsDispatchConservative (new)",
+        "adaptiveReadFeedbackSurvivesRoundsAndResetsForNextCollection (actual lane + unrelated lane + domain failure)",
+        "All original AgentCapacityReplanTest assertions (declared fixture schema repaired)"
+      ],
+      "files": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt": "93b7d3cacd29ad45cc24e4a457e1d63948346f14c77a4f16baa3101c0e10bc65",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentCapacityReplanTest.kt": "1f5453275f3903adebd684f203ef764d16d5aef48d918c8dd7c5294b7bcc5958",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerRetryAccountingTest.kt": "9cae6aa7ab28deed05392e2ac9f797f05e8f60b52cfdc67b3f6bf8f9ab65d6d9",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt": "5e5f6b47fa564ffe53ac8df216692cbcc133650df8cb0bb44a35ad4177b2cd59"
+      }
+    },
+    "compose_scroll_scheduler": {
+      "base": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "source_commit": "ffdeb3f6701ef5e1459bc386849710f86608dd4d",
+      "changed_test_files": 16,
+      "change": "Import the scheduler-aware v2 createComposeRule for fixtures already supplying StandardTestDispatcher. Every other test byte and assertion is unchanged.",
+      "positive_control": "Actual recovery dialog renders, scrolls and passes settings/no-retry assertions in 6.282 seconds.",
+      "negative_control": "Legacy rule stalls on the same actual scrolling assertions until the 35-second owned host-process diagnostic bound. The simpler unscrolled dialog passes both rules.",
+      "scope": "Actual complete CombinedFailuresDialog, ProfileRecoveryControls, AppGlassSurface, ChatRuntimeHealth and ExecutionRecoveryGuidance plus verbatim selected UI rendering/scroll/click assertions. Ticker and fading helpers are exact production excerpts. Real Compose1.12.1, Material3 1.4.0, AndroidX and Robolectric API34. Explicit fixture ports supply the already-classified capacity failure DTO, inert upstream health streams, absent glass host, icon artwork, platform/reasoning DTOs, activity registration and AAR resource ID constants. Does not compile full app, ViewModel, Room/Hilt or canonical failure classifier.",
+      "verification": "All sixteen changed files pass ktlint and diff check; no extra ExperimentalTestApi opt-in, suppressions, repository deadline or selector change. Full hosted suite pending.",
+      "release_scope": "Eleven newly changed test paths added explicitly to the bounded release scope; existing version, disclosure, required workflows and publication targets unchanged."
+    },
+    "hosted_repairs_before_concurrent_merge": {
+      "commit": "57002084c09381b65ffb476009438415c60d7357",
+      "tree": "a2c9ddd4104592d3eaa51d7713a6189cca08cb42",
+      "tests_reported": 1229,
+      "conditional_skips": 7,
+      "result": "passed",
+      "regex_errors": 0,
+      "resources": "passed",
+      "scope": "Host repository gate only; branch advanced before delivery and combined revision requires a fresh gate."
+    },
+    "filtered_history_continuation": {
+      "base": "3fbda30c742524bfda990e972cad7ebefb50f683",
+      "new_test": "restoredSessionResumesPrHistoryOutsideItsInitialExecutorInventory",
+      "fixed_tests": 26,
+      "negative_control": {
+        "change": "Remove only incoming completedExchanges fresh-task guard",
+        "tests": 26,
+        "expected_failures": 1,
+        "failure": "omittedPrOnlyHistoryKeepsItsProtectedLookupWithoutFreshCapabilityWork"
+      },
+      "preserved_assertions": [
+        "one catalog snapshot lookup for restored scenarios",
+        "exact retained PR action and arguments",
+        "only native pages17\u201320",
+        "no provider call before protected action",
+        "exhausted budget blocks acquisition",
+        "unsettled operation blocks continuation"
+      ],
+      "host_boundaries": [
+        "Exact incoming restore filtering and fresh-capability predicate executed",
+        "Exact protected session required-action hook and Runner admission/selection/automatic-read ordering executed",
+        "Current action projection and whole ProviderGenerationAdmissionSession plus its test class executed",
+        "Evidence/planner/storage/transport/classifier dependencies are explicitly named ports; full AgentRunner, native page acquisition and complete GitHubReviewContinuationTest remain hosted qualification",
+        "No local Android compile or memory gate changes"
+      ],
+      "source_hashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "80715ceb7d0c331fee8f347d83d870f505027d52dc994f7e6c1de3a1d600b7ff",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt": "e3fe20dc78ed9d5e90e05cb9a194008d8e31e9cefd11c1f62588e05fe43b497d",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewContinuationTest.kt": "fa0a333dda39d027f22458ac646d4b8c813ed8fb690abdaa3d87295b10d5a817"
+      },
+      "source_commit": "9896baab4c979609b156607cbe0b8e0615e03136"
+    },
+    "concurrent_retry_reconciliation": {
+      "repo": "tailscale-signin/GPT_Mobile_AI-improved",
+      "base": "3fbda30c742524bfda990e972cad7ebefb50f683",
+      "head_rechecked": "3fbda30c742524bfda990e972cad7ebefb50f683",
+      "branch": "work/top-ten-retry-reconcile",
+      "changes": "Exactly incoming late handler, plus guarded invocation retry/cooldown receipt metadata. Earlier standalone typed handler removed by selecting this whole source. Incoming physical-failure counter semantics retained.",
+      "source_sha256": "239c2bbe3053fa56daf4c782187a9f9072a12ed432a545950288416a9c2fd9d5",
+      "verification": {
+        "host_passed": 11,
+        "negative_retained_guard_failures": 1,
+        "negative_retry_receipt_failures": 2,
+        "ktlint": 0,
+        "diff_check": 0,
+        "canonical_fast": "CI policy passed, expected stale repository references block further checks; root regenerates combined tree.",
+        "android": "Full Android memory gate UNKNOWN; no bypass; exact-head CI required.",
+        "minimum_result_bytes": 256,
+        "checkpoint": "Actual journal/checkpoint preserves original interrupted dispatchedCount=1 after refused recovery and reopen.",
+        "physical_failure_count": "Zero for zero admitted claims; one for a refused continuation after a successful current claim.",
+        "source_hashes_match": true,
+        "release_scope": "Explicitly include the repaired AgentCapacityReplanTest schema fixture; all existing assertions, allowed-path bounds, workflows and scoped limitations remain unchanged."
+      },
+      "scope": "Whole actual retry ledger, checkpoint/journal, scheduler and compiled contracts/identity. Exact production retained-observation guard plus late failure classification/enrichment compiled in an explicit outer-budget/telemetry/output adapter. Authority helpers accept only the typed retry fixtures; full Runner, Android lifecycle, and shared-budget finalizer not executed. Capacity schema comes from preserved committed e84 fixture.",
+      "evidence": {
+        "positive": "host/output/junit.log",
+        "negative_guard": "host/negative-retention/tests.log",
+        "negative_receipt": "host/negative-receipt/tests.log",
+        "sources": "host/output/manifest.json"
+      },
+      "commit": "06eb35b022802e9be7f019636e766a3ad700acbc"
+    },
+    "combined_code_fast": {
+      "commit": "f56514320923bca313b7627a9264e8c041f74521",
+      "tree": "be9b51da14b8c27f5ebca292b13e2038f78fae5f",
+      "tests_reported": 1229,
+      "conditional_skips": 7,
+      "result": "passed",
+      "scope_followup": "Exact scope check identified the changed AgentCapacityReplanTest path missing from the release manifest; add that single test path, then recheck the complete candidate."
     }
   },
   "integrated_feature_commits": [
@@ -255,6 +447,66 @@
       "observed": "CompileDebugKotlin rejected three calls to a missing followAcceptedTurn helper",
       "repair": "Preserve concurrent direct-call compilation repair and guard the three calls so historical windows return to 40, while an expanded current tail retains its bounded window",
       "tests": "Two accepted-persistence/coordinator Robolectric regressions added; hosted execution pending"
+    },
+    {
+      "head": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+      "tree": "c331449d54c6472b39f4e180800a7f05ecae66e3",
+      "base_branch": "main",
+      "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+      "local_branch": "work/top-ten-performance",
+      "run": 47494297430,
+      "job": 145593891007,
+      "observed": "Windows/Python 3.13: ten test cleanup errors retain jobs.db handles; shared Unicode schema fixture misdecodes under the default Windows encoding. Linux Gateway matrix passed.",
+      "intent": "Repair explicit fixture connection ownership and UTF-8 contract loading without suppressing cleanup errors or weakening contract assertions. Preserve concurrent commits and requalify the resulting head.",
+      "status": "fixture_repairs_integrated_pending_exact_head_hosted_verification",
+      "second_affected_job": 145593891080,
+      "unicode_validation": {
+        "negative_control": "One unicode_length assertion fails when the unmodified fixture loader uses simulated Windows CP1252 as its default encoding",
+        "repair": "Read the shared contract fixture explicitly as UTF-8",
+        "positive_control": "All 11 ScalabilityAdmissionTests pass under the same simulated Windows default",
+        "scope": "Actual existing Python behavioral tests; Windows hosted requalification pending"
+      },
+      "sqlite_validation": {
+        "negative_control": "A strong-reference handle tracker reproduces all ten original Windows cleanup failures; incoming partial correction leaves one trigger connection open.",
+        "positive_control": "All 60 affected actual Python tests pass with every connection explicitly closed; all 206 assertion calls preserved.",
+        "integration": "Concurrent changes through f865d3222b3bc935f27eb2465733579bec3bd89b close all eleven contexts. Root removes the two added garbage-collection workarounds.",
+        "scope": "Actual journal, shutdown, streaming history and engineering-memory tests with a host handle tracker; Windows hosted requalification pending."
+      }
+    },
+    {
+      "head": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+      "run": 47494297459,
+      "job": 145593828458,
+      "observed": "Sixteen Android test assertions failed before the audit run was cancelled. Cancellation does not establish a passing suite.",
+      "groups": {
+        "AgentCapacityReplanTest": 4,
+        "AgentRunnerRetryAccountingTest": 1,
+        "AgentRunnerTest": 1,
+        "GitHubProviderJournalRecoveryTest": 5,
+        "ToolArgumentDiagnosticsTest": 1,
+        "ToolBatchCheckpointTest": 1,
+        "ToolBatchDeliveryProofTest": 1,
+        "ToolExecutionContractIdentityTest": 1,
+        "GitHubReviewContinuationTest": 1
+      },
+      "status": "all_sixteen_observed_assertion_repairs_integrated_pending_hosted_execution"
+    },
+    {
+      "head": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+      "run": 47494297433,
+      "job": 145594734012,
+      "observed": "Packaged ChatScreenContent has 16767 DEX code units, exceeding the unchanged 16383 warning gate by 384. APK compilation succeeded.",
+      "repair": "Preserve concurrent ChatModelSettingsDialog extraction in 4cf290f9b4f0823d5f3cafd6e9f3f051f10c489c; source comparison confirms the dialog body, effects and callbacks retain behavior.",
+      "status": "fresh_packaged_measurement_pending"
+    },
+    {
+      "head": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+      "run": 47494297420,
+      "job": 145597245055,
+      "observed": "Early Android regression stage timed out at its unchanged 540-second deadline after five ChatViewModelStartup cases passed. The two observed assertion failures are the separately tracked retry and continuation cases.",
+      "status": "scroll_scheduler_repair_integrated_pending_hosted_execution",
+      "constraint": "Preserve deadline, selectors, full unfiltered rerun and coverage gates.",
+      "repair": "Real Compose/Robolectric reproduction isolates performScrollTo with legacy StandardTestDispatcher rule. Sixteen matching fixtures now import scheduler-aware v2 rule; all assertions unchanged."
     }
   ]
 }

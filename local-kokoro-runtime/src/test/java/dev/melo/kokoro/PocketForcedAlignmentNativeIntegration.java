@@ -222,11 +222,33 @@ public final class PocketForcedAlignmentNativeIntegration {
             for (int shift : new int[]{-fixture.wave.rate / 50, fixture.wave.rate / 50}) {
                 int start = Math.max(0, Math.min((before[0] + before[1]) / 2 + shift, firstRequired[0] - fixture.wave.rate / 100));
                 int stop = Math.min(fixture.wave.samples.length, Math.max((after[0] + after[1]) / 2 + shift, lastRequired[1] + fixture.wave.rate / 100));
+                int initialStart = start, initialStop = stop;
                 Wave window = new Wave(Arrays.copyOfRange(fixture.wave.samples, start, stop), fixture.wave.rate);
                 var result = model.alignNeighborhood(window.samples, window.rate, known.tokens, known.owners,
                     1, known.words.length - 1);
+                boolean widened = false;
+                if (!result.status.equals("ALIGNED")) {
+                    // Match the production worker's bounded recovery: a rejected
+                    // rolling window may borrow more of its already-known neighbor
+                    // words, but never more than 500 ms at either edge.
+                    int allowance = fixture.wave.rate / 2;
+                    int widenedStart = Math.max(0, Math.min(start,
+                        Math.max(start - allowance, before[0] + shift)));
+                    int widenedStop = Math.min(fixture.wave.samples.length, Math.max(stop,
+                        Math.min(stop + allowance, after[1] + shift)));
+                    if (widenedStart < start || widenedStop > stop) {
+                        start = widenedStart;
+                        stop = widenedStop;
+                        window = new Wave(Arrays.copyOfRange(fixture.wave.samples, start, stop), fixture.wave.rate);
+                        result = model.alignNeighborhood(window.samples, window.rate, known.tokens, known.owners,
+                            1, known.words.length - 1);
+                        widened = true;
+                    }
+                }
                 records.add("{\"sourceWav\":" + json(fixture.path.getFileName().toString())
+                    + ",\"initialSourceStartFrame\":" + initialStart + ",\"initialSourceEndFrame\":" + initialStop
                     + ",\"sourceStartFrame\":" + start + ",\"sourceEndFrame\":" + stop
+                    + ",\"contextExpansionFrames\":" + (widened ? Math.max(initialStart - start, stop - initialStop) : 0)
                     + ",\"firstRequiredSourceWord\":" + first + ",\"endRequiredSourceWord\":" + end
                     + ",\"knownSourceWords\":" + known.words.length + ",\"windowShiftFrames\":" + shift
                     + ",\"result\":" + record("rolling_known_source", result, required) + "}");
@@ -518,32 +540,3 @@ public final class PocketForcedAlignmentNativeIntegration {
                     String[] changed = fixture.text.split("\\s+");
                     changed[changed.length / 2] = "banana";
                     Target wrongWord = target(String.join(" ", changed), vocabulary);
-                    var result = align(model, fixture.wave, wrongWord);
-                    rejected(result, "TEXT_MISMATCH");
-                    controls.add(record("single_word_substitution_" + fixture.language + "_" + fixture.path.getFileName(), result, wrongWord));
-                }
-                model.close();
-                model.close();
-                try { align(model, firstFixture.wave, firstFixture.target); throw new AssertionError("Closed model accepted work"); }
-                catch (PocketForcedAlignment.Failure failure) {
-                    require(failure.code.equals("CAPTION_ALIGNMENT_CLOSED"), "Closed model returned an unexpected failure");
-                }
-            } finally {
-                Files.createDirectories(receipt.toAbsolutePath().getParent());
-                Files.writeString(receipt, "{\n\"scope\":\"CPU_HOST_PRODUCTION_JNI_KNOWN_TEXT_CTC\",\n"
-                    + "\"physicalDeviceQualified\":false,\n\"manuallyAnnotatedBoundaryAccuracyMeasured\":false,\n"
-                    + "\"boundaryMeaning\":\"Known-text CTC target-state occupancy on a learned 20ms grid; not sample-accurate ground truth\",\n"
-                    + "\"runtime\":" + json(PocketForcedAlignment.RUNTIME_ID) + ",\n\"singleResidentModel\":true,\n"
-                    + "\"modelSha256\":" + json(digest(modelPath))
-                    + ",\n\"vocabularySha256\":" + json(digest(vocabularyPath))
-                    + ",\n\"modelLoadMicros\":" + loadMicros + ",\n\"records\":[" + String.join(",\n", records)
-                    + "],\n\"controls\":[" + String.join(",\n", controls)
-                    + "],\n\"rollingNeighborhoods\":[" + String.join(",\n", rolling)
-                    + "],\n\"timingComparisons\":[" + String.join(",\n", comparisons)
-                    + "],\n\"sourceDomainProjection\":[" + String.join(",\n", projectionChecks) + "]\n}\n");
-            }
-        }
-        System.out.println("PASS: " + fixtures.size() + " provided references, warm reuse, mismatch, silence, "
-            + "known-source rolling windows, source-domain timing, cancellation recovery and closed-handle checks.");
-    }
-}

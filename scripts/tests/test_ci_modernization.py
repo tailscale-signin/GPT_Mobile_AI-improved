@@ -145,6 +145,12 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.agent.GitHubFreshProgressRunnerTest',
             'dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecordTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubClaimRepairTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubReviewWaveSessionTest',
+            'dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelopeTest',
+            'dev.chungjungsoo.gptmobile.data.voice.KokoroSilentWarmupTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecoveryActionsTest',
+            'dev.chungjungsoo.gptmobile.util.ApiStateOutputPublicationTest',
             'dev.chungjungsoo.gptmobile.data.voice.PocketCompiledOptionsTest',
             'dev.chungjungsoo.gptmobile.data.workspace.ProtectedDiagnosticProjectionTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest',
@@ -187,6 +193,14 @@ class WorkflowPolicyTest(unittest.TestCase):
         for name in expected:
             self.assertTrue((SCRIPTS.parent / 'app/src/test/kotlin' / (name.replace('.', '/') + '.kt')).is_file(), name)
         method_selectors = {
+            'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.restoredAdmissionOnlyProjectionCannotEstablishFullPageDelivery',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolBatchDeliveryProofTest.stagedNotesChooseJournalBytesAndRejectChangedProjectionsWithoutPartialConsumption',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubAuditEvidenceTest.missingBaselineStopsTheProviderAndReviewProbeAfterIdentityReads',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceElaborationTest.subjectAndSourceActivityRemainDistinctFromProvenFindings',
+            'dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest.nativeToolProgressAfterGatewayTelemetryReplacesStalePreflightSummary',
+            'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest.failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest',
+            'dev.chungjungsoo.gptmobile.data.voice.PocketForcedCaptionIntegrationTest.warmReuseReadsActualLanguageAfterEverySuccessfulVoiceChange',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ProfileRecoveryPresentationTest.schemaCapacityRecoveryShowsItsReasonAndOpensOnlyTheOwningSettings',
             'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTest.mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch',
             'dev.chungjungsoo.gptmobile.data.agent.ProgressiveLateBoundToolTest.optionalPlannerCannotEvictAnExplicitPrimaryToolAtTheEndOfAFullWindow',
             'dev.chungjungsoo.gptmobile.data.agent.ToolReplayDeliveryRunnerTest.nearBoundaryAnnotatedReplayKeepsPendingErrorConsumptionAndEveryJournaledBody',

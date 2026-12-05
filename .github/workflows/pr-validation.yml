@@ -180,6 +180,20 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubFreshProgressRunnerTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecordTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubClaimRepairTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewWaveSessionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.restoredAdmissionOnlyProjectionCannotEstablishFullPageDelivery' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolBatchDeliveryProofTest.stagedNotesChooseJournalBytesAndRejectChangedProjectionsWithoutPartialConsumption' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubAuditEvidenceTest.missingBaselineStopsTheProviderAndReviewProbeAfterIdentityReads' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceElaborationTest.subjectAndSourceActivityRemainDistinctFromProvenFindings' \
+            --tests 'dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest.nativeToolProgressAfterGatewayTelemetryReplacesStalePreflightSummary' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelopeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest.failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.KokoroSilentWarmupTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.voice.PocketForcedCaptionIntegrationTest.warmReuseReadsActualLanguageAfterEverySuccessfulVoiceChange' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ProfileRecoveryPresentationTest.schemaCapacityRecoveryShowsItsReasonAndOpensOnlyTheOwningSettings' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecoveryActionsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.util.ApiStateOutputPublicationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTest.mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveLateBoundToolTest.optionalPlannerCannotEvictAnExplicitPrimaryToolAtTheEndOfAFullWindow' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolReplayDeliveryRunnerTest.nearBoundaryAnnotatedReplayKeepsPendingErrorConsumptionAndEveryJournaledBody' \

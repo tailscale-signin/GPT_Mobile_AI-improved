@@ -13,6 +13,7 @@
 
 ## Adaptive evidence execution
 
+- Check the repaired Android failure cases and new review-wave integration cases in the bounded early validation step, followed by the complete unit suite and coverage gates. Keep per-profile readiness exports and concrete baseline recovery under explicit assertions.
 - Alternate bounded, revision-pinned source waves with evidence synthesis. Admit every read against verification and cleanup reserves, scale source windows to context, and preserve a no-tools reasoning path when acquisition is exhausted.
 - Use retained search and symbol locations, paired before/after hunks and related tests to inspect relevant implementation bodies. Use smaller header probes when metadata is absent and retain failed exact cursors without automatic repeat loops.
 - Query encrypted retained Gateway evidence with scoped filters and authenticated snapshot cursors. Recover dependency proof beyond the recent workspace context while rechecking source, policy, patch and actual behavior-test outcomes.

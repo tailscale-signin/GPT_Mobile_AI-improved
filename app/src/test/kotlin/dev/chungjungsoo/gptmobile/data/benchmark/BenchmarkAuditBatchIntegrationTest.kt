@@ -114,17 +114,19 @@ class BenchmarkAuditBatchIntegrationTest {
             assertFalse(failed.readiness.ready)
             assertEquals(50, completed.samples.size)
             assertEquals(plan, completed.caseManifest)
-            assertTrue(completed.readiness!!.ready)
-            assertEquals(schemaDigests, completed.readiness.schemaModes.keys)
-            val probesBySchema = completed.readiness.probes.groupBy { it.schemaDigest }
+            val readiness = checkNotNull(completed.readiness)
+            assertTrue(readiness.ready)
+            assertEquals(schemaDigests, readiness.schemaModes.keys)
+            val probesBySchema = readiness.probes.groupBy { it.schemaDigest }
             assertEquals(schemaDigests, probesBySchema.keys)
             probesBySchema.values.forEach { probes ->
                 assertEquals(3, probes.size)
                 assertEquals(3, probes.map { it.id }.distinct().size)
                 assertTrue(probes.all { it.passed && it.state == "TERMINAL" && it.sample?.outcome == BenchmarkOutcome.PASSED })
+                assertTrue(probes.all { it.sample?.terminalReceived == true })
             }
             val expectedSuccessfulProbes = 3 * schemaDigests.size
-            assertEquals(expectedSuccessfulProbes, completed.readiness.probes.size)
+            assertEquals(expectedSuccessfulProbes, readiness.probes.size)
             assertEquals(BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1, completed.executionPolicy)
             val backup = Json { ignoreUnknownKeys = true }.decodeFromString<BenchmarkBackupPayload>(store.exportJson())
             val attempts = backup.attempts.filter { it.runId == completed.id }
@@ -137,6 +139,8 @@ class BenchmarkAuditBatchIntegrationTest {
             }
             assertEquals(50, backup.attempts.size)
             assertTrue(failed.samples.all { it.dispositionOnly && it.attemptId == null })
+            assertEquals(failed.readiness.probes, backup.runs.single { it.id == failed.id }.readiness?.probes)
+            assertEquals(readiness.probes, backup.runs.single { it.id == completed.id }.readiness?.probes)
             assertEquals(expectedSuccessfulProbes + failed.readiness.probes.size, backup.runs.sumOf { it.readiness?.probes?.size ?: 0 })
             assertNotNull(completed.fixtureManifestHash)
         } finally {

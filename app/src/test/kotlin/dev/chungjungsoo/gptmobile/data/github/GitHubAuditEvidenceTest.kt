@@ -360,6 +360,7 @@ class GitHubAuditEvidenceTest {
             assertEquals(JsonPrimitive("NOT_DISPATCHED"), failure.failureDetails?.get("dispatch_state"))
             assertEquals(JsonPrimitive("NO"), failure.failureDetails?.get("remote_acceptance"))
             assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+            assertEquals(JsonPrimitive("SELECT_REVIEW_BASELINE"), failure.failureDetails?.get("recovery_action"))
             assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("Baseline: <commit, tag or branch>"))
             assertEquals(JsonPrimitive(true), published?.get("user_input_required"))
             assertEquals(JsonPrimitive("SELECT_REVIEW_BASELINE"), published?.get("next_action"))

@@ -180,7 +180,7 @@
     "android": "0.9.66.19 (153)",
     "gateway": "18.1.6",
     "pr_state_at_last_observation": "draft",
-    "latest_observed_pr_head": "94cf1da65e46d116276eb7d3384294c56306b54b"
+    "latest_observed_pr_head": "ec5f0081f4adb5a054d3f9df0bffd4baaa76abc3"
   },
   "limits": [
     "Benchmark targets are goals requiring measured outcomes, not implementation claims.",
@@ -193,7 +193,8 @@
     "0327faced9a0280d57aa2582f92a8008655d8c16",
     "5715d099fed9da482fc5557f203b43c91bf537c8",
     "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
-    "94cf1da65e46d116276eb7d3384294c56306b54b"
+    "94cf1da65e46d116276eb7d3384294c56306b54b",
+    "ec5f0081f4adb5a054d3f9df0bffd4baaa76abc3"
   ],
   "design": "docs/architecture/adaptive-evidence-execution.md",
   "fixture_report": "docs/repairs/adaptive-evidence-execution-fixture.json",
@@ -261,5 +262,88 @@
     "Require both new Gateway runtime companion modules in package verification, with a missing-companion regression.",
     "When a failed source wave has no independent source reads left, retain its eligible durable transport wait before model synthesis. Existing authority, deadlines, verification reserves and consumed allowances still govern restoration.",
     "Preserve 94cf owned transport routing and compact-source/export memory admission. Remove ten duplicate navigation references while retaining their source/test identities under the focused feature owners and preserving all routing fixtures."
-  ]
+  ],
+  "ci_follow_up": {
+    "state": "LOCAL_REGRESSIONS_VERIFIED_EXACT_HEAD_HOSTED_QUALIFICATION_PENDING",
+    "source_parent": "ec5f0081f4adb5a054d3f9df0bffd4baaa76abc3",
+    "historical_failure": {
+      "head_sha": "bb275dc46789db63b4c61fe3337aa5a128704f9f",
+      "workflow_run": 47479487398,
+      "tests": 17836,
+      "passed": 17811,
+      "failed": 19,
+      "skipped": 6,
+      "lint": "PASS",
+      "coverage": "JaCoCo XML missing after unit task failure; no separate measured coverage threshold failure established"
+    },
+    "reconciliation": "Preserve the concurrent ec5f production result-envelope correction and all test repairs. Add terminal-observation and exact per-profile exported-readiness assertions without removing the incoming distinct-probe, schema or outcome checks. Retain failure/publication agreement for concrete baseline recovery.",
+    "early_regressions": "Run the five review-wave session cases and all repaired historical failure targets in the existing bounded early Android step. Keep its 540-second command deadline, ten-minute step limit, separate XML directory, full-suite rerun, JaCoCo coverage and required-verification gates. The executable CI policy test validates every added selector.",
+    "local_checks": [
+      {
+        "scope": "Actual envelope, contract identity and native callback method with explicit native/provider boundary ports",
+        "tests": 11,
+        "passed": 11,
+        "negative_control_failures": 3,
+        "success_callback_bytes_before": 2721,
+        "success_callback_bytes_after": 1118,
+        "reservation_bytes": 2048,
+        "retained_observation_bytes": 50000,
+        "limit": "Full native backend, outer ToolExecutionBudget and complete Android adapter integration remain hosted checks."
+      },
+      {
+        "scope": "Whole ApiStateOutputPublicationTest with actual publication sources and explicit boundary ports",
+        "tests": 6,
+        "passed": 6,
+        "negative_control_failures": 1
+      },
+      {
+        "scope": "Actual saved-page journal and delivery-proof production sources with explicit schema/provider/Android ports",
+        "tests": 2,
+        "passed": 2,
+        "limit": "Full native schema admission and Android integration remain hosted checks."
+      },
+      {
+        "scope": "Actual summary presentation and recovery guidance with explicit dependency ports",
+        "tests": 4,
+        "passed": 4,
+        "limit": "Full Compose and repository integration remain hosted checks."
+      },
+      {
+        "scope": "Actual voice protocol, hardware policy, caption worker and corrected window recorder",
+        "tests": 31,
+        "passed": 31,
+        "negative_control_failures": 1,
+        "limit": "Full Android AudioTrack, Kokoro output and native alignment remain hosted checks."
+      },
+      {
+        "scope": "Actual hardware governor cache reset with sensor boundary doubles",
+        "tests": 2,
+        "passed": 2
+      },
+      {
+        "scope": "All 17 existing readiness runner tests plus the actual 50-case versioned manifest regression",
+        "tests": 18,
+        "passed": 18,
+        "distinct_schemas": 7,
+        "successful_profile_probes": 21,
+        "failed_profile_probes": 1,
+        "limit": "List persistence boundary; full Room/export integration remains hosted checks."
+      },
+      {
+        "scope": "Complete executable CI modernization policy suite including new early selectors",
+        "tests": 25,
+        "passed": 25
+      },
+      {
+        "scope": "Canonical host validation after ec5f reconciliation and early-selector updates",
+        "command": "bash scripts/validate-local.sh fast",
+        "tests": 1213,
+        "passed": 1206,
+        "skipped": 7,
+        "status": "PASS",
+        "limit": "Host contracts, generated identities, policy, regex and resource checks; full exact-head Android/Compose, coverage and release workflows remain required."
+      }
+    ],
+    "qualification": "Scoped source-bound harnesses are not full Android qualification. The unchanged 8960 MiB measured-headroom gate prevents an unverified local full compile. Current PR and resulting main must independently pass applicable hosted gates before merge and publication."
+  }
 }

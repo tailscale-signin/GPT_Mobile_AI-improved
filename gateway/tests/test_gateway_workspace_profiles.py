@@ -73,6 +73,10 @@ class PreparedProfileTests(TestCase):
             git('-c', 'user.name=Profile Fixture', '-c', 'user.email=fixture@example.invalid',
                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Approved profile source')
             head = git('rev-parse', 'HEAD').decode().strip()
+            # The Windows Git client may normalize fixture line endings while staging.
+            # Compare the archived build context with the committed Git blobs, which are
+            # the authoritative byte-for-byte approved source for this profile.
+            approved_files = {name: git(f'show', f'HEAD:{name}') for name in files}
             # Mutable working-tree files cannot replace or enlarge the approved source.
             (repository / 'src/answer.py').write_bytes(b'uncommitted replacement')
             (repository / 'untracked.txt').write_bytes(b'not approved')
@@ -90,7 +94,7 @@ class PreparedProfileTests(TestCase):
                         with tarfile.open(context / 'source.tar.gz', mode='r:gz') as archive:
                             observed = {member.name: archive.extractfile(member).read()
                                         for member in archive.getmembers() if member.isfile()}
-                        self.assertEqual(files, observed)
+                        self.assertEqual(approved_files, observed)
                         builds.append(context)
                         Path(args[args.index('--iidfile') + 1]).write_text('sha256:' + 'b' * 64)
                     image = profiles.prepare_image(profile, base, repository / '.git', head, None,

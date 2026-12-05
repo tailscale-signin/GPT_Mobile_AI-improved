@@ -153,7 +153,7 @@ class DocumentSearchRecoveryTest {
             }
             if (method.name == "endTransaction" && ++commits == 1) {
                 db.execSQL("DROP TRIGGER knowledge_chunks_fts_insert")
-                db.execSQL("INSERT INTO knowledge_chunks(id, documentId, chunkIndex, startOffset, endOffset, text) VALUES (?, ?, ?, ?, ?, ?)", arrayOf("late-chunk", document, 1, 13, 25, "Orchid later"))
+                db.execSQL("INSERT INTO knowledge_chunks(id, documentId, chunkIndex, startOffset, endOffset, text) VALUES (?, ?, ?, ?, ?, ?)", arrayOf<Any>("late-chunk", document, 1, 13, 25, "Orchid later"))
             }
             value
         } as SupportSQLiteDatabase

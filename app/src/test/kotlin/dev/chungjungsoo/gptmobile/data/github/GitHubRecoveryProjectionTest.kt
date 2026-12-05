@@ -214,7 +214,9 @@ class GitHubRecoveryProjectionTest {
         assertEquals(JsonPrimitive(false), projected["user_verification_retry_allowed"])
         assertEquals(JsonPrimitive(false), projected["request_replay_allowed"])
         assertEquals(projected, GitHubEffectiveRecovery.attach(projected))
-        assertTrue(GitHubEffectiveRecovery.resolve(JsonObject(projected + ("evidence_retention_complete" to JsonPrimitive(true)))).verificationOnly)
+        val retained = JsonObject(projected + ("evidence_retention_complete" to JsonPrimitive(true)))
+        assertFalse("Retention alone does not prove useful verification input", GitHubEffectiveRecovery.resolve(retained).verificationOnly)
+        assertTrue(GitHubEffectiveRecovery.resolve(GitHubVerificationInputFixture.withSavedRead(retained)).verificationOnly)
     }
 
     @Test fun capturedReplayBlockerPublishesOneActionWhilePreservingHistoricalFields() {

@@ -17,6 +17,60 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalPromptToolBridgeTest {
+    @Test fun optionalReceiptCompactionCannotDowngradeAnUnknownNativeOutcome() {
+        val result = AgentToolResult(
+            "index-call",
+            ToolResultContent.Text("Operation needs reconciliation"),
+            true,
+            errorCode = "GITHUB_OPERATION_FAILED",
+            executionReceipt = buildJsonObject {
+                put("schema", "gptmobile.repository-graph.v1")
+                put("call_id", "index-call")
+                put("action", "index")
+                put("phase", "UNKNOWN_OUTCOME")
+                put("current_index_outcome_unknown", true)
+                put("index_outcome_unknown", true)
+                put("requires_reconciliation", true)
+                put("detail", "optional metadata ".repeat(1000))
+            }
+        )
+        val projected = LocalPromptToolBridge.projectResult("repository_graph", result, 1024)
+        val encoded = kotlinx.serialization.json.Json.parseToJsonElement(projected.encoded) as JsonObject
+        assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), (encoded["execution"] as JsonObject)["state"])
+        assertEquals(JsonPrimitive(true), (encoded["error"] as JsonObject)["reconciliationRequired"])
+        assertTrue(projected.encoded.toByteArray(Charsets.UTF_8).size <= 1024)
+        assertEquals(result.executionReceipt, projected.retained.executionReceipt)
+    }
+
+    @Test fun guidanceMetadataAndEscapedResultSpendTheSameHardEnvelopeAllowance() {
+        val original = ToolResultContent.Json(
+            buildJsonObject {
+                put(
+                    "available_next_round",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("name", "lookup")
+                                put("recent_failure_guidance", JsonArray(listOf(buildJsonObject { put("guidance", "advice ".repeat(1500)) })))
+                            }
+                        )
+                    )
+                )
+                put("selected_actions", buildJsonObject { put("lookup", "read") })
+                put("catalog_unchanged", true)
+            }
+        )
+        val result = AgentToolResult("catalog", original, false, executionReceipt = buildJsonObject { put("detail", "large ".repeat(2000)) })
+        val projected = LocalPromptToolBridge.projectResult(ProgressiveToolCatalog.NAME, result, 768)
+        assertTrue(projected.encoded.toByteArray(Charsets.UTF_8).size <= 768)
+        assertEquals(setOf("lookup"), LocalPromptToolBridge.discoveredToolNames(projected.encoded))
+        assertEquals(mapOf("lookup" to "read"), LocalPromptToolBridge.discoveredToolActions(projected.encoded))
+        assertEquals(original, projected.retained.retainedContent)
+        assertEquals(result.executionReceipt, projected.retained.executionReceipt)
+        val escaped = AgentToolResult("escaped", ToolResultContent.Text("\\\"😀".repeat(2000)), false)
+        assertTrue(LocalPromptToolBridge.projectResult("lookup", escaped, 768).encoded.toByteArray(Charsets.UTF_8).size <= 768)
+    }
+
     @Test fun catalogNamesSurviveEvidenceCompactionAfterUnknownDiscovery() = runBlocking {
         val lookup = AgentToolDefinition("lookup", "Look things up", buildJsonObject { put("type", "object") })
         val catalog = ProgressiveToolCatalog(listOf(lookup), "Use lookup")

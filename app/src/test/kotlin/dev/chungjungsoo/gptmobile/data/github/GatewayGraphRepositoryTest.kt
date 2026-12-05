@@ -91,6 +91,34 @@ class GatewayGraphRepositoryTest {
 
     @Test fun selectionRevokedDuringRecoveryReadCannotPublishTheRetainedCursor() = observeCancelledSynchronization(true)
 
+    @Test fun synchronizationTransportFailureKeepsTheOriginalOperationAndCapabilitiesStage() = runTest {
+        val progress = GatewayIndexSyncProgress()
+        val operation = progress.operationId
+        var requests = 0
+        dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkChanged()
+        try {
+            HttpClient(
+                MockEngine { request ->
+                    requests++
+                    assertTrue(request.url.encodedPath.endsWith("capabilities"))
+                    throw java.net.ConnectException("Connection refused at private endpoint")
+                }
+            ) { install(HttpTimeout) }.use { http ->
+                val failure = runCatching { repository(http, GitHubRepositoryStateStore()).synchronize(context, progress = progress) }.exceptionOrNull()
+                assertTrue(failure is Exception)
+                assertTrue(requests > 0)
+                val observed = GatewayIndexSyncObservation.deferred(failure = failure as Exception, context = context, progress = progress)
+                assertEquals(operation, observed["operation_id"])
+                assertEquals("CAPABILITIES", observed["failed_stage"])
+                assertEquals("NOT_OBSERVED", observed["remote_index_acceptance"])
+                assertEquals(false, observed["sync_complete"])
+                assertFalse(observed.toString().contains("private endpoint"))
+            }
+        } finally {
+            dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkChanged()
+        }
+    }
+
     private fun observeCancelledSynchronization(revokeAfterRead: Boolean) = runTest {
         val state = GitHubRepositoryStateStore()
         val scope = GitHubRepositoryStateStore.digest(listOf("gateway-map-mirror-v1", "installation", "account", context.connectionUid, context.repository.fullName, context.ref).joinToString("\u0000"))
@@ -121,6 +149,7 @@ class GatewayGraphRepositoryTest {
         var observation: GatewayIndexSyncObservation.Recovery? = null
         var graphRequests = 0
         var admissionChecks = 0
+        val progress = GatewayIndexSyncProgress()
         HttpClient(
             MockEngine { request ->
                 if (request.url.encodedPath.endsWith("capabilities")) {
@@ -135,7 +164,7 @@ class GatewayGraphRepositoryTest {
             }
         ) { install(HttpTimeout) }.use { http ->
             val owner = async(Dispatchers.Default) {
-                repository(http, state).synchronize(context.copy(commitSha = "b".repeat(40)), observe = { observation = it }) {
+                repository(http, state).synchronize(context.copy(commitSha = "b".repeat(40)), observe = { observation = it }, progress = progress) {
                     ++admissionChecks < 3 || !revokeAfterRead
                 }
             }
@@ -144,6 +173,7 @@ class GatewayGraphRepositoryTest {
         }
         assertEquals(1, graphRequests)
         assertEquals(3, admissionChecks)
+        assertEquals(GatewayIndexSyncProgress.Stage.STATUS_READ, progress.stage)
         if (revokeAfterRead) {
             assertEquals(null, observation)
         } else {

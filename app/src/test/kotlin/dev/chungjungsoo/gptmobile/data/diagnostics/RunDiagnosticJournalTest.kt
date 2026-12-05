@@ -11,6 +11,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RunDiagnosticJournalTest {
+    @Test fun currentEventsCaptureTheirOwnAppRevisionAndLegacyEventsRemainUnknown() = runTest {
+        val commit = "a".repeat(40)
+        val journal = RunDiagnosticJournal(MemoryVault(), backgroundScope, sourceCommit = { commit }).apply { setRunPrivacy("run", false) }
+        val event = requireNotNull(journal.record("run", RunDiagnosticKind.INVOCATION_STARTED))
+        assertEquals(commit, event.appSourceCommit)
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        val encoded = json.encodeToString(RunDiagnosticEvent.serializer(), event)
+        val old = kotlinx.serialization.json.JsonObject((json.parseToJsonElement(encoded) as kotlinx.serialization.json.JsonObject) - "appSourceCommit" - "rejectedRequest")
+        val decoded = json.decodeFromString(RunDiagnosticEvent.serializer(), old.toString())
+        assertEquals(null, decoded.appSourceCommit)
+        val invalid = RunDiagnosticJournal(MemoryVault(), backgroundScope, sourceCommit = { "unknown" }).apply { setRunPrivacy("invalid", false) }
+        assertEquals(null, requireNotNull(invalid.record("invalid", RunDiagnosticKind.INVOCATION_STARTED)).appSourceCommit)
+    }
+
     @Test fun typedPrivacyEligibilityFailureNeverPersistsForAPrivateRunOrSession() = runTest {
         val vault = MemoryVault()
         val journal = RunDiagnosticJournal(vault, backgroundScope, coalesceMillis = 0).apply { enabled = true }

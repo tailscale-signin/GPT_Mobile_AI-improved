@@ -32,4 +32,21 @@ class ReleaseReadinessPresentationTest {
         assertTrue(steps(listOf(release.copy(expired = true))).getValue("Published").contains("No matching release"))
         assertTrue(steps(listOf(release)).getValue("Published").contains("stable release metadata"))
     }
+
+    @Test fun unconfirmedMergeCannotRelabelInstalledOrPublishedSource() {
+        val unmerged = candidate.copy(mergeCommitSha = other, merged = false)
+        val stages = releaseReadinessSteps(unmerged, listOf(release.copy(commitSha = other)), "owner/repo", other).associate { it.title to it.detail }
+        assertTrue(stages.getValue("Published").contains("No matching release"))
+        assertTrue(stages.getValue("Installed").contains("different source"))
+    }
+
+    @Test fun sourceAndDeviceProofRemainIndependentAfterVerifiedMerge() {
+        val merged = candidate.copy(mergeCommitSha = other, merged = true)
+        val stages = releaseReadinessSteps(merged, listOf(release.copy(commitSha = other)), "owner/repo", other).associate { it.title to it.detail }
+        assertTrue(stages.getValue("Repair candidate").contains(sha))
+        assertTrue(stages.getValue("Tested").contains(sha.take(12)))
+        assertTrue(stages.getValue("Published").contains("stable release metadata"))
+        assertTrue(stages.getValue("Installed").contains(other))
+        assertTrue(stages.getValue("Device verified").contains("No reproduction result"))
+    }
 }

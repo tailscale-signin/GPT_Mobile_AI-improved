@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayRouteDecisionTest {
+    @Test fun handshakeDoesNotProveToolOrInferenceOwnership() {
+        val connected = GatewayRouteDecision("run", "profile", "model", GatewayExecutionPolicy.GATEWAY_PREFERRED, "read", "GATEWAY", "JOB_ACCEPTED", capabilityVerified = true)
+        assertTrue(connected.toolOwnerExplanation().contains("not confirmed"))
+        assertTrue(connected.copy(jobId = "job", dispatched = true).toolOwnerExplanation().contains("own response evidence"))
+        assertEquals("Tool execution: disabled for this request.", connected.copy(reason = "TOOLS_DISABLED").toolOwnerExplanation())
+    }
+
     @Test fun claimedGatewayOwnerRequiresAnAcceptedJobReceipt() {
         val route = GatewayRouteDecision("run", "profile", "model", GatewayExecutionPolicy.GATEWAY_PREFERRED, "read", "GATEWAY", "JOB_ACCEPTED", capabilityVerified = true)
         assertEquals("Gateway acceptance unconfirmed", route.summary())

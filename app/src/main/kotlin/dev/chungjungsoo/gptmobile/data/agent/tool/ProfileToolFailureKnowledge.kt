@@ -9,6 +9,36 @@ internal object ProfileToolFailureKnowledge {
     const val VERSION = 1
     const val MAX_AGE_MS = 24 * 60 * 60_000L
 
+    /**
+     * Instance-owned local planning observations share the contract-bound, expiring
+     * failure-knowledge policy. Keys are hashes of current task/scope, authority,
+     * runtime, capacity and contracts; values cannot grant authority or supply facts.
+     */
+    class PlanningMemory(private val now: () -> Long = System::currentTimeMillis) {
+        private data class Failure(val key: String, val schemas: String, val component: String, val at: Long)
+        private val observations = ArrayDeque<Failure>()
+
+        @Synchronized
+        fun rejected(key: String, schemas: String, component: String) {
+            require(key.matches(Regex("[a-f0-9]{64}")) && schemas.matches(Regex("[a-f0-9]{64}")))
+            expire()
+            observations.removeAll { it.key == key && it.schemas == schemas }
+            observations.addLast(Failure(key, schemas, component.takeIf { it.matches(Regex("[a-z_]{1,64}")) } ?: "unknown", now()))
+            while (observations.size > 32) observations.removeFirst()
+        }
+
+        @Synchronized
+        fun failed(key: String, schemas: String): Boolean {
+            expire()
+            return observations.any { it.key == key && it.schemas == schemas }
+        }
+
+        private fun expire() {
+            val time = now()
+            observations.removeAll { time - it.at !in 0 until MAX_AGE_MS }
+        }
+    }
+
     enum class Remedy(val guidance: String) {
         REPAIR_ARGUMENTS("Read the selected action's current required fields and repair only the rejected constraint."),
         REFRESH_CONTRACT("Refresh this source's current declaration before proposing another call."),

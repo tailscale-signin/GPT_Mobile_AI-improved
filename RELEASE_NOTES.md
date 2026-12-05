@@ -12,6 +12,15 @@
 
 Implementation and exact regression boundaries: `docs/repairs/intelligence-completion-3414-2026-12-05.md`. Scoped host evidence does not replace current-head Android checks, independent merged-main checks or signed publication verification. Existing physical-device and Unified Reliability limitations remain in force.
 
+## D83 intelligence and recovery repairs
+
+Implement all eighteen D83 intelligence repairs: complete native-round admission and useful first reads; durable accepted criteria, causal failures, meaningful verifier recovery and zero-receipt finalization; rejected-round receipts and shared catalog budgets; authority-bound failure learning; repairable FTS; complete tool-decoder recovery regressions; measured execution details; typed warmup deferrals and sync stages; and separate incident, repair, tested, installed and device source identities. Preserve concurrent compiler changes and qualify the integrated source through existing CI and release gates.
+
+Implementation and regression map: [D83 intelligence repair](docs/repairs/diagnostic-d83-intelligence-2026-12-05.md).
+
+D83 focused host receipts do not establish reproduction on the captured Gemma 4 E2B handset. Complete Android CI and release checks qualify the pushed build; device-specific inference and tool execution require the corresponding device/runtime evidence.
+
+
 ## Diagnostic-driven intelligence recovery
 
 - Recover the exact local discovery selector when a provider encodes an authorized tool-name array as text and adds `action: "names"`; retain current inventory, schema and execution authority.

@@ -304,7 +304,15 @@ internal fun withProviderFailureReceipts(delegate: AgentProviderSession, runId: 
             var reasoningBytes = 0L
             delegate.streamRound(tools, exchanges).collect { event ->
                 when (event) {
-                    is ProviderEvent.RequestConfigured -> configured = event
+                    is ProviderEvent.RequestConfigured -> if (event.invocationId == null || event.invocationId == invocationId) {
+                        // Mode/runtime observations are sparse. Keep the owning
+                        // request's observed caps until that owner changes them.
+                        configured = event.copy(
+                            configuredProfileOutputTokens = event.configuredProfileOutputTokens ?: configured?.configuredProfileOutputTokens,
+                            effectiveOutputTokens = event.effectiveOutputTokens ?: configured?.effectiveOutputTokens,
+                            serializedOutputTokens = event.serializedOutputTokens ?: configured?.serializedOutputTokens
+                        )
+                    }
                     is ProviderEvent.GatewayMetadataCaptured -> metadata = event.metadata
                     is ProviderEvent.TextDelta -> visibleBytes = (visibleBytes + event.text.toByteArray(Charsets.UTF_8).size).coerceAtMost(16_000_001L)
                     is ProviderEvent.ThinkingDelta -> reasoningBytes = (reasoningBytes + event.text.toByteArray(Charsets.UTF_8).size).coerceAtMost(16_000_001L)

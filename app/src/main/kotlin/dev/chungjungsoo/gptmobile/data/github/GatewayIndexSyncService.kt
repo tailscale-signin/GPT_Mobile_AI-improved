@@ -36,10 +36,11 @@ class GatewayIndexSyncService @Inject constructor(
             val (roomId, selected) = eligible[nextRepository % eligible.size]
             nextRepository = (nextRepository + 1) % eligible.size
             val capture = AppLogRecorder.operationCaptureEpoch()
+            val progress = GatewayIndexSyncProgress()
             var recovery: GatewayIndexSyncObservation.Recovery? = null
             try {
                 val completed = withTimeoutOrNull(12_000) {
-                    graphs.synchronize(selected, observe = { recovery = it }) {
+                    graphs.synchronize(selected, observe = { recovery = it }, progress = progress) {
                         val current = rooms.getChatRoom(roomId)
                         val live = settings.getFeatureSettings()
                         current != null &&
@@ -51,7 +52,7 @@ class GatewayIndexSyncService @Inject constructor(
                     }
                 }
                 if (completed != true && capture != null) {
-                    val observation = GatewayIndexSyncObservation.deferred(completed, context = selected, recovery = recovery)
+                    val observation = GatewayIndexSyncObservation.deferred(completed, context = selected, recovery = recovery, progress = progress)
                     val progressed = observation["reason"] == "PROGRESS_COMMITTED"
                     AppLogRecorder.recordCaptured(
                         capture,
@@ -65,7 +66,7 @@ class GatewayIndexSyncService @Inject constructor(
             } catch (failure: Exception) {
                 // Index presence never grants access. Admission is rechecked on
                 // every page; do not expose private paths/hosts in diagnostics.
-                if (capture != null) AppLogRecorder.recordCaptured(capture, "RepositoryIndex", structuredDiagnosticEventMessage("SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(failure = failure, context = selected, recovery = recovery)), "W")
+                if (capture != null) AppLogRecorder.recordCaptured(capture, "RepositoryIndex", structuredDiagnosticEventMessage("SYNC_DEFERRED", GatewayIndexSyncObservation.deferred(failure = failure, context = selected, recovery = recovery, progress = progress)), "W")
             }
         }
     }
@@ -105,7 +106,7 @@ internal object GatewayIndexSyncObservation {
         "GRAPH_SELECTION_CHANGED" to setOf("RECHECK_SELECTED_GATEWAY")
     )
 
-    fun deferred(completed: Boolean? = null, failure: Exception? = null, context: GitHubConversationContext? = null, recovery: Recovery? = null): Map<String, Any?> {
+    fun deferred(completed: Boolean? = null, failure: Exception? = null, context: GitHubConversationContext? = null, recovery: Recovery? = null, progress: GatewayIndexSyncProgress? = null): Map<String, Any?> {
         var observed = failure
         var remote = recovery?.remote ?: Remote()
         var reconcile = remote.acceptance == RemoteAcceptance.UNKNOWN
@@ -151,12 +152,30 @@ internal object GatewayIndexSyncObservation {
                 repair = if (progressed) "CONTINUE_SAVED_INDEX_TRANSFER" else "INSPECT_SELECTED_REPOSITORY_INDEX"
             }
             else -> {
-                reason = "SYNC_FAILED"
-                repair = "INSPECT_SELECTED_REPOSITORY_INDEX"
+                val connection = dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.classify(cause)
+                reason = if (connection == dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.UNKNOWN) "SYNC_FAILED" else "SYNC_${connection.name}"
+                repair = if (connection == dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.UNKNOWN) "INSPECT_SELECTED_REPOSITORY_INDEX" else "CHECK_SELECTED_GATEWAY_CONNECTION"
             }
         }
         return buildMap {
             put("reason", reason)
+            progress?.let { put("operation_id", it.operationId) }
+            put("failed_stage", (observed as? GatewayMirrorFailure)?.phase?.name ?: progress?.stage?.name ?: "UNOBSERVED")
+            put(
+                "failure_kind",
+                when (observed) {
+                    is GatewayGraphAdmissionException -> "ADMISSION"
+                    is GatewayGraphUnavailableException -> "PREREQUISITE"
+                    is GatewayMirrorFailure -> "MIRROR"
+                    is GatewayGraphHttpFailure -> "HTTP_RESPONSE"
+                    is java.io.IOException -> "IO"
+                    is kotlinx.serialization.SerializationException -> "RESPONSE_FORMAT"
+                    is IllegalArgumentException -> "CONTRACT"
+                    is IllegalStateException -> "STATE"
+                    null -> if (completed == null) "TIMEOUT" else "INCOMPLETE"
+                    else -> "UNCLASSIFIED"
+                }
+            )
             (observed as? GatewayMirrorFailure)?.let { failure ->
                 putAll(failure.phase.diagnosticPlan())
                 put("cause_confidence", "HYPOTHESIS")

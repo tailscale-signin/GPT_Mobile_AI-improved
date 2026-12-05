@@ -24,6 +24,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerTest {
+    @Test fun contentFreeRequestDetailsSurviveTheOrdinaryRunnerNoticeBoundary() = runBlocking {
+        val details = dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails(
+            invocationId = "observed-request",
+            role = "primary",
+            physicalRound = 1,
+            admitted = true
+        )
+        val provider = session { _, _ ->
+            flow {
+                emit(ProviderEvent.Notice("", executionRequest = details))
+                emit(ProviderEvent.TextDelta("Observed response"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 1)).run(provider, emptyList()).toList()
+        assertEquals(details, events.filterIsInstance<AgentRunEvent.Notice>().single { it.executionRequest != null }.executionRequest)
+        assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().single { it.executionRequest != null }.message.isEmpty())
+        assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
+    }
+
     @Test fun mandatoryReplayAnnotationsFitBeforeTheNextProviderDispatch() = runBlocking {
         val allowance = 2998
         val instruction = buildJsonObject {

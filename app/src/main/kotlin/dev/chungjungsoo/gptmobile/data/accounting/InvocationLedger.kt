@@ -210,7 +210,14 @@ class InvocationLedger @Inject constructor(
             val spend = features?.spendBudget ?: SpendBudgetSettings()
             val retainAccounting = researchTrace != null || combined != null || forceAccounting || preparedAssistEvidence.isNotEmpty() || totalLimit != Int.MAX_VALUE || spend.enforced || LocalDiagnosticsPolicy.enabled
             if (!retainAccounting && !LocalDiagnosticsPolicy.enabled) {
-                emitAll(session.streamRound(tools, exchanges))
+                // Response details are product observations, independent of debug
+                // history and usage accounting. This context has no run journal owner.
+                val observationId = "execution-observation:" + java.util.UUID.randomUUID()
+                val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(emptySet(), invocationId = observationId)
+                emitAll(
+                    session.streamRound(tools, exchanges).flowOn(dispatch)
+                        .withExecutionRequestObservations(observationId, provider, kind, { dispatch.receipts.toList() }, { listOfNotNull(dispatch.latestRejectedRequestReceipt) })
+                )
                 return@flow
             }
             val replay = InvocationReplayBudget.estimate(exchanges)
@@ -273,7 +280,9 @@ class InvocationLedger @Inject constructor(
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Model", "Request ${record.id} · profileType=$provider · model=$model · runtime=not_resolved_at_dispatch · $kind · input estimate=${record.inputTokens} · parentRunId=$parentRunId · turnKey=$turnKey · requestKind=$kind · profileUid=${profileUid.orEmpty()} · requestedOutputCap=$outputLimit")
             val round = InvocationRoundAccounting(record, price, dispatch, combinedAccounting, dao, retainAccounting, liveRequests, researchTrace, turnKey)
             try {
-                val observedStream = session.streamRound(tools, exchanges).flowOn(dispatch + (combinedAccounting ?: kotlin.coroutines.EmptyCoroutineContext))
+                val observedStream = session.streamRound(tools, exchanges)
+                    .flowOn(dispatch + (combinedAccounting ?: kotlin.coroutines.EmptyCoroutineContext))
+                    .withExecutionRequestObservations(record.id, provider, kind, { dispatch.receipts.toList() }, { listOfNotNull(dispatch.latestRejectedRequestReceipt) })
                 val benchmarkStream = if (kind in setOf("benchmark", "benchmark-readiness")) {
                     observedStream.withSerializedReasoningObservations(record.id) { dispatch.serializedReasoningControls }
                 } else {

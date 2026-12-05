@@ -134,7 +134,10 @@ class PhoneRepositoryGraphRepository internal constructor(
                     targetRevision = context.commitSha
                 )
         } finally {
-            if (foreground) foregroundReaders.decrementAndGet()
+            if (foreground) {
+                foregroundReaders.decrementAndGet()
+                dev.chungjungsoo.gptmobile.data.diagnostics.BackgroundPreparationSignal.changed()
+            }
         }
     }
 

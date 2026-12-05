@@ -11,6 +11,13 @@ import kotlinx.serialization.json.JsonPrimitive
 @Serializable
 data class PromptBudgetComponent(val name: String, val tokens: Long, val serializedBytes: Long)
 
+/** Supplied by the native prompt owner, never inferred from model/provider text. */
+internal data class PromptTextOrigin(val component: String, val text: String) {
+    init {
+        require(component in setOf("current_request", "tool_schemas", "tool_results", "application_continuation", "retained_history"))
+    }
+}
+
 /** Counts and hashes only. Attribution is an estimate even when a total is tokenizer-measured. */
 @Serializable
 data class PromptBudgetReceipt(
@@ -56,7 +63,9 @@ internal object PromptBudgets {
         attachmentReserveTokens: Long = 0,
         toolSchema: String? = null,
         embeddedToolSchema: String? = null,
-        deliberateCompactions: List<String> = emptyList()
+        deliberateCompactions: List<String> = emptyList(),
+        nativeInputOrigins: List<PromptTextOrigin> = emptyList(),
+        nativeHistoryOrigins: Map<Int, List<PromptTextOrigin>> = emptyMap()
     ): PromptBudgetReceipt {
         require(toolResultReserveTokens >= 0 && attachmentReserveTokens in 0..measurement.promptTokens)
         val root = runCatching { Json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
@@ -64,6 +73,25 @@ internal object PromptBudgets {
         fun part(name: String, value: JsonElement?) {
             if (value == null) return
             parts[name] = Math.addExact(parts[name] ?: 0, value.toString().toByteArray(Charsets.UTF_8).size.toLong())
+        }
+        fun nativeText(value: JsonElement?, origins: List<PromptTextOrigin>, fallback: String) {
+            val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (text == null || origins.isEmpty()) {
+                part(fallback, value)
+                return
+            }
+            var remainder = requireNotNull(text)
+            for (origin in origins.filter { it.text.isNotEmpty() }) {
+                val offset = remainder.indexOf(origin.text)
+                if (offset < 0) continue
+                // JSON escaping belongs to the actual text origin. Quotes and the
+                // surrounding envelope remain serialization overhead, counted once.
+                val bytes = JsonPrimitive(origin.text).toString().toByteArray(Charsets.UTF_8).size.toLong() - 2
+                parts[origin.component] = Math.addExact(parts[origin.component] ?: 0, bytes)
+                remainder = remainder.removeRange(offset, offset + origin.text.length)
+            }
+            val bytes = JsonPrimitive(remainder).toString().toByteArray(Charsets.UTF_8).size.toLong() - 2
+            parts[fallback] = Math.addExact(parts[fallback] ?: 0, bytes)
         }
         fun toolResult(value: JsonElement): Boolean {
             val item = value as? JsonObject ?: return false
@@ -107,7 +135,13 @@ internal object PromptBudgets {
                         !nativeEnvelope && index == lastUser -> "current_request"
                         else -> "retained_history"
                     }
-                    messagePart(name, message)
+                    val origins = nativeHistoryOrigins[index].orEmpty()
+                    if (nativeEnvelope && origins.isNotEmpty() && message is JsonObject) {
+                        nativeText(message["text"], origins, "application_continuation")
+                        part("serialization_and_template_estimate", JsonObject(message - "text"))
+                    } else {
+                        messagePart(name, message)
+                    }
                     if (index == lastUser) originalInput = message
                 }
             }
@@ -126,14 +160,14 @@ internal object PromptBudgets {
                 }
                 originalInput = input.getOrNull(lastUser)
             } else if (input != null) {
-                part("current_request", input)
+                if (nativeEnvelope) nativeText(input, nativeInputOrigins, "application_continuation".takeIf { nativeInputOrigins.isNotEmpty() } ?: "current_request") else part("current_request", input)
                 originalInput = input
             }
         }
         val serializedBytes = payload.toByteArray(Charsets.UTF_8).size.toLong()
         val attributedBytes = parts.values.fold(0L, Math::addExact)
         val denominator = maxOf(1L, serializedBytes, attributedBytes)
-        parts["serialization_and_template_estimate"] = (denominator - attributedBytes).coerceAtLeast(0)
+        parts["serialization_and_template_estimate"] = (parts["serialization_and_template_estimate"] ?: 0) + (denominator - attributedBytes).coerceAtLeast(0)
         val textTokens = measurement.promptTokens - attachmentReserveTokens
         var assigned = 0L
         val components = parts.entries.mapIndexed { index, (name, bytes) ->

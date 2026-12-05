@@ -1,0 +1,242 @@
+{
+  "scope": "Source-bound physical admission observation tests, with explicit DTO slices.\n\nDoes not qualify InvocationLedger/AgentRunner/Compose/Room/native execution.\nOptional nested receipt types are opaque ports and never instantiated by tests.\n",
+  "sources": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt",
+      "owner": "$INTEGRATION_REPO",
+      "revision": "7e1ff333a29dad26836c30a860d116f2f1b4353a",
+      "source_sha256": "1ff8b9c7799e70fb37324beba6f3c0e64c96edd09b58909ab9e5620b2f6d2ee1",
+      "compiled_sha256": "1ff8b9c7799e70fb37324beba6f3c0e64c96edd09b58909ab9e5620b2f6d2ee1",
+      "scope": "Whole current source"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ExecutionRequestDetails.kt",
+      "owner": "$INTEGRATION_REPO",
+      "revision": "7e1ff333a29dad26836c30a860d116f2f1b4353a",
+      "source_sha256": "ee4c399815d138075133da2fa915613c2ce346924788f3e013c1a3f9b1a9b504",
+      "compiled_sha256": "ee4c399815d138075133da2fa915613c2ce346924788f3e013c1a3f9b1a9b504",
+      "scope": "Whole current source"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt",
+      "owner": "$INTEGRATION_REPO",
+      "revision": "7e1ff333a29dad26836c30a860d116f2f1b4353a",
+      "source_sha256": "7cf515572fd685a605d1e54f60e2ecb1b7be075f76f403050535913b95298a16",
+      "compiled_sha256": "7cf515572fd685a605d1e54f60e2ecb1b7be075f76f403050535913b95298a16",
+      "scope": "Whole current source"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+      "owner": "$INTEGRATION_REPO",
+      "revision": "7e1ff333a29dad26836c30a860d116f2f1b4353a",
+      "source_sha256": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b",
+      "compiled_sha256": "5a28d18ed69ed13c00a34056565d752dea7dce398f76a31a1b38f892c52bdfa5",
+      "scope": "Exact capacity/runtime/measurement/admission DTO declarations; admission engine excluded"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
+      "owner": "$INTEGRATION_REPO",
+      "revision": "7e1ff333a29dad26836c30a860d116f2f1b4353a",
+      "source_sha256": "d521ddae5e703b4f3896b3ecf2f3c6f038ffcd7a8f9db42baefa8bd7f2f1b4ad",
+      "compiled_sha256": "f71d79eb465aa1f3bf926354a567aed75ed66e895f35eff27d76c4643a2ea9a7",
+      "scope": "Exact budget DTO and explanation; capture engine excluded"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestRejectionReceipt.kt",
+      "owner": "$NATIVE_REPO",
+      "revision": "d6259e4acee530b5fd3f3d6bc023642f5373334a",
+      "source_sha256": "6afc2b344a91921af66c1226a74d67ef11a121075493046333b33e5291af2401",
+      "compiled_sha256": "ad9aa9ac7a69843acf1ff819c038999c31ec10cf621adc1e31ef2cea27db50b6",
+      "scope": "Exact rejection DTO and validity predicate; capture excluded"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt",
+      "owner": "$INTEGRATION_REPO",
+      "revision": "7e1ff333a29dad26836c30a860d116f2f1b4353a",
+      "source_sha256": "fcd2ff596c27ae09909013fd3e88c7a199d9bfaa2d6fae15f1ff73efd7a85859",
+      "compiled_sha256": "4906bd00c0191014ac6ca23c869413f82a0f5c7f2b610bdedeff820e22ede2d7",
+      "scope": "Exact capacity rejection vocabulary"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "owner": "$INTEGRATION_REPO",
+      "revision": "7e1ff333a29dad26836c30a860d116f2f1b4353a",
+      "source_sha256": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
+      "compiled_sha256": "afbbb2aaa0b154d2d4abc398cd2f6869f26d2e6499e2611b19e4c628d81206ce",
+      "scope": "Exact TextDelta/Notice/Usage/RequestConfigured/Completed declarations; unrelated event variants excluded"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt",
+      "owner": "$INTEGRATION_REPO",
+      "revision": "7e1ff333a29dad26836c30a860d116f2f1b4353a",
+      "source_sha256": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+      "compiled_sha256": "ffcb8f36638d935a796fbbce0da8fa066f870fae7433fefddbbea3b0f7255392",
+      "scope": "Exact output lineage DTO/enums only"
+    }
+  ],
+  "ports": [
+    {
+      "file": "contextPorts.kt",
+      "code": "package dev.chungjungsoo.gptmobile.data.context\nimport kotlinx.serialization.Serializable\nimport kotlinx.serialization.json.*\ntypealias ReasoningDecision = Unit\ntypealias RequestDeadlineReceipt = Unit\ntypealias PreparedTurnReceipt = Unit\ntypealias ServingTokenMeasurement = Unit\ntypealias ProviderTokenCalibrationEvidence = Unit\n",
+      "scope": "Opaque unused optional receipt types, never constructed"
+    },
+    {
+      "file": "research_deliveryPorts.kt",
+      "code": "package dev.chungjungsoo.gptmobile.data.research.delivery\nimport kotlinx.serialization.Serializable\nimport kotlinx.serialization.json.*\ntypealias ResearchDeliveryReceipt = Unit\n",
+      "scope": "Opaque unused optional receipt types, never constructed"
+    },
+    {
+      "file": "networkPorts.kt",
+      "code": "package dev.chungjungsoo.gptmobile.data.network\nimport kotlinx.serialization.Serializable\nimport kotlinx.serialization.json.*\ntypealias ReasoningControlReceipt = Unit\ntypealias ProviderResponseTiming = Unit\n",
+      "scope": "Opaque unused optional receipt types, never constructed"
+    },
+    {
+      "file": "dto_openai_responsePorts.kt",
+      "code": "package dev.chungjungsoo.gptmobile.data.dto.openai.response\nimport kotlinx.serialization.Serializable\nimport kotlinx.serialization.json.*\ntypealias GatewayGenerationTiming = Unit\ntypealias GatewayDeliveryTiming = Unit\n",
+      "scope": "Opaque unused optional receipt types, never constructed"
+    },
+    {
+      "file": "localruntimePorts.kt",
+      "code": "package dev.chungjungsoo.gptmobile.data.localruntime\nimport kotlinx.serialization.Serializable\nimport kotlinx.serialization.json.*\ntypealias LocalAdmissionReceipt = Unit\n",
+      "scope": "Opaque unused optional receipt types, never constructed"
+    }
+  ],
+  "negative_sparse_settings": false,
+  "compile_command": [
+    "java",
+    "-Xmx512m",
+    "-cp",
+    "$TOOLS/annotations-26.0.2.jar:$TOOLS/hamcrest-core-1.3.jar:$TOOLS/junit-4.13.2.jar:$TOOLS/kotlin-compiler-embeddable-2.4.20.jar:$TOOLS/kotlin-reflect-2.4.20.jar:$TOOLS/kotlin-script-runtime-2.4.20.jar:$TOOLS/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:$TOOLS/kotlin-stdlib-2.4.20.jar:$TOOLS/kotlinx-coroutines-core-jvm-1.11.0.jar:$TOOLS/kotlinx-coroutines-test-jvm-1.11.0.jar:$TOOLS/kotlinx-serialization-core-jvm-1.11.0.jar:$TOOLS/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "$TOOLS/annotations-26.0.2.jar:$TOOLS/hamcrest-core-1.3.jar:$TOOLS/junit-4.13.2.jar:$TOOLS/kotlin-compiler-embeddable-2.4.20.jar:$TOOLS/kotlin-reflect-2.4.20.jar:$TOOLS/kotlin-script-runtime-2.4.20.jar:$TOOLS/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:$TOOLS/kotlin-stdlib-2.4.20.jar:$TOOLS/kotlinx-coroutines-core-jvm-1.11.0.jar:$TOOLS/kotlinx-coroutines-test-jvm-1.11.0.jar:$TOOLS/kotlinx-serialization-core-jvm-1.11.0.jar:$TOOLS/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "-d",
+    "$OUT/tests.jar",
+    "$OUT/sources/AgentContracts.kt",
+    "$OUT/sources/ExecutionRequestDetails.kt",
+    "$OUT/sources/ExecutionRequestObservations.kt",
+    "$OUT/sources/ExecutionRequestObservationsTest.kt",
+    "$OUT/sources/OutputFingerprint.kt",
+    "$OUT/sources/PromptBudgetReceipt.kt",
+    "$OUT/sources/RequestAdmission.kt",
+    "$OUT/sources/RequestCapacityException.kt",
+    "$OUT/sources/RequestRejectionReceipt.kt",
+    "$OUT/sources/contextPorts.kt",
+    "$OUT/sources/dto_openai_responsePorts.kt",
+    "$OUT/sources/localruntimePorts.kt",
+    "$OUT/sources/networkPorts.kt",
+    "$OUT/sources/research_deliveryPorts.kt"
+  ],
+  "compile_exit": 0,
+  "dependencies": [
+    {
+      "artifact": "annotations-26.0.2.jar",
+      "sha256": "2037be378980d3ba9333e97955f3b2cde392aa124d04ca73ce2eee6657199297"
+    },
+    {
+      "artifact": "hamcrest-core-1.3.jar",
+      "sha256": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+    },
+    {
+      "artifact": "junit-4.13.2.jar",
+      "sha256": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3"
+    },
+    {
+      "artifact": "kotlin-compiler-embeddable-2.4.20.jar",
+      "sha256": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8"
+    },
+    {
+      "artifact": "kotlin-reflect-2.4.20.jar",
+      "sha256": "b4aac2a4686ffdc110602ce153e4a90ffd7f37fa86fcca9d3b3aa39c08f8c2fc"
+    },
+    {
+      "artifact": "kotlin-script-runtime-2.4.20.jar",
+      "sha256": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4"
+    },
+    {
+      "artifact": "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "sha256": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+    },
+    {
+      "artifact": "kotlin-stdlib-2.4.20.jar",
+      "sha256": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f"
+    },
+    {
+      "artifact": "kotlinx-coroutines-core-jvm-1.11.0.jar",
+      "sha256": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa"
+    },
+    {
+      "artifact": "kotlinx-coroutines-test-jvm-1.11.0.jar",
+      "sha256": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96"
+    },
+    {
+      "artifact": "kotlinx-serialization-core-jvm-1.11.0.jar",
+      "sha256": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d"
+    },
+    {
+      "artifact": "kotlinx-serialization-json-jvm-1.11.0.jar",
+      "sha256": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935"
+    }
+  ],
+  "test_command": [
+    "java",
+    "-Xmx256m",
+    "-cp",
+    "$OUT/tests.jar:$TOOLS/annotations-26.0.2.jar:$TOOLS/hamcrest-core-1.3.jar:$TOOLS/junit-4.13.2.jar:$TOOLS/kotlin-compiler-embeddable-2.4.20.jar:$TOOLS/kotlin-reflect-2.4.20.jar:$TOOLS/kotlin-script-runtime-2.4.20.jar:$TOOLS/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:$TOOLS/kotlin-stdlib-2.4.20.jar:$TOOLS/kotlinx-coroutines-core-jvm-1.11.0.jar:$TOOLS/kotlinx-coroutines-test-jvm-1.11.0.jar:$TOOLS/kotlinx-serialization-core-jvm-1.11.0.jar:$TOOLS/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.accounting.ExecutionRequestObservationsTest"
+  ],
+  "test_exit": 0,
+  "negative_control_detected": false,
+  "post_run_source_identity_validation": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt",
+      "validated_source_commit": "07dc3bc31555d8be507b25f934c70e832c4d4b65",
+      "sha256": "1ff8b9c7799e70fb37324beba6f3c0e64c96edd09b58909ab9e5620b2f6d2ee1"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ExecutionRequestDetails.kt",
+      "validated_source_commit": "07dc3bc31555d8be507b25f934c70e832c4d4b65",
+      "sha256": "ee4c399815d138075133da2fa915613c2ce346924788f3e013c1a3f9b1a9b504"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt",
+      "validated_source_commit": "07dc3bc31555d8be507b25f934c70e832c4d4b65",
+      "sha256": "7cf515572fd685a605d1e54f60e2ecb1b7be075f76f403050535913b95298a16"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+      "validated_source_commit": "07dc3bc31555d8be507b25f934c70e832c4d4b65",
+      "sha256": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
+      "validated_source_commit": "07dc3bc31555d8be507b25f934c70e832c4d4b65",
+      "sha256": "d521ddae5e703b4f3896b3ecf2f3c6f038ffcd7a8f9db42baefa8bd7f2f1b4ad"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestRejectionReceipt.kt",
+      "validation": "Uncommitted native DTO snapshot only; source hash retained. No integrated native qualification."
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt",
+      "validated_source_commit": "07dc3bc31555d8be507b25f934c70e832c4d4b65",
+      "sha256": "fcd2ff596c27ae09909013fd3e88c7a199d9bfaa2d6fae15f1ff73efd7a85859"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "validated_source_commit": "07dc3bc31555d8be507b25f934c70e832c4d4b65",
+      "sha256": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt",
+      "validated_source_commit": "07dc3bc31555d8be507b25f934c70e832c4d4b65",
+      "sha256": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc"
+    }
+  ],
+  "copy_note": "Evidence paths normalized to reproducible placeholders. Original worktree parent revisions are retained; the post-run source identity checks bind each unchanged input to its eventual commit. Compiled mutation hashes differ intentionally in negative controls."
+}

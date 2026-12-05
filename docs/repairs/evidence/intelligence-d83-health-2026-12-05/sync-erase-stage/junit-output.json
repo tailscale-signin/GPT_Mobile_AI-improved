@@ -1,0 +1,3 @@
+{
+  "stdout_stderr": "JUnit version 4.13.2\n.E..........\nTime: 0.186\nThere was 1 failure:\n1) failedStageAndOriginalOperationRemainBoundedAndCannotConfirmRemoteAcceptance(dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncObservationTest)\norg.junit.ComparisonFailure: expected:<[WAITING_FOR_SYNC]> but was:<[UNOBSERVED]>\n\tat org.junit.Assert.assertEquals(Assert.java:117)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncObservationTest.failedStageAndOriginalOperationRemainBoundedAndCannotConfirmRemoteAcceptance(GatewayIndexSyncObservationTest.kt:21)\n\nFAILURES!!!\nTests run: 11,  Failures: 1\n\n"
+}

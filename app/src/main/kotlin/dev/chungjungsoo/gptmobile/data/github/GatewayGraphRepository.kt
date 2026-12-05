@@ -33,10 +33,12 @@ class GatewayGraphRepository @Inject constructor(
     private val synchronization = GatewayGraphCoordination()
 
     /** Refresh the shared branch mirror without changing any conversation/task's accepted SHA. */
-    internal suspend fun synchronize(context: GitHubConversationContext, observe: (GatewayIndexSyncObservation.Recovery) -> Unit = {}, admissionAllowed: suspend () -> Boolean = { true }): Boolean = synchronization.withLock(GatewayGraphCoordination.key(context)) {
+    internal suspend fun synchronize(context: GitHubConversationContext, observe: (GatewayIndexSyncObservation.Recovery) -> Unit = {}, progress: GatewayIndexSyncProgress? = null, admissionAllowed: suspend () -> Boolean = { true }): Boolean = synchronization.withLock(GatewayGraphCoordination.key(context)) {
+        progress?.entering(GatewayIndexSyncProgress.Stage.ADMISSION)
         check(admissionAllowed()) { "The repository synchronization conversation changed." }
         val admitted = admission(context, null)
         val config = admitted.gateway.engineeringConfig()
+        progress?.entering(GatewayIndexSyncProgress.Stage.CAPABILITIES)
         val capability = client.capabilities(config)
         val principal = capability.requireGraphReadiness()
         if (capability.codeGraph?.repositorySync != 1 || capability.gatewayId.isNullOrBlank()) return@withLock false
@@ -46,6 +48,7 @@ class GatewayGraphRepository @Inject constructor(
         var committedPages = 0
         var committedRevision: String? = null
         try {
+            progress?.entering(GatewayIndexSyncProgress.Stage.STATUS_READ)
             val statusResponse = executeForMap(context, buildJsonObject { put("action", "status") }, admitted.gateway.uid, refreshReadiness = false)
             remote = GatewayIndexSyncObservation.remote(statusResponse, context.commitSha)
             val head = statusResponse.result.text("observed_branch_head")?.takeIf { it.matches(Regex("[a-f0-9]{40}")) } ?: context.commitSha
@@ -53,10 +56,13 @@ class GatewayGraphRepository @Inject constructor(
             // immutable context. Nothing here publishes or rebases a user's branch.
             val selected = context.copy(commitSha = head)
             repeat(8) {
+                progress?.entering(GatewayIndexSyncProgress.Stage.ADMISSION)
                 check(admissionAllowed()) { "The repository synchronization conversation changed." }
                 verifyAdmission(context, admitted.gateway.uid, admitted)
+                progress?.entering(GatewayIndexSyncProgress.Stage.CHECKPOINT_READ)
                 val request = mirror.request(selected.commitSha)
                 val page = try {
+                    progress?.entering(GatewayIndexSyncProgress.Stage.TRANSFER_READ)
                     executeForMap(selected, request, admitted.gateway.uid, refreshReadiness = false).also {
                         remote = GatewayIndexSyncObservation.remote(it, selected.commitSha)
                     }.result
@@ -69,12 +75,14 @@ class GatewayGraphRepository @Inject constructor(
                     throw failure
                 }
                 if (page.text("status") == "NOT_INDEXED") return@withLock false
+                progress?.entering(GatewayIndexSyncProgress.Stage.TRANSFER_COMMIT)
                 verifyAdmission(context, admitted.gateway.uid, admitted)
                 if (mirror.accept(page, selected.commitSha) {
                         verifyAdmission(context, admitted.gateway.uid, admitted)
                         admissionAllowed()
                     }
                 ) {
+                    progress?.entering(GatewayIndexSyncProgress.Stage.COMPLETE)
                     return@withLock true
                 }
                 committedPages++

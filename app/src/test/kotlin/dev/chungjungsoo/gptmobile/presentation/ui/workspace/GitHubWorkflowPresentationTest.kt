@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
+import dev.chungjungsoo.gptmobile.data.github.GitHubVerificationInputFixture
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,7 +20,7 @@ class GitHubWorkflowPresentationTest {
         ToolEvent(id, runId, id.hashCode(), id, null, null, name, name, arguments, null, null, status, status == ToolEventStatus.FAILED, error = error)
 
     @Test fun verifierOnlyRecoveryHasOneExactActionAndCannotFallBackToExecutionRetry() {
-        val verdict = Json.parseToJsonElement("""{"failure_code":"GITHUB_VERIFICATION_INTERNAL_ERROR","task_outcome":"PARTIAL","evidence_retention_complete":true,"resume_allowed":false,"retryable_without_new_input":false,"execution_ledger":{"recovery":"INSPECT_VERIFICATION_FAILURE"}}""") as JsonObject
+        val verdict = GitHubVerificationInputFixture.withSavedRead(Json.parseToJsonElement("""{"failure_code":"GITHUB_VERIFICATION_INTERNAL_ERROR","task_outcome":"PARTIAL","evidence_retention_complete":true,"resume_allowed":false,"retryable_without_new_input":false,"execution_ledger":{"recovery":"INSPECT_VERIFICATION_FAILURE"}}""") as JsonObject)
         val stopped = run(AgentRunStatus.PARTIAL).copy(terminalError = "GITHUB_VERIFICATION_INTERNAL_ERROR")
         val snapshot = GitHubWorkflowPresentation.snapshot(stopped, emptyList(), true, verdict)
         assertEquals(listOf(TaskRecoveryAction.RESUME_VERIFICATION), snapshot.recovery)

@@ -13,7 +13,10 @@ internal object VoicePlaybackWork {
         owners.incrementAndGet()
         val closed = AtomicBoolean()
         return AutoCloseable {
-            if (closed.compareAndSet(false, true)) owners.decrementAndGet()
+            if (closed.compareAndSet(false, true)) {
+                owners.decrementAndGet()
+                dev.chungjungsoo.gptmobile.data.diagnostics.BackgroundPreparationSignal.changed()
+            }
         }
     }
 }

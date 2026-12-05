@@ -1,0 +1,25 @@
+JUnit version 4.13.2
+.E.E......E....
+Time: 0.177
+There were 3 failures:
+1) aNonemptySubsetCannotSilentlyRetireOtherAcceptedObligations(dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest)
+java.lang.AssertionError: expected:<7> but was:<1>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest.aNonemptySubsetCannotSilentlyRetireOtherAcceptedObligations(GitHubVerificationCheckpointTest.kt:67)
+2) fallbackRestoresEveryAcceptedCriterionWithoutInventingProofOrChangingTheContract(dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest)
+java.util.NoSuchElementException: Key requirements is missing in the map.
+	at kotlin.collections.MapsKt__MapWithDefaultKt.getOrImplicitDefaultNullable(MapWithDefault.kt:25)
+	at kotlin.collections.MapsKt__MapsKt.getValue(Maps.kt:437)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest.fallbackRestoresEveryAcceptedCriterionWithoutInventingProofOrChangingTheContract(GitHubVerificationCheckpointTest.kt:45)
+3) malformedOptionalRendererFieldsCannotEraseAnIntactAcceptedContract(dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest)
+java.lang.IllegalArgumentException: Element class kotlinx.serialization.json.JsonLiteral is not a JsonArray
+	at kotlinx.serialization.json.JsonElementKt.error(JsonElement.kt:321)
+	at kotlinx.serialization.json.JsonElementKt.getJsonArray(JsonElement.kt:239)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest.malformedOptionalRendererFieldsCannotEraseAnIntactAcceptedContract(GitHubVerificationCheckpointTest.kt:81)
+
+FAILURES!!!
+Tests run: 12,  Failures: 3
+

@@ -51,7 +51,7 @@ class PhoneRepositoryExportAdmissionTest {
                 assertTrue(DiagnosticExportGate.isActive)
                 assertFalse(captured)
                 release.complete(Unit)
-                assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, batch.await())
+                assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_EXPORT, batch.await())
                 export.await()
                 assertTrue(captured)
                 val plan = requireNotNull(store.read("phone-source-warmup-v1", "plan:$id"))

@@ -10,6 +10,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayIndexSyncObservationTest {
+    @Test fun failedStageAndOriginalOperationRemainBoundedAndCannotConfirmRemoteAcceptance() {
+        val progress = GatewayIndexSyncProgress()
+        val original = progress.operationId
+        assertTrue(original.matches(Regex("[a-f0-9]{32}")))
+        for (stage in GatewayIndexSyncProgress.Stage.entries) {
+            progress.entering(stage)
+            val failed = GatewayIndexSyncObservation.deferred(failure = java.net.ConnectException("private endpoint refused"), progress = progress)
+            assertEquals(original, failed["operation_id"])
+            assertEquals(stage.name, failed["failed_stage"])
+            assertEquals("IO", failed["failure_kind"])
+            assertEquals("SYNC_CONNECTION_REFUSED", failed["reason"])
+            assertEquals("CHECK_SELECTED_GATEWAY_CONNECTION", failed["repair_action"])
+            assertEquals("NOT_OBSERVED", failed["remote_index_acceptance"])
+            assertEquals(false, failed["sync_complete"])
+            assertFalse(failed.toString().contains("private"))
+        }
+        val uncertain = GatewayGraphOperationException(
+            java.net.ConnectException("private endpoint"),
+            "private profile",
+            "private host",
+            null,
+            true,
+            indexAttemptHash = "b".repeat(64),
+            targetRevision = "a".repeat(40)
+        )
+        val observed = GatewayIndexSyncObservation.deferred(failure = uncertain, progress = progress)
+        assertEquals(original, observed["operation_id"])
+        assertEquals("UNKNOWN", observed["remote_index_acceptance"])
+        assertEquals("b".repeat(64), observed["index_attempt_hash"])
+        assertEquals("CHECK_SAVED_INDEX", observed["repair_action"])
+        assertFalse("confirmed_index_attempt_hash" in observed)
+        val mirror = GatewayIndexSyncObservation.deferred(failure = GatewayMirrorFailure(GatewayMirrorPhase.GRAPH_MANIFEST_PERSISTENCE, IllegalStateException("private")), progress = progress)
+        assertEquals("GRAPH_MANIFEST_PERSISTENCE", mirror["failed_stage"])
+        assertEquals("MIRROR", mirror["failure_kind"])
+    }
+
     @Test fun prerequisiteCoverageAndRevisionRemainSpecificWithoutDisclosingRepository() {
         val context = GitHubConversationContext("private-connection", "private-owner", "private-repository", "private-branch", "a".repeat(40), "private-profile")
         val failure = GatewayGraphUnavailableException("private host", listOf(GatewayGraphPrerequisite.JOURNAL_DISABLED, GatewayGraphPrerequisite.HOST_GITHUB_CONNECTION_MISSING), httpStatus = 412)

@@ -68,6 +68,11 @@ class AndroidUnitCompileMemoryTest(unittest.TestCase):
         self.assertEqual(9_395_240_960 - 1, result['availableBytes'])
         self.assertFalse(result['swapCountsAsHeadroom'])
 
+    def test_previous_unit_headroom_does_not_admit_the_measured_compiler_budget(self):
+        files = self.files(available_mib=7168)
+        self.assertEqual('INSUFFICIENT', production_memory.observe(files.get)['status'])
+        self.assertEqual('INSUFFICIENT', unit_memory.observe(files.get)['status'])
+
     def test_finite_ancestor_limits_unlimited_and_inheriting_children(self):
         files = self.files()
         files['/sys/fs/cgroup/actions/memory.max'] = str(10_240 * 1024 * 1024)

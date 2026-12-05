@@ -81,7 +81,9 @@ data class BenchmarkProviderTimingReceipt(
 @Serializable
 data class BenchmarkRoundSettingsObservation(
     val elapsedMs: Long?,
-    val fields: Map<String, String>
+    val fields: Map<String, String>,
+    /** The observed adapter protocol, independent of model capability or benchmark success. */
+    val toolExecutionMode: dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode? = null
 )
 
 @Serializable

@@ -113,6 +113,7 @@ internal fun benchmarkAdapterSettings(request: dev.chungjungsoo.gptmobile.data.a
     request.providerOutputCeiling?.let { put("providerOutputCeiling", it.toString()) }
     request.reasoningEffort?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,40}")) }?.let { put("reasoningEffort", it) }
     request.advertisedToolCount?.let { put("advertisedToolCount", it.toString()) }
+    request.toolExecutionMode?.let { put("toolExecutionMode", it.name) }
     request.finalResponseFormat?.takeIf { it in setOf("unconstrained", "NATIVE_JSON_SAFE_V1", "PROMPT_JSON_VERIFIED_V1") }?.let { put("finalResponseFormat", it) }
     request.responseFormatMode?.takeIf { it in setOf("JSON_SCHEMA_STRICT", "JSON_SCHEMA", "JSON_OBJECT", "PROMPT_ONLY", "TEXT") }?.let { put("responseFormatMode", it) }
     request.responseSchemaDigest?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { put("responseSchemaDigest", it) }

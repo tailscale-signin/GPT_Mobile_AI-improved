@@ -25,6 +25,17 @@ EVIDENCE_PATH = "docs/repairs/evidence/speech-playback-reliability-2026-11-23/na
 CALIBRATION_PATH = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCpuCalibrationProtocol.kt"
 MOCKK_EVIDENCE_PATH = "docs/repairs/evidence/speech-benchmark-1795470489503/combined-host-source-tests.json"
 MOCKK_ARTIFACT = "mockk-agent-api-jvm-1.14.11.jar"
+KOTLIN_API_ARTIFACT = "kotlin-build-tools-api-2.4.20.jar"
+KOTLIN_API_EVIDENCE = (
+    ("docs/repairs/evidence/diagnostic-intelligence-2026-12-05/host-root.json", "dependencies"),
+    ("docs/repairs/evidence/diagnostic-intelligence-2026-12-05/memory-host/receipt.json", "tools_sha256"),
+    ("docs/repairs/evidence/intelligence-completion-3414-2026-12-05/toolchain.json", "dependencies"),
+    ("docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/fixed/receipt.json", "tool_sha256"),
+    ("docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-extraction/receipt.json", "tool_sha256"),
+    ("docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-focused/receipt.json", "tool_sha256"),
+    ("docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-binding/receipt.json", "tool_sha256"),
+    ("docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-head/receipt.json", "tool_sha256"),
+)
 COMPOSE_EVIDENCE_PATH = "docs/repairs/privacy-lifecycle-disposal-idle-2026-11-24-task.json"
 PRONUNCIATION_EVIDENCE_PATH = "docs/repairs/evidence/voice-pronunciation-vocabulary/independent-review-reconstructed.json"
 HISTORY_OUTER_EVIDENCE_PATH = "docs/repairs/evidence/secret-history-finding-evidence/outer.stdout.log"
@@ -338,6 +349,23 @@ def exact_declaration_cases(name, path, field, digest, alternate_digest):
         (name + "_secret_before", path, neighboring_key + "\n" + exact, 1),
         (name + "_secret_after", path, exact + "\n" + neighboring_key, 1, 3),
     ]
+
+
+def kotlin_api_dependency_cases(alternate_digest):
+    verification = ElementTree.parse(ROOT / VERIFICATION_PATH)
+    pins = [pin.get("value") for component in verification.findall(".//{*}component")
+            if (component.get("group"), component.get("name"), component.get("version")) ==
+            ("org.jetbrains.kotlin", "kotlin-build-tools-api", "2.4.20")
+            for artifact in component.findall("{*}artifact") if artifact.get("name") == KOTLIN_API_ARTIFACT
+            for pin in artifact.findall("{*}sha256")]
+    if len(pins) != 1 or not re.fullmatch(r"[0-9a-f]{64}", pins[0]):
+        raise ValueError("kotlin_api_dependency_pin_contract")
+    cases = []
+    for index, (path, key) in enumerate(KOTLIN_API_EVIDENCE):
+        if json.loads((ROOT / path).read_text())[key].get(KOTLIN_API_ARTIFACT) != pins[0]:
+            raise ValueError("kotlin_api_dependency_receipt_mismatch")
+        cases.extend(exact_declaration_cases("kotlin_api_" + str(index), path, KOTLIN_API_ARTIFACT, pins[0], alternate_digest))
+    return cases
 
 
 def adaptive_context_label_cases(alternate_digest):
@@ -1018,6 +1046,7 @@ def main():
         for name, path, digest in PUBLIC_WRAPPER_DECLARATIONS:
             cases.extend(exact_declaration_cases(
                 name, path, "scripts/scan_secret_history.sh", digest, alternate_digest))
+        cases.extend(kotlin_api_dependency_cases(alternate_digest))
         cases.extend(exact_declaration_cases(
             "pronunciation_tokens", PRONUNCIATION_EVIDENCE_PATH, "tokens_txt", known_digest, alternate_digest))
         cases.extend(adaptive_context_label_cases(alternate_digest))

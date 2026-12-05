@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import android.content.Context
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
 import dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission
 import dev.chungjungsoo.gptmobile.data.localruntime.ResourceRequest
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
@@ -131,11 +132,52 @@ class PhoneRepositoryWarmupQueueTest {
         )
         queue.select(null, selected, 0, false)
         val work = works.single()
-        assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
+        assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_FOREGROUND, queue.runBatch(work.key, work.id))
         assertEquals(0, calls)
         foreground = false
-        assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
+        assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_FOREGROUND, queue.runBatch(work.key, work.id))
         assertEquals(1, calls)
+    }
+
+    @Test fun exportDeferralRetainsTheFrontierAndFailureBudgetAndSchedulesOnlyTheCurrentSelection() = runBlocking {
+        val store = GitHubRepositoryStateStore()
+        val works = mutableListOf<Work>()
+        var fallbackSchedules = 0
+        var reads = 0
+        val queue = PhoneRepositoryWarmupQueue(
+            store,
+            { _, _ -> "account" },
+            { PhoneRepositoryWarmupActivity.foregroundBusy(false) },
+            { response(it, 16, false).also { reads++ } },
+            { key, id, replace, continuation -> works += Work(key, id, replace, continuation) },
+            {},
+            deferredReason = { PhoneRepositoryWarmupActivity.deferred(false) },
+            scheduleDeferred = { _, _, _ -> fallbackSchedules++ }
+        )
+        queue.select(null, selected, 0, false)
+        val work = works.single()
+        DiagnosticExportGate.acquire().use {
+            repeat(4) {
+                assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_EXPORT, queue.runBatch(work.key, work.id))
+            }
+            val deferred = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
+            assertEquals(JsonPrimitive("DEFERRED_EXPORT"), deferred["last_batch_outcome"])
+            assertEquals(JsonPrimitive("DIAGNOSTIC_EXPORT_FINISHED"), deferred["next_eligible_condition"])
+            assertEquals(JsonPrimitive(false), deferred["deferral_is_failure"])
+            assertEquals(JsonPrimitive(0), deferred["failures"])
+            assertEquals(JsonPrimitive(0), deferred["no_progress"])
+            assertEquals(JsonPrimitive(-1), deferred["frontier"])
+            assertEquals(0, reads)
+            assertFalse(queue.canResume)
+        }
+        assertTrue(queue.canResume)
+        queue.deferWork(work.key, work.id, cachedOnly = false)
+        assertEquals(1, fallbackSchedules)
+        queue.select(selected, null, 0, false)
+        queue.deferWork(work.key, work.id, cachedOnly = false)
+        assertEquals(1, fallbackSchedules)
+        assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, queue.runBatch(work.key, work.id))
+        assertEquals(0, reads)
     }
 
     @Test fun voicePlaybackDefersAndPreemptsWarmupWithoutDiscardingItsPlanOrConsumingRetries() = runBlocking {
@@ -165,11 +207,11 @@ class PhoneRepositoryWarmupQueueTest {
         try {
             queue.select(null, selected, 0, false)
             val work = works.single()
-            assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
+            assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_FOREGROUND, queue.runBatch(work.key, work.id))
             assertEquals(0, calls)
             playback?.close()
             playback = null
-            assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
+            assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_FOREGROUND, queue.runBatch(work.key, work.id))
             assertEquals(1, calls)
             val deferred = requireNotNull(store.read("phone-source-warmup-v1", "plan:${work.id}"))
             assertEquals(JsonPrimitive("PENDING"), deferred["status"])
@@ -202,7 +244,7 @@ class PhoneRepositoryWarmupQueueTest {
         val work = works.single()
         val running = async { queue.runBatch(work.key, work.id) }
         started.await()
-        assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
+        assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_CAPACITY, queue.runBatch(work.key, work.id))
         queue.select(selected, selected, 0, true)
         release.complete(Unit)
         assertEquals(PhoneRepositoryWarmupQueue.Next.STOP, running.await())
@@ -532,7 +574,7 @@ class PhoneRepositoryWarmupQueueTest {
         queue.select(null, selected, 0, false)
         val work = works.single()
         InferenceAdmission.shared(ResourceRequest.local("local-generation")) {
-            assertEquals(PhoneRepositoryWarmupQueue.Next.RETRY, queue.runBatch(work.key, work.id))
+            assertEquals(PhoneRepositoryWarmupQueue.Next.DEFERRED_FOREGROUND, queue.runBatch(work.key, work.id))
             assertEquals(0, calls)
         }
         InferenceAdmission.shared(ResourceRequest.remote("remote-generation", "endpoint")) {

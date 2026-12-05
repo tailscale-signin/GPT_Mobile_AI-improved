@@ -647,7 +647,7 @@ internal class BenchmarkCaseExecution(
                 adapterSettings = benchmarkMergeAdapterSettings(adapterSettings, event)
                 if (fields.isNotEmpty() && roundSettings.lastOrNull()?.fields != fields) {
                     if (roundSettings.size < 32) {
-                        roundSettings.add(BenchmarkRoundSettingsObservation(roundStartedAt?.let { (now() - it).coerceAtLeast(0) }, fields))
+                        roundSettings.add(BenchmarkRoundSettingsObservation(roundStartedAt?.let { (now() - it).coerceAtLeast(0) }, fields, event.toolExecutionMode))
                     } else {
                         roundSettingsTruncated = true
                     }

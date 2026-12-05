@@ -3425,7 +3425,7 @@ class AgentRunner(
                     providerLimit = event.providerLimit
                 }
 
-                is ProviderEvent.Notice -> emit(AgentRunEvent.Notice(event.message, event.persistent, event.researchDelivery))
+                is ProviderEvent.Notice -> emit(AgentRunEvent.Notice(event.message, event.persistent, event.researchDelivery, event.executionRequest))
 
                 is ProviderEvent.Usage -> {
                     // Private invocations have their own ledger entries. This event describes the public provider round.

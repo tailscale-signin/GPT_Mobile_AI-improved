@@ -24,12 +24,41 @@ internal class PhoneRepositoryWarmupQueue(
     private val cancel: (String) -> Unit,
     private val cachedIndex: (suspend (GitHubConversationContext) -> JsonObject?)? = null,
     private val scheduleCached: (suspend (String, String, Boolean, Boolean) -> Unit)? = null,
-    private val status: (suspend (GitHubConversationContext) -> JsonObject)? = null
+    private val status: (suspend (GitHubConversationContext) -> JsonObject)? = null,
+    private val deferredReason: () -> Next? = {
+        when {
+            DiagnosticExportGate.isActive -> Next.DEFERRED_EXPORT
+            !DiagnosticExportGate.preparationAllowed -> Next.DEFERRED_CAPACITY
+            foregroundBusy() -> Next.DEFERRED_FOREGROUND
+            else -> null
+        }
+    },
+    private val scheduleDeferred: (suspend (String, String, Boolean) -> Unit)? = null
 ) {
-    enum class Next { STOP, CONTINUE, NETWORK, RETRY }
+    enum class Next {
+        STOP,
+        CONTINUE,
+        NETWORK,
+        RETRY,
+        DEFERRED_FOREGROUND,
+        DEFERRED_EXPORT,
+        DEFERRED_CAPACITY;
+
+        val deferred: Boolean get() = this in setOf(DEFERRED_FOREGROUND, DEFERRED_EXPORT, DEFERRED_CAPACITY)
+        val condition: String get() = when (this) {
+            DEFERRED_FOREGROUND -> "FOREGROUND_WORK_RELEASED"
+            DEFERRED_EXPORT -> "DIAGNOSTIC_EXPORT_FINISHED"
+            DEFERRED_CAPACITY -> "PREPARATION_CAPACITY_AVAILABLE"
+            NETWORK -> "NETWORK_AVAILABLE"
+            RETRY -> "FAILURE_BACKOFF_EXPIRED"
+            CONTINUE -> "SAVED_FRONTIER_AVAILABLE"
+            STOP -> "TERMINAL_OR_SELECTION_CHANGED"
+        }
+    }
 
     private val selections = Mutex()
     private val batches = Mutex()
+    internal val canResume: Boolean get() = !batches.isLocked && deferredReason() == null && dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.hasPreparationCapacity
 
     suspend fun select(
         previous: GitHubConversationContext?,
@@ -128,8 +157,29 @@ internal class PhoneRepositoryWarmupQueue(
 
     /** One source batch, no inference, repository writes, or unbounded worker loop. */
     suspend fun runBatch(key: String, id: String, cachedOnly: Boolean = false): Next {
+        val next = runBatchUnchecked(key, id, cachedOnly)
+        if (validKey(key) && validKey(id)) {
+            selections.withLock {
+                val retained = store.read(SCOPE, "plan:$id")
+                if (retained != null && current(key, id)) {
+                    store.update(SCOPE, "plan:$id") { plan ->
+                        JsonObject(
+                            (plan ?: retained) + buildJsonObject {
+                                put("last_batch_outcome", next.name)
+                                put("next_eligible_condition", next.condition)
+                                put("deferral_is_failure", false)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        return next
+    }
+
+    private suspend fun runBatchUnchecked(key: String, id: String, cachedOnly: Boolean): Next {
         if (!validKey(key) || !validKey(id)) return Next.STOP
-        if (!batches.tryLock()) return Next.RETRY
+        if (!batches.tryLock()) return Next.DEFERRED_CAPACITY
         var preparation: AutoCloseable? = null
         try {
             val plan = store.read(SCOPE, "plan:$id") ?: return Next.STOP
@@ -137,8 +187,8 @@ internal class PhoneRepositoryWarmupQueue(
             if (plan.text("id") != id || planId(plan.text("authority"), plan.number("chat_id"), encode(context)) != id) return Next.STOP
             if (workKey(context) != key || !admitted(key, id, plan, context)) return Next.STOP
             if (plan.text("status") in setOf("COMPLETE", "PARTIAL", "PAUSED")) return Next.STOP
-            if (foregroundBusy()) return Next.RETRY
-            val sourceLease = DiagnosticExportGate.tryPreparation() ?: return Next.RETRY
+            deferredReason()?.let { return it }
+            val sourceLease = DiagnosticExportGate.tryPreparation() ?: return deferredReason() ?: Next.DEFERRED_CAPACITY
             preparation = sourceLease
             val response = try {
                 withTimeoutOrNull(25_000) {
@@ -152,7 +202,7 @@ internal class PhoneRepositoryWarmupQueue(
                 throw cancelled
             } catch (failure: Exception) {
                 if (!admitted(key, id, plan, context)) return Next.STOP
-                if (generateSequence<Throwable>(failure) { it.cause }.take(8).any { it is PhoneRepositoryWarmupDeferred }) return Next.RETRY
+                if (generateSequence<Throwable>(failure) { it.cause }.take(8).any { it is PhoneRepositoryWarmupDeferred }) return deferredReason() ?: Next.DEFERRED_CAPACITY
                 null
             }
             if (!admitted(key, id, plan, context)) return Next.STOP
@@ -162,7 +212,7 @@ internal class PhoneRepositoryWarmupQueue(
                 // deadline. Reconcile that durable frontier before counting a
                 // timeout as a failed batch; otherwise three productive but slow
                 // batches can pause a large repository at an arbitrary prefix.
-                if (!DiagnosticExportGate.preparationAllowed || foregroundBusy()) return Next.RETRY
+                if (!DiagnosticExportGate.preparationAllowed || foregroundBusy()) return deferredReason() ?: Next.DEFERRED_CAPACITY
                 val observed = try {
                     status?.let { reader -> withTimeoutOrNull(20_000) { reader(context) } }
                 } catch (cancelled: CancellationException) {
@@ -287,11 +337,18 @@ internal class PhoneRepositoryWarmupQueue(
         } finally {
             preparation?.close()
             batches.unlock()
+            dev.chungjungsoo.gptmobile.data.diagnostics.BackgroundPreparationSignal.changed()
         }
     }
 
     suspend fun continueWork(key: String, id: String, cachedOnly: Boolean = false) {
         if (validKey(key) && validKey(id) && current(key, id)) (if (cachedOnly) scheduleCached ?: schedule else schedule)(key, id, false, true)
+    }
+
+    suspend fun deferWork(key: String, id: String, cachedOnly: Boolean) {
+        if (validKey(key) && validKey(id) && current(key, id)) {
+            scheduleDeferred?.invoke(key, id, cachedOnly) ?: continueWork(key, id, cachedOnly)
+        }
     }
 
     private suspend fun admitted(key: String, id: String, plan: JsonObject, context: GitHubConversationContext): Boolean = try {

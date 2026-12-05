@@ -23,6 +23,7 @@ internal fun ReleaseReadinessCard(state: GitHubBuildsState, onInspect: () -> Uni
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Release readiness", style = MaterialTheme.typography.titleMedium)
+            Text("Installed ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.BUILD_TYPE} · source ${BuildConfig.APP_COMMIT}", style = MaterialTheme.typography.bodySmall)
             Text("Pin a candidate from ${state.branch} to inspect delivery progress. The pin lasts for this visit and stays fixed when the branch changes.", style = MaterialTheme.typography.bodySmall)
             if (state.candidateLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.candidateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

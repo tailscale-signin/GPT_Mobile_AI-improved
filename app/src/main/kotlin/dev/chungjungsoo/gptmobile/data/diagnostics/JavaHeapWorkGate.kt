@@ -63,6 +63,7 @@ object JavaHeapWorkGate {
     }
 
     val activeOperations: String get() = operations.values.sorted().joinToString(",")
+    internal val hasPreparationCapacity: Boolean get() = permits.availablePermits > 0 && preparationAllowed
     val headroomBytes: Long get() = (runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())).coerceAtLeast(0)
     private val availableHeadroomBytes: Long get() {
         val system = systemObservation?.takeIf { System.nanoTime() - it.second in 0..5_000_000_000L }?.first
@@ -147,6 +148,7 @@ object JavaHeapWorkGate {
                 operations.remove(id)
                 reservations.release(allocation)
                 repeat(count) { permits.release() }
+                BackgroundPreparationSignal.changed()
             }
         }
     }
@@ -186,7 +188,11 @@ object JavaHeapWorkGate {
         }
         // Nested parsing retains its parent's allocation and reserves only its
         // own additional working set without acquiring a second execution slot.
-        return if (currentCoroutineContext()[Permit] != null) reserved() else permits.withPermit { reserved() }
+        return try {
+            if (currentCoroutineContext()[Permit] != null) reserved() else permits.withPermit { reserved() }
+        } finally {
+            BackgroundPreparationSignal.changed()
+        }
     }
 
     private class Permit : AbstractCoroutineContextElement(Key) {

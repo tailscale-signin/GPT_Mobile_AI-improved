@@ -50,7 +50,10 @@ object DiagnosticExportGate {
 
     private fun reserve(): AutoCloseable {
         if (!active.compareAndSet(false, true)) throw DiagnosticExportBusy()
-        return once { active.set(false) }
+        return once {
+            active.set(false)
+            BackgroundPreparationSignal.changed()
+        }
     }
 
     private fun once(release: () -> Unit): AutoCloseable {

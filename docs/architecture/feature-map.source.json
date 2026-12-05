@@ -53,7 +53,8 @@
         "docs/architecture/feature-map-history.json",
         "docs/architecture/feature-map-navigation-archive.json",
         "docs/repairs/top-eight-product-upgrades-2026-12-04.md",
-        "docs/repairs/top-ten-performance-2026-12-05.md"
+        "docs/repairs/top-ten-performance-2026-12-05.md",
+        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
       ],
       "invariants": [
         "Bind source ranges to the selected repository commit and blob.",
@@ -2268,13 +2269,17 @@
         "forget my"
       ],
       "paths": [
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryTool.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentSearchIndex.kt"
       ],
       "tests": [
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryToolTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentSearchRecoveryTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+      ],
       "invariants": [],
       "routing": {
         "role": "evidence",
@@ -2814,7 +2819,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/NavigationGraph.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ChatReadinessCoordinator.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecision.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspacePickerTest.kt",
@@ -2828,9 +2834,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCopilotDefaultsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SettingRepositoryCopilotDefaultsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayTransportResumeRoutingTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayTransportResumeRoutingTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt"
       ],
-      "documents": [],
+      "documents": [
+        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+      ],
       "commands": [],
       "invariants": [
         "Use the repository and branch selected for the chat. Retain saved profile overrides and tool exclusions.",
@@ -2927,7 +2936,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolResultReservation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmission.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt",
@@ -2946,11 +2956,13 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/CalibratedModelOutputPreparationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationPreparationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationDispatchTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationTokenCalibrationTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationTokenCalibrationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmissionTest.kt"
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/intelligence-audit-30-2026-12-05.md"
+        "docs/repairs/intelligence-audit-30-2026-12-05.md",
+        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
       ],
       "invariants": [
         "Planning, replay, continuation and final serialization retain one effective ceiling and its provenance; a smaller current route requires replanning.",
@@ -3005,7 +3017,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportContext.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryProgressTest.kt",
@@ -3016,10 +3029,13 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatDecisionsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionWaitClockTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubDecisionToolTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpointTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpointTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpointTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+      ],
       "invariants": [
         "Provider cooldown, tool handoff, transport recovery, output length and no-progress retain separate durable state.",
         "A claimed transport retry survives restart; only verified progress resets its consecutive allowance.",
@@ -3860,7 +3876,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderTransportCaptureOwnershipTest.kt"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/repairs/diagnostic-d83-intelligence-2026-12-05.md"
+      ],
       "invariants": [
         "Physical attempts require retained transport boundaries; preparation and invocation identities do not prove dispatch. Dependency counts use current retained task snapshots and explicit hashed identities, preserving unknown coverage."
       ],

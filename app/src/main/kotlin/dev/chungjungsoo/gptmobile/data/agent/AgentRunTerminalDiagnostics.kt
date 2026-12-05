@@ -18,7 +18,8 @@ internal data class AgentRunTerminalDiagnostics(
     val stopCode: String? = null,
     val approvalState: String? = null,
     val taskOutcome: String? = null,
-    val lastObservedStage: ObservedProgressStage? = null
+    val lastObservedStage: ObservedProgressStage? = null,
+    val retryable: Boolean = false
 ) {
     companion object {
         fun from(status: String, failure: ProfileFailureRecord?, acceptance: GitHubRunAcceptance.Assessment? = null, lastObservedStage: ObservedProgressStage? = null): AgentRunTerminalDiagnostics {
@@ -31,6 +32,11 @@ internal data class AgentRunTerminalDiagnostics(
             // Retain acceptance blockers and recovery even if an older writer
             // recorded the response flow itself as completed.
             val settledResponse = completed && !acceptanceIncomplete && !unknown && !waitingForApproval && !rejectedApproval
+            val causalFailure = acceptance?.causalFailure
+            val causalCode = dev.chungjungsoo.gptmobile.data.github.GitHubCausalFailure.text(causalFailure, "code")
+                ?.takeUnless { it in setOf("INCOMPLETE", "GITHUB_TASK_INCOMPLETE", "TASK_INCOMPLETE") }
+            val causalStage = dev.chungjungsoo.gptmobile.data.github.GitHubCausalFailure.text(causalFailure, "failed_stage")
+            val causalRecovery = dev.chungjungsoo.gptmobile.data.github.GitHubCausalFailure.text(causalFailure, "recovery_action")
             val acceptedStage = failure?.phase?.takeIf { it != "stage_not_recorded" && it.matches(Regex("[a-zA-Z0-9_:-]{1,80}")) }
             val acceptedReason = failure?.category?.takeUnless { it in setOf("INCOMPLETE", "GITHUB_TASK_INCOMPLETE", "TASK_INCOMPLETE") }
             val state = when {
@@ -44,10 +50,14 @@ internal data class AgentRunTerminalDiagnostics(
             }
             return AgentRunTerminalDiagnostics(
                 lastObservedStage = lastObservedStage,
+                retryable = !settledResponse &&
+                    !unknown &&
+                    causalFailure?.get("retryable") != kotlinx.serialization.json.JsonPrimitive(false) &&
+                    failure?.retryAllowed == true,
                 reason = if (settledResponse) {
                     "RESPONSE_FLOW_COMPLETED"
                 } else {
-                    acceptedReason ?: acceptance?.stopCode?.takeIf { it == "ACCEPTED_TASK_DEADLINE_REACHED" } ?: GitHubAcceptanceExplanation.terminalReason(acceptance?.explanation)?.takeIf { acceptance?.requiredCriteria == 0 && !unknown && !waitingForApproval && !rejectedApproval } ?: when (acceptance?.verification) {
+                    acceptedReason ?: causalCode.takeUnless { unknown || waitingForApproval || rejectedApproval } ?: acceptance?.stopCode?.takeIf { it == "ACCEPTED_TASK_DEADLINE_REACHED" } ?: GitHubAcceptanceExplanation.terminalReason(acceptance?.explanation)?.takeIf { acceptance?.requiredCriteria == 0 && !unknown && !waitingForApproval && !rejectedApproval } ?: when (acceptance?.verification) {
                         "UNKNOWN_OUTCOME" -> "RECONCILIATION_REQUIRED"
                         "WAITING_FOR_APPROVAL" -> "WAITING_FOR_APPROVAL"
                         "REJECTED" -> "APPROVAL_REJECTED"
@@ -57,7 +67,7 @@ internal data class AgentRunTerminalDiagnostics(
                         else -> failure?.category ?: "TASK_INCOMPLETE"
                     }
                 },
-                stage = if (settledResponse) "none" else acceptedStage ?: if (acceptanceIncomplete) "task_acceptance" else "stage_not_recorded",
+                stage = if (settledResponse) "none" else acceptedStage ?: causalStage ?: if (acceptanceIncomplete) "task_acceptance" else "stage_not_recorded",
                 executionState = state,
                 taskVerification = when {
                     unknown && acceptance != null -> "UNKNOWN_OUTCOME"
@@ -74,7 +84,7 @@ internal data class AgentRunTerminalDiagnostics(
                 recoveryAction = when {
                     unknown -> "RECONCILE_TOOL_RECEIPTS"
                     settledResponse -> "NONE"
-                    else -> failure?.recoveryActions?.firstOrNull() ?: recoveryAction(failure?.category, acceptance)
+                    else -> causalRecovery.takeIf { acceptedReason == null || acceptedReason == causalCode } ?: failure?.recoveryActions?.firstOrNull() ?: recoveryAction(failure?.category, acceptance)
                 },
                 taskState = acceptance?.taskState ?: when {
                     waitingForApproval -> "WAITING_FOR_APPROVAL"

@@ -1,0 +1,13 @@
+JUnit version 4.13.2
+....E........
+Time: 0.144
+There was 1 failure:
+1) originalCausalIdentitySurvivesGenericAndMissingProviderClassification(dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest)
+org.junit.ComparisonFailure: expected:<GITHUB_[VERIFICATION_INTERNAL_ERROR]> but was:<GITHUB_[ACCEPTANCE_BLOCKED]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest.originalCausalIdentitySurvivesGenericAndMissingProviderClassification(GitHubVerificationCheckpointTest.kt:175)
+
+FAILURES!!!
+Tests run: 12,  Failures: 1
+

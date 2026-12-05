@@ -31,9 +31,22 @@ class PhoneRepositoryWarmupWorker @AssistedInject constructor(
         val plan = inputData.getString("plan") ?: return Result.success()
         val cachedOnly = inputData.getBoolean("cached_only", false)
         return try {
-            when (preparation.runBatch(key, plan, cachedOnly)) {
+            var next = preparation.runBatch(key, plan, cachedOnly)
+            if (next.deferred && preparation.awaitAvailable()) next = preparation.runBatch(key, plan, cachedOnly)
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordEvent(
+                "RepositoryIndex",
+                "WARMUP_BATCH_OUTCOME",
+                mapOf("selection_hash" to key, "plan_hash" to plan, "outcome" to next.name, "next_eligible_condition" to next.condition, "deferral_is_failure" to false, "cached_only" to cachedOnly)
+            )
+            when (next) {
                 PhoneRepositoryWarmupQueue.Next.STOP -> Result.success()
                 PhoneRepositoryWarmupQueue.Next.RETRY -> Result.retry()
+                PhoneRepositoryWarmupQueue.Next.DEFERRED_FOREGROUND,
+                PhoneRepositoryWarmupQueue.Next.DEFERRED_EXPORT,
+                PhoneRepositoryWarmupQueue.Next.DEFERRED_CAPACITY -> {
+                    preparation.deferWork(key, plan, cachedOnly)
+                    Result.success(workDataOf("outcome" to next.name, "condition" to next.condition))
+                }
                 PhoneRepositoryWarmupQueue.Next.CONTINUE -> {
                     // A successful bounded slice is not a failed retry. A fresh child
                     // keeps large repositories from exponential retry backoff.
@@ -54,7 +67,7 @@ class PhoneRepositoryWarmupWorker @AssistedInject constructor(
     }
 
     companion object {
-        internal suspend fun schedule(context: Context, key: String, plan: String, replace: Boolean, continuation: Boolean, cachedOnly: Boolean = false) {
+        internal suspend fun schedule(context: Context, key: String, plan: String, replace: Boolean, continuation: Boolean, cachedOnly: Boolean = false, deferred: Boolean = false) {
             val constraints = Constraints.Builder().setRequiredNetworkType(if (cachedOnly) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build()
             val policy = when {
                 replace -> ExistingWorkPolicy.REPLACE
@@ -64,7 +77,16 @@ class PhoneRepositoryWarmupWorker @AssistedInject constructor(
             val work = OneTimeWorkRequestBuilder<PhoneRepositoryWarmupWorker>()
                 .setInputData(workDataOf("selection" to key, "plan" to plan, "cached_only" to cachedOnly))
                 .setConstraints(constraints)
-                .setInitialDelay(if (cachedOnly || !continuation) 0 else 1, TimeUnit.SECONDS)
+                .setInitialDelay(
+                    if (deferred) {
+                        60
+                    } else if (cachedOnly || !continuation) {
+                        0
+                    } else {
+                        1
+                    },
+                    TimeUnit.SECONDS
+                )
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
                 .build()
             val accepted = withTimeoutOrNull(10_000L) {

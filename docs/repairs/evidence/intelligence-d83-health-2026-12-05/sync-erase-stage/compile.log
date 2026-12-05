@@ -1,0 +1,4 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/5 because it is locked by another process (errno = 11)
+health-validation/sync-erase-stage/sources/GatewayGraphFailure.kt:62:23: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                detail?.containsKey("upstream_http_status") == false
+                      ^^

@@ -23,6 +23,15 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     val diagnosticInvocationId: String? get() = invocationId
     private val physicalOrdinal = java.util.concurrent.atomic.AtomicLong()
     val receipts = CopyOnWriteArrayList<RequestAdmissionReceipt>()
+    private val rejectedCandidates = CopyOnWriteArrayList<RequestRejectionReceipt>()
+    val rejectedRequestReceipts: List<RequestRejectionReceipt> get() = rejectedCandidates.toList()
+
+    @Volatile var latestRejectedRequestReceipt: RequestRejectionReceipt? = null
+        private set
+
+    @Volatile private var rejectedCandidateObservedEarlierDispatch = false
+    private val omittedRejections = java.util.concurrent.atomic.AtomicLong()
+    val omittedRejectedRequestReceipts: Long get() = omittedRejections.get()
     private val serializedSettings = CopyOnWriteArrayList<JsonObject>()
     val serializedRequestSettings: List<JsonObject> get() = serializedSettings.toList()
     private val reasoningControls = CopyOnWriteArrayList<dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt>()
@@ -85,7 +94,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     /** A later rejected retry never erases a previous transmitted or uncertain attempt. */
     fun provenEntirelyUnsent(): Boolean =
         if (receipts.isEmpty()) {
-            preflightRejection != null || privacyRejected
+            !rejectedCandidateObservedEarlierDispatch && (preflightRejection != null || privacyRejected || rejectedCandidates.isNotEmpty())
         } else {
             receipts.all { receipt ->
                 receipt.physicalAttemptId?.let { attemptTraces[it]?.provenUnsent } == true
@@ -174,6 +183,49 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     }
 
     fun sourceDeliveryEvidence(): JsonObject? = sourceTrace?.evidence(attemptTraces::get)
+
+    /** Rejection is an unsent candidate, never a successful serialization or a physical dispatch. */
+    fun rejected(candidate: RequestRejectionReceipt, role: String) {
+        require(candidate.valid())
+        val receipt = candidate.frozen()
+        synchronized(rejectedCandidates) {
+            latestRejectedRequestReceipt = receipt
+            rejectedCandidateObservedEarlierDispatch = rejectedCandidateObservedEarlierDispatch || receipt.earlierRoundDispatched
+            if (rejectedCandidates.size < MAX_RETAINED_REQUEST_SETTINGS) rejectedCandidates += receipt else omittedRejections.incrementAndGet()
+        }
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordEvent(
+            "Admission",
+            "REQUEST_ADMISSION_REJECTED",
+            mapOf(
+                "runId" to runId,
+                "invocationId" to invocationId,
+                "physicalRound" to receipt.physicalRound,
+                "candidateOrdinal" to receipt.candidateOrdinal,
+                "requestSha256" to receipt.requestSha256,
+                "runtimeSha256" to receipt.runtimeSha256,
+                "authoritySha256" to receipt.authoritySha256,
+                "earlierRoundDispatched" to receipt.earlierRoundDispatched,
+                "reason" to receipt.reason,
+                "dispatched" to false
+            ) + dev.chungjungsoo.gptmobile.data.network.RequestByteBudget.fields(receipt.promptBudget).mapValues { it.value }
+        )
+        runId?.let { owner ->
+            dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(
+                owner,
+                dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_ADMISSION_REJECTED,
+                dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(role),
+                invocationId = invocationId,
+                physicalAttempt = receipt.physicalRound,
+                inputTokens = receipt.promptBudget.promptTokens,
+                outputTokens = receipt.promptBudget.outputAllowanceTokens,
+                safetyTokens = receipt.promptBudget.safetyTokens + receipt.promptBudget.toolResultReserveTokens,
+                contextTokens = receipt.promptBudget.contextTokens,
+                successful = false,
+                measured = receipt.promptBudget.measurement == TokenMeasurementKind.SERVING_TOKENIZER,
+                rejectedRequest = receipt
+            )
+        }
+    }
 
     fun serialized(payload: String, receipt: RequestAdmissionReceipt, config: dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig? = null, inspectGitHubSource: Boolean = false) {
         val parsed by lazy(LazyThreadSafetyMode.NONE) { runCatching { Json.parseToJsonElement(payload) }.getOrNull() }

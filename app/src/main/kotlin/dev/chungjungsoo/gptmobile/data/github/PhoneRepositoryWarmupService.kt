@@ -34,7 +34,9 @@ class PhoneRepositoryWarmupService @Inject constructor(
         cancel = { key -> PhoneRepositoryWarmupWorker.cancel(application, key) },
         cachedIndex = maps::prepareCached,
         scheduleCached = { key, id, replace, continuation -> PhoneRepositoryWarmupWorker.schedule(application, key, id, replace, continuation, cachedOnly = true) },
-        status = { context -> maps.executeForMap(context, buildJsonObject { put("action", "status") }).result }
+        status = { context -> maps.executeForMap(context, buildJsonObject { put("action", "status") }).result },
+        deferredReason = { PhoneRepositoryWarmupActivity.deferred(maps.hasForegroundReads) },
+        scheduleDeferred = { key, id, cached -> PhoneRepositoryWarmupWorker.schedule(application, key, id, replace = false, continuation = true, cachedOnly = cached, deferred = true) }
     )
 
     suspend fun selected(previous: GitHubConversationContext?, context: GitHubConversationContext?, chatId: Int, privacyLocked: Boolean?, isCurrent: () -> Boolean = { true }) =
@@ -44,4 +46,6 @@ class PhoneRepositoryWarmupService @Inject constructor(
 
     internal suspend fun runBatch(key: String, id: String, cachedOnly: Boolean = false) = queue.runBatch(key, id, cachedOnly)
     internal suspend fun continueWork(key: String, id: String, cachedOnly: Boolean = false) = queue.continueWork(key, id, cachedOnly)
+    internal suspend fun deferWork(key: String, id: String, cachedOnly: Boolean) = queue.deferWork(key, id, cachedOnly)
+    internal suspend fun awaitAvailable() = PhoneRepositoryWarmupActivity.awaitAvailable { queue.canResume }
 }

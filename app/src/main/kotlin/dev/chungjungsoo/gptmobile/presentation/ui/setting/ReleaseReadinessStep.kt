@@ -14,17 +14,17 @@ internal fun releaseReadinessSteps(
     installedCommit: String
 ): List<ReleaseReadinessStep> {
     val sourceSha = candidate.commitSha
-    val deliveredShas = setOfNotNull(sourceSha, candidate.mergeCommitSha)
+    val deliveredShas = setOfNotNull(sourceSha, candidate.mergeCommitSha.takeIf { candidate.merged == true })
     val matching = builds.filter { "${it.owner}/${it.repo}".equals(candidate.repository, true) && it.commitSha in deliveredShas && !it.expired }
     val published = matching.filter { it.source == GitHubBuildSource.RELEASE }
     val preview = matching.any { it.source == GitHubBuildSource.WORKFLOW }
     val installedKnown = installedRepository.equals(candidate.repository, true) && installedCommit.matches(Regex("[a-fA-F0-9]{40}"))
     return listOf(
-        ReleaseReadinessStep("Implemented", "Candidate source pinned to ${sourceSha.take(12)}. Feature acceptance remains part of review."),
+        ReleaseReadinessStep("Repair candidate", "Candidate source pinned to $sourceSha. Feature acceptance remains part of review; a version label alone does not establish the repair."),
         ReleaseReadinessStep(
             "Tested",
             when (candidate.checks) {
-                "PASSED" -> "The observed check inventory is successful (${candidate.checkCount} entries). Skipped checks do not prove testing; required rules and device qualification still apply."
+                "PASSED" -> "The observed check inventory is successful for ${sourceSha.take(12)} (${candidate.checkCount} entries). Skipped checks do not prove testing; required rules and device qualification still apply."
                 "FAILED" -> "Checks failed. ${candidate.failingChecks.joinToString().ifBlank { "Open the commit checks for the cause." }}"
                 "RUNNING" -> "Checks are still running for this revision."
                 "NONE", "SKIPPED" -> "No passing check evidence was established for this revision."
@@ -51,9 +51,13 @@ internal fun releaseReadinessSteps(
             "Installed",
             when {
                 !installedKnown -> "This installation's repository and commit cannot be matched to the candidate."
-                installedCommit in deliveredShas -> "This app reports the candidate source or its verified merge commit."
-                else -> "This app reports ${installedCommit.take(12)}, a different source revision."
+                installedCommit in deliveredShas -> "This app reports $installedCommit, the candidate source or its verified merge commit."
+                else -> "This app reports $installedCommit, a different source revision. Reports from this installation belong to that revision even if the version label matches the candidate."
             }
+        ),
+        ReleaseReadinessStep(
+            "Device verified",
+            "No reproduction result on this device is established by source, CI, release or installation metadata. Repeat the affected request on the installed candidate and retain its run diagnostics and runtime identity."
         )
     )
 }

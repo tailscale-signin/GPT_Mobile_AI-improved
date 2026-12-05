@@ -20,6 +20,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 _validation_cancel = ContextVar('validation_cancel', default=None)
 _validation_deadline = ContextVar('validation_deadline', default=None)
+MAX_SOURCE_ARCHIVE_BYTES = 128 * 1024 * 1024
+MAX_SOURCE_EXPANDED_BYTES = 256 * 1024 * 1024
+MAX_SOURCE_MEMBERS = 100000
 
 
 @contextmanager
@@ -328,26 +331,38 @@ def checkout_container_user():
 
 
 def materialize_checkout(job, mirror, changes, root, cancel):
-    # Archive is bounded while streaming, before extraction. No network fetch or credentials.
+    # Compression reduces tar header/padding overhead within the transport allowance without
+    # excluding tracked source or increasing any transport/expanded-content bound.
+    # Pin Git's internal compressor: a mirror's tar filter must not select a shell command.
     head = job['data']['head_sha']
-    archive = root / 'source.tar'
+    archive = root / 'source.tar.gz'
     with archive.open('wb') as output, cancellation_scope(cancel, job.get('deadline')):
-        # The PR mirror includes large but bounded source/evidence trees. Stream the
-        # archive to disk; keep a 1 GiB hard cap and enough time for the full snapshot.
-        archive_result = run_bounded(['git', '--git-dir=' + str(mirror), 'archive', '--format=tar', head], root, 120, 1024 * 1024 * 1024, output)
+        archive_result = run_bounded(['git', '-c', 'tar.tar.gz.command=git archive gzip',
+                                     '--git-dir=' + str(mirror), 'archive', '--format=tar.gz', head],
+                                    root, 60, MAX_SOURCE_ARCHIVE_BYTES, output)
     if archive_result['exit_code'] != 0:
         raise ValueError('Pinned revision is not available in the approved repository mirror')
     checkout = root / 'checkout'
     checkout.mkdir()
-    with tarfile.open(archive) as source:
-        members = source.getmembers()
-        if len(members) > 100000 or sum(member.size for member in members) > 256 * 1024 * 1024:
-            raise ValueError('Expanded repository exceeds the validation budget')
-        for member in members:
+    with cancellation_scope(cancel, job.get('deadline')), tarfile.open(archive, mode='r:gz') as source:
+        members = []
+        expanded_bytes = 0
+        for member in source:
+            check_cancellation()
+            expanded_bytes += member.size
+            # Check each header before decoding the next payload. A small compressed
+            # archive cannot defer expansion/member admission until getmembers ends.
+            if len(members) >= MAX_SOURCE_MEMBERS or expanded_bytes > MAX_SOURCE_EXPANDED_BYTES:
+                raise ValueError('Expanded repository exceeds the validation budget')
             path = Path(member.name)
             if path.is_absolute() or '..' in path.parts or '.git' in path.parts or not (member.isfile() or member.isdir()):
                 raise ValueError('Validation archive contains an unsafe path or link')
-        source.extractall(checkout, members=members, filter='data')
+            members.append(member)
+        def admitted_members():
+            for member in members:
+                check_cancellation()
+                yield member
+        source.extractall(checkout, members=admitted_members(), filter='data')
     for change in changes:
         path = Path(change['path'])
         if path.is_absolute() or '..' in path.parts or '.git' in path.parts:

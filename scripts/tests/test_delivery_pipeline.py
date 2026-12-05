@@ -366,6 +366,19 @@ class PipelineTest(unittest.TestCase):
         self.assertIn('api: 36', workflow)
         self.assertIn('bash scripts/run_release0950_acceptance.sh', steps[emulator])
 
+    def test_every_enlarged_unit_compiler_has_a_matching_fresh_memory_gate(self):
+        root = Path(__file__).resolve().parents[2]
+        for name in ('audit-workspace.yml', 'marketplace-contracts.yml', 'pr-validation.yml', 'release-build.yml', 'geniex-preview.yml'):
+            with self.subTest(workflow=name):
+                steps = re.split(r'(?m)^      - ', (root / '.github/workflows' / name).read_text())
+                unit = next(step for step in steps if ':app:compileDebugUnitTestKotlin' in step)
+                self.assertLess(unit.index('scripts/check_android_unit_compile_memory.py'), unit.index('scripts/gradle_retry.py'))
+                self.assertIn('set -o pipefail', unit)
+                self.assertEqual(['6144'], re.findall(r'-Xmx(\d+)m', unit))
+                self.assertEqual(['768'], re.findall(r'-XX:MaxMetaspaceSize=(\d+)m', unit))
+                for bypass in ('continue-on-error:', '|| true', '--continue', ' -x '):
+                    self.assertNotIn(bypass, unit)
+
     def test_proven_compile_oom_phases_keep_a_fixed_cap_and_observed_headroom(self):
         root = Path(__file__).resolve().parents[2]
         for filename, name, prefix in (

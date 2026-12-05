@@ -1066,6 +1066,10 @@ internal class GitHubEvidenceBook(
         taskContract = taskJournal.retain(updated)
     }
 
+    /** Build fallback/recovery input only from this task's authorized native contract and receipt snapshot. */
+    suspend fun prepareVerificationReport(report: JsonObject, receipts: Map<String, JsonObject>): JsonObject =
+        GitHubVerificationCheckpoint.prepare(report, taskContract ?: taskJournal.read(), binding, receipts)
+
     suspend fun acceptedTaskRequest(): String? = ((taskContract ?: taskJournal.read())?.get("requested_actions") as? JsonPrimitive)?.contentOrNull
 
     suspend fun effectiveIntegrationTask(task: String): String = GitHubIntegrationTestMode.effectiveTask(task, taskContract ?: taskJournal.read())
@@ -1390,8 +1394,10 @@ internal class GitHubEvidenceBook(
         )
         // The existing latest-verification query can recover this status even if
         // the process dies before a final response or a final verifier exists.
-        val durable = withNextAction(GitHubExecutionLedger.attach(progress, receipts))
-        saveCurrent("verification", durable)
+        val prepared = GitHubVerificationCheckpoint.prepare(progress, taskContract ?: taskJournal.read(), binding, receipts)
+        val durable = withNextAction(GitHubExecutionLedger.attach(prepared, receipts))
+        val cause = GitHubCausalFailure.capture(durable)
+        saveCurrent("verification", JsonObject(durable + listOfNotNull(cause?.let { GitHubCausalFailure.KEY to it })))
     }
 
     suspend fun retainChecklist(value: JsonObject) {
@@ -1448,7 +1454,8 @@ internal class GitHubEvidenceBook(
                 put("source_run_ids", kotlinx.serialization.json.JsonArray(sources.take(16).map(::JsonPrimitive)))
             }
         }
-        val retained = GitHubAcceptanceLedger.attach(JsonObject(value + retention + limitation + listOfNotNull(provenance?.let { "verdict_evidence_provenance" to it })), receipts)
+        val prepared = GitHubVerificationCheckpoint.prepare(value, taskContract ?: taskJournal.read(), binding, receipts)
+        val retained = GitHubAcceptanceLedger.attach(JsonObject(prepared + retention + limitation + listOfNotNull(provenance?.let { "verdict_evidence_provenance" to it })), receipts)
         val checklistComplete = (retained["acceptance_ledger"] as? JsonObject)?.get("completion_verified") == JsonPrimitive(true)
         val checked = if (retained["task_outcome"] == JsonPrimitive("COMPLETED") && !checklistComplete) {
             JsonObject(
@@ -1477,7 +1484,8 @@ internal class GitHubEvidenceBook(
                 sourceRecovery?.let { put("source_read_recovery", it) }
             }
         )
-        val explained = JsonObject(durable + (GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(durable, taskContract ?: taskJournal.read())))
+        val cause = GitHubCausalFailure.capture(durable)
+        val explained = JsonObject(durable + (GitHubAcceptanceExplanation.KEY to GitHubAcceptanceExplanation.record(durable, taskContract ?: taskJournal.read())) + listOfNotNull(cause?.let { GitHubCausalFailure.KEY to it }))
         saveCurrent("verification", explained)
         if (sourceRunId != null && explained["task_outcome"] in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("PARTIAL"), JsonPrimitive("INTERRUPTED"), JsonPrimitive("FAILED"))) {
             save(GitHubRunIncident.key(sourceRunId), GitHubRunIncident.project(sourceRunId, now(), receipts.values, explained))

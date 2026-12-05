@@ -2232,6 +2232,8 @@ class GitHubVerifiedSessionTest {
                 assertTrue(requirements.all { "criterion_contract" in it })
             }
             assertTrue(events.last() is ProviderEvent.Failed)
+            assertFalse("An expected plan rejection is not an internal verifier fault", (events.last() as ProviderEvent.Failed).errorCode == GitHubVerificationFault.CODE)
+            if (largeTask || inputLimit == 128) assertEquals("GITHUB_EXTRACTION_UNAVAILABLE", events.last().let { it as ProviderEvent.Failed }.errorCode)
             assertFalse(events.contains(ProviderEvent.Completed))
             assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().none { it.text.contains("private") })
         }

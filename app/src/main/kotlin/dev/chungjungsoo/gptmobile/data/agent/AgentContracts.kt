@@ -29,7 +29,7 @@ sealed interface ProviderEvent {
     ) : ProviderEvent
     data class ToolResult(val call: ToolCall, val result: AgentToolResult) : ProviderEvent
     data class Failed(val message: String, val progressDeadline: ProgressDeadlineOutcome? = null, val errorCode: String? = null, val transportComplete: Boolean = false, val providerLimit: dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = null, val taskOutcome: String? = null, val failureDetails: JsonObject? = null, val invocationId: String? = null) : ProviderEvent
-    data class Notice(val message: String, val persistent: Boolean = false, val researchDelivery: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null) : ProviderEvent
+    data class Notice(val message: String, val persistent: Boolean = false, val researchDelivery: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null, val executionRequest: dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails? = null) : ProviderEvent
     data class PhaseChanged(val phase: dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase, val nativeProgress: dev.chungjungsoo.gptmobile.data.localruntime.GgufNativeProgress? = null) : ProviderEvent
     data class LocalMetrics(val metrics: dev.chungjungsoo.gptmobile.data.localruntime.LocalInferenceMetrics) : ProviderEvent
     data class Usage(
@@ -92,7 +92,9 @@ sealed interface ProviderEvent {
         /** Exact admitted generation controls; independent of usage and provider acceptance. */
         val reasoningControlReceipt: dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt? = null,
         /** Invocation owner of this settings observation, including physical retries. */
-        val invocationId: String? = null
+        val invocationId: String? = null,
+        /** Actual adapter tool protocol for this round; null means it was not observed. */
+        val toolExecutionMode: dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode? = null
     ) : ProviderEvent
 
     // GatewayProgressUpdate is observational only. AgentRunner must never
@@ -302,7 +304,7 @@ sealed interface AgentRunEvent {
 
     /** Historical hydration is not a new dispatch, completion, or progress milestone. */
     data class ToolResultsRestored(val count: Int) : AgentRunEvent
-    data class Notice(val message: String, val persistent: Boolean = false, val researchDelivery: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null) : AgentRunEvent
+    data class Notice(val message: String, val persistent: Boolean = false, val researchDelivery: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null, val executionRequest: dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails? = null) : AgentRunEvent
 }
 
 class ToolDefinitionsRejectedException(message: String, cause: Throwable? = null) : Exception(message, cause)

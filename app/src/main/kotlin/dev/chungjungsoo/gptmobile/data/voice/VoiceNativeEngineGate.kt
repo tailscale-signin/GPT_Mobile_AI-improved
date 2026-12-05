@@ -7,5 +7,9 @@ import kotlin.concurrent.withLock
 internal object VoiceNativeEngineGate {
     private val lock = ReentrantLock(true)
     val hasActiveWork: Boolean get() = lock.isLocked || lock.hasQueuedThreads()
-    fun <T> exclusive(block: () -> T): T = lock.withLock(block)
+    fun <T> exclusive(block: () -> T): T = try {
+        lock.withLock(block)
+    } finally {
+        dev.chungjungsoo.gptmobile.data.diagnostics.BackgroundPreparationSignal.changed()
+    }
 }

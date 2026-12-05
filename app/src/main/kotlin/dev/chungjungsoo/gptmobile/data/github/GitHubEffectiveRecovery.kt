@@ -57,6 +57,15 @@ internal object GitHubEffectiveRecovery {
             ?: codeCandidates.firstOrNull { it in GitHubTransportRecovery.codes }.takeIf { code == "GITHUB_TASK_INCOMPLETE" }
         val blockedExtractionAction = (listOf(report.text("current_failure_code"), report.text("failure_code"), report.text("reason_code"), failure.text("code")) + codeCandidates)
             .firstNotNullOfOrNull(blockedExtractionActions::get)
+        val rejectedPlanAction = if (original == null) {
+            when (GitHubAcceptancePublicationEvidence.fields(report).text("acceptance_extraction_observation")) {
+                "PLAN_INPUT_LIMIT", "PLAN_LIMIT_CHANGED" -> "UPDATE_EXTRACTION_INPUT_CAPACITY"
+                "PLAN_BATCH_LIMIT" -> "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT"
+                else -> null
+            }
+        } else {
+            null
+        }
         val stop = report["stop_reason"] as? JsonObject
         val primaryFailure = GitHubExecutionLedger.hasPrimaryFailure(report)
         val action = sequenceOf(
@@ -130,6 +139,7 @@ internal object GitHubEffectiveRecovery {
             // A retained earlier extraction failure cannot renew a current blocked
             // repair or replace its concrete next action with generic verification.
             blockedExtractionAction != null -> inspection(blockedExtractionAction)
+            rejectedPlanAction != null -> inspection(rejectedPlanAction)
             action == "INSPECT_THE_RECORDED_PROVIDER_FAILURE" -> inspection(action)
             transportCode != null && (retryAt != null || transportCode == "GITHUB_CIRCUIT_OPEN") ->
                 Decision(Kind.WAIT_FOR_PROVIDER, "WAIT_PROVIDER_DEADLINE", "Review GitHub transport cooldown", retryAt)
@@ -152,6 +162,7 @@ internal object GitHubEffectiveRecovery {
             completedClaimExtractionRepair ->
                 Decision(Kind.CONTINUE_WORK, action, "Resume claim extraction with a smaller batch without replaying the completed provider request.")
             report["evidence_retention_complete"] == JsonPrimitive(true) &&
+                GitHubVerificationCheckpoint.canVerify(report) &&
                 (original == null || original.text("code") in verificationCodes) &&
                 (code in verificationCodes || action == "RESUME_VERIFICATION") ->
                 // Explicit user action starts one verifier-only pass. This never permits

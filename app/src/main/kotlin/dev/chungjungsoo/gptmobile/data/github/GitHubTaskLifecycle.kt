@@ -76,11 +76,23 @@ internal object GitHubTaskLifecycle {
     }
 
     /** Retain only the current event's operational facts plus the delivered verdict's bounded diagnostics. */
-    internal fun publicationFailureDetails(verdict: JsonObject, current: ProviderEvent.Failed): JsonObject =
-        JsonObject(
+    internal fun publicationFailureDetails(verdict: JsonObject, current: ProviderEvent.Failed): JsonObject {
+        val effective = GitHubEffectiveRecovery.resolve(verdict)
+        val cause = GitHubCausalFailure.retained(verdict[GitHubCausalFailure.KEY] as? JsonObject)
+            ?: GitHubCausalFailure.capture(verdict)
+        return JsonObject(
             GitHubAcceptanceReportDiagnostics.fields(verdict, retainedReport = true) +
-                originalFailureIdentity(verdict) + current.failureDetails.orEmpty()
+                originalFailureIdentity(verdict) + current.failureDetails.orEmpty() + buildJsonObject {
+                    put("effective_recovery", effective.json())
+                    put("recovery_action", effective.action)
+                    put("resume_allowed", effective.continueWork)
+                    put("logical_continuation_allowed", effective.continueWork)
+                    put("user_verification_retry_allowed", effective.verificationOnly)
+                    put("request_replay_allowed", false)
+                    cause?.let { put(GitHubCausalFailure.KEY, it) }
+                }
         )
+    }
 
     /** Use this exact delivered verdict for fresh and retained reports; never borrow another run. */
     fun acceptanceFailureDetails(verdict: JsonObject, automaticContinuations: Int? = null, retainedReport: Boolean = false): JsonObject = buildJsonObject {
@@ -145,6 +157,7 @@ internal object GitHubTaskLifecycle {
         // A cooldown is a recovery observation, not evidence of another dispatch.
         originalFailureIdentity(verdict).forEach { (key, value) -> put(key, value) }
         effective.retryAtMillis?.let { put("retry_not_before_ms", it) }
+        (GitHubCausalFailure.retained(verdict[GitHubCausalFailure.KEY] as? JsonObject) ?: GitHubCausalFailure.capture(verdict))?.let { put(GitHubCausalFailure.KEY, it) }
         put("effective_recovery", effective.json())
         put("recovery_action", effective.action)
         put("resume_allowed", effective.continueWork)

@@ -441,6 +441,37 @@ class InvocationLedgerTest {
         coVerify(exactly = 0) { dao.clear() }
     }
 
+    @Test fun ordinaryUnbudgetedRequestsExposeOnlyAdmissionDetailsWithoutEnablingAccounting() = runTest {
+        dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(false)
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val ledger = InvocationLedger(database)
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                val dispatch = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext])
+                assertEquals(null, dispatch.diagnosticRunId)
+                val runtime = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint("connection", "route", "credential", "model", "model", "epoch", "template", "allocation")
+                val admission = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare("private payload", "primary", dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot(runtime, 8192), dev.chungjungsoo.gptmobile.data.context.RequestMeasurement(100, 15, dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind.UTF8_ESTIMATE), 256, "permissions").receipt
+                dispatch.serialized("private payload", admission)
+                emit(ProviderEvent.RequestConfigured(configuredProfileOutputTokens = 16384, actualRuntime = "LITERT_LM"))
+                emit(ProviderEvent.TextDelta("Response"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = ledger.wrap(session, "private-run", "turn", "LITERT_LM", "model", "primary", 10, 100, Int.MAX_VALUE).streamRound(emptyList(), emptyList()).toList()
+        val details = requireNotNull(events.filterIsInstance<ProviderEvent.Notice>().single().executionRequest)
+        assertEquals(8192L, details.contextTokens)
+        assertEquals(256L, details.outputTokens)
+        assertTrue(details.invocationId.startsWith("execution-observation:"))
+        assertTrue(!details.toString().contains("private"))
+        assertTrue(events.filterIsInstance<ProviderEvent.Usage>().isEmpty())
+        assertTrue(ledger.active.value.isEmpty())
+        coVerify(exactly = 0) { dao.reserve(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.save(any()) }
+    }
+
     @Test fun `debug mode persists unlimited requests and retains history when turned off`() = runTest {
         dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(true)
         try {

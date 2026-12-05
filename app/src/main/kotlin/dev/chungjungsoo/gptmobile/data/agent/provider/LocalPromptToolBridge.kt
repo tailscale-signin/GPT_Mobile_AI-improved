@@ -127,6 +127,43 @@ internal class LocalPromptToolOutput {
 
 /** Tool bridge for local runtimes whose model format has no native function-call decoder. */
 internal object LocalPromptToolBridge {
+    data class ProjectedResult(val retained: AgentToolResult, val encoded: String)
+
+    /** Charge control metadata, guidance and data to one complete model-envelope allowance. */
+    fun projectResult(tool: String, result: AgentToolResult, maxBytes: Int): ProjectedResult {
+        require(maxBytes >= 0)
+        var modelResult = result
+        fun envelopeBytes(value: AgentToolResult) = ToolResultEnvelope.encode(tool, value).toByteArray(Charsets.UTF_8).size
+        fun overhead(value: AgentToolResult) = envelopeBytes(value.copy(content = ToolResultContent.Json(JsonObject(emptyMap())))) - 2
+        if (overhead(modelResult) + 2 > maxBytes) {
+            // Optional receipt detail stays on the retained observation. The mandatory
+            // execution state/error/outcome controls are always serialized by the owner.
+            val controlFields = setOf("schema", "call_id", "action", "phase", "current_index_outcome_unknown", "index_outcome_unknown", "requires_reconciliation", "callId", "state", "requestSent", "bodyReceived", "authority_invalidation_code", "authority_failed_stage", "resume_required", "changed_policy_fields", "dispatch_gateway_selection_change")
+            modelResult = modelResult.copy(executionReceipt = result.executionReceipt?.let { JsonObject(it.filterKeys { key -> key in controlFields }) }, assistMetadata = emptyList())
+        }
+        check(ToolResultEnvelope.executionState(modelResult) == ToolResultEnvelope.executionState(result))
+        val allowance = maxBytes - overhead(modelResult)
+        require(allowance >= 2) { "MODEL_EVIDENCE_LIMIT: mandatory tool result controls exceed the remaining local allowance" }
+        val compacted = compactResult(tool, result, allowance)
+        val retained = result.copy(content = compacted, retainedContent = result.retainedContent ?: result.content.takeIf { compacted != result.content })
+        modelResult = modelResult.copy(content = compacted, retainedContent = retained.retainedContent)
+        var encoded = ToolResultEnvelope.encode(tool, modelResult)
+        if (encoded.toByteArray(Charsets.UTF_8).size > maxBytes) {
+            // A JSON string's escaping can exceed its source-text size. Reproject
+            // using the exact serializer's excess, never slice serialized JSON.
+            val excess = encoded.toByteArray(Charsets.UTF_8).size - maxBytes
+            val smaller = compactResult(tool, result, (allowance - excess - 8).coerceAtLeast(2))
+            modelResult = modelResult.copy(content = smaller, retainedContent = result.retainedContent ?: result.content)
+            encoded = ToolResultEnvelope.encode(tool, modelResult)
+        }
+        if (encoded.toByteArray(Charsets.UTF_8).size > maxBytes) {
+            modelResult = modelResult.copy(content = ToolResultContent.Json(JsonObject(emptyMap())), retainedContent = result.retainedContent ?: result.content)
+            encoded = ToolResultEnvelope.encode(tool, modelResult)
+        }
+        check(encoded.toByteArray(Charsets.UTF_8).size <= maxBytes)
+        return ProjectedResult(retained.copy(content = modelResult.content, retainedContent = modelResult.retainedContent), encoded)
+    }
+
     /** Catalog admission is bounded control data; verbose coverage must not evict the returned names. */
     fun compactResult(tool: String, result: AgentToolResult, maxBytes: Int): ToolResultContent {
         val catalog = if (tool == ProgressiveToolCatalog.NAME && !result.isError) {
@@ -135,28 +172,40 @@ internal object LocalPromptToolBridge {
             null
         }
         val content = if (catalog?.get("available_next_round") is JsonArray) {
-            ToolResultContent.Json(
-                buildJsonObject {
-                    put("available_next_round", JsonArray(catalogNames(catalog["available_next_round"]).map { name -> buildJsonObject { put("name", name) } }))
-                    for (key in listOf("unknown_names", "schema_budget_excluded", "context_budget_excluded")) {
-                        (catalog[key] as? JsonArray)?.let { values ->
-                            put(key, JsonArray(values.take(16).mapNotNull { boundedName(it)?.let(::JsonPrimitive) }))
-                        }
+            val admittedNames = mutableListOf<String>()
+            val selectedActions = catalog["selected_actions"] as? JsonObject
+            fun controls(names: List<String>): JsonObject = buildJsonObject {
+                put("available_next_round", JsonArray(names.map { name -> buildJsonObject { put("name", name) } }))
+                val actions = names.mapNotNull { name -> boundedName(selectedActions?.get(name))?.let { name to JsonPrimitive(it) } }.toMap()
+                if (actions.isNotEmpty()) put("selected_actions", JsonObject(actions))
+            }
+            catalogNames(catalog["available_next_round"]).forEach { name ->
+                if (controls(admittedNames + name).toString().toByteArray(Charsets.UTF_8).size <= maxBytes) admittedNames += name
+            }
+            val fields = controls(admittedNames).toMutableMap()
+            fun optional(key: String, value: JsonElement) {
+                if (JsonObject(fields + (key to value)).toString().toByteArray(Charsets.UTF_8).size <= maxBytes) fields[key] = value
+            }
+            val detail = buildJsonObject {
+                for (key in listOf("unknown_names", "schema_budget_excluded", "context_budget_excluded")) {
+                    (catalog[key] as? JsonArray)?.let { values ->
+                        put(key, JsonArray(values.take(16).mapNotNull { boundedName(it)?.let(::JsonPrimitive) }))
                     }
-                    val actions = catalog["selected_actions"] as? JsonObject
-                    val names = catalogNames(catalog["available_next_round"])
-                    if (actions != null) {
-                        put(
-                            "selected_actions",
-                            buildJsonObject {
-                                names.forEach { name -> boundedName(actions[name])?.let { put(name, it) } }
-                            }
-                        )
-                    }
-                    catalog["catalog_unchanged"]?.takeIf { it == JsonPrimitive(true) || it == JsonPrimitive(false) }?.let { put("catalog_unchanged", it) }
-                    put("availability_note", "Only returned registered schemas may be admitted. Permissions and execution budgets are unchanged; omitted schemas are not available.")
                 }
-            )
+                catalog["catalog_unchanged"]?.takeIf { it == JsonPrimitive(true) || it == JsonPrimitive(false) }?.let { put("catalog_unchanged", it) }
+                put("availability_note", "Only returned registered schemas may be admitted. Permissions and execution budgets are unchanged; omitted schemas are not available.")
+            }
+            detail.forEach { (key, value) -> optional(key, value) }
+            // Guidance is optional, tied to its current returned contract, and paid
+            // from the same remaining allowance after actionable control fields.
+            val rows = (catalog["authorized_inventory"] ?: catalog["available_next_round"]) as? JsonArray
+            rows.orEmpty().filterIsInstance<JsonObject>().filter { boundedName(it["name"]) in admittedNames }.forEach { row ->
+                val guidance = row["recent_failure_guidance"] ?: return@forEach
+                val name = boundedName(row["name"]) ?: return@forEach
+                val prior = fields["recent_failure_guidance"] as? JsonObject ?: JsonObject(emptyMap())
+                optional("recent_failure_guidance", JsonObject(prior + (name to guidance)))
+            }
+            ToolResultContent.Json(JsonObject(fields))
         } else {
             result.content
         }

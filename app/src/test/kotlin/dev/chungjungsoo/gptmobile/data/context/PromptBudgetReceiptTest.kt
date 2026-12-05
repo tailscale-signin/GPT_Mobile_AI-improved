@@ -14,6 +14,43 @@ import org.junit.Test
 class PromptBudgetReceiptTest {
     private val runtime = RuntimeFingerprint("profile", "local", "none", "model", "model", "build", "template", "context")
 
+    @Test fun continuationOriginsKeepTheSmallAcceptedRequestDistinctFromMountedSchemasAndResults() {
+        val goal = "Check branch status"
+        val schemas = "schema ".repeat(600)
+        val result = "observation ".repeat(80)
+        val payload = buildJsonObject {
+            put("system", "Policy")
+            put(
+                "messages",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("role", "USER")
+                            put("text", goal)
+                        }
+                    )
+                )
+            )
+            put("input", "Continue after $result with $schemas")
+        }.toString()
+        val measured = RequestAdmission.estimate(payload)
+        val budget = PromptBudgets.capture(
+            payload,
+            measured,
+            512,
+            8192,
+            "template",
+            nativeInputOrigins = listOf(PromptTextOrigin("tool_results", result), PromptTextOrigin("tool_schemas", schemas)),
+            nativeHistoryOrigins = mapOf(0 to listOf(PromptTextOrigin("current_request", goal)))
+        )
+        assertEquals("tool_schemas", budget.dominantComponent?.name)
+        assertEquals(measured.promptTokens, budget.components.sumOf { it.tokens })
+        assertEquals(payload.toByteArray().size.toLong(), budget.components.sumOf { it.serializedBytes })
+        assertTrue(budget.components.single { it.name == "current_request" }.tokens < 20)
+        assertTrue(budget.components.single { it.name == "application_continuation" }.tokens > 0)
+        assertFalse(Json.encodeToString(budget).contains(goal))
+    }
+
     @Test fun finalComponentsPartitionTheMeasurementWithoutRetainingContents() {
         val secret = "private request text 😀"
         val payload = buildJsonObject {

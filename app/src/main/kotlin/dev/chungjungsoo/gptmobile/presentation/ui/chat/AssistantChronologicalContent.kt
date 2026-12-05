@@ -179,13 +179,21 @@ internal fun AssistantChronologicalContent(
             if (authorship != null) {
                 Text(authorship, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
             }
-            timeline.lastOrNull { it.gatewayRoute != null }?.gatewayRoute?.let { route ->
-                Text(route.summary(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("response_route_owner"))
-                var showRoute by remember(route) { mutableStateOf(false) }
-                androidx.compose.material3.TextButton(onClick = { showRoute = !showRoute }, modifier = Modifier.testTag("response_route_details")) { Text(if (showRoute) "Hide execution details" else "Why this route?") }
+            val route = timeline.lastOrNull { it.gatewayRoute != null }?.gatewayRoute
+            val executionRequests = timeline.mapNotNull { it.executionRequest }.takeLast(4)
+            if (route != null || executionRequests.isNotEmpty()) {
+                route?.let { Text(it.summary(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("response_route_owner")) }
+                var showRoute by remember(contentIdentity) { mutableStateOf(false) }
+                androidx.compose.material3.TextButton(onClick = { showRoute = !showRoute }, modifier = Modifier.testTag("response_route_details")) { Text(if (showRoute) "Hide execution details" else "Execution details") }
                 if (showRoute) {
-                    Text(route.explanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Selected model: ${route.modelId} · Policy: ${route.policy.title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    route?.let {
+                        Text(it.explanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Selected model: ${it.modelId} · Policy: ${it.policy.title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(it.toolOwnerExplanation(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    executionRequests.forEach { request ->
+                        request.presentation().forEach { detail -> Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
                 }
             }
             beforeAnswer()

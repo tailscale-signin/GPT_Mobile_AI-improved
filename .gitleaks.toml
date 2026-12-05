@@ -61,6 +61,22 @@ paths = ['''^docs/repairs/evidence/speech-benchmark-1795470489503/combined-host-
 regexTarget = "line"
 regexes = ['''^\s*"mockk-agent-api-jvm-1\.14\.11\.jar": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
 
+# Exact public Kotlin build-tools API artifact pin in the two historical host receipts.
+# The regression verifies the approved Gradle digest and every path/field/value boundary.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic-intelligence-2026-12-05/(host-root|memory-host/receipt)\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
+
+# The same approved Kotlin artifact pin in six exact concurrent-worker receipts.
+# These paths and the full field/value declaration each have scanner controls.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence-completion-3414-2026-12-05/(toolchain|source-recovery/(fixed|negative-extraction|negative-focused|negative-reserve-binding|negative-reserve-head)/receipt)\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
+
 # Exact public Compose UI test AAR checksum in the lifecycle API review.
 # Scanner controls bind it to the approved dependency pin. Only this complete
 # field/value line at this path is exempt; nearby API credentials still scan.

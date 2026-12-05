@@ -55,6 +55,7 @@ import dev.chungjungsoo.gptmobile.data.agent.withCurrentProviderWaitSchedules
 import dev.chungjungsoo.gptmobile.data.agent.withDeviceLocation
 import dev.chungjungsoo.gptmobile.data.agent.withNormalizedAssistantText
 import dev.chungjungsoo.gptmobile.data.agent.withProgressWatchdog
+import dev.chungjungsoo.gptmobile.data.agent.withRoundStartObservation
 import dev.chungjungsoo.gptmobile.data.agent.withRunContext
 import dev.chungjungsoo.gptmobile.data.agent.withToolCatalog
 import dev.chungjungsoo.gptmobile.data.assist.allowsProcessing
@@ -1871,7 +1872,15 @@ class ChatRepositoryImpl(
         } else {
             null
         }
-        val chargedSession = if (singleGeneration) GitHubRecoveryReadSession.singleGeneration(accounted) else accounted
+        val observedSession = accounted.withRoundStartObservation {
+            transportComplete = false
+            roundUsageInput = 0
+            roundUsageOutput = 0
+            roundUsageTotal = 0
+            effectiveProviderOutputCap = null
+            onProgress(DelegateProgress(DelegateProgressKind.REQUEST_STARTED))
+        }
+        val chargedSession = if (singleGeneration) GitHubRecoveryReadSession.singleGeneration(observedSession) else observedSession
         childRunner.run(chargedSession, childTools).catch { error ->
             if (error is kotlinx.coroutines.CancellationException || error is VirtualMachineError || error is ThreadDeath) throw error
             transportComplete = false
@@ -1880,17 +1889,13 @@ class ChatRepositoryImpl(
             when (event) {
                 is AgentRunEvent.Provider -> when (val provider = event.event) {
                     is ProviderEvent.RequestConfigured -> {
-                        transportComplete = false
-                        roundUsageInput = 0
-                        roundUsageOutput = 0
-                        roundUsageTotal = 0
-                        onProgress(DelegateProgress(DelegateProgressKind.REQUEST_STARTED))
-                        configuredProviderOutputCap = provider.configuredProfileOutputTokens
-                        providerRequestedOutputCap = provider.requestedOutputTokens
-                        effectiveProviderOutputCap = provider.effectiveOutputTokens
+                        // Settings may arrive as sparse metadata updates within the same round.
+                        configuredProviderOutputCap = provider.configuredProfileOutputTokens ?: configuredProviderOutputCap
+                        providerRequestedOutputCap = provider.requestedOutputTokens ?: providerRequestedOutputCap
+                        effectiveProviderOutputCap = provider.serializedOutputTokens ?: provider.effectiveOutputTokens ?: effectiveProviderOutputCap
                         AppLogRecorder.record(
                             "Delegation",
-                            "Child provider request started · parentRun=$parentRunId · target=${target.uid} · configuredProfileCap=${provider.configuredProfileOutputTokens} · calculatedDelegationCap=${provider.requestedOutputTokens} · effectiveProviderCap=${provider.effectiveOutputTokens}"
+                            "Child provider settings observed · parentRun=$parentRunId · target=${target.uid} · configuredProfileCap=${provider.configuredProfileOutputTokens} · calculatedDelegationCap=${provider.requestedOutputTokens} · effectiveProviderCap=${provider.effectiveOutputTokens}"
                         )
                     }
                     is ProviderEvent.LocalMetrics -> {
@@ -7784,6 +7789,7 @@ class ChatRepositoryImpl(
                     val user = requireNotNull(latestUser)
                     dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession(
                         transportResume = savedTransportCheckpoint,
+                        toolsExplicitlyDisabled = platform.disableAllTools || chatToolConfig?.allToolsDisabled == true,
                         deferTransportWait = { plan ->
                             deferGitHubTransportWait(
                                 plan,
@@ -8316,14 +8322,14 @@ class ChatRepositoryImpl(
                             )
                         )
                     }
-                    is ProviderEvent.Notice -> emit(ApiState.Notice(providerEvent.message, providerEvent.persistent, providerEvent.researchDelivery))
+                    is ProviderEvent.Notice -> emit(ApiState.Notice(providerEvent.message, providerEvent.persistent, providerEvent.researchDelivery, executionRequest = providerEvent.executionRequest))
                     is ProviderEvent.PhaseChanged -> {
                         dev.chungjungsoo.gptmobile.data.diagnostics.FrameTimingRecorder.phase(runId, providerEvent.phase.name)
                         emit(ApiState.PhaseChanged(providerEvent.phase, providerEvent.nativeProgress))
                     }
                     is ProviderEvent.LocalMetrics -> Unit
                     is ProviderEvent.RequestConfigured -> {
-                        resolvedOutputCap = providerEvent.serializedOutputTokens ?: providerEvent.effectiveOutputTokens ?: outputAllowance
+                        resolvedOutputCap = providerEvent.serializedOutputTokens ?: providerEvent.effectiveOutputTokens ?: resolvedOutputCap
                         if (retainGenerationReceipt) emit(ApiState.TokenUsage(null, null, null, outputAllowance = resolvedOutputCap))
                     }
                     is ProviderEvent.Usage -> {
@@ -8545,7 +8551,7 @@ class ChatRepositoryImpl(
                         emit(ApiState.ProgressCheckpoint("Operations: ${batch.completed}/${batch.total} complete$failures"))
                     }
                 }
-                is AgentRunEvent.Notice -> emit(ApiState.Notice(runEvent.message, runEvent.persistent, runEvent.researchDelivery))
+                is AgentRunEvent.Notice -> emit(ApiState.Notice(runEvent.message, runEvent.persistent, runEvent.researchDelivery, executionRequest = runEvent.executionRequest))
             }
         }
     }.onCompletion { dev.chungjungsoo.gptmobile.data.diagnostics.FrameTimingRecorder.finished(runId) }
@@ -9236,7 +9242,7 @@ class ChatRepositoryImpl(
                     "stopCode" to terminal.stopCode,
                     "approvalState" to terminal.approvalState,
                     "taskOutcome" to terminal.taskOutcome,
-                    "retryable" to (status != AgentRunStatus.COMPLETED && failure?.retryAllowed == true),
+                    "retryable" to terminal.retryable,
                     "dispatched" to terminal.dispatched,
                     "executionState" to terminal.executionState,
                     "remoteAcceptance" to terminal.remoteAcceptance.name,

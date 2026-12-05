@@ -73,7 +73,10 @@ internal object VoiceMicrophoneLease {
     }
 
     @Synchronized fun release(candidate: String) {
-        if (lease?.owner == candidate) lease = null
+        if (lease?.owner == candidate) {
+            lease = null
+            dev.chungjungsoo.gptmobile.data.diagnostics.BackgroundPreparationSignal.changed()
+        }
     }
 
     private fun hash(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

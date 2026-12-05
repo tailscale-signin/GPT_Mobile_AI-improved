@@ -58,6 +58,8 @@ data class AssistantTimelineItem(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val gatewayRoute: dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val executionRequest: dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val progressSequence: Long? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val outputLineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage? = null,

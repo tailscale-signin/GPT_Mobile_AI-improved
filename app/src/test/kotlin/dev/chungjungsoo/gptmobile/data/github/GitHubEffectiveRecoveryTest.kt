@@ -65,14 +65,16 @@ class GitHubEffectiveRecoveryTest {
         }
     }
 
-    private fun fault() = buildJsonObject {
-        put("failure_code", "GITHUB_VERIFICATION_INTERNAL_ERROR")
-        put("task_outcome", "PARTIAL")
-        put("evidence_retention_complete", true)
-        put("resume_allowed", false)
-        put("retryable_without_new_input", false)
-        put("execution_ledger", buildJsonObject { put("recovery", "INSPECT_VERIFICATION_FAILURE") })
-    }
+    private fun fault() = GitHubVerificationInputFixture.withSavedRead(
+        buildJsonObject {
+            put("failure_code", "GITHUB_VERIFICATION_INTERNAL_ERROR")
+            put("task_outcome", "PARTIAL")
+            put("evidence_retention_complete", true)
+            put("resume_allowed", false)
+            put("retryable_without_new_input", false)
+            put("execution_ledger", buildJsonObject { put("recovery", "INSPECT_VERIFICATION_FAILURE") })
+        }
+    )
 
     @Test fun postBodyFailureUsesOneInspectionActionWithTheRetainedReads() {
         val original = buildJsonObject {

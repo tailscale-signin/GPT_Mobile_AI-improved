@@ -20,6 +20,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApiStateFlowExtensionsTest {
+    @Test fun rejectedRequestDetailsSurviveFailureWithoutBecomingAnswerOrProgressText() = runBlocking {
+        val observation = dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails(
+            invocationId = "physical-1", role = "primary", physicalRound = 2, contextTokens = 8192, outputTokens = 256,
+            configuredOutputTokens = 16384, toolMode = dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.PROMPT_BRIDGE,
+            admitted = false, blocker = "CONTEXT_CAPACITY_EXCEEDED"
+        )
+        var answer = ""
+        var timeline = emptyList<AssistantTimelineItem>()
+        val notices = mutableListOf<String>()
+        flowOf(ApiState.Notice("", executionRequest = observation), ApiState.Error("Context full", errorCode = "CONTEXT_CAPACITY_EXCEEDED"))
+            .collectApiStateUpdates(
+                onUpdate = { text, _, items ->
+                    answer = text
+                    timeline = items
+                },
+                onNotice = { message, _ -> notices += message }
+            )
+        assertEquals(observation, timeline.single { it.executionRequest != null }.executionRequest)
+        assertTrue(answer.isEmpty())
+        assertTrue(notices.isEmpty())
+    }
+
     @Test fun privacyEvidenceSurvivesBufferedChunksWithoutClaimingUnprotectedDuplicates() = runBlocking {
         var content = ""
         var timeline = emptyList<AssistantTimelineItem>()

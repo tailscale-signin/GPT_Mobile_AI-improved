@@ -20,6 +20,15 @@ data class GatewayRouteDecision(
     /** A route preference or owner label cannot substitute for a retained host admission. */
     fun hasAcceptedGatewayJob(): Boolean = owner in setOf("GATEWAY", "EXISTING") && !jobId.isNullOrBlank() && dispatched == true
 
+    fun toolOwnerExplanation(): String = when {
+        reason == "TOOLS_DISABLED" -> "Tool execution: disabled for this request."
+        hasAcceptedGatewayJob() -> "Tool execution: accepted Gateway job. Model execution requires its own response evidence."
+        owner in setOf("CHECKING", "GATEWAY", "EXISTING") -> "Tool execution owner: not confirmed by a current job receipt."
+        owner in setOf("BLOCKED", "BLOCKED_PRECHECK") -> "Tool execution: blocked before dispatch."
+        owner == "APPLICATION" -> "Tool execution: no new tool work required for this retained report."
+        else -> "Tool execution: client-owned enabled tools."
+    }
+
     fun summary(): String = when {
         hasAcceptedGatewayJob() -> "Gateway job accepted"
         owner == "APPLICATION" -> "Application report from retained evidence"

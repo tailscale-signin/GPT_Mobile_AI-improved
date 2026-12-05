@@ -53,6 +53,7 @@ class GitHubFinalExplanationSessionTest {
         val book = seeded()
         var invocations = 0
         var verdict: JsonObject? = null
+        val execution = dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails("summary-invocation", "github-final-explanation", 1, admitted = true)
         fun reader() = session(book, publish = { verdict = it }) { prompt ->
             invocations++
             assertTrue(prompt.contains("completion_verified"))
@@ -74,6 +75,7 @@ class GitHubFinalExplanationSessionTest {
                             )
                         )
                     )
+                    emit(ProviderEvent.Notice("Private stage prose", persistent = true, executionRequest = execution))
                     emit(ProviderEvent.TextDelta(reply, OutputLineage(OutputOrigin.MODEL_TEXT, "summary-invocation")))
                     emit(ProviderEvent.Completed)
                 }
@@ -81,6 +83,8 @@ class GitHubFinalExplanationSessionTest {
         }
         val first = reader().streamRound(listOf(tool), emptyList()).toList()
         assertEquals(1, invocations)
+        assertEquals(listOf(ProviderEvent.Notice("", executionRequest = execution)), first.filterIsInstance<ProviderEvent.Notice>())
+        assertFalse(first.toString().contains("Private stage prose"))
         assertEquals(
             dev.chungjungsoo.gptmobile.data.network.gateway.GatewayResponseMetadata(transportVerified = true),
             first.filterIsInstance<ProviderEvent.GatewayMetadataCaptured>().single().metadata

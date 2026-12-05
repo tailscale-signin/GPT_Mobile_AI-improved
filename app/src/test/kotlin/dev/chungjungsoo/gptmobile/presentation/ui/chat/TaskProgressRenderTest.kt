@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
@@ -41,7 +43,9 @@ class TaskProgressRenderTest {
         val counter = finding.copy(content = "Checks: 3 / 9")
         compose.setContent {
             MaterialTheme {
-                UniversalChatActivityFeed("Compare sources", listOf(finding, counter), emptyList(), active = true, animate = false, expanded = false, runStatus = AgentRunStatus.WAITING_PROVIDER_LIMIT)
+                CompositionLocalProvider(LocalTaskWaitKind provides ProviderWaitKind.PROVIDER) {
+                    UniversalChatActivityFeed("Compare sources", listOf(finding, counter), emptyList(), active = true, animate = false, expanded = false, runStatus = AgentRunStatus.WAITING_PROVIDER_LIMIT)
+                }
             }
         }
         compose.onNodeWithText("Waiting for the provider").assertIsDisplayed()
@@ -71,15 +75,17 @@ class TaskProgressRenderTest {
         var expanded by mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
-                UniversalChatActivityFeed(
-                    "Compare sources",
-                    listOf(earlier, original, repeated, counter),
-                    emptyList(),
-                    active = true,
-                    animate = false,
-                    expanded = expanded,
-                    runStatus = AgentRunStatus.WAITING_PROVIDER_LIMIT
-                )
+                CompositionLocalProvider(LocalTaskWaitKind provides ProviderWaitKind.PROVIDER) {
+                    UniversalChatActivityFeed(
+                        "Compare sources",
+                        listOf(earlier, original, repeated, counter),
+                        emptyList(),
+                        active = true,
+                        animate = false,
+                        expanded = expanded,
+                        runStatus = AgentRunStatus.WAITING_PROVIDER_LIMIT
+                    )
+                }
             }
         }
         compose.onNodeWithText("Waiting for the provider").assertIsDisplayed()

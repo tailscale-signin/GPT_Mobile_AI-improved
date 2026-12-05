@@ -73,7 +73,7 @@ internal fun UnifiedProfileBenchmarkPanel(
                 if (currentConfigKey != null && it.configKey != currentConfigKey) {
                     Text("Saved result from an earlier profile configuration. Run again to evaluate the current settings.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                 }
-                if (currentConfigKey == null || it.configKey == currentConfigKey) BenchmarkOverviewRecovery(it, enabled, onRepair)
+                BenchmarkOverviewRecovery(it, enabled, onRepair)
             }
             Text("Overall intelligence", style = MaterialTheme.typography.titleMedium)
             Text(result?.overall?.let { "${score(it)} / 100" } ?: "Not fully evaluated", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)

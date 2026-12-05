@@ -90,6 +90,17 @@ parsers validate their counts, source, and captured coverage. Natural wording
 does not loosen evidence admission, request authorization, privacy filtering,
 or the separation between public commentary and private reasoning.
 
+## General-chat integration
+
+The concurrent product update in `f9304322` reuses the summary renderer in general
+chat. Promoted summaries and the remaining activity history use the same identity
+as checkpoint coalescing, so equivalent spacing and terminal punctuation do not
+repeat a finding in two places. Generic finding identities preserve case because
+paths, branch names and model identifiers can differ only by capitalization. The
+latest selected summary retains its own model/app authorship, preview redaction
+and source-owned chart eligibility. Distinct findings and tool activity keep
+their existing history behavior.
+
 ## Verification
 
 Regression cases cover the malformed diagnostic opening, alternating repeated

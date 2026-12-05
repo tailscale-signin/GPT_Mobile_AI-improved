@@ -6,7 +6,7 @@
   "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "integration_branch": "feature/windows-native-benchmark-kit",
   "integration_head_at_start": "fcacc68b0d812f6b96813a3208c30c4329851859",
-  "working_branch": "work/natural-summary-previews",
+  "working_branch": "work/natural-summary-previews-published",
   "parent_pr": 2651,
   "intent": "Replace truncated prompt interpolation and repetitive machine notices with concise, task-aware previews and evidence-bound conversational summaries; preserve complete execution history and explicit result limits.",
   "state": "implemented_pending_android_ci",
@@ -22,12 +22,15 @@
       "passed": 125,
       "failed": 0,
       "record": "docs/repairs/evidence/natural-summary-previews-2026-12-04/host-validation.json",
-      "source_inputs_unchanged_after_integration": true
+      "source_inputs_unchanged_after_integration": true,
+      "source_inputs_rechecked_after_integration": 56,
+      "integrated_parent_sha": "f9304322b8f78bfb22c36312270dd25b937467f0"
     },
     "kotlin_format": {
       "tool": "ktlint 1.3.1",
       "changed_kotlin_files_checked": 13,
-      "result": "passed"
+      "result": "passed",
+      "general_chat_integration_files_checked": 4
     },
     "canonical_host": {
       "command": "bash scripts/validate-local.sh fast",
@@ -40,7 +43,7 @@
       "generated_references": "passed",
       "generated_app_audit_inventory": "passed",
       "android_regex": {
-        "literal_patterns": 2571,
+        "literal_patterns": 2575,
         "dynamic_patterns_skipped": 169,
         "errors": 0
       },
@@ -48,7 +51,8 @@
         "xml_files": 38,
         "result": "passed"
       },
-      "integrated_parent_sha": "bf98cdef6950a19eb73f1ee6a80fb9a4e57e5c26"
+      "integrated_parent_sha": "f9304322b8f78bfb22c36312270dd25b937467f0",
+      "completed_after_general_chat_integration": true
     },
     "android_compose": {
       "result": "not_run",
@@ -59,13 +63,39 @@
       "corrections": [
         "Preserve case-sensitive semantic targets during final adjacent coalescing.",
         "Show only newest summary when compact history has no activity.",
-        "Keep generic source-read results at response scope without claiming acquired source bytes."
+        "Keep generic source-read results at response scope without claiming acquired source bytes.",
+        "Remove a promoted general-chat finding by the same conservative identity used for history.",
+        "Preserve case in generic finding identities and retain the exact multiline-headline guard."
       ]
+    },
+    "general_chat_integration": {
+      "result": "passed",
+      "passed": 17,
+      "failed": 0,
+      "scope": "Exact pure declaration projections and full UniversalChatActivityFeedTest; no Compose execution",
+      "host_ports": [
+        "Baseline documented Android/agent DTO ports",
+        "Room annotations and annotation-only AgentRun",
+        "ToolPayloadMetrics exact constructor; no measurement methods"
+      ],
+      "source_drift": [],
+      "baseline_source_drift": [],
+      "production_source_sha256": "85b53e3fd95c78d928bedc4d8fbf4798c24669de34f212ea5049b06e97408da1",
+      "test_source_sha256": "71714df7d969c515c0505f234508d6c707ab8945a1c12633d8681c478bffa271",
+      "cases": [
+        "Equivalent spacing and terminal punctuation do not repeat promoted findings.",
+        "The selected latest timeline item retains its own model/app authorship.",
+        "File, branch and model names differing only by case remain distinct.",
+        "Multiline findings retain distinct outcomes and changed current counters."
+      ],
+      "compose_regression": "Added paused-to-expanded presentation coverage; execution requires Android CI."
     }
   },
   "design": "docs/design/natural-summary-previews-2026-12-04.md",
-  "integrated_remote_head": "bf98cdef6950a19eb73f1ee6a80fb9a4e57e5c26",
+  "integrated_remote_head": "f9304322b8f78bfb22c36312270dd25b937467f0",
   "concurrent_changes_preserved": [
-    "bf98cdef6950a19eb73f1ee6a80fb9a4e57e5c26"
-  ]
+    "bf98cdef6950a19eb73f1ee6a80fb9a4e57e5c26",
+    "f9304322b8f78bfb22c36312270dd25b937467f0"
+  ],
+  "published_summary_commit": "7fa9fc40839dfa108fd672d1d5eed29aeb2efbcc"
 }

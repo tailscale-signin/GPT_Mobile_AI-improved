@@ -41,7 +41,9 @@ internal fun universalActivityLineIdentity(line: String): String {
         GitHubProgressPresentation.liveKey(text)?.let { return "counter:$it" }
         GitHubProgressPresentation.semanticActivityKey(text)?.let { return "story:$it" }
     }
-    return "text:${GitHubProgressPresentation.lineKey(text)}"
+    // Arbitrary findings can contain case-sensitive paths, branches or model
+    // names. Only known mechanical rows above may ignore their prose casing.
+    return "text:" + text.replace(Regex("\\s+"), " ").trimEnd('.', '…')
 }
 
 /** Deduplicate old counter ticks without discarding distinct public findings. */
@@ -76,6 +78,18 @@ internal fun universalChatLatestSummary(timeline: List<AssistantTimelineItem>): 
         val line = publicCheckpointLine(item)
         line != null && universalActivityLineIdentity(line).startsWith("text:")
     }
+
+/** A promoted finding keeps its own author; equivalent history must not repeat it. */
+internal fun universalChatActivityLines(checkpoints: List<String>, summaryText: String?, currentActivity: String? = null): List<String> {
+    val summaryIdentity = summaryText?.let(::universalActivityLineIdentity)
+    val summaryHeadline = summaryText?.lineSequence()?.firstOrNull()
+    return buildList {
+        addAll(checkpoints)
+        if (!currentActivity.isNullOrBlank() && currentActivity != summaryHeadline) {
+            add(currentActivity)
+        }
+    }.filter { universalActivityLineIdentity(it) != summaryIdentity }.let(::universalCoalescedActivityLines)
+}
 
 internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
     val visible = item.type == AssistantTimelineItemType.NOTICE &&
@@ -137,17 +151,11 @@ internal fun UniversalChatActivityFeed(
     val hasToolActivity = toolEvents.isNotEmpty()
     val opening = if (presentation.working && showIntroduction && checkpoints.isEmpty() && !task.isNullOrBlank()) universalActivityOpening(task) else null
     val lines = remember(checkpoints, currentActivity, showIntroduction, presentation.working, hasToolActivity, summaryText, expanded) {
-        buildList {
-            addAll(checkpoints.filter { it != summaryText })
-            if (presentation.working &&
-                (hasToolActivity || expanded || showIntroduction) &&
-                currentActivity.isNotBlank() &&
-                currentActivity != summaryText?.lineSequence()?.firstOrNull() &&
-                lastOrNull() != currentActivity
-            ) {
-                add(currentActivity)
-            }
-        }.let(::universalCoalescedActivityLines)
+        universalChatActivityLines(
+            checkpoints,
+            summaryText,
+            currentActivity.takeIf { presentation.working && (hasToolActivity || expanded || showIntroduction) }
+        )
     }
     // This is a source-backed execution visualization, not model-generated facts.
     // Show it only in expanded activity to keep everyday chats uncluttered.

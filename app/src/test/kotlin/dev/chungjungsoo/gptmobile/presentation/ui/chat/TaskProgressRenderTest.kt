@@ -5,8 +5,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
@@ -58,5 +61,39 @@ class TaskProgressRenderTest {
         }
         compose.onNodeWithText("private-token-value", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Findings", substring = true).assertExists()
+    }
+
+    @Test fun promotedFindingDoesNotRepeatWhenPausedHistoryIsExpanded() {
+        val earlier = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, "A different source is still unavailable.", progressCheckpoint = true, statusSummary = true)
+        val original = earlier.copy(content = "Two sources agree.")
+        val repeated = original.copy(content = "Two   sources agree...", modelAuthored = true)
+        val counter = earlier.copy(content = "Checks: 3 / 9")
+        var expanded by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                UniversalChatActivityFeed(
+                    "Compare sources",
+                    listOf(earlier, original, repeated, counter),
+                    emptyList(),
+                    active = true,
+                    animate = false,
+                    expanded = expanded,
+                    runStatus = AgentRunStatus.WAITING_PROVIDER_LIMIT
+                )
+            }
+        }
+        compose.onNodeWithText("Waiting for the provider").assertIsDisplayed()
+        compose.onNodeWithTag("github_activity_summary").assertTextEquals(repeated.content)
+        compose.onNodeWithText(original.content).assertDoesNotExist()
+        compose.onNodeWithText(earlier.content).assertDoesNotExist()
+        compose.onNodeWithText(counter.content).assertIsDisplayed()
+        compose.runOnIdle { expanded = true }
+        compose.onAllNodesWithTag("github_activity_summary").assertCountEquals(1)
+        compose.onNodeWithTag("github_activity_summary").assertTextEquals(repeated.content)
+        compose.onNodeWithText(original.content).assertDoesNotExist()
+        compose.onNodeWithText(earlier.content).assertIsDisplayed()
+        compose.onNodeWithText(counter.content).assertIsDisplayed()
+        compose.onAllNodesWithTag("github_previous_preview").assertCountEquals(2)
+        compose.onAllNodesWithTag("github_latest_preview").assertCountEquals(0)
     }
 }

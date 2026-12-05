@@ -14,6 +14,7 @@
 
 ## Natural GitHub summary previews
 
+- Keep promoted summaries out of the remaining general-chat activity history when repeated wording differs only in spacing or trailing punctuation. Preserve the selected summary’s authorship and distinct case-sensitive targets.
 - Open with the purpose of the current task instead of repeating a truncated request. Describe new findings and blockers in direct, concise sentences.
 - Show the latest substantive summary and current activity in the compact preview. Keep earlier activity available on expansion, and fold repeated read notices while preserving distinct targets.
 - Preserve model-authored wording, source identities, uncertainty, failures and structured check tables. A read response is described as a response until its source content is verified.

@@ -83,7 +83,7 @@ class LocalMemoryReservationAdmissionTest {
     }
 
     @Test fun rawSystemAndNestedPlanObservationsStayDistinctFromEffectiveAdmissionAndSurviveExport() {
-        val system = LocalSystemMemorySnapshot(1_000, 4_000, 100, false)
+        val system = LocalSystemMemorySnapshot(1_000, 4_000, 100, false, observedAtMillis = 1)
         val plan = MemoryPlanReceipt(
             planId = "plan", artifactDigest = "artifact", runtimeRevision = "runtime", selectedBackend = "cpu",
             contextPolicy = "AUTO", contextTokens = 512, requestedContextTokens = 512, kvBytesPerToken = 1,

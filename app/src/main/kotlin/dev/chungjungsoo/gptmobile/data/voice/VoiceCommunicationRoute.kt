@@ -8,6 +8,7 @@ internal class VoiceCommunicationRoute(private val manager: AudioManager?) {
 
     @Volatile private var selection: Selection? = null
     val isSelected: Boolean get() = selection != null
+    fun hasSelection(deviceId: Int): Boolean = selection?.deviceId == deviceId
 
     fun ownsCurrent(): Boolean {
         val selected = selection ?: return false

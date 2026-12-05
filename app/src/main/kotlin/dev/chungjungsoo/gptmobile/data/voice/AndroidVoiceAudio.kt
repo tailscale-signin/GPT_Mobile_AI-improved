@@ -225,6 +225,10 @@ class AndroidVoiceAudio internal constructor(
     fun ownsCommunicationRoute(): Boolean = communicationRoute.ownsCurrent()
     fun selectRoute(id: Int): Boolean = runCatching {
         if (closed) return@runCatching false
+        // An invalid choice must not stop the active session or notify route observers.
+        if (routes().none { it.first == id }) return@runCatching false
+        // Retrying the same requested route does not change the conversation's route.
+        if (communicationRoute.hasSelection(id)) return@runCatching communicationRoute.select(id)
         stop()
         try {
             communicationRoute.select(id)

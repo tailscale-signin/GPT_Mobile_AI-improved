@@ -1,11 +1,13 @@
 """Memory admission uses real host domains and exact qualified backend evidence."""
 import copy
+import io
 import os
 from pathlib import Path
 import sys
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.execution_binding import ExecutionBindingError
@@ -42,6 +44,46 @@ class MemoryAdmissionTests(unittest.TestCase):
             self.assertIsNotNone(actual)
             self.assertGreater(actual['total_bytes'], 0)
             self.assertLessEqual(actual['available_bytes'], actual['total_bytes'])
+
+    def cgroup_memory(self, parent_limit, parent_used, leaf_limit='max', leaf_used=10 * MIB):
+        files = {
+            '/proc/meminfo': 'MemTotal: 8388608 kB\nMemAvailable: 6291456 kB\n',
+            '/proc/self/cgroup': '0::/parent/leaf\n',
+            '/sys/fs/cgroup/memory.max': 'max',
+            '/sys/fs/cgroup/memory.current': str(2048 * MIB),
+            '/sys/fs/cgroup/parent/memory.max': str(parent_limit),
+            '/sys/fs/cgroup/parent/memory.current': str(parent_used),
+            '/sys/fs/cgroup/parent/leaf/memory.max': str(leaf_limit),
+            '/sys/fs/cgroup/parent/leaf/memory.current': str(leaf_used),
+        }
+        with patch('v14.inference_resources.os', SimpleNamespace(name='posix')), \
+                patch('builtins.open', side_effect=lambda path, **kwargs: io.StringIO(files[path])), \
+                patch.object(Path, 'read_text', autospec=True, side_effect=lambda path, **kwargs: files[path.as_posix()]):
+            return host_memory()
+
+    def assert_parent_pressure_blocks_admission(self, host):
+        scheduler = FairInferenceScheduler(memory=MemoryObserver(self.runtime, host=lambda: host))
+        values = admission(self.runtime, 8 * MIB, 0, self.capability)
+        events = []
+        with self.assertRaises(TimeoutError):
+            scheduler.acquire('interactive', timeout=.06, progress=events.append, **values)
+        self.assertEqual('memory_capacity', events[0]['queue_reason'])
+        self.assertEqual(0, scheduler.snapshot()['active'])
+        self.assertEqual(0, scheduler.snapshot()['queued'])
+
+    def test_intermediate_cgroup_limit_bounds_host_observation_and_admission(self):
+        host = self.cgroup_memory(512 * MIB, 500 * MIB)
+        self.assertEqual('MEASURED', host['origin'])
+        self.assertEqual('CGROUP_V2_LIMIT', host['source'])
+        self.assertEqual(512 * MIB, host['total_bytes'])
+        self.assertEqual(12 * MIB, host['available_bytes'])
+        self.assert_parent_pressure_blocks_admission(host)
+
+    def test_larger_parent_limit_still_bounds_headroom_after_tighter_leaf_limit(self):
+        host = self.cgroup_memory(1024 * MIB, 1012 * MIB, leaf_limit=512 * MIB, leaf_used=100 * MIB)
+        self.assertEqual(512 * MIB, host['total_bytes'])
+        self.assertEqual(12 * MIB, host['available_bytes'])
+        self.assert_parent_pressure_blocks_admission(host)
 
     def test_nonzero_request_buffers_and_unknown_kv_are_reserved_by_production_adapter(self):
         values = admission(self.runtime, 5000, 1500, self.capability)

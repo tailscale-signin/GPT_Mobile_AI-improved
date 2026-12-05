@@ -51,25 +51,36 @@ def host_memory():
                 fields = {line.split(':', 1)[0]: int(line.split()[1]) * 1024
                           for line in handle.read(65536).splitlines() if line.startswith(('MemTotal:', 'MemAvailable:'))}
             total, available, source = fields['MemTotal'], fields['MemAvailable'], 'PROC_MEMINFO'
-            # Container limits can be smaller than physical RAM. Resolve only a
-            # bounded v2 cgroup path under its fixed mount; never an input path.
+            # Every ancestor can constrain the process. Resolve only bounded
+            # v2 cgroup paths under their fixed mount; never an input path.
             try:
                 with open('/proc/self/cgroup', encoding='ascii') as handle:
                     paths = [line[3:].strip() for line in handle.read(65536).splitlines() if line.startswith('0::')]
             except OSError:
                 paths = []
+            visited = set()
             for relative in [''] + paths:
                 components = relative.strip('/').split('/') if relative.strip('/') else []
                 if any(value in {'.', '..'} for value in components):
                     continue
-                directory = Path('/sys/fs/cgroup').joinpath(*components)
-                try:
-                    limit = (directory / 'memory.max').read_text(encoding='ascii')[:64].strip()
-                    used = int((directory / 'memory.current').read_text(encoding='ascii')[:64])
-                    if limit != 'max' and 0 < int(limit) <= total and used >= 0:
-                        total, available, source = int(limit), min(available, max(0, int(limit) - used)), 'CGROUP_V2_LIMIT'
-                except (OSError, ValueError):
-                    pass
+                for depth in range(len(components), -1, -1):
+                    directory = Path('/sys/fs/cgroup').joinpath(*components[:depth])
+                    if directory in visited:
+                        continue
+                    visited.add(directory)
+                    try:
+                        limit = (directory / 'memory.max').read_text(encoding='ascii')[:64].strip()
+                        used = int((directory / 'memory.current').read_text(encoding='ascii')[:64])
+                        if limit == 'max':
+                            continue
+                        limit = int(limit)
+                        if limit > 0 and used >= 0:
+                            # A larger parent limit can still have less headroom
+                            # because its other children consume the same budget.
+                            total, available = min(total, limit), min(available, max(0, limit - used))
+                            source = 'CGROUP_V2_LIMIT'
+                    except (OSError, ValueError):
+                        pass
         if not integer(total) or total == 0 or not integer(available) or available > total:
             return None
         return {'origin': 'MEASURED', 'source': source, 'total_bytes': total, 'available_bytes': available,

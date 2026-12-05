@@ -148,6 +148,12 @@
       "state": "REMOTE_RECONCILED",
       "sourceSha": "96fad32076c7579b0cebcc09df4acb6da6bf4a61",
       "details": "Preserved the concurrent benchmark per-round remote-inference lease fix. Integrated all 20 implementation items. Draft PR and exact-head CI remain pending publication."
+    },
+    {
+      "state": "CGROUP_CORRECTION_REVIEWED_HOST_REGRESSIONS_PASSED",
+      "sourceSha": "c14507b4d44b5db5c7531a7ffe246ce0459df824",
+      "details": "Preserved the complete concurrent Gateway integration and benchmark source. Corrected the independently reproduced parent-cgroup memory defect by walking every visible ancestor and independently minimizing total limit and remaining headroom. Both new behavioral regressions fail on c14507b and pass with the correction; the complete focused suite passes 12 tests, including actual scheduler rejection and queue cleanup. Independent source review approved the two-file correction. Exact-head hosted qualification remains required.",
+      "verificationBoundary": "Source review and an in-memory filesystem/scheduler diagnostic; no installed-system, live-provider or physical-device qualification."
     }
   ],
   "validation": [
@@ -197,6 +203,29 @@
       "kind": "EXACT_HEAD_HOSTED_CI",
       "scope": "Full Android, Gateway, Windows and required repository workflows",
       "status": "REQUIRED_BEFORE_MERGE"
+    },
+    {
+      "kind": "GATEWAY_CGROUP_ANCESTOR_REGRESSIONS",
+      "scope": "Unmodified production host observer and inference scheduler, injected filesystem values for parent-only limits and parent sibling pressure. Full test_gateway_inference_resources suite.",
+      "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=gateway:gateway/tests python -m unittest -v test_gateway_inference_resources",
+      "tests": 12,
+      "status": "PASS",
+      "negativeControl": {
+        "sourceSha": "c14507b4d44b5db5c7531a7ffe246ce0459df824",
+        "newTests": 2,
+        "expectedFailures": 2
+      },
+      "boundary": "Host fixture behavior only; no installed system, live provider or physical-device qualification."
+    },
+    {
+      "kind": "CGROUP_CORRECTION_CANONICAL_HOST_VALIDATION",
+      "scope": "validate-local.sh fast after refreshing the generated feature references, diagnostics source inventory and Gateway manifest hashes.",
+      "tests": 1206,
+      "passed": 1199,
+      "skipped": 7,
+      "failed": 0,
+      "status": "PASS",
+      "boundary": "Host-only policy, scripts, source identities, regex and resources. Full Android, Gateway matrix and Windows hosted validation are separate gates."
     }
   ],
   "publication": {

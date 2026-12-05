@@ -2,9 +2,12 @@
 """Prepare the pinned native ASR archives and audited QNN headers for offline builds."""
 
 import argparse
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 import hashlib
 import importlib.util
 import json
+import math
 from pathlib import Path
 import tempfile
 import time
@@ -20,11 +23,25 @@ RETRYABLE_HTTP_CODES = {408, 429, 500, 502, 503, 504}
 
 
 def retry_delay(error, attempt):
+    """Return a safe wait, or None if the server minimum exceeds our wait budget."""
     retry_after = error.headers.get("Retry-After") if error.headers else None
     if retry_after:
         try:
-            return min(MAX_RETRY_DELAY_SECONDS, max(0, int(retry_after)))
-        except ValueError:
+            header = retry_after.strip()
+            if header.isascii() and header.isdecimal():
+                digits = header.lstrip("0") or "0"
+                # Do not turn a large, valid minimum into a short fallback when
+                # integer parsing exceeds Python's digit limit.
+                if len(digits) > len(str(MAX_RETRY_DELAY_SECONDS)):
+                    return None
+                delay = int(digits)
+            else:
+                retry_at = parsedate_to_datetime(header)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                delay = max(0, math.ceil(retry_at.timestamp() - time.time()))
+            return delay if delay <= MAX_RETRY_DELAY_SECONDS else None
+        except (OverflowError, TypeError, ValueError):
             pass
     return min(MAX_RETRY_DELAY_SECONDS, 2 ** (attempt + 1))
 
@@ -57,6 +74,10 @@ def checked_download(record, target):
                 if error.code not in RETRYABLE_HTTP_CODES or attempt + 1 == DOWNLOAD_ATTEMPTS:
                     raise
                 delay = retry_delay(error, attempt)
+                if delay is None:
+                    # The bounded preparer must defer instead of retrying before
+                    # the server's advertised minimum. Preserve its HTTP error.
+                    raise
                 error.close()
                 time.sleep(delay)
             except urllib.error.URLError:

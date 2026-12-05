@@ -87,9 +87,9 @@
     "pushed_commit": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
     "merged_commit": null,
     "release_url": null,
-    "latest_completed_followup_push": "54a14a3073c3eb466b32b9adadf06f8841d8376e",
+    "latest_completed_followup_push": "3a2acb75610b34a513206f0565d8ca0c49b2c81a",
     "initial_delivery_was_draft": true,
-    "last_observed_remote_head": "209964795b42dce688ba802413cc8748a0c348a9",
+    "last_observed_remote_head": "f8a86b7c8bfecc8b4e5dc6ceb65e6646128c76a8",
     "draft_observation": "Another worker marked the shared PR ready; qualification remains blocked until all exact-head checks pass."
   },
   "integrated_concurrent_commits": [
@@ -124,7 +124,11 @@
     "3fbda30c742524bfda990e972cad7ebefb50f683",
     "ff7f477a0056451fd43cee23ba29175a53cbdd47",
     "7140aac3431943f3b5f31c4b1c303fc4be66286c",
-    "209964795b42dce688ba802413cc8748a0c348a9"
+    "209964795b42dce688ba802413cc8748a0c348a9",
+    "d522c761e3c19594e711272e812d5e535294d496",
+    "785f92066ec4f8eb60e9e7cfb9b36e6a5891aec2",
+    "6b49dfdcbcf5f3e37c1ad984d6eaa590e78b8a3c",
+    "f8a86b7c8bfecc8b4e5dc6ceb65e6646128c76a8"
   ],
   "local_validation": {
     "root_jvm_tests": 29,
@@ -470,6 +474,21 @@
         "development": "The separate development-image unit compiler repair is retained unchanged.",
         "service_test_commit": "f2e8abe64922088dc289a8988e12242c179a3fc0"
       }
+    },
+    "asr_download_recovery": {
+      "commit": "e38e59388c32872fb6ff58334244782243ed76c3",
+      "tests": 8,
+      "failures": 0,
+      "old_source_failing_subcases": 8,
+      "old_source_failing_methods": 3,
+      "behavior": "Honor numeric and HTTP-date Retry-After minimums within the existing 60-second wait budget; preserve the original HTTP error without a follow-up if the minimum exceeds that budget. Round fractional date waits upward. Retain four attempts, exact byte/SHA256 checks and atomic publication.",
+      "scope": "Actual download helper with controlled HTTP responses, clock and sleep. Live native/Android execution and current-head publication qualification remain required."
+    },
+    "combined_fast_at_3a": {
+      "tests": 1230,
+      "conditional_skips": 7,
+      "failures": 0,
+      "tree": "a82f2ed2341b0f784351beacd12cb358e9197d9f"
     }
   },
   "integrated_feature_commits": [
@@ -602,6 +621,22 @@
       "repair": "Move always-present notice state/dialogs and conditional export state/effects into bounded composables. Preserve the original caller CoroutineScope for accepted export work, callback order/flags, effect keys and model-settings body.",
       "validation": "Three real Compose/Robolectric probes pass: two committed notice regressions and a six-mode export completion check after dialog removal. Exact extracted bodies compile with explicit ViewModel/export/resource ports. Revised packaged DEX size remains unmeasured locally.",
       "status": "notice_export_extraction_integrated_pending_packaged_measurement"
+    },
+    {
+      "head": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+      "run": 47494297489,
+      "job": 145611043268,
+      "observed": "Unsigned profile pipeline completed successfully: source-bound generated profiles consumed by optimized APK and AAB builds, nonempty binary profile verification passed in all three APKs and the AAB, all four DEX reports passed, and artifacts uploaded. Each package contains a 29976-byte baseline.prof and 2132-byte baseline.profm. The reports cover 163065 methods without oversized-method errors.",
+      "status": "older_source_delivery_evidence_only",
+      "qualification_limit": "Synthetic source b13c1983fb508f4bc36a8e7d7de8d1314dc6cee0; performanceClaim remains null. Current-head and main qualification still required."
+    },
+    {
+      "head": "3a2acb75610b34a513206f0565d8ca0c49b2c81a",
+      "run": 47504281530,
+      "job": 145627639309,
+      "observed": "Pinned ASR fixture preparation failed with HTTP 429 before native execution; eight companion jobs and the corresponding nine-job PR speech workflow passed. A single-job retry was requested after a cooldown, then the source was superseded by concurrent download-recovery commits.",
+      "repair": "Preserve the incoming retry implementation and regression workflow. Correct early retries for numeric and dated server minima, keep bounded attempts and immutable payload verification, and preserve the concurrent exact scope/inventory repair.",
+      "status": "bounded_backoff_reconciled_pending_exact_head_qualification"
     }
   ]
 }

@@ -12,6 +12,8 @@ The D14 positive run compiles the whole `ExecutionRequestObservations`, `Executi
 
 All paths inside published receipts are normalized to `$OUT`, `$TOOLS` and repository placeholders. Dependency hashes use a list of `{artifact, sha256}` objects. No generated dependency verification metadata is changed.
 
+JUnit logs retain their output lines with a single terminal newline. `log-normalization.json` records the original and normalized byte hashes and the original reachable Git blobs; source receipts and test outcomes are unchanged.
+
 ## Results
 
 | Scope | Compilation | JUnit result | Meaning |

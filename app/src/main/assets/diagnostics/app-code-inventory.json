@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8a75f41e5c0eb45e1d22fd224fd548b59c568f4502a9e7b9195e5a0f80111691",
+  "source_digest": "1c34f0db91b36dae97de22facb3d1b575113c4c5324214404c331d8f75e12090",
   "file_count": 3640,
   "indexed_line_count": 633822,
   "line_coverage_available": false,
@@ -23405,7 +23405,7 @@
       "path": "gateway/desktop/development_profiles.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6f7edcf093e5e0395a2d71bab8e47807f78e9232ab885a8a2f02e950322188a7",
+      "sha256": "e4928053521a4d7043d827671e393a94b0943c1223be5d7ec0658d175b4e2f15",
       "indexed_lines": 424
     },
     {

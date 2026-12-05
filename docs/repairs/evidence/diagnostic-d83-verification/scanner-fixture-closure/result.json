@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "base_commit": "8157d271c61f606e80a33f87ed85651004486799",
+  "scope": "Actual pinned scanner and Git integrity wrapper; local reachable history. Hosted current-head checks remain required.",
+  "source_snapshot": [
+    {
+      "path": "scripts/test_secret_history_integrity.py",
+      "sha256": "8b196161fedc1a0df4903103bb2cfb985f6d9d72b16ed3dc0982278ee5a6bed3"
+    },
+    {
+      "path": "scripts/test_gitleaks_model_pin.py",
+      "sha256": "fcb714b2578708ccb9a146364ead7720de4e977d1e22fffc8f375852b4e997af"
+    },
+    {
+      "path": "scripts/tests/test_secret_history_integrity_inputs.py",
+      "sha256": "4f746bab41a22006bd69d3b33280ef2bfb593ab57bbae9774f8bae7c5787607b"
+    },
+    {
+      "path": ".gitleaks.toml",
+      "sha256": "2f22eb784d8b52efb211656c517cb92570474766763aa77b487765d15e5dfaa1"
+    },
+    {
+      "path": "scripts/scan_secret_history.sh",
+      "sha256": "d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"
+    },
+    {
+      "path": "scripts/report_secret_history.py",
+      "sha256": "4bae92d11ea7f1fc7bc86d4eeb0bb344b364a70659f55046702f33c6210e9fb8"
+    }
+  ],
+  "commands": [
+    "python -m unittest discover -s scripts/tests -p test_secret_history_integrity_inputs.py -v",
+    "bash scripts/scan_secret_history.sh --verify-integrity"
+  ],
+  "scanner": {
+    "version": "8.30.1",
+    "sha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509"
+  },
+  "exact_receipt_inputs": [
+    {
+      "path": "docs/repairs/evidence/diagnostic-intelligence-2026-12-05/host-root.json",
+      "sha256": "dc0fb14b061064acf7f851afc13f80ab4e21de9579ea68e01398662c2f0c4e77"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-intelligence-2026-12-05/memory-host/receipt.json",
+      "sha256": "84aa19ec6b898ec061ac0f7cbe6324263175ecf85d9dfd80288c909fd832ad2c"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/fixed/receipt.json",
+      "sha256": "40b825d3fa12f8b01846f7b1cb3f6c581b2a586b1672128c471ac7cf70d83972"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-extraction/receipt.json",
+      "sha256": "bc1ccafd385c7c9790ed74488046208ef612b6586d786e0dcc77ccc30a649d73"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-focused/receipt.json",
+      "sha256": "13c8ab66711c7569966187aa9dd366e8cabb460de118ca56d97d5d5308a2b428"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-binding/receipt.json",
+      "sha256": "d5273395627f2283bba1edf26e3de2f7aca3918f85b1069f172ec4e773fc7b63"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-head/receipt.json",
+      "sha256": "bb93f0bbb7bc13c44f340c7c99506cc9bc0ba25ec8062a2eeec2b9edb4418750"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/toolchain.json",
+      "sha256": "2b9c7812c6c49e28b240bcc233c4be25a18715ee036d85a8aa0ff476ee26bc01"
+    }
+  ],
+  "baseline_integrity": {
+    "passed": false,
+    "cases": [
+      {
+        "case": "intact_history",
+        "exitCode": 1,
+        "gitFatalObserved": false,
+        "passed": false,
+        "pinControls": 0,
+        "pinControlsPassed": false,
+        "scannerCompleted": false
+      },
+      {
+        "case": "missing_historical_blob",
+        "exitCode": 128,
+        "filenamePreflightExitCode": 0,
+        "gitFatalObserved": true,
+        "passed": true,
+        "pinControls": 0,
+        "pinControlsPassed": false,
+        "scannerCompleted": false
+      },
+      {
+        "case": "restored_historical_blob",
+        "exitCode": 1,
+        "gitFatalObserved": false,
+        "passed": false,
+        "pinControls": 0,
+        "pinControlsPassed": false,
+        "scannerCompleted": false
+      }
+    ]
+  },
+  "fixed_integrity": {
+    "passed": true,
+    "cases": [
+      {
+        "case": "intact_history",
+        "exitCode": 0,
+        "gitFatalObserved": false,
+        "passed": true,
+        "pinControls": 382,
+        "pinControlsPassed": true,
+        "scannerCompleted": true
+      },
+      {
+        "case": "missing_historical_blob",
+        "exitCode": 128,
+        "filenamePreflightExitCode": 0,
+        "gitFatalObserved": true,
+        "passed": true,
+        "pinControls": 0,
+        "pinControlsPassed": false,
+        "scannerCompleted": false
+      },
+      {
+        "case": "restored_historical_blob",
+        "exitCode": 0,
+        "gitFatalObserved": false,
+        "passed": true,
+        "pinControls": 382,
+        "pinControlsPassed": true,
+        "scannerCompleted": true
+      }
+    ]
+  },
+  "focused_regressions": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "missing_receipt_subcases": 8,
+    "result": "PASS"
+  },
+  "input_omission_mutation": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 1,
+    "error_type": "FileNotFoundError",
+    "detected": true
+  },
+  "outer_pin_controls": {
+    "tests": 382,
+    "passed": true,
+    "failed_cases": 0
+  },
+  "outer_history": {
+    "commits_scanned": 7725,
+    "findingCount": 0,
+    "identityReportComplete": true,
+    "retainedFields": [
+      "ruleId",
+      "commit",
+      "path",
+      "line"
+    ],
+    "scannerExitCode": 0,
+    "schemaVersion": 1
+  },
+  "wrapper_exit_code": 0,
+  "raw_command_output_sha256": "a0cdb67f09904b8797d9c2d5bc9755df32ab884fb53c878530638be32e87dba6",
+  "policy_changes": [],
+  "limitations": [
+    "No new secret-rule exceptions or weakened gate.",
+    "Local history is not proof about later or remotely reachable objects.",
+    "The exact pushed source still requires its hosted integrity and complete-history gates."
+  ]
+}

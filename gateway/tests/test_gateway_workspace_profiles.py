@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
+import tarfile
 import tempfile
 from unittest import TestCase
 from unittest.mock import patch
@@ -47,6 +48,55 @@ class PreparedProfileTests(TestCase):
                         Path(args[args.index('--iidfile') + 1]).write_text(digest)
                     image = profiles.prepare_image(profile, 'fixture@sha256:' + 'c' * 64, None, head, None, run_build=build)
                     self.assertEqual((digest, head), (image['image_id'], image['source_sha']))
+
+    def test_image_preparation_stages_all_verified_compressed_source_for_each_profile(self):
+        files = {
+            'src/answer.py': b'print(42)\n', 'empty.txt': b'',
+            'gradlew': b'#!/bin/sh\nexit 0\n',
+            'Dockerfile': b'FROM untrusted-repository-recipe\n',
+            '.dockerignore': b'*\n',
+        }
+        environment = {key: value for key, value in os.environ.items() if not key.upper().startswith('GIT_')}
+        environment.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory) / 'repository'
+            repository.mkdir()
+            for name, content in files.items():
+                path = repository / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(repository), *args],
+                                               env=environment, stderr=subprocess.PIPE)
+            git('init', '-q')
+            git('add', '.')
+            git('-c', 'user.name=Profile Fixture', '-c', 'user.email=fixture@example.invalid',
+                '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Approved profile source')
+            head = git('rev-parse', 'HEAD').decode().strip()
+            # Mutable working-tree files cannot replace or enlarge the approved source.
+            (repository / 'src/answer.py').write_bytes(b'uncommitted replacement')
+            (repository / 'untracked.txt').write_bytes(b'not approved')
+            base = 'fixture@sha256:' + 'c' * 64
+            for profile in (profiles.ANDROID, profiles.PYTHON, profiles.NODE):
+                with self.subTest(profile=profile):
+                    builds = []
+                    def build(args, *, cancel, timeout, label):
+                        context = Path(args[-1])
+                        recipe = (context / 'Dockerfile').read_text()
+                        self.assertTrue(recipe.startswith('FROM ' + base + '\n'))
+                        self.assertIn('ADD source.tar.gz /seed/\n', recipe)
+                        self.assertNotIn('untrusted-repository-recipe', recipe)
+                        self.assertFalse((context / '.dockerignore').exists())
+                        with tarfile.open(context / 'source.tar.gz', mode='r:gz') as archive:
+                            observed = {member.name: archive.extractfile(member).read()
+                                        for member in archive.getmembers() if member.isfile()}
+                        self.assertEqual(files, observed)
+                        builds.append(context)
+                        Path(args[args.index('--iidfile') + 1]).write_text('sha256:' + 'b' * 64)
+                    image = profiles.prepare_image(profile, base, repository / '.git', head, None,
+                                                   run_build=build)
+                    self.assertEqual(1, len(builds))
+                    self.assertEqual(head, image['source_sha'])
 
     def test_warmed_android_runtime_files_share_storage_and_preseeded_maven_remains_readable(self):
         if not shutil.which('sh'):

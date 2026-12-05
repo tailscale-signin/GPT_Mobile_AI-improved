@@ -452,7 +452,7 @@
     "tests/test_gateway_workspace_lifecycle.py": "1da3d3f8b0f31cb88d194c34eae47adbec7e4753de94055550d399269163597e",
     "tests/test_gateway_workspace_lsp.py": "3a7e98e7f1c35a529f81d0b7ba273e8eee3c921715604251d1d3cc84526a0d89",
     "tests/test_gateway_workspace_outputs.py": "3bb8b8e0c478260843a12325eec8f9eaf7f69516fcb1ab045d13f981ac34d8f2",
-    "tests/test_gateway_workspace_profiles.py": "a9828c42f6bee099750be532f96674da2e74b655f8c1161c3b2dcdb660756b41",
+    "tests/test_gateway_workspace_profiles.py": "df2a7043a8e7988b7e7046f4ae61a07d1371b74c8ef8a23cf65e9882ade18bbc",
     "tests/test_gateway_workspace_qualification.py": "2c39c3f92b2929934fcaed778f7ac6dc2d989f7541fdd834d6f7bf19eefc5620",
     "tests/test_gateway_workspace_terminal.py": "58d3cea0bdc18a6f9fea703574fa24159c90ffb5a6931c8e60a6f6341adaf19d",
     "tests/test_gateway_workspace_timeline.py": "505a5cee08d2f4270090613cc06f7c9a2e1b25f99a1883914171b1a3b98f6205",

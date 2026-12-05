@@ -281,11 +281,11 @@ class ToolExecutionBudget(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (rejected: dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected) {
-                authorityPrecheck(callId, definition.name, rejected)?.let { return { bounded(it) } }
+                authorityPrecheck(callId, definition.name, rejected)?.let { return { bounded(contractIdentity.attach(it)) } }
                 if (ToolResultEnvelope.isAuthorizationRejection(rejected.code)) terminalToolFailures[tool.definition.name] = rejected.code
-                return { bounded(authorizationRefusal(callId, rejected)) }
+                return { bounded(contractIdentity.attach(authorizationRefusal(callId, rejected))) }
             } catch (error: Exception) {
-                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(it) } }
+                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(contractIdentity.attach(it)) } }
                 // An unexpected admission exception is not a failed tool
                 // dispatch or proof of invalid model arguments. Fail locally,
                 // preserve a content-free exception fingerprint, and retain
@@ -306,7 +306,7 @@ class ToolExecutionBudget(
                         put("requires_reconciliation", false)
                     }
                 )
-                return { withBudgetState(rejected) }
+                return { withBudgetState(contractIdentity.attach(rejected)) }
             }
             if (!authorized) {
                 terminalToolFailures[tool.definition.name] = "AUTH_REQUIRED"
@@ -317,8 +317,8 @@ class ToolExecutionBudget(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(it) } }
-                return { withBudgetState(ToolResultEnvelope.error(callId, "BUDGET_CHECKPOINT_UNAVAILABLE", "The durable tool allowance could not be saved. No action was dispatched; restore its checkpoint before resuming.")) }
+                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(contractIdentity.attach(it)) } }
+                return { withBudgetState(contractIdentity.attach(ToolResultEnvelope.error(callId, "BUDGET_CHECKPOINT_UNAVAILABLE", "The durable tool allowance could not be saved. No action was dispatched; restore its checkpoint before resuming."))) }
             }
             if (!acquired) {
                 if (callCeiling < executionLimit && calls.get() < executionLimit) {
@@ -446,7 +446,7 @@ class ToolExecutionBudget(
                     }
                 }
                 try {
-                    val result = if (tool.managesExecutionBudget) {
+                    val selectedResult = if (tool.managesExecutionBudget) {
                         // Orchestrators own their deadline; their children use this same budget.
                         // Holding a permit here would deadlock nested calls at concurrency = 1.
                         invokeObserved()
@@ -466,6 +466,10 @@ class ToolExecutionBudget(
                             }
                         }
                     }
+                    val result = contractIdentity.attach(selectedResult)
+                    // Retain a prepared contract rejection before any presentation
+                    // work can fail; it proves that the executor was not invoked.
+                    combinedResult = result
                     if (result.errorCode in ToolResultEnvelope.unknownOutcomeCodes) reason = result.errorCode
                     if (result.errorCode in setOf("READ_DEADLINE", PhoneIndexInterruption.CODE)) {
                         combinedResult = result
@@ -535,7 +539,7 @@ class ToolExecutionBudget(
                     throw cancellation
                 } catch (error: CombinedBudgetExceeded) {
                     reason = "COMBINED_BUDGET_EXHAUSTED"
-                    return@execution ToolResultEnvelope.error(callId, "COMBINED_BUDGET_EXHAUSTED", "Combined work allowance exhausted: ${error.reason}. Use retained evidence.").copy(combinedWorkBudgetExhausted = true)
+                    return@execution contractIdentity.attach(ToolResultEnvelope.error(callId, "COMBINED_BUDGET_EXHAUSTED", "Combined work allowance exhausted: ${error.reason}. Use retained evidence.").copy(combinedWorkBudgetExhausted = true))
                 } catch (error: Exception) {
                     if (error is dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected && ToolFailureMetadata.authorityCode(error) == null) {
                         // Ordinary deterministic permission refusals keep their local
@@ -546,27 +550,53 @@ class ToolExecutionBudget(
                         statistics?.rejectedBeforeDispatch(statisticsId)
                         statisticsId = null
                         if (ToolResultEnvelope.isAuthorizationRejection(error.code)) terminalToolFailures[tool.definition.name] = error.code
-                        val result = bounded(authorizationRefusal(callId, error))
+                        val result = bounded(contractIdentity.attach(authorizationRefusal(callId, error)))
                         combinedResult = result
                         return@execution result
                     }
-                    if (!physicalToolStarted) {
+                    if (!physicalToolStarted && combinedResult == null) {
                         authorityPrecheck(callId, definition.name, error)?.let { rejected ->
                             statistics?.rejectedBeforeDispatch(statisticsId)
                             statisticsId = null
                             reason = rejected.errorCode
                             combinedResult = rejected
                             deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
-                            return@execution bounded(rejected)
+                            return@execution bounded(contractIdentity.attach(rejected))
                         }
+                        val rejected = contractIdentity.attach(
+                            ToolResultEnvelope.error(
+                                callId,
+                                "TOOL_PRECHECK_FAILED",
+                                "The tool's execution precheck could not complete. No tool was dispatched; inspect the retained diagnostics before resuming."
+                            ).copy(
+                                executionReceipt = JsonObject(
+                                    ToolExceptionEvidence.fields(error) + buildJsonObject {
+                                        put("failed_stage", "tool_precheck")
+                                        put("precheck_origin", "PHYSICAL_BOUNDARY")
+                                        put("dispatched", false)
+                                        put("requires_reconciliation", false)
+                                    }
+                                )
+                            )
+                        )
+                        statistics?.rejectedBeforeDispatch(statisticsId)
+                        statisticsId = null
+                        reason = rejected.errorCode
+                        combinedResult = rejected
+                        executionOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
+                        deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
+                        return@execution bounded(rejected)
                     }
-                    combinedResult?.let { observed -> ToolFailureMetadata.withAuthorityFailure(observed, error, "delivery") }?.let { retained ->
+                    combinedResult?.let { observed ->
+                        ToolFailureMetadata.withAuthorityFailure(observed, error, "delivery")
+                            ?: observed.takeIf { !it.dispatched && it.errorCode == "TOOL_CONTRACT_CHANGED" }
+                    }?.let { retained ->
                         // The observation predates the failed authorization check.
                         // Its completed/unknown outcome must not be overwritten.
                         combinedResult = retained
                         recordAuthorityFailure(retained)
                         if (retained.errorCode in ToolResultEnvelope.unknownOutcomeCodes && !replayableRead) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), retained))
-                        reason = ToolFailureMetadata.authorityCode(retained)
+                        reason = ToolFailureMetadata.authorityCode(retained) ?: retained.errorCode
                         executionOutcome = when {
                             retained.errorCode in ToolResultEnvelope.unknownOutcomeCodes -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.UNKNOWN
                             retained.isError -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.FAILURE
@@ -574,7 +604,7 @@ class ToolExecutionBudget(
                         }
                         deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
                         success = !retained.isError
-                        return@execution bounded(retained)
+                        return@execution bounded(contractIdentity.attach(retained))
                     }
                     val readOnly = replayableRead
                     reason = if (readOnly) "READ_FAILED" else "DISPATCH_OUTCOME_UNKNOWN"
@@ -588,7 +618,7 @@ class ToolExecutionBudget(
                     } ?: failure
                     if (!readOnly) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), observed))
                     recordAuthorityFailure(observed)
-                    val boundedResult = bounded(observed)
+                    val boundedResult = bounded(contractIdentity.attach(observed))
                     if (readOnly) combinedResult = boundedResult
                     success = !boundedResult.isError
                     return@execution boundedResult

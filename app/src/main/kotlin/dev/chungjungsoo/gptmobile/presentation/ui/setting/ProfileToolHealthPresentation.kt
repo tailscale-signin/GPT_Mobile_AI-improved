@@ -18,6 +18,7 @@ internal object ProfileToolHealthPresentation {
             source.snapshot == null -> ProfileToolSourceHealth("Inventory not loaded", "Load this source's tool list to check what is available.", true)
             source.snapshot.recovered -> ProfileToolSourceHealth("Previous inventory restored", "An earlier verified inventory was recovered. Refresh this source before relying on its current contracts.", true)
             !source.snapshot.fresh(now) -> ProfileToolSourceHealth("Inventory needs refresh", "The saved tool list is due for a refresh. A saved entry does not establish current availability.", true)
+            source.snapshot.tools.any { it.unavailableReason != null } -> ProfileToolSourceHealth("Some schemas are unsupported", "The complete tool list is retained. Expand the unavailable tools to review their schema compatibility reasons.", true)
             source.snapshot.tools.any { (source.health[it.fingerprint]?.consecutiveFailures ?: 0) > 0 } -> ProfileToolSourceHealth("Some tools need attention", "Recent calls failed under a current tool contract. Review their errors below; refreshing this source can repair changed definitions.", true)
             else -> ProfileToolSourceHealth("Inventory available", "The complete tool list is saved. Successful execution is shown separately for each tool.", true)
         }

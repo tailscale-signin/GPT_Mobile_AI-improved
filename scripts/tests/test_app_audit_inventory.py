@@ -128,13 +128,17 @@ class AppAuditInventoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'new Gradle module'):
             inventory.document(self.root)
 
-    def test_validator_digest_follows_only_the_checked_in_validator(self):
-        path = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt'
+    def test_validator_digest_binds_compiler_and_boundary_but_not_unrelated_sources(self):
+        base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/'
+        self.write(base + 'ToolArgumentValidator.kt', 'boundary')
+        receipts = []
         for implementation in ('first', 'second'):
-            self.write(path, implementation)
+            self.write(base + 'CompiledToolContract.kt', implementation)
             data = inventory.document(self.root)
-            digest = next(row['sha256'] for row in data['files'] if row['path'] == path)
-            self.assertIn(f'VALIDATOR_SOURCE_DIGEST: String = "{digest}"', inventory.kotlin_document(data))
+            receipts.append(next(line for line in inventory.kotlin_document(data).splitlines() if 'VALIDATOR_SOURCE_DIGEST:' in line))
+        self.assertNotEqual(*receipts)
+        self.write(base + 'Unrelated.kt', 'independent')
+        self.assertIn(receipts[-1], inventory.kotlin_document(inventory.document(self.root)))
 
     def test_generated_kotlin_keeps_the_matching_digest_counts_and_no_line_coverage_claim(self):
         self.write('local-gguf-runtime/src/main/cpp/runtime.cpp', 'int value;\n')

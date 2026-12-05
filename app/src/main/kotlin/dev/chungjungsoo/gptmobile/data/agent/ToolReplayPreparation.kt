@@ -31,20 +31,27 @@ internal object ToolReplayPreparation {
         requiredSavedPageDigests: Map<String, String?> = emptyMap(),
         priorityCallIds: Set<String> = emptySet(),
         cache: ToolExchangeCompactor.RenderCache = ToolExchangeCompactor.RenderCache(),
-        retainedControl: ReplayControl? = null
+        retainedControl: ReplayControl? = null,
+        index: ToolReplayIndex? = null
     ): ReplayProjection {
-        val memory = if (retainedControl != null) {
-            retainedControl.continuationMemory
-        } else if (githubTask) {
-            GitHubContinuationMemory.snapshot(exchanges, taskRequest, includeFinding = true)
-        } else {
-            null
+        val preparationStarted = System.nanoTime()
+        val indexed = index?.snapshot(exchanges, cache)
+        val request = indexed?.let {
+            ToolReplayIndex.Request(it.version, maxReplayTokens, maxResultTokens, githubTask, taskRequest, consumedCallIds.toSet(), deliveredResultDigests.toMap(), requiredSavedPageDigests.toMap(), priorityCallIds.toSet(), retainedControl?.copy(requiredAnnotations = retainedControl.requiredAnnotations.toList()))
         }
-        val requiredAnnotations = retainedControl?.requiredAnnotations ?: GitHubContinuationMemory.project(exchanges, memory).flatMap { it.results }.flatMap { it.assistMetadata }
-            .filter(GitHubContinuationMemory::isRequiredAnnotation).distinct()
+        request?.let { key -> index?.projection(key)?.let { return it.copy(compactionMicros = ((System.nanoTime() - preparationStarted) / 1000).coerceAtLeast(0)) } }
+        fun control(): ReplayControl {
+            val memory = if (githubTask) GitHubContinuationMemory.snapshot(exchanges, taskRequest, includeFinding = true) else null
+            val annotations = GitHubContinuationMemory.project(exchanges, memory).flatMap { it.results }.flatMap { it.assistMetadata }
+                .filter(GitHubContinuationMemory::isRequiredAnnotation).distinct()
+            return ReplayControl(memory, annotations)
+        }
+        val control = retainedControl ?: indexed?.let { index?.control(it.version, githubTask, taskRequest, ::control) } ?: control()
+        val memory = control.continuationMemory
+        val requiredAnnotations = control.requiredAnnotations
         val memoryTokens = GitHubContinuationMemory.reservation(memory)
         var sourceBudget = (maxReplayTokens.toLong() - memoryTokens).coerceAtLeast(0).toInt()
-        val rawTokens = (ToolExchangeCompactor.estimateTokens(exchanges, cache).toLong() + memoryTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val rawTokens = ((indexed?.tokens ?: ToolExchangeCompactor.estimateTokens(exchanges, cache)).toLong() + memoryTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val consumed = ToolResultDeliveryProof.qualifiedConsumed(exchanges, consumedCallIds, deliveredResultDigests, cache)
         val started = System.nanoTime()
         var result: Pair<List<AgentToolExchange>, Int>
@@ -60,7 +67,8 @@ internal object ToolReplayPreparation {
                 if (githubTask) GitHubReplayRecovery.savedPageResultAllowances(exchanges, consumed, sourceBudget, maxResultTokens) else emptyMap(),
                 taskRequest = taskRequest.takeIf { githubTask },
                 priorityCallIds = priorityCallIds,
-                requiredSavedPageDigests = requiredSavedPageDigests
+                requiredSavedPageDigests = requiredSavedPageDigests,
+                indexed = indexed
             )
             // This uses the same wrapper/escaping measurement as the final delivery
             // guard. Optional annotations lose space before any source is compacted
@@ -96,7 +104,7 @@ internal object ToolReplayPreparation {
             compactionMicros = ((System.nanoTime() - started) / 1000).coerceAtLeast(0),
             continuationMemory = memory,
             requiredAnnotations = requiredAnnotations
-        )
+        ).also { projection -> if (request != null) index?.retain(request, projection) }
     }
 
     /** A body alone cannot fit a provider request: its original call and result framing are mandatory. */

@@ -69,6 +69,7 @@ class BoundModelInvocation:
         self.task_context, self.dispatched_request = None, None
         self.budget_receipt = job['data'].get('execution_budget_receipt')
         self.stream_checkpoint_size = 0
+        self.memory_reservation = None
         self.started = time.monotonic()
         self.sampling_policy = resolve_policy(job['request'], role)
         self.prefix_cache, self.cache_plan = cache_for(self.runtime), None
@@ -82,6 +83,22 @@ class BoundModelInvocation:
         if self.role not in {'final summary', 'final report'} and self.store.now() >= self.job['deadline'] - self.job['request'].get('execution_budget', {}).get('final_seconds', 30):
             raise ExecutionBindingError('EXECUTION_FINAL_TIME_RESERVED', 'The remaining execution time is reserved for durable verification and reporting.')
         self.binding, self.route, self.capability = self.service.validate_execution(self.job, force=True)
+        self.validate_memory_reservation()
+
+    def validate_memory_reservation(self):
+        admitted = self.memory_reservation
+        if admitted is None:
+            return
+        current = memory_reservation(self.runtime, admitted['byte_length'], admitted['tokens'], self.capability)
+        # Runtime profiles and allocation metadata can change without changing
+        # the selected model or its capability revision. The queued ticket was
+        # qualified for the original evidence, so it cannot silently inherit a
+        # new allocation/domain or downgrade from a known to an unknown bound.
+        if current != admitted['memory_reservation']:
+            error = ExecutionBindingError('EXECUTION_MEMORY_REQUIREMENT_CHANGED',
+                'The selected backend allocation changed after admission. Refresh its metadata and resume the retained job; no model request was sent.', 409)
+            error.retryable = True
+            raise error
 
     def queue_receipt(self, ticket, scheduler):
         self.ticket = ticket
@@ -279,9 +296,10 @@ class BoundModelInvocation:
         if self.compaction:
             self.compaction['source_reference'] = source_reference
             self.job['data']['context_compaction'] = self.compaction
+        self.memory_reservation = memory_admission(self.runtime, len(canonical(request).encode()),
+            self.initial_budget['input_tokens'] + self.initial_budget['output_tokens'], self.capability)
         marker = bound_invocation.set(self)
-        admission = admission_context.set(memory_admission(self.runtime, len(canonical(request).encode()),
-            self.initial_budget['input_tokens'] + self.initial_budget['output_tokens'], self.capability))
+        admission = admission_context.set(self.memory_reservation)
         response = None
         try:
             response = self.runtime.http_post(self.route['completion_url'], json=request,

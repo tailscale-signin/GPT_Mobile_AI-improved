@@ -109,6 +109,54 @@ class PhoneRepositoryGraphSessionTest {
         assertTrue("Map preparation posted ${resumes.get()} times to the caller for $treeSize files", resumes.get() <= 3)
     }
 
+    @Test fun newlyCachedRawSourceInvalidatesLazyQueriesBeforeItsShardExists() = runTest {
+        treeSize = 2
+        val reader = session()
+        reader.repositoryMap("owner", "repo", arguments("architecture"))
+        val query = JsonObject(arguments("query") + mapOf("query" to JsonPrimitive("File"), "indexed_only" to JsonPrimitive(false)))
+        val warm = reader.repositoryMap("owner", "repo", query)
+        assertTrue("Expected a lazy lookup of the retained tree-only map", warm["query_index"] is JsonObject)
+        val sha = "%040x".format(2)
+        state.write(
+            "account:owner/repo",
+            "blob:$sha",
+            buildJsonObject {
+                put("sha", sha)
+                put("content", "package sample\nfun newlyCached() = 1\n")
+            }
+        )
+        val refreshed = reader.repositoryMap("owner", "repo", query)
+        assertTrue((refreshed["nodes"] as JsonArray).any { it.jsonObject["name"] == JsonPrimitive("newlyCached") })
+        assertEquals(JsonPrimitive("PARTIALLY_INDEXED"), refreshed["source_coverage_state"])
+        assertEquals(0, blobs)
+    }
+
+    @Test fun traversalLimitsCannotBecomeLazyQueryCoverageMetadata() = runTest {
+        treeSize = 1
+        sourceText = "package sample\n" + (0..12).joinToString("\n") { index ->
+            "fun hop$index() = " + if (index == 12) "1" else "hop${index + 1}()"
+        }
+        for (action in listOf("path", "impact")) {
+            val reader = session(task = action, store = GitHubRepositoryStateStore())
+            reader.repositoryMap("owner", "repo", arguments("index"))
+            val traversal = reader.repositoryMap(
+                "owner",
+                "repo",
+                JsonObject(arguments(action) + mapOf("symbol" to JsonPrimitive(if (action == "path") "hop0" else "hop12"), "target" to JsonPrimitive("hop12")))
+            )
+            assertEquals(JsonPrimitive(action == "impact"), traversal.getValue("graph").jsonObject["graph_truncated"])
+            assertEquals(JsonPrimitive(action != "impact"), traversal["${action}_search_complete"])
+            val query = JsonObject(arguments("query") + ("query" to JsonPrimitive("hop")))
+            val first = reader.repositoryMap("owner", "repo", query)
+            assertFalse("Traversal responses cannot publish a shared query index", first["query_index"] is JsonObject)
+            assertEquals(JsonPrimitive(false), first.getValue("graph").jsonObject["graph_truncated"])
+            assertEquals(JsonPrimitive(true), first.getValue("graph").jsonObject["complete"])
+            val warm = reader.repositoryMap("owner", "repo", query)
+            assertTrue(warm["query_index"] is JsonObject)
+            assertEquals(first["graph"], warm["graph"])
+        }
+    }
+
     @Test fun automaticWarmupUsesSmallBatchesAndRetainsTheSamePinnedFrontier() = runTest {
         val first = withContext(PhoneRepositoryWarmupBudget { true }) { session().repositoryMap("owner", "repo", arguments("index")) }
         assertEquals(PhoneRepositoryWarmupBudget.MAX_ATTEMPTS, blobs)

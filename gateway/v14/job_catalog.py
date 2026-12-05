@@ -2,6 +2,7 @@
 from v14.engineering_recovery import continuous_progress, retry_summary
 from v14.engineering_scope import accepted_scope
 import asyncio
+from v14.execution_lanes import control_call
 from itertools import islice
 import json
 import sqlite3
@@ -134,7 +135,8 @@ def catalog_row(db, family, job_id, principal, now):
         return generation_summary(public, now)
     if family == 'engineering':
         data, phase, revision, lease = db.execute('SELECT data,state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?', (job_id, principal)).fetchone()
-        return engineering_summary(dict(json.loads(data), state=phase, revision=revision), lease, now)
+        from v14.engineering_cold_history import job_payload
+        return engineering_summary(dict(job_payload(db, data), state=phase, revision=revision), lease, now)
     data = db.execute('SELECT data FROM engineering_copilot_tasks WHERE id=? AND principal=?', (job_id, principal)).fetchone()[0]
     return copilot_summary(json.loads(data), now)
 
@@ -216,7 +218,7 @@ def install_routes(app, conversations, engineering, service, ownership):
         try:
             if not conversations.runtime.GATEWAY_DURABLE_JOBS:
                 return JSONResponse({'error': {'code': 'conversation_storage_disabled', 'retryable': False}}, status_code=503)
-            value = await asyncio.to_thread(action)
+            value = await control_call(action)
             if value is None:
                 return JSONResponse({'error': {'code': missing_code}}, status_code=404)
             return value

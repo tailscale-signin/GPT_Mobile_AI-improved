@@ -40,12 +40,12 @@ class PhoneRepositoryGraphTest {
         val tree = tree("src/A.kt")
         val args = buildJsonObject { put("action", "architecture") }
         val scope = "account:owner/repo"
-        val key = PhoneMapTopology.key(context, emptyMap(), null)
+        val key = PhoneMapTopology.key(context, emptyMap(), null, tree)
         var captured: PhoneMapTopology? = null
         val initial = PhoneRepositoryGraph.execute(context, tree, emptyMap(), buildJsonObject {}, args) { captured = it }
         requireNotNull(captured).save(store, scope, key)
         val next = context.copy(conversationId = "another", taskId = "new", ref = "topic", commitSha = "c".repeat(40))
-        assertEquals(key, PhoneMapTopology.key(next, emptyMap(), null))
+        assertEquals(key, PhoneMapTopology.key(next, emptyMap(), null, tree))
         val retained = requireNotNull(PhoneMapTopology.load(store, scope, key))
         val result = PhoneRepositoryGraph.execute(next, tree, emptyMap(), buildJsonObject {}, args, retained) { error("The shared map was rebuilt") }
         assertEquals(initial["nodes"], result["nodes"])
@@ -53,8 +53,8 @@ class PhoneRepositoryGraphTest {
         assertTrue(initial.objects("edges").isNotEmpty())
         assertTrue(initial.objects("edges").all { it.text("source_sha") == context.commitSha })
         assertTrue(result.objects("edges").all { it.text("source_sha") == next.commitSha })
-        assertNotEquals(key, PhoneMapTopology.key(next.copy(connectionUid = "other"), emptyMap(), null))
-        assertNotEquals(key, PhoneMapTopology.key(next.copy(treeSha = "d".repeat(40)), emptyMap(), null))
+        assertNotEquals(key, PhoneMapTopology.key(next.copy(connectionUid = "other"), emptyMap(), null, tree))
+        assertNotEquals(key, PhoneMapTopology.key(next.copy(treeSha = "d".repeat(40)), emptyMap(), null, tree))
         store.remove(scope, "$key:nodes:0")
         assertTrue(PhoneMapTopology.load(store, scope, key) == null)
     }

@@ -23,9 +23,29 @@ internal object GitHubReadRetry {
         var attempt: Int = 0
             private set
         private var circuitFailureRecorded = false
+        private data class Request(val target: String, val claim: Int?)
+        private val requests = linkedMapOf<String, Request>()
+        private val responses = linkedMapOf<String, Pair<Request, Int>>()
 
-        fun nextAttempt() {
+        @Synchronized fun started(requestId: String, target: String, claim: Int?) {
+            requests[requestId] = Request(target, claim)
+        }
+
+        @Synchronized fun observed(requestId: String?, status: Int) {
+            val id = requestId ?: requests.keys.singleOrNull() ?: return
+            requests.remove(id)?.let { responses[id] = it to status }
+        }
+        fun delivered(allowance: GitHubRetryAllowance.OperationScope?) {
+            val completed = synchronized(this) { responses.toMap() }
+            completed.values.forEach { (request, status) -> allowance?.observed(request.target, status, request.claim) }
+        }
+
+        @Synchronized fun nextAttempt() {
             attempt++
+            // Headers from a failed body read do not settle that target. Only
+            // responses belonging to the fully delivered attempt may do so.
+            requests.clear()
+            responses.clear()
         }
 
         /** Physical retries belong to one logical read and trip a circuit at most once. */
@@ -59,6 +79,7 @@ internal object GitHubReadRetry {
     suspend fun <T> run(readOnly: Boolean = true, request: suspend () -> T): T {
         val accounting = currentCoroutineContext()[GitHubDispatchAccounting]
         if (!readOnly) return retry(readOnly, request)
+        accounting?.bindRetryAllowance(currentCoroutineContext()[GitHubRetryAllowance.OperationScope])
         // Circuit admission is independent of diagnostic accounting. Background
         // reads must also count all physical retries as one logical operation.
         val scope = Scope()
@@ -75,6 +96,7 @@ internal object GitHubReadRetry {
                     Result.failure(failure)
                 }
             }.getOrThrow()
+            scope.delivered(currentCoroutineContext()[GitHubRetryAllowance.OperationScope])
             completed = true
             return result
         } finally {
@@ -97,20 +119,27 @@ internal object GitHubReadRetry {
                 throw cancelled
             } catch (open: GitHubRequestCircuit.Open) {
                 currentCoroutineContext().ensureActive()
+                val allowance = currentCoroutineContext()[GitHubRetryAllowance.OperationScope]
+                if (readOnly && open.retryAfterMs > 0) allowance?.retainCooldown(open.retryAfterMs)
                 // Keep the original tool call and authority while the credential's
                 // circuit cools down. Writes and long waits require explicit recovery.
                 // A second open observation cannot extend this bounded read allowance.
                 if (!readOnly || circuitWaited || open.retryAfterMs !in 1L..GitHubTransportRecovery.MAX_WAIT_MILLIS) throw open
                 circuitWaited = true
+                allowance?.defer(open.retryAfterMs)
                 delay(open.retryAfterMs)
             } catch (failure: IOException) {
                 currentCoroutineContext().ensureActive()
+                val allowance = currentCoroutineContext()[GitHubRetryAllowance.OperationScope]
+                val serverDelay = (failure as? HttpFailure)?.let { retryAfterMillis(it.retryAfter) } ?: 0L
+                if (readOnly && serverDelay > 0) allowance?.retainCooldown(serverDelay)
                 if (failure.isLocalPrivacyPolicyRejection() || !readOnly || retries >= 2 || failure is HttpFailure && !transientStatus(failure.status)) throw failure
                 if (networkFailureKind(failure) in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED)) throw failure
-                val serverDelay = (failure as? HttpFailure)?.let { retryAfterMillis(it.retryAfter) } ?: 0L
                 // Leave long server cooldowns to the task's durable waiting state; never retry early.
                 if (serverDelay > 30_000L) throw failure
-                delay(maxOf(1000L shl retries, serverDelay))
+                val wait = maxOf((1000L shl retries) + if (allowance != null) kotlin.random.Random.nextLong(0, 251) else 0L, serverDelay)
+                allowance?.defer(wait)
+                delay(wait)
                 retries++
             }
         }

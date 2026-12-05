@@ -48,6 +48,9 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
     private val taskLocks = Array(64) { Mutex() }
     private data class Catalog(val revision: String?, val definitions: Map<String, JsonObject>)
     private val schemas = ConcurrentHashMap<String, Catalog>()
+    private val catalogueMutation = Any()
+    private val catalogueRevisions = ConcurrentHashMap<String, Long>()
+    internal var onToolsChanged: suspend (McpConnectionConfig) -> Unit = {}
     internal fun declarations(uid: String, revision: String?) = schemas[uid]?.takeIf { it.revision == revision }?.definitions.orEmpty()
 
     internal fun inventoryVersion(uid: String): String? {
@@ -57,20 +60,22 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
     }
     private data class RpcResponse(val result: JsonObject, val httpStatus: Int)
 
+    private fun identity(config: McpConnectionConfig): String = dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(
+        buildJsonObject {
+            put("endpoint", config.endpointUrl)
+            put("networkEpoch", dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch)
+            put("authorization", config.authorizationHeader)
+            put("googleApiKey", config.googleApiKey)
+            put("allowCleartext", config.allowCleartext)
+            // Negative protocol decisions are scoped to the durable saved
+            // configuration. A settings repair must not inherit a legacy or
+            // malformed-endpoint decision from the previous revision.
+            put("configurationRevision", config.configurationRevision?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: "unobserved")
+        }
+    )
+
     suspend fun supports(config: McpConnectionConfig, refresh: Boolean = false): Boolean = locks.getOrPut(config.connectionUid) { Mutex() }.withLock {
-        val identity = dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(
-            buildJsonObject {
-                put("endpoint", config.endpointUrl)
-                put("networkEpoch", dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch)
-                put("authorization", config.authorizationHeader)
-                put("googleApiKey", config.googleApiKey)
-                put("allowCleartext", config.allowCleartext)
-                // Negative protocol decisions are scoped to the durable saved
-                // configuration. A settings repair must not inherit a legacy or
-                // malformed-endpoint decision from the previous revision.
-                put("configurationRevision", config.configurationRevision?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: "unobserved")
-            }
-        )
+        val identity = identity(config)
         val now = nowMs()
         if (endpoints[config.connectionUid]?.identity?.let { it != identity } == true) schemas.remove(config.connectionUid)
         endpoints[config.connectionUid]?.takeIf { endpoint ->
@@ -171,18 +176,25 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
     }
 
     fun close(uid: String) {
-        endpoints.remove(uid)?.let { endpointDiscoveryCache.remove(it.identity, it) }
-        schemas.remove(uid)
+        synchronized(catalogueMutation) {
+            catalogueRevisions.compute(uid) { _, previous -> (previous ?: 0L) + 1 }
+            endpoints.remove(uid)?.let { endpointDiscoveryCache.remove(it.identity, it) }
+            schemas.remove(uid)
+        }
     }
     fun closeAll() {
-        endpoints.clear()
-        schemas.clear()
-        endpointDiscoveryCache.clear()
+        synchronized(catalogueMutation) {
+            (catalogueRevisions.keys + endpoints.keys + schemas.keys).forEach { uid -> catalogueRevisions.compute(uid) { _, previous -> (previous ?: 0L) + 1 } }
+            endpoints.clear()
+            schemas.clear()
+            endpointDiscoveryCache.clear()
+        }
     }
     private fun supportsTasks(uid: String) = ((endpoints[uid]?.discovery?.get("capabilities") as? JsonObject)?.get("extensions") as? JsonObject)?.containsKey("io.modelcontextprotocol/tasks") == true
     fun capabilities(uid: String): Set<String> = (endpoints[uid]?.discovery?.get("capabilities") as? JsonObject)?.keys.orEmpty()
 
     suspend fun listTools(config: McpConnectionConfig): List<Tool> {
+        val revision = catalogueRevisions[config.connectionUid] ?: 0L
         val entries = try {
             withMcpConnectivityLease(config) { pages(config, "tools/list", "tools") }
         } catch (error: ModernMcpError) {
@@ -222,7 +234,10 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
         } catch (failure: IllegalArgumentException) {
             throw McpProtocolConfigurationException("MCP_CATALOG_SCHEMA_INVALID", failure.message.orEmpty() + " Correct the server's tools/list response.")
         }
-        schemas[config.connectionUid] = Catalog(config.configurationRevision, definitions.associateBy { it.getValue("name").jsonPrimitive.content })
+        synchronized(catalogueMutation) {
+            if (revision != (catalogueRevisions[config.connectionUid] ?: 0L)) throw McpCatalogInvalidatedException()
+            schemas[config.connectionUid] = Catalog(config.configurationRevision, definitions.associateBy { it.getValue("name").jsonPrimitive.content })
+        }
         return tools
     }
 
@@ -458,6 +473,23 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
                 if (message == null && successful) throw invalidRpcEnvelope(status, "RESPONSE_OBJECT_REQUIRED", "response")
                 return message
             }
+            suspend fun readStreamMessage(): JsonObject? {
+                val message = readMessage() ?: return null
+                if (!isRpcNotification(message)) return message
+                if (successful && message["method"] == JsonPrimitive("notifications/tools/list_changed") && (message["params"] == null || message["params"] is JsonObject)) {
+                    val accepted = synchronized(catalogueMutation) {
+                        if (endpoints[config.connectionUid]?.identity?.let { it != identity(config) } == true) {
+                            false
+                        } else {
+                            catalogueRevisions.compute(config.connectionUid) { _, previous -> (previous ?: 0L) + 1 }
+                            schemas.remove(config.connectionUid)
+                            true
+                        }
+                    }
+                    if (accepted) onToolsChanged(config)
+                }
+                return null
+            }
             try {
                 while (envelope == null) {
                     val line = if (streaming) {
@@ -466,7 +498,7 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
                         channel.readUTF8Line(1_048_576)
                     }
                     if (line == null) {
-                        if (buffer.isNotEmpty()) envelope = readMessage()
+                        if (buffer.isNotEmpty()) envelope = if (streaming) readStreamMessage() else readMessage()
                         break
                     }
                     bytes += line.toByteArray().size
@@ -476,7 +508,7 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
                         continue
                     }
                     if (line.isEmpty() && buffer.isNotEmpty()) {
-                        envelope = readMessage()?.takeUnless(::isRpcNotification)
+                        envelope = readStreamMessage()
                         buffer.clear()
                     } else if (line.startsWith("data:")) {
                         if (buffer.isNotEmpty()) buffer.append('\n')

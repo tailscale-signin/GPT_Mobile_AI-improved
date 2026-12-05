@@ -1247,6 +1247,7 @@ class GitHubProviderJournalRecoveryTest {
             journal.execute(call) {
                 AgentToolResult(call.callId, ToolResultContent.Text(projectionBody), isError = sourceLess, errorCode = if (sourceLess) "INVALID_ARGUMENTS" else null, dispatched = !sourceLess, sharedResult = sourceLess, retainedContent = originalSource?.let { ToolResultContent.Text(it) })
             }
+            journal.compact()
             val journalFile = File(directory, "tool-batches/2/${combinedDigest(originalBinding)}.json")
             val originalState = Json.parseToJsonElement(journalFile.readText()) as JsonObject
             val entries = originalState.getValue("entries") as JsonObject

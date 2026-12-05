@@ -22,8 +22,25 @@ internal data class ProfileToolEntry(
     val permission: String,
     val assigned: Boolean,
     val remote: JsonObject? = null,
-    val declaration: JsonObject? = null
+    val declaration: JsonObject? = null,
+    val unavailableReason: String? = null,
+    val schemaDialectVersion: Int = 0
 ) {
+    /** An availability observation, never execution authority. Full schemas remain intact. */
+    fun compileAdmission(onCompile: () -> Unit = {}): ProfileToolEntry {
+        if (schemaDialectVersion == SCHEMA_DIALECT_VERSION) return this
+        onCompile()
+        val failure = try {
+            dev.chungjungsoo.gptmobile.data.agent.CompiledToolContracts.compile(input)
+            output?.let(dev.chungjungsoo.gptmobile.data.agent.CompiledToolContracts::compile)
+            null
+        } catch (failure: IllegalArgumentException) {
+            failure
+        } catch (failure: IllegalStateException) {
+            failure
+        }
+        return copy(unavailableReason = failure?.let { "UNSUPPORTED_TOOL_SCHEMA: ${it.message.orEmpty().take(240)}" }, schemaDialectVersion = SCHEMA_DIALECT_VERSION)
+    }
     val fingerprint by lazy {
         val inputHash = dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint.schema(input)
         val outputHash = output?.let(dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint::schema).orEmpty()
@@ -42,6 +59,10 @@ internal data class ProfileToolEntry(
     }
 
     val recordDigest by lazy { GitHubRepositoryStateStore.digest(Json.encodeToString(serializer(), this)) }
+
+    companion object {
+        private const val SCHEMA_DIALECT_VERSION = 1
+    }
 }
 
 internal data class ProfileInventory(

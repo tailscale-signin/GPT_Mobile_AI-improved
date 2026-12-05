@@ -15,6 +15,7 @@ data class AgentContractVersion(val major: Int = 1, val minor: Int = 0) {
 internal object AgentContractValidation {
     fun admission(definition: AgentToolDefinition, callId: String): AgentToolResult? = when {
         !definition.contractVersion.supported -> ToolResultEnvelope.error(callId, "UNSUPPORTED_TOOL_CONTRACT", "This tool requires a different invocation contract major version. Update its adapter before execution.")
+        runCatching { CompiledToolContracts.compile(definition.contractSchema) }.isFailure -> ToolResultEnvelope.error(callId, "UNSUPPORTED_TOOL_SCHEMA", "This tool's full execution schema is outside the supported bounded dialect. Refresh its catalog or update the adapter before execution.")
         else -> null
     }
 

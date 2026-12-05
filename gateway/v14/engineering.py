@@ -2,6 +2,7 @@
 from v14.engineering_scope import accepted_scope
 from v14.adaptive_sampling import validate_policy
 import json
+import contextvars
 import os
 import re
 import threading
@@ -229,6 +230,7 @@ def validate_request(request):
 class EngineeringStore:
     def __init__(self, runtime, now=time.time):
         self.runtime, self.now = runtime, now
+        self._connection = contextvars.ContextVar('engineering_store_connection', default=None)
         self.bindings = None
         self.conversations = getattr(runtime, 'gateway_conversations', None) or Conversations(runtime, now)
 
@@ -242,31 +244,73 @@ class EngineeringStore:
             try:
                 with db:
                     db.execute('BEGIN IMMEDIATE')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_jobs ('
-                               'id TEXT PRIMARY KEY, principal TEXT NOT NULL, request_id TEXT NOT NULL, request_digest TEXT NOT NULL, '
-                               'state TEXT NOT NULL, revision INTEGER NOT NULL, next_at REAL NOT NULL, lease TEXT, data TEXT NOT NULL, '
-                               'UNIQUE(principal,request_id))')
-                    history_schema(db)
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_receipts ('
-                               'job_id TEXT NOT NULL, revision INTEGER NOT NULL, phase TEXT NOT NULL, status TEXT NOT NULL, '
-                               'input_digest TEXT NOT NULL, output_json TEXT, PRIMARY KEY(job_id,revision))')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_events ('
-                               'job_id TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,revision))')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_webhooks (principal TEXT NOT NULL, delivery TEXT NOT NULL, digest TEXT NOT NULL, received_at REAL NOT NULL, PRIMARY KEY(principal,delivery))')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_owner_epochs (job_id TEXT PRIMARY KEY, epoch INTEGER NOT NULL)')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_recoveries ('
-                               'parent_job_id TEXT PRIMARY KEY, child_job_id TEXT NOT NULL UNIQUE)')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_model_attempts ('
-                               'id TEXT PRIMARY KEY, job_id TEXT NOT NULL, binding_id TEXT NOT NULL, revision INTEGER NOT NULL, '
-                               'state TEXT NOT NULL, dispatched INTEGER NOT NULL, reserved_tokens INTEGER NOT NULL, payload TEXT NOT NULL)')
-                    db.execute('CREATE TABLE IF NOT EXISTS engineering_admission_settings ('
-                               'principal TEXT PRIMARY KEY, enabled INTEGER NOT NULL, revision INTEGER NOT NULL)')
-                    self.conversations.schema(db)
-                    from v14.workspace_commands import WorkspaceCommands
-                    WorkspaceCommands.schema(db)
-                    return operation(db)
+                    self.schema(db)
+                    return self._invoke(db, operation)
             finally:
                 db.close()
+
+    def _invoke(self, db, operation):
+        token = self._connection.set(db)
+        try:
+            return operation(db)
+        finally:
+            self._connection.reset(token)
+
+    def schema(self, db):
+        db.row_factory = sqlite3.Row
+        try:
+            row = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_store_schema'").fetchone()
+            if row and row[0] == '1':
+                return
+        except sqlite3.OperationalError as error:
+            if 'no such table' not in str(error):
+                raise
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_jobs ('
+                   'id TEXT PRIMARY KEY, principal TEXT NOT NULL, request_id TEXT NOT NULL, request_digest TEXT NOT NULL, '
+                   'state TEXT NOT NULL, revision INTEGER NOT NULL, next_at REAL NOT NULL, lease TEXT, data TEXT NOT NULL, '
+                   'UNIQUE(principal,request_id))')
+        history_schema(db)
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_receipts ('
+                   'job_id TEXT NOT NULL, revision INTEGER NOT NULL, phase TEXT NOT NULL, status TEXT NOT NULL, '
+                   'input_digest TEXT NOT NULL, output_json TEXT, PRIMARY KEY(job_id,revision))')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_events ('
+                   'job_id TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,revision))')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_webhooks (principal TEXT NOT NULL, delivery TEXT NOT NULL, digest TEXT NOT NULL, received_at REAL NOT NULL, PRIMARY KEY(principal,delivery))')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_owner_epochs (job_id TEXT PRIMARY KEY, epoch INTEGER NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_recoveries ('
+                   'parent_job_id TEXT PRIMARY KEY, child_job_id TEXT NOT NULL UNIQUE)')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_model_attempts ('
+                   'id TEXT PRIMARY KEY, job_id TEXT NOT NULL, binding_id TEXT NOT NULL, revision INTEGER NOT NULL, '
+                   'state TEXT NOT NULL, dispatched INTEGER NOT NULL, reserved_tokens INTEGER NOT NULL, payload TEXT NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS engineering_admission_settings ('
+                   'principal TEXT PRIMARY KEY, enabled INTEGER NOT NULL, revision INTEGER NOT NULL)')
+        EngineeringArtifacts.schema(db)
+        self.conversations.schema(db, force=True)
+        from v14.workspace_commands import WorkspaceCommands
+        WorkspaceCommands.schema(db)
+        db.execute("INSERT INTO gateway_installation VALUES('engineering_store_schema','1') ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+
+    def read(self, operation):
+        """Read a consistent retained snapshot without taking the writer lock."""
+        if not self.runtime.GATEWAY_DURABLE_JOBS:
+            raise ValueError('Engineering requires durable gateway storage')
+        if not self.runtime.durable_job_initialized:
+            self.runtime.init_durable_job_store()
+        from v14.journal import read_connection
+        for attempt in range(2):
+            db = read_connection(self.runtime)
+            try:
+                with db:
+                    db.execute('BEGIN')
+                    exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_installation'").fetchone()
+                    row = db.execute("SELECT value FROM gateway_installation WHERE key='engineering_store_schema'").fetchone() if exists else None
+                    if row and row[0] == '1':
+                        return self._invoke(db, operation)
+            finally:
+                db.close()
+            if attempt == 0:
+                self.tx(lambda db: None)
+        raise sqlite3.DatabaseError('Engineering schema initialization failed')
 
     @staticmethod
     def admission_settings(db, principal):
@@ -312,11 +356,16 @@ class EngineeringStore:
             return True
         return self.tx(accept)
 
-    @staticmethod
-    def decode(row):
+    def decode(self, row, db=None):
         if row is None:
             return None
         job = json.loads(row[0])
+        if job.get('cold_history_ref'):
+            if (job.get('state'), job.get('revision')) != (row[1], row[2]):
+                raise ValueError('Archived job state changed without reconciliation')
+            from v14.engineering_cold_history import job_payload
+            connection = db if db is not None else self._connection.get()
+            job = job_payload(connection, row[0]) if connection is not None else self.read(lambda db: job_payload(db, row[0]))
         job.update(state=row[1], revision=row[2])
         return job
 
@@ -326,7 +375,7 @@ class EngineeringStore:
         db.execute('INSERT OR REPLACE INTO engineering_events VALUES(?,?,?)', (job['id'], revision, json.dumps(value)))
 
     def updates(self, job_id, after=-1, through=2**63 - 1):
-        return self.tx(lambda db: [json.loads(row[0]) for row in db.execute(
+        return self.read(lambda db: [json.loads(row[0]) for row in db.execute(
             'SELECT data FROM engineering_events WHERE job_id=? AND revision>? AND revision<=? ORDER BY revision LIMIT 201', (job_id, after, through))])
 
     def create(self, principal, request, *, admission=None, recovery_of=None):
@@ -630,7 +679,7 @@ class EngineeringStore:
     def get_in_transaction(self, db, job_id, principal):
         if not job_id:
             return None
-        return self.decode(db.execute('SELECT data,state,revision FROM engineering_jobs WHERE id=? AND principal=?', (job_id, principal)).fetchone())
+        return self.decode(db.execute('SELECT data,state,revision FROM engineering_jobs WHERE id=? AND principal=?', (job_id, principal)).fetchone(), db)
 
     def existing_request(self, principal, request):
         """Reconcile a lost create receipt without admitting new work or changing the request identity."""
@@ -656,10 +705,10 @@ class EngineeringStore:
             row = db.execute('SELECT data,state,revision FROM engineering_jobs WHERE id=?' + (' AND principal=?' if principal else ''),
                              (job_id, principal) if principal else (job_id,)).fetchone()
             return self.decode(row)
-        return self.tx(read)
+        return self.read(read)
 
     def list(self, principal):
-        return self.tx(lambda db: [self.decode(row) for row in db.execute('SELECT data,state,revision FROM engineering_jobs WHERE principal=? ORDER BY next_at DESC LIMIT 100', (principal,))])
+        return self.read(lambda db: [self.decode(row) for row in db.execute('SELECT data,state,revision FROM engineering_jobs WHERE principal=? ORDER BY next_at DESC LIMIT 100', (principal,))])
 
     def due(self, *, exclude_branches=()):
         from v14.workspace_board import MAINTENANCE_ACTIONS
@@ -671,7 +720,7 @@ class EngineeringStore:
         for repository, branch in sorted(exclude_branches):
             query += " AND NOT (LOWER(json_extract(data, '$.request.repository'))=? AND json_extract(data, '$.request.branch')=?)"
             parameters.extend((repository.lower(), branch))
-        return self.tx(lambda db: [row[0] for row in db.execute(query + ' ORDER BY next_at LIMIT 2', parameters)])
+        return self.read(lambda db: [row[0] for row in db.execute(query + ' ORDER BY next_at LIMIT 2', parameters)])
 
     def recover(self):
         # The composition root holds the process-wide state-directory lock.
@@ -2007,23 +2056,25 @@ class EngineeringService:
         self.thread.start()
 
     def lifecycle(self, existing):
+        from v14.state_lock import state_to_thread
+        state = getattr(self.store.runtime, 'gateway_service', None)
         @asynccontextmanager
         async def lifecycle(app):
             async with existing(app):
-                await asyncio.to_thread(self.start)
+                await state_to_thread(state, self.start)
                 try:
                     yield
                 finally:
                     self.stop.set()
                     self.wake.set()
                     self.backend.cancel()
-                    await asyncio.to_thread(self.copilot.close)
+                    await state_to_thread(state, self.copilot.close)
                     if self.thread:
-                        await asyncio.to_thread(self.thread.join, 15)
+                        await state_to_thread(state, self.thread.join, 15)
                     for graph in (self.graph, self.public_graph):
                         jobs = getattr(graph, '_index_jobs', None)
                         if jobs is not None:
-                            await asyncio.to_thread(jobs.close)
+                            await state_to_thread(state, jobs.close)
                     if self.public_graph is not None:
                         self.public_graph.backend.close()
         return lifecycle

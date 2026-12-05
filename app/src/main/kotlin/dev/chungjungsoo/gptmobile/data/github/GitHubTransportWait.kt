@@ -60,7 +60,7 @@ internal object GitHubTransportWait {
             val backoff = 5_000L shl attempted
             val reported = retryAt(receipt)
             val retry = maxOf(now + backoff.coerceAtMost(Long.MAX_VALUE - now), reported ?: 0L)
-            val deadline = listOfNotNull(absoluteTaskDeadlineMillis, remainingTaskMillis?.let { now + it.coerceAtMost(Long.MAX_VALUE - now) }).minOrNull()
+            val deadline = listOfNotNull(absoluteTaskDeadlineMillis, retryDeadline(receipt), remainingTaskMillis?.let { now + it.coerceAtMost(Long.MAX_VALUE - now) }).minOrNull()
             if (retry <= now || deadline?.let { retry >= it } == true) continue
             val id = CALL_PREFIX + GitHubEvidenceBook.digest("$binding|${entry.key}").take(24) + "-${attempted + 1}"
             val execution = receipt["execution"] as? JsonObject
@@ -143,6 +143,7 @@ internal object GitHubTransportWait {
         if (unresolved(receipts)) return blocked("RECONCILE_REMOTE_OUTCOME")
         val source = receipts[checkpoint.text("source_receipt_id")] ?: return blocked("TRANSPORT_RECEIPT_UNAVAILABLE")
         if (sourceDigest(source) != checkpoint.text("source_receipt_digest") || source["binding"] != JsonPrimitive(binding) || !safeRead(source)) return blocked("TRANSPORT_RECEIPT_CHANGED")
+        if (retryDeadline(source)?.let { now >= it } == true) return blocked("TASK_DEADLINE")
         val row = checkpoint["call"] as? JsonObject ?: return blocked("TRANSPORT_CALL_UNAVAILABLE")
         val args = row["arguments"] as? JsonObject ?: return blocked("TRANSPORT_CALL_UNAVAILABLE")
         val call = ProviderEvent.ToolCall(row.text("call_id"), row.text("tool"), args)
@@ -233,6 +234,13 @@ internal object GitHubTransportWait {
     private fun retryAt(receipt: JsonObject): Long? {
         val execution = receipt["execution"] as? JsonObject
         return listOf(execution.number("retry_not_before_ms"), execution.number("retry_at_ms"), GitHubTransportRecovery.retryAt(receipt)).filterNotNull().filter { it > 0 }.maxOrNull()
+    }
+
+    private fun retryDeadline(receipt: JsonObject): Long? {
+        val allowance = (receipt["execution"] as? JsonObject)?.get("retry_allowance") ?: return null
+        // A malformed present allowance cannot be treated like a legacy receipt
+        // with no durable operation deadline.
+        return (allowance as? JsonObject).number("deadline_ms")?.takeIf { it > 0 } ?: 0
     }
 
     /** Restore revalidates catalog projections; the immutable invocation and result stay fixed. */

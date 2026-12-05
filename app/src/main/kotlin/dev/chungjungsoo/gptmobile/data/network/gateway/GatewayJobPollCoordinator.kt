@@ -40,6 +40,9 @@ internal class GatewayJobPollCoordinator(
         var invalidated = false
         var resultReadDeferred = false
         var progressRevision: Int? = null
+        var replaySequence = 0
+        var streamRetryAt = Long.MIN_VALUE
+        var streamFailures = 0
         var generation: String? = null
         var heartbeatAt: Long? = null
         var progressAt: Long? = null
@@ -200,9 +203,11 @@ internal class GatewayJobPollCoordinator(
             if (generation != null && generation != entry.generation) {
                 entry.generation = generation
                 entry.progressRevision = null
+                entry.replaySequence = 0
                 entry.progressAt = null
             }
             val sequence = progress.sequence?.takeIf { it >= 0 }
+            if (sequence != null) entry.replaySequence = maxOf(entry.replaySequence, sequence)
             val event = progress.event?.lowercase()
             val meaningful = event != null && event in PROGRESS_EVENTS
             if (meaningful && sequence != null && (entry.progressRevision == null || sequence > requireNotNull(entry.progressRevision))) {
@@ -227,10 +232,12 @@ internal class GatewayJobPollCoordinator(
         }
     }
 
-    /** One replay slice per runtime; a lost stream falls back to the existing shared result reader. */
+    /** One shared replay owner at a time, with bounded reconnect and the original cursor. */
     fun beginStream(identity: String, jobId: String, runtime: String): Boolean = synchronized(lock) {
         val entry = entries["$identity|$jobId"] ?: return@synchronized false
-        if (entry.streamAttemptRuntime == runtime) return@synchronized false
+        refreshRuntime(entry, runtime)
+        if (entry.observation?.terminal == true || entry.streamState in setOf(GatewayJobStreamState.CONNECTING, GatewayJobStreamState.ACTIVE)) return@synchronized false
+        if (entry.streamAttemptRuntime == runtime && entry.streamRetryAt > elapsedMillis()) return@synchronized false
         entry.streamAttemptRuntime = runtime
         entry.streamState = GatewayJobStreamState.CONNECTING
         changed(entry)
@@ -242,6 +249,23 @@ internal class GatewayJobPollCoordinator(
             refreshRuntime(it, runtime)
             it.streamAttemptRuntime = runtime
             it.streamState = state
+            when (state) {
+                GatewayJobStreamState.ACTIVE -> it.streamFailures = 0
+                GatewayJobStreamState.LOST, GatewayJobStreamState.CAPABILITY_UNAVAILABLE -> {
+                    it.streamFailures = (it.streamFailures + 1).coerceAtMost(5)
+                    it.streamRetryAt = ProviderRetryPolicy.deadlineMillis(elapsedMillis(), (DEFAULT_INTERVAL_MILLIS shl it.streamFailures).coerceAtMost(60_000L))
+                }
+                GatewayJobStreamState.UNSUPPORTED -> it.streamRetryAt = ProviderRetryPolicy.deadlineMillis(elapsedMillis(), 60_000L)
+                GatewayJobStreamState.AUTHORITY_CHANGED -> it.streamRetryAt = Long.MAX_VALUE
+                GatewayJobStreamState.SLICE_COMPLETE, GatewayJobStreamState.ENDED, GatewayJobStreamState.CANCELLED -> {
+                    it.streamRetryAt = ProviderRetryPolicy.deadlineMillis(elapsedMillis(), DEFAULT_INTERVAL_MILLIS)
+                }
+                else -> Unit
+            }
+            // Neither a reconnect nor an observer cancellation can erase a
+            // server-supplied delay. The stream also rechecks authority at opening.
+            val retryAfterResultWindow = if (it.retryAfterAt > elapsedMillis()) ProviderRetryPolicy.deadlineMillis(it.retryAfterAt, DEFAULT_INTERVAL_MILLIS) else it.retryAfterAt
+            it.streamRetryAt = maxOf(it.streamRetryAt, retryAfterResultWindow)
             changed(it)
         }
     }
@@ -265,7 +289,7 @@ internal class GatewayJobPollCoordinator(
 
     fun cursor(identity: String, jobId: String, afterSequence: Int): Pair<Int, String?> = synchronized(lock) {
         val entry = entries["$identity|$jobId"]
-        maxOf(afterSequence.coerceAtLeast(0), entry?.progressRevision ?: 0) to entry?.generation
+        maxOf(afterSequence.coerceAtLeast(0), entry?.replaySequence ?: 0) to entry?.generation
     }
 
     fun snapshot(identity: String, jobId: String, runtime: String): GatewayJobObservation = synchronized(lock) {
@@ -316,6 +340,9 @@ internal class GatewayJobPollCoordinator(
 
     private fun clearProgress(entry: Entry) {
         entry.progressRevision = null
+        entry.replaySequence = 0
+        entry.streamRetryAt = Long.MIN_VALUE
+        entry.streamFailures = 0
         entry.resultReadDeferred = false
         entry.generation = null
         entry.heartbeatAt = null

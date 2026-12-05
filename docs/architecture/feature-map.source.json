@@ -3194,14 +3194,15 @@
     },
     {
       "id": "gateway-intelligence-stability",
-      "title": "Gateway intelligent defaults, queue stability and checkpoint recovery",
+      "title": "Intelligence performance, queues and recovery",
       "terms": [
         "gateway queue full",
         "cancel retained job",
         "engineering always on",
         "evidence capacity",
         "scheduler slot",
-        "active next action"
+        "active next action",
+        "intelligence scalability"
       ],
       "paths": [
         "gateway/v14/engineering.py",
@@ -3245,7 +3246,8 @@
       ],
       "commands": [],
       "documents": [
-        "gateway/INFERENCE_QUALIFICATION.md"
+        "gateway/INFERENCE_QUALIFICATION.md",
+        "docs/repairs/intelligence-audit-completion-2026-12-04.md"
       ],
       "invariants": [
         "New admissions use ACTIVE next actions; accepted policy and original request/rejection identities are retained.",

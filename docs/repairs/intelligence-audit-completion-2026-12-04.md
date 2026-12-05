@@ -61,3 +61,7 @@ runtime bound. The full host gate completed 1,213 script tests with seven expect
 skips after the final provider-admission and native-page integration. The canonical Gateway gate
 completed 2,474 Python test cases with 44 environment-dependent skips and all seven
 browser checks; the task checkpoint records the final integrated qualification.
+
+## Related intelligence scalability implementation
+
+This candidate also includes the ten requested performance and stability additions: incremental journals, isolated scheduling, weighted memory reservations, lazy graph queries, incremental replay preparation, compiled contracts, persistent warm catalogs, durable retry allowance, shared event observation, and streaming archives with verified cold history. The [scalability implementation record](intelligence-scalability-2026-12-04.md) documents their integration, regression scope, source identities and publication gates. The recovery and preparation changes above retain their original task, authority, source and deadline constraints when combined with that work.

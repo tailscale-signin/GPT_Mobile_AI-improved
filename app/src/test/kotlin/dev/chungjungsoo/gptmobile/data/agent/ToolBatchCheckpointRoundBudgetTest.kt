@@ -18,6 +18,29 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
 class ToolBatchCheckpointRoundBudgetTest {
+    @Test fun loopDeltaSurvivesAutomaticSnapshotRotationWithoutLosingUnknownDispatch() = runBlocking {
+        val directory = java.nio.file.Files.createTempDirectory("github-loop-rotation").toFile()
+        val file = File(directory, "checkpoint.json")
+        try {
+            val checkpoint = ToolBatchCheckpoint(file, "task")
+            val call = ProviderEvent.ToolCall("write", "github_commit", JsonObject(emptyMap()))
+            checkpoint.enqueue(listOf(call))
+            assertTrue(runCatching { checkpoint.execute(call) { error("Process stopped after dispatch") } }.isFailure)
+            for (round in 1..130) checkpoint.recordLoopRound("accepted-run", round)
+            assertTrue(requireNotNull(checkpoint.storageWork()["snapshot_writes"]) >= 2)
+            val restored = ToolBatchCheckpoint(file, "task")
+            assertEquals(130, restored.loopRounds("accepted-run"))
+            assertEquals(listOf(call), restored.recoverySnapshot().unsettledCalls)
+            restored.recordLoopRound("accepted-run", 2)
+            assertEquals(130, ToolBatchCheckpoint(file, "task").loopRounds("accepted-run"))
+            restored.recordLoopRound("new-explicit-run", 1)
+            assertEquals(1, ToolBatchCheckpoint(file, "task").loopRounds("new-explicit-run"))
+            assertEquals(listOf(call), ToolBatchCheckpoint(file, "task").recoverySnapshot().unsettledCalls)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun acceptedRunKeepsMaximumChargedRoundAcrossJournalRestarts() = runBlocking {
         val file = File.createTempFile("github-loop-budget", ".json").apply { delete() }
         try {

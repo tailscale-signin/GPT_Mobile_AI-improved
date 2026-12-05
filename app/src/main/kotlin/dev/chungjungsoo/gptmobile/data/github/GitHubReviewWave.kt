@@ -53,6 +53,29 @@ internal object GitHubReviewWave {
             val args = row["arguments"] as? JsonObject ?: return false
             return args["commit_sha"] != null && args["commit_sha"] in setOf(comparison["base_sha"], comparison["head_sha"])
         }
+        fun transportSource(row: JsonObject): String? {
+            val id = (row["call_id"] as? JsonPrimitive)?.content ?: return null
+            if (!id.startsWith("transport-wake-")) return null
+            val binding = (row["binding"] as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[a-f0-9]{64}")) }?.content ?: return null
+            val arguments = row["arguments"] as? JsonObject ?: return null
+            return receipts.entries.singleOrNull { (key, source) ->
+                if (!eligible(source) ||
+                    source["binding"] != row["binding"] ||
+                    source["repository"] != row["repository"] ||
+                    source["tool"] != row["tool"] ||
+                    source["arguments"] != arguments
+                ) {
+                    return@singleOrNull false
+                }
+                val original = (source["call_id"] as? JsonPrimitive)?.content ?: return@singleOrNull false
+                val expectedKey = "ev_" + GitHubEvidenceBook.digest(binding + "|" + original).take(24)
+                val prefix = "transport-wake-" + GitHubEvidenceBook.digest(binding + "|" + key).take(24) + "-"
+                val attempt = id.removePrefix(prefix).toIntOrNull()
+                key == expectedKey &&
+                    attempt in 1..GitHubTransportWait.MAX_WAKE_ATTEMPTS &&
+                    id == prefix + attempt
+            }?.key
+        }
         fun automaticSource(row: JsonObject): Boolean {
             var current = row
             val visited = mutableSetOf<String>()
@@ -64,7 +87,9 @@ internal object GitHubReviewWave {
                 ) {
                     return true
                 }
-                val source = (current["source_observation_receipt_id"] as? JsonPrimitive)?.content ?: return false
+                // An owned transport wake is another observation of its source
+                // read. It cannot stand in for the intervening model decision.
+                val source = (current["source_observation_receipt_id"] as? JsonPrimitive)?.content ?: transportSource(current) ?: return false
                 if (!visited.add(source)) return false
                 current = receipts[source] ?: return false
             }
@@ -77,7 +102,7 @@ internal object GitHubReviewWave {
                 val automatic = call.callId.startsWith(CALL_PREFIX) && call.name.githubOperationFamily() == "github_read"
                 automatic &&
                     comparison == null ||
-                    (automatic || "view_cursor" in call.arguments) &&
+                    (automatic || "view_cursor" in call.arguments || call.callId.startsWith("transport-wake-")) &&
                     receipts.values.singleOrNull { it["call_id"] == JsonPrimitive(call.callId) }?.let(::automaticSource) == true
             }
         }

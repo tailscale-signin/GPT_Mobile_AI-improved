@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
 /** Transport recovery uses the exact retained operation and never renews its authorization. */
@@ -42,6 +43,8 @@ internal object GitHubTransportRecovery {
 
     fun retryable(receipt: JsonObject): Boolean {
         if (!provenNoMutation(receipt)) return false
+        val allowance = (receipt["execution"] as? JsonObject)?.get("retry_allowance") as? JsonObject
+        if (allowance != null && ((allowance["retries_remaining"] as? JsonPrimitive)?.intOrNull ?: 0) <= 0) return false
         return receipt.text("error_code") in codes ||
             receipt.text("error_code") == "GITHUB_OPERATION_FAILED" &&
             (receipt["result"] as? JsonObject)?.text("data").orEmpty().let {

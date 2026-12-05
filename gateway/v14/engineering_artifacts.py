@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import uuid
+from cryptography.exceptions import InvalidTag
 
 from v14.engineering_crypto import EngineeringCipher
 from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
@@ -91,7 +92,6 @@ class EngineeringArtifacts:
         if type(offset) is not int or offset < 0 or type(length) is not int or not 1 <= length <= CHUNK:
             raise ValueError('Invalid artifact range')
         def read(db):
-            self.schema(db)
             row = db.execute('SELECT manifest FROM engineering_artifacts WHERE id=? AND job_id=? AND principal=?', (artifact_id, job['id'], job['principal'])).fetchone()
             if row is None:
                 raise ExecutionBindingError('EXECUTION_ARTIFACT_UNAVAILABLE', 'The requested artifact is unavailable in this job scope.', 404)
@@ -100,6 +100,12 @@ class EngineeringArtifacts:
                 raise ValueError('Artifact range exceeds retained length')
             first, last = offset // CHUNK, (offset + length - 1) // CHUNK
             chunks = db.execute('SELECT sequence,aad,digest,size,payload FROM engineering_artifact_chunks WHERE artifact_id=? AND sequence BETWEEN ? AND ? ORDER BY sequence', (artifact_id, first, last)).fetchall()
+            if not chunks:
+                from v14.engineering_cold_history import artifact_chunks
+                try:
+                    chunks = artifact_chunks(db, artifact_id, job['id'], job['principal'], first, last)
+                except (OSError, ValueError, InvalidTag) as error:
+                    raise ExecutionBindingError('EXECUTION_ARTIFACT_UNAVAILABLE', 'Verified cold evidence is unavailable; restore its original archive before continuing.') from error
             raw = bytearray()
             for sequence, aad, checksum, size, envelope in chunks:
                 value = base64.b64decode(EngineeringCipher.decrypt(db, aad, envelope), validate=True)
@@ -113,7 +119,7 @@ class EngineeringArtifacts:
             return {'reference': reference, 'offset': offset, 'byte_length': len(value),
                     'content_base64': base64.b64encode(value).decode(), 'page_sha256': hashlib.sha256(value).hexdigest(),
                     'next_offset': offset + len(value), 'has_more': offset + len(value) < reference['byte_length']}
-        return self.store.tx(read)
+        return self.store.read(read)
 
     def json_value(self, job, reference):
         return json.loads(self.read_bytes(job, reference))

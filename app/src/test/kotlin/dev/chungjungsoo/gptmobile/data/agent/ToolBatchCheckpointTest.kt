@@ -451,7 +451,11 @@ class ToolBatchCheckpointTest {
                 journal.enqueue(batch)
                 batch.forEach { call -> journal.execute(call) { AgentToolResult(call.callId, ToolResultContent.Text("saved"), false) } }
             }
-            file.writeText(JsonObject(Json.parseToJsonElement(file.readText()).jsonObject - "batches").toString())
+            journal.compact()
+            val legacy = Json.parseToJsonElement(file.readText()).jsonObject - setOf("batches", "journalSequence", "journalDigest")
+            file.writeText(JsonObject(legacy + ("schemaVersion" to JsonPrimitive(2))).toString())
+            android.util.AtomicFile(File(file.path + ".journal")).delete()
+            android.util.AtomicFile(File(file.path + ".journal.head")).delete()
             val grouped = ToolBatchCheckpoint(file, "legacy-groups").recoverySnapshot().completedExchanges
             assertEquals(listOf(listOf(historical), current), grouped.map { it.calls })
             binding(current).requireResults(grouped)
@@ -988,7 +992,7 @@ class ToolBatchCheckpointTest {
         try {
             file.writeText("""{"binding":"grant","pending":[],"entries":{}}""")
             assertTrue(ToolBatchCheckpoint(file, "grant").pending().isEmpty())
-            file.writeText("""{"binding":"grant","schemaVersion":3,"pending":[],"entries":{}}""")
+            file.writeText("""{"binding":"grant","schemaVersion":4,"pending":[],"entries":{}}""")
             assertTrue(runCatching { ToolBatchCheckpoint(file, "grant").pending() }.isFailure)
         } finally {
             directory.deleteRecursively()

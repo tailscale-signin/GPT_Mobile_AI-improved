@@ -417,10 +417,10 @@ class ConversationHTTPTests(unittest.TestCase):
             response = client.post('/v1/chat/completions', json=self.payload())
             self.assertEqual(200, response.status_code, response.text)
             conversation_id = response.headers['x-gateway-conversation-id']
+            from v14.journal import read_connection
             original_connect, denied, read_connections = self.runtime._durable_connect, [], []
             reading = contextvars.ContextVar('retained_history_read_probe', default=False)
-            def read_only_connect():
-                db = original_connect()
+            def fence(db):
                 belongs_to_read = reading.get()
                 if belongs_to_read:
                     read_connections.append(True)
@@ -435,7 +435,11 @@ class ConversationHTTPTests(unittest.TestCase):
                     return sqlite3.SQLITE_OK
                 db.set_authorizer(authorize)
                 return db
-            with patch.object(self.runtime, '_durable_connect', side_effect=read_only_connect):
+            def read_only_connect():
+                return fence(original_connect())
+            def read_only_snapshot(runtime):
+                return fence(read_connection(runtime))
+            with patch.object(self.runtime, '_durable_connect', side_effect=read_only_connect), patch('v14.journal.read_connection', side_effect=read_only_snapshot):
                 background_errors = []
                 def background_write():
                     try:

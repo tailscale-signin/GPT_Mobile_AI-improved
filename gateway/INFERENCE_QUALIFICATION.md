@@ -15,11 +15,26 @@ remote-server RAM. Unsupported host observation is `UNKNOWN`. Backend/KV memory
 is `UNKNOWN` until an exact qualified footprint exists; unknown memory permits
 one active request even when a higher slot count was configured. Queue progress
 reports `memory_capacity` when the available slot is blocked by memory.
+Positive host reservations require fresh host headroom. A known device footprint
+also requires a fresh observation bound to that exact endpoint, model and
+profile, including the first request; unknown device headroom never authorizes a
+known device allocation.
 
 The scheduler snapshot exposes host observation status, available/reserve bytes,
 active host reservations, and an explicit unknown backend allocation. Model
 attempt receipts contain `memory_reservation`; no estimated KV allocation is
 presented as a measurement. Releasing/cancelling a lease returns its reservation.
+Resident model/VRAM bytes reported by the provider are retained separately and
+are never charged again per request. Provider-reported KV or placement hints
+alone do not qualify a profile or prove a device has free memory.
+
+Queue admission and every physical POST compare the profile and allocation
+evidence again, including hardware changes that leave the model capability
+revision unchanged. A changed profile/allocation rejects that admission before
+dispatch. Physical transport payload growth updates the same held ticket under
+the scheduler lock and must fit current capacity; there is no release/reacquire
+gap. A smaller fitting request may pass a blocked large request only up to the
+configured burst/aging bound, after which the older request keeps its turn.
 
 ## Optional measured memory profile
 
@@ -52,7 +67,8 @@ with all of:
 | `backend_endpoint_identity`, `requested_model_id`, `profile_digest` | Exact reservation identity; `profile_digest` is the SHA-256 fingerprint of the canonical complete profile |
 
 No GPU vendor/free-memory observer is invented by this feature. Without that
-host integration the device status stays unknown and admission stays serial.
+host integration the device status stays unknown. Unqualified backend allocation
+stays serial, while a known device footprint waits for its matching observation.
 The qualified slot ceiling remains the lower of `LLAMA_SLOT_COUNT` and
 `GATEWAY_QUALIFIED_LOCAL_SLOTS`, clamped to the supported range 1–8. Neither a
 memory profile nor a free-memory report increases that ceiling.

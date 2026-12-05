@@ -1,6 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard
+import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -14,6 +18,156 @@ import org.junit.Test
 
 class ToolExecutionContractIdentityTest {
     private val schema = Json.parseToJsonElement("""{"type":"object","properties":{"page":{"type":"integer"}},"required":["page"]}""").jsonObject
+
+    @Test fun timeoutSynthesizedByTheBudgetRetainsTheExecutedContractIdentity() = runTest {
+        var executions = 0
+        val backend = object : AgentTool, ApprovedReadOnlyAgentTool {
+            override val definition = AgentToolDefinition("read_page", "Read", schema)
+            override val approvedReadOnly = true
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                delay(1000)
+                error("Read must time out before body completion")
+            }
+        }
+        val arguments = Json.parseToJsonElement("""{"page":1}""").jsonObject
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 1, toolTimeoutMillis = 10))
+        val result = budget.bind(backend).execute("timed-out", arguments)
+        assertEquals(1, executions)
+        assertEquals(1, budget.usedCalls())
+        assertEquals("READ_DEADLINE", result.errorCode)
+        assertTrue(result.dispatched)
+        val chain = result.executionReceipt?.get("tool_contract_chain") as JsonArray
+        assertEquals(1, chain.size)
+        val identity = chain.single().jsonObject
+        assertEquals(JsonPrimitive(true), identity["dispatched"])
+        assertEquals(JsonPrimitive("FAILED"), identity["outcome"])
+        assertEquals(JsonPrimitive(ToolContractFingerprint.exact(arguments)), identity["normalized_arguments_sha256"])
+    }
+
+    @Test fun caughtReadFailureRetainsItsExecutedContractIdentity() = runBlocking {
+        var executions = 0
+        val backend = object : AgentTool, ApprovedReadOnlyAgentTool {
+            override val definition = AgentToolDefinition("read_page", "Read", schema)
+            override val approvedReadOnly = true
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                throw IOException("Response body failed")
+            }
+        }
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2))
+        val result = budget.bind(backend).execute("failed-read", Json.parseToJsonElement("""{"page":1}""").jsonObject)
+        assertEquals(1, executions)
+        assertEquals(1, budget.usedCalls())
+        assertEquals("READ_FAILED", result.errorCode)
+        assertTrue(result.dispatched)
+        val identity = (result.executionReceipt?.get("tool_contract_chain") as JsonArray).last().jsonObject
+        assertEquals(JsonPrimitive(true), identity["dispatched"])
+        assertEquals(JsonPrimitive("FAILED"), identity["outcome"])
+        assertEquals(JsonPrimitive(ToolContractFingerprint.exact(schema)), identity["validation_schema_sha256"])
+    }
+
+    @Test fun authorizationCallbackFailureRetainsUnsentIdentityWithoutSpendingACall() = runBlocking {
+        var executions = 0
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("read_page", "Read", schema)
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                error("Authorization did not complete")
+            }
+        }
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2))
+        val result = budget.bind(backend, authorize = { _, _ -> throw IOException("Authorization unavailable") })
+            .execute("blocked", Json.parseToJsonElement("""{"page":1}""").jsonObject)
+        assertEquals(0, executions)
+        assertEquals(0, budget.usedCalls())
+        assertEquals("TOOL_PRECHECK_FAILED", result.errorCode)
+        assertFalse(result.dispatched)
+        val identity = (result.executionReceipt?.get("tool_contract_chain") as JsonArray).last().jsonObject
+        assertEquals(JsonPrimitive(false), identity["dispatched"])
+    }
+
+    @Test fun failedPhysicalBoundaryCheckCannotInventAnUncertainWrite() = runBlocking {
+        var executions = 0
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("write_page", "Write", schema)
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                return AgentToolResult(callId, ToolResultContent.Text("completed"), false)
+            }
+        }
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2))
+        val bound = budget.bind(backend)
+        val arguments = Json.parseToJsonElement("""{"page":1}""").jsonObject
+        val blocked = withContext(RequestAuthorizationGuard("revision") { throw IOException("Precheck unavailable") }) {
+            bound.execute("blocked", arguments)
+        }
+        assertEquals(0, executions)
+        assertEquals("TOOL_PRECHECK_FAILED", blocked.errorCode)
+        assertFalse(blocked.dispatched)
+        assertEquals(JsonPrimitive(false), blocked.executionReceipt?.get("requires_reconciliation"))
+        assertEquals(JsonPrimitive(false), (blocked.executionReceipt?.get("tool_contract_chain") as JsonArray).last().jsonObject["dispatched"])
+        val retry = bound.execute("explicit-resume", arguments)
+        assertFalse(retry.isError)
+        assertEquals(1, executions)
+        assertEquals(2, budget.usedCalls())
+    }
+
+    @Test fun aLaterPresentationFailureCannotOverwriteAnObservedContractRejection() = runBlocking {
+        var currentDefinition = AgentToolDefinition("read_page", "Read", schema)
+        var afterPreparation = false
+        var definitionReads = 0
+        var executions = 0
+        val backend = object : AgentTool {
+            override val definition: AgentToolDefinition
+                get() {
+                    if (afterPreparation && ++definitionReads > 2) throw IOException("Definition unavailable after rejection")
+                    return currentDefinition
+                }
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                error("Changed contract must not dispatch")
+            }
+        }
+        val bounded = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2)).bind(backend) as PreparableAgentTool
+        val prepared = bounded.prepareExecution("rejected", Json.parseToJsonElement("""{"page":1}""").jsonObject)
+        currentDefinition = currentDefinition.copy(inputSchema = Json.parseToJsonElement("""{"type":"object","required":["new_field"]}""").jsonObject)
+        afterPreparation = true
+        val result = prepared()
+        assertEquals(0, executions)
+        assertTrue(definitionReads > 2)
+        assertEquals("TOOL_CONTRACT_CHANGED", result.errorCode)
+        assertFalse(result.dispatched)
+        val chain = result.executionReceipt?.get("tool_contract_chain") as JsonArray
+        assertEquals(1, chain.size)
+        assertEquals(JsonPrimitive(false), chain.single().jsonObject["dispatched"])
+    }
+
+    @Test fun deliveryAuthorityFailureRetainsAnInnerContractChainAndCompletedObservation() = runBlocking {
+        val inner = Json.parseToJsonElement("""{"schema":"inner.contract.v1","call_id":"completed"}""").jsonObject
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("read_page", "Read", schema)
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(
+                callId,
+                ToolResultContent.Text("completed"),
+                false,
+                executionReceipt = JsonObject(mapOf("tool_contract_chain" to JsonArray(listOf(inner))))
+            )
+        }
+        val result = withContext(ToolReceiptObserver { _, _ -> throw IllegalStateException("DISPATCH_POLICY_CHANGED: authority changed during delivery") }) {
+            ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2)).bind(backend)
+                .execute("completed", Json.parseToJsonElement("""{"page":1}""").jsonObject)
+        }
+        assertFalse(result.isError)
+        assertTrue(result.dispatched)
+        assertEquals(ToolResultContent.Text("completed"), result.content)
+        assertEquals(JsonPrimitive("DISPATCH_POLICY_CHANGED"), result.executionReceipt?.get("authority_invalidation_code"))
+        val chain = result.executionReceipt?.get("tool_contract_chain") as JsonArray
+        assertEquals(2, chain.size)
+        assertEquals(inner, chain.first())
+        assertEquals(JsonPrimitive(true), chain.last().jsonObject["dispatched"])
+        assertEquals(JsonPrimitive("SUCCEEDED"), chain.last().jsonObject["outcome"])
+    }
 
     @Test fun schemaReplacementWhilePreparedCannotReachTheExecutor() = runBlocking {
         var currentDefinition = AgentToolDefinition("read_page", "Read", schema)

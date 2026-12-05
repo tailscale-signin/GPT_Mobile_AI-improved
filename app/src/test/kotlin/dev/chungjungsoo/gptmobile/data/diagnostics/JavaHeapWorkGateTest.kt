@@ -1,12 +1,87 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JavaHeapWorkGateTest {
+    @Test fun preparationReservesItsWorkingSetAndReleasesExactlyOnce() {
+        val before = JavaHeapWorkGate.reservedBytes
+        val lease = requireNotNull(JavaHeapWorkGate.tryPreparation { true })
+        try {
+            assertTrue(JavaHeapWorkGate.reservedBytes > before)
+            assertTrue(JavaHeapWorkGate.activeOperations.contains("repository_preparation"))
+        } finally {
+            lease.close()
+            lease.close()
+        }
+        assertEquals(before, JavaHeapWorkGate.reservedBytes)
+        assertFalse(JavaHeapWorkGate.activeOperations.contains("repository_preparation"))
+    }
+
+    @Test fun conditionalPreparationRejectionReturnsItsBytesAndPermit() {
+        val before = JavaHeapWorkGate.reservedBytes
+        var checks = 0
+        assertNull(JavaHeapWorkGate.tryPreparation { ++checks < 3 })
+        assertEquals(3, checks)
+        assertEquals(before, JavaHeapWorkGate.reservedBytes)
+        requireNotNull(JavaHeapWorkGate.tryPreparation { true }).close()
+    }
+
+    @Test fun nestedParsingKeepsThePreparationReservationAndReleasesItsAdditionalWeight() = runBlocking {
+        val before = JavaHeapWorkGate.reservedBytes
+        withTimeout(2000) {
+            requireNotNull(JavaHeapWorkGate.tryPreparation { true }).use { preparation ->
+                val parent = JavaHeapWorkGate.reservedBytes
+                preparation.run {
+                    val completed = JavaHeapWorkGate.prepare({ true }) {
+                        JavaHeapWorkGate.run("nested_parser", minimumHeadroomBytes = MIB, estimatedAllocationBytes = MIB) {
+                            assertEquals(parent + MIB, JavaHeapWorkGate.reservedBytes)
+                        }
+                        assertEquals(parent, JavaHeapWorkGate.reservedBytes)
+                        true
+                    }
+                    assertEquals(true, completed)
+                }
+            }
+        }
+        assertEquals(before, JavaHeapWorkGate.reservedBytes)
+    }
+
+    @Test fun nativeHeadroomLimitsPreparationAndParsingBeforeEitherStarts() = runBlocking {
+        val before = JavaHeapWorkGate.reservedBytes
+        JavaHeapWorkGate.observeSystemHeadroom(0)
+        try {
+            assertNull(JavaHeapWorkGate.tryPreparation { true })
+            val rejected = runCatching {
+                JavaHeapWorkGate.run("blocked_parser", minimumHeadroomBytes = MIB, estimatedAllocationBytes = MIB) {
+                    error("Parser must not start while native admission reports no headroom")
+                }
+            }.exceptionOrNull()
+            assertTrue(rejected is JavaHeapWorkDeferred)
+            assertEquals(before, JavaHeapWorkGate.reservedBytes)
+        } finally {
+            JavaHeapWorkGate.observeSystemHeadroom(Long.MAX_VALUE)
+        }
+        requireNotNull(JavaHeapWorkGate.tryPreparation { true }).close()
+    }
+
+    @Test fun weightedReservationsPreventTwoIndividuallyFittingParsersFromOvercommitting() {
+        val reservations = HeapReservations()
+        assertTrue(reservations.tryAcquire(60, 100, 10))
+        assertFalse(reservations.tryAcquire(40, 100, 10))
+        assertTrue(reservations.tryAcquire(20, 100, 10))
+        assertEquals(80L, reservations.reservedBytes)
+        reservations.release(60)
+        assertTrue(reservations.tryAcquire(40, 100, 10))
+        reservations.release(60)
+        assertEquals(0L, reservations.reservedBytes)
+    }
+
     @Test fun waitsForAnInFlightCollectorBeforeDeferringBoundedWork() = runBlocking {
         var samples = 0
         val admitted = awaitJavaHeapHeadroom(
@@ -38,5 +113,9 @@ class JavaHeapWorkGateTest {
         assertFalse(admitted)
         assertEquals(3, samples)
         assertTrue(elapsedMillis < 500)
+    }
+
+    companion object {
+        private const val MIB = 1024L * 1024
     }
 }

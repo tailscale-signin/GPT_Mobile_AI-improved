@@ -2384,6 +2384,7 @@ class AgentToolResolver @Inject constructor(
                     connectionUid = connection.connectionUid,
                     expectedTool = remoteTool,
                     expectedDeclaration = records[remoteTool.name]?.declaration,
+                    catalogUnavailableReason = records[remoteTool.name]?.unavailableReason,
                     selectedContract = records[remoteTool.name]?.let { entry ->
                         buildJsonObject {
                             put("schema", "gptmobile.selected-tool-contract.v1")
@@ -2620,6 +2621,7 @@ internal class McpAgentTool(
     private val argumentAdmission: (suspend (JsonObject) -> Unit)? = null,
     private val expectedTool: Tool? = null,
     private val expectedDeclaration: JsonObject? = null,
+    private val catalogUnavailableReason: String? = null,
     private val selectedContract: JsonObject? = null,
     private val onResult: (suspend (AgentToolResult) -> Unit)? = null
 ) : AgentTool,
@@ -2630,6 +2632,11 @@ internal class McpAgentTool(
         }.also { onResult?.invoke(it) }
 
     private suspend fun executeChecked(callId: String, arguments: JsonObject): AgentToolResult {
+        catalogUnavailableReason?.let { reason ->
+            // Availability covers the full retained input and output contract. In
+            // particular, an unsupported output cannot be discovered after a write.
+            return localRejection(callId, McpLocalToolRejection("UNSUPPORTED_TOOL_SCHEMA", reason), connectionUid)
+        }
         val isFileTool = isFileReadingTool(remoteToolName)
         val startLine = if (isFileTool) {
             arguments["start_line"]?.jsonPrimitive?.intOrNull

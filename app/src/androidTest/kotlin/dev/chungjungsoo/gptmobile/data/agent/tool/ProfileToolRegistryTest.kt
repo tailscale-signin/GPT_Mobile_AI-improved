@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.platform.app.InstrumentationRegistry
@@ -12,6 +13,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
@@ -54,11 +56,12 @@ class ProfileToolRegistryTest {
         "Repository",
         buildJsonObject {
             put("type", "object")
-            put("version", version)
+            put("properties", buildJsonObject { put("version", buildJsonObject { put("const", version) }) })
         },
         buildJsonObject { put("type", "boolean") },
         permission = "ASK_WRITES",
-        assigned = name != "unassigned"
+        assigned = name != "unassigned",
+        schemaDialectVersion = 1
     )
 
     private suspend fun save(vararg entries: ProfileToolEntry, target: ProfileInventoryKey = key) =
@@ -73,6 +76,176 @@ class ProfileToolRegistryTest {
         val restored = registry.reconcile(key, false, true, { true }) { error("Unexpected discovery on warm start") }
         assertEquals(tools.toSet(), restored.tools.toSet())
         assertEquals(false, restored.tools.single { it.name == "unassigned" }.assigned)
+    }
+
+    @Test fun warmReadsDoNotDecodeSchemasAndOneChangedContractWritesOnlyItsDeclaration() = runBlocking {
+        val tools = (1..2048).map { tool("read_$it") }
+        save(*tools.toTypedArray())
+        primary.close()
+        backup.close()
+        start()
+        assertEquals(2048, registry.read(key)?.tools?.size)
+        val decoded = registry.work.decodedEntries.get()
+        val compiled = registry.work.compiledEntries.get()
+        repeat(32) { assertEquals(2048, registry.read(key)?.tools?.size) }
+        registry.observe(key, tools.first(), "warm-health", null)
+        save(tool("unrelated"), target = key.copy(source = "mcp/unrelated"))
+        assertEquals(2048, registry.read(key)?.tools?.size)
+        assertEquals(decoded, registry.work.decodedEntries.get())
+        assertEquals(compiled + 1, registry.work.compiledEntries.get())
+        assertTrue(registry.work.warmReads.get() >= 32)
+        val before = registry.work.writtenDeclarations.get()
+        val changed = tools.map { if (it.name == "read_42") tool(it.name, 2) else it }
+        save(*changed.toTypedArray())
+        assertEquals(2L, registry.work.writtenDeclarations.get() - before)
+        assertEquals(changed.toSet(), registry.read(key)?.tools?.toSet())
+        primary.readableDatabase.query("SELECT COUNT(*) FROM declaration WHERE profile=? AND source=?", arrayOf(key.profile, key.source)).use {
+            it.moveToFirst()
+            assertEquals(2049, it.getInt(0))
+        }
+        val unchanged = registry.work.writtenDeclarations.get()
+        save(*changed.toTypedArray())
+        assertEquals(unchanged, registry.work.writtenDeclarations.get())
+    }
+
+    @Test fun connectionInvalidationIsDurableScopedAndFencesPendingDiscovery() = runBlocking {
+        save(tool("old"))
+        val other = key.copy(source = "mcp/other")
+        save(tool("other"), target = other)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val pending = async {
+            runCatching {
+                registry.reconcile(key, true, true, { true }) {
+                    entered.complete(Unit)
+                    release.await()
+                    listOf(tool("stale"))
+                }
+            }
+        }
+        entered.await()
+        registry.invalidateSource(key.source)
+        release.complete(Unit)
+        assertTrue(pending.await().isFailure)
+        assertEquals("old", registry.read(key)?.tools?.single()?.name)
+        assertEquals(-1L, registry.read(key)?.checkedAt)
+        assertTrue(requireNotNull(registry.read(other)).checkedAt >= 0)
+        primary.close()
+        backup.close()
+        start()
+        assertEquals(-1L, registry.read(key)?.checkedAt)
+        var discoveries = 0
+        val result = registry.reconcile(key, false, false, { true }) {
+            discoveries++
+            listOf(tool("fresh"))
+        }
+        assertEquals(1, discoveries)
+        assertEquals("fresh", result.tools.single().name)
+        assertTrue(requireNotNull(registry.read(other)).checkedAt >= 0)
+    }
+
+    @Test fun unsupportedExternalSchemaRetainsFullInventoryWithExplicitAvailabilityReason() = runBlocking {
+        val unsupported = tool("unsupported").copy(
+            input = buildJsonObject {
+                put("type", "object")
+                put("dependentRequired", buildJsonObject { put("name", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("version")))) })
+            }
+        )
+        val saved = save(tool("supported"), unsupported)
+        assertEquals(2, saved.tools.size)
+        assertNull(saved.tools.first { it.name == "supported" }.unavailableReason)
+        val unavailable = saved.tools.first { it.name == "unsupported" }
+        assertEquals(unsupported.input, unavailable.input)
+        assertTrue(unavailable.unavailableReason.orEmpty().startsWith("UNSUPPORTED_TOOL_SCHEMA:"))
+        primary.close()
+        backup.close()
+        start()
+        assertEquals(unavailable, registry.read(key)?.tools?.first { it.name == "unsupported" })
+        assertEquals(0L, registry.work.compiledEntries.get())
+        repeat(8) { registry.read(key) }
+        assertEquals(0L, registry.work.compiledEntries.get())
+    }
+
+    @Test fun retiredAuthorityQuotaCollectsUnreferencedBodiesAndPreservesActiveRefresh() = runBlocking {
+        registry = ProfileToolRegistry(primary, backup, maxAuthoritiesPerSource = 3)
+        save(tool("active"))
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val pending = async {
+            registry.reconcile(key, true, true, { true }) {
+                entered.complete(Unit)
+                release.await()
+                listOf(tool("active_new"))
+            }
+        }
+        entered.await()
+        // Avoid the active refresh's stripe; it deliberately owns its source slot.
+        val stripe = (key.hashCode() and Int.MAX_VALUE) % 32
+        val authorities = (1..40).map { key.copy(authority = "retired_$it") }.filter { (it.hashCode() and Int.MAX_VALUE) % 32 != stripe }
+        for (target in authorities) save(tool("retained"), target = target)
+        assertEquals("active", registry.read(key)?.tools?.single()?.name)
+        release.complete(Unit)
+        pending.await()
+        primary.readableDatabase.query("SELECT COUNT(DISTINCT authority) FROM snapshot WHERE profile=? AND source=?", arrayOf(key.profile, key.source)).use {
+            it.moveToFirst()
+            assertEquals(3, it.getInt(0))
+        }
+        primary.readableDatabase.query("SELECT COUNT(*) FROM declaration").use {
+            it.moveToFirst()
+            assertEquals(3, it.getInt(0))
+        }
+        assertTrue(registry.work.retiredAuthorities.get() > 40)
+        assertEquals("active_new", registry.read(key)?.tools?.single()?.name)
+        registry.forget(key.profile)
+        primary.readableDatabase.query("SELECT COUNT(*) FROM declaration").use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+        }
+    }
+
+    @Test fun v1MigrationPreservesCompleteGenerationsAndFullContracts() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "$dbName.legacy"
+        val old = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(
+                object : SupportSQLiteOpenHelper.Callback(1) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE snapshot(profile TEXT,source TEXT,authority TEXT NOT NULL,slot INTEGER,serial INTEGER NOT NULL,observed INTEGER NOT NULL,digest TEXT NOT NULL,version TEXT,checked INTEGER NOT NULL,PRIMARY KEY(profile,source,authority,slot))")
+                        db.execSQL("CREATE TABLE entry(profile TEXT,source TEXT,authority TEXT,slot INTEGER,ordinal INTEGER,body TEXT NOT NULL,PRIMARY KEY(profile,source,authority,slot,ordinal),FOREIGN KEY(profile,source,authority,slot) REFERENCES snapshot(profile,source,authority,slot) ON DELETE CASCADE)")
+                        db.execSQL("CREATE TABLE event(profile TEXT,source TEXT,authority TEXT,fingerprint TEXT,name TEXT,call TEXT,error TEXT,at INTEGER NOT NULL,PRIMARY KEY(profile,source,authority,call,name))")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = error("Unexpected")
+                }
+            ).build()
+        )
+        val shared = tool("shared")
+        val generations = listOf(listOf(tool("old"), shared), listOf(tool("new", 2), shared))
+        for ((slot, tools) in generations.withIndex()) {
+            val legacyTools = tools.map { it.copy(schemaDialectVersion = 0) }
+            val digest = dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(legacyTools.joinToString { it.recordDigest })
+            old.writableDatabase.execSQL("INSERT INTO snapshot VALUES(?,?,?,?,?,?,?,?,?)", arrayOf<Any>(key.profile, key.source, key.authority, slot, slot + 1, 100L, digest, "legacy", 100L))
+            legacyTools.forEachIndexed { ordinal, entry ->
+                old.writableDatabase.execSQL("INSERT INTO entry VALUES(?,?,?,?,?,?)", arrayOf<Any>(key.profile, key.source, key.authority, slot, ordinal, Json.encodeToString(ProfileToolEntry.serializer(), entry)))
+            }
+        }
+        old.close()
+        val migrated = open(name)
+        try {
+            val reader = ProfileToolRegistry(migrated)
+            assertEquals(generations.last(), reader.read(key)?.tools)
+            assertEquals(2L, reader.work.compiledEntries.get())
+            assertEquals(listOf("new"), reader.changes(key)?.added)
+            migrated.readableDatabase.query("SELECT COUNT(*) FROM declaration").use {
+                it.moveToFirst()
+                assertEquals(3, it.getInt(0))
+            }
+            migrated.writableDatabase.execSQL("UPDATE declaration SET body='{}' WHERE digest=?", arrayOf(generations.last().first().copy(schemaDialectVersion = 0).recordDigest))
+            assertEquals(generations.first(), reader.read(key)?.tools)
+            assertTrue(reader.read(key)?.recovered == true)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
     }
 
     @Test fun incompleteFailedAndCancelledListingsPreserveLastCompleteInventory() = runBlocking {
@@ -230,7 +403,7 @@ class ProfileToolRegistryTest {
     @Test fun corruptGenerationCannotSupplyAChangeComparison() = runBlocking {
         save(tool("read"))
         save(tool("read", 2))
-        primary.writableDatabase.execSQL("UPDATE entry SET body='{}' WHERE slot=0")
+        primary.writableDatabase.execSQL("UPDATE declaration SET body='{}' WHERE digest IN (SELECT digest FROM entry WHERE slot=0)")
         assertNull(registry.changes(key))
         assertNotNull(registry.read(key))
     }
@@ -258,7 +431,7 @@ class ProfileToolRegistryTest {
     @Test fun corruptCurrentSnapshotRecoversFromPreviousAndIndependentCopy() = runBlocking {
         save(tool("old"))
         save(tool("new"))
-        primary.writableDatabase.execSQL("UPDATE entry SET body='{}' WHERE slot=1")
+        primary.writableDatabase.execSQL("UPDATE declaration SET body='{}' WHERE digest IN (SELECT digest FROM entry WHERE slot=1)")
         val previous = registry.read(key)
         assertEquals("old", previous?.tools?.single()?.name)
         assertTrue(previous?.recovered == true)

@@ -1,5 +1,20 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Intelligence performance and stability improvements
+
+This update implements the ten reviewed intelligence scalability improvements:
+
+- Incremental execution journals and indexed task recovery reduce repeated full-record work while retaining invocation, delivery and uncertain-operation evidence.
+- Independent tool scheduling lanes and reserved Gateway control capacity keep status and cancellation responsive during queued work.
+- Weighted Android heap admission and qualified Gateway memory reservations retain capacity through physical completion and reject stale allocation assumptions before dispatch.
+- Paged phone repository graph indexes narrow supported queries before shard decoding while retaining canonical ordering, cursors and source progress.
+- Incremental replay preparation reuses unchanged evidence measurements and exact projections under the current context budgets.
+- Shared bounded compiled tool contracts align Android and Gateway validation, cache admitted plans and expose unsupported declarations before execution.
+- Persistent declaration catalogs support cheap warm reads, atomic recovery manifests, authority-aware retention and targeted MCP change notifications with TTL recovery.
+- Durable physical read retry accounting retains aggregate allowance, deadlines and server cooldown across HTTP retry, continuation and restart.
+- Shared event-driven Gateway observation resumes from bounded cursor pages, applies stream backpressure before headers and recovers through reconnect or polling.
+- Streaming authenticated archives support explicit verified offline compaction of terminal history while preserving evidence pins, operation tombstones and authenticated cold reads.
+
 ## Diagnostic intelligence continuation and recovery
 
 - Resume successful partial PR reviews across schema-window changes and process restarts. Use 100-file pages for new inventories while retaining exact legacy page boundaries and pinned base/head identities.
@@ -603,3 +618,5 @@ The Sopro emulator smoke uses a disposable x86-64 emulator and synthetic eSpeak 
 ### Additional Sopro host DSP qualification limitation
 
 The Sopro DSP oracle and Kotlin parity harness use deterministic synthetic host inputs; they do not establish human-perceived speech quality, reference-voice fidelity, physical handset execution, or Azorean accent authenticity.
+
+- Intelligence scalability has source-bound host regressions and controlled work-count/allocation evidence. Full Android, exact-source hosted workflows and signed publication remain gates; physical handset latency, installed Windows-to-phone behavior and live-model GPU throughput are not established by host fixtures. Cold compaction is explicit and offline, and unsupported backend memory telemetry remains unknown.

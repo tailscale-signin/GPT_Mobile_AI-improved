@@ -256,7 +256,11 @@ class GatewayAPIImpl internal constructor(
                     if (generation != null) activeGeneration = generation
                     val sequence = progress.sequence
                     if (sequence != null && sequence < 0) throw GatewayEventReplayException("Gateway returned an invalid replay cursor.")
-                    if (sequence != null && sequence <= lastSequence && progress.generationChanged != true) continue
+                    // A terminal envelope follows the last committed progress
+                    // event and may legitimately carry that same cursor.
+                    val terminalEnvelope = progress.event == "job_terminal" &&
+                        progress.status?.lowercase() in setOf("completed", "failed", "cancelled", "canceled", "interrupted")
+                    if (sequence != null && sequence <= lastSequence && progress.generationChanged != true && !(terminalEnvelope && sequence == lastSequence)) continue
                     if (sequence != null) lastSequence = if (progress.generationChanged == true) sequence else maxOf(lastSequence, sequence)
                     jobPolls.observeProgress(identity, jobId, progress)
                     emit(progress)

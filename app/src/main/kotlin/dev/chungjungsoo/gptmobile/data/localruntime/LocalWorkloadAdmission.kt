@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.localruntime
 import android.app.ActivityManager
 import android.content.Context
 import android.os.SystemClock
+import dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate
 
 internal enum class LocalAdmissionReason { THERMAL, MEMORY, PRESSURE, TELEMETRY_UNAVAILABLE, RECOVERING }
 internal data class LocalAdmissionRejection(val reason: LocalAdmissionReason, val message: String, val recoveryCause: LocalAdmissionReason? = null, val remainingMillis: Long? = null)
@@ -26,7 +27,8 @@ class LocalWorkloadAdmission(private val clock: () -> Long = SystemClock::elapse
             recoveryDetail = "thermal=${hardware.thermalState}; headroom=${hardware.thermalHeadroom}"
             return LocalAdmissionRejection(LocalAdmissionReason.THERMAL, "Device is too hot for a new local request. Let it cool and retry.")
         }
-        if (LocalMemoryBudget(requiredBytes, reserveBytes, availableBytes).hasShortfall) {
+        val unreservedBytes = availableBytes?.let { (it - JavaHeapWorkGate.reservedBytes).coerceAtLeast(0) }
+        if (LocalMemoryBudget(requiredBytes, reserveBytes, unreservedBytes).hasShortfall) {
             recoveredAt = null
             recoveringFromPressure = true
             recoveryCause = LocalAdmissionReason.MEMORY
@@ -61,12 +63,15 @@ class LocalWorkloadAdmission(private val clock: () -> Long = SystemClock::elapse
         fun memorySnapshot(context: Context): LocalSystemMemorySnapshot? {
             val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
             val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+            JavaHeapWorkGate.observeSystemHeadroom((memory.availMem - memory.threshold).coerceAtLeast(0))
             return LocalSystemMemorySnapshot(memory.availMem, memory.totalMem, memory.threshold, memory.lowMemory)
         }
 
         fun availableMemory(context: Context): Long? {
             val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
-            return ActivityManager.MemoryInfo().also(manager::getMemoryInfo).availMem
+            val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+            JavaHeapWorkGate.observeSystemHeadroom((memory.availMem - memory.threshold).coerceAtLeast(0))
+            return memory.availMem
         }
     }
 }

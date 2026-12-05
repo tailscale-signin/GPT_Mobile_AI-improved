@@ -59,6 +59,7 @@ internal class ProfileToolInventoryViewModel @Inject constructor(private val res
                 for (entry in status.snapshot?.tools.orEmpty()) {
                     val admitted = mounted[entry.alias]
                     val available = when {
+                        entry.unavailableReason != null -> false
                         source.gateway != null -> entry.assigned
                         source.connection != null -> admitted != null && admitted.connectionUid == source.connection.connectionUid && admitted.realToolName == entry.name
                         else -> admitted != null && admitted.tool.definition.contractSchema == entry.input
@@ -213,6 +214,7 @@ private fun ProfileToolInventoryControls(uid: String, workspace: GitHubConversat
                             Column(Modifier.fillMaxWidth().clickable { expanded = if (expanded == id) null else id }) {
                                 Text(tool.alias)
                                 Text("${tool.family} · ${if (tool.assigned) "Assigned" else "Unassigned"}")
+                                tool.unavailableReason?.let { Text("Unavailable · $it") }
                                 if (expanded == id) {
                                     Text(tool.description)
                                     Text("Permission policy · ${tool.permission}")
@@ -258,6 +260,8 @@ private fun inventoryReport(sources: List<ProfileInventoryStatus>, authorized: S
                                     put("tool", tool.alias)
                                     put("fingerprint", tool.fingerprint)
                                     put("assigned", tool.assigned)
+                                    put("schema_available", tool.unavailableReason == null)
+                                    tool.unavailableReason?.let { put("unavailable_reason", it) }
                                     authorized?.let { put("admitted_at_verification", (source.source.key.source to tool.alias) in it) }
                                     val health = source.health[tool.fingerprint]
                                     put("successful_executions", health?.successes ?: 0)

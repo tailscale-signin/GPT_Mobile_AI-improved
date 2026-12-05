@@ -64,6 +64,9 @@ data class ToolBatchRecoverySnapshot(
 
 /** Durable dispatch receipts. A crash after dispatch is unknown, never permission to repeat a side effect. */
 class ToolBatchCheckpoint(private val file: File?, private val binding: String, private val initialJob: ToolBatchJobContext? = null, private val expectedProviderEvidenceDigest: String? = null, private val expectedProviderJournalDigest: String? = null) {
+    internal val taskBinding: String get() = binding
+    internal val retryStorageFile: File? get() = file?.let { File(it.path + ".retry") }
+
     @Serializable private data class Call(val id: String, val name: String, val arguments: JsonObject, val originalInvocationFingerprint: String? = null, val originalInvocation: ProviderToolInvocation? = null, val originalProviderName: String? = null, val originalProviderArguments: JsonObject? = null, val reportedModelId: String? = null, val wireEvidence: ProviderWireEvidence? = null) {
         fun event(): ProviderEvent.ToolCall {
             require((originalProviderName == null) == (originalProviderArguments == null)) { "Tool recovery journal has an incomplete provider call." }
@@ -74,13 +77,15 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     }
 
     @Serializable private data class Result(val body: String, val json: Boolean, val error: Boolean, val dispatched: Boolean, val code: String?, val callLimit: Boolean, val outputLimit: Boolean, val execution: JsonObject? = null, val sourceResultSha256: String? = null, val projectionSha256: String? = null) {
+        private val measuredBodyDigest by lazy { dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(body) }
+        fun bodyDigest(): String = measuredBodyDigest
         fun requiresReconciliation(): Boolean = code in ToolResultEnvelope.unknownOutcomeCodes ||
             execution?.get("requires_reconciliation") == JsonPrimitive(true) ||
             GatewayOutcomeRecovery.requiresReconciliation("", code)
 
         fun canProveDelivery(): Boolean = !error && !requiresReconciliation()
 
-        fun hasValidProjection(): Boolean = projectionSha256 == null || projectionSha256 == dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(body)
+        fun hasValidProjection(): Boolean = projectionSha256 == null || projectionSha256 == bodyDigest()
 
         fun semanticsDigest(): String = ToolHandoffReceipt.semanticsDigest(json, error, callLimit, outputLimit, execution)
 
@@ -92,7 +97,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             } ?: execution
             val journalIdentity = JsonObject(
                 identity.orEmpty() + mapOf(
-                    "journal_projection_sha256" to JsonPrimitive(projectionSha256 ?: dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(body)),
+                    "journal_projection_sha256" to JsonPrimitive(projectionSha256 ?: bodyDigest()),
                     "journal_projection_scope" to JsonPrimitive("PERSISTED_JOURNAL_PROJECTION_UTF8"),
                     "journal_semantics_sha256" to JsonPrimitive(semanticsDigest()),
                     "journal_semantics_scope" to JsonPrimitive(ToolHandoffReceipt.PERSISTED_SEMANTICS)
@@ -104,13 +109,65 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
 
     @Serializable private data class Entry(val call: Call, val started: Boolean = false, val result: Result? = null, val priorBudgetRejection: Result? = null)
 
-    @Serializable private data class State(val binding: String, val schemaVersion: Int = 2, val pending: List<String> = emptyList(), val entries: Map<String, Entry> = emptyMap(), val jobContext: ToolBatchJobContext? = null, val consumedCallIds: Set<String> = emptySet(), val batches: List<List<String>> = emptyList(), val deliveredResultDigests: Map<String, String> = emptyMap(), val savedPageReading: JsonObject? = null, val loopOwner: String? = null, val loopRoundsUsed: Int = 0)
-    private val mutex = file?.let { locks.computeIfAbsent(it.absolutePath) { Mutex() } } ?: Mutex()
+    @Serializable private data class State(val binding: String, val schemaVersion: Int = 2, val pending: List<String> = emptyList(), val entries: Map<String, Entry> = emptyMap(), val jobContext: ToolBatchJobContext? = null, val consumedCallIds: Set<String> = emptySet(), val batches: List<List<String>> = emptyList(), val deliveredResultDigests: Map<String, String> = emptyMap(), val savedPageReading: JsonObject? = null, val journalSequence: Long = 0, val journalDigest: String = "", val loopOwner: String? = null, val loopRoundsUsed: Int = 0)
+
+    @Serializable private data class Transition(
+        val binding: String,
+        val version: Int = 1,
+        val entries: Map<String, Entry> = emptyMap(),
+        val pending: List<String>? = null,
+        val batches: List<List<String>>? = null,
+        val jobChanged: Boolean = false,
+        val jobContext: ToolBatchJobContext? = null,
+        val consumed: Set<String>? = null,
+        val delivered: Map<String, String>? = null,
+        val readingChanged: Boolean = false,
+        val reading: JsonObject? = null,
+        val loopChanged: Boolean = false,
+        val loopOwner: String? = null,
+        val loopRoundsUsed: Int = 0
+    ) {
+        fun apply(old: State): State {
+            require(version == 1 && binding == old.binding && entries.all { (id, entry) -> id == entry.call.id }) { "Tool transition changed its authority or identity." }
+            return old.copy(
+                entries = old.entries + entries,
+                pending = pending ?: old.pending,
+                batches = batches ?: old.batches,
+                jobContext = if (jobChanged) jobContext else old.jobContext,
+                consumedCallIds = consumed ?: old.consumedCallIds,
+                deliveredResultDigests = delivered ?: old.deliveredResultDigests,
+                savedPageReading = if (readingChanged) reading else old.savedPageReading,
+                loopOwner = if (loopChanged) loopOwner else old.loopOwner,
+                loopRoundsUsed = if (loopChanged) loopRoundsUsed else old.loopRoundsUsed
+            )
+        }
+    }
+    private class Coordination {
+        val mutex = Mutex()
+        var generation = 0L
+    }
+    private val coordination = file?.let { coordinations.computeIfAbsent(it.absolutePath) { Coordination() } } ?: Coordination()
+    private val mutex = coordination.mutex
+    private val journalFile = file?.let { File(it.path + ".journal") }
+    private val journal = journalFile?.let(::DurableTransitionJournal)
     private val json = Json {
         encodeDefaults = true
         ignoreUnknownKeys = true
     }
     private var memory = State(binding, jobContext = initialJob)
+    private var readGeneration = -1L
+    private var readStamp: List<Any?>? = null
+    private var needsValidation = true
+    private var journalRecords = 0
+    private val entrySizes = java.util.IdentityHashMap<Entry, Int>()
+    private var diskReads = 0L
+    private var snapshotWrites = 0L
+    private var transitionWrites = 0L
+    private var implicitJobContext = false
+
+    private fun storageStamp(): List<Any?>? = file?.let {
+        DurableTransitionJournal.stamp(it) + DurableTransitionJournal.stamp(requireNotNull(journalFile)) + DurableTransitionJournal.stamp(File(journalFile.path + ".head"))
+    }
 
     @Volatile private var providerRecoveryValidated = false
 
@@ -120,15 +177,43 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     }
 
     private fun read(): State {
-        val saved = file?.takeIf { it.isFile || File(it.path + ".bak").isFile }?.let {
-            require(maxOf(it.length(), File(it.path + ".bak").length()) <= 32 * 1024 * 1024) { "Tool recovery journal exceeds capacity." }
-            json.decodeFromString<State>(AtomicFile(it).openRead().bufferedReader().use { stream -> stream.readText() })
-        } ?: memory
-        return validated(saved)
+        check(file == null || file.absolutePath !in deleted) { "Conversation was deleted; tool checkpoint rejected." }
+        val stamp = storageStamp()
+        if (readGeneration != coordination.generation || readStamp != stamp) {
+            if (file != null && !file.isFile && !File(file.path + ".bak").isFile) {
+                require(memory.schemaVersion != 3 && journal?.bytes() == 0L) { "Tool checkpoint snapshot is missing; reconcile retained operations." }
+            }
+            var saved = file?.takeIf { it.isFile || File(it.path + ".bak").isFile }?.let {
+                require(maxOf(it.length(), File(it.path + ".bak").length()) <= MAX_STATE_BYTES) { "Tool recovery journal exceeds capacity." }
+                diskReads++
+                json.decodeFromString<State>(AtomicFile(it).openRead().bufferedReader().use { stream -> stream.readText() })
+            } ?: memory
+            if (saved.schemaVersion == 3) {
+                require(saved.journalSequence >= 0 && ToolResultDeliveryProof.valid(saved.journalDigest)) { "Tool recovery snapshot has an invalid transition identity." }
+                journal?.replay(DurableTransitionJournal.Position(saved.journalSequence, saved.journalDigest)) { body ->
+                    saved = json.decodeFromString<Transition>(body).apply(saved)
+                }?.let { replay ->
+                    saved = saved.copy(journalSequence = replay.position.sequence, journalDigest = replay.position.digest)
+                    journalRecords = replay.records
+                }
+            } else {
+                require(journal?.bytes() in setOf(null, 0L)) { "A legacy tool checkpoint cannot discard retained transitions." }
+            }
+            memory = validated(saved)
+            implicitJobContext = saved.jobContext != memory.jobContext
+            require(logicalBytes(memory) <= MAX_STATE_BYTES) { "Tool recovery journal exceeds capacity." }
+            needsValidation = false
+            readGeneration = coordination.generation
+            readStamp = storageStamp()
+        } else if (needsValidation) {
+            memory = validated(memory)
+            needsValidation = false
+        }
+        return memory
     }
 
     private fun validated(saved: State): State {
-        require(saved.schemaVersion in setOf(1, 2)) { "Unsupported tool recovery checkpoint version." }
+        require(saved.schemaVersion in setOf(1, 2, 3)) { "Unsupported tool recovery checkpoint version." }
         require(saved.binding == binding) { "Tool recovery authorization changed." }
         require(saved.loopRoundsUsed >= 0 && (saved.loopOwner?.isNotBlank() ?: (saved.loopRoundsUsed == 0))) { "Tool recovery journal has an invalid loop allowance." }
         require(saved.entries.size <= 1024 && saved.pending.distinct().size == saved.pending.size && saved.pending.all(saved.entries::containsKey)) { "Tool recovery journal has invalid call identities." }
@@ -157,7 +242,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                         result != null &&
                         result.canProveDelivery() &&
                         ToolResultDeliveryProof.valid(digest) &&
-                        dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(result.body) == digest
+                        result.bodyDigest() == digest
                 }
         ) { "Tool recovery ledger has invalid delivered-result proof." }
         saved.savedPageReading?.let {
@@ -240,9 +325,21 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             put("settled_tool_count", receipts.size)
         }
     }
-    private fun write(state: State) {
-        val bytes = json.encodeToString(state.copy(schemaVersion = 2)).toByteArray()
-        require(bytes.size <= 32 * 1024 * 1024) { "Tool recovery capacity reached before dispatch." }
+
+    /** Exact serialized capacity without repeatedly encoding unchanged result bodies. */
+    private fun logicalBytes(state: State): Long {
+        var bytes = json.encodeToString(state.copy(entries = emptyMap())).toByteArray().size.toLong()
+        if (entrySizes.size > 2048) entrySizes.clear()
+        state.entries.forEach { (id, entry) ->
+            val size = entrySizes[entry] ?: json.encodeToString(entry).toByteArray().size.also { entrySizes[entry] = it }
+            bytes += json.encodeToString(id).toByteArray().size + 1L + size
+        }
+        return bytes + (state.entries.size - 1).coerceAtLeast(0)
+    }
+
+    private fun writeSnapshot(state: State) {
+        val bytes = json.encodeToString(state).toByteArray()
+        require(bytes.size <= MAX_STATE_BYTES) { "Tool recovery capacity reached before dispatch." }
         file?.let {
             check(it.absolutePath !in deleted) { "Conversation was deleted; tool checkpoint rejected." }
             check(it.parentFile?.let { parent -> parent.isDirectory || parent.mkdirs() } == true)
@@ -256,8 +353,93 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 throw error
             }
         }
-        memory = state
+        snapshotWrites++
     }
+
+    private fun write(state: State) {
+        if (file == null) {
+            require(logicalBytes(state) <= MAX_STATE_BYTES) { "Tool recovery capacity reached before dispatch." }
+            memory = state
+            needsValidation = true
+            return
+        }
+        check(file.absolutePath !in deleted) { "Conversation was deleted; tool checkpoint rejected." }
+        val previous = memory
+        require(state.entries.keys.containsAll(previous.entries.keys)) { "Tool transitions cannot remove execution receipts." }
+        val upgraded = state.copy(schemaVersion = 3, journalSequence = previous.journalSequence, journalDigest = previous.journalDigest.ifBlank { combinedDigest("tool-journal:$binding") })
+        val existingSnapshot = file.isFile || File(file.path + ".bak").isFile
+        val nextSequence = if (existingSnapshot) Math.addExact(previous.journalSequence, 1L) else previous.journalSequence
+        require(logicalBytes(upgraded.copy(journalSequence = nextSequence)) <= MAX_STATE_BYTES) { "Tool recovery capacity reached before dispatch." }
+        try {
+            if (!existingSnapshot) {
+                require(journal?.bytes() == 0L) { "Tool checkpoint snapshot is missing; retained transitions require reconciliation." }
+                check(file.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+                requireNotNull(journal).initialize(DurableTransitionJournal.Position(upgraded.journalSequence, upgraded.journalDigest))
+                writeSnapshot(upgraded)
+                memory = upgraded
+            } else {
+                val base = previous.copy(schemaVersion = 3, journalDigest = upgraded.journalDigest)
+                if (previous.schemaVersion != 3) {
+                    requireNotNull(journal).initialize(DurableTransitionJournal.Position(base.journalSequence, base.journalDigest))
+                    writeSnapshot(base)
+                }
+                val transition = Transition(
+                    binding = binding,
+                    entries = upgraded.entries.filter { (id, entry) -> previous.entries[id] !== entry },
+                    pending = upgraded.pending.takeIf { it != previous.pending },
+                    batches = upgraded.batches.takeIf { it != previous.batches },
+                    jobChanged = implicitJobContext || upgraded.jobContext != previous.jobContext,
+                    jobContext = upgraded.jobContext.takeIf { implicitJobContext || it != previous.jobContext },
+                    consumed = upgraded.consumedCallIds.takeIf { it != previous.consumedCallIds },
+                    delivered = upgraded.deliveredResultDigests.takeIf { it != previous.deliveredResultDigests },
+                    readingChanged = upgraded.savedPageReading != previous.savedPageReading,
+                    reading = upgraded.savedPageReading.takeIf { it != previous.savedPageReading },
+                    loopChanged = upgraded.loopOwner != previous.loopOwner || upgraded.loopRoundsUsed != previous.loopRoundsUsed,
+                    loopOwner = upgraded.loopOwner,
+                    loopRoundsUsed = upgraded.loopRoundsUsed
+                )
+                val position = requireNotNull(journal).append(DurableTransitionJournal.Position(base.journalSequence, base.journalDigest), json.encodeToString(transition))
+                transitionWrites++
+                journalRecords++
+                memory = upgraded.copy(journalSequence = position.sequence, journalDigest = position.digest)
+                if (journalRecords >= 128 || journal.bytes() >= 2L * 1024 * 1024) {
+                    // The appended transition is already durable. If optional
+                    // compaction fails, do not pretend the claim was never saved.
+                    try {
+                        compactUnlocked()
+                    } catch (_: java.io.IOException) {
+                        // The bounded journal remains authoritative until the next attempt.
+                    }
+                }
+            }
+            coordination.generation++
+            implicitJobContext = false
+            readGeneration = coordination.generation
+            readStamp = storageStamp()
+            needsValidation = true
+        } catch (failure: Throwable) {
+            readGeneration = -1
+            throw failure
+        }
+    }
+
+    private fun compactUnlocked() {
+        writeSnapshot(memory)
+        requireNotNull(journal).reset()
+        journalRecords = 0
+    }
+
+    /** Publish the current snapshot before journal rotation; never grants dispatch. */
+    internal suspend fun compact() = locked {
+        read()
+        if (file != null && memory.schemaVersion == 3) {
+            compactUnlocked()
+            coordination.generation++
+            readGeneration = -1
+        }
+    }
+
+    internal suspend fun storageWork(): Map<String, Long> = locked { mapOf("disk_reads" to diskReads, "snapshot_writes" to snapshotWrites, "transition_writes" to transitionWrites, "journal_bytes" to (journal?.bytes() ?: 0)) }
     private suspend fun <T> locked(action: () -> T): T = withContext(Dispatchers.IO) { mutex.withLock { action() } }
 
     /** Charge before a round so a crash after its read cannot replenish the same accepted run. */
@@ -273,6 +455,54 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         require(owner.isNotBlank()) { "A loop allowance needs its accepted run." }
         val state = read()
         if (state.loopOwner == owner) state.loopRoundsUsed else 0
+    }
+
+    /** A transport wake may use canonical arguments; it still owns the source read's retry debt. */
+    internal suspend fun retainedRetryOperation(call: ProviderEvent.ToolCall, transportBinding: String? = null): String? = locked {
+        if (!call.callId.startsWith("transport-wake-") && !call.callId.startsWith("transport-read-")) return@locked null
+        if (call.callId.startsWith("transport-wake-") && transportBinding?.matches(Regex("[a-f0-9]{64}")) != true) {
+            throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read transport binding is unavailable; no request was sent.")
+        }
+        val roots = read().entries.values.mapNotNull { entry ->
+            if (call.callId.startsWith("transport-wake-")) {
+                val receiptId = "ev_" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(transportBinding + "|" + entry.call.id).take(24)
+                val prefix = "transport-wake-" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(transportBinding + "|" + receiptId).take(24) + "-"
+                val attempt = call.callId.removePrefix(prefix).toIntOrNull()
+                if (attempt == null || attempt <= 0 || call.callId != prefix + attempt) return@mapNotNull null
+            }
+            val result = entry.result?.takeIf { it.error } ?: return@mapNotNull null
+            val execution = result.execution ?: return@mapNotNull null
+            val arguments = ((execution["corrected_arguments"] ?: execution["canonical_arguments"]) as? JsonObject) ?: entry.call.arguments
+            val recovery = execution["recovery_call"] as? JsonObject
+            val pinnedArguments = recovery?.get("arguments") as? JsonObject
+            // A graph read freezes its observed route when the submitted call
+            // omitted map_source. Only its exact protected recovery recipe may
+            // reuse that source operation; no new selector or route is inferred.
+            val pinnedGraphRead = entry.call.name.substringBefore("__") == "repository_graph" &&
+                execution["schema"] == JsonPrimitive("gptmobile.repository-graph.v1") &&
+                execution["call_id"] == JsonPrimitive(entry.call.id) &&
+                execution["source_call_id"] == JsonPrimitive(entry.call.id) &&
+                execution["replay_safe"] == JsonPrimitive(true) &&
+                execution["request_replay_allowed"] == JsonPrimitive(true) &&
+                execution["mutation_state"] == JsonPrimitive("NOT_APPLICABLE_READ_ONLY") &&
+                listOf("requires_reconciliation", "index_outcome_unknown", "current_index_outcome_unknown").all { execution[it] == JsonPrimitive(false) } &&
+                recovery?.get("source_call_id") == JsonPrimitive(entry.call.id) &&
+                recovery["tool"] == JsonPrimitive(entry.call.name) &&
+                pinnedArguments != null &&
+                pinnedArguments["map_source"] in setOf(JsonPrimitive("phone"), JsonPrimitive("gateway")) &&
+                pinnedArguments["map_source"] == execution["map_source"] &&
+                JsonObject(pinnedArguments - "map_source") == JsonObject(arguments - "map_source") &&
+                pinnedArguments == call.arguments
+            if (entry.call.name != call.name || arguments != call.arguments && !pinnedGraphRead) return@mapNotNull null
+            val allowance = execution["retry_allowance"] as? JsonObject ?: return@mapNotNull null
+            val root = (allowance["root_operation"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (allowance["schema"] != JsonPrimitive("github.retry-allowance.v1") || root?.matches(Regex("[a-f0-9]{64}")) != true) {
+                throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read retry identity is invalid; no request was sent.")
+            }
+            root
+        }.distinct()
+        if (roots.size > 1) throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read has conflicting retry identities; no request was sent.")
+        roots.singleOrNull() ?: throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read retry identity is unavailable; no request was sent.")
     }
 
     /** Isolation must not restore arguments/results derived from the removed history. */
@@ -447,7 +677,12 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         }
     }
 
-    suspend fun recoverySnapshot(objective: CheckpointRestoreObjective? = null): ToolBatchRecoverySnapshot {
+    suspend fun recoverySnapshot(objective: CheckpointRestoreObjective? = null): ToolBatchRecoverySnapshot =
+        dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("tool_checkpoint_restore", estimatedAllocationBytes = 1024L * 1024 + minOf(MAX_STATE_BYTES.toLong(), (file?.length() ?: 0L) + (journal?.bytes() ?: 0L)) * 4) {
+            loadRecoverySnapshot(objective)
+        }
+
+    private suspend fun loadRecoverySnapshot(objective: CheckpointRestoreObjective?): ToolBatchRecoverySnapshot {
         val started = System.nanoTime()
         // State and its entries are immutable. Restore/parse retained result bodies
         // after releasing the file lock so another completed tool can checkpoint.
@@ -626,7 +861,8 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         if (state.pending.isNotEmpty()) write(state.copy(pending = emptyList()))
     }
     companion object {
-        private val locks = ConcurrentHashMap<String, Mutex>()
+        private const val MAX_STATE_BYTES = 32 * 1024 * 1024
+        private val coordinations = ConcurrentHashMap<String, Coordination>()
         private val deleted = ConcurrentHashMap.newKeySet<String>()
         fun forTurn(directory: File, chatId: Int, binding: String, persistent: Boolean, jobContext: ToolBatchJobContext? = null, expectedProviderEvidenceDigest: String? = null, expectedProviderJournalDigest: String? = null): ToolBatchCheckpoint = ToolBatchCheckpoint(if (persistent) File(directory, "tool-batches/$chatId/${combinedDigest(binding)}.json") else null, binding, jobContext, expectedProviderEvidenceDigest, expectedProviderJournalDigest)
 
@@ -658,9 +894,9 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             var matched: String? = null
             for (file in files) {
                 if (file.canonicalFile.parentFile != folder.canonicalFile) return@withContext null
-                val stored = locks.computeIfAbsent(file.absolutePath) { Mutex() }.withLock {
+                val stored = coordinations.computeIfAbsent(file.absolutePath) { Coordination() }.mutex.withLock {
                     if (file.absolutePath in deleted) return@withLock null
-                    inspectedBytes += maxOf(file.length(), File(file.path + ".bak").length())
+                    inspectedBytes += maxOf(file.length(), File(file.path + ".bak").length()) + maxOf(File(file.path + ".journal").length(), File(file.path + ".journal.bak").length())
                     if (inspectedBytes > 32L * 1024 * 1024) return@withLock null
                     runCatching {
                         val reader = ToolBatchCheckpoint(file, "")
@@ -672,7 +908,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 if (file.name != "${combinedDigest(retained)}.json") return@withContext null
                 val candidate = ToolBatchCheckpoint(file, retained)
                 val settled = try {
-                    candidate.validated(stored)
+                    candidate.locked { candidate.read() }
                 } catch (_: Exception) {
                     return@withContext null
                 }
@@ -689,11 +925,17 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
 
         suspend fun deleteChat(directory: File, chatId: Int) = withContext(Dispatchers.IO) {
             val folder = File(directory, "tool-batches/$chatId")
-            val files = (folder.listFiles().orEmpty().toList() + locks.keys.filter { it.startsWith(folder.absolutePath + File.separator) }.map(::File)).distinctBy { it.absolutePath }
+            val files = (folder.listFiles().orEmpty().toList() + coordinations.keys.filter { it.startsWith(folder.absolutePath + File.separator) }.map(::File))
+                .map { File(it.path.substringBefore(".json") + ".json") }.distinctBy { it.absolutePath }
             files.forEach { file ->
-                locks.computeIfAbsent(file.absolutePath) { Mutex() }.withLock {
+                val shared = coordinations.computeIfAbsent(file.absolutePath) { Coordination() }
+                shared.mutex.withLock {
                     deleted += file.absolutePath
                     AtomicFile(file).delete()
+                    AtomicFile(File(file.path + ".journal")).delete()
+                    AtomicFile(File(file.path + ".journal.head")).delete()
+                    dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance.delete(File(file.path + ".retry"))
+                    shared.generation++
                 }
             }
         }

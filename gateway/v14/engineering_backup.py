@@ -1,7 +1,7 @@
 """Password-encrypted offline backup, read-only verification and restore into a NEW directory."""
 import argparse
 import base64
-from contextlib import closing
+from contextlib import closing, contextmanager
 import getpass
 import hashlib
 import hmac
@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import shutil
 import stat
 import tempfile
 import time
@@ -51,9 +52,11 @@ _CREDITED = ("j.state IN ('COMPLETED','CANCELLED','FAILED') AND j.lease IS NULL 
 
 
 def history_capacity(db):
+    from v14.engineering_cold_history import COLD_MATCH, exists
+    hot = ' WHERE NOT (' + COLD_MATCH + ')' if exists(db, 'engineering_cold_jobs') else ''
     total, credited = db.execute(
         'SELECT COUNT(*),COALESCE(SUM(CASE WHEN ' + _CREDITED +
-        ' THEN 1 ELSE 0 END),0) FROM engineering_jobs j').fetchone()
+        ' THEN 1 ELSE 0 END),0) FROM engineering_jobs j' + hot).fetchone()
     return {'retained': total, 'credited': credited, 'uncredited': total - credited}
 
 
@@ -64,41 +67,56 @@ def derive(password, salt):
 
 
 def backup(database, destination, password):
+    """Stream a complete snapshot to authenticated frames without serializing the DB in RAM."""
+    from v14.engineering_archive_stream import MAX_DATABASE_BYTES, write_archive
     database, destination = Path(database).absolute(), Path(destination)
     if not database.is_file() or database.is_symlink():
         raise ValueError('Select an existing gateway database')
-    with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as source, closing(sqlite3.connect(':memory:')) as snapshot:
-        page_size = source.execute('PRAGMA page_size').fetchone()[0]
+    with tempfile.TemporaryDirectory(prefix='.engineering-snapshot-', dir=database.parent) as staging:
+        snapshot_path = Path(staging) / 'snapshot.db'
+        with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as source, closing(sqlite3.connect(snapshot_path)) as snapshot:
+            snapshot_path.chmod(0o600)
+            page_size = source.execute('PRAGMA page_size').fetchone()[0]
+            deadline = time.monotonic() + 600
+            def progress(status, remaining, total):
+                if total * page_size > MAX_DATABASE_BYTES or time.monotonic() > deadline:
+                    raise ValueError('Backup exceeds the streaming disk or time bound')
+            progress(0, 0, source.execute('PRAGMA page_count').fetchone()[0])
+            key = EngineeringCipher.key(source)
+            source.backup(snapshot, pages=256, progress=progress, sleep=0.05)
+            from v14.engineering_cold_history import materialize_snapshot
+            materialize_snapshot(snapshot, database.parent, key)
+            if snapshot.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+                raise ValueError('Database integrity check failed')
+            snapshot.commit()
+        write_archive(snapshot_path, destination, key, password, derive)
 
-        def check_size(pages):
-            if pages * page_size > LIMIT:
-                raise ValueError('Backup exceeds the in-memory bound')
 
-        # Refuse an oversized source before copying it into memory. SQLite
-        # can restart a live backup as the source grows, so recheck each step.
-        check_size(source.execute('PRAGMA page_count').fetchone()[0])
-        source.backup(snapshot, pages=64,
-                      progress=lambda _status, _remaining, total: check_size(total))
-        if snapshot.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
-            raise ValueError('Database integrity check failed')
-        binary = snapshot.serialize()
-        if len(binary) > LIMIT:
-            raise ValueError('Backup exceeds the in-memory bound')
-        key = EngineeringCipher.key(source)
-        payload = json.dumps({'schema_version': 1, 'database': base64.b64encode(binary).decode(),
-                              'engineering_key': base64.b64encode(key).decode(), 'encryption_version': 1}).encode()
-    salt, nonce = os.urandom(16), os.urandom(12)
-    encrypted = AESGCM(derive(password, salt)).encrypt(nonce, payload, AAD)
-    # O_EXCL avoids silently replacing a known-good backup. Password and key never enter arguments or logs.
-    descriptor = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    try:
-        with os.fdopen(descriptor, 'wb') as stream:
-            stream.write(AAD + salt + nonce + encrypted)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except BaseException:
-        destination.unlink(missing_ok=True)
-        raise
+@contextmanager
+def verified_snapshot(archive, password):
+    """Yield a private verified SQLite file; legacy archives remain readable."""
+    from v14.engineering_archive_stream import MAGIC, decrypt_archive
+    archive = Path(archive)
+    if not archive.is_file() or archive.is_symlink():
+        raise ValueError('Select an existing regular backup file')
+    with tempfile.TemporaryDirectory(prefix='.engineering-verified-') as staging:
+        path = Path(staging) / 'snapshot.db'
+        with archive.open('rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError('Select an existing regular backup file')
+            magic = stream.read(len(MAGIC))
+            stream.seek(0)
+            if magic == MAGIC:
+                key = decrypt_archive(stream, path, password, derive)
+            else:
+                binary, key = _read_archive(archive, password)
+                descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                with os.fdopen(descriptor, 'wb') as target:
+                    target.write(binary)
+        receipt = _snapshot_receipt_path(path)
+        receipt['format_version'] = 2 if magic == MAGIC else 1
+        yield path, key, receipt
 
 
 def _read_archive(archive, password):
@@ -130,10 +148,10 @@ def _read_archive(archive, password):
     return binary, key
 
 
-def _snapshot_receipt(binary):
+def _snapshot_receipt_path(path):
     """Authenticate storage structure, not job outcomes or remote mutations."""
-    with closing(sqlite3.connect(':memory:')) as snapshot:
-        snapshot.deserialize(binary)
+    from v14.engineering_archive_stream import file_digest
+    with closing(sqlite3.connect(Path(path).as_uri() + '?mode=ro', uri=True)) as snapshot:
         if snapshot.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
             raise ValueError('Restored database integrity check failed')
         tables = {row[0] for row in snapshot.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -148,8 +166,8 @@ def _snapshot_receipt(binary):
             unsettled = snapshot.execute("SELECT COUNT(*) FROM engineering_jobs WHERE lease IS NOT NULL").fetchone()[0]
     return {'schema': 'gateway.engineering-backup-verification.v1',
             'archive_authenticated': True, 'sqlite_integrity_verified': True,
-            'database_sha256': hashlib.sha256(binary).hexdigest(),
-            'database_bytes': len(binary), 'record_counts': counts,
+            'database_sha256': file_digest(path),
+            'database_bytes': path.stat().st_size, 'record_counts': counts,
             'terminal_job_count': terminal, 'nonterminal_job_count': counts['engineering_jobs'] - terminal,
             'leased_job_count': unsettled, 'record_payloads_exported': False,
             'remote_outcomes_verified': False, 'live_storage_reclaimed': False,
@@ -158,8 +176,8 @@ def _snapshot_receipt(binary):
 
 def verify(archive, password):
     """Read-only verification; never restore, execute, or prune live history."""
-    binary, _key = _read_archive(archive, password)
-    return _snapshot_receipt(binary)
+    with verified_snapshot(archive, password) as (_path, _key, receipt):
+        return receipt
 
 
 def register_history_archive(archive, database, password):
@@ -171,83 +189,88 @@ def register_history_archive(archive, database, password):
     database = Path(database).absolute()
     if not database.is_file() or database.is_symlink():
         raise ValueError('Select an existing regular Gateway database')
-    binary, key = _read_archive(archive, password)
-    receipt = _snapshot_receipt(binary)
-    lock = StateDirectoryLock(database)
-    lock.acquire()
-    try:
-        with closing(sqlite3.connect(':memory:')) as snapshot, closing(sqlite3.connect(database.as_uri() + '?mode=rw', uri=True)) as db:
-            snapshot.deserialize(binary)
-            with db:
-                db.execute('BEGIN IMMEDIATE')
-                if not hmac.compare_digest(key, EngineeringCipher.key(db)):
-                    raise ValueError('Backup encryption key does not belong to this Gateway')
-                def identity(connection):
-                    row = connection.execute("SELECT value FROM gateway_installation WHERE key='gateway_id'").fetchone()
-                    return row[0] if row else None
-                archive_identity = identity(snapshot)
-                if not archive_identity or archive_identity != identity(db):
-                    raise ValueError('Backup installation identity does not match this Gateway')
-                history_schema(db)
-                before = history_capacity(db)
-                if before['retained'] > ENGINEERING_RETAINED_HISTORY_LIMIT:
-                    raise ValueError('Retained history exceeds the supported registration bound')
-                columns = 'id,principal,request_id,request_digest,state,revision,next_at,lease,data'
-                candidates = db.execute('SELECT ' + columns + " FROM engineering_jobs j WHERE "
-                    "j.state IN ('COMPLETED','CANCELLED','FAILED') AND j.lease IS NULL AND NOT (" + _CREDITED + ') ORDER BY j.id')
-                credited = skipped = 0
-                for row in candidates:
-                    saved = snapshot.execute('SELECT ' + columns + ' FROM engineering_jobs WHERE id=?', (row[0],)).fetchone()
-                    if saved != row:
-                        skipped += 1
-                        continue
-                    db.execute('INSERT INTO engineering_history_archives VALUES(?,?,?,?,?,?,?) '
-                               'ON CONFLICT(job_id) DO UPDATE SET principal=excluded.principal, '
-                               'request_digest=excluded.request_digest,state=excluded.state,revision=excluded.revision, '
-                               'archive_sha256=excluded.archive_sha256,registered_at=excluded.registered_at',
-                               (row[0], row[1], row[3], row[4], row[5], receipt['database_sha256'], time.time()))
-                    credited += 1
-                after = history_capacity(db)
-                if after['retained'] != before['retained'] or after['credited'] - before['credited'] != credited:
-                    raise ValueError('Archive registration accounting changed')
-                return {'schema': 'gateway.engineering-history-registration.v1',
-                        'archive_authenticated': True, 'sqlite_integrity_verified': True,
-                        'database_sha256': receipt['database_sha256'],
-                        'registered_terminal_jobs': credited, 'skipped_unmatched_terminal_jobs': skipped,
-                        'history_before': before, 'history_after': after,
-                        'retained_record_ceiling': ENGINEERING_RETAINED_HISTORY_LIMIT,
-                        'source_records_preserved': True, 'live_storage_reclaimed': False,
-                        'remote_outcomes_verified': False}
-    finally:
-        lock.release()
+    with verified_snapshot(archive, password) as (snapshot_path, key, receipt):
+        lock = StateDirectoryLock(database)
+        lock.acquire()
+        try:
+            with closing(sqlite3.connect(snapshot_path.as_uri() + '?mode=ro', uri=True)) as snapshot, closing(sqlite3.connect(database.as_uri() + '?mode=rw', uri=True)) as db:
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    if not hmac.compare_digest(key, EngineeringCipher.key(db)):
+                        raise ValueError('Backup encryption key does not belong to this Gateway')
+                    def identity(connection):
+                        row = connection.execute("SELECT value FROM gateway_installation WHERE key='gateway_id'").fetchone()
+                        return row[0] if row else None
+                    archive_identity = identity(snapshot)
+                    if not archive_identity or archive_identity != identity(db):
+                        raise ValueError('Backup installation identity does not match this Gateway')
+                    history_schema(db)
+                    before = history_capacity(db)
+                    if before['retained'] > ENGINEERING_RETAINED_HISTORY_LIMIT:
+                        raise ValueError('Retained history exceeds the supported registration bound')
+                    columns = 'id,principal,request_id,request_digest,state,revision,next_at,lease,data'
+                    candidates = db.execute('SELECT ' + columns + " FROM engineering_jobs j WHERE "
+                        "j.state IN ('COMPLETED','CANCELLED','FAILED') AND j.lease IS NULL AND NOT (" + _CREDITED + ') ORDER BY j.id')
+                    credited = skipped = 0
+                    for row in candidates:
+                        saved = snapshot.execute('SELECT ' + columns + ' FROM engineering_jobs WHERE id=?', (row[0],)).fetchone()
+                        if saved != row:
+                            skipped += 1
+                            continue
+                        db.execute('INSERT INTO engineering_history_archives VALUES(?,?,?,?,?,?,?) '
+                                   'ON CONFLICT(job_id) DO UPDATE SET principal=excluded.principal, '
+                                   'request_digest=excluded.request_digest,state=excluded.state,revision=excluded.revision, '
+                                   'archive_sha256=excluded.archive_sha256,registered_at=excluded.registered_at',
+                                   (row[0], row[1], row[3], row[4], row[5], receipt['database_sha256'], time.time()))
+                        credited += 1
+                    after = history_capacity(db)
+                    if after['retained'] != before['retained'] or after['credited'] - before['credited'] != credited:
+                        raise ValueError('Archive registration accounting changed')
+                    return {'schema': 'gateway.engineering-history-registration.v1',
+                            'archive_authenticated': True, 'sqlite_integrity_verified': True,
+                            'database_sha256': receipt['database_sha256'],
+                            'registered_terminal_jobs': credited, 'skipped_unmatched_terminal_jobs': skipped,
+                            'history_before': before, 'history_after': after,
+                            'retained_record_ceiling': ENGINEERING_RETAINED_HISTORY_LIMIT,
+                            'source_records_preserved': True, 'live_storage_reclaimed': False,
+                            'remote_outcomes_verified': False}
+        finally:
+            lock.release()
 
 
 def restore(archive, directory, password):
     directory = Path(directory)
     if directory.exists() or directory.is_symlink():
         raise ValueError('Restore requires a new destination directory and a stopped gateway')
-    binary, key = _read_archive(archive, password)
-    _snapshot_receipt(binary)
-    # Complete DB/key pairing is exposed only after both private files have been written.
-    with tempfile.TemporaryDirectory(prefix='.engineering-restore-', dir=directory.parent) as staging:
-        for name, value in (('jobs.db', binary), ('jobs.engineering.key', key)):
-            descriptor = os.open(Path(staging) / name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(descriptor, 'wb') as stream:
-                stream.write(value)
-                stream.flush()
-                os.fsync(stream.fileno())
-        os.rename(staging, directory)
+    from v14.engineering_archive_stream import sync_directory
+    with verified_snapshot(archive, password) as (snapshot_path, key, _receipt):
+        # DB and key become visible together only after authentication and both fsyncs.
+        with tempfile.TemporaryDirectory(prefix='.engineering-restore-', dir=directory.parent) as staging:
+            target = Path(staging) / 'jobs.db'
+            descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(descriptor, 'wb') as output, snapshot_path.open('rb') as source:
+                shutil.copyfileobj(source, output, 1024 * 1024)
+                output.flush()
+                os.fsync(output.fileno())
+            descriptor = os.open(Path(staging) / 'jobs.engineering.key', os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(descriptor, 'wb') as output:
+                output.write(key)
+                output.flush()
+                os.fsync(output.fileno())
+            sync_directory(staging)
+            os.rename(staging, directory)
+            sync_directory(directory.parent)
     return directory / 'jobs.db'
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('backup', 'verify', 'register', 'restore'))
+    parser.add_argument('action', choices=('backup', 'verify', 'register', 'compact', 'restore'))
     parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path, nargs='?')
     args = parser.parse_args()
     if (args.action == 'verify') != (args.destination is None):
-        parser.error('verify takes only an archive; backup, register and restore require a destination')
+        parser.error('verify takes only an archive; backup, register, compact and restore require a destination')
     password = getpass.getpass('Backup password: ')
     if args.action == 'backup':
         if password != getpass.getpass('Confirm backup password: '):
@@ -255,6 +278,9 @@ def main():
         backup(args.source, args.destination, password)
     elif args.action == 'verify':
         print(json.dumps(verify(args.source, password), indent=2))
+    elif args.action == 'compact':
+        from v14.engineering_cold_history import compact
+        print(json.dumps(compact(args.source, args.destination, password), indent=2))
     elif args.action == 'register':
         print(json.dumps(register_history_archive(args.source, args.destination, password), indent=2))
     else:

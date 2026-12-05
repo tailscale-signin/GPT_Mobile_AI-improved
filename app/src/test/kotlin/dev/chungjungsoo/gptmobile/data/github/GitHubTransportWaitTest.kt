@@ -24,6 +24,32 @@ class GitHubTransportWaitTest {
     private fun plan(receipts: Map<String, JsonObject>, now: Long = 1000) = GitHubTransportWait.plan(binding, tools, receipts, now, 60_000)
     private fun checkpoint(plan: GitHubTransportWait.Plan, outputContinuations: Int = 0) = GitHubTransportWait.checkpoint(plan, "original-tool-turn", "c".repeat(64), "run", 7, outputContinuations)
 
+    @Test fun durableWakeCannotOutliveOrRenewThePhysicalRetryDeadline() {
+        val source = failure(retry = 7000)
+        val execution = source.getValue("execution") as JsonObject
+        fun receipt(deadline: JsonPrimitive?) = JsonObject(
+            source + (
+                "execution" to JsonObject(
+                    execution + (
+                        "retry_allowance" to JsonObject(
+                            mapOf("retries_remaining" to JsonPrimitive(1)) + listOfNotNull(deadline?.let { "deadline_ms" to it }).toMap()
+                        )
+                        )
+                )
+                )
+        )
+        val receipts = mapOf("first" to receipt(JsonPrimitive(8000)))
+        val plan = requireNotNull(plan(receipts))
+        assertEquals(8000L, plan.taskDeadlineMillis)
+        val saved = checkpoint(plan)
+        assertEquals(GitHubTransportWait.Resume.Ready(plan.call), GitHubTransportWait.resume(saved, binding, tools, receipts, 7000))
+        assertEquals(GitHubTransportWait.Resume.Blocked("TASK_DEADLINE"), GitHubTransportWait.resume(saved, binding, tools, receipts, 8000))
+        assertNull(plan(receipts, now = 8000))
+        for (deadline in listOf(null, JsonPrimitive("8000"), JsonPrimitive(-1), JsonPrimitive(7000))) {
+            assertNull(plan(mapOf("first" to receipt(deadline))))
+        }
+    }
+
     @Test fun outputContinuationAllowanceIsBoundedAndCannotDisappearAcrossTransportWake() {
         val receipts = mapOf("first" to failure())
         val plan = requireNotNull(plan(receipts))

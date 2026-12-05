@@ -10,6 +10,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -19,7 +21,8 @@ internal data class ToolBatchNode(
     val call: ProviderEvent.ToolCall,
     val dependencies: Set<String>,
     val parallelRead: Boolean,
-    val failureDependencies: Set<String> = dependencies
+    val failureDependencies: Set<String> = dependencies,
+    val schedulingLane: String = "default"
 )
 
 data class ToolBatchProgress(val completed: Int, val total: Int, val active: Int, val failed: Int, val concurrency: Int, val elapsedMillis: Long) {
@@ -88,7 +91,7 @@ internal fun planIntelligentBatch(calls: List<ProviderEvent.ToolCall>, tools: Ma
             }
         }
         // Preserve ordering even for reads that carry their own target.
-        nodes += ToolBatchNode(call, dependencies, read, required)
+        nodes += ToolBatchNode(call, dependencies, read, required, toolExecutionLane(call, tool))
         if (initialContext) firstContext = call
         if (!read) {
             barrier = call.callId
@@ -259,6 +262,38 @@ internal class AdaptiveBatchWindow(maximum: Int) {
     var concurrency = minOf(5, this.maximum)
         private set
     private var healthy = 0
+    private data class Lane(var concurrency: Int, var healthy: Int = 0, var latency: Double = 0.0, var samples: Int = 0)
+    private val lanes = linkedMapOf<String, Lane>()
+    private fun lane(key: String): Lane = lanes.getOrPut(key) {
+        if (lanes.size >= 128) lanes.remove(lanes.keys.first())
+        Lane(minOf(5, maximum))
+    }
+
+    fun capacity(key: String): Int = if (key == "default") concurrency else lane(key).concurrency
+
+    fun observe(key: String, result: AgentToolResult, elapsedMillis: Long) {
+        if (result.sharedResult) return
+        val state = lane(key)
+        val congestion = result.errorCode in setOf(
+            "GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_SERVER", "GITHUB_RATE_LIMITED", "RATE_LIMITED",
+            "PROVIDER_RATE_LIMITED", "SERVICE_UNAVAILABLE", "NETWORK_TIMEOUT", "READ_DEADLINE", "TIMEOUT"
+        )
+        // Invalid arguments, authorization denials and domain failures say nothing
+        // about service capacity. They cannot slow unrelated reads or train latency.
+        if ((!result.dispatched || result.isError) && !congestion) return
+        val slow = state.samples >= 3 && elapsedMillis > maxOf(2_000.0, state.latency * 3)
+        if (congestion || slow) {
+            state.concurrency = maxOf(1, state.concurrency / 2)
+            state.healthy = 0
+        } else if (++state.healthy >= state.concurrency) {
+            state.concurrency = minOf(maximum, state.concurrency + 1)
+            state.healthy = 0
+        }
+        if (!result.isError) {
+            state.latency = if (state.samples++ == 0) elapsedMillis.toDouble() else state.latency * .8 + elapsedMillis * .2
+        }
+        if (key == "default") concurrency = state.concurrency
+    }
     fun observe(failed: Boolean, elapsedMillis: Long) {
         if (failed || elapsedMillis >= 15_000) {
             concurrency = maxOf(1, concurrency / 2)
@@ -268,6 +303,26 @@ internal class AdaptiveBatchWindow(maximum: Int) {
             healthy = 0
         }
     }
+}
+
+/** Alias identity comes from the admitted tool; endpoint partitioning grants no authority. */
+internal fun toolExecutionLane(call: ProviderEvent.ToolCall, tool: AgentTool?): String {
+    val admitted = tool?.definition?.name ?: return "unknown"
+    val family = GitHubOperationTool.operationName(admitted)
+    if (family != null || admitted == "github") {
+        return "github:${admitted.substringAfter("__", "native")}:${family ?: "native"}"
+    }
+    if (admitted == "read_url") {
+        val host = runCatching { java.net.URI((call.arguments["url"] as? JsonPrimitive)?.content.orEmpty()).host?.lowercase() }.getOrNull()
+        return "read_url:${host.orEmpty().take(253)}"
+    }
+    return admitted
+}
+
+/** Bound all live agent runs as well as each profile's own window. */
+private object ToolExecutionCapacity {
+    private val permits = Semaphore(20)
+    suspend fun <T> run(block: suspend () -> T): T = permits.withPermit { block() }
 }
 
 /** Completion callbacks run on the collecting coroutine, never concurrently in child workers. */
@@ -294,7 +349,7 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
         data class Completion(val node: ToolBatchNode, val result: AgentToolResult, val elapsed: Long)
         val receipts = restored.filterKeys { it in ids }.toMutableMap()
         val pending = nodes.filterNot { it.call.callId in receipts }.toMutableList()
-        val active = hashSetOf<String>()
+        val active = linkedMapOf<String, String>()
         val channel = Channel<Completion>(window.maximum)
         val started = now()
         suspend fun report() = progress(ToolBatchProgress(receipts.size, nodes.size, active.size, receipts.values.count { it.isError }, window.concurrency, (now() - started).coerceAtLeast(0)))
@@ -311,13 +366,16 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
                         completed(node.call, result)
                         continue
                     }
-                    if (active.size >= window.concurrency || active.any { it in barriers } || !node.parallelRead && active.isNotEmpty()) continue
+                    if (active.size >= window.maximum || active.values.count { it == node.schedulingLane } >= window.capacity(node.schedulingLane) || active.keys.any { it in barriers } || !node.parallelRead && active.isNotEmpty()) continue
                     pending.remove(node)
-                    active += node.call.callId
+                    active[node.call.callId] = node.schedulingLane
                     launch {
                         try {
-                            val start = now()
-                            channel.send(Completion(node, dispatch(node.call), (now() - start).coerceAtLeast(0)))
+                            val completion = ToolExecutionCapacity.run {
+                                val start = now()
+                                Completion(node, dispatch(node.call), (now() - start).coerceAtLeast(0))
+                            }
+                            channel.send(completion)
                         } catch (cancelled: CancellationException) {
                             // A child cancelling itself does not cancel a coroutineScope.
                             // End the collector too; it cannot wait for this receipt.
@@ -333,9 +391,9 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
                     break
                 }
                 val next = channel.receive()
-                active -= next.node.call.callId
+                active.remove(next.node.call.callId)
                 receipts[next.node.call.callId] = next.result
-                if (next.node.parallelRead && !next.result.sharedResult) window.observe(next.result.isError, next.elapsed)
+                if (next.node.parallelRead) window.observe(next.node.schedulingLane, next.result, next.elapsed)
                 completed(next.node.call, next.result)
                 report()
             }

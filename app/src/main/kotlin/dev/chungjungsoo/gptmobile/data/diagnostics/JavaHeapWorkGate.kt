@@ -23,11 +23,27 @@ object JavaHeapWorkGate {
     private val permits = Semaphore(capacity)
     private val sequence = AtomicLong()
     private val operations = ConcurrentHashMap<Long, String>()
+    private val reservations = HeapReservations()
     private val preparationMemory = IntelligencePreparationMemory()
+
+    @Volatile private var systemObservation: Pair<Long, Long>? = null
+
+    val reservedBytes: Long get() = reservations.reservedBytes
+
+    /** Native admission supplies fresh system headroom; Java parsing shares that ceiling. */
+    fun observeSystemHeadroom(availableBytes: Long) {
+        systemObservation = availableBytes.coerceAtLeast(0) to System.nanoTime()
+    }
 
     val activeOperations: String get() = operations.values.sorted().joinToString(",")
     val headroomBytes: Long get() = (runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())).coerceAtLeast(0)
-    internal val preparationAllowed: Boolean get() = preparationMemory.available(DiagnosticExportMemory.sample())
+    private val availableHeadroomBytes: Long get() {
+        val system = systemObservation?.takeIf { System.nanoTime() - it.second in 0..5_000_000_000L }?.first
+        return minOf(headroomBytes, system ?: Long.MAX_VALUE)
+    }
+    internal val preparationAllowed: Boolean get() = preparationMemory.available(
+        DiagnosticExportMemory.sample().copy(javaHeadroomBytes = (availableHeadroomBytes - reservedBytes).coerceAtLeast(0))
+    )
 
     /** Background source work shares the same capacity as parsing and diagnostic exports. */
     internal fun tryPreparation(available: () -> Boolean): PreparationLease? {
@@ -36,7 +52,17 @@ object JavaHeapWorkGate {
             permits.release()
             return null
         }
-        return PreparationLease(lease("repository_preparation", 1))
+        val allocation = maxOf(16 * MIB, runtime.maxMemory() / 8)
+        if (!reservations.tryAcquire(allocation, availableHeadroomBytes, 16 * MIB)) {
+            permits.release()
+            return null
+        }
+        if (!available() || !preparationAllowed) {
+            reservations.release(allocation)
+            permits.release()
+            return null
+        }
+        return PreparationLease(lease("repository_preparation", 1, allocation))
     }
 
     internal class PreparationLease(private val capacity: AutoCloseable) : AutoCloseable {
@@ -81,39 +107,68 @@ object JavaHeapWorkGate {
         return lease(operation, acquired)
     }
 
-    private fun lease(operation: String, count: Int): AutoCloseable {
+    private fun lease(operation: String, count: Int, allocation: Long = 0): AutoCloseable {
         val id = sequence.incrementAndGet()
         operations[id] = operation.take(96)
         val held = AtomicBoolean(true)
         return AutoCloseable {
             if (held.compareAndSet(true, false)) {
                 operations.remove(id)
+                reservations.release(allocation)
                 repeat(count) { permits.release() }
             }
         }
     }
 
-    suspend fun <T> run(operation: String, minimumHeadroomBytes: Long? = null, block: suspend () -> T): T {
-        // A reader can invoke an extractor without acquiring the same permit twice.
-        if (currentCoroutineContext()[Permit] != null) return block()
-        return permits.withPermit {
+    suspend fun <T> run(operation: String, minimumHeadroomBytes: Long? = null, estimatedAllocationBytes: Long? = null, block: suspend () -> T): T {
+        suspend fun reserved(): T {
             currentCoroutineContext().ensureActive()
             val required = minimumHeadroomBytes?.coerceAtLeast(MIB) ?: maxOf(16 * MIB, runtime.maxMemory() / 8)
-            // A short suspended grace period lets an in-flight young/compacting GC
-            // release memory before an otherwise safe, replayable read is rejected.
-            if (!awaitJavaHeapHeadroom(required, headroom = { headroomBytes })) throw JavaHeapWorkDeferred()
+            val allocation = estimatedAllocationBytes?.coerceAtLeast(MIB) ?: required
+            var admitted = false
+            for (attempt in 0..8) {
+                currentCoroutineContext().ensureActive()
+                val available = availableHeadroomBytes
+                admitted = available >= required && reservations.tryAcquire(allocation, available, 16 * MIB)
+                if (admitted) break
+                if (attempt < 8) delay(25)
+            }
+            if (!admitted) throw JavaHeapWorkDeferred()
             val id = sequence.incrementAndGet()
             operations[id] = operation.take(96)
-            try {
+            return try {
                 withContext(Permit()) { block() }
             } finally {
                 operations.remove(id)
+                reservations.release(allocation)
             }
         }
+        // Nested parsing retains its parent's allocation and reserves only its
+        // own additional working set without acquiring a second execution slot.
+        return if (currentCoroutineContext()[Permit] != null) reserved() else permits.withPermit { reserved() }
     }
 
     private class Permit : AbstractCoroutineContextElement(Key) {
         companion object Key : CoroutineContext.Key<Permit>
+    }
+}
+
+internal class HeapReservations {
+    var reservedBytes: Long = 0
+        @Synchronized get
+        private set
+
+    @Synchronized fun tryAcquire(bytes: Long, availableBytes: Long, reserveBytes: Long): Boolean {
+        require(bytes >= 0 && reserveBytes >= 0)
+        val usable = (availableBytes - reserveBytes).coerceAtLeast(0)
+        if (bytes > usable || reservedBytes > usable - bytes) return false
+        reservedBytes += bytes
+        return true
+    }
+
+    @Synchronized fun release(bytes: Long) {
+        require(bytes in 0..reservedBytes)
+        reservedBytes -= bytes
     }
 }
 

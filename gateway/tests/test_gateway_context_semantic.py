@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -89,7 +90,10 @@ class ContextSemanticTests(unittest.TestCase):
         self.environment.start()
         self.addCleanup(self.environment.stop)
         self.cache = CacheStore(self.root / 'engineering.sqlite3')
-        self.scheduler = FairInferenceScheduler(1)
+        self.scheduler = FairInferenceScheduler(1, memory=lambda: {'host': {
+            'origin': 'MEASURED', 'available_bytes': 256 * 1024 * 1024,
+            'reserve_bytes': 16 * 1024 * 1024, 'observed_monotonic': time.monotonic()},
+            'backend': {'origin': 'UNKNOWN'}})
         self.engineering = SimpleNamespace(memory=EngineeringMemory(self.cache, SimpleNamespace()), scheduler=self.scheduler)
         self.run = {'id': 'frozen-run', 'request': request(), 'provenance': {'executionIdentity': 'selected-route'}}
         self.cancelled = threading.Event()
@@ -219,6 +223,16 @@ class ContextSemanticTests(unittest.TestCase):
         self.assertEqual(0, self.scheduler.snapshot()['active'])
         with closing(sqlite3.connect(self.cache.path)) as db:
             self.assertEqual(0, db.execute('SELECT COUNT(*) FROM engineering_embedding_cache').fetchone()[0])
+
+    def test_unmeasured_host_headroom_falls_back_without_encoder_dispatch(self):
+        self.scheduler.memory = lambda: {'host': {'origin': 'UNKNOWN'}, 'backend': {'origin': 'UNKNOWN'}}
+        with patch.object(context_semantic, 'QUEUE_SECONDS', .01), patch('requests.Session.post') as network:
+            _, receipt = context_experiment.prepare(self.task, 'SEMANTIC', 12000, semantic_ranker=self.ranker())
+        network.assert_not_called()
+        self.assertEqual('LEXICAL_FALLBACK', receipt['retrievalMode'])
+        self.assertEqual({'LOCAL_CAPACITY_UNAVAILABLE'}, {probe['status'] for probe in receipt['semanticPreparation']})
+        self.assertEqual(0, self.cache.transactions)
+        self.assertEqual(0, self.scheduler.snapshot()['active'])
 
     def test_no_valid_ranking_is_lexical_fallback(self):
         for result in (None, {}, {'not-a-selected-range': 1.0}, {'a': float('nan')}):

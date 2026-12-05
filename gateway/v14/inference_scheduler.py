@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextvars
+import copy
 import threading
 import time
 import uuid
@@ -26,6 +27,7 @@ class Ticket:
     memory_bytes: int
     memory_reservation: dict | None = None
     state: str = 'QUEUED'
+    bypasses: int = 0
 
 
 class FairInferenceScheduler:
@@ -87,7 +89,7 @@ class FairInferenceScheduler:
             required = ticket.memory_bytes + sum(value.memory_bytes for value in active)
             if required + host.get('reserve_bytes', 0) > host['available_bytes']:
                 return False
-        elif active:
+        elif active or ticket.memory_bytes:
             return False
         reservations = [value.memory_reservation or {} for value in active] + [ticket.memory_reservation or {}]
         if any(value.get('backend_origin') != 'QUALIFIED_RUNTIME_MEASUREMENT' or not integer(value.get('backend_bytes')) for value in reservations):
@@ -95,24 +97,47 @@ class FairInferenceScheduler:
         current = reservations[-1]
         if current.get('memory_domain') == 'HOST' and measured_host:
             if any(value.get('memory_domain') != 'HOST' for value in reservations):
-                return not active
+                return False
             required = sum(value['backend_bytes'] for value in reservations) + ticket.memory_bytes + sum(value.memory_bytes for value in active)
             return required + host.get('reserve_bytes', 0) <= host['available_bytes']
-        matching = ('backend_endpoint_identity', 'requested_model_id', 'profile_digest')
-        if (current.get('memory_domain') != 'DEVICE' or not self._measured(backend)
-                or any(backend.get(key) != current.get(key) or current.get(key) is None for key in matching)
-                or any(any(value.get(key) != current.get(key) for key in matching) for value in reservations)):
-            return not active
+        if not self._device_observed(backend, reservations):
+            # A known device requirement needs its own fresh, bound headroom,
+            # including the first request with a zero-byte host allocation.
+            return False
         return sum(value['backend_bytes'] for value in reservations) + backend.get('reserve_bytes', 0) <= backend['available_bytes']
+
+    def _device_observed(self, backend, reservations):
+        matching = ('backend_endpoint_identity', 'requested_model_id', 'profile_digest')
+        if not reservations or not self._measured(backend):
+            return False
+        current = reservations[-1]
+        return (all(value.get('memory_domain') == 'DEVICE' and value.get('backend_origin') == 'QUALIFIED_RUNTIME_MEASUREMENT'
+                    and integer(value.get('backend_bytes')) for value in reservations)
+                and all(current.get(key) is not None and backend.get(key) == current[key] for key in matching)
+                and all(all(value.get(key) == current[key] for key in matching) for value in reservations))
+
+    def _fitting(self):
+        preferred = self._next()
+        if preferred is None or self._memory_available(preferred):
+            return preferred, preferred
+        # Smaller work may fit while a large allocation waits, but aging and a
+        # bounded bypass count reserve its opportunity to make progress.
+        if preferred.bypasses >= self.interactive_burst or self.clock() - preferred.created >= self.background_age_seconds:
+            return preferred, None
+        candidates = list(self.queues[preferred.lane]) + list(self.queues['background' if preferred.lane == 'interactive' else 'interactive'])
+        for candidate in candidates[:8]:
+            if candidate is not preferred and self._memory_available(candidate):
+                return preferred, candidate
+        return preferred, None
 
     def acquire(self, mode, *, byte_length=0, tokens=0, memory_bytes=0, memory_reservation=None, timeout=20,
                 cancelled=lambda: False, progress=lambda value: None, validate=lambda: None):
         lane = 'background' if str(mode).lower() in {'background', 'long', 'review'} else 'interactive'
-        if any(type(value) is not int or value < 0 for value in (byte_length, tokens, memory_bytes)):
+        if any(not integer(value) for value in (byte_length, tokens, memory_bytes)):
             raise ValueError('Invalid inference reservation')
         if memory_reservation is not None and (not isinstance(memory_reservation, dict) or memory_reservation.get('host_bytes') != memory_bytes):
             raise ValueError('Invalid inference memory reservation')
-        ticket = Ticket(uuid.uuid4().hex, lane, self.clock(), byte_length, tokens, memory_bytes, memory_reservation)
+        ticket = Ticket(uuid.uuid4().hex, lane, self.clock(), byte_length, tokens, memory_bytes, copy.deepcopy(memory_reservation))
         deadline = ticket.created + timeout
         with self.condition:
             queued = list(self.queues['interactive']) + list(self.queues['background'])
@@ -140,10 +165,12 @@ class FairInferenceScheduler:
                         raise InterruptedError('Inference cancelled while queued; no model request was sent')
                     if self.clock() >= deadline:
                         raise TimeoutError('The selected backend inference queue deadline expired')
-                    slot_ready = len(self.active) < self.slots and self._next() is ticket
-                    memory_ready = self._memory_available(ticket) if slot_ready else False
-                    if slot_ready and memory_ready:
-                        self.queues[lane].popleft()
+                    preferred, selected = self._fitting() if len(self.active) < self.slots else (None, None)
+                    slot_ready, memory_ready = preferred is ticket, selected is ticket
+                    if selected is ticket:
+                        if preferred is not ticket:
+                            preferred.bypasses += 1
+                        self.queues[lane].remove(ticket)
                         ticket.state = 'PREFLIGHT'
                         self.active[ticket.id] = ticket
                         self.burst = self.burst + 1 if lane == 'interactive' else 0
@@ -185,7 +212,7 @@ class FairInferenceScheduler:
                 raise ExecutionBindingError('INFERENCE_LEASE_UNAVAILABLE', 'The model admission lease is no longer active.')
             prior_bytes, prior = ticket.memory_bytes, ticket.memory_reservation
             self.active.pop(ticket.id)
-            ticket.memory_bytes, ticket.memory_reservation = reservation['host_bytes'], reservation
+            ticket.memory_bytes, ticket.memory_reservation = reservation['host_bytes'], copy.deepcopy(reservation)
             try:
                 if not self._memory_available(ticket):
                     error = ExecutionBindingError('INFERENCE_MEMORY_PRESSURE',
@@ -209,12 +236,14 @@ class FairInferenceScheduler:
         with self.condition:
             queued = list(self.queues['interactive']) + list(self.queues['background'])
             observed = self._observation()
-            host, backend = self._measured(observed.get('host')), self._measured(observed.get('backend'))
-            memory_status = 'HOST_' + ('MEASURED' if host else 'UNKNOWN') + '_BACKEND_' + ('MEASURED' if backend else 'UNKNOWN')
             allocations = [value.memory_reservation or {} for value in self.active.values()]
+            host = self._measured(observed.get('host'))
+            backend = self._device_observed(observed.get('backend'), allocations)
+            memory_status = 'HOST_' + ('MEASURED' if host else 'UNKNOWN') + '_BACKEND_' + ('MEASURED' if backend else 'UNKNOWN')
             return {'schema_version': 1, 'qualified_slots': self.slots, 'active': len(self.active),
                     'queued': len(queued), 'queued_bytes': sum(value.byte_length for value in queued),
                     'queued_tokens': sum(value.tokens for value in queued),
+                    'reserved_memory_bytes': sum(value.memory_bytes for value in self.active.values()),
                     'active_states': [value.state for value in self.active.values()],
                     'completed': self.completed, 'cancelled_before_dispatch': self.cancelled,
                     'rejected': self.rejected, 'memory_observation': memory_status,

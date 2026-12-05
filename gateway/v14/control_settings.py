@@ -1,5 +1,6 @@
 """Local-only runtime activation for settings owned by the Windows supervisor."""
 import asyncio
+from v14.execution_lanes import control_call
 import json
 import os
 from pathlib import Path
@@ -195,13 +196,13 @@ def install_control_settings(app, runtime, state, engineering, config):
                     body = json.loads(raw)
                 except (ValueError, UnicodeError):
                     return JSONResponse({'error': {'code': 'invalid_cancel_command'}}, status_code=400)
-                result = await asyncio.to_thread(retained_controls.cancel, job_id, body)
+                result = await control_call(retained_controls.cancel, job_id, body)
             elif command_id is not None:
-                result = await asyncio.to_thread(retained_controls.receipt, job_id, command_id)
+                result = await control_call(retained_controls.receipt, job_id, command_id)
             elif job_id is None:
-                result = await asyncio.to_thread(retained_controls.listing, request.query_params.get('cursor'))
+                result = await control_call(retained_controls.listing, request.query_params.get('cursor'))
             else:
-                result = await asyncio.to_thread(retained_controls.read, job_id)
+                result = await control_call(retained_controls.read, job_id)
             return result if result else JSONResponse({'error': {'code': 'retained_work_not_found'}}, status_code=404)
         except RetainedWorkError as error:
             return JSONResponse({'error': {'code': error.code, 'message': str(error)}}, status_code=error.status)

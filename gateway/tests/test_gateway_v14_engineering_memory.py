@@ -136,14 +136,14 @@ class EngineeringMemoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             restore(archive, self.root / 'restored', 'long private password')
 
-    def test_oversized_backup_is_rejected_before_copy_and_creates_no_archive(self):
+    def test_streaming_disk_bound_is_checked_before_copy_and_creates_no_archive(self):
         self.memory.remember(self.job, 'code', {'content': 'private'})
         archive = self.root / 'oversized.enc'
         before = self.database.read_bytes()
         # The real database has more than one byte; no snapshot should be
         # copied or serialized before this deliberately small limit rejects it.
-        with patch('v14.engineering_backup.LIMIT', 1):
-            with self.assertRaisesRegex(ValueError, 'in-memory bound'):
+        with patch('v14.engineering_archive_stream.MAX_DATABASE_BYTES', 1):
+            with self.assertRaisesRegex(ValueError, 'streaming disk'):
                 backup(self.database, archive, 'long private password')
         self.assertFalse(archive.exists())
         self.assertEqual(before, self.database.read_bytes())

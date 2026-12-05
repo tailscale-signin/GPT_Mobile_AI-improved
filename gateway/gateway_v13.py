@@ -31,6 +31,7 @@ from gateway_security import DeviceAuthentication, current_device, device_store
 from gateway_v13_transport import backend_template_failure, post_chat as v13_post_chat
 from v14.inference_execution import before_physical_dispatch, observe_physical_response, selected_dispatch_headers
 from v14.inference_scheduler import admission_context, bound_invocation
+from v14.state_lock import state_to_thread
 from v14.debug import diagnostic_trace_headers
 from v14.text_delivery import TextDelivery, current_delivery, final_answer, output_started, visible_output
 from gateway_multisearch import plan_searches, run_searches
@@ -2175,16 +2176,21 @@ def get_job_events_after(job_id, sequence):
         if not job:
             return None, []
 
-        events = [
-            dict(event)
-            for event in job.get("_events", [])
-            if int(event.get("sequence", 0) or 0) > sequence
-        ]
+        public = public_gateway_job(job, include_result=False)
+        index = job.get('_committed_event_index')
+        generation = job.get('generation', job_id)
+        if index is None or job.get('_committed_event_generation') != generation or globals().get('gateway_event_notifications') is None:
+            from v14.events import EventCursorIndex
+            index = EventCursorIndex(JOB_EVENT_HISTORY_MAX, job.get('_events', ()))
+            job['_committed_event_index'] = index
+            job['_committed_event_generation'] = generation
+        events, more = index.after(sequence)
+        if more:
+            public['_replay_through_sequence'] = events[-1]['sequence']
+        public['_replay_has_more'] = more
+        public['_replay_inconsistent'] = index.malformed or any(sequence < value <= public.get('_replay_through_sequence', public['last_sequence']) for value in index.duplicates)
+        return public, events
 
-        return (
-            public_gateway_job(job, include_result=False),
-            events,
-        )
 
 
 def get_global_safe_read_generation():
@@ -18422,95 +18428,118 @@ async def gateway_job_events(
         except Exception:
             after_sequence = 0
 
+    from v14.events import EventNotifications, EventObservationFull, reserved_event_response
+    notifications = globals().get('gateway_event_notifications')
+    notification_timeout = JOB_EVENT_STREAM_HEARTBEAT_SECONDS if notifications is not None else 0.5
+    if notifications is None:
+        notifications = EventNotifications()
+    try:
+        subscription = notifications.reserve(job_id)
+    except EventObservationFull:
+        return JSONResponse({'error': {'code': 'gateway_event_capacity', 'retryable': True,
+            'message': 'Gateway event observation capacity is occupied; retry the saved job after the cooldown.'}},
+            status_code=429, headers={'Retry-After': '2'})
+
     async def event_stream():
-        cursor = max(0, int(after_sequence))
+        try:
+            cursor = max(0, int(after_sequence))
+            stream_generation = generation
+            changed = subscription.event
+            yield f"retry: {JOB_EVENT_RETRY_MS}\n\n"
+            last_heartbeat = time.monotonic()
+            while True:
+                changed.clear()
+                if await request.is_disconnected():
+                    return
 
-        yield f"retry: {JOB_EVENT_RETRY_MS}\n\n"
-        last_heartbeat = time.monotonic()
+                job, events = get_job_events_after(
+                    job_id,
+                    cursor,
+                )
 
-        while True:
-            if await request.is_disconnected():
-                return
+                if job is None:
+                    return
 
-            job, events = get_job_events_after(
-                job_id,
-                cursor,
-            )
+                snapshot_builder = globals().get("gateway_replay_snapshot")
+                if snapshot_builder is not None:
+                    snapshot = snapshot_builder(job_id, job, events, cursor, GATEWAY_PROGRESS_PROTOCOL, stream_generation)
+                    if snapshot is not None:
+                        cursor = int(snapshot["sequence"])
+                        stream_generation = snapshot.get('generation')
+                        yield (
+                            f"id: {cursor}\n"
+                            "event: gateway_snapshot\n"
+                            "data: " + json.dumps(snapshot, ensure_ascii=False) + "\n\n"
+                        )
+                        events = []
 
-            if job is None:
-                return
+                for event in events:
+                    sequence = int(
+                        event.get("sequence", cursor)
+                        or cursor
+                    )
+                    cursor = max(cursor, sequence)
+                    event.setdefault("generation", job.get("generation", job_id))
 
-            snapshot_builder = globals().get("gateway_replay_snapshot")
-            if snapshot_builder is not None:
-                snapshot = snapshot_builder(job_id, job, events, cursor, GATEWAY_PROGRESS_PROTOCOL, generation)
-                if snapshot is not None:
-                    cursor = int(snapshot["sequence"])
                     yield (
-                        f"id: {cursor}\n"
-                        "event: gateway_snapshot\n"
-                        "data: " + json.dumps(snapshot, ensure_ascii=False) + "\n\n"
+                        f"id: {sequence}\n"
+                        "event: gateway_progress\n"
+                        "data: "
+                        + json.dumps(
+                            event,
+                            ensure_ascii=False,
+                        )
+                        + "\n\n"
                     )
-                    events = []
 
-            for event in events:
-                sequence = int(
-                    event.get("sequence", cursor)
-                    or cursor
-                )
-                cursor = max(cursor, sequence)
-                event.setdefault("generation", job.get("generation", job_id))
+                status = job.get("status")
 
-                yield (
-                    f"id: {sequence}\n"
-                    "event: gateway_progress\n"
-                    "data: "
-                    + json.dumps(
-                        event,
-                        ensure_ascii=False,
+                if (
+                    status in {"completed", "failed", "cancelled", "canceled", "interrupted"}
+                    and not events
+                ):
+                    terminal = {
+                        "protocol": GATEWAY_PROGRESS_PROTOCOL,
+                        "job_id": job_id,
+                        "generation": job.get("generation", job_id),
+                        "event": "job_terminal",
+                        "status": status,
+                        "stage": job.get("stage"),
+                        "message": job.get("message"),
+                        "sequence": cursor,
+                    }
+
+                    yield (
+                        "event: gateway_terminal\n"
+                        "data: "
+                        + json.dumps(
+                            terminal,
+                            ensure_ascii=False,
+                        )
+                        + "\n\n"
                     )
-                    + "\n\n"
-                )
+                    return
 
-            status = job.get("status")
+                now = time.monotonic()
+                if (
+                    now - last_heartbeat
+                    >= JOB_EVENT_STREAM_HEARTBEAT_SECONDS
+                ):
+                    yield ": gateway-keepalive\n\n"
+                    last_heartbeat = now
 
-            if (
-                status in {"completed", "failed", "cancelled"}
-                and not events
-            ):
-                terminal = {
-                    "protocol": GATEWAY_PROGRESS_PROTOCOL,
-                    "job_id": job_id,
-                    "generation": job.get("generation", job_id),
-                    "event": "job_terminal",
-                    "status": status,
-                    "stage": job.get("stage"),
-                    "message": job.get("message"),
-                    "sequence": cursor,
-                }
+                if job.get('_replay_has_more') or status in {'completed', 'failed', 'cancelled', 'canceled', 'interrupted'}:
+                    continue
+                try:
+                    await asyncio.wait_for(changed.wait(), timeout=notification_timeout)
+                except asyncio.TimeoutError:
+                    pass
 
-                yield (
-                    "event: gateway_terminal\n"
-                    "data: "
-                    + json.dumps(
-                        terminal,
-                        ensure_ascii=False,
-                    )
-                    + "\n\n"
-                )
-                return
+        finally:
+            subscription.close()
 
-            now = time.monotonic()
-            if (
-                now - last_heartbeat
-                >= JOB_EVENT_STREAM_HEARTBEAT_SECONDS
-            ):
-                yield ": gateway-keepalive\n\n"
-                last_heartbeat = now
-
-            await asyncio.sleep(0.5)
-
-    return StreamingResponse(
-        event_stream(),
+    return reserved_event_response(
+        event_stream(), subscription,
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",
@@ -19085,7 +19114,7 @@ async def stream_chat_with_keepalive(
 
         marker = current_delivery.set(delivery)
         try:
-            task = asyncio.create_task(asyncio.to_thread(run_stream_worker))
+            task = asyncio.create_task(state_to_thread(globals().get('gateway_service'), run_stream_worker))
         finally:
             current_delivery.reset(marker)
 
@@ -19733,7 +19762,7 @@ async def chat_completions(
         finish_gateway_job(gateway_job_id, code, value, expected_generation=admitted_generation)
         return code, value
 
-    worker_task = asyncio.create_task(asyncio.to_thread(run_nonstream_worker))
+    worker_task = asyncio.create_task(state_to_thread(globals().get('gateway_service'), run_nonstream_worker))
     worker_entry = {'task': worker_task, 'cancel_event': nonstream_cancel,
         'hard_cancel_event': nonstream_hard_cancel, 'clients': 1, 'orphan_task': None, 'job_mode': classify_job_mode(task_text),
         'created_at': time.time(), 'finished_at': None}
@@ -19779,7 +19808,7 @@ async def chat_completions_alias(
 @app.get("/v1/models")
 async def models():
     try:
-        response = await asyncio.to_thread(
+        response = await state_to_thread(globals().get('gateway_service'),
             http_get,
             f"{LLAMA_BASE}/v1/models",
             timeout=30,
@@ -19821,7 +19850,7 @@ async def models():
 
 async def _llama_models_snapshot():
     try:
-        response = await asyncio.to_thread(
+        response = await state_to_thread(globals().get('gateway_service'),
             http_get,
             f"{LLAMA_BASE}/v1/models",
             timeout=15,
@@ -19976,7 +20005,7 @@ async def proxy_to_llama(
     method = request.method.upper()
 
     try:
-        upstream = await asyncio.to_thread(
+        upstream = await state_to_thread(globals().get('gateway_service'),
             http_request,
             method,
             target,

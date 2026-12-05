@@ -62,6 +62,31 @@ class WorkspaceEvidenceTests(unittest.TestCase):
             'case_results': [{'name': 'test.one', 'status': 'PASSED', 'report_sha256': 'c' * 64}]}
         return self.append(action='check', check_id='check-one', patch_identity='patch', status='PASSED')
 
+    def test_index_ciphertext_alone_prevents_replacing_a_lost_engineering_key(self):
+        from v14.engineering_crypto import EngineeringCipher
+        from v14.workspace_evidence import index
+
+        receipt = dict(action='read', head_sha=self.job['data']['head_sha'], path='src/large.py', start_line=7, end_line=9)
+        receipt['receipt_sha256'] = hashlib.sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
+        # Write through the actual index producer without a separate ledger
+        # payload, so the older ledger guard cannot mask a missing index guard.
+        self.store.tx(lambda db: index(db, self.job, {'workspace_receipt': receipt}, 0, 'retained-receipt'))
+        binding, reference, encrypted = self.store.read(lambda db: db.execute(
+            'SELECT binding,receipt_sha256,metadata FROM engineering_workspace_evidence').fetchone())
+        identity = self.job['id'] + ':workspace-evidence:' + binding + ':' + reference
+        key_path = self.store.read(EngineeringCipher.key_path)
+        original_key = key_path.read_bytes()
+        key_path.unlink()
+        with self.assertRaisesRegex(ValueError, 'key is missing'):
+            self.store.tx(lambda db: EngineeringCipher.encrypt(db, 'new-record', 'new private value'))
+        self.assertFalse(key_path.exists())
+        with self.assertRaisesRegex(ValueError, 'key is missing'):
+            self.store.read(lambda db: EngineeringCipher.decrypt(db, identity, encrypted))
+        key_path.write_bytes(original_key)
+        restored = self.store.read(lambda db: json.loads(EngineeringCipher.decrypt(db, identity, encrypted)))
+        self.assertEqual(receipt['receipt_sha256'], restored['receipt_sha256'])
+        self.assertEqual('src/large.py', restored['path'])
+
     def test_completed_dependency_survives_context_rollover_and_restart_but_revalidates_checks(self):
         workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
             {'id': 'first', 'requirement_ids': ['r1']},

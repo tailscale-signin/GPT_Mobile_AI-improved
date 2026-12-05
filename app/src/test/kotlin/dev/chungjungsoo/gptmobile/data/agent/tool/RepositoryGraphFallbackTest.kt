@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.github.GatewayGraphHttpFailure
+import dev.chungjungsoo.gptmobile.data.github.GatewayGraphUnavailableException
 import java.io.IOException
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
@@ -16,6 +17,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RepositoryGraphFallbackTest {
+    @Test fun wrappedTlsCancellationAndIncompleteCausesDoNotDispatchNativeFallback() = runTest {
+        val cycle = IOException("incomplete cause")
+        cycle.initCause(IOException("wrapped", cycle))
+        val failures = listOf(
+            IOException("wrapped", SSLException("TLS")),
+            GatewayGraphUnavailableException("wrapped transport").apply { initCause(SSLException("TLS")) },
+            IOException("wrapped", CancellationException("cancelled")),
+            cycle
+        )
+        for (failure in failures) {
+            var reads = 0
+            val tool = RepositoryGraphTool("repository_graph", nativeStatus = { call ->
+                reads++
+                AgentToolResult(call, ToolResultContent.Text("native"), false)
+            }) { throw failure }
+            val result = tool.execute("status", JsonObject(mapOf("map_source" to JsonPrimitive("gateway"), "action" to JsonPrimitive("status"))))
+            val body = (result.content as ToolResultContent.Json).value.jsonObject
+            assertTrue(result.isError)
+            assertEquals(0, reads)
+            assertFalse(body.containsKey("native_fallback"))
+            assertFalse(body.containsKey("native_read_alternatives"))
+            assertEquals(JsonPrimitive(false), result.executionReceipt?.get("request_replay_allowed"))
+        }
+    }
+
     @Test fun graphInternalHttp500UsesClosedCodesAndRejectsUntrustedResponseValues() {
         val storage = GatewayGraphHttpFailure.fromResponse(500, null, JsonObject(mapOf("code" to JsonPrimitive("graph_internal_storage_error"))))
         val io = GatewayGraphHttpFailure.fromResponse(500, null, JsonObject(mapOf("code" to JsonPrimitive("graph_internal_io_error"))))

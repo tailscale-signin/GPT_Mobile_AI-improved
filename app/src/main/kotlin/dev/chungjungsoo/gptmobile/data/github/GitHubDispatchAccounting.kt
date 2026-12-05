@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Invocation-local observations. HTTP acceptance is not body delivery or task completion. */
@@ -26,12 +27,22 @@ internal class GitHubDispatchAccounting(
         require(maxReadRequests == null || maxReadRequests in 1..128)
     }
     companion object Key : CoroutineContext.Key<GitHubDispatchAccounting> {
-        suspend fun started(mutation: Boolean, path: String? = null): String? {
+        suspend fun started(mutation: Boolean, path: String? = null, retryTarget: String? = path): String? {
             val context = currentCoroutineContext()
-            return context[Key]?.start(mutation, path, context[GitHubReadRetry.Scope])
+            val retry = context[GitHubReadRetry.Scope]
+            val allowance = context[GitHubRetryAllowance.OperationScope]
+            context[Key]?.let { return it.start(mutation, path, retry, retryTarget, allowance) }
+            if (!mutation && retryTarget != null) {
+                val claim = allowance?.claim(retryTarget)
+                if (retry != null) return UUID.randomUUID().toString().also { retry.started(it, retryTarget, claim) }
+            }
+            return null
         }
-        suspend fun responded(mutation: Boolean, status: Int, requestId: String? = null, serverRequestId: String? = null, expectedAbsence: Boolean = false, apiObservation: JsonObject? = null) =
-            currentCoroutineContext()[Key]?.response(mutation, status, requestId, serverRequestId, expectedAbsence, apiObservation)
+        suspend fun responded(mutation: Boolean, status: Int, requestId: String? = null, serverRequestId: String? = null, expectedAbsence: Boolean = false, apiObservation: JsonObject? = null) {
+            val context = currentCoroutineContext()
+            if (!mutation) context[GitHubReadRetry.Scope]?.observed(requestId, status)
+            context[Key]?.response(mutation, status, requestId, serverRequestId, expectedAbsence, apiObservation)
+        }
         suspend fun contract(requestId: String?, assessment: JsonObject) = currentCoroutineContext()[Key]?.recordContract(requestId, assessment)
         suspend fun locallyRejected(requestId: String?) = currentCoroutineContext()[Key]?.localRejection(requestId)
         suspend fun cached(observedAt: Long?, immutable: Boolean = false) = currentCoroutineContext()[Key]?.cache(observedAt, immutable)
@@ -70,10 +81,15 @@ internal class GitHubDispatchAccounting(
     private var oldestCacheObservation: Long? = null
     private var oldestImmutableObservation: Long? = null
     private var terminalRecorded = false
+    private var retryAllowance: GitHubRetryAllowance.OperationScope? = null
     private val freshnessObservations = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
     private var omittedFreshnessObservations = 0
     private val apiObservations = linkedMapOf<String, JsonObject>()
     private var omittedApiObservations = 0
+
+    @Synchronized internal fun bindRetryAllowance(allowance: GitHubRetryAllowance.OperationScope?) {
+        if (allowance != null) retryAllowance = allowance
+    }
 
     @Synchronized private fun recordContract(requestId: String?, assessment: JsonObject) {
         val previous = apiObservations[requestId] ?: return
@@ -110,9 +126,14 @@ internal class GitHubDispatchAccounting(
         }
     }
 
-    @Synchronized private fun start(mutation: Boolean, path: String?, readRetry: GitHubReadRetry.Scope?): String {
+    @Synchronized private fun start(mutation: Boolean, path: String?, readRetry: GitHubReadRetry.Scope?, retryTarget: String?, allowance: GitHubRetryAllowance.OperationScope?): String {
+        if (!mutation && allowance != null) retryAllowance = allowance
         if (!mutation && maxReadRequests != null && reads >= maxReadRequests) throw GitHubReadRequestBudgetExceeded()
+        // Check the invocation's local budget first, then persist intent before
+        // permitting the physical request. Unanswered sends retain their debt.
+        val claim = if (!mutation && retryTarget != null) allowance?.claim(retryTarget) else null
         val requestId = "$invocationId:${++sequence}"
+        if (!mutation && retryTarget != null) readRetry?.started(requestId, retryTarget, claim)
         val route = path?.substringBefore('?').orEmpty()
         val endpoint = when {
             "/protection" in route -> "BRANCH_PROTECTION"
@@ -285,6 +306,8 @@ internal class GitHubDispatchAccounting(
     }
 
     @Synchronized fun finish(candidate: AgentToolResult, mutation: Boolean): AgentToolResult {
+        val allowance = retryAllowance?.let { runCatching { it.receipt() }.getOrNull() }
+            ?: candidate.executionReceipt?.get("retry_allowance") as? JsonObject
         val liveObserved = reads > 0 && readResponses + recoveredReadRequests == reads && observationMismatches == 0
         val result = if (forceLiveReads && !mutation && !candidate.isError && !liveObserved) {
             candidate.copy(
@@ -429,7 +452,12 @@ internal class GitHubDispatchAccounting(
                     }
                 }
                 issueContinuationFields(result, phase)?.forEach { (key, value) -> put(key, value) }
-                result.executionReceipt?.get("retry_not_before_ms")?.let { put("retry_not_before_ms", it) }
+                (allowance ?: result.executionReceipt?.get("retry_allowance"))?.let { put("retry_allowance", it) }
+                val notBefore = maxOf(
+                    (allowance?.get("retry_not_before_ms") as? JsonPrimitive)?.longOrNull ?: 0,
+                    (result.executionReceipt?.get("retry_not_before_ms") as? JsonPrimitive)?.longOrNull ?: 0
+                )
+                if (notBefore > 0) put("retry_not_before_ms", notBefore)
                 for (key in listOf(
                     "github_transport_kind", "github_transport_wait_ms", "cause_types", "exception_fingerprint",
                     "github_cooldown_resource", "github_cooldown_basis", "github_cooldown_delay_ms", "github_cooldown_deadline_ms",

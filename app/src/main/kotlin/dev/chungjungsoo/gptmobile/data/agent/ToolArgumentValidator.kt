@@ -13,7 +13,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -781,119 +780,6 @@ internal object ToolArgumentValidator {
         return SelectorProblem(field, value == null, if (issue) "ISSUE_SELECTOR_REQUIRED" else "PR_SELECTOR_REQUIRED", if (issue) "OBSERVED_GITHUB_ISSUE" else "OBSERVED_GITHUB_PR")
     }
 
-    private fun discriminatorScore(value: JsonElement, option: JsonObject): Int {
-        if (value !is JsonObject) return 0
-        val properties = option["properties"] as? JsonObject ?: return 0
-        var score = 0
-        for ((key, raw) in properties) {
-            val constraint = raw as? JsonObject ?: continue
-            val actual = value[key] ?: continue
-            val expected = constraint["const"]
-            val choices = constraint["enum"] as? JsonArray
-            if (expected != null && actual != expected || choices != null && actual !in choices) return -1
-            if (expected != null || choices != null) score++
-        }
-        // With no action, prefer the advertised default branch over cursor-only discovery.
-        if ("action" !in value &&
-            "action" in properties &&
-            (option["required"] as? JsonArray)?.contains(JsonPrimitive("action")) != true
-        ) {
-            score++
-        }
-        return score
-    }
-
-    private fun validate(value: JsonElement, schema: JsonObject, path: String, depth: Int, classes: MutableSet<String>? = null): List<String> {
-        if (depth > 24) {
-            classes?.add("COMPOSITE_CONSTRAINT")
-            return listOf("$path: schema nesting exceeds validation limit")
-        }
-        val errors = mutableListOf<String>()
-        fun invalid(message: String, kind: String) {
-            errors += message
-            classes?.add(kind)
-        }
-        fun matches(type: String): Boolean = when (type) {
-            "object" -> value is JsonObject
-            "array" -> value is JsonArray
-            "string" -> value is JsonPrimitive && value.isString
-            "integer" -> value is JsonPrimitive && !value.isString && value.content.toBigDecimalOrNull()?.let { it.stripTrailingZeros().scale() <= 0 } == true
-            "number" -> value is JsonPrimitive && !value.isString && value.content.toBigDecimalOrNull() != null
-            "boolean" -> value is JsonPrimitive && !value.isString && value.booleanOrNull != null
-            "null" -> value == JsonNull
-            else -> false
-        }
-        val types = when (val type = schema["type"]) {
-            is JsonPrimitive -> listOf(type.content)
-            is JsonArray -> type.filterIsInstance<JsonPrimitive>().map { it.content }
-            else -> emptyList()
-        }
-        if (types.isNotEmpty() && types.none(::matches)) {
-            classes?.add("WRONG_TYPE")
-            return listOf("$path: expected ${types.joinToString(" or ")}")
-        }
-        (schema["enum"] as? JsonArray)?.let { allowed ->
-            if (value !in allowed) {
-                invalid("$path: unsupported value; allowed: ${allowed.take(20).joinToString().take(500)}", "INVALID_ENUM")
-            }
-        }
-        schema["const"]?.let { if (value != it) invalid("$path: must equal the declared constant", "INVALID_ENUM") }
-        for (kind in listOf("allOf", "anyOf", "oneOf")) {
-            (schema[kind] as? JsonArray)?.filterIsInstance<JsonObject>()?.let { options ->
-                val optionClasses = options.map { linkedSetOf<String>() }
-                val failures = options.mapIndexed { index, option -> validate(value, option, path, depth + 1, optionClasses[index]) }
-                val matching = failures.count { it.isEmpty() }
-                when {
-                    kind == "allOf" -> failures.forEachIndexed { index, failure ->
-                        failure.take(4).forEach { errors += "$path: allOf[$index]: $it" }
-                        if (failure.isNotEmpty()) classes?.addAll(optionClasses[index])
-                    }
-                    matching == 0 -> {
-                        classes?.add("COMPOSITE_CONSTRAINT")
-                        val scores = options.map { discriminatorScore(value, it) }
-                        val bestScore = scores.maxOrNull() ?: 0
-                        val nearest = options.indices.filter { scores[it] == bestScore }
-                            .sortedBy { failures[it].size }.take(2)
-                        if (nearest.isEmpty()) errors += "$path: $kind has no declared alternatives"
-                        nearest.forEach { index ->
-                            failures[index].take(4).forEach { errors += "$path: $kind[$index]: $it" }
-                            classes?.addAll(optionClasses[index])
-                        }
-                    }
-                    kind == "oneOf" && matching != 1 -> invalid("$path: oneOf matches $matching branches; supply exactly one allowed argument form", "COMPOSITE_CONSTRAINT")
-                }
-            }
-        }
-        if (value is JsonObject) {
-            val properties = schema["properties"] as? JsonObject ?: JsonObject(emptyMap())
-            (schema["required"] as? JsonArray)?.filterIsInstance<JsonPrimitive>()?.forEach { if (it.content !in value) invalid("$path.${it.content}: required field missing", "MISSING_REQUIRED") }
-            value.forEach { (key, child) ->
-                val childSchema = properties[key] as? JsonObject ?: schema["additionalProperties"] as? JsonObject
-                if (childSchema != null) {
-                    errors += validate(child, childSchema, "$path.$key", depth + 1, classes)
-                } else if (schema["additionalProperties"] == JsonPrimitive(false) && key !in properties) {
-                    invalid("$path.$key: undeclared field", "UNKNOWN_FIELD")
-                }
-            }
-        }
-        if (value is JsonArray) {
-            (schema["minItems"] as? JsonPrimitive)?.intOrNull?.let { if (value.size < it) invalid("$path: too few items", "OUT_OF_RANGE") }
-            (schema["maxItems"] as? JsonPrimitive)?.intOrNull?.let { if (value.size > it) invalid("$path: too many items", "OUT_OF_RANGE") }
-            (schema["items"] as? JsonObject)?.let { item -> value.forEachIndexed { index, child -> errors += validate(child, item, "$path[$index]", depth + 1, classes) } }
-        }
-        if (value is JsonPrimitive && value.isString) {
-            (schema["minLength"] as? JsonPrimitive)?.intOrNull?.let { if (value.content.length < it) invalid("$path: too short", if (value.content.isEmpty()) "EMPTY_STRING" else "OUT_OF_RANGE") }
-            (schema["maxLength"] as? JsonPrimitive)?.intOrNull?.let { if (value.content.length > it) invalid("$path: too long", "OUT_OF_RANGE") }
-            (schema["pattern"] as? JsonPrimitive)?.contentOrNull?.let { pattern ->
-                if (runCatching { Regex(pattern).containsMatchIn(value.content) }.getOrDefault(false).not()) invalid("$path: pattern mismatch", "PATTERN_MISMATCH")
-            }
-        }
-        if (value is JsonPrimitive && !value.isString) {
-            value.content.toBigDecimalOrNull()?.let { number ->
-                (schema["minimum"] as? JsonPrimitive)?.content?.toBigDecimalOrNull()?.let { if (number < it) invalid("$path: below minimum", "OUT_OF_RANGE") }
-                (schema["maximum"] as? JsonPrimitive)?.content?.toBigDecimalOrNull()?.let { if (number > it) invalid("$path: above maximum", "OUT_OF_RANGE") }
-            }
-        }
-        return errors
-    }
+    private fun validate(value: JsonElement, schema: JsonObject, path: String, depth: Int, classes: MutableSet<String>? = null): List<String> =
+        ToolContractValidation.errors(value, schema, path, depth, classes)
 }

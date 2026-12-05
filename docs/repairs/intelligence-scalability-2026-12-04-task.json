@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "ba5163df48b0c56cdeb9f379b61071094596e6eb",
+  "reviewedParent": "58c69383389d2959dc7bebec9b4a908e3b9d4a40",
+  "intent": "Implement all ten reviewed intelligence performance and stability improvements, preserve concurrent work, qualify exact PR and main revisions, and publish the authorized release only after required verification.",
+  "status": "READY_FOR_HOSTED_QUALIFICATION",
+  "features": [
+    {
+      "id": 1,
+      "name": "Incremental execution journals and isolated task recovery",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 2,
+      "name": "Separate scheduling lanes and reserved Gateway control capacity",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 3,
+      "name": "Measured memory reservations for intelligence workloads",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 4,
+      "name": "Indexed lazy phone repository graph queries",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 5,
+      "name": "Incremental context and evidence preparation",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 6,
+      "name": "Consistent compiled Android and Gateway tool contracts",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 7,
+      "name": "Incremental persistent tool inventory and cheap warm reads",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 8,
+      "name": "Durable aggregate recovery allowance",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 9,
+      "name": "Shared event-driven Gateway observation and cursor recovery",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 10,
+      "name": "Streaming verified evidence archives and reclaimable history",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    }
+  ],
+  "validation": [
+    {
+      "scope": "portable orchestration source-bound JVM tests",
+      "result": "PASSED",
+      "cases": 111,
+      "evidence": "docs/repairs/intelligence-scalability-orchestration-2026-12-04.md",
+      "qualification": "Declared Android boundary ports; full Android hosted qualification remains required."
+    },
+    {
+      "scope": "lazy graph source-bound JVM tests",
+      "result": "PASSED",
+      "cases": 16,
+      "evidence": "docs/repairs/intelligence-scalability-retrieval-2026-12-04.md",
+      "qualification": "Controlled query and invalidation cases; not measured handset latency."
+    },
+    {
+      "scope": "merged catalog and discovery coordinator",
+      "result": "PASSED",
+      "cases": 29,
+      "qualification": "Actual production registry/coordinator on declared host SQLite boundary port; full instrumentation remains required."
+    },
+    {
+      "scope": "streaming encrypted backup",
+      "result": "PASSED",
+      "sourceBytes": 541986816,
+      "peakTracedPythonBytes": 3165105,
+      "evidence": "docs/repairs/intelligence-scalability-gateway-2026-12-04.md",
+      "qualification": "Traced Python allocations, not RSS or physical-device qualification."
+    },
+    {
+      "scope": "integrated orchestration source-bound host JVM",
+      "result": "PASSED",
+      "cases": 181,
+      "sharedContractFixtureRows": 34,
+      "qualification": "126 source hashes plus declared slices, resource and ports verified; complete AgentRunner and ToolExecutionBudget boundary tests remain hosted Android scope.",
+      "checkoutRevision": "0dfaf14433135a0e7860dd2c09b849158adcff09",
+      "workingTreeBinding": "Per-file source, declaration, fixture and port hashes; the checkout included pending fixture and precheck changes committed subsequently."
+    },
+    {
+      "scope": "merged catalog, graph, MCP transport and availability/output contracts",
+      "result": "PASSED",
+      "cases": 62,
+      "breakdown": {
+        "catalogAndCoordinator": 29,
+        "graphAndTopology": 17,
+        "mcpTransport": 9,
+        "availabilityOutputAndElicitation": 7
+      },
+      "qualification": "Production classes on declared host Android/SQLite ports and real Ktor/MCP dependencies; full Android and Session integration remains hosted scope."
+    },
+    {
+      "scope": "Gateway frozen full run and final targeted reconciliation",
+      "result": "FULL_RUN_SOURCE_SYNC_FAILURE_RESOLVED_BY_TARGETED_FOLLOWUP",
+      "pythonSuites": 179,
+      "reportedTests": 2518,
+      "environmentSkips": 44,
+      "browserTestsPassed": 7,
+      "frozenSourceFilesVerified": 603,
+      "fullRunFailure": "Workspace profile embedded memory probe differed from the concurrently updated source helper.",
+      "resolutionCommit": "0327faced9a0280d57aa2582f92a8008655d8c16",
+      "finalFocusedScopes": {
+        "ownershipGraphAndEngineeringPassed": 128,
+        "workspaceProfilesPassed": 11,
+        "shutdownOwnershipPassed": 5
+      },
+      "qualification": "Focused counts overlap the full run and must not be added. Final exact-head hosted full Gateway and Windows qualification remain required."
+    },
+    {
+      "scope": "complete final Gateway canonical gate",
+      "result": "PASSED",
+      "pythonSuites": 179,
+      "reportedTests": 2519,
+      "passedTests": 2475,
+      "environmentSkips": 44,
+      "browserTestsPassed": 7,
+      "sourceFilesVerified": 603,
+      "checkoutRevision": "0a2965930291d8c8e3e8b492a96f295ae0620cf2",
+      "qualification": "All 603 Gateway files unchanged throughout this pinned run. Subsequent adaptive-evidence integration is qualified separately below; hosted exact-head Gateway, Windows and release gates remain required."
+    },
+    {
+      "scope": "concurrent Android recovery integration",
+      "result": "PASSED_SCOPED_HOST_QUALIFICATION",
+      "orchestrationCasesPassed": 219,
+      "orchestrationSourceHashesVerified": 148,
+      "sharedContractFixtureRows": 34,
+      "heapCasesPassedPerHeapMode": 13,
+      "heapModesMiB": [
+        256,
+        512
+      ],
+      "graphCasesPassed": 18,
+      "warmupAndPriorityCasesPassed": 9,
+      "graphFallbackCasesPassed": 16,
+      "compactExportCasesPassedPerHeapMode": 5,
+      "qualification": "Counts overlap earlier suites. Complete AgentRunner, ToolExecutionBudget, ProviderWaitStore, Gateway submission routing, Android packaging and device qualification remain hosted gates."
+    },
+    {
+      "scope": "adaptive evidence and encrypted-history integration",
+      "result": "PASSED",
+      "focusedTestsPassed": 154,
+      "httpTestsPassed": 32,
+      "packageFilesVerified": 608,
+      "qualification": "New workspace evidence/progress, protected-table union, lost-key fail-closed behavior, cold history and physical ownership tested. Full exact-head hosted Gateway and Windows gates remain required."
+    },
+    {
+      "scope": "review wave and durable transport ancestry",
+      "result": "PASSED",
+      "cases": 14,
+      "negativeControl": "The recovered source-wave regression failed before the fix; thirteen other checks passed.",
+      "qualification": "Actual wave classifier and pinned source-hint boundaries executed. Exact task/source/tool/arguments are required to retain synthesis after recovery; no execution authorization or retry budget is added. Full Android session/runner remains hosted scope."
+    },
+    {
+      "scope": "complete current envelope and integrated orchestration",
+      "result": "PASSED_SCOPED_HOST_QUALIFICATION",
+      "cases": 221,
+      "sourceHashesVerified": 155,
+      "sharedContractFixtureRows": 34,
+      "checkoutRevision": "b4e7b0ccc7432f4e0527e976e1cded1fa8232a45",
+      "qualification": "Full envelope/projection/contract identity classes and upstream envelope cases execute alongside the earlier 219 cases. All recorded source, slice and fixture hashes match. Complete Android lifecycle, runner, wait-store and review-session orchestration remain hosted gates."
+    }
+  ],
+  "release": {
+    "prHeadQualified": false,
+    "mainQualified": false,
+    "published": false
+  },
+  "constraints": [
+    "Keep invocation, permission, source, delivery and uncertain-operation fences.",
+    "Do not bypass build memory gates or required checks.",
+    "Reconcile new remote commits before a non-forced branch update.",
+    "Performance claims require measured workloads; host fixtures do not establish physical device results."
+  ],
+  "concurrentHeadsPreserved": [
+    "96fad32076c7579b0cebcc09df4acb6da6bf4a61",
+    "c14507b4d44b5db5c7531a7ffe246ce0459df824",
+    "de919fc2dea21dd3db9f2a49b78edb560d904d66",
+    "bb275dc46789db63b4c61fe3337aa5a128704f9f",
+    "9b4027eea533d24266678b72e25eda546da5a6b9",
+    "0327faced9a0280d57aa2582f92a8008655d8c16",
+    "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
+    "94cf1da65e46d116276eb7d3384294c56306b54b",
+    "3d9c50172aa99f7a0824c1318623a6d8644397f0",
+    "ec5f0081f4adb5a054d3f9df0bffd4baaa76abc3",
+    "9185e8ba162ab96161c584a69bca55afca05e5f3"
+  ]
+}

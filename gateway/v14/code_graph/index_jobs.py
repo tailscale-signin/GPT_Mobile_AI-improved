@@ -14,6 +14,7 @@ import requests
 
 from v14.engineering_crypto import EngineeringCipher
 from v14.github_api_governor import GitHubApiGovernor
+from v14.state_lock import PhysicalStateCall
 from .extract import identity
 from .index_errors import IndexFailure
 
@@ -452,8 +453,14 @@ class GraphIndexJobs:
                 if job:
                     finished = threading.Event()
                     heartbeat = None
+                    heartbeat_work = None
                     try:
-                        heartbeat = threading.Thread(target=self._heartbeat, args=(job, finished), daemon=True)
+                        # The lease writer may still be finishing after its
+                        # coordinator's bounded join. Retain the state owner
+                        # until this physical child has left its final commit.
+                        state = getattr(self.store.runtime, 'gateway_service', None)
+                        heartbeat_work = PhysicalStateCall(state, self._heartbeat, job, finished)
+                        heartbeat = threading.Thread(target=heartbeat_work, daemon=True)
                         heartbeat.start()
                         self._step(job)
                     except Exception as error:
@@ -462,6 +469,8 @@ class GraphIndexJobs:
                         finished.set()
                         if heartbeat is not None and heartbeat.ident is not None:
                             heartbeat.join(1)
+                        if heartbeat_work is not None:
+                            heartbeat_work.abandon()
                         with self._admission_lock():
                             self.active_batches -= 1
                     continue

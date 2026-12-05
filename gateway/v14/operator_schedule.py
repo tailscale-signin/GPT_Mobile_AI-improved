@@ -174,7 +174,7 @@ def inspect_jobs(path):
         return 'Blocked · saved job table unavailable'
 
 
-def schedule_lifespan(existing, root, jobs_path):
+def schedule_lifespan(existing, root, jobs_path, state=None):
     @asynccontextmanager
     async def lifespan(app):
         async with existing(app):
@@ -189,7 +189,8 @@ def schedule_lifespan(existing, root, jobs_path):
             async def worker(callback, *args):
                 while not stop.is_set():
                     try:
-                        await asyncio.to_thread(callback, *args)
+                        from v14.state_lock import state_to_thread
+                        await state_to_thread(state, callback, *args)
                     except (OSError, sqlite3.Error):
                         # An uncommitted occurrence remains due on the next tick.
                         pass

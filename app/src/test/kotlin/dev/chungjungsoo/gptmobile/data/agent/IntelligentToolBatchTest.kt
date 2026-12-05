@@ -385,6 +385,19 @@ class IntelligentToolBatchTest {
         assertEquals(1, AdaptiveBatchWindow(1).concurrency)
     }
 
+    @Test fun congestionAndLatencyFeedbackAreIsolatedFromSemanticErrorsAndOtherLanes() {
+        val window = AdaptiveBatchWindow(8)
+        val success = AgentToolResult("call", ToolResultContent.Text("ok"), false)
+        repeat(30) { window.observe("healthy", success, 50) }
+        val healthy = window.capacity("healthy")
+        val limited = success.copy(isError = true, errorCode = "PROVIDER_RATE_LIMITED")
+        repeat(4) { window.observe("limited", limited, 50) }
+        assertEquals(1, window.capacity("limited"))
+        assertEquals(healthy, window.capacity("healthy"))
+        repeat(10) { window.observe("healthy", success.copy(isError = true, errorCode = "INVALID_ARGUMENTS"), 60_000) }
+        assertEquals(healthy, window.capacity("healthy"))
+    }
+
     @Test fun checkpointResumesInterruptedReadButNeverRepeatsUnknownWrite() = runTest {
         for (read in listOf(true, false)) {
             val checkpoint = ToolBatchCheckpoint(null, "scope")

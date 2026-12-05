@@ -153,11 +153,26 @@ def reservation(runtime, byte_length, tokens, capability=None):
               'backend_bytes': None, 'backend_origin': 'UNKNOWN', 'backend_tokens': tokens,
               'backend_endpoint_identity': (capability or {}).get('backend_endpoint_identity'),
               'requested_model_id': (capability or {}).get('requested_model_id')}
+    hardware = (capability or {}).get('hardware') or {}
+    # These are reported allocation facts, not free-memory measurements. Keep
+    # the evidence in a separate revision because the general model capability
+    # intentionally excludes hardware; queued/physical guards still fence it.
+    allocation = {name: hardware[name] for name in ('model_file_digest', 'offloaded_layers', 'accelerator', 'memory') if name in hardware}
+    result['allocation_revision'] = fingerprint(allocation)
+    reported = (hardware.get('memory') or {}).get('value') or {}
+    if isinstance(reported, dict):
+        for name in ('resident_bytes', 'vram_bytes'):
+            if integer(reported.get(name)):
+                result[name] = reported[name]
+    # Loaded weights/preallocated KV are already reflected in observed free
+    # memory. Reporting them must never add that resident allocation per call.
     profile = memory_profile(runtime, capability)
     if profile is not None:
         result.update(backend_bytes=profile['workspace_bytes'] + tokens * profile['kv_bytes_per_token'],
                       backend_origin='QUALIFIED_RUNTIME_MEASUREMENT', memory_domain=profile['memory_domain'],
                       profile_digest=profile['profile_digest'])
+    if not integer(host) or result['backend_bytes'] is not None and not integer(result['backend_bytes']):
+        raise ValueError('Inference memory reservation exceeds supported dimensions')
     return result
 
 

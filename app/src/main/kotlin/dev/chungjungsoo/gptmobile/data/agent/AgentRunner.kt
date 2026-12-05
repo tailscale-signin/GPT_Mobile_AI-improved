@@ -36,6 +36,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 data class AgentRunLimits(
@@ -132,6 +133,10 @@ class AgentRunner(
     private val loopAllowanceOwner: String? = diagnosticRunId
 ) {
     private val replayRenderCache = ToolExchangeCompactor.RenderCache()
+    private val retryAllowance by lazy {
+        dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance(checkpoint?.retryStorageFile, checkpoint?.taskBinding ?: java.util.UUID.randomUUID().toString())
+    }
+    private val replayIndex = ToolReplayIndex()
     private val replayCompactionLogGate = ReplayCompactionLogGate()
     private val effectiveReplayTokens = if (limits.contextTokens == Int.MAX_VALUE) {
         limits.maxReplayTokens
@@ -150,19 +155,23 @@ class AgentRunner(
         requiredSavedPageDigests: Map<String, String?> = emptyMap(),
         retainedControl: ReplayControl? = null
     ): ReplayProjection = withContext(replayDispatcher) {
-        ToolReplayPreparation.prepare(
-            exchanges = exchanges,
-            maxReplayTokens = maxReplayTokens,
-            maxResultTokens = maxResultTokens,
-            githubTask = limits.githubTask,
-            taskRequest = limits.githubTaskRequest,
-            consumedCallIds = consumedCallIds,
-            deliveredResultDigests = deliveredResultDigests,
-            requiredSavedPageDigests = requiredSavedPageDigests,
-            priorityCallIds = if (limits.githubTask) replayPriorityCallIds() else emptySet(),
-            cache = replayRenderCache,
-            retainedControl = retainedControl
-        )
+        val allocation = 1024L * 1024 + limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144) * 24L + maxReplayTokens.coerceIn(0, 262_144) * 12L
+        dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("tool_replay", estimatedAllocationBytes = allocation) {
+            ToolReplayPreparation.prepare(
+                exchanges = exchanges,
+                maxReplayTokens = maxReplayTokens,
+                maxResultTokens = maxResultTokens,
+                githubTask = limits.githubTask,
+                taskRequest = limits.githubTaskRequest,
+                consumedCallIds = consumedCallIds,
+                deliveredResultDigests = deliveredResultDigests,
+                requiredSavedPageDigests = requiredSavedPageDigests,
+                priorityCallIds = if (limits.githubTask) replayPriorityCallIds() else emptySet(),
+                cache = replayRenderCache,
+                retainedControl = retainedControl,
+                index = replayIndex
+            )
+        }
     }
 
     fun run(session: AgentProviderSession, tools: List<AgentTool>, dynamicTools: () -> List<AgentTool> = { emptyList() }, selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition> = { it }): Flow<AgentRunEvent> = flow {
@@ -3718,14 +3727,44 @@ class AgentRunner(
         val replayableRead = replayableRead(call.copy(arguments = arguments), tool)
         val phoneInterruption = PhoneIndexInterruption(call)
         var observedReceipt: AgentToolResult? = null
+        var retryContext: dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance.OperationScope? = null
+        fun withRetryReceipt(result: AgentToolResult): AgentToolResult {
+            val saved = retryContext?.let { runCatching { it.receipt() }.getOrNull() } ?: return result
+            return result.copy(
+                executionReceipt = buildJsonObject {
+                    result.executionReceipt?.forEach { (key, value) -> put(key, value) }
+                    put("retry_allowance", saved)
+                    val notBefore = maxOf(
+                        (saved["retry_not_before_ms"] as? JsonPrimitive)?.longOrNull ?: 0,
+                        (result.executionReceipt?.get("retry_not_before_ms") as? JsonPrimitive)?.longOrNull ?: 0
+                    )
+                    if (notBefore > 0) put("retry_not_before_ms", notBefore)
+                }
+            )
+        }
         return try {
+            if (replayableRead) {
+                val remaining = minOf(limits.runTimeoutMillis, remainingTaskMillis?.invoke() ?: Long.MAX_VALUE)
+                if (checkpoint == null && (call.callId.startsWith("transport-wake-") || call.callId.startsWith("transport-read-"))) {
+                    throw dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted("The retained read checkpoint is unavailable; no request was sent.")
+                }
+                val retainedOperation = checkpoint?.retainedRetryOperation(
+                    call.copy(arguments = arguments),
+                    kotlinx.coroutines.currentCoroutineContext()[GitHubTransportResumeContext]?.checkpoint?.binding
+                )
+                retryContext = if (retainedOperation != null) {
+                    retryAllowance.resumeOperation(retainedOperation, remaining)
+                } else {
+                    retryAllowance.operation(call.name + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(arguments), remaining)
+                }
+            }
             // A delegated child can have different data permissions. Capture only
             // this call's authorized receipt, never its private intermediate calls.
             val result = kotlinx.coroutines.withContext(
-                contractRound + ToolContractInvocation(call.callId, call.name, contractWire) + phoneInterruption + ToolReceiptObserver { observedCall, receipt ->
+                contractRound + ToolContractInvocation(call.callId, call.name, contractWire) + phoneInterruption + (retryContext ?: kotlin.coroutines.EmptyCoroutineContext) + ToolReceiptObserver { observedCall, receipt ->
                     if (observedCall.callId == call.callId && observedCall.name == call.name && observedCall.arguments == arguments) {
-                        observedReceipt = ToolFailureMetadata.receipt(AgentContractValidation.receipt(call.callId, receipt), call.name, replaySafe = replayableRead)
-                        onToolResult?.invoke(call, receipt)
+                        observedReceipt = ToolFailureMetadata.receipt(AgentContractValidation.receipt(call.callId, withRetryReceipt(receipt)), call.name, replaySafe = replayableRead)
+                        onToolResult?.invoke(call, withRetryReceipt(receipt))
                     }
                 }
             ) {
@@ -3743,7 +3782,7 @@ class AgentRunner(
                     tool.execute(call.callId, arguments)
                 }
             }
-            val receipt = ToolFailureMetadata.receipt(AgentContractValidation.receipt(call.callId, result), call.name, replaySafe = replayableRead)
+            val receipt = ToolFailureMetadata.receipt(AgentContractValidation.receipt(call.callId, withRetryReceipt(result)), call.name, replaySafe = replayableRead)
                 .let { if (tool.managesExecutionBudget) it else contractIdentity.attach(it) }
                 .let { if (limits.githubTask) ToolHandoffReceipt.identifySource(it) else it }
                 .let { if (arguments != call.arguments) ToolArgumentNormalization.retain(it, arguments, ToolArgumentNormalization.Kind.SCHEMA_CANONICALIZATION) else it }
@@ -3756,17 +3795,36 @@ class AgentRunner(
             throw error
         } catch (error: Exception) {
             if (error is dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected && ToolFailureMetadata.authorityCode(error) == null) {
-                return ToolResultEnvelope.error(call.callId, error.code, error.message.orEmpty())
+                val rejected = ToolResultEnvelope.error(call.callId, error.code, error.message.orEmpty())
+                return if (tool.managesExecutionBudget) rejected else contractIdentity.attach(rejected)
             }
-            val retained = observedReceipt?.let { ToolFailureMetadata.withAuthorityFailure(it, error, "delivery") }
+            val retained = observedReceipt?.let {
+                ToolFailureMetadata.withAuthorityFailure(it, error, "delivery")
+                    ?: it.takeIf { result -> !result.dispatched && result.errorCode == "TOOL_CONTRACT_CHANGED" }
+            }
             val result = retained ?: AgentToolResult(
                 callId = call.callId,
                 content = ToolResultContent.Text(error.message ?: "Tool '${call.name}' failed."),
                 isError = true,
-                errorCode = if (replayableRead) ToolFailureMetadata.classify(error) else "DISPATCH_OUTCOME_UNKNOWN"
+                errorCode = if (error is dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted) {
+                    "RETRY_ALLOWANCE_EXHAUSTED"
+                } else if (replayableRead) {
+                    ToolFailureMetadata.classify(error)
+                } else {
+                    "DISPATCH_OUTCOME_UNKNOWN"
+                },
+                dispatched = error !is dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceExhausted ||
+                    observedReceipt?.dispatched == true ||
+                    retryContext?.hasDispatchIntent == true
             ).let { ToolFailureMetadata.withAuthorityFailure(it, error, "tool_execution") ?: it }
                 .let { ToolFailureMetadata.receipt(it, call.name, diagnosticCode = ToolFailureMetadata.classify(error), replaySafe = replayableRead) }
-            ToolObservationRetention.bound(if (tool.managesExecutionBudget) result else result.copy(content = boundContent(result.content)))
+            val accounted = withRetryReceipt(result).let {
+                // Retry restoration can refuse before a budget-owned executor
+                // runs. Preserve its inner chain when present; identify this
+                // local refusal when no executor could have produced one.
+                if (tool.managesExecutionBudget && (it.executionReceipt?.get("tool_contract_chain") as? JsonArray)?.isNotEmpty() == true) it else contractIdentity.attach(it)
+            }
+            ToolObservationRetention.bound(if (tool.managesExecutionBudget) accounted else accounted.copy(content = boundContent(accounted.content)))
         } finally {
             phoneInterruption.close()
         }

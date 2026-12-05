@@ -30,7 +30,7 @@ internal object PhoneRepositoryGraph {
 
     fun sourceIndex(path: String, text: String, checkpoint: () -> Unit = {}): JsonObject = PhoneRepositorySourceIndex.build(path, text, checkpoint)
 
-    fun execute(context: GitHubTaskSnapshot, tree: JsonObject, cached: Map<String, JsonObject>, status: JsonObject, arguments: JsonObject, restored: PhoneMapTopology? = null, capture: ((PhoneMapTopology) -> Unit)? = null): JsonObject {
+    fun execute(context: GitHubTaskSnapshot, tree: JsonObject, cached: Map<String, JsonObject>, status: JsonObject, arguments: JsonObject, restored: PhoneMapTopology? = null, snapshotOutput: ((String) -> Unit)? = null, capture: ((PhoneMapTopology) -> Unit)? = null): JsonObject {
         val action = arguments.text("action").ifBlank { "status" }
         if (action !in actions) fail("PHONE_GRAPH_OPERATION_UNSUPPORTED", "This analysis is available through the optional Gateway. The phone map supports files, symbols, import/call candidates, paths and impact.", "SELECT_GATEWAY_ANALYSIS")
         require(context.commitSha.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}"))) { "The phone map requires an immutable commit." }
@@ -235,42 +235,49 @@ internal object PhoneRepositoryGraph {
         }
         if (resultNodes.isEmpty() && outcome == "INDEXED") outcome = "NOT_FOUND_IN_INDEX"
         val graph = metadata(nodes.size, allEdges.size, graphTruncated, unresolved)
-        val snapshot = digest(
-            buildString {
-                append(context.accountId)
-                append('\u0000')
-                append(context.connectionUid)
-                append('\u0000')
-                append(context.owner.lowercase(Locale.ROOT))
-                append('/')
-                append(context.repo.lowercase(Locale.ROOT))
-                append('\u0000')
-                append(context.ref)
-                append('\u0000')
-                append(context.commitSha)
-                append('\u0000')
-                append(context.treeSha)
-                entries.forEach {
-                    append('\u0000')
-                    append(it.text("path"))
-                    append(':')
-                    append(it.text("sha"))
-                }
-                shards.forEach { (path, shard) ->
-                    append('\u0000')
-                    append(path)
-                    append(':')
-                    append(shard.text("source_hash"))
-                    append(':')
-                    append(shard["complete"])
-                }
-            }
-        ).take(24)
-        val queryVersion = if (action == "query") "symbol-search-v3:" else ""
-        val queryIdentity = digest(queryVersion + JsonObject(arguments.filterKeys { it !in setOf("result_cursor", "budget_bytes", "remaining_tool_bytes", "response_detail") }.toSortedMap())).take(24)
+        val snapshot = snapshotIdentity(context, entries, shards)
+        snapshotOutput?.invoke(snapshot)
+        val queryIdentity = queryIdentity(arguments)
         if (action == "query") return PhoneGraphQueryPage.render(base(graph, outcome), resultNodes, resultEdges, arguments, snapshot, queryIdentity, extra)
         return page(base(graph, outcome), resultNodes, resultEdges, arguments, snapshot, queryIdentity, extra)
     }
+
+    internal fun queryIdentity(arguments: JsonObject): String {
+        val version = if (arguments.text("action") == "query") "symbol-search-v3:" else ""
+        return digest(version + JsonObject(arguments.filterKeys { it !in setOf("result_cursor", "budget_bytes", "remaining_tool_bytes", "response_detail") }.toSortedMap())).take(24)
+    }
+
+    internal fun snapshotIdentity(context: GitHubTaskSnapshot, entries: List<JsonObject>, shards: Map<String, JsonObject>): String = digest(
+        buildString {
+            append(context.accountId)
+            append('\u0000')
+            append(context.connectionUid)
+            append('\u0000')
+            append(context.owner.lowercase(Locale.ROOT))
+            append('/')
+            append(context.repo.lowercase(Locale.ROOT))
+            append('\u0000')
+            append(context.ref)
+            append('\u0000')
+            append(context.commitSha)
+            append('\u0000')
+            append(context.treeSha)
+            entries.forEach {
+                append('\u0000')
+                append(it.text("path"))
+                append(':')
+                append(it.text("sha"))
+            }
+            shards.forEach { (path, shard) ->
+                append('\u0000')
+                append(path)
+                append(':')
+                append(shard.text("source_hash"))
+                append(':')
+                append(shard["complete"])
+            }
+        }
+    ).take(24)
 
     private fun buildTopology(entries: List<JsonObject>, byPath: Map<String, JsonObject>, shards: Map<String, JsonObject>, focus: List<String>): PhoneMapTopology {
         val nodes = linkedMapOf<String, JsonObject>()
@@ -402,7 +409,7 @@ internal object PhoneRepositoryGraph {
         return PhoneMapTopology(nodes.values.toList(), edges.values.toList(), graphTruncated, unresolved)
     }
 
-    private fun queryNodes(nodes: List<JsonObject>, query: String, edges: List<JsonObject>): Pair<List<JsonObject>, String> {
+    internal fun queryNodes(nodes: List<JsonObject>, query: String, edges: List<JsonObject>): Pair<List<JsonObject>, String> {
         val degree = mutableMapOf<String, Int>()
         edges.forEach { edge ->
             for (id in setOf(edge.text("source"), edge.text("target"))) degree[id] = (degree[id] ?: 0) + 1
@@ -456,7 +463,7 @@ internal object PhoneRepositoryGraph {
             shorter.regionMatches(index + 2, longer, index + 2, shorter.length - index - 2, true)
     }
 
-    private fun page(base: JsonObject, nodes: List<JsonObject>, edges: List<JsonObject>, arguments: JsonObject, snapshot: String, query: String, extra: Map<String, kotlinx.serialization.json.JsonElement>): JsonObject {
+    internal fun page(base: JsonObject, nodes: List<JsonObject>, edges: List<JsonObject>, arguments: JsonObject, snapshot: String, query: String, extra: Map<String, kotlinx.serialization.json.JsonElement>): JsonObject {
         val cursor = arguments.text("result_cursor")
         val offset = if (cursor.isBlank()) {
             0

@@ -1,5 +1,6 @@
 """Terminal-state guard and explicit locally approved legacy ownership migration."""
 import json
+from copy import deepcopy
 import re
 from collections import deque
 import time
@@ -12,6 +13,8 @@ TERMINAL = {"completed", "failed", "cancelled", "canceled", "interrupted"}
 def install_terminal_guard(runtime):
     from v14.conversations import Conversations
     runtime.gateway_conversations = Conversations(runtime)
+    from v14.events import EventNotifications
+    runtime.gateway_event_notifications = EventNotifications()
     install_strict_journal(runtime)
     finish = runtime.finish_gateway_job
     update = runtime.update_gateway_job
@@ -400,7 +403,8 @@ def install_strict_journal(runtime):
                     job['title'] = 'Gateway conversation'
             if job is not None and context and (context['payload'].get('gateway') or {}).get('store_conversation') is False:
                 job['_ephemeral'] = True
-            if job is not None and job.get('_ephemeral'):
+            if job is not None and (job.get('_ephemeral') or not runtime.GATEWAY_DURABLE_JOBS):
+                publish_progress(runtime, job_id, job, event)
                 return
         if not runtime.GATEWAY_DURABLE_JOBS:
             return
@@ -415,17 +419,36 @@ def install_strict_journal(runtime):
                 conn = runtime._durable_connect()
                 try:
                     with conn:
-                        projection = getattr(runtime, 'gateway_conversations', None)
-                        if projection:
-                            projection.generation_projection(conn, job, public, result)
-                        conn.execute("INSERT INTO gateway_jobs(job_id,public_json,result_json,status,created_at,updated_at,finished_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET public_json=excluded.public_json,result_json=excluded.result_json,status=excluded.status,updated_at=excluded.updated_at,finished_at=excluded.finished_at",
-                            (job_id, runtime._json_safe_dump(public), runtime._json_safe_dump(result) if result is not None else None,
-                             public.get("status"), public.get("created_at"), public.get("updated_at"), public.get("finished_at")))
+                        previous = job.get('_committed_public')
+                        delta = progress_delta(job, previous, public, result, event)
+                        if delta is not None:
+                            # The event and its materialized changed fields commit together.
+                            # Existing result bytes and conversation parts are not rewritten.
+                            fields = ','.join('?,json(?)' for _ in delta)
+                            arguments = [item for key, value in delta.items()
+                                         for item in ('$.' + key, runtime._json_safe_dump(value))]
+                            changed = conn.execute('UPDATE gateway_jobs SET public_json=json_set(public_json,' + fields + '),'
+                                "updated_at=? WHERE job_id=? AND status=? AND json_extract(public_json,'$.generation')=?",
+                                (*arguments, public.get('updated_at'), job_id, previous.get('status'), previous.get('generation')))
+                            if changed.rowcount != 1:
+                                raise DurableCommitError('The progress writer lost its committed generation')
+                        else:
+                            projection = getattr(runtime, 'gateway_conversations', None)
+                            if projection:
+                                projection.generation_projection(conn, job, public, result)
+                            conn.execute("INSERT INTO gateway_jobs(job_id,public_json,result_json,status,created_at,updated_at,finished_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET public_json=excluded.public_json,result_json=excluded.result_json,status=excluded.status,updated_at=excluded.updated_at,finished_at=excluded.finished_at",
+                                (job_id, runtime._json_safe_dump(public), runtime._json_safe_dump(result) if result is not None else None,
+                                 public.get("status"), public.get("created_at"), public.get("updated_at"), public.get("finished_at")))
                         if isinstance(event, dict) and isinstance(event.get("sequence"), int) and event["sequence"] > 0:
                             conn.execute("INSERT OR REPLACE INTO gateway_events(job_id,sequence,event_json,created_at) VALUES(?,?,?,?)",
                                 (job_id,event["sequence"],runtime._json_safe_dump(event),time.time()))
-                            conn.execute("DELETE FROM gateway_events WHERE job_id=? AND sequence NOT IN (SELECT sequence FROM gateway_events WHERE job_id=? ORDER BY sequence DESC LIMIT ?)",
-                                (job_id,job_id,runtime.DURABLE_JOB_EVENT_MAX))
+                            conn.execute("DELETE FROM gateway_events WHERE job_id=? AND sequence <= "
+                                "(SELECT sequence FROM gateway_events WHERE job_id=? ORDER BY sequence DESC LIMIT 1 OFFSET ?)",
+                                (job_id, job_id, runtime.DURABLE_JOB_EVENT_MAX))
+                    job['_committed_public'] = deepcopy(public)
+                    if delta is not None:
+                        runtime.durable_job_metrics['incremental_writes'] = runtime.durable_job_metrics.get('incremental_writes', 0) + 1
+                    publish_progress(runtime, job_id, job, event)
                     runtime.durable_job_metrics["writes"] += 1
                     runtime.durable_write_healthy = True
                     if isinstance(event, dict) and isinstance(event.get("sequence"), int) and event["sequence"] > 0:
@@ -440,3 +463,35 @@ def install_strict_journal(runtime):
             runtime._durable_metric("failures")
             raise DurableCommitError("Durable job commit failed; completion was not acknowledged") from exc
     runtime.durable_persist_job = persist
+
+
+def progress_delta(job, previous, public, result, event):
+    """Only ordinary progress can use an incremental write; authority transitions cannot."""
+    if (not isinstance(event, dict) or not isinstance(previous, dict) or result is not None
+            or public.get('status') not in {'queued', 'running'} or public.get('status') != previous.get('status')
+            or not previous.get('generation') or public.get('generation') != previous['generation']
+            or job.get('_admission_pending') or job.get('_claim_dispatch')
+            or any(public.get(key) != previous.get(key) for key in
+                   ('principal_id', 'conversation_id', 'command_id', 'model', 'profile_id', 'conversation_retention'))
+            or set(previous) - set(public)):
+        return None
+    delta = {key: value for key, value in public.items() if key not in previous or value != previous[key]}
+    if not delta or len(delta) > 32 or any(not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', key) for key in delta):
+        return None
+    return delta
+
+
+def publish_progress(runtime, job_id, job, event):
+    """Called only after a durable commit, or for an explicitly ephemeral job."""
+    from v14.events import EventCursorIndex
+    index = job.get('_committed_event_index')
+    generation = job.get('generation', job_id)
+    if index is None or job.get('_committed_event_generation') != generation:
+        index = EventCursorIndex(runtime.DURABLE_JOB_EVENT_MAX, job.get('_events', ()))
+        job['_committed_event_index'] = index
+        job['_committed_event_generation'] = generation
+    elif isinstance(event, dict):
+        index.append(event)
+    notifications = getattr(runtime, 'gateway_event_notifications', None)
+    if notifications is not None:
+        notifications.publish(job_id)

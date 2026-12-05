@@ -375,10 +375,12 @@ class BenchmarkService:
                 self.active.pop(ident, None)
 
     def lifecycle(self, existing):
+        from v14.state_lock import state_to_thread
+        state = getattr(self.runtime, 'gateway_service', None)
         @asynccontextmanager
         async def lifecycle(app):
             async with existing(app):
-                await asyncio.to_thread(self.start)
+                await state_to_thread(state, self.start)
                 try:
                     yield
                 finally:
@@ -386,7 +388,7 @@ class BenchmarkService:
                     if self.thread is not None:
                         # Keep the runtime alive until bounded HTTP/container
                         # operations and their cancellation receipts have settled.
-                        await asyncio.to_thread(self.thread.join)
+                        await state_to_thread(state, self.thread.join)
         return lifecycle
 
 
@@ -401,7 +403,8 @@ def install_benchmark_routes(app, service):
 
     async def invoke(action):
         try:
-            return await asyncio.to_thread(action)
+            from v14.state_lock import state_to_thread
+            return await state_to_thread(getattr(service.runtime, 'gateway_service', None), action)
         except PermissionError:
             return JSONResponse({'error': {'code': 'benchmark_scope_required'}}, status_code=403)
         except ExecutionBindingError as error:

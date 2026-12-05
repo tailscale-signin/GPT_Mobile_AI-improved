@@ -15,6 +15,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -124,6 +125,20 @@ class GatewaySavedJobObservationTest {
             assertEquals(GatewayJobStreamState.SLICE_COMPLETE, fixture.api.jobObservation("saved", fixture.config).streamState)
             fixture.api.observeSavedJobResult("saved", 0, fixture.config)
             assertEquals(listOf("capabilities", "events", "result"), fixture.routes)
+        }
+    }
+
+    @Test fun terminalEnvelopeAtTheLastProgressCursorIsStillDelivered() = runBlocking {
+        Fixture("terminal-cursor").use { fixture ->
+            fixture.events = """
+                data: {"job_id":"saved","sequence":9,"generation":"first","event":"tool_completed","status":"running"}
+
+                data: {"job_id":"saved","sequence":9,"generation":"first","event":"job_terminal","status":"completed"}
+
+            """.trimIndent() + "\n\n"
+            val observed = fixture.api.resumeEvents("saved", 8, 5, fixture.config, "first").toList()
+            assertEquals(listOf("tool_completed", "job_terminal"), observed.map { it.event })
+            assertEquals(listOf("events"), fixture.routes)
         }
     }
 

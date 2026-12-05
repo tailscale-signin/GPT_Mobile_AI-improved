@@ -113,8 +113,16 @@ class Conversations:
         self.runtime, self.now = runtime, now
 
     @staticmethod
-    def schema(db):
+    def schema(db, *, force=False):
         db.row_factory = sqlite3.Row
+        if not force:
+            try:
+                versions = dict(db.execute("SELECT key,value FROM gateway_installation WHERE key IN ('conversation_schema','conversation_metadata_schema')"))
+                if versions == {'conversation_schema': SCHEMA_VERSION, 'conversation_metadata_schema': '1'}:
+                    return
+            except sqlite3.OperationalError as error:
+                if 'no such table' not in str(error):
+                    raise
         if not db.in_transaction:
             db.execute('BEGIN IMMEDIATE')
         from v14.conversation_migration import prepare, migrate, columns
@@ -220,19 +228,18 @@ class Conversations:
             raise ValueError('Conversation recovery requires durable storage')
         if not self.runtime.durable_job_initialized:
             self.runtime.init_durable_job_store()
+        from v14.journal import read_connection
         for attempt in range(2):
-            with self.runtime.durable_job_lock:
-                db = self.runtime._durable_connect()
-                try:
-                    db.row_factory = sqlite3.Row
-                    with db:
-                        db.execute('BEGIN')
-                        exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_installation'").fetchone()
-                        installation = dict(db.execute('SELECT key,value FROM gateway_installation')) if exists else {}
-                        if installation.get('gateway_id') and installation.get('conversation_schema') == SCHEMA_VERSION and installation.get('conversation_metadata_schema') == '1':
-                            return operation(db)
-                finally:
-                    db.close()
+            db = read_connection(self.runtime)
+            try:
+                with db:
+                    db.execute('BEGIN')
+                    exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_installation'").fetchone()
+                    installation = dict(db.execute('SELECT key,value FROM gateway_installation')) if exists else {}
+                    if installation.get('gateway_id') and installation.get('conversation_schema') == SCHEMA_VERSION and installation.get('conversation_metadata_schema') == '1':
+                        return operation(db)
+            finally:
+                db.close()
             if attempt == 0:
                 self.tx(lambda db: None)
         raise sqlite3.DatabaseError('Conversation schema initialization failed')
@@ -657,7 +664,8 @@ class Conversations:
         if conversation['active_kind'] != 'engineering':
             return None
         row = db.execute('SELECT data FROM engineering_jobs WHERE id=? AND principal=?', (conversation['active_job'], conversation['principal'])).fetchone()
-        return (json.loads(row[0]).get('data') or {}).get('head_sha') if row else None
+        from v14.engineering_cold_history import job_payload
+        return (job_payload(db, row[0]).get('data') or {}).get('head_sha') if row else None
 
     @staticmethod
     def job_state(db, conversation):

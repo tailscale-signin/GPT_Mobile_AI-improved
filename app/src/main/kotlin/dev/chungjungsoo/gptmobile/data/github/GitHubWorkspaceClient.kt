@@ -2712,7 +2712,7 @@ class GitHubWorkspaceClient(
                 }
                 scheduler.recordRequest()
                 if (!readOnlyQuery) GitHubMutationAttempts.dispatched()
-                val observationId = GitHubDispatchAccounting.started(!readOnlyQuery, "/graphql")
+                val observationId = GitHubDispatchAccounting.started(!readOnlyQuery, "/graphql", "/graphql:" + GitHubEvidenceBook.digest(query + variables.toString()))
                 val response = accountedRequest(apiOrigins.graphQl, observationId, !readOnlyQuery, credential, "/graphql") {
                     method = HttpMethod.Post
                     header(HttpHeaders.Accept, "application/vnd.github+json")

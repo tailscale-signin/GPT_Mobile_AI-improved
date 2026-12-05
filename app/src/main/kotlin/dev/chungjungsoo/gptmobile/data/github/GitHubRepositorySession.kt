@@ -726,6 +726,16 @@ internal class GitHubRepositorySession(
         val present = budget.run { store.presentKeys(sourceScope, eligible.flatMap { listOf(shardKey(it), "blob:${it.s("sha")}") }) }
         if (present == null) inventoryComplete = false
         val observedInventory = present.orEmpty()
+        val queryIndexKey = if (inspect && present != null && !forceLiveReads()) {
+            // Raw blobs can arrive before their compact shard. Progress also owns
+            // retry/processing metadata even when no new source was downloaded.
+            PhoneGraphQueryIndex.key(context, tree, observedInventory, args, position, orderIdentity)
+        } else {
+            null
+        }
+        if (queryIndexKey != null) {
+            budget.run { PhoneGraphQueryIndex.query(store, sourceScope, queryIndexKey, args) to Unit }?.first?.let { return@withContext it }
+        }
         val inspected = budget.run {
             for ((index, entry) in prioritized.withIndex()) {
                 if (index % 64 == 0) {
@@ -851,11 +861,36 @@ internal class GitHubRepositorySession(
             put("index_coverage_scope", if (requestedSample) RepositorySourcePriority.BOUNDED_SAMPLE else "ELIGIBLE_TEXT_SOURCE_ONLY")
             put("compiler_resolution", false)
         }
-        val topologyKey = if (inspect && !forceLiveReads()) PhoneMapTopology.key(context, cached, args["paths"] as? JsonArray) else null
+        val topologyKey = if (inspect && !forceLiveReads()) PhoneMapTopology.key(context, cached, args["paths"] as? JsonArray, tree) else null
         val retained = topologyKey?.let { PhoneMapTopology.load(store, sourceScope, it) }
         var built: PhoneMapTopology? = null
-        val result = PhoneRepositoryGraph.execute(context, tree, cached, status, args, retained) { built = it }
+        var querySnapshot: String? = null
+        val result = PhoneRepositoryGraph.execute(context, tree, cached, status, args, retained, snapshotOutput = { querySnapshot = it }) { built = it }
         if (topologyKey != null) built?.save(store, sourceScope, topologyKey)
+        // Path/impact completeness includes their own traversal limits, which must
+        // never become the shared topology metadata for a later indexed lookup.
+        val publishQueryIndex = action in setOf("architecture", "metrics", "query", "node", "callers", "callees")
+        if (publishQueryIndex && queryIndexKey != null && inventoryComplete && !shardsTruncated && unparsedCached == 0) {
+            val topology = built ?: retained
+            if (topology != null && querySnapshot != null) {
+                // Cache publication shares the original read budget. Partial writes are
+                // invisible; a missed/corrupt index always uses the existing map path.
+                budget.run {
+                    try {
+                        dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run(
+                            "phone_graph_query_index",
+                            estimatedAllocationBytes = shardBytes.toLong() * 6 + topology.edges.size * 256L + 2 * 1024 * 1024
+                        ) {
+                            PhoneGraphQueryIndex.save(store, sourceScope, queryIndexKey, topology, result, requireNotNull(querySnapshot))
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+            }
+        }
         if (action == "status") {
             val summary = store.read(scope, "phone-context-summary:v$GITHUB_TREE_CACHE_VERSION:${context.commitSha}")?.takeIf { it.s("source_sha") == context.commitSha }
             JsonObject(result + mapOf("source_storage" to store.sourceStorageStatus()) + summary?.let { mapOf("task_context" to it) }.orEmpty())

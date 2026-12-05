@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected
 import dev.chungjungsoo.gptmobile.data.github.PhoneTaskContextFailure
 import dev.chungjungsoo.gptmobile.data.network.MetadataResponseObservation
 import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
+import dev.chungjungsoo.gptmobile.data.network.classifyNetworkFailure
 import dev.chungjungsoo.gptmobile.data.network.isLocalPrivacyPolicyRejection
 import dev.chungjungsoo.gptmobile.data.network.networkFailureKind
 import dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport
@@ -257,7 +258,10 @@ internal class RepositoryGraphTool(
             // A transport/readiness failure of a status read may trigger one independent,
             // authorized native read. Typed readiness does not include graph policy,
             // identity or permission rejection. Indexing and notes are never replayed.
+            val transport = classifyNetworkFailure(cause)
             val unavailable = !privacyDenied &&
+                transport.causeChainComplete &&
+                transport.kind !in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED) &&
                 (
                     cause is GatewayGraphUnavailableException ||
                         cause is java.io.IOException &&

@@ -49,7 +49,7 @@ internal class GitHubCiLogReader(private val client: HttpClient, private val tok
                 val host = target.host.lowercase()
                 require(apiRequest || host.endsWith(".githubusercontent.com") || host.endsWith(".blob.core.windows.net") || host.endsWith(".amazonaws.com")) { "CI log redirect is outside GitHub artifact storage." }
                 scheduler.recordRequest()
-                val observationId = GitHubDispatchAccounting.started(mutation = false, path = path)
+                val observationId = GitHubDispatchAccounting.started(mutation = false, path = path, retryTarget = url)
                 val hopResult = network.prepareGet(url) {
                     header(HttpHeaders.UserAgent, "GPT-Mobile-App")
                     if (apiRequest) {

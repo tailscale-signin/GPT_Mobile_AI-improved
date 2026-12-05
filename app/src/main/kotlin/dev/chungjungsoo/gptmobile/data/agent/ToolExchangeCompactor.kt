@@ -150,16 +150,17 @@ internal object ToolExchangeCompactor {
         resultTokenAllowances: Map<String, Int> = emptyMap(),
         taskRequest: String? = null,
         priorityCallIds: Set<String> = emptySet(),
-        requiredSavedPageDigests: Map<String, String?> = emptyMap()
+        requiredSavedPageDigests: Map<String, String?> = emptyMap(),
+        indexed: ToolReplayIndex.Snapshot? = null
     ): List<AgentToolExchange> {
         if (exchanges.isEmpty() || maxReplayTokens == Int.MAX_VALUE) return exchanges
 
         val hardBudget = maxReplayTokens.coerceAtLeast(1)
         val perResultBudget = maxResultTokens.coerceAtLeast(MIN_RESULT_TOKENS)
-        val flattenedResults = exchanges.flatMap { it.results }
+        val flattenedResults = indexed?.rows?.map { it.result } ?: exchanges.flatMap { it.results }
         // Counts and digests survive projections; render only results that receive
         // space in this round. The cache is private to this runner and bounded.
-        val measurements = flattenedResults.map { renderCache?.measure(it.content) ?: measurement(render(it.content)) }
+        val measurements = indexed?.rows?.map { it.measurement } ?: flattenedResults.map { renderCache?.measure(it.content) ?: measurement(render(it.content)) }
         // A different call can return identical bytes. Delivery still needs the admitted call's own body.
         val requiredBodies = if (requiredSavedPageDigests.isEmpty()) {
             emptySet()
@@ -171,7 +172,7 @@ internal object ToolExchangeCompactor {
                 !result.isError && requiredSavedPageDigests[result.callId] == measurements[index].digest
             }
         }
-        val metadataCost = exchanges.sumOf { exchange ->
+        val metadataCost = indexed?.metadataTokens ?: exchanges.sumOf { exchange ->
             exchange.calls.sumOf { call -> ContextTokenEstimate.estimate((call.originalInvocation?.name ?: call.name) + (call.originalInvocation?.arguments ?: call.arguments).toString()).toLong() + 24 }
         }
         val needsRanking = metadataCost + measurements.sumOf { it.tokens.toLong() + 24 } > hardBudget
@@ -186,8 +187,8 @@ internal object ToolExchangeCompactor {
                 val call = calls[result.callId]
                 if (relevance != null) {
                     val projected = (result.content as? ToolResultContent.Json)?.value as? JsonObject
-                    val summary = retainedSummary(result, call, projected, taskRequest)
-                    scores[result.callId] = relevance.score(call?.arguments, summary)
+                    fun score(): Int = relevance.score(call?.arguments, retainedSummary(result, call, projected, taskRequest))
+                    scores[result.callId] = indexed?.rows?.get(fingerprintIndex)?.score(requireNotNull(taskRequest), ::score) ?: score()
                 }
                 // hardBound reorders complete call/result pairs after result allocation.
                 // Carry the same priority into that pass when only one saved page fits.
@@ -198,7 +199,8 @@ internal object ToolExchangeCompactor {
                     GitHubContinuationMemory.control(result) != null -> scores[result.callId] = Int.MAX_VALUE - 3
                 }
                 // A missing call is never deduplicated with an unrelated result.
-                fingerprint("${call?.name ?: result.callId}|${call?.arguments}|${result.isError}|${result.errorCode}|${measurements[fingerprintIndex++].digest}")
+                val index = fingerprintIndex++
+                indexed?.rows?.get(index)?.fingerprint ?: fingerprint("${call?.name ?: result.callId}|${call?.arguments}|${result.isError}|${result.errorCode}|${measurements[index].digest}")
             }
         }
 
@@ -525,6 +527,6 @@ internal object ToolExchangeCompactor {
     }
 }
 
-private object ContextTokenEstimate {
+internal object ContextTokenEstimate {
     fun estimate(text: String): Int = ((text.toByteArray(StandardCharsets.UTF_8).size.toLong() + 2) / 3).toInt()
 }

@@ -405,7 +405,8 @@
     "Prevent promoted public summaries from repeating in general-chat activity history when equivalent wording differs only in spacing or terminal punctuation. Preserve case-sensitive targets, the selected summary item and its author provenance, and cover compact paused and expanded presentation with focused regressions.",
     "Correct top-eight integration paths: retain exact declared symbols separately from lexical search terms for bounded reference expansion, defer optional local work while available memory is unknown, and preserve the linked benchmark repair action after profile settings change. Retain historical evidence, explicit inference policy and controlled-repeat eligibility.",
     "Stabilize the two concurrent candidate-read transport regressions by sharing their virtual test clock with MockEngine and isolating default-bounded request admission. Reproduced hosted failure 47461561764/145488215757 was a test clock race; preserve production concurrency, deadlines, fresh-read policy, branch identities and release gates. Hosted requalification remains required. Preserve concurrent unconditional fresh candidate reads and their assertion from 5eaa361e and 7302c2d9; ordinary catalog caching remains unchanged.",
-    "Make saved-page note fitting terminate by halving an original-prefix code-point counter independently of the appended ellipsis. Preserve exact source receipts, replay admission limits and first-usable/original fallback; bound the regression that previously stalled when source identities could not fit."
+    "Make saved-page note fitting terminate by halving an original-prefix code-point counter independently of the appended ellipsis. Preserve exact source receipts, replay admission limits and first-usable/original fallback; bound the regression that previously stalled when source identities could not fit.",
+    "Wait up to 30 seconds for measured RAM to meet the unchanged 8960 MiB native compiler budget after KAPT; retain numeric observations and fail on unknown or persistently insufficient capacity before dispatch."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
@@ -3021,7 +3022,8 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionCoordinator.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionCoordinatorTest.kt",
     "docs/repairs/benchmark-followup-recheck-2026-12-04-task.json",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySessionTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySessionTest.kt",
+    "scripts/check_android_compile_memory.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

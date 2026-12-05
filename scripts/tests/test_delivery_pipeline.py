@@ -3,10 +3,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shlex
 import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import Mock
 import zlib
@@ -115,6 +117,127 @@ class AndroidCompileMemoryTest(unittest.TestCase):
         result = compile_memory.observe(files.get)
         self.assertEqual('UNKNOWN', result['status'])
         self.assertLess(len(json.dumps(result)), 1000)
+
+
+class AndroidCompileAdmissionTest(unittest.TestCase):
+    captured_available = 8_161_484_800
+
+    def files(self, available):
+        files = AndroidCompileMemoryTest().files(swap_mib=64_000)
+        files['/proc/meminfo'] = re.sub(r'MemAvailable: \d+ kB', f'MemAvailable: {available // 1024} kB', files['/proc/meminfo'])
+        return files
+
+    def test_opt_in_handoff_reobserves_the_actual_shortfall_without_lowering_budget(self):
+        clock, sleeps, receipts = [0], [], []
+        def sleep(seconds):
+            sleeps.append(seconds)
+            clock[0] += seconds
+        def observe():
+            available = self.captured_available if clock[0] < 1 else compile_memory.REQUIRED_BYTES
+            return compile_memory.observe(self.files(available).get)
+        self.assertTrue(compile_memory.admit(30, observe, lambda: clock[0], sleep, receipts.append))
+        self.assertEqual([1], sleeps)
+        self.assertEqual(['INSUFFICIENT', 'SUFFICIENT'], [row['status'] for row in receipts])
+        self.assertEqual(['WAITING', 'READY'], [row['admission']['state'] for row in receipts])
+        self.assertEqual([self.captured_available, compile_memory.REQUIRED_BYTES], [row['availableBytes'] for row in receipts])
+        for row in receipts:
+            self.assertEqual(8960 * compile_memory.MIB, row['requiredBytes'])
+            self.assertFalse(row['swapCountsAsHeadroom'])
+            self.assertEqual(30_000, row['admission']['waitLimitMs'])
+
+    def test_default_remains_one_observation_and_never_waits(self):
+        receipt = compile_memory.observe(self.files(self.captured_available).get)
+        emitted, sleep = [], Mock()
+        self.assertFalse(compile_memory.admit(observer=lambda: receipt, sleep=sleep, emit=emitted.append))
+        self.assertEqual([receipt], emitted)
+        self.assertNotIn('admission', emitted[0])
+        sleep.assert_not_called()
+
+    def test_unknown_observation_fails_immediately_even_after_a_known_shortfall(self):
+        for unknown_first in (False, True):
+            with self.subTest(unknown_first=unknown_first):
+                clock, receipts, sleeps = [0], [], []
+                def sleep(seconds):
+                    sleeps.append(seconds)
+                    clock[0] += seconds
+                def observe():
+                    files = self.files(self.captured_available)
+                    if unknown_first or clock[0] >= 1:
+                        files.pop('/proc/meminfo')
+                    return compile_memory.observe(files.get)
+                self.assertFalse(compile_memory.admit(30, observe, lambda: clock[0], sleep, receipts.append))
+                self.assertEqual([] if unknown_first else [1], sleeps)
+                self.assertEqual('UNKNOWN', receipts[-1]['admission']['state'])
+                self.assertEqual(1 if unknown_first else 2, len(receipts))
+
+    def test_wait_and_observation_count_remain_bounded_when_memory_does_not_recover(self):
+        for advances in (False, True):
+            with self.subTest(clock_advances=advances):
+                clock, receipts, sleeps = [0], [], []
+                def sleep(seconds):
+                    sleeps.append(seconds)
+                    if advances:
+                        clock[0] += seconds
+                observe = lambda: compile_memory.observe(self.files(self.captured_available).get)
+                self.assertFalse(compile_memory.admit(30, observe, lambda: clock[0], sleep, receipts.append))
+                self.assertEqual(31, len(receipts))
+                self.assertEqual(30, sum(sleeps))
+                self.assertEqual('EXPIRED', receipts[-1]['admission']['state'])
+                self.assertTrue(all(row['status'] == 'INSUFFICIENT' for row in receipts))
+
+    def test_headroom_arriving_after_the_deadline_cannot_admit_compilation(self):
+        clock, receipts = [0], []
+        def sleep(_):
+            clock[0] = 31
+        def observe():
+            return compile_memory.observe(self.files(self.captured_available if clock[0] == 0 else compile_memory.REQUIRED_BYTES).get)
+        self.assertFalse(compile_memory.admit(30, observe, lambda: clock[0], sleep, receipts.append))
+        self.assertEqual('SUFFICIENT', receipts[-1]['status'])
+        self.assertEqual('EXPIRED', receipts[-1]['admission']['state'])
+
+    def test_admission_wait_cannot_be_unbounded(self):
+        for wait in (-1, 31, 1.5, True):
+            with self.subTest(wait=wait), self.assertRaises(ValueError):
+                compile_memory.admit(wait, observer=Mock(side_effect=AssertionError('No observation before valid admission bounds')))
+
+    def test_native_workflow_dispatches_once_only_after_the_guard_reports_ready(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / '.github/workflows/native-memory-smoke.yml').read_text()
+        steps = re.split(r'(?m)^      - ', workflow)
+        step = next(row for row in steps if row.startswith('name: Compile native test app sources in a fresh process\n'))
+        command = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        self.assertIn('check_android_compile_memory.py --wait-seconds 30', command)
+        self.assertEqual(1, workflow.count('--wait-seconds'))
+        for outcome, expected_count in (('recovered', 2), ('insufficient', 31), ('unknown', 1)):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as directory:
+                workspace = Path(directory)
+                guard = workspace / 'guard.py'
+                guard.write_text(textwrap.dedent(f'''\
+                    import sys
+                    sys.path.insert(0, {str(root / 'scripts')!r})
+                    import check_android_compile_memory as memory
+                    clock = [0]
+                    insufficient = {self.files(self.captured_available)!r}
+                    sufficient = {self.files(compile_memory.REQUIRED_BYTES)!r}
+                    def observe():
+                        files = sufficient if {outcome!r} == 'recovered' and clock[0] >= 1 else dict(insufficient)
+                        if {outcome!r} == 'unknown':
+                            files.pop('/proc/meminfo')
+                        return memory.observe(files.get)
+                    def sleep(seconds):
+                        clock[0] += seconds
+                    raise SystemExit(memory.main(sys.argv[1:], observer=observe, now=lambda: clock[0], sleep=sleep))
+                '''))
+                compiler = workspace / 'compiler.py'
+                compiler.write_text("from pathlib import Path\nPath('compiler-dispatch').write_text('once')\n")
+                run = command.replace('python3 scripts/check_android_compile_memory.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(guard))}')
+                run = run.replace('python3 scripts/gradle_retry.py', f'{shlex.quote(sys.executable)} {shlex.quote(str(compiler))}')
+                result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', run], cwd=workspace, capture_output=True, text=True, timeout=10)
+                self.assertEqual(0 if outcome == 'recovered' else 1, result.returncode, result.stderr)
+                self.assertEqual(outcome == 'recovered', (workspace / 'compiler-dispatch').exists())
+                receipts = [json.loads(row) for row in (workspace / 'native-smoke-production-memory.log').read_text().splitlines()]
+                self.assertEqual(expected_count, len(receipts))
+                self.assertEqual('READY' if outcome == 'recovered' else 'UNKNOWN' if outcome == 'unknown' else 'EXPIRED', receipts[-1]['admission']['state'])
 
 
 class PipelineTest(unittest.TestCase):

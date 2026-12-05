@@ -2,6 +2,7 @@
 
 ## Gateway responses, recovery and intelligence upgrades
 
+- Allow the native build up to 30 seconds after annotation processing to meet its existing measured-RAM requirement. Unknown or persistently insufficient memory still stops compilation before dispatch.
 - Distinguish model authorship, application reports, retained history and Gateway participation. Add saved selected-profile, Gateway-preferred and Gateway-required policies with per-turn route decisions and scope-safe admission.
 - Add one optional no-tools final model explanation from immutable findings, preserve the authoritative verdict, reserve a complete tool cycle and final answer, and checkpoint explanation attempts and canonical saved pages for restart recovery.
 - Prioritize exact pending inventory/page continuations; recognize natural latest-PR review requests and share typed recovery actions across ordinary and Combined chat.

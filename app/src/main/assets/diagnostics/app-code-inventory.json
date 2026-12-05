@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d66c478352f6cca36f4ad7f2ba3d1664af03c042a9e468050b0fd11816ffd8d1",
+  "source_digest": "f79d3a2d6bf92e6bf4c602ec3b2c5af216a1155572ba976abb712350a6f0633c",
   "file_count": 3583,
-  "indexed_line_count": 623687,
+  "indexed_line_count": 623716,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -149,7 +149,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 271,
-      "indexed_line_count": 46382
+      "indexed_line_count": 46411
     },
     {
       "id": "portable_domain",
@@ -24987,8 +24987,8 @@
       "path": "local-kokoro-runtime/src/main/cpp/prepare_streaming_asr_dependencies.py",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "b717befeafad7b0f0af535620fd4af3be62d000dcb88148bf1fe2cbe677ec0bb",
-      "indexed_lines": 63
+      "sha256": "6760d6117434dd60b908a108e090bc1e0a05bb0a8ef09bc2cedf84f97bc60341",
+      "indexed_lines": 92
     },
     {
       "path": "local-kokoro-runtime/src/main/cpp/streaming_asr.cmake",

@@ -3265,6 +3265,7 @@
     "scripts/tests/test_android_compile_boundaries.py",
     "scripts/tests/test_app_audit_inventory.py",
     "scripts/tests/test_app_audit_qualification_evidence.py",
+    "scripts/tests/test_asr_dependency_download.py",
     "scripts/tests/test_azorean_asr_evaluation.py",
     "scripts/tests/test_azorean_bridge_evaluation.py",
     "scripts/tests/test_azorean_dialect_bridge.py",

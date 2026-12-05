@@ -52,6 +52,7 @@ class ProviderGenerationAdmissionSessionTest {
             if (allowed) null else denied
         }
         assertEquals(read, provider.requiredToolAction { emptyList() })
+        assertEquals(read, provider.requiredToolAction { error("The retained action does not require catalog materialization") })
         val prepared = provider.streamRound(emptyList(), emptyList())
         assertEquals(0, checks)
         assertEquals(0, generations)

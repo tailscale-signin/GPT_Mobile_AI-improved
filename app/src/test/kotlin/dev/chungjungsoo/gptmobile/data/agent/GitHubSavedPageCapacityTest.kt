@@ -292,6 +292,7 @@ class GitHubSavedPageCapacityTest {
         val isolated = unissuedHistory.takeLast(1)
         val isolatedState = GitHubReplayRecovery.State(isolated.flatMap { it.calls }, isolated.flatMap { it.results })
         assertNull(fixture.next(tokens = 3000, state = isolatedState, exchanges = isolated))
+        assertNull(fixture.next(tokens = 3000, state = null, exchanges = isolated))
         // Losing this refusal's recipe does not revoke an independently issued
         // continuation from an earlier successfully read native page.
         val earlierState = GitHubReplayRecovery.State(earlier.flatMap { it.calls }, earlier.flatMap { it.results })
@@ -299,6 +300,9 @@ class GitHubSavedPageCapacityTest {
         val recovered = requireNotNull(fixture.next(tokens = 3000, state = unissued, exchanges = unissuedHistory))
         assertEquals(previouslyIssued.name, recovered.name)
         assertEquals(previouslyIssued.arguments, recovered.arguments)
+        val stateless = requireNotNull(fixture.next(tokens = 3000, state = null, exchanges = unissuedHistory))
+        assertEquals(previouslyIssued.arguments, stateless.arguments)
+        assertFalse(fixture.read(stateless).isError)
         assertFalse(fixture.read(recovered).isError)
     }
 
@@ -320,12 +324,16 @@ class GitHubSavedPageCapacityTest {
             val isolated = history.takeLast(1)
             val isolatedState = GitHubReplayRecovery.State(isolated.flatMap { it.calls }, isolated.flatMap { it.results })
             assertNull(fixture.next(tokens = 3000, state = isolatedState, exchanges = isolated))
+            assertNull(fixture.next(tokens = 3000, state = null, exchanges = isolated))
             val earlier = history.dropLast(1)
             val earlierState = GitHubReplayRecovery.State(earlier.flatMap { it.calls }, earlier.flatMap { it.results })
             val previouslyIssued = requireNotNull(fixture.next(tokens = 3000, state = earlierState, exchanges = earlier))
             val recovered = requireNotNull(fixture.next(tokens = 3000, state = state, exchanges = history))
             assertEquals(previouslyIssued.name, recovered.name)
             assertEquals(previouslyIssued.arguments, recovered.arguments)
+            val stateless = requireNotNull(fixture.next(tokens = 3000, state = null, exchanges = history))
+            assertEquals(previouslyIssued.arguments, stateless.arguments)
+            assertFalse(fixture.read(stateless).isError)
             assertFalse(fixture.read(recovered).isError)
             assertFalse(state.hasRead(fixture.route, fixture.cursor))
         }

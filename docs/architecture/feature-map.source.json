@@ -653,7 +653,10 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/DurableTransitionJournalTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpointRoundBudgetTest.kt",
         "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt",
-        "scripts/tests/test_secret_history_reporting.py"
+        "scripts/tests/test_secret_history_reporting.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentPolicyInvalidationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchDeliveryProofTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh full",
@@ -684,7 +687,8 @@
         "Preserve structural source and issued continuations within remaining bytes. Charge admitted bytes only; partial data cannot prove complete source.",
         "Only host-declared coordinators whose children re-enter the batch scheduler leave physical capacity to those children; nested writes and unknown tools retain the global limit, and caller arguments cannot grant exemption.",
         "An orphan journal or committed head requires snapshot recovery; it cannot reset dispatch or round debt.",
-        "Published and warm tool declarations own the exact persisted bytes independently of mutable discovery inputs."
+        "Published and warm tool declarations own the exact persisted bytes independently of mutable discovery inputs.",
+        "A native capacity refusal suppresses equally small reads without revoking independently issued larger cursors; malformed refusal recipes cannot grant a new cursor, and every read retains original scope, byte and attempt limits."
       ],
       "routing": {
         "role": "executor",
@@ -2930,7 +2934,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDeliveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentGitHubResilienceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationRecoveryRunnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewContinuationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderGenerationAdmissionSessionTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -2942,7 +2948,8 @@
         "Attempt retained failure delivery at most once per run collection, and never after authority invalidation or an unknown operation outcome; a later explicit resume receives a fresh delivery boundary.",
         "Capture the complete original provider invocation before applying accepted repository or revision scope; effective arguments may narrow the request without replacing its immutable identity proof.",
         "Judge progress once from the authoritative current tool results before presentation compaction or instruction appends; keep only bounded progress state afterward.",
-        "An explicit all-tools checklist fairly interleaves exact schema acquisition, version-bound directory traversal and independent authorized reads; discovery cannot renew source staleness or expand permission and budget."
+        "An explicit all-tools checklist fairly interleaves exact schema acquisition, version-bound directory traversal and independent authorized reads; discovery cannot renew source staleness or expand permission and budget.",
+        "Ordinary tool rounds do not speculatively discover contracts. Eligible protected review or transport planning uses one lazy cached authorized catalog snapshot; exact action fitting, saved-page delivery priority and current dispatch authority remain required."
       ],
       "routing": {
         "role": "executor",
@@ -3186,7 +3193,8 @@
         "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request identities and require matching configuration, policy and manifest; pooled comparison also requires compatible observed implementation and local runtime evidence.",
         "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority.",
         "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume.",
-        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution\u2019s starts, failures or notification controls."
+        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution\u2019s starts, failures or notification controls.",
+        "Interruption recovery writes and revokes only changed run owners in one transaction; unchanged invalidation history is not replayed, and any revocation failure rolls back the new interruption before retry."
       ],
       "routing": {
         "role": "user_control",
@@ -4160,7 +4168,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/chat/search/ConversationSearchContentTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/chat/search/ConversationSearchTextTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationSearchControllerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/chat/search/ConversationSearchInvalidationsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/chat/search/ConversationSearchInvalidationsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeSearchRefreshTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -4172,7 +4181,8 @@
       "invariants": [
         "Search content remains in the encrypted conversation database. Temporary chat conversion and deletion remove search rows and tokens in the owner transaction.",
         "Only complete matching owner revisions qualify; query terms cannot join different historical answers or contributors. Search results and collection previews are paged and navigation carries source identities.",
-        "Answer identity resolves current and historical versions uniquely. Pending and failed counters update transactionally in O(1); sampled index progress never delays canonical owner deletion or privacy invalidation."
+        "Answer identity resolves current and historical versions uniquely. Pending and failed counters update transactionally in O(1); sampled index progress never delays canonical owner deletion or privacy invalidation.",
+        "Ordinary Home refreshes respect the current selected query and scope at publication after suspension, including a scope change before debounce; exiting search restores ordinary refresh ownership."
       ],
       "routing": {
         "role": "presentation",

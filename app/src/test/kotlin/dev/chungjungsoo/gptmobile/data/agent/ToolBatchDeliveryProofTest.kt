@@ -239,14 +239,19 @@ class ToolBatchDeliveryProofTest {
         val facts = (0..2).map { "CAPACITY_PAGE_FACT_$it" }
         val fixtures = facts.map { GitHubSavedPageCapacityTest.Fixture(it) }
         val history = fixtures.mapIndexed { i, fixture ->
-            // This test denies every page body. Select an exact native page;
-            // a source label may span fragments and need not fit one page.
-            val source = fixture.history.first { exchange ->
-                val result = exchange.results.single()
-                "view_cursor" in exchange.calls.single().arguments && !result.isError
+            // Tiny fixture pages may split the marker across native fragments.
+            // Read the exact larger handle already issued for the first page so
+            // this test reaches the private-reading budget with a complete fact.
+            val initial = requireNotNull(GitHubReplayRecovery.envelope(fixture.history.first().results.single().content))
+            val recipe = (initial.getValue("continuation_options") as JsonArray).map { it.jsonObject }.maxBy {
+                requireNotNull(GitHubSavedReadProgress.recipeCursor(it, fixture.route)).bytes
             }
-            val call = source.calls.single().copy(callId = "page-$i")
-            AgentToolExchange(listOf(call), listOf(fixture.read(call)))
+            val call = ProviderEvent.ToolCall("page-$i", recipe.getValue("tool").jsonPrimitive.content, recipe.getValue("arguments").jsonObject)
+            val result = fixture.read(call)
+            assertFalse(result.isError)
+            assertFalse(result.dispatched)
+            assertTrue(facts[i] in ToolHandoffReceipt.payload(result.content))
+            AgentToolExchange(listOf(call), listOf(result))
         }
         val group = AgentToolExchange(history.flatMap { it.calls }, history.flatMap { it.results })
         val proofs = ToolResultDeliveryProof.capture(group.results)

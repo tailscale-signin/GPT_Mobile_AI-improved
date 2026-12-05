@@ -440,7 +440,9 @@
     "Restore accepted-turn transcript navigation after extraction and avoid duplicate voice workload recommendations.",
     "Keep delayed transcript errors on their original page and reset ranking diagnostics after the last indexed file is removed.",
     "Bind benchmark foreground callbacks to each execution even when the saved batch id is reused. Preserve combined authenticated legacy Gateway history, independently issued saved-page recovery, exact restored review checkpoints and source-result admission. Qualify all seven newly observed Android regression methods in the existing early step without changing full-suite coverage, memory, DEX or release gates.",
-    "Repair combined-feature recovery and retain the current voice workload recommendation when expanded history shows distinct or older evidence: preserve original physical-read retry debt before dispatch and through ledger loss; avoid nested-agent global-capacity deadlock while retaining direct-tool admission and child prerequisite barriers; rebuild missing research navigation from intact canonical records; restore accepted-turn latest navigation; revoke interrupted pre-receipt Quick retest setup durably; add bounded early regressions and an exact public estimator-label scanner control without weakening history, Android or publication gates."
+    "Repair combined-feature recovery and retain the current voice workload recommendation when expanded history shows distinct or older evidence: preserve original physical-read retry debt before dispatch and through ledger loss; avoid nested-agent global-capacity deadlock while retaining direct-tool admission and child prerequisite barriers; rebuild missing research navigation from intact canonical records; restore accepted-turn latest navigation; revoke interrupted pre-receipt Quick retest setup durably; add bounded early regressions and an exact public estimator-label scanner control without weakening history, Android or publication gates.",
+    "Preserve evidence-owned GitHub review and transport continuations without speculative ordinary-round discovery; re-admit dynamic-only authorized executors under existing fitting and authority gates. Limit interrupted benchmark setup revocation to changed owners in the original transaction. Preserve independently issued native page cursors, exact body retention and concurrent search/lifecycle fixes; require complete current-source Android and publication gates.",
+    "Keep a suspended ordinary Home refresh from replacing the currently selected search page, including blank Archived scope and a scope change before debounce. Preserve ordinary refreshes after exiting search and qualify the three real ViewModel regressions in early Android CI."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
@@ -3297,7 +3299,8 @@
     "scripts/validation/run_sopro_android_smoke.py",
     "scripts/validation/run_sopro_emulator_smoke.py",
     "scripts/validation/sopro_litert_android_assets.json",
-    "scripts/validation/validate_portuguese_app_adapter.py"
+    "scripts/validation/validate_portuguese_app_adapter.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeSearchRefreshTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

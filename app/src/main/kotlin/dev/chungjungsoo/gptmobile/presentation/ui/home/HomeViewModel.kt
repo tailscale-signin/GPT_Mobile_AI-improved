@@ -852,8 +852,11 @@ class HomeViewModel @Inject constructor(
                 }
             }
 
-            allChats = rawChats.filterNot { it.id in hidden }
-            publishFolderChats()
+            // A suspended ordinary refresh cannot replace a selected search page.
+            if (_searchQuery.value.isBlank() && searchController?.acceptsOrdinaryRefresh() != false) {
+                allChats = rawChats.filterNot { it.id in hidden }
+                publishFolderChats()
+            }
             fetchArchivedChats()
         }
     }

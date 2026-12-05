@@ -181,23 +181,38 @@ class GitHubReviewContinuationTest {
     }
 
     @Test fun restoredSessionReAdmitsItsOmittedPrActionBeforeReadingTheNextNativePages() = runBlocking {
+        restoredSessionAdmission(dynamicOnly = false, restoreRunnerCheckpoint = false)
+    }
+
+    @Test fun restoredRunnerAndEvidenceBookResumeTheirExactNativeInventoryPages() = runBlocking {
+        restoredSessionAdmission(dynamicOnly = false, restoreRunnerCheckpoint = true)
+    }
+
+    @Test fun restoredSessionMaterializesItsAuthorizedPrActionWithoutGenericPreflight() = runBlocking {
+        restoredSessionAdmission(dynamicOnly = true, restoreRunnerCheckpoint = true)
+    }
+
+    private suspend fun restoredSessionAdmission(dynamicOnly: Boolean, restoreRunnerCheckpoint: Boolean) {
         val saved = mutableMapOf<String, JsonObject>()
         fun book() = GitHubEvidenceBook("review-continuation", "owner/repo", "main", tools.map { it.name }.toSet(), load = { saved[it] }, save = { id, row -> saved[id] = row }, retainedIds = { saved.keys.filter { it.startsWith("ev_") } })
         val firstBook = book()
         firstBook.retainTaskContract(task, 1, tools, 64)
-        val checkpoint = ToolBatchCheckpoint(null, "review-continuation")
+        val checkpoint = if (restoreRunnerCheckpoint) ToolBatchCheckpoint(null, "review-continuation") else null
         val rows = pendingRows()
         for (row in rows.values) {
             val call = ProviderEvent.ToolCall((row.getValue("call_id") as JsonPrimitive).content, (row.getValue("tool") as JsonPrimitive).content, row.getValue("arguments").jsonObject)
             val result = AgentToolResult(call.callId, ToolResultContent.Json(row.getValue("result").jsonObject), false)
             firstBook.observe(call, result)
-            checkpoint.enqueue(listOf(call))
-            checkpoint.execute(call, replayableRead = true) { result }
-            checkpoint.finish()
+            checkpoint?.let {
+                it.enqueue(listOf(call))
+                it.execute(call, replayableRead = true) { result }
+                it.finish()
+            }
         }
-        val retained = checkpoint.recoverySnapshot()
-        assertEquals(rows.size, retained.dispatchedCount)
-        assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(retained.completedExchanges))
+        checkpoint?.recoverySnapshot()?.let { retained ->
+            assertEquals(rows.size, retained.dispatchedCount)
+            assertFalse(GitHubCapabilityReadiness.onlyLocalCatalogHistory(retained.completedExchanges))
+        }
         var providerCalls = 0
         fun verified(book: GitHubEvidenceBook, remaining: Int = 44) = GitHubVerifiedSession(
             object : AgentProviderSession {
@@ -239,6 +254,7 @@ class GitHubReviewContinuationTest {
                 }
             }
         }
+        var discoveries = 0
         val runner = AgentRunner(
             AgentRunLimits(maxToolCalls = 64, maxRounds = 4, githubTask = true, githubMode = true, githubTaskRequest = task),
             checkpoint = checkpoint,
@@ -246,9 +262,18 @@ class GitHubReviewContinuationTest {
         )
         // Reproduce a catalog window that has evicted github_pr. The evidence
         // hook must restore its exact context action before the schema is fitted.
-        // Restore the runner's original exchanges as well as the evidence book;
-        // a fresh runner correctly performs a live repository status preflight.
-        val completed = runner.run(session, executors, selectDefinitions = { available -> available.filter { it.name != pull.name } })
+        // Exercise both an evidence-book-only restart and a restored runner.
+        // Remote checkpoint history suppresses generic fresh-task preflight;
+        // the protected hook must still acquire a dynamic-only PR executor.
+        val completed = runner.run(
+            session,
+            executors.filterNot { dynamicOnly && it.definition.name == pull.name },
+            dynamicTools = {
+                discoveries++
+                executors
+            },
+            selectDefinitions = { available -> available.filter { it.name != pull.name } }
+        )
             .first { it is AgentRunEvent.ToolFinished } as AgentRunEvent.ToolFinished
         assertFalse(completed.result.isError)
         assertEquals(1, executions.size)
@@ -256,6 +281,9 @@ class GitHubReviewContinuationTest {
         assertEquals(expected.arguments, completed.call.arguments)
         assertEquals(listOf(17, 18, 19, 20), requestedPages)
         assertEquals(0, providerCalls)
+        // Protected planning owns one current catalog snapshot. A fresh live-task
+        // initialization also checks the admitted inventory before entering the loop.
+        assertEquals(if (restoreRunnerCheckpoint) 1 else 2, discoveries)
         val next = requireNotNull(session.requiredToolAction { tools })
         assertEquals(JsonPrimitive(20), next.arguments["inventory_after_page"])
         val thirdBook = book().also { it.restore() }

@@ -183,10 +183,23 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewWaveSessionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchTaskIndexTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligentToolBatchTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.precheckStopsQueuedWritesAndDiscoveryWhileKeepingCompletedReceipts' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.invokedUnmanagedMutationIsUnknownAndBothSchedulersStopQueuedSiblings' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.requiredActionUsesOneCurrentCatalogSnapshotBeforeSchemaFitting' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.compactedRefusalsKeepTheirNativeCorrectionAcrossReplayEvictionAndRestart' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.aCapacityReceiptCannotAuthorizeAnotherViewOffsetRouteOrInventedIntermediateSize' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolBatchDeliveryProofTest.insufficientPrivateReadingAllowanceRetainsExactPagesWithoutAcknowledgementOrReexecution' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolProgressAndBudgetTest.capabilitySelectedReadersKeepSmallExcerptsAndStopFurtherDispatch' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolProgressAndBudgetTest.capabilitySelectedReadersRefuseSubMinimumAllowanceWithoutDispatch' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionReAdmitsItsOmittedPrActionBeforeReadingTheNextNativePages' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredRunnerAndEvidenceBookResumeTheirExactNativeInventoryPages' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionMaterializesItsAuthorizedPrActionWithoutGenericPreflight' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerRetryAccountingTest.interruptedOriginalReadRestoresItsBoundRetryDebtBeforeAnyPhysicalRequest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerChildIsolationTest.nestedChildSchedulingKeepsUnknownOperationsBehindFailedPrerequisites' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.preReceiptInterruptionRevokesSetupBeforeDeletingAndRestarting' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.deletingUnfinishedPreReceiptRetestRevokesOnlyMatchingOlderSetup' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.recoveryDoesNotRewriteArchivedInvalidatorsAndRevokesEveryChangedOwner' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest.recoveryRevocationFailureRollsBackTheNewInterruptionBeforeRetry' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.restoredAdmissionOnlyProjectionCannotEstablishFullPageDelivery' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolBatchDeliveryProofTest.stagedNotesChooseJournalBytesAndRejectChangedProjectionsWithoutPartialConsumption' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubAuditEvidenceTest.missingBaselineStopsTheProviderAndReviewProbeAfterIdentityReads' \
@@ -195,16 +208,10 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelopeTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpOutputContractTest' \
-            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.precheckStopsQueuedWritesAndDiscoveryWhileKeepingCompletedReceipts' \
-            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentPolicyInvalidationTest.invokedUnmanagedMutationIsUnknownAndBothSchedulersStopQueuedSiblings' \
-            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.aCapacityReceiptCannotAuthorizeAnotherViewOffsetRouteOrInventedIntermediateSize' \
-            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageCapacityTest.compactedRefusalsKeepTheirNativeCorrectionAcrossReplayEvictionAndRestart' \
-            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolBatchDeliveryProofTest.insufficientPrivateReadingAllowanceRetainsExactPagesWithoutAcknowledgementOrReexecution' \
-            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolProgressAndBudgetTest.capabilitySelectedReadersKeepSmallExcerptsAndStopFurtherDispatch' \
-            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest.restoredSessionReAdmitsItsOmittedPrActionBeforeReadingTheNextNativePages' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolResultPreflightTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionCoordinatorTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.service.BenchmarkForegroundServiceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.home.HomeSearchRefreshTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpAgentToolRecoveryTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.sendingFromAnOldDeepLinkRetainsAllAcceptedEvidenceAndFollowsTheNewReply' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest.failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest' \

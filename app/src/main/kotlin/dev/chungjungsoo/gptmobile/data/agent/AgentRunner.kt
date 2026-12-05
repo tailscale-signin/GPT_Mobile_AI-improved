@@ -520,7 +520,7 @@ class AgentRunner(
         val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceIn(1, 1024) else limits.maxObservedToolCalls.coerceAtLeast(0)
         val automaticRecovery = if (limits.githubTask && !session.handlesToolResultRecovery) savedResultRecovery else null
         val pendingSavedPages = automaticRecovery?.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).orEmpty()
-        prepareAutomaticInvestigation(session, state, exchanges, ciInvestigation, executionToolCallLimit, observedLimit, pendingSavedPages, dynamicTools)
+        val sessionActionRequired = prepareAutomaticInvestigation(session, state, exchanges, ciInvestigation, executionToolCallLimit, observedLimit, pendingSavedPages, dynamicTools)
         val authorizedPageTools = if (pendingSavedPages.isEmpty()) emptyList() else exposedDefinitions.filter { it.name in executableToolByName }
         val recoveryPageBudget = minOf(admittedReplayLimit, limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144))
         val owedSchema = automaticRecovery?.owedPageSchema(pendingSavedPages, authorizedPageTools, exchanges, replayRenderCache, recoveryPageBudget)
@@ -531,7 +531,7 @@ class AgentRunner(
         var roundDefinitions = fitRoundDefinitions(state, selected, initialSchemaTokens, completedOperations, owedSchema, exchanges, pendingSavedPages) ?: return@with LoopRoundPreparation.Stop
         reconcileDiscoveryExchange(exchanges, roundDefinitions)
         val restoringBatch = restoredCalls.isNotEmpty()
-        val automaticRead = nextAutomaticRead(session, exchanges, roundDefinitions, state, ciInvestigation, admittedReplayLimit, executionToolCallLimit, observedLimit, pendingSavedPages)
+        val automaticRead = nextAutomaticRead(session, exchanges, roundDefinitions, state, ciInvestigation, admittedReplayLimit, executionToolCallLimit, observedLimit, pendingSavedPages, sessionActionRequired = sessionActionRequired)
         val preparedRound = if (restoringBatch) {
             RoundResult(calls = restoredCalls, completed = true, observedCalls = restoredCalls.size).also { restoredCalls = emptyList() }
         } else if (automaticRead != null) {
@@ -716,13 +716,12 @@ class AgentRunner(
         observedLimit: Int,
         pendingSavedPages: Map<String, String?>,
         dynamicTools: () -> List<AgentTool>
-    ): Unit = with(state) {
+    ): Boolean = with(state) {
         if (limits.githubTask &&
             restoredCalls.isEmpty() &&
             ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0 &&
             observedToolCalls < observedLimit &&
             pendingSavedPages.isEmpty() &&
-            pendingInvestigationSchema == null &&
             !session.handlesToolsInternally &&
             !retainedUnknownOutcome &&
             unknownOutcomes.isEmpty() &&
@@ -739,15 +738,15 @@ class AgentRunner(
             // model's schema window. Re-admit that exact authorized action before
             // fitting; discovery itself must not consume the continuation budget.
             val required = session.requiredToolAction { definitions }
-            if (required != null && admit(required)) return@with Unit
-            if (!ciInvestigation.needsCatalog && !sessionPreflightRequired(exchanges)) return@with Unit
+            if (required != null && admit(required)) return@with true
+            if (pendingInvestigationSchema != null || !ciInvestigation.needsCatalog && !sessionPreflightRequired(exchanges)) return@with false
             if (ciInvestigation.isActive) {
                 ciInvestigation.nextCall(definitions)?.let { admit(it) }
             } else if (!ciInvestigation.bootstrap(definitions, ::admit) && sessionPreflightRequired(exchanges)) {
                 dev.chungjungsoo.gptmobile.data.github.GitHubCapabilityReadiness.statusProbe(definitions)?.let { admit(it) }
             }
         }
-        Unit
+        false
     }
 
     /** Each recovery stage retains the loop's ordered mutations without inlining them into its DEX method. */
@@ -1310,7 +1309,8 @@ class AgentRunner(
         executionToolCallLimit: Int,
         observedLimit: Int,
         pendingSavedPages: Map<String, String?>,
-        reopenAvailable: Boolean = false
+        reopenAvailable: Boolean = false,
+        sessionActionRequired: Boolean = false
     ): AutomaticRead? {
         return with(state) {
             if (session.handlesToolResultRecovery ||
@@ -1339,6 +1339,10 @@ class AgentRunner(
                     return AutomaticRead(it, "Reading the saved GitHub result; the remote operation is not being repeated.")
                 }
             }
+            // The verified session owns its exact retained continuation. After
+            // saved-page delivery, let its normal round apply fitting and current
+            // authority instead of spending that allowance on a generic probe.
+            if (sessionActionRequired) return null
             val exhaustiveSearch = limits.githubTask && dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.requiresExhaustiveSearch(limits.githubTaskRequest.orEmpty())
             // A relevant job/log probe takes precedence over traversing more
             // workflow definitions. Saved page delivery above remains first.

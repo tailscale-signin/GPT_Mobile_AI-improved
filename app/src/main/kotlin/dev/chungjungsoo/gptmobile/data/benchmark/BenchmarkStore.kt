@@ -575,9 +575,9 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     internal suspend fun markInterruptedRuns() = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadLocked()
-            val recovered = mutableHistory.value.map { run ->
+            val recovered = mutableHistory.value.mapNotNull { run ->
                 val origin = mutableBatches.value.firstOrNull { it.id == run.batchId }?.stopOrigin ?: run.cancellationOrigin ?: BenchmarkStopOrigin.PROCESS_INTERRUPTION
-                if (run.engineeringPlan != null) {
+                val next = if (run.engineeringPlan != null) {
                     run
                 } else if (run.finished) {
                     run.withInterruptedPreparation(origin)
@@ -591,8 +591,9 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                         stoppedReason = run.stoppedReason ?: "Benchmark interrupted when Android stopped the app."
                     ).withInterruptedPreparation(origin)
                 }
+                next.takeUnless { it == run }
             }
-            if (recovered != mutableHistory.value) persist(recovered)
+            if (recovered.isNotEmpty()) persist(recovered)
             val interrupted = mutableRuntimeTrials.value.filterNot { it.finished }.map { it.copy(finished = true, completed = false, failure = "Benchmark interrupted before its completion record was saved") }
             if (interrupted.isNotEmpty()) {
                 dao.insertRuntimeTrials(interrupted.map { RuntimeTrialRecord(it.id, it.timestamp, json.encodeToString(it)) })
@@ -1106,12 +1107,14 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
         }
     }
 
-    private suspend fun persist(runs: List<BenchmarkRun>) {
+    private suspend fun persist(recovered: List<BenchmarkRun>) {
         database.withTransaction {
-            dao.insertRuns(runs.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) })
+            dao.insertRuns(recovered.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) })
             // Recovery may precede the first readiness receipt. Revoke after writing
             // every recovered record so an older in-memory copy cannot restore proof.
-            runs.forEach { revokeRetainedSetupLocked(it) }
+            // Unchanged history is already canonical; replaying its invalidators would
+            // repeatedly decode revoked audit ledgers that retain the binding digest.
+            recovered.forEach { revokeRetainedSetupLocked(it) }
         }
         mutableHistory.value = dao.runs().map { json.decodeFromString<BenchmarkRun>(it.payload) }
         publishBestEffort(mutableHistory.value)

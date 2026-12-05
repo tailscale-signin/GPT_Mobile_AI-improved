@@ -90,6 +90,9 @@ internal class ConversationSearchController(
         selection.value = Selection()
     }
 
+    /** Read the selected request immediately, before its debounced readback starts. */
+    fun acceptsOrdinaryRefresh(): Boolean = selection.value.request.let { it.text.isBlank() && it.scope == ConversationSearchScope.ALL }
+
     fun next() {
         val old = selection.value
         val shown = state.value

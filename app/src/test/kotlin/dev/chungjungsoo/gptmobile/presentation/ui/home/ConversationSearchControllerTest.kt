@@ -32,6 +32,21 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationSearchControllerTest {
+    @Test fun ordinaryRefreshOwnershipChangesBeforeDebouncedReadbackAndResetsWithSearch() = runTest {
+        val controller = ConversationSearchController(backgroundScope, Source()) { emptyList() }
+        assertTrue(controller.acceptsOrdinaryRefresh())
+        controller.filter(ConversationSearchScope.ARCHIVED)
+        assertFalse(controller.acceptsOrdinaryRefresh())
+        assertEquals(ConversationSearchScope.ALL, controller.state.value.request.scope)
+        controller.filter(ConversationSearchScope.ALL)
+        assertTrue(controller.acceptsOrdinaryRefresh())
+        controller.query("needle")
+        assertFalse(controller.acceptsOrdinaryRefresh())
+        assertEquals("", controller.state.value.request.text)
+        controller.reset()
+        assertTrue(controller.acceptsOrdinaryRefresh())
+    }
+
     private class Source : ConversationSearchSource {
         val reads = mutableListOf<Pair<ConversationSearchRequest, ConversationSearchCursor?>>()
         val pages = MutableStateFlow(ConversationSearchPage())

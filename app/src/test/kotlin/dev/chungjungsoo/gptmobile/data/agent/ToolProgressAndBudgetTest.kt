@@ -148,6 +148,7 @@ class ToolProgressAndBudgetTest {
             var executions = 0
             val observedAllowances = mutableListOf<Int?>()
             val text = "Kotlin documentation https://kotlinlang.org " + "snippet ".repeat(30)
+            // Source capabilities require 256 useful bytes before spending a call.
             val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 256))
             val reader = budget.bind(object : AgentTool {
                 override val definition = AgentToolDefinition("current_reader", "Read source", buildJsonObject {}, capabilities = setOf(capability))
@@ -161,12 +162,15 @@ class ToolProgressAndBudgetTest {
             val result = reader.execute("source", buildJsonObject {})
 
             assertFalse(result.isError)
+            assertTrue(result.dispatched)
             assertEquals(listOf(256), observedAllowances)
             assertTrue(result.outputBudgetExhausted)
             assertEquals(256, result.toolResultBudgetUsedBytes)
             assertEquals(256, result.toolResultBudgetLimitBytes)
             val excerpt = (result.content as ToolResultContent.Text).text
             assertEquals(256, excerpt.toByteArray(Charsets.UTF_8).size)
+            assertTrue(excerpt.startsWith("Kotlin documentation https://kotlinlang.org "))
+            assertTrue(excerpt.contains("Compacted evidence; full result retained."))
             assertTrue(excerpt.startsWith(text.take(128)))
             assertTrue(excerpt.endsWith("[Compacted evidence; full result retained.]"))
             assertTrue(excerpt.contains("https://kotlinlang.org"))

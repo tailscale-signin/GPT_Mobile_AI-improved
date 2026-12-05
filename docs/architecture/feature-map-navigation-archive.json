@@ -3060,14 +3060,6 @@
       "sha256": "7c60c8efbd0e6037c1dc4ef7313dbc727967acbf54e11c02d0af5d27c35898b8"
     },
     {
-      "feature": "engineering-recovery",
-      "field": "tests",
-      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressAndBudgetTest.kt",
-      "blob_sha": "83bb78c1bdc8dc440edd82a6a717e1e94a3ba9b8",
-      "bytes": 17856,
-      "sha256": "1624986edb57110edab9237b27c9c933557130928c146de24adbff698b7f0759"
-    },
-    {
       "feature": "coding-benchmarks",
       "field": "paths",
       "path": "gateway/desktop/native/MainWindow.NativeProducts.cs",

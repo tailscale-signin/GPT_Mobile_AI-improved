@@ -55,7 +55,7 @@ internal object ProviderWaitReattachment {
             run.runId == row.runId &&
             message.ownershipFence == row.fence &&
             run.ownershipFence == row.fence &&
-            run.status in setOf("WAITING_PROVIDER_LIMIT", "QUEUED", "RUNNING")
+            run.status in setOf("WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "QUEUED", "RUNNING")
 
     private fun sameOwner(expected: AgentRun, current: AgentRun): Boolean =
         expected.runId == current.runId &&

@@ -342,4 +342,36 @@ class GitHubChecklistScheduleTest {
         assertEquals(first.snapshot["pending_queue_sha256"], restored.snapshot["pending_queue_sha256"])
         assertEquals(JsonPrimitive(1), first.snapshot["pending_ready_count"])
     }
+
+    @Test fun expiringIssuedPagesPrecedeARecentlyAcquiredSchemaAndRetainTheExactRecipe() {
+        val release = GitHubOperationTool.definition("github_release")
+        val page = ProviderEvent.ToolCall("tags-two", release.name, json("""{"action":"tags","page":2,"per_page":10}"""))
+        val issuer = json("""{"trusted":true,"success":true,"tool":"github_release","arguments":{"action":"tags","page":1,"per_page":10},"result":{"continuation_call":{"tool":"github_release","arguments":${page.arguments}},"local_page_complete":true,"pagination_progress":{"continuation_expiry":110000}}}""")
+        val schema = json("""{"trusted":true,"success":true,"tool":"discover_available_tools","arguments":{"names":["github_context"]}}""")
+        fun plan(rows: Map<String, JsonObject>, now: Long) = GitHubChecklistSchedule.select(listOf(context, release), listOf(context, release), rows, listOf(call(), page), call(), null, true, now)
+        val ledger = GitHubReceiptLedger()
+        ledger["tags"] = issuer
+        ledger["schema"] = schema
+        val before = plan(ledger.snapshot(), 20_000)
+        assertEquals(call(), before.next)
+        val urgent = plan(ledger.snapshot(), 100_000)
+        assertEquals(page, urgent.next)
+        assertEquals(JsonPrimitive("EXPIRING_PENDING_PAGE"), urgent.snapshot["selection_reason"])
+        assertEquals(JsonPrimitive(110_000), urgent.snapshot["next_page_expiry_ms"])
+        val expired = plan(ledger.snapshot(), 110_001)
+        assertEquals(page, expired.next)
+        assertEquals(JsonPrimitive("EXPIRED_PAGE_RECOVERY"), expired.snapshot["selection_reason"])
+        assertEquals(JsonPrimitive(1), expired.snapshot["pending_expired_count"])
+        ledger["tags"] = JsonObject(issuer + ("trusted" to JsonPrimitive(false)))
+        assertEquals(call(), plan(ledger.snapshot(), 110_001).next)
+    }
+
+    @Test fun admissionEvidenceBecomesStaleWhenCallAllowanceOrReservesChange() {
+        val plan = JsonObject(select(advertised = listOf(context)).snapshot + ("selection_budget" to json("""{"remaining_calls_known":true,"remaining_calls":12,"verification_reserve":2,"cleanup_reserve":4}""")))
+        assertTrue(GitHubChecklistSchedule.budgetMatches(plan, 12, 2, 4))
+        assertFalse(GitHubChecklistSchedule.budgetMatches(plan, 11, 2, 4))
+        assertFalse(GitHubChecklistSchedule.budgetMatches(plan, null, 2, 4))
+        assertFalse(GitHubChecklistSchedule.budgetMatches(plan, 12, 3, 4))
+        assertFalse(GitHubChecklistSchedule.budgetMatches(plan, 12, 2, 5))
+    }
 }

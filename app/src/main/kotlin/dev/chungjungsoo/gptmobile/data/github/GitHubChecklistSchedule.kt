@@ -24,7 +24,8 @@ internal object GitHubChecklistSchedule {
         candidates: List<ProviderEvent.ToolCall>,
         planned: ProviderEvent.ToolCall?,
         catalog: ProviderEvent.ToolCall?,
-        acquisitionAllowed: Boolean
+        acquisitionAllowed: Boolean,
+        nowMillis: Long = System.currentTimeMillis()
     ): Plan {
         fun authorizedCall(call: ProviderEvent.ToolCall) = authorized.any { tool ->
             tool.modelVisible &&
@@ -196,10 +197,28 @@ internal object GitHubChecklistSchedule {
         // These exact recipes were issued by trusted retained results. The normal
         // planner already applies task sampling/attempt limits; this is priority,
         // never new authorization or an invented page/selector.
-        val issuedPages = GitHubTestChecklist.pendingPages(receipts.filterValues { it["repository_role"] != JsonPrimitive("READ_SOURCE") })
-        val pendingReads = ready.filter { candidate ->
-            issuedPages.any { recipe -> recipe["tool"] == JsonPrimitive(candidate.name) && recipe["arguments"] == candidate.arguments }
+        val primaryReceipts = (receipts as? GitHubReceiptSnapshot)?.withoutReadSources ?: receipts.filterValues { it["repository_role"] != JsonPrimitive("READ_SOURCE") }
+        val issuedPages = GitHubTestChecklist.pendingPages(primaryReceipts).mapNotNull { recipe ->
+            (recipe["arguments"] as? JsonObject)?.let { recipe.text("tool") to it }
+        }.toSet()
+        // Index each issuer once. Scanning the complete ledger separately for every
+        // candidate would reintroduce the quadratic allocation pressure this plan avoids.
+        val deadlines = mutableMapOf<Pair<String, JsonObject>, Long>()
+        for (issuer in observations) {
+            val progress = (GitHubInventoryObservation.planningRoot(issuer)?.get("pagination_progress") ?: (issuer["execution"] as? JsonObject)?.get("pagination_progress")) as? JsonObject
+            val expiry = (progress?.get("continuation_expiry") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0 } ?: continue
+            for (recipe in GitHubTestChecklist.issuedPages(issuer)) {
+                val args = recipe["arguments"] as? JsonObject ?: continue
+                if ("view_cursor" in args) continue
+                val key = recipe.text("tool") to args
+                deadlines[key] = minOf(deadlines[key] ?: Long.MAX_VALUE, expiry)
+            }
         }
+        fun expiry(call: ProviderEvent.ToolCall) = deadlines[call.name to call.arguments]
+        val pendingReads = ready.filter { candidate ->
+            candidate.name to candidate.arguments in issuedPages
+        }.sortedBy { expiry(it) ?: Long.MAX_VALUE }
+        val urgentPage = pendingReads.firstOrNull { expiry(it)?.let { deadline -> deadline <= nowMillis || deadline - nowMillis <= 30_000L } == true }
         val unconsumedSchema = observations.lastOrNull(::schemaAcquisition)?.takeIf { readsSinceSchema == 0 && it["success"] == JsonPrimitive(true) }
         val acquiredRead = unconsumedSchema?.let { receipt ->
             val args = receipt["arguments"] as JsonObject
@@ -231,6 +250,7 @@ internal object GitHubChecklistSchedule {
         val selected = when {
             cleanup != null -> cleanup to "FIXTURE_CLEANUP"
             cleanupPrerequisite != null -> cleanupPrerequisite to "FIXTURE_CLEANUP_PREREQUISITE"
+            urgentPage != null -> urgentPage to if (requireNotNull(expiry(urgentPage)) <= nowMillis) "EXPIRED_PAGE_RECOVERY" else "EXPIRING_PENDING_PAGE"
             acquiredRead != null -> acquiredRead to "ACQUIRED_SCHEMA_READ"
             jobRead != null -> jobRead to "WORKFLOW_JOB_PREREQUISITE"
             pendingReads.isNotEmpty() -> pendingReads.first() to "ISSUED_PENDING_PAGE"
@@ -245,9 +265,11 @@ internal object GitHubChecklistSchedule {
             else -> null
         }
         val next = selected?.first
+        val pendingQueue = JsonArray(pendingReads.map(::call))
         val snapshot = buildJsonObject {
             put("schema", "github.checklist-schedule.v1")
             put("receipt_set_digest", receiptSetDigest(receipts))
+            put("receipt_set_digest_scheme", GitHubReceiptLedger.DIGEST_SCHEME)
             put("authorized_tool_count", authorized.count { it.modelVisible })
             put("advertised_tool_count", advertised.count { it.modelVisible })
             put("candidate_count", unique.size)
@@ -257,8 +279,10 @@ internal object GitHubChecklistSchedule {
             put("observed_discovery_calls", discoveryCalls)
             put("observed_authorized_reads", readCalls)
             put("pending_ready_count", pendingReads.size)
-            put("pending_queue", JsonArray(pendingReads.map(::call)))
-            put("pending_queue_sha256", GitHubEvidenceBook.digest(JsonArray(pendingReads.map(::call)).toString()))
+            put("pending_expired_count", pendingReads.count { expiry(it)?.let { deadline -> deadline <= nowMillis } == true })
+            pendingReads.firstNotNullOfOrNull(::expiry)?.let { put("next_page_expiry_ms", it) }
+            put("pending_queue", pendingQueue)
+            put("pending_queue_sha256", GitHubEvidenceBook.digest(pendingQueue.toString()))
             put("catalog_denominator_unchanged", true)
             selected?.second?.let { put("selection_reason", it) }
             next?.let { put("next_call", call(it)) }
@@ -285,10 +309,18 @@ internal object GitHubChecklistSchedule {
         return Plan(next, snapshot)
     }
 
-    fun receiptSetDigest(receipts: Map<String, JsonObject>): String = GitHubEvidenceBook.digest(JsonObject(receipts.toSortedMap()).toString())
+    fun receiptSetDigest(receipts: Map<String, JsonObject>): String = GitHubReceiptLedger.digest(receipts)
 
     fun current(plan: JsonObject?, receipts: Map<String, JsonObject>): JsonObject? = plan?.takeIf {
         it["schema"] == JsonPrimitive("github.checklist-schedule.v1") && it["receipt_set_digest"] == JsonPrimitive(receiptSetDigest(receipts))
+    }
+
+    fun budgetMatches(plan: JsonObject, remaining: Int?, verificationReserve: Int, cleanupReserve: Int): Boolean {
+        val selected = plan["selection_budget"] as? JsonObject ?: return true
+        return selected["remaining_calls_known"] == JsonPrimitive(remaining != null) &&
+            selected["remaining_calls"] == remaining?.let(::JsonPrimitive) &&
+            selected["verification_reserve"] == JsonPrimitive(verificationReserve.coerceAtLeast(0)) &&
+            selected["cleanup_reserve"] == JsonPrimitive(cleanupReserve.coerceAtLeast(0))
     }
 
     private fun call(value: ProviderEvent.ToolCall): JsonObject = buildJsonObject {

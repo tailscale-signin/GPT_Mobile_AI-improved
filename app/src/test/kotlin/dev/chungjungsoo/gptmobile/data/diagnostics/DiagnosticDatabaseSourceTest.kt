@@ -886,6 +886,124 @@ class DiagnosticDatabaseSourceTest {
         }
     }
 
+    @Test fun selectedFailureEnvelopeReadsOnlyItsRunAndBoundsEvidenceBeforeHydration() = runBlocking {
+        val chat = createRun("selected-terminal", "code=GITHUB_RUN_INTERRUPTED")
+        val terminal = requireNotNull(database.agentPersistenceDao().rawRecoveryRun("selected-terminal"))
+        database.agentPersistenceDao().insertRun(terminal.copy(runId = "new-active", status = "RUNNING", createdAt = terminal.createdAt + 1, terminalError = null))
+        workspace.saveProtectedSynthesisCheckpoint(
+            "github-evidence:terminal-binding:verification_current_snapshot",
+            chat,
+            terminal.runId,
+            buildJsonObject {
+                put("failure_code", "GITHUB_RUN_INTERRUPTED")
+                put("failed_stage", "tool_replay_preparation")
+                put("cause_types", JsonArray(listOf(JsonPrimitive("JavaHeapWorkDeferred"))))
+            }
+        )
+        val selected = source.latestFailureSummary(chat, "test", 153, "installed", {}, {}, selectedRunId = terminal.runId, maximumEvidenceBytes = 4096)
+        assertEquals(JsonPrimitive(terminal.runId), selected["run_id"])
+        assertEquals(JsonPrimitive("GITHUB_RUN_INTERRUPTED"), selected["failure_code"])
+        assertEquals(JsonPrimitive("tool_replay_preparation"), selected["failed_stage"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("JavaHeapWorkDeferred"))), selected["cause_types"])
+        val latest = source.latestFailureSummary(chat, "test", 153, "installed", {}, {})
+        assertEquals(JsonPrimitive("new-active"), latest["run_id"])
+        assertEquals(JsonNull, latest["failure_code"])
+        val otherChat = createRun("other-chat", null)
+        val unavailable = source.latestFailureSummary(otherChat, "test", 153, "installed", {}, {}, selectedRunId = terminal.runId)
+        assertEquals(JsonNull, unavailable["run_id"])
+        assertEquals(JsonNull, unavailable["failure_code"])
+
+        repeat(7) { index ->
+            database.agentPersistenceDao().insertToolEvent(
+                ToolEvent(
+                    "selected-event-$index", terminal.runId, index, "selected-call-$index", null, null,
+                    "github_context", "github_context", "{}", "private tool body".repeat(4096), ToolEventResultType.TEXT,
+                    "COMPLETED", startedAt = 1000L + index, completedAt = 2000L + index
+                )
+            )
+        }
+        val receipts = source.incidentReceiptIndex(chat, terminal.runId) {}
+        assertEquals(listOf(6, 5, 4, 3), receipts.getValue("records").jsonArray.map { it.jsonObject.getValue("sequence").jsonPrimitive.int })
+        assertFalse(receipts.toString().contains("private tool body"))
+        assertTrue(source.incidentReceiptIndex(otherChat, terminal.runId) {}.getValue("records").jsonArray.isEmpty())
+
+        workspace.saveProtectedSynthesisCheckpoint(
+            "github-evidence:terminal-binding:verification_current_snapshot",
+            chat,
+            terminal.runId,
+            buildJsonObject {
+                put("failure_code", "MUST_NOT_HYDRATE")
+                put("large", "retained elsewhere".repeat(32 * 1024))
+            }
+        )
+        val before = vaultReads
+        val bounded = source.latestFailureSummary(chat, "test", 153, "installed", {}, {}, selectedRunId = terminal.runId, maximumEvidenceBytes = 4096)
+        assertEquals(JsonPrimitive("GITHUB_RUN_INTERRUPTED"), bounded["failure_code"])
+        assertFalse(bounded.toString().contains("retained elsewhere"))
+        assertEquals(before, vaultReads)
+        assertTrue(bounded.getValue("projection_limitations").jsonArray.isNotEmpty())
+    }
+
+    @Test fun compactMemoryWaitRequiresCurrentRunMessageFenceAndLocalScope() = runBlocking {
+        val chat = createRun("memory-run", null)
+        val run = requireNotNull(database.agentPersistenceDao().rawRecoveryRun("memory-run"))
+        val message = requireNotNull(database.agentPersistenceDao().recoveryMessage(run.assistantMessageId))
+        database.agentPersistenceDao().updateMessage(message.copy(currentRunId = run.runId, ownershipFence = run.ownershipFence))
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET status = 'WAITING_MEMORY' WHERE run_id = ?", arrayOf<Any>(run.runId))
+        val saved = buildJsonObject {
+            put("chatId", chat)
+            put("mode", "LOCAL_MEMORY")
+            put("decision", JsonNull)
+            put("private_platform", "must not appear in compact diagnostics")
+            put(
+                "localMemory",
+                buildJsonObject {
+                    put("operation", "tool_replay")
+                    put("requiredHeadroomBytes", 16 * 1024 * 1024)
+                    put("estimatedAllocationBytes", 1024 * 1024)
+                    put("observedHeadroomBytes", 1024)
+                    put("createdAtMillis", 1000)
+                    put("taskDeadlineMillis", 30000)
+                    put("attempts", 0)
+                }
+            )
+        }
+        val row = dev.chungjungsoo.gptmobile.data.agent.ProviderWait(run.runId, run.ownershipFence, "local-memory:${run.runId}", 1000, saved.toString())
+        database.agentPersistenceDao().saveProviderWait(row)
+        val summary = source.latestFailureSummary(chat, "test", 153, "build", {}, {})
+        assertEquals(JsonPrimitive("WAITING_MEMORY"), summary["latest_verdict"])
+        assertEquals(JsonPrimitive("JAVA_HEAP_WORK_DEFERRED"), summary["failure_code"])
+        assertEquals(JsonPrimitive(1024), summary["observed_headroom_bytes"])
+        assertEquals(JsonPrimitive("LOCAL_MEMORY_WAIT"), summary.getValue("field_sources").jsonObject["failure_code"])
+        assertFalse(summary.toString().contains("private_platform"))
+        assertFalse(summary.containsKey("dispatched"))
+        database.agentPersistenceDao().saveProviderWait(row.copy(scope = "local-memory:another-run"))
+        assertEquals(JsonNull, source.latestFailureSummary(chat, "test", 153, "build", {}, {})["failure_code"])
+        database.agentPersistenceDao().saveProviderWait(row.copy(fence = run.ownershipFence + 1))
+        assertEquals(JsonNull, source.latestFailureSummary(chat, "test", 153, "build", {}, {})["failure_code"])
+        database.agentPersistenceDao().saveProviderWait(row)
+        database.agentPersistenceDao().updateMessage(message.copy(currentRunId = "another-run", ownershipFence = run.ownershipFence))
+        assertEquals(JsonNull, source.latestFailureSummary(chat, "test", 153, "build", {}, {})["failure_code"])
+        database.agentPersistenceDao().updateMessage(message.copy(currentRunId = run.runId, ownershipFence = run.ownershipFence))
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET status = 'BLOCKED', terminal_error = 'LOCAL_MEMORY_RESUME_BLOCKED' WHERE run_id = ?", arrayOf<Any>(run.runId))
+        val blocked = JsonObject(
+            saved + (
+                "recoveryFailure" to buildJsonObject {
+                    put("failure_origin", "LOCAL_RESOURCE")
+                    put("code", "LOCAL_MEMORY_RESUME_BLOCKED")
+                    put("memory_resume_reason", "INPUT_CHANGED")
+                    put("failed_stage", "tool_replay")
+                }
+                )
+        )
+        database.agentPersistenceDao().saveProviderWait(row.copy(checkpoint = blocked.toString()))
+        val stopped = source.latestFailureSummary(chat, "test", 153, "build", {}, {})
+        assertEquals(JsonPrimitive("BLOCKED"), stopped["task_state"])
+        assertEquals(JsonPrimitive("LOCAL_MEMORY_RESUME_BLOCKED"), stopped["failure_code"])
+        assertEquals(JsonPrimitive("INPUT_CHANGED"), stopped["memory_resume_reason"])
+        assertFalse(stopped.containsKey("observed_headroom_bytes"))
+    }
+
     private suspend fun createRun(id: String, terminalError: String?): Int {
         val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = id)).toInt()
         val user = database.agentPersistenceDao().insertMessage(MessageV2(chatId = chat, content = "request", platformType = null)).toInt()

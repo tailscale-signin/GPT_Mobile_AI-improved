@@ -11,11 +11,13 @@ import kotlinx.serialization.json.put
 
 /** Task state is persisted alongside its receipts, independently of a provider's terminal frame. */
 internal object GitHubTaskLifecycle {
-    enum class State { PLANNED, RUNNING, WAITING_FOR_APPROVAL, WAITING_FOR_CONNECTION, REJECTED, BLOCKED, PARTIAL, FAILED, COMPLETED }
+    enum class State { PLANNED, RUNNING, WAITING_FOR_APPROVAL, WAITING_FOR_USER, WAITING_FOR_MEMORY, WAITING_FOR_CONNECTION, REJECTED, BLOCKED, PARTIAL, FAILED, COMPLETED }
 
     fun progress(failure: ProviderEvent.Failed?, receiptCount: Int): State = when {
         failure == null -> State.RUNNING
         failure.errorCode == "WAITING_FOR_APPROVAL" -> State.WAITING_FOR_APPROVAL
+        failure.errorCode == "GITHUB_CHOICE_PENDING" && failure.failureDetails?.get("requires_reconciliation") != JsonPrimitive(true) -> State.WAITING_FOR_USER
+        failure.failureDetails?.get("recovery_state") == JsonPrimitive("WAITING_FOR_MEMORY") -> State.WAITING_FOR_MEMORY
         failure.taskOutcome == "REJECTED" || failure.errorCode == "APPROVAL_REJECTED" -> State.REJECTED
         failure.failureDetails?.get("recovery_state") == JsonPrimitive("WAITING_FOR_CONNECTION") -> State.WAITING_FOR_CONNECTION
         failure.taskOutcome in setOf("BLOCKED", "CONFIGURATION_INVALIDATED") -> State.BLOCKED
@@ -29,9 +31,14 @@ internal object GitHubTaskLifecycle {
     fun terminal(verdict: JsonObject): State {
         val requested = (verdict["task_outcome"] as? JsonPrimitive)?.contentOrNull
         val checklist = verdict["acceptance_ledger"] as? JsonObject
+        val original = verdict["original_failure"] as? JsonObject
+        val waitingState = verdict["task_state"] ?: original?.get("task_state")?.takeIf { requested == "BLOCKED" }
+        val requiresReconciliation = verdict["requires_reconciliation"] == JsonPrimitive(true) || original?.get("requires_reconciliation") == JsonPrimitive(true)
         return when {
             verdict["blocking_condition"] == JsonPrimitive("WAITING_FOR_APPROVAL") || verdict["task_state"] == JsonPrimitive("WAITING_FOR_APPROVAL") -> State.WAITING_FOR_APPROVAL
             requested == "REJECTED" || verdict["task_state"] == JsonPrimitive("REJECTED") -> State.REJECTED
+            requested !in setOf("COMPLETED", "FAILED") && waitingState == JsonPrimitive("WAITING_FOR_USER") && !requiresReconciliation -> State.WAITING_FOR_USER
+            requested !in setOf("COMPLETED", "FAILED") && waitingState == JsonPrimitive("WAITING_FOR_MEMORY") -> State.WAITING_FOR_MEMORY
             verdict["recovery_state"] == JsonPrimitive("WAITING_FOR_CONNECTION") -> State.WAITING_FOR_CONNECTION
             requested == "BLOCKED" || requested == "CONFIGURATION_INVALIDATED" -> State.BLOCKED
             requested == "COMPLETED" &&
@@ -182,6 +189,14 @@ internal object GitHubTaskLifecycle {
                 put("user_input_required", true)
                 put("blocking_condition", "WAITING_FOR_APPROVAL")
             }
+            if (failure.errorCode == "GITHUB_CHOICE_PENDING" && details["requires_reconciliation"] != JsonPrimitive(true)) {
+                put("task_state", "WAITING_FOR_USER")
+                put("user_input_required", true)
+                put("recovery_action", "ANSWER_SAVED_CHOICE")
+            }
+            details["task_state"]?.takeIf {
+                it == JsonPrimitive("WAITING_FOR_MEMORY") || (it == JsonPrimitive("WAITING_FOR_USER") && details["requires_reconciliation"] != JsonPrimitive(true))
+            }?.let { put("task_state", it) }
             details["recovery_state"]?.let { put("recovery_state", it) }
             details["pending_approvals"]?.let { put("pending_approvals", it) }
             details["changed_policy_fields"]?.let { put("changed_policy_fields", it) }

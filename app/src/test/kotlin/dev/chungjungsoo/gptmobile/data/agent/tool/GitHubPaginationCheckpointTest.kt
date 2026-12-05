@@ -79,7 +79,58 @@ class GitHubPaginationCheckpointTest {
         val resumed = boundary()
         assertEquals("RESTORED", resumed.restore("github_context", args(2), saved))
         epoch += 300_000
+        assertEquals("RESTORED", boundary().restore("github_context", args(2), saved))
+        epoch += 86_400_000
         assertEquals("EXPIRED", boundary().restore("github_context", args(2), saved))
+    }
+
+    @Test fun immutableCommitCoverageSurvivesAReadWindowWhileMutableOrConflictingSelectorsExpire() {
+        val sha = "a".repeat(40)
+        for (selector in listOf("\"ref\":\"$sha\"", "\"ref\":\"main\"", "\"commit_sha\":\"$sha\",\"ref\":\"main\"")) {
+            var epoch = 100_000L
+            var monotonic = 0L
+            val boundary = GitHubPaginationBoundary(epochMillis = { epoch }, now = { monotonic })
+            fun args(page: Int) = json("""{"action":"list_commits","owner":"o","repo":"r",$selector,"page":$page,"per_page":1}""")
+            val first = boundary.assessPage("github_context", args(1), json("""{"items":[{"sha":"$sha"}],"commit_sha":"$sha","has_more":true}"""))
+            val immutable = selector == "\"ref\":\"$sha\""
+            assertEquals(JsonPrimitive(if (immutable) "IMMUTABLE_REVISION" else "MUTABLE_OBSERVATION"), first.data.getValue("pagination_progress").jsonObject["coverage_source_policy"])
+            epoch += 360_000
+            monotonic += 360_000_000_000L
+            val next = boundary.preparePage("github_context", args(2))
+            assertEquals(null, next.errorCode)
+            val second = boundary.assessPage("github_context", args(2), json("""{"items":[{"sha":"${"b".repeat(40)}"}],"commit_sha":"$sha","has_more":false}"""), next.observation)
+            if (immutable) {
+                assertEquals(null, second.errorCode)
+                assertEquals(JsonPrimitive(true), second.data["complete"])
+            } else {
+                assertEquals("GITHUB_PAGINATION_INCOMPLETE", second.errorCode)
+                assertEquals(JsonPrimitive(false), second.data["complete"])
+            }
+        }
+    }
+
+    @Test fun aLongImmutableCoverageWindowNeverExtendsTheLifetimeOfAnInflightResponse() {
+        var clock = 0L
+        val boundary = GitHubPaginationBoundary(now = { clock })
+        val sha = "a".repeat(40)
+        fun args(page: Int) = json("""{"action":"list_commits","ref":"$sha","page":$page,"per_page":1}""")
+        boundary.assessPage("github_context", args(1), json("""{"items":[{"sha":"$sha"}],"commit_sha":"$sha","has_more":true}"""))
+        val pending = boundary.preparePage("github_context", args(2))
+        clock += 300_000_000_001L
+        val late = boundary.assessPage("github_context", args(2), json("""{"items":[{"sha":"${"b".repeat(40)}"}],"commit_sha":"$sha","has_more":false}"""), pending.observation)
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", late.errorCode)
+        assertFalse(late.data["complete"] == JsonPrimitive(true))
+    }
+
+    @Test fun comparisonCoverageUsesTheLongWindowOnlyWhenEverySuppliedRevisionSelectorAgrees() {
+        val base = "a".repeat(40)
+        val head = "b".repeat(40)
+        val selected = json("""{"action":"changed_since","base_sha":"$base","commit_sha":"$head","page":1,"per_page":1}""")
+        for (extra in listOf(json("{}"), json("""{"base":"${"c".repeat(40)}"}"""), json("""{"ref":"main"}"""))) {
+            val args = JsonObject(selected + extra)
+            val result = GitHubPaginationBoundary().assessPage("github_context", args, json("""{"base_sha":"$base","head_sha":"$head","files":[{"filename":"one.kt"}],"files_total":2,"page":1,"effective_per_page":1,"has_more":true}"""))
+            assertEquals(JsonPrimitive(if (extra.isEmpty()) "IMMUTABLE_REVISION" else "MUTABLE_OBSERVATION"), result.data.getValue("pagination_progress").jsonObject["coverage_source_policy"])
+        }
     }
 
     @Test fun restoredOpaqueCursorCycleIsRejectedBeforeAnotherDispatch() {

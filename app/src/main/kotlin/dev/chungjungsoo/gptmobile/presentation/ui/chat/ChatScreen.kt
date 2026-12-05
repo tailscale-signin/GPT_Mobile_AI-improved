@@ -2096,7 +2096,7 @@ internal fun ChatMessagePair(
     val synthesisStarted = isCombinedConversation && combinedSynthesisIndex >= 0
     val selectedRunId = selectedAssistantMessage?.effectiveRunId()
     val agentRun = selectedRunId?.let(agentRunsById::get)
-    val waitingForProvider = agentRun?.status == AgentRunStatus.WAITING_PROVIDER_LIMIT
+    val waitingForProvider = agentRun?.status in setOf(AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_MEMORY)
     val waitingForApproval = agentRun?.status == AgentRunStatus.WAITING_FOR_APPROVAL
     val visibleWait = selectedRunId?.let(providerWaitDeadlines::get)?.takeIf { it.runId == selectedRunId && it.fence == agentRun?.ownershipFence }
     val providerRetryAt = visibleWait?.effectiveRetryAt
@@ -2364,7 +2364,9 @@ internal fun ChatMessagePair(
                 }
                 if (waitingForProvider) {
                     val formatter = android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current)
-                    val label = if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT) {
+                    val label = if (agentRun?.status == AgentRunStatus.WAITING_MEMORY) {
+                        providerRetryAt?.let { "Work saved. Memory availability will be checked at ${formatter.format(java.util.Date(it))}." } ?: "Work saved while the app waits for available memory."
+                    } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT) {
                         providerRetryAt?.let { "GitHub read saved. Transport retry is scheduled for ${formatter.format(java.util.Date(it))}." } ?: "GitHub read saved while the connection recovers."
                     } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER) {
                         providerRetryAt?.let { stringResource(R.string.provider_wait_retry_at, formatter.format(java.util.Date(it))) } ?: stringResource(R.string.provider_wait_saved)

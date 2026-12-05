@@ -103,6 +103,7 @@ internal fun Flow<AgentRunEvent>.withGitHubTerminalDelivery(enabled: Boolean, re
             emit(AgentRunEvent.Provider(failure))
         }
         upstream.catch { error ->
+            if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(error) != null) throw error
             // Flow.catch only handles upstream errors. Never recover collector
             // cancellation or process-fatal errors by emitting another response.
             if (error is CancellationException || error !is Exception || error is dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred || error is SavedEvidenceAccessDenied || error is ProviderRecoveryFailure || error is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged || error is IllegalStateException && error.message?.startsWith("DISPATCH_POLICY_CHANGED:") == true) throw error

@@ -50,12 +50,20 @@ class DiagnosticDatabaseSource @Inject constructor(
             val runId = (run.getValue("run_id") as JsonPrimitive).content
             beforeRead()
             val suffix = dev.chungjungsoo.gptmobile.data.github.GitHubRunIncident.key(runId)
-            val id = sql.query(SimpleSQLiteQuery("SELECT id FROM workspace_records WHERE chatId = ? AND runId = ? AND id GLOB ? ORDER BY updatedAt DESC, rowid DESC LIMIT 1", arrayOf<Any?>(chatId, runId, "github-evidence:*:$suffix"))).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-            val incident = id?.let { workspace.protectedSynthesisCheckpoint(it) }?.takeIf { it["schema"] == JsonPrimitive("github.run-incident.v1") && it["run_id"] == run["run_id"] }
-            return JsonObject(run + if (incident == null) mapOf("incident_availability" to JsonPrimitive(if (id == null) "NOT_RETAINED" else "UNAVAILABLE")) else mapOf("incident" to incident))
+            val maximumBytes = DiagnosticIncidentEnvelope.MAXIMUM_EVIDENCE_BYTES
+            val stored = sql.query(
+                SimpleSQLiteQuery(
+                    "SELECT id, kind, CASE WHEN length(CAST(payload AS BLOB)) <= $maximumBytes THEN payload ELSE NULL END FROM workspace_records WHERE chatId = ? AND runId = ? AND id GLOB ? ORDER BY updatedAt DESC, rowid DESC LIMIT 1",
+                    arrayOf<Any?>(chatId, runId, "github-evidence:*:$suffix")
+                )
+            ).use { cursor -> if (cursor.moveToFirst()) Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2).orEmpty()) else null }
+            val incident = stored?.takeIf { it.third.isNotEmpty() }?.let {
+                workspace.diagnosticPayload(chatId, it.first, it.second, it.third, maximumBytes, beforeRead, {}, allowOversizeProjection = false).payload as? JsonObject
+            }?.takeIf { it["schema"] == JsonPrimitive("github.run-incident.v1") && it["run_id"] == run["run_id"] }
+            return JsonObject(run + if (incident == null) mapOf("incident_availability" to JsonPrimitive(if (stored == null) "NOT_RETAINED" else "UNAVAILABLE")) else mapOf("incident" to incident))
         }
         row("LATEST_TERMINAL_FAILURE", "status IN ('BLOCKED','FAILED','INTERRUPTED','PARTIAL','EVIDENCE_MISSING') ORDER BY COALESCE(completed_at, created_at) DESC, rowid DESC")?.let { emit(it) }
-        row("LATEST_ACTIVE_RUN", "status IN ('RUNNING','QUEUED','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB','WAITING_FOR_APPROVAL') ORDER BY created_at DESC, rowid DESC")?.let { emit(it) }
+        row("LATEST_ACTIVE_RUN", "status IN ('RUNNING','QUEUED','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB','WAITING_FOR_APPROVAL','WAITING_MEMORY') ORDER BY created_at DESC, rowid DESC")?.let { emit(it) }
     }
 
     /** A small, bounded failure index is emitted before heavier diagnostic sections. */
@@ -65,26 +73,47 @@ class DiagnosticDatabaseSource @Inject constructor(
         appBuild: Int,
         appCommit: String,
         beforeRead: suspend () -> Unit,
-        omitted: (String) -> Unit
+        omitted: (String) -> Unit,
+        selectedRunId: String? = null,
+        maximumEvidenceBytes: Int = 256 * 1024
     ): JsonObject = withContext(Dispatchers.IO) {
         require(chatId > 0)
+        require(selectedRunId == null || selectedRunId.isNotBlank() && selectedRunId.length <= 256)
+        require(maximumEvidenceBytes in 4096..256 * 1024)
         beforeRead()
+        var terminalTooLarge = false
         val run = database.openHelper.readableDatabase.query(
             SimpleSQLiteQuery(
-                "SELECT run_id, status, terminal_error FROM agent_runs WHERE chat_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
-                arrayOf<Any?>(chatId)
+                "SELECT run_id, status, CASE WHEN length(CAST(terminal_error AS BLOB)) <= $maximumEvidenceBytes THEN terminal_error ELSE NULL END, length(CAST(terminal_error AS BLOB)) " +
+                    "FROM agent_runs WHERE chat_id = ? " +
+                    (if (selectedRunId == null) "" else "AND run_id = ? ") +
+                    "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                if (selectedRunId == null) arrayOf<Any?>(chatId) else arrayOf<Any?>(chatId, selectedRunId)
             )
         ).use { cursor ->
-            if (!cursor.moveToFirst()) null else Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))
+            if (!cursor.moveToFirst()) {
+                null
+            } else {
+                terminalTooLarge = !cursor.isNull(3) && cursor.getLong(3) > maximumEvidenceBytes
+                Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))
+            }
         }
         val evidence = mutableListOf<DiagnosticFailureEvidence>()
         val limitations = mutableListOf<JsonObject>()
         if (run != null) {
+            if (terminalTooLarge) {
+                limitations += buildJsonObject {
+                    put("record_id", "agent_runs:${run.first}")
+                    put("source", "TERMINAL_ERROR")
+                    put("reason", "TERMINAL_ERROR_BYTE_LIMIT")
+                    put("scope", "COMPACT_SUMMARY_PROJECTION; full records are captured independently")
+                }
+            }
             suspend fun load(predicate: String, identity: String? = null): Triple<String, String, String>? {
                 beforeRead()
                 return database.openHelper.readableDatabase.query(
                     SimpleSQLiteQuery(
-                        "SELECT id, kind, CASE WHEN length(CAST(payload AS BLOB)) <= 262144 THEN payload ELSE NULL END " +
+                        "SELECT id, kind, CASE WHEN length(CAST(payload AS BLOB)) <= $maximumEvidenceBytes THEN payload ELSE NULL END " +
                             "FROM workspace_records WHERE chatId = ? AND runId = ? AND kind IN ('github_evidence','synthesis_checkpoint') AND $predicate " +
                             "ORDER BY updatedAt DESC, rowid DESC LIMIT 1",
                         if (identity == null) arrayOf<Any?>(chatId, run.first) else arrayOf<Any?>(chatId, run.first, identity)
@@ -96,7 +125,16 @@ class DiagnosticDatabaseSource @Inject constructor(
             suspend fun project(stored: Triple<String, String, String>?, source: String, retain: Boolean = true): JsonObject? {
                 if (stored == null) return null
                 val reasons = mutableListOf<String>()
-                val protected = workspace.diagnosticPayload(chatId, stored.first, stored.second, stored.third, 256 * 1024, beforeRead, reasons::add)
+                val protected = workspace.diagnosticPayload(
+                    chatId,
+                    stored.first,
+                    stored.second,
+                    stored.third,
+                    maximumEvidenceBytes,
+                    beforeRead,
+                    reasons::add,
+                    allowOversizeProjection = selectedRunId == null
+                )
                 val payload = if (stored.third.isEmpty()) {
                     reasons += "PROTECTED_METADATA_LIMIT"
                     null
@@ -105,7 +143,7 @@ class DiagnosticDatabaseSource @Inject constructor(
                         if (it == null) reasons += protected.omissionReason ?: "LATEST_FAILURE_EVIDENCE_UNAVAILABLE"
                     }
                 } else {
-                    DiagnosticValueProjector(256 * 1024, reasons::add).text(stored.third) as? JsonObject
+                    DiagnosticValueProjector(maximumEvidenceBytes, reasons::add).text(stored.third) as? JsonObject
                 }
                 reasons.distinct().forEach { reason ->
                     limitations += buildJsonObject {
@@ -163,23 +201,30 @@ class DiagnosticDatabaseSource @Inject constructor(
             // Admission can end a run before a workspace checkpoint or invocation
             // exists. Its exact owned assistant still retains the typed failure.
             // Do not borrow a newer revision or another run's timeline by recency.
-            if (run.second != "COMPLETED" && verification?.get("completion_verified") != JsonPrimitive(true)) {
+            if (run.second == "WAITING_MEMORY" || run.second == "BLOCKED" && run.third == "LOCAL_MEMORY_RESUME_BLOCKED" || run.second != "COMPLETED" && verification?.get("completion_verified") != JsonPrimitive(true)) {
                 beforeRead()
+                data class SavedWait(val fence: Long, val checkpoint: String, val scope: String, val status: String)
                 val wait = database.openHelper.readableDatabase.query(
                     SimpleSQLiteQuery(
-                        "SELECT w.fence, w.checkpoint FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId JOIN messages_v2 m ON m.message_id = r.assistant_message_id WHERE r.run_id = ? AND r.chat_id = ? AND r.ownership_fence = w.fence AND m.current_run_id = r.run_id AND m.ownership_fence = w.fence AND length(CAST(w.checkpoint AS BLOB)) <= 262144 LIMIT 1",
+                        "SELECT w.fence, w.checkpoint, w.scope, r.status FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId JOIN messages_v2 m ON m.message_id = r.assistant_message_id WHERE r.run_id = ? AND r.chat_id = ? AND m.chat_id = r.chat_id AND r.ownership_fence = w.fence AND m.current_run_id = r.run_id AND m.ownership_fence = w.fence AND length(CAST(w.checkpoint AS BLOB)) <= $maximumEvidenceBytes LIMIT 1",
                         arrayOf<Any?>(run.first, chatId)
                     )
-                ).use { cursor -> if (!cursor.moveToFirst()) null else cursor.getLong(0) to cursor.getString(1) }
-                val savedWait = wait?.second?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+                ).use { cursor -> if (!cursor.moveToFirst()) null else SavedWait(cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getString(3)) }
+                val savedWait = wait?.checkpoint?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+                if (wait != null && savedWait != null && wait.status == run.second) {
+                    DiagnosticMemoryWait.project(run.first, chatId, run.second, wait.scope, savedWait, run.third)?.let {
+                        val source = if (run.second == "WAITING_MEMORY") "LOCAL_MEMORY_WAIT" else "LOCAL_MEMORY_RECOVERY"
+                        evidence.add(0, DiagnosticFailureEvidence("provider_waits:${run.first}:${wait.fence}", source, it))
+                    }
+                }
                 val recovery = savedWait?.get("recoveryFailure") as? JsonObject
                 if (dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure.retainedDetails(recovery) != null && recovery?.get("failure_origin") == JsonPrimitive("local_recovery")) {
-                    evidence.add(0, DiagnosticFailureEvidence("provider_waits:${run.first}:${wait?.first}", "PROVIDER_WAIT_RECOVERY", buildJsonObject { put("latest_recovery_failure", requireNotNull(recovery)) }))
+                    evidence.add(0, DiagnosticFailureEvidence("provider_waits:${run.first}:${wait?.fence}", "PROVIDER_WAIT_RECOVERY", buildJsonObject { put("latest_recovery_failure", requireNotNull(recovery)) }))
                 }
                 beforeRead()
                 val message = database.openHelper.readableDatabase.query(
                     SimpleSQLiteQuery(
-                        "SELECT m.message_id, CASE WHEN length(CAST(m.timeline AS BLOB)) <= 262144 THEN m.timeline ELSE NULL END " +
+                        "SELECT m.message_id, CASE WHEN length(CAST(m.timeline AS BLOB)) <= $maximumEvidenceBytes THEN m.timeline ELSE NULL END " +
                             "FROM messages_v2 m JOIN agent_runs r ON r.assistant_message_id = m.message_id " +
                             "WHERE r.run_id = ? AND r.chat_id = ? AND m.chat_id = r.chat_id " +
                             "AND m.current_run_id = r.run_id AND m.ownership_fence = r.ownership_fence LIMIT 1",
@@ -190,7 +235,7 @@ class DiagnosticDatabaseSource @Inject constructor(
                 }
                 if (message != null) {
                     val reasons = mutableListOf<String>()
-                    val timeline = message.second?.let { DiagnosticValueProjector(256 * 1024, reasons::add).text(it) }
+                    val timeline = message.second?.let { DiagnosticValueProjector(maximumEvidenceBytes, reasons::add).text(it) }
                     if (timeline == null) reasons += "MESSAGE_TIMELINE_BYTE_LIMIT"
                     timeline?.let { diagnosticMessageFailureEvidence(message.first, it) }?.let(evidence::add)
                     reasons.distinct().forEach { reason ->
@@ -205,6 +250,44 @@ class DiagnosticDatabaseSource @Inject constructor(
             }
         }
         diagnosticFailureSummary(run?.first, run?.second, run?.third, appVersion, appBuild, appCommit, evidence, limitations)
+    }
+
+    /** Metadata only: large result bodies stay in the independently resumable receipt stage. */
+    internal suspend fun incidentReceiptIndex(chatId: Int, runId: String, beforeRead: suspend () -> Unit): JsonObject = withContext(Dispatchers.IO) {
+        require(chatId > 0 && runId.isNotBlank() && runId.length <= 256)
+        beforeRead()
+        val rows = database.openHelper.readableDatabase.query(
+            SimpleSQLiteQuery(
+                "SELECT " + listOf("event_id", "call_id", "tool_name", "status").joinToString(", ") {
+                    "CASE WHEN length(CAST(e.$it AS BLOB)) <= 1024 THEN e.$it ELSE NULL END"
+                } + ", e.sequence, e.started_at, e.completed_at " +
+                    "FROM tool_events e JOIN agent_runs r ON r.run_id = e.run_id " +
+                    "WHERE r.chat_id = ? AND e.run_id = ? ORDER BY e.sequence DESC, e.rowid DESC LIMIT 4",
+                arrayOf<Any?>(chatId, runId)
+            )
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        buildJsonObject {
+                            for ((index, name) in listOf("event_id", "call_id", "tool_name", "status").withIndex()) {
+                                if (!cursor.isNull(index)) put(name, cursor.getString(index))
+                            }
+                            put("sequence", cursor.getLong(4))
+                            if (!cursor.isNull(5)) put("started_at_seconds", cursor.getLong(5))
+                            if (!cursor.isNull(6)) put("completed_at_seconds", cursor.getLong(6))
+                        }
+                    )
+                }
+            }
+        }
+        beforeRead()
+        buildJsonObject {
+            put("run_id", runId)
+            put("record_limit", 4)
+            put("records", JsonArray(rows))
+            put("scope", "LATEST_RETAINED_TOOL_EVENT_METADATA; handler completion does not establish remote acceptance, result delivery or task completion")
+        }
     }
 
     /** References only: accepted GitHub policies also live outside the legacy policy tables. */

@@ -30,13 +30,14 @@ internal object ToolExchangeCompactor {
 
     /** Per-run identity cache: immutable result bodies are serialized once across rounds.
      * Bounded in both entries and characters; never shared between chats/accounts. */
-    class RenderCache(private val maxCharacters: Int = 2 * 1024 * 1024, private val maxEntries: Int = 256) {
+    class RenderCache(private val maxCharacters: Int = 2 * 1024 * 1024, private val maxEntries: Int = 256) : dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryOwner {
         private val values = java.util.IdentityHashMap<ToolResultContent, String>()
         private val collected = java.lang.ref.ReferenceQueue<ToolResultContent>()
         private val measurements = linkedMapOf<ContentIdentity, Measurement>()
         private var characters = 0
         init {
             require(maxCharacters >= 0 && maxEntries > 0)
+            dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.register(this)
         }
 
         // The small digest/count must not pin an oversized body after the runner
@@ -52,7 +53,7 @@ internal object ToolExchangeCompactor {
             while (true) measurements.remove(collected.poll() ?: break)
         }
 
-        internal fun measure(content: ToolResultContent): Measurement {
+        @Synchronized internal fun measure(content: ToolResultContent): Measurement {
             releaseCollected()
             measurements[ContentIdentity(content)]?.let { return it }
             val measurement = measurement(render(content))
@@ -61,7 +62,7 @@ internal object ToolExchangeCompactor {
             return measurement
         }
 
-        internal fun render(content: ToolResultContent): String {
+        @Synchronized internal fun render(content: ToolResultContent): String {
             values[content]?.let { return it }
             val rendered = ToolExchangeCompactor.render(content)
             if (rendered.length > maxCharacters / 2) return rendered
@@ -74,16 +75,25 @@ internal object ToolExchangeCompactor {
             characters += rendered.length
             return rendered
         }
-        internal fun retainedCharacters(): Int = characters
-        internal fun retainedMeasurements(): Int {
+
+        @Synchronized internal fun retainedCharacters(): Int = characters
+
+        @Synchronized internal fun retainedMeasurements(): Int {
             releaseCollected()
             return measurements.size
         }
-        fun clear() {
+
+        @Synchronized fun clear() {
             values.clear()
             measurements.clear()
             releaseCollected()
             characters = 0
+        }
+
+        @Synchronized override fun releaseOptionalMemory(): Long {
+            val weight = characters.toLong() * 2
+            clear()
+            return weight
         }
     }
 

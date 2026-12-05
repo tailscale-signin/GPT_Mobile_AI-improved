@@ -24,6 +24,68 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubTaskLifecycleTest {
+    @Test fun savedChoiceCannotHideRequiredReceiptReconciliation() {
+        val failure = ProviderEvent.Failed(
+            "Reconcile the saved receipt before answering the choice",
+            errorCode = "GITHUB_CHOICE_PENDING",
+            taskOutcome = "BLOCKED",
+            failureDetails = buildJsonObject {
+                put("task_state", "WAITING_FOR_USER")
+                put("requires_reconciliation", true)
+                put("recovery_action", "RECONCILE_TOOL_RECEIPTS")
+            }
+        )
+        assertEquals(GitHubTaskLifecycle.State.BLOCKED, GitHubTaskLifecycle.progress(failure, receiptCount = 1))
+        val metadata = GitHubTaskLifecycle.failureMetadata(failure)
+        assertFalse(metadata.containsKey("task_state"))
+        assertEquals(JsonPrimitive("RECONCILE_TOOL_RECEIPTS"), metadata["recovery_action"])
+        val verdict = buildJsonObject {
+            put("task_outcome", "BLOCKED")
+            put("original_failure", JsonObject(metadata + ("task_state" to JsonPrimitive("WAITING_FOR_USER"))))
+        }
+        assertEquals(GitHubTaskLifecycle.State.BLOCKED, GitHubTaskLifecycle.terminal(verdict))
+        assertEquals(
+            GitHubTaskLifecycle.State.BLOCKED,
+            GitHubTaskLifecycle.terminal(JsonObject(verdict + ("task_state" to JsonPrimitive("WAITING_FOR_USER"))))
+        )
+    }
+
+    @Test fun savedChoiceAndMemoryWaitRemainWaitingAcrossRetainedVerdictProjection() {
+        for ((code, state) in listOf("GITHUB_CHOICE_PENDING" to GitHubTaskLifecycle.State.WAITING_FOR_USER, "JAVA_HEAP_WORK_DEFERRED" to GitHubTaskLifecycle.State.WAITING_FOR_MEMORY)) {
+            val failure = ProviderEvent.Failed(
+                "Saved work is waiting",
+                errorCode = code,
+                taskOutcome = "BLOCKED",
+                failureDetails = buildJsonObject {
+                    put("task_state", state.name)
+                    put("recovery_state", state.name)
+                    put("request_replay_allowed", false)
+                    put("dispatched", false)
+                }
+            )
+            assertEquals(state, GitHubTaskLifecycle.progress(failure, receiptCount = 114))
+            val original = GitHubTaskLifecycle.failureMetadata(failure)
+            assertEquals(JsonPrimitive(state.name), original["task_state"])
+            val verdict = buildJsonObject {
+                put("task_outcome", "BLOCKED")
+                put("original_failure", original)
+                put("completion_verified", false)
+            }
+            assertEquals(state, GitHubTaskLifecycle.terminal(verdict))
+            val completed = JsonObject(
+                verdict + buildJsonObject {
+                    put("task_outcome", "COMPLETED")
+                    put("completion_verified", true)
+                    put("response_delivered", true)
+                    put("acceptance_ledger", buildJsonObject { put("completion_verified", true) })
+                }
+            )
+            assertEquals(GitHubTaskLifecycle.State.COMPLETED, GitHubTaskLifecycle.terminal(completed))
+            assertEquals(GitHubTaskLifecycle.State.FAILED, GitHubTaskLifecycle.terminal(JsonObject(verdict + ("task_outcome" to JsonPrimitive("FAILED")))))
+            assertEquals(JsonPrimitive(false), original["retryable_without_new_input"])
+        }
+    }
+
     @Test fun comparisonSelectionRecoverySurvivesAcceptancePublicationAndTerminalProjection() {
         for ((state, action) in listOf("BASELINE_REQUIRED" to "SELECT_REVIEW_BASELINE", "PR_SELECTION_REQUIRED" to "SELECT_REVIEW_PULL_REQUEST")) {
             val plan = GitHubReviewComparison.Plan(

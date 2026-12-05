@@ -17,6 +17,15 @@ class TaskProgressPresentationTest {
         assertEquals("Waiting to resume", taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = false).headline)
     }
 
+    @Test fun memoryWaitKeepsSavedWorkPausedEvenWithAnOldFailure() {
+        val wait = taskProgressPresentation(AgentRunStatus.WAITING_MEMORY, active = true, hasError = true, waitKind = dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.LOCAL_MEMORY)
+        assertEquals("Waiting for available memory", wait.headline)
+        assertTrue(wait.detail.orEmpty().contains("Completed tool results"))
+        assertFalse(wait.working)
+        assertFalse(wait.needsAttention)
+        assertTrue(wait.showCollapsed)
+    }
+
     @Test fun savedRunningStateDoesNotAnimateWhenNoAttemptIsActive() {
         for (status in listOf(AgentRunStatus.RUNNING, AgentRunStatus.QUEUED)) {
             val presentation = taskProgressPresentation(status, active = false)
@@ -29,7 +38,7 @@ class TaskProgressPresentationTest {
     }
 
     @Test fun typedWaitsRemainPausedEvenWhileTheConversationIsLoading() {
-        val waits = listOf(AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_FOR_APPROVAL, AgentRunStatus.WAITING_REMOTE_JOB)
+        val waits = listOf(AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_FOR_APPROVAL, AgentRunStatus.WAITING_REMOTE_JOB)
         waits.forEach { state ->
             val presentation = taskProgressPresentation(state, active = true)
             assertFalse(presentation.working)

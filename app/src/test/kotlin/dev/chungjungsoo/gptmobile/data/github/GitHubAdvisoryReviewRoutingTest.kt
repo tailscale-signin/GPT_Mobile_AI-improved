@@ -18,6 +18,7 @@ class GitHubAdvisoryReviewRoutingTest {
 
     @Test fun theExactReviewNounPhraseStillSelectsTheLatestPrReadOnlyRoute() {
         for (request in listOf(
+            "Examine all issues and bugs, offer solutions based on the latest pr branch. Design an improvement intelligence system and offer solutions to issues",
             "Make an exhaustive review of the latest PR branch.",
             "Please make an exhaustive review based on the latest PR branch.",
             "Analyze this current GitHub interaction compared to the latest PR branch. Make an exhaustive review."

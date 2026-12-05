@@ -704,3 +704,14 @@ The Sopro emulator smoke uses a disposable x86-64 emulator and synthetic eSpeak 
 The Sopro DSP oracle and Kotlin parity harness use deterministic synthetic host inputs; they do not establish human-perceived speech quality, reference-voice fidelity, physical handset execution, or Azorean accent authenticity.
 
 - Intelligence scalability has source-bound host regressions and controlled work-count/allocation evidence. Full Android, exact-source hosted workflows and signed publication remain gates; physical handset latency, installed Windows-to-phone behavior and live-model GPU throughput are not established by host fixtures. Cold compaction is explicit and offline, and unsupported backend memory telemetry remains unknown.
+
+## Diagnostic intelligence recovery (December 5)
+
+- Preserve supported GitHub work through durable local-memory waits with owned resume, unchanged task deadlines and receipt reconciliation.
+- Coordinate optional cache release and avoid repeatedly rebuilding the full receipt corpus while planning.
+- Save a bounded active/latest-terminal incident envelope before bulk diagnostics; park ordinary collectors under pressure and resume committed cursors.
+- Retain conformance feasibility, selected-action budget/reason and page-expiry evidence; preserve workflow and fixture cleanup prerequisites.
+- Keep healthy required tools and targeted source reads independent of optional connection discovery and background indexing.
+- Show waiting work consistently in chat and Combined Mode, and add constrained 256 MiB receipt/recovery coverage to the existing CI gate.
+
+Qualification uses exact source identities. Controlled host memory-pressure regressions do not establish physical-device or QNN/GPU performance. Unsupported continuation owners remain blocked with their specific saved-recovery requirement.

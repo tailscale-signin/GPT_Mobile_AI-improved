@@ -40,7 +40,7 @@ import kotlinx.serialization.json.put
 data class ProviderWait(@PrimaryKey val runId: String, val fence: Long, val scope: String, val retryAt: Long, val checkpoint: String)
 
 @Serializable
-internal enum class ProviderWaitMode { INITIAL, RESEARCH_STAGE, COMBINED_APPEND, TEXT_CONTINUATION, GITHUB_STEP, GITHUB_TRANSPORT }
+internal enum class ProviderWaitMode { INITIAL, RESEARCH_STAGE, COMBINED_APPEND, TEXT_CONTINUATION, GITHUB_STEP, GITHUB_TRANSPORT, LOCAL_MEMORY }
 
 @Serializable
 internal data class ProviderContinuationCheckpoint(val rootWorkId: String, val sourceMessageId: Int, val prefixDigest: String)
@@ -79,7 +79,8 @@ internal data class ProviderWaitCheckpoint(
     val waitStartedAtMillis: Long? = null,
     val accumulatedProviderWaitMillis: Long? = null,
     val closedWaitIntervals: List<ProviderWaitInterval> = emptyList(),
-    val closedWaitIntervalsComplete: Boolean = false
+    val closedWaitIntervalsComplete: Boolean = false,
+    val localMemory: LocalMemoryWaitCheckpoint? = null
 ) {
     fun closeWait(nowMillis: Long): ProviderWaitCheckpoint {
         if (waitStartedAtMillis == null) return this
@@ -201,6 +202,64 @@ class ProviderWaitStore @Inject constructor(
         save(request, decision, mode, stage, running = true)
     }
 
+    /** Park only the locally rejected allocation. Existing receipts retain execution ownership. */
+    internal suspend fun deferMemory(request: AgentRunRequest, failure: dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred, scope: LocalMemoryWaitScope?): ProviderWaitSchedulingResult = prepareWait {
+        val dao = database.agentPersistenceDao()
+        val run = dao.rawRecoveryRun(request.runId) ?: return@prepareWait refused(NoWaitReason.RUN_UNAVAILABLE)
+        if (run.status != "RUNNING" || run.assistantMessageId != request.assistantMessage.id || run.ownershipFence != request.assistantMessage.ownershipFence) return@prepareWait refused(NoWaitReason.OWNER_CHANGED)
+        if (run.gatewayJobId != null || request.providerGitHubTransportCheckpoint != null) return@prepareWait refused(NoWaitReason.REMOTE_JOB_PRESENT)
+        if (database.gatewayJobDao().latestSubmissionForRun(run.runId) != null) return@prepareWait refused(NoWaitReason.GATEWAY_COMMAND_PRESENT)
+        if (request.assistantMessage.timeline.any { it.profileFailure?.category in setOf("TOOL_OUTCOME_UNKNOWN", GatewayOutcomeRecovery.ERROR_CODE) }) return@prepareWait refused(NoWaitReason.REMOTE_OUTCOME_UNKNOWN)
+        // These protocols have distinct durable continuation owners. An allocation
+        // refusal cannot manufacture a safe provider/stage replay grant for them.
+        if (request.chatToolConfig?.combined != null) return@prepareWait refused(NoWaitReason.COMBINED_MEMORY_CHECKPOINT_REQUIRED)
+        if (request.stage != null || request.researchParticipantUids.isNotEmpty() || request.chatToolConfig?.research != null) return@prepareWait refused(NoWaitReason.RESEARCH_MEMORY_CHECKPOINT_REQUIRED)
+        val authority = failure.authority ?: return@prepareWait refused(NoWaitReason.AUTHORITY_UNAVAILABLE)
+        if (!authority.matches(request.platform)) return@prepareWait refused(NoWaitReason.AUTHORITY_CHANGED)
+        authority.validate(settings)
+        val registered = settings.fetchPlatformV2s().singleOrNull { it.uid == request.platform.uid } ?: return@prepareWait refused(NoWaitReason.PROFILE_UNAVAILABLE)
+        if (request.userMessages.any { it.id <= 0 }) return@prepareWait refused(NoWaitReason.INPUT_UNAVAILABLE)
+        val checkpoint = scope?.takeIf { it.runId == request.runId }?.toolCheckpoint?.memoryWaitCheckpoint() ?: request.localMemoryResume?.toolCheckpoint
+        if (checkpoint != null && request.chatToolConfig?.github == null) return@prepareWait refused(NoWaitReason.LOCAL_MEMORY_TOOL_CHECKPOINT_REQUIRED)
+        if (checkpoint == null && (request.assistantMessage.content.isNotBlank() || request.assistantMessage.thoughts.isNotBlank() || dao.rawMaxToolEventSequence(run.runId) != null)) return@prepareWait refused(NoWaitReason.INITIAL_OUTPUT_PRESENT)
+        val previousRow = dao.rawProviderWait(request.runId)?.takeIf { it.fence == run.ownershipFence }
+        val previous = previousRow?.let { runCatching { json.decodeFromString<ProviderWaitCheckpoint>(it.checkpoint) }.getOrNull() }
+        val now = System.currentTimeMillis()
+        // Repeated admission attempts never renew the accepted task's deadline.
+        val deadline = minOf(request.localMemoryResume?.taskDeadlineMillis ?: Long.MAX_VALUE, previous?.localMemory?.taskDeadlineMillis ?: Long.MAX_VALUE, scope?.taskDeadlineMillis ?: (now + 30 * 60_000L))
+        val retained = LocalMemoryWaitCheckpoint(failure.operation, failure.requiredHeadroomBytes, failure.estimatedAllocationBytes, failure.observedHeadroomBytes, authority, checkpoint, deadline, now, previous?.resumeCount ?: 0, scope?.continuationRevision, scope?.outputCheckpoint)
+        if (!retained.valid(now)) return@prepareWait refused(NoWaitReason.DEADLINE_EXPIRED)
+        val replies = providerWaitReplies(request, run.assistantMessageId)
+        val saved = ProviderWaitCheckpoint(
+            chatId = request.chatId, platform = request.platform.copy(token = null),
+            registeredRevision = ConfiguredDispatchAuthority.profileRevision(registered),
+            policyRevision = ConfiguredDispatchAuthority.policyRevision(settings.getFeatureSettings(), registered.uid, request.chatId),
+            permissionRevision = settings.providerPermissionRevision(request.platform),
+            users = request.userMessages.map { it.id }, replies = replies.map { row -> row.map { it.id } },
+            inputDigest = memoryWaitInputDigest(request.userMessages + replies.flatten()), tools = request.chatToolConfig,
+            stage = request.stage, participants = request.researchParticipantUids, mode = ProviderWaitMode.LOCAL_MEMORY,
+            localMemory = retained, resumeCount = previous?.resumeCount ?: 0, recoveryFailure = failure.details()
+        )
+        val row = ProviderWait(run.runId, run.ownershipFence, LocalMemoryWaitCheckpoint.SCOPE_PREFIX + run.runId, minOf(now + LocalMemoryWaitCheckpoint.WAKE_INTERVAL_MILLIS, deadline), json.encodeToString(saved))
+        authority.validate(settings)
+        persistProviderWaitSafely(
+            persist = { dao.deferRunningMemory(row) },
+            observeOwned = {
+                database.withTransaction {
+                    val current = dao.rawRecoveryRun(row.runId)
+                    val owner = current?.let { dao.rawRecoveryMessage(it.assistantMessageId) }
+                    val owned = current?.ownershipFence == row.fence && owner?.currentRunId == row.runId && owner.ownershipFence == row.fence
+                    when {
+                        dao.rawProviderWait(row.runId) == row && owned && current?.status == "WAITING_MEMORY" -> true
+                        dao.rawProviderWait(row.runId) == previousRow && owned && current?.status == "RUNNING" -> false
+                        else -> null
+                    }
+                }
+            },
+            enqueue = { ProviderLimitResumeWorker.enqueueConfirmed(context, row.scope, row.retryAt) }
+        )
+    }
+
     private suspend fun prepareWait(block: suspend () -> ProviderWaitSchedulingResult): ProviderWaitSchedulingResult = try {
         block()
     } catch (cancelled: CancellationException) {
@@ -265,7 +324,13 @@ class ProviderWaitStore @Inject constructor(
             limitPermissionRevision = settings.providerPermissionRevision(limited), continuation = continuation,
             lastResumedAtMillis = previous?.lastResumedAtMillis, resumeCount = previous?.resumeCount ?: 0,
             waitStartedAtMillis = System.currentTimeMillis(), accumulatedProviderWaitMillis = if (previousRow == null) 0L else previous?.accumulatedProviderWaitMillis,
-            closedWaitIntervals = previous?.closedWaitIntervals.orEmpty(), closedWaitIntervalsComplete = previous?.closedWaitIntervalsComplete ?: (previousRow == null)
+            closedWaitIntervals = previous?.closedWaitIntervals.orEmpty(), closedWaitIntervalsComplete = previous?.closedWaitIntervalsComplete ?: (previousRow == null),
+            // A real provider cooldown can follow a memory wake before dispatch.
+            // Carry the original journal only for that still-unstarted attempt;
+            // a later typed provider checkpoint owns any newly written receipts.
+            localMemory = request.localMemoryResume?.let { retained ->
+                if (!running && mode == ProviderWaitMode.INITIAL) retained else retained.copy(toolCheckpoint = null, outputCheckpoint = null, continuationRevision = null)
+            }
         )
         val row = ProviderWait(request.runId, run.ownershipFence, scheduledDecision.scope, scheduledDecision.retryAt, json.encodeToString(checkpoint))
         val acceptedAuthority = decision.authority ?: return refused(NoWaitReason.AUTHORITY_UNAVAILABLE)
@@ -345,7 +410,7 @@ class ProviderWaitStore @Inject constructor(
         database.agentPersistenceDao().providerWaits().groupBy { it.scope }.forEach { (scope, rows) ->
             rows.mapNotNull { runCatching { json.decodeFromString<ProviderWaitCheckpoint>(it.checkpoint).decision }.getOrNull() }
                 .forEach(dev.chungjungsoo.gptmobile.data.network.ProviderCooldown::restore)
-            val safe = rows.filter { row -> database.agentRunDao().getById(row.runId)?.let { it.ownershipFence == row.fence && it.status in setOf("WAITING_PROVIDER_LIMIT", "QUEUED") } == true }
+            val safe = rows.filter { row -> database.agentRunDao().getById(row.runId)?.let { it.ownershipFence == row.fence && it.status in setOf("WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "QUEUED") } == true }
             safe.minOfOrNull { it.retryAt }?.let { ProviderLimitResumeWorker.enqueue(context, scope, it) }
         }
     }
@@ -360,10 +425,40 @@ class ProviderWaitStore @Inject constructor(
         for (initialRow in dao.providerWaits().filter { it.scope == scope }) {
             var row = initialRow
             val run = database.agentRunDao().getById(row.runId) ?: continue
-            if (run.ownershipFence != row.fence || run.status !in setOf("WAITING_PROVIDER_LIMIT", "QUEUED")) continue
+            if (run.ownershipFence != row.fence || run.status !in setOf("WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "QUEUED")) continue
             val saved = runCatching { json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint) }.getOrNull()
             if (saved == null) {
+                if (run.status == "WAITING_MEMORY" || row.scope.startsWith(LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) {
+                    dao.blockCurrentMemoryWait(
+                        row,
+                        buildJsonObject {
+                            put("failure_origin", "LOCAL_RESOURCE")
+                            put("code", "LOCAL_MEMORY_RESUME_BLOCKED")
+                            put("memory_resume_reason", "CHECKPOINT_INVALID")
+                        }
+                    )
+                    continue
+                }
                 blockRow(row, "PROVIDER_WAIT_CHECKPOINT_INVALID")
+                continue
+            }
+            if ((run.status == "WAITING_MEMORY" || row.scope.startsWith(LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) && saved.mode != ProviderWaitMode.LOCAL_MEMORY) {
+                blockMemory(row, saved, "WAIT_MODE_CHANGED")
+                continue
+            }
+            if (saved.mode == ProviderWaitMode.LOCAL_MEMORY) {
+                try {
+                    readyMemory(row, run, saved)?.let(result::add)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    val memory = saved.localMemory
+                    if (memoryDeferred(failure) != null && memory?.valid(System.currentTimeMillis()) == true) {
+                        ProviderLimitResumeWorker.enqueue(context, row.scope, minOf(System.currentTimeMillis() + LocalMemoryWaitCheckpoint.WAKE_INTERVAL_MILLIS, memory.taskDeadlineMillis), append = true)
+                    } else {
+                        blockMemory(row, saved, "CHECKPOINT_UNAVAILABLE")
+                    }
+                }
                 continue
             }
             var resultSaved: ProviderWaitCheckpoint = saved
@@ -403,6 +498,28 @@ class ProviderWaitStore @Inject constructor(
             if (!authorized) {
                 blockRow(row, "PROVIDER_WAIT_REVIEW_REQUIRED")
                 continue
+            }
+            val retainedMemory = saved.localMemory
+            if (retainedMemory != null) {
+                if (!retainedMemory.valid(System.currentTimeMillis())) {
+                    blockRow(row, "PROVIDER_WAIT_TASK_CHANGED")
+                    continue
+                }
+                if (!retainedMemory.hasHeadroom()) {
+                    nextDeadline = minOf(nextDeadline ?: Long.MAX_VALUE, minOf(System.currentTimeMillis() + LocalMemoryWaitCheckpoint.WAKE_INTERVAL_MILLIS, retainedMemory.taskDeadlineMillis))
+                    continue
+                }
+                val journalValid = try {
+                    validMemoryJournal(saved)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+                if (!journalValid) {
+                    blockRow(row, "PROVIDER_WAIT_CHECKPOINT_CHANGED")
+                    continue
+                }
             }
             val platform = saved.platform.copy(token = current?.token)
             val limitedPlatform = requireNotNull(saved.limitPlatform).copy(token = limited?.token)
@@ -450,10 +567,140 @@ class ProviderWaitStore @Inject constructor(
             if (saved.mode !in setOf(ProviderWaitMode.INITIAL, ProviderWaitMode.GITHUB_STEP, ProviderWaitMode.GITHUB_TRANSPORT) && run.status != "WAITING_PROVIDER_LIMIT") continue
             val contextReplies = replies.mapIndexed { index, messages -> if (index == replies.lastIndex) messages + answer else messages }
                 .ifEmpty { listOf(listOf(answer)) }
-            result += ProviderWaitResume(AgentRunRequest(row.runId, saved.chatId, answer, platform, users, contextReplies, saved.tools, saved.stage, saved.participants, requireNotNull(decision.authority)), resultSaved, row)
+            result += ProviderWaitResume(AgentRunRequest(row.runId, saved.chatId, answer, platform, users, contextReplies, saved.tools, saved.stage, saved.participants, requireNotNull(decision.authority), localMemoryResume = retainedMemory), resultSaved, row)
         }
         nextDeadline?.let { ProviderLimitResumeWorker.enqueue(context, scope, it, append = true) }
         return result
+    }
+
+    private suspend fun blockMemory(row: ProviderWait, saved: ProviderWaitCheckpoint, reason: String) {
+        val details = buildJsonObject {
+            put("failure_origin", "LOCAL_RESOURCE")
+            put("code", "LOCAL_MEMORY_RESUME_BLOCKED")
+            put("failed_stage", saved.localMemory?.operation ?: "memory_recovery")
+            put("task_state", "BLOCKED")
+            put("recovery_state", "BLOCKED")
+            put("memory_resume_reason", reason)
+            put("request_replay_allowed", false)
+            put("next_action", "REVIEW_SAVED_RECOVERY")
+            saved.recoveryFailure?.let { put("original_interruption", it) }
+        }
+        database.agentPersistenceDao().blockCurrentMemoryWait(row, details)
+    }
+
+    private suspend fun validMemoryJournal(saved: ProviderWaitCheckpoint): Boolean {
+        saved.localMemory?.outputCheckpoint?.let { expected ->
+            val observed = workspace?.protectedSynthesisCheckpoint(expected.key) ?: return false
+            if (memoryOutputDigest(observed) != expected.digest) return false
+        }
+        val checkpoint = saved.localMemory?.toolCheckpoint ?: return true
+        return ToolBatchCheckpoint.forTurn(context.filesDir, saved.chatId, checkpoint.binding, persistent = true, expectedProviderEvidenceDigest = checkpoint.evidenceDigest, expectedProviderJournalDigest = checkpoint.journalDigest).matchesMemoryWait(checkpoint)
+    }
+
+    /** Headroom is checked before loading any conversation history or receipt body. */
+    private suspend fun readyMemory(row: ProviderWait, run: AgentRun, saved: ProviderWaitCheckpoint): ProviderWaitResume? {
+        val memory = saved.localMemory
+        val now = System.currentTimeMillis()
+        if (saved.version != 2 || memory == null || saved.decision != null || row.scope != LocalMemoryWaitCheckpoint.SCOPE_PREFIX + row.runId || !memory.valid(now)) {
+            blockMemory(row, saved, "DEADLINE_OR_CHECKPOINT_INVALID")
+            return null
+        }
+        if (run.status !in setOf("WAITING_MEMORY", "QUEUED")) {
+            blockMemory(row, saved, "WAIT_OWNER_STATE_CHANGED")
+            return null
+        }
+        if (run.status == "QUEUED" && saved.resumeClaimId != null && saved.resumeOwnerId == ownerId) return null
+        val profiles = settings.fetchPlatformV2s()
+        val profile = profiles.singleOrNull { it.uid == saved.platform.uid }
+        val dao = database.agentPersistenceDao()
+        val authorized = try {
+            memory.authority.validate(settings)
+            memory.authority.matches(saved.platform) &&
+                profile?.enabled == true &&
+                profile.uid in dao.getChatRoom(saved.chatId)?.activePlatform.orEmpty() &&
+                ConfiguredDispatchAuthority.profileRevision(profile) == saved.registeredRevision &&
+                ConfiguredDispatchAuthority.matchesPolicyRevision(saved.policyRevision, settings.getFeatureSettings(), profile.uid, saved.chatId) &&
+                settings.providerPermissionRevision(profile.copy(model = saved.platform.model)) == saved.permissionRevision &&
+                !settings.providerActivationRequired(profile.copy(model = saved.platform.model))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (!authorized) {
+            blockMemory(row, saved, "AUTHORITY_CHANGED")
+            return null
+        }
+        if (row.retryAt > now || !memory.hasHeadroom()) {
+            dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("memory_wait")
+            ProviderLimitResumeWorker.enqueue(context, row.scope, minOf(maxOf(row.retryAt, now + LocalMemoryWaitCheckpoint.WAKE_INTERVAL_MILLIS), memory.taskDeadlineMillis), append = true)
+            return null
+        }
+        if (!validMemoryJournal(saved)) {
+            blockMemory(row, saved, "TOOL_JOURNAL_CHANGED")
+            return null
+        }
+        val ids = (saved.users + saved.replies.flatten() + run.assistantMessageId).distinct()
+        val all = ids.mapNotNull { dao.recoveryMessage(it) }.associateBy { it.id }
+        val users = saved.users.mapNotNull(all::get)
+        val replies = saved.replies.map { group -> group.mapNotNull(all::get) }
+        val answer = all[run.assistantMessageId]
+        val complete = (users + replies.flatten()).map { CombinedDocuments.resolve(dao, it.decodedArchiveText()) }
+        if (answer == null || answer.currentRunId != row.runId || answer.ownershipFence != row.fence || users.size != saved.users.size || replies.map { it.size } != saved.replies.map { it.size } || memoryWaitInputDigest(complete) != saved.inputDigest) {
+            blockMemory(row, saved, "INPUT_CHANGED")
+            return null
+        }
+        if (memory.toolCheckpoint == null && (answer.content.isNotBlank() || answer.thoughts.isNotBlank() || dao.rawMaxToolEventSequence(row.runId) != null)) {
+            blockMemory(row, saved, "INITIAL_OUTPUT_PRESENT")
+            return null
+        }
+        val contextReplies = replies.mapIndexed { index, messages -> if (index == replies.lastIndex) messages + answer else messages }.ifEmpty { listOf(listOf(answer)) }
+        val request = AgentRunRequest(row.runId, saved.chatId, answer, saved.platform.copy(token = profile?.token), users, contextReplies, saved.tools, saved.stage, saved.participants, memory.authority, localMemoryResume = memory)
+        return ProviderWaitResume(request, saved, row)
+    }
+
+    internal suspend fun resumeMemory(action: ProviderWaitResume): AgentRunRequest? {
+        if (action.saved.mode != ProviderWaitMode.LOCAL_MEMORY) return null
+        val memory = action.saved.localMemory ?: return null
+        val now = System.currentTimeMillis()
+        memory.authority.validate(settings)
+        if (!memory.valid(now)) {
+            blockMemory(action.row, action.saved, "DEADLINE_EXPIRED")
+            return null
+        }
+        if (!memory.hasHeadroom()) {
+            ProviderLimitResumeWorker.enqueue(context, action.row.scope, minOf(now + LocalMemoryWaitCheckpoint.WAKE_INTERVAL_MILLIS, memory.taskDeadlineMillis), append = true)
+            return null
+        }
+        if (!validMemoryJournal(action.saved)) {
+            blockMemory(action.row, action.saved, "TOOL_JOURNAL_CHANGED")
+            return null
+        }
+        val dao = database.agentPersistenceDao()
+        if (dao.rawProviderWait(action.row.runId) != action.row || action.row.retryAt > now) return null
+        val run = dao.recoveryRun(action.row.runId) ?: return null
+        if (run.ownershipFence != action.row.fence || run.status !in setOf("WAITING_MEMORY", "QUEUED")) return null
+        if (run.status == "QUEUED" && action.saved.resumeClaimId != null && action.saved.resumeOwnerId == ownerId) return null
+        val claim = java.util.UUID.randomUUID().toString()
+        val count = Math.addExact(action.saved.resumeCount, 1)
+        if (count > 8) {
+            blockMemory(action.row, action.saved, "RESUME_LIMIT_REACHED")
+            return null
+        }
+        val saved = action.saved.copy(resumeClaimId = claim, resumeOwnerId = ownerId, resumeClaimedAtMillis = now, resumeCount = count, localMemory = memory.copy(attempts = count))
+        val claimed = action.row.copy(checkpoint = json.encodeToString(saved))
+        val accepted = database.withTransaction {
+            if (dao.rawProviderWait(action.row.runId) != action.row) return@withTransaction false
+            val ids = action.saved.users + action.saved.replies.flatten()
+            val inputs = ids.mapNotNull { dao.recoveryMessage(it) }
+            if (inputs.size != ids.size || memoryWaitInputDigest(inputs.map { CombinedDocuments.resolve(dao, it.decodedArchiveText()) }) != action.saved.inputDigest) {
+                blockMemory(action.row, action.saved, "INPUT_CHANGED")
+                return@withTransaction false
+            }
+            dao.claimCurrentProviderWait(action.row, claimed)
+        }
+        if (!accepted) return null
+        return action.request.copy(providerWaitClaimId = claim, localMemoryResume = saved.localMemory)
     }
 
     private suspend fun validGitHubCheckpoint(decision: ProviderLimitDecision): Boolean {
@@ -510,7 +757,7 @@ class ProviderWaitStore @Inject constructor(
     }
 
     internal suspend fun blockIfCurrent(action: ProviderWaitResume, reason: String) {
-        blockRow(action.row, reason)
+        if (action.saved.mode == ProviderWaitMode.LOCAL_MEMORY) blockMemory(action.row, action.saved, reason) else blockRow(action.row, reason)
     }
 
     private suspend fun blockRow(row: ProviderWait, reason: String) {

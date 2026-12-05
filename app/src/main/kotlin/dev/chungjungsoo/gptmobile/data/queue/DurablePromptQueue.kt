@@ -516,7 +516,7 @@ class DurablePromptQueue @Inject constructor(
                 }
                 return GatewayQueuedChatState(GatewayQueuedState.QUEUED, message = "Saved for execution. Open the app if Android has paused background execution.", runId = runId, canCancelUnsubmitted = true)
             }
-            if (run?.status in setOf("RUNNING", "WAITING_PROVIDER_LIMIT")) return GatewayQueuedChatState(GatewayQueuedState.RUNNING, runId = runId)
+            if (run?.status in setOf("RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY")) return GatewayQueuedChatState(GatewayQueuedState.RUNNING, runId = runId)
             if (gatewayStore.remoteSettled(lease)) {
                 // Terminal execution proof releases the global fence independently
                 // of transcript delivery, which may need a later read-only sync.
@@ -599,7 +599,7 @@ class DurablePromptQueue @Inject constructor(
                 ) { "The queued Gateway handoff no longer matches its original task and profile." }
                 val owner = requireNotNull(database.agentRunDao().getById(handoff.runId)) { "The original Gateway task is unavailable." }
                 check(owner.chatId == chatId && owner.gatewayJobId == handoff.jobId && owner.profileUid == handoff.profileUid && owner.modelSnapshot == handoff.model && owner.status != "CANCELED") { "The original Gateway handoff changed before queueing." }
-                if (!continueOnly && handoff.canReturnResults && owner.status !in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_REMOTE_JOB") && acceptedPayload.recovery == null) {
+                if (!continueOnly && handoff.canReturnResults && owner.status !in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "WAITING_REMOTE_JOB") && acceptedPayload.recovery == null) {
                     val recoveryId = dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueuePolicy.recoveryId(handoff.runId, handoff.jobId)
                     val recovery = acceptedPayload.copy(attachments = emptyList(), requestId = recoveryId, recovery = handoff.recovery(), githubCiWatch = null)
                     dao.enqueueHandoffRecovery(PendingPrompt(recoveryId, chatId, dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding.CONTINUATION_TEXT, Json.encodeToString(recovery), 0))

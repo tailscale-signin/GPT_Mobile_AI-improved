@@ -70,6 +70,37 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     internal val taskBinding: String get() = binding
     internal val retryStorageFile: File? get() = file?.let { File(it.path + ".retry") }
 
+    /** Freeze storage bytes under the existing journal owner without hydrating receipt bodies. */
+    internal suspend fun memoryWaitCheckpoint(): MemoryToolCheckpoint? = locked {
+        val source = file ?: return@locked null
+        check(source.absolutePath !in deleted) { "MEMORY_WAIT_CHECKPOINT_DELETED" }
+        val suffixes = listOf("", ".journal", ".journal.head", ".retry")
+        val digests = suffixes.associateWith { suffix ->
+            val target = File(source.path + suffix)
+            if (!target.exists() && !File(target.path + ".bak").exists()) {
+                null
+            } else {
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                AtomicFile(target).openRead().use { input ->
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= MAX_STATE_BYTES.toLong() * 4) { "MEMORY_WAIT_CHECKPOINT_OVERSIZED" }
+                        digest.update(buffer, 0, read)
+                    }
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }
+        }
+        MemoryToolCheckpoint(binding, digests, expectedProviderEvidenceDigest, expectedProviderJournalDigest)
+    }
+
+    internal suspend fun matchesMemoryWait(expected: MemoryToolCheckpoint): Boolean =
+        binding == expected.binding && memoryWaitCheckpoint() == expected
+
     @Serializable private data class Call(val id: String, val name: String, val arguments: JsonObject, val originalInvocationFingerprint: String? = null, val originalInvocation: ProviderToolInvocation? = null, val originalProviderName: String? = null, val originalProviderArguments: JsonObject? = null, val reportedModelId: String? = null, val wireEvidence: ProviderWireEvidence? = null) {
         fun event(): ProviderEvent.ToolCall {
             require((originalProviderName == null) == (originalProviderArguments == null)) { "Tool recovery journal has an incomplete provider call." }

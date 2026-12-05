@@ -485,6 +485,7 @@ jobs:
             --tests '*BenchmarkStreamingExportHeapTest' \
             --tests '*BenchmarkColdStreamingExportHeapTest' \
             --tests '*WorkspaceDiagnosticCaptureHeapTest' \
+            --tests '*GitHubIntelligenceHeapTest' \
             --tests '*DiagnosticDatabaseSourceTest.terminalIncidentIsStreamedBeforeNewerActiveRunAndOptionalHistory' 2>&1 | tee heap.log
           python3 scripts/gradle_retry.py -- -I scripts/heap-stress.init.gradle :app:testDebugUnitTest --no-daemon --info \
             -Pgptmobile.diagnosticHeapStress=true --tests '*StagedDiagnosticCaptureHeapTest' 2>&1 | tee -a heap.log

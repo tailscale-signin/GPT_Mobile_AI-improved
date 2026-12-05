@@ -44,6 +44,38 @@ class CombinedResponseStateTest {
         assertEquals("Retained unfinished response", message.content)
     }
 
+    @Test fun memoryWaitKeepsTheOriginalAttemptPausedAndExcludesUnfinishedSynthesis() {
+        val message = response("lead", "Retained partial response", "memory-wait")
+        val waiting = run("memory-wait", AgentRunStatus.WAITING_MEMORY)
+        val runs = mapOf(waiting.runId to waiting)
+        assertEquals(CombinedResponseStatus.PAUSED, combinedResponseStatus(message, waiting))
+        assertTrue(availableCombinedResponses(listOf(message), runs).isEmpty())
+        val decision = combinedProfileFailures(1, "Inspect the repository", listOf(message), runs, emptyMap(), emptyMap()).single()
+        assertEquals("LOCAL_MEMORY_WAIT", decision.category)
+        assertEquals("Waiting for memory", decision.shortStatus(0))
+        assertFalse(decision.retryAllowed)
+        assertEquals("memory-wait", decision.attemptId)
+        assertEquals("Retained partial response", message.content)
+    }
+
+    @Test fun currentMemoryWaitOutranksHistoricalFailureAndRetryCountdown() {
+        for (category in listOf("BILLING_UNAVAILABLE", "RATE_LIMIT", "APP_EXECUTION", "GITHUB_CHOICE_PENDING", "TASK_VERIFICATION")) {
+            val historical = ProfileFailureRecord(category = category, retryAllowed = false, retryAfterMillis = 100_000)
+            val message = response("lead", "Retained partial response", "memory-wait").copy(
+                timeline = listOf(AssistantTimelineItem(AssistantTimelineItemType.NOTICE, profileFailure = historical))
+            )
+            val waiting = run("memory-wait", AgentRunStatus.WAITING_MEMORY).copy(terminalError = "BILLING_UNAVAILABLE: historical provider allowance failure")
+            val decision = combinedProfileFailures(1, "Inspect the repository", listOf(message), mapOf(waiting.runId to waiting), emptyMap(), emptyMap()).single()
+            assertEquals("LOCAL_MEMORY_WAIT", decision.category)
+            assertEquals("Waiting for memory", decision.shortStatus(0))
+            assertEquals(null, decision.retryAfterMillis)
+            assertFalse(decision.applicationFailure)
+            assertFalse(decision.retryAllowed)
+            assertFalse(decision.details.contains("BILLING_UNAVAILABLE"))
+            assertEquals("Retained partial response", message.content)
+        }
+    }
+
     @Test fun pendingRemoteJobIsPausedAndOffersStatusWithoutDuplicateRetry() {
         val message = response("lead", "", "waiting")
         val waiting = run("waiting", AgentRunStatus.WAITING_REMOTE_JOB).copy(terminalError = "QUEUE_JOB_PENDING: Job receipt saved")

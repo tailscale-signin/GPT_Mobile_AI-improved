@@ -370,6 +370,42 @@ class GitHubAcceptanceReportDiagnosticsTest {
         assertFalse(Json.encodeToString(IssueReportDiagnostics.serializer(), diagnostic).contains("private"))
     }
 
+    @Test fun stoppedConformanceRetainsItsObservedBudgetWithoutInventingUnknownCalls() {
+        fun verdict(known: Boolean, proof: Boolean = false, explicitBudget: Boolean = false) = buildJsonObject {
+            put("acceptance_ledger", GitHubAcceptanceLedger.snapshot(JsonArray(emptyList())))
+            put(
+                "stop_reason",
+                buildJsonObject {
+                    put(
+                        "admission_snapshot",
+                        buildJsonObject {
+                            put("schema", "github.conformance-admission.v1")
+                            put("remaining_tool_calls_known", known)
+                            put("remaining_tool_calls", 11)
+                            put("verification_reserve", 2)
+                            put("readiness_is_execution_proof", proof)
+                        }
+                    )
+                }
+            )
+            if (explicitBudget) put("stage_budget", buildJsonObject { put("remaining_calls", 7) })
+        }
+        for (retained in listOf(false, true)) {
+            val known = GitHubAcceptanceReportDiagnostics.fields(verdict(true), retained)
+            assertEquals(JsonPrimitive(11), known["remaining_calls"])
+            assertEquals(JsonPrimitive(2), known["verification_reserve"])
+            assertEquals(JsonPrimitive(false), (known["conformance_admission"] as JsonObject)["readiness_is_execution_proof"])
+            assertEquals(JsonPrimitive(7), GitHubAcceptanceReportDiagnostics.fields(verdict(true, explicitBudget = true), retained)["remaining_calls"])
+            val unknown = GitHubAcceptanceReportDiagnostics.fields(verdict(false), retained)
+            assertNull(unknown["remaining_calls"])
+            assertEquals(JsonPrimitive(2), unknown["verification_reserve"])
+            val invalid = GitHubAcceptanceReportDiagnostics.fields(verdict(true, proof = true), retained)
+            assertNull(invalid["conformance_admission"])
+            assertNull(invalid["remaining_calls"])
+            assertNull(invalid["verification_reserve"])
+        }
+    }
+
     @Test fun boundedSelectionDeclaresOmittedCriteriaAndNeverInventsMissingBudget() {
         val ledger = GitHubAcceptanceLedger.snapshot(JsonArray((1..12).map { requirement("criterion-$it", "Device test $it", "NOT_TESTED", true) }))
         val details = GitHubTaskLifecycle.acceptanceFailureDetails(buildJsonObject { put("acceptance_ledger", ledger) })

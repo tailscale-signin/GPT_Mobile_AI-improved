@@ -89,7 +89,7 @@ internal object GitHubTestChecklist {
             }
         )
     }
-    private fun trusted(receipts: Map<String, JsonObject>) = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
+    private fun trusted(receipts: Map<String, JsonObject>) = (receipts as? GitHubReceiptSnapshot)?.trusted ?: receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
     private fun matches(receipt: JsonObject, capability: Capability): Boolean = receipt.text("tool").githubOperationFamily() == capability.tool &&
         (receipt["arguments"] as? JsonObject)?.containsKey("view_cursor") != true &&
         (capability.action.isBlank() || (receipt["arguments"] as? JsonObject)?.text("action") == capability.action)
@@ -188,7 +188,9 @@ internal object GitHubTestChecklist {
     }
 
     /** Follow only exact issued read recipes. Local fragments and remote pages are independent. */
-    fun pendingPages(receipts: Map<String, JsonObject>): List<JsonObject> {
+    fun pendingPages(receipts: Map<String, JsonObject>): List<JsonObject> = if (receipts is GitHubReceiptSnapshot) receipts.pendingPages { calculatePendingPages(receipts) } else calculatePendingPages(receipts)
+
+    private fun calculatePendingPages(receipts: Map<String, JsonObject>): List<JsonObject> {
         val observations = trusted(receipts)
         val retired = GitHubSelfTestFixtures.retiredReadPredicate(receipts)
         // Intermediate gap reads remain incomplete until the last missing page
@@ -617,7 +619,7 @@ internal object GitHubTestChecklist {
         val authorizedNext = if (tools == advertised) planned else nextCall(task, tools, receipts, remainingToolCalls, fixturePreflight, verificationReserve = verificationReserve)
         val candidates = listOfNotNull(authorizedNext) +
             if (acquisitionAllowed && revision["context"] is JsonObject) GitHubSelfTestReads.available(tools, trusted(receipts), task) else emptyList()
-        return GitHubChecklistSchedule.select(
+        val plan = GitHubChecklistSchedule.select(
             tools,
             advertised,
             receipts,
@@ -626,6 +628,14 @@ internal object GitHubTestChecklist {
             if (acquisitionAllowed) GitHubAuthorizedCatalog.next(advertised, receipts, tools) else null,
             acquisitionAllowed
         )
+        val selectedBudget = buildJsonObject {
+            val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
+            put("remaining_calls_known", remaining != null)
+            remaining?.let { put("remaining_calls", it) }
+            put("verification_reserve", verificationReserve.coerceAtLeast(0))
+            put("cleanup_reserve", GitHubChecklistBudget.cleanupReserve(receipts))
+        }
+        return plan.copy(snapshot = JsonObject(plan.snapshot + ("selection_budget" to selectedBudget)))
     }
 
     fun nextCall(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, remainingToolCalls: Int? = null, fixturePreflight: JsonObject? = null, independentReadsOnly: Boolean = false, verificationReserve: Int = 0): ProviderEvent.ToolCall? {

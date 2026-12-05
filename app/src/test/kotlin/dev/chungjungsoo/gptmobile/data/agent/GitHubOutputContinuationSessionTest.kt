@@ -15,6 +15,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOutputContinuationSessionTest {
+    @Test fun memoryDeferredDuringReopenKeepsItsTypedCauseAndDoesNotSpendAnUnsentContinuation() = runBlocking {
+        var saved: JsonObject? = null
+        val pressure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay")
+        val output = GitHubOutputContinuationSession(
+            session(ProviderEvent.TextDelta("Retained findings."), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+            maxContinuations = 2,
+            readCheckpoint = { saved },
+            saveCheckpoint = { saved = it }
+        ) { _, _, _ -> throw pressure }
+        val caught = runCatching { output.streamRound(emptyList(), emptyList()).toList() }.exceptionOrNull()
+        org.junit.Assert.assertSame(pressure, caught)
+        assertEquals(JsonPrimitive("WAITING_FOR_MEMORY"), saved?.get("state"))
+        assertEquals(JsonPrimitive(0), saved?.get("continuations"))
+        assertEquals(JsonPrimitive("Retained findings."), saved?.get("draft"))
+        assertEquals(GitHubRecoveryProgress.Cause.LOCAL_MEMORY, GitHubRecoveryProgress.resumeCause(saved))
+        var requests = 0
+        val restored = GitHubOutputContinuationSession(session(), maxContinuations = 2, readCheckpoint = { saved }, saveCheckpoint = { saved = it }) { _, _, _ ->
+            requests++
+            session(ProviderEvent.TextDelta("Additional verified findings."), ProviderEvent.Completed)
+        }
+        restored.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, requests)
+        assertEquals(1, restored.continuationAttemptsUsed())
+    }
+
     @Test fun typedProviderRejectionReleasesOnlyTheNewUnacceptedContinuationClaim() = runBlocking {
         for (spent in 0..1) {
             var saved: JsonObject? = null

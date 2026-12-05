@@ -375,7 +375,7 @@ internal fun planAuthorizedToolContext(
                 // Status is read-only and can acquire its authorized schemas in
                 // phases. Do not drop a required operation from the inventory
                 // merely because the combined wire declarations exceed this round.
-                if (!scopedGitHubStatus || normalized.contextTokens > 4096 || requiredDiscovery == null) {
+                if (!scopedGitHubStatus || requiredDiscovery == null) {
                     throw stillTooLarge.withRequiredSchemas(compact, true)
                 }
                 val order = listOf("github_context", "github_pr", "github_ci")

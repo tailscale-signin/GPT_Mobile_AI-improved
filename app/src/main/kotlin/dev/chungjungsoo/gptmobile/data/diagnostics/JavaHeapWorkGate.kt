@@ -13,7 +13,34 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-class JavaHeapWorkDeferred(message: String = "Java heap capacity is temporarily unavailable; retained work can resume later.") : IOException(message)
+class JavaHeapWorkDeferred(
+    message: String = "Java heap capacity is temporarily unavailable; retained work can resume later.",
+    val operation: String = "diagnostic_capture",
+    val requiredHeadroomBytes: Long = 0,
+    val estimatedAllocationBytes: Long = 0,
+    val observedHeadroomBytes: Long = 0,
+    val reservedBytes: Long = 0,
+    val authority: dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority? = null
+) : IOException(message) {
+    init {
+        require(operation.length in 1..96)
+        require(requiredHeadroomBytes >= 0 && estimatedAllocationBytes >= 0 && observedHeadroomBytes >= 0 && reservedBytes >= 0)
+    }
+
+    fun details(): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {
+        put("failure_origin", kotlinx.serialization.json.JsonPrimitive("LOCAL_RESOURCE"))
+        put("code", kotlinx.serialization.json.JsonPrimitive("JAVA_HEAP_WORK_DEFERRED"))
+        put("task_state", kotlinx.serialization.json.JsonPrimitive("WAITING_FOR_MEMORY"))
+        put("recovery_state", kotlinx.serialization.json.JsonPrimitive("WAITING_FOR_MEMORY"))
+        put("failed_stage", kotlinx.serialization.json.JsonPrimitive(operation))
+        put("required_headroom_bytes", kotlinx.serialization.json.JsonPrimitive(requiredHeadroomBytes))
+        put("estimated_allocation_bytes", kotlinx.serialization.json.JsonPrimitive(estimatedAllocationBytes))
+        put("observed_headroom_bytes", kotlinx.serialization.json.JsonPrimitive(observedHeadroomBytes))
+        put("reserved_bytes", kotlinx.serialization.json.JsonPrimitive(reservedBytes))
+        put("request_replay_allowed", kotlinx.serialization.json.JsonPrimitive(false))
+        put("next_action", kotlinx.serialization.json.JsonPrimitive("WAIT_FOR_MEMORY"))
+    }
+}
 
 /** Bounds simultaneous parsing/export allocations independently from native-model RAM. */
 object JavaHeapWorkGate {
@@ -40,6 +67,10 @@ object JavaHeapWorkGate {
     private val availableHeadroomBytes: Long get() {
         val system = systemObservation?.takeIf { System.nanoTime() - it.second in 0..5_000_000_000L }?.first
         return minOf(headroomBytes, system ?: Long.MAX_VALUE)
+    }
+    internal fun canResume(required: Long, allocation: Long): Boolean {
+        val available = availableHeadroomBytes
+        return available >= required && allocation <= (available - 16 * MIB - reservedBytes).coerceAtLeast(0)
     }
     internal val preparationAllowed: Boolean get() = preparationMemory.available(
         DiagnosticExportMemory.sample().copy(javaHeadroomBytes = (availableHeadroomBytes - reservedBytes).coerceAtLeast(0))
@@ -131,9 +162,19 @@ object JavaHeapWorkGate {
                 val available = availableHeadroomBytes
                 admitted = available >= required && reservations.tryAcquire(allocation, available, 16 * MIB)
                 if (admitted) break
+                if (attempt == 0) IntelligenceMemoryPressure.releaseOptional("heap_admission")
                 if (attempt < 8) delay(25)
             }
-            if (!admitted) throw JavaHeapWorkDeferred()
+            if (!admitted) {
+                throw JavaHeapWorkDeferred(
+                    operation = operation.take(96).ifBlank { "heap_admission" },
+                    requiredHeadroomBytes = required,
+                    estimatedAllocationBytes = allocation,
+                    observedHeadroomBytes = availableHeadroomBytes,
+                    reservedBytes = reservedBytes,
+                    authority = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.authority
+                )
+            }
             val id = sequence.incrementAndGet()
             operations[id] = operation.take(96)
             return try {

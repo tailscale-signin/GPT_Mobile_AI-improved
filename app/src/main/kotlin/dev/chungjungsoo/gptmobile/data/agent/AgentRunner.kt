@@ -176,6 +176,13 @@ class AgentRunner(
     }
 
     fun run(session: AgentProviderSession, tools: List<AgentTool>, dynamicTools: () -> List<AgentTool> = { emptyList() }, selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition> = { it }): Flow<AgentRunEvent> = flow {
+        kotlinx.coroutines.currentCoroutineContext()[LocalMemoryWaitScope]?.takeIf { it.runId == loopAllowanceOwner }?.let { owner ->
+            owner.toolCheckpoint = checkpoint
+            val remaining = minOf(limits.runTimeoutMillis, remainingTaskMillis?.invoke() ?: Long.MAX_VALUE)
+            val now = System.currentTimeMillis()
+            val deadline = now + remaining.coerceIn(0, Long.MAX_VALUE - now)
+            owner.taskDeadlineMillis = minOf(owner.taskDeadlineMillis ?: Long.MAX_VALUE, deadline)
+        }
         val deliverySession = if (limits.githubTask && limits.combined == null) session.withSingleRetainedFailureResponse() else session
         emitAll(runWithRepairScope(deliverySession, tools, dynamicTools, selectDefinitions).flowOn(ToolArgumentRepairScope() + RequestByteBudgetScope() + AdaptiveBatchScope(limits.maxConcurrentTools)))
     }
@@ -199,7 +206,8 @@ class AgentRunner(
             session.retainedFailureResponse(failure).collect { emit(AgentRunEvent.Provider(it)) }
             return@flow
         }
-        val acceptedAtEntry = remainingTaskMillis?.invoke()
+        val localMemoryDeadline = kotlinx.coroutines.currentCoroutineContext()[LocalMemoryResumeContext]?.saved?.taskDeadlineMillis
+        val acceptedAtEntry = minOf(remainingTaskMillis?.invoke() ?: Long.MAX_VALUE, localMemoryDeadline?.minus(System.currentTimeMillis()) ?: Long.MAX_VALUE).takeUnless { it == Long.MAX_VALUE }
         if (minOf(limits.runTimeoutMillis, acceptedAtEntry ?: Long.MAX_VALUE) <= 0L) {
             // An expired accepted task may deliver retained evidence, but must not
             // restore queued calls or start the model loop. Delivery remains
@@ -251,7 +259,7 @@ class AgentRunner(
         var toolMayHaveExecuted = (recovery?.dispatchedCount ?: 0) > 0
         var retriedWithoutTools = false
 
-        val acceptedRemainingMillis = remainingTaskMillis?.invoke()
+        val acceptedRemainingMillis = minOf(remainingTaskMillis?.invoke() ?: Long.MAX_VALUE, localMemoryDeadline?.minus(System.currentTimeMillis()) ?: Long.MAX_VALUE).takeUnless { it == Long.MAX_VALUE }
         val runTimeoutMillis = minOf(limits.runTimeoutMillis, acceptedRemainingMillis ?: Long.MAX_VALUE)
         if (limits.githubTask && runTimeoutMillis <= 0L) {
             deliverExpiredTask(session, GitHubExecutionLimits.DeadlineCheck.BEFORE_MODEL_LOOP)
@@ -3861,6 +3869,7 @@ class AgentRunner(
         } catch (error: dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred) {
             throw error
         } catch (error: Exception) {
+            if (memoryDeferred(error) != null) throw error
             if (error is dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected && ToolFailureMetadata.authorityCode(error) == null) {
                 val rejected = ToolResultEnvelope.error(call.callId, error.code, error.message.orEmpty())
                 return if (tool.managesExecutionBudget) rejected else contractIdentity.attach(rejected)

@@ -87,6 +87,18 @@ internal class GitHubPaginationBoundary(
             (it as? JsonPrimitive)?.content?.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) == true
         }
 
+    /** Immutable commit ancestry/diffs can outlive mutable list observations, never an in-flight request. */
+    private fun coverageAgeMillis(operation: String, args: JsonObject): Long {
+        fun immutableSelectors(vararg fields: String): Boolean {
+            val selectors = fields.mapNotNull(args::get)
+            val revision = selectors.firstNotNullOfOrNull(dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery::commitSha) ?: return false
+            return selectors.all { dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(it) == revision }
+        }
+        if (pinnedComparison(operation, args) && immutableSelectors("base", "base_sha") && immutableSelectors("commit_sha", "ref", "branch")) return IMMUTABLE_MAX_AGE_MILLIS
+        if (operation != "github_context" || args["action"] != JsonPrimitive("list_commits")) return MAX_AGE_MILLIS
+        return if (immutableSelectors("commit_sha", "ref", "branch")) IMMUTABLE_MAX_AGE_MILLIS else MAX_AGE_MILLIS
+    }
+
     private fun liveFirstPage(args: JsonObject) = page(args) == 1 &&
         (args["verify_live"] == JsonPrimitive(true) || args["refresh"] == JsonPrimitive(true))
 
@@ -201,7 +213,8 @@ internal class GitHubPaginationBoundary(
         val saved = snapshot.long("saved_at_ms") ?: return "MALFORMED"
         val started = snapshot.long("started_at_ms") ?: return "MALFORMED"
         if (started > saved || started < 0 || saved < 0) return "MALFORMED"
-        if (instant - saved !in 0..MAX_AGE_MILLIS) return "EXPIRED"
+        val maximumAge = coverageAgeMillis(operation, args)
+        if (instant - saved !in 0..maximumAge) return "EXPIRED"
         val changed = snapshot.flag("changed") ?: return "MALFORMED"
         val inconsistent = snapshot.flag("inconsistent") ?: return "MALFORMED"
         val total = if ("total" in snapshot) snapshot.long("total")?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt() ?: return "MALFORMED" else null
@@ -216,7 +229,7 @@ internal class GitHubPaginationBoundary(
             val terminal = item.flag("terminal") ?: return "MALFORMED"
             val ids = item["identities"] as? JsonArray ?: return "MALFORMED"
             if (number in restored.pages || at > saved || at < started || ids.size > 2048) return "MALFORMED"
-            if (instant - at !in 0..MAX_AGE_MILLIS) return "EXPIRED"
+            if (instant - at !in 0..maximumAge) return "EXPIRED"
             val identities = ids.map { value ->
                 (value as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[a-z_]+:[a-f0-9]{64}")) }?.content ?: return "MALFORMED"
             }.toSet()
@@ -246,7 +259,7 @@ internal class GitHubPaginationBoundary(
             var state = traversals[identity]
             // Expired observations cannot block a resumed read before the
             // normal assessment has a chance to start a new coverage epoch.
-            if (state?.pages?.values?.any { now() - it.at !in 0..300_000_000_000L } == true) {
+            if (state?.pages?.values?.any { now() - it.at !in 0..coverageAgeMillis(operation, args) * 1_000_000L } == true) {
                 reset(identity)
                 state = null
             }
@@ -495,7 +508,7 @@ internal class GitHubPaginationBoundary(
         }
         val state = traversal(key, liveFirstPage(args))
         val comparisonLimited = operation == "github_context" && args["action"] == JsonPrimitive("changed_since") && GitHubComparisonPage.exceedsCoverageLimit(result)
-        if (state.pages.values.any { now() - it.at !in 0..300_000_000_000L }) {
+        if (state.pages.values.any { now() - it.at !in 0..coverageAgeMillis(operation, args) * 1_000_000L }) {
             state.pages.clear()
             state.cursors.clear()
             state.total = null
@@ -580,8 +593,11 @@ internal class GitHubPaginationBoundary(
             put("completed_pages", state.pages.size)
             put("last_successful_page", number)
             val oldest = state.pages.values.minOf { it.at }
-            put("continuation_expiry", epochMillis() + (MAX_AGE_MILLIS - (now() - oldest) / 1_000_000L).coerceAtLeast(0))
+            val maximumAge = coverageAgeMillis(operation, args)
+            put("continuation_expiry", epochMillis() + (maximumAge - (now() - oldest) / 1_000_000L).coerceAtLeast(0))
             put("continuation_expiry_scope", "LOCAL_COVERAGE_OBSERVATION")
+            put("coverage_source_policy", if (maximumAge == IMMUTABLE_MAX_AGE_MILLIS) "IMMUTABLE_REVISION" else "MUTABLE_OBSERVATION")
+            put("coverage_max_age_ms", maximumAge)
             dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(result["commit_sha"] ?: args["commit_sha"])?.let { put("source_revision", it) }
             put("cursor_repeated", repeatedCursor)
             terminal?.let { put("terminal_page", it) }
@@ -692,6 +708,7 @@ internal class GitHubPaginationBoundary(
 
     companion object {
         private const val MAX_AGE_MILLIS = 300_000L
+        private const val IMMUTABLE_MAX_AGE_MILLIS = 86_400_000L
         private val SEARCH_ACTIONS = setOf("search_issues", "search_commits", "search_repositories").map(::JsonPrimitive).toSet()
         private val COLLECTIONS = setOf("items", "workflow_runs", "workflows", "jobs", "artifacts", "check_runs", "pull_requests", "commits", "comments", "reviews", "threads", "files", "releases", "tags")
     }

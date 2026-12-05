@@ -35,7 +35,14 @@ internal class ProviderWaitSchedule private constructor(
         private val json = Json { ignoreUnknownKeys = true }
 
         fun prepare(row: ProviderWait, profiles: List<PlatformV2>): ProviderWaitSchedule {
-            val kind = if (row.scope.startsWith("github-transport:")) {
+            val kind = if (row.scope.startsWith(LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) {
+                runCatching {
+                    val saved = json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
+                    require(saved.version == 2 && saved.mode == ProviderWaitMode.LOCAL_MEMORY && saved.decision == null && saved.localMemory != null)
+                    require(row.scope == LocalMemoryWaitCheckpoint.SCOPE_PREFIX + row.runId)
+                    ProviderWaitKind.LOCAL_MEMORY
+                }.getOrDefault(ProviderWaitKind.UNKNOWN)
+            } else if (row.scope.startsWith("github-transport:")) {
                 runCatching {
                     val saved = json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
                     val decision = requireNotNull(saved.decision)

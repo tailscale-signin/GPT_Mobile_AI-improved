@@ -245,6 +245,22 @@ class GitHubReadRecoveryTest {
         assertEquals(0, fixture.blobs.get())
     }
 
+    @Test fun targetedForegroundReadDoesNotRequireUnfinishedDiscoveryToComplete() = runBlocking {
+        val fixture = fixture()
+        val first = fixture.session.execute("search_repository", "owner", "repo", search()).jsonObject
+        val continuation = first.getValue("continuation").jsonObject
+        assertEquals(JsonPrimitive(false), first["complete"])
+        val source = fixture.session.execute("read_ranges", "owner", "repo", read("README.md")).jsonObject
+        assertEquals(JsonPrimitive("README.md"), source.getValue("items").jsonArray.single().jsonObject["path"])
+        assertEquals(1, fixture.blobs.get())
+        val next = fixture.session.execute("search_repository", "owner", "repo", continuation).jsonObject
+        assertEquals(first["search_id"], next["search_id"])
+        assertEquals(JsonPrimitive(2), next["interval_start"])
+        val retained = fixture.session.execute("read_ranges", "owner", "repo", buildJsonObject { put("evidence_id", source.getValue("evidence_id")) }).jsonObject
+        assertEquals(source["items"], retained["items"])
+        assertEquals(1, fixture.blobs.get())
+    }
+
     @Test fun missingAndMovedPathsUsePinnedCandidatesWithoutLosingSuccessfulEvidence() = runBlocking {
         val fixture = fixture(listOf("README.md", "src/moved/Config.kt", "src/other/Config.kt"))
         val original = fixture.session.execute("read_ranges", "owner", "repo", read("README.md")).jsonObject

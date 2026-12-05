@@ -47,7 +47,7 @@ internal suspend fun WorkspaceRepository.gitHubWorkTiming(
     val runEnd = runs.associate { run ->
         run.runId to (
             run.completedAtSeconds?.let(GitHubTimingInterval::millis)?.coerceAtMost(observedAtMillis)
-                ?: observedAtMillis.takeIf { run.status in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_REMOTE_JOB") }
+                ?: observedAtMillis.takeIf { run.status in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "WAITING_REMOTE_JOB") }
             )
     }
     val projectedRuns = runs.map { run ->

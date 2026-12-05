@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -43,6 +44,7 @@ internal object GitHubIntegrationReport {
         val unindexedGraphInputs = unmet.count { it.text("repository_graph_observation") == "NOT_INDEXED" }
         val otherRepositoryInputs = unmet.count { !it.text("id").startsWith("repository_graph:") && it.text("blocker_code") == "REPOSITORY_INPUT_REQUIRED" }
         val schedule = GitHubChecklistSchedule.current(checklist["execution_plan"] as? JsonObject, receipts)
+            ?.takeIf { GitHubChecklistSchedule.budgetMatches(it, remaining, verificationReserve, GitHubChecklistBudget.cleanupReserve(receipts)) }
         val admissions = schedule?.array("candidates").orEmpty()
         val admitted = admissions.count { it.text("admission") == "READY" }
         val discoverySelected = admissions.any { it["discovery_selected"] == JsonPrimitive(true) }
@@ -139,6 +141,25 @@ internal object GitHubIntegrationReport {
             }
             if (graphInputs > 0) put("graph_input_blocked_count", graphInputs)
             put("receipt_count", receipts.size)
+            put(
+                "admission_snapshot",
+                buildJsonObject {
+                    put("schema", "github.conformance-admission.v1")
+                    put("receipt_set_digest", GitHubChecklistSchedule.receiptSetDigest(receipts))
+                    put("receipt_set_digest_scheme", GitHubReceiptLedger.DIGEST_SCHEME)
+                    put("remaining_tool_calls_known", remaining != null)
+                    put("remaining_tool_calls", remaining?.let(::JsonPrimitive) ?: JsonNull)
+                    put("cleanup_reserve", cleanupReserve)
+                    put("verification_reserve", verificationReserve)
+                    put("plan_current", schedule != null)
+                    put("all_remaining_lanes_blocked", schedule?.let { JsonPrimitive(it["next_call"] == null && admitted == 0 && !discoverySelected) } ?: JsonNull)
+                    schedule?.let { plan ->
+                        listOf("acquisition_allowed", "selection_reason", "admitted_candidate_count", "blocked_candidate_count", "pending_ready_count", "pending_expired_count", "next_page_expiry_ms", "observed_authorized_reads", "observed_discovery_calls", "selection_budget").forEach { key -> plan[key]?.let { put(key, it) } }
+                        plan["next_call"]?.let { put("selected_next_call", it) }
+                    }
+                    put("readiness_is_execution_proof", false)
+                }
+            )
             if (schedule != null) {
                 put("candidate_admissions", JsonArray(admissions))
                 put("admitted_candidate_count", admitted)

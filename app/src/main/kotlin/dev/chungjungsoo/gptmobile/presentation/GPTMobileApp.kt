@@ -260,6 +260,7 @@ class GPTMobileApp :
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("android_trim", force = true)
         dev.chungjungsoo.gptmobile.data.agent.tool.SharedToolMemoryPressure.trim()
         if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || !StartupRecoveryGate.ready) return
         applicationScope.launch {
@@ -267,7 +268,7 @@ class GPTMobileApp :
             semanticMemory.get().releaseWhenIdle(if (memoryPressure) 0L else 180_000L, memoryPressure = memoryPressure, trimSignal = level)
         }
         applicationScope.launch { readiness.get().trim(trimSignal = level) }
-        dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.clear()
+        dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.releaseOptionalMemory()
         dev.chungjungsoo.gptmobile.presentation.ui.chat.clearChatRenderingCaches()
         val hasActiveRuns = runCatching {
             startupDependencies().agentRunCoordinator().activeRuns.value.isNotEmpty()

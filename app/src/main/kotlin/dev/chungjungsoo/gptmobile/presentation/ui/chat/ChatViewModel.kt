@@ -1106,7 +1106,7 @@ class ChatViewModel @Inject constructor(
         if (control !in setOf(dev.chungjungsoo.gptmobile.data.queue.ConversationSteering.STATUS, dev.chungjungsoo.gptmobile.data.queue.ConversationSteering.CANCEL)) return false
         val status = control == dev.chungjungsoo.gptmobile.data.queue.ConversationSteering.STATUS
         val active = _agentRunsById.value.values.filter {
-            it.chatId == _chatRoom.value.id && it.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING, AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_PROVIDER_LIMIT)
+            it.chatId == _chatRoom.value.id && it.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING, AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT)
         }
         if (status && active.isEmpty()) return false
         _attachmentNotice.value = when {
@@ -2822,7 +2822,7 @@ class ChatViewModel @Inject constructor(
                     val decisions = combinedCollectionDecisions
                     val excluded = decisions?.excludedProfiles(accepted.context.rootBudgetId).orEmpty()
                     val activeRows = rows.filter { it.platformType in _activePlatformUids.value && it.platformType in accepted.context.requested.participantUids && it.platformType !in excluded }
-                    val pendingRows = activeRows.filter { runs[it.currentRunId]?.status in setOf(AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_FOR_APPROVAL) }
+                    val pendingRows = activeRows.filter { runs[it.currentRunId]?.status in setOf(AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_FOR_APPROVAL) }
                     val pendingProfiles = pendingRows.mapNotNull { it.platformType }
                     if (pendingProfiles.isNotEmpty()) {
                         val savedDecisions = requireNotNull(decisions)
@@ -2998,7 +2998,7 @@ class ChatViewModel @Inject constructor(
             }
             return
         }
-        if (previousRun?.status == AgentRunStatus.WAITING_PROVIDER_LIMIT) return
+        if (previousRun?.status in setOf(AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_MEMORY)) return
         if (previousRun?.status == AgentRunStatus.WAITING_FOR_APPROVAL) {
             _attachmentNotice.value = "Resolve the existing GitHub approval card before continuing this task."
             return
@@ -5171,7 +5171,7 @@ private inline fun pruneTransientChatRunNoticesWithStatusLookup(
     getStatus: (String) -> String?
 ): Map<String, List<ChatRunNotice>> = noticesByRunId.mapValues { (runId, notices) ->
     val status = getStatus(runId)
-    val isActive = runId in activeRunIds || status == AgentRunStatus.QUEUED || status == AgentRunStatus.RUNNING || status == AgentRunStatus.WAITING_PROVIDER_LIMIT || status == AgentRunStatus.WAITING_FOR_APPROVAL
+    val isActive = runId in activeRunIds || status == AgentRunStatus.QUEUED || status == AgentRunStatus.RUNNING || status == AgentRunStatus.WAITING_PROVIDER_LIMIT || status == AgentRunStatus.WAITING_MEMORY || status == AgentRunStatus.WAITING_FOR_APPROVAL
     if (isActive) notices else notices.filter { it.persistent }
 }.filterValues { it.isNotEmpty() }
 
@@ -5194,7 +5194,7 @@ internal fun loadingStatesForLatestAssistant(
 ): List<ChatViewModel.LoadingState> = List(platformCount) { platformIndex ->
     val runId = latestAssistantRow?.getOrNull(platformIndex)?.currentRunId
     val status = runId?.let(runsById::get)?.status
-    if (status != AgentRunStatus.WAITING_REMOTE_JOB && (runId in activeRunIds || status == AgentRunStatus.QUEUED || status == AgentRunStatus.RUNNING || status == AgentRunStatus.WAITING_PROVIDER_LIMIT)) {
+    if (status != AgentRunStatus.WAITING_REMOTE_JOB && (runId in activeRunIds || status == AgentRunStatus.QUEUED || status == AgentRunStatus.RUNNING || status == AgentRunStatus.WAITING_PROVIDER_LIMIT || status == AgentRunStatus.WAITING_MEMORY)) {
         ChatViewModel.LoadingState.Loading
     } else {
         ChatViewModel.LoadingState.Idle

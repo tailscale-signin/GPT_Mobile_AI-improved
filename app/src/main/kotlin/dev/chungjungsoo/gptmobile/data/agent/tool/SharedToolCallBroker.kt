@@ -28,7 +28,7 @@ class SharedToolCallBroker(
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     private val maxResultBytes: Long = 1L * 1024 * 1024,
     private val maxRetainedBytes: Long = 8L * 1024 * 1024
-) {
+) : dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryOwner {
     private data class Key(
         val scopeId: String,
         val toolIdentity: String,
@@ -53,6 +53,7 @@ class SharedToolCallBroker(
     init {
         require(ttlMillis >= 0 && maxResultBytes >= 0 && maxRetainedBytes >= 0)
         SharedToolMemoryPressure.register(this)
+        dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.register(this)
     }
 
     internal data class Retention(val entries: Int, val bytes: Long, val activeEntries: Int)
@@ -68,6 +69,12 @@ class SharedToolCallBroker(
         idle.keys.forEach(entries::remove)
         idle.clear()
         retainedBytes = 0L
+    }
+
+    override fun releaseOptionalMemory(): Long = synchronized(entries) {
+        val weight = retainedBytes
+        trimMemory()
+        weight
     }
 
     fun wrap(

@@ -57,6 +57,208 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class ProviderWaitRecoveryTest {
+    @Test fun realProviderPreflightWaitCarriesTheMemoryWakeJournalAndDeadline() = runBlocking {
+        val fixture = Fixture(token = "memory-bridge-${java.util.UUID.randomUUID()}")
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            fixture.initialize()
+            val github = dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "p")
+            val request = fixture.request.copy(chatToolConfig = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(github = github))
+            val scope = LocalMemoryWaitScope("run").also {
+                it.taskDeadlineMillis = System.currentTimeMillis() + 120_000
+                it.toolCheckpoint = ToolBatchCheckpoint.forTurn(fixture.context.filesDir, 1, "1:1:p:memory-original-${java.util.UUID.randomUUID()}", persistent = true)
+            }
+            val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = 1024 * 1024, estimatedAllocationBytes = 1024 * 1024, authority = requireNotNull(fixture.decision().authority))
+            assertTrue(fixture.store.deferMemory(request, failure, scope).waiting)
+            val parked = requireNotNull(fixture.dao.rawProviderWait("run")).copy(retryAt = 1)
+            fixture.dao.saveProviderWait(parked)
+            val claimed = requireNotNull(fixture.store.resumeMemory(fixture.store.readyActions(parked.scope).single()))
+            val config = dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig(fixture.original.apiUrl, fixture.original.token)
+            dev.chungjungsoo.gptmobile.data.network.ProviderCooldown.defer(config, "60")
+            assertTrue(fixture.store.deferResult(claimed).waiting)
+            val provider = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(requireNotNull(fixture.dao.rawProviderWait("run")).checkpoint)
+            assertEquals(ProviderWaitMode.INITIAL, provider.mode)
+            assertTrue(provider.decision != null)
+            assertEquals(claimed.localMemoryResume, provider.localMemory)
+            assertEquals(scope.toolCheckpoint?.taskBinding, provider.localMemory?.toolCheckpoint?.binding)
+            assertEquals("WAITING_PROVIDER_LIMIT", fixture.dao.recoveryRun("run")?.status)
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+            fixture.database.close()
+        }
+    }
+
+    @Test fun inaccessibleMemoryRecoveryStorageBlocksTheExactOwnerInsteadOfLosingItsWake() = runBlocking {
+        val fixture = Fixture()
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            fixture.initialize()
+            val scope = LocalMemoryWaitScope("run").also { it.outputCheckpoint = MemoryOutputCheckpoint("github-output:saved", "a".repeat(64)) }
+            val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = 1024 * 1024, estimatedAllocationBytes = 1024 * 1024, authority = requireNotNull(fixture.decision().authority))
+            assertTrue(fixture.store.deferMemory(fixture.request, failure, scope).waiting)
+            val row = requireNotNull(fixture.dao.rawProviderWait("run")).copy(retryAt = 1)
+            fixture.dao.saveProviderWait(row)
+            coEvery { fixture.workspace.protectedSynthesisCheckpoint(any()) } throws java.io.IOException("vault unavailable")
+            assertTrue(fixture.store.readyActions(row.scope).isEmpty())
+            assertEquals("BLOCKED", fixture.dao.recoveryRun("run")?.status)
+            val saved = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(requireNotNull(fixture.dao.rawProviderWait("run")).checkpoint)
+            assertEquals(JsonPrimitive("CHECKPOINT_UNAVAILABLE"), saved.recoveryFailure?.get("memory_resume_reason"))
+            assertEquals(failure.details(), saved.recoveryFailure?.get("original_interruption"))
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+            fixture.database.close()
+        }
+    }
+
+    @Test fun malformedMemoryModeAndScopeCannotStrandADurableWait() = runBlocking {
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            for (damage in listOf("json", "mode", "scope")) {
+                val fixture = Fixture()
+                try {
+                    fixture.initialize()
+                    val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = 1024 * 1024, estimatedAllocationBytes = 1024 * 1024, authority = requireNotNull(fixture.decision().authority))
+                    assertTrue(fixture.store.deferMemory(fixture.request, failure, LocalMemoryWaitScope("run")).waiting)
+                    val row = requireNotNull(fixture.dao.rawProviderWait("run"))
+                    val saved = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
+                    val changed = when (damage) {
+                        "json" -> row.copy(checkpoint = "malformed")
+                        "mode" -> row.copy(checkpoint = fixture.codec.encodeToString(saved.copy(mode = ProviderWaitMode.INITIAL)))
+                        else -> row.copy(scope = "wrong-memory-owner")
+                    }
+                    fixture.dao.saveProviderWait(changed)
+                    assertTrue(fixture.store.readyActions(changed.scope).isEmpty())
+                    assertEquals("BLOCKED", fixture.dao.recoveryRun("run")?.status)
+                    assertEquals("LOCAL_MEMORY_RESUME_BLOCKED", fixture.dao.recoveryRun("run")?.terminalError)
+                } finally {
+                    fixture.database.close()
+                }
+            }
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+        }
+    }
+
+    @Test fun localMemoryWaitKeepsSameOwnerAndOnlyOneRestartedWakeCanClaimIt() = runBlocking {
+        val fixture = Fixture()
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            fixture.initialize()
+            val authority = requireNotNull(fixture.decision().authority)
+            val deadline = System.currentTimeMillis() + 60_000
+            val scope = LocalMemoryWaitScope("run").also { it.taskDeadlineMillis = deadline }
+            val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "profile_inventory_decode", requiredHeadroomBytes = 1024 * 1024, estimatedAllocationBytes = 1024 * 1024, authority = authority)
+            assertTrue(fixture.store.deferMemory(fixture.request, failure, scope).waiting)
+            val original = requireNotNull(fixture.dao.rawProviderWait("run"))
+            val saved = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(original.checkpoint)
+            assertEquals(ProviderWaitMode.LOCAL_MEMORY, saved.mode)
+            assertNull(saved.decision)
+            assertEquals(deadline, saved.localMemory?.taskDeadlineMillis)
+            assertFalse(original.checkpoint.contains(fixture.user.content))
+            assertEquals("WAITING_MEMORY", fixture.dao.recoveryRun("run")?.status)
+            assertEquals(0, fixture.database.agentRunDao().interruptActiveRuns(25))
+            fixture.dao.saveProviderWait(original.copy(retryAt = 1))
+            val restarted = ProviderWaitStore(fixture.context, fixture.database, fixture.settings, fixture.workspace)
+            val action = restarted.readyActions(original.scope).single()
+            val claimed = listOf(async { restarted.resumeMemory(action) }, async { restarted.resumeMemory(action) }).awaitAll().filterNotNull().single()
+            assertEquals("run", claimed.runId)
+            assertEquals(3L, claimed.assistantMessage.ownershipFence)
+            assertEquals(authority, claimed.providerWaitAuthority)
+            assertTrue(restarted.startClaimed(claimed))
+            assertFalse(restarted.startClaimed(claimed))
+            assertEquals(5L, fixture.dao.recoveryRun("run")?.startedAt)
+            // A second allocation refusal cannot buy a fresh task deadline.
+            scope.taskDeadlineMillis = deadline + 600_000
+            assertTrue(restarted.deferMemory(claimed, failure, scope).waiting)
+            val renewed = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(requireNotNull(fixture.dao.rawProviderWait("run")).checkpoint)
+            assertEquals(deadline, renewed.localMemory?.taskDeadlineMillis)
+            assertEquals(1, renewed.resumeCount)
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+            fixture.database.close()
+        }
+    }
+
+    @Test fun localMemoryWakeRejectsInputChangeAtClaimAndCancellationPreventsAnyWake() = runBlocking {
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            for (change in listOf("input_after_ready", "cancellation", "permission", "deadline")) {
+                val fixture = Fixture()
+                try {
+                    fixture.initialize()
+                    val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "profile_inventory_decode", requiredHeadroomBytes = 1024 * 1024, estimatedAllocationBytes = 1024 * 1024, authority = requireNotNull(fixture.decision().authority))
+                    assertTrue(fixture.store.deferMemory(fixture.request, failure, LocalMemoryWaitScope("run")).waiting)
+                    val saved = requireNotNull(fixture.dao.rawProviderWait("run")).copy(retryAt = 1)
+                    fixture.dao.saveProviderWait(saved)
+                    when (change) {
+                        "input_after_ready" -> {
+                            val action = fixture.store.readyActions(saved.scope).single()
+                            fixture.dao.updateMessage(fixture.user.copy(content = "Different accepted task"))
+                            assertNull(fixture.store.resumeMemory(action))
+                        }
+                        "cancellation" -> {
+                            assertEquals(1, fixture.database.agentRunDao().finishActive("run", "CANCELED", 25, null))
+                            assertTrue(fixture.store.readyActions(saved.scope).isEmpty())
+                        }
+                        "permission" -> {
+                            fixture.permission = "revoked"
+                            assertTrue(fixture.store.readyActions(saved.scope).isEmpty())
+                        }
+                        "deadline" -> {
+                            val checkpoint = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(saved.checkpoint)
+                            fixture.dao.saveProviderWait(saved.copy(checkpoint = fixture.codec.encodeToString(checkpoint.copy(localMemory = requireNotNull(checkpoint.localMemory).copy(taskDeadlineMillis = 1)))))
+                            assertTrue(fixture.store.readyActions(saved.scope).isEmpty())
+                        }
+                    }
+                    assertEquals(if (change == "cancellation") "CANCELED" else "BLOCKED", fixture.dao.recoveryRun("run")?.status)
+                    assertEquals(1, fixture.database.agentRunDao().getByChatId(1).size)
+                    assertTrue(fixture.store.pendingIds().isEmpty())
+                } finally {
+                    fixture.database.close()
+                }
+            }
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+        }
+    }
+
+    @Test fun memoryWakeDoesNotHydrateChangedInputUntilHeadroomRecovers() = runBlocking {
+        val fixture = Fixture()
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            fixture.initialize()
+            val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "profile_inventory_decode", requiredHeadroomBytes = 1024 * 1024, estimatedAllocationBytes = 1024 * 1024, authority = requireNotNull(fixture.decision().authority))
+            assertTrue(fixture.store.deferMemory(fixture.request, failure, LocalMemoryWaitScope("run")).waiting)
+            val row = requireNotNull(fixture.dao.rawProviderWait("run")).copy(retryAt = 1)
+            fixture.dao.saveProviderWait(row)
+            fixture.dao.updateMessage(fixture.user.copy(content = "Changed input must be checked only after admission"))
+            dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.observeSystemHeadroom(0)
+            assertTrue(fixture.store.readyActions(row.scope).isEmpty())
+            assertEquals("WAITING_MEMORY", fixture.dao.recoveryRun("run")?.status)
+            dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.observeSystemHeadroom(Long.MAX_VALUE)
+            assertTrue(fixture.store.readyActions(row.scope).isEmpty())
+            assertEquals("BLOCKED", fixture.dao.recoveryRun("run")?.status)
+            val retained = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(requireNotNull(fixture.dao.rawProviderWait("run")).checkpoint)
+            assertEquals(JsonPrimitive("INPUT_CHANGED"), retained.recoveryFailure?.get("memory_resume_reason"))
+        } finally {
+            dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.observeSystemHeadroom(Long.MAX_VALUE)
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+            fixture.database.close()
+        }
+    }
+
     @Test fun typedTransportWaitPersistsSameOwnerAndOnlyOneWakeClaimsItsSavedRead() = runBlocking {
         val fixture = Fixture(partial = "Already verified source findings.")
         mockkObject(ProviderLimitResumeWorker.Companion)

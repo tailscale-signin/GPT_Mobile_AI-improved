@@ -32,11 +32,21 @@ internal class ProfileToolInventoryStorage(
     private val work: ProfileInventoryWork,
     private val maxAuthoritiesPerSource: Int = 8,
     private val maxDeclarationBytes: Long = 64L * 1024 * 1024
-) {
+) : dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryOwner {
     private data class Stamp(val epoch: String, val schema: Long)
     private data class Verified(val slot: Int, val digest: String, val inventory: ProfileInventory, val bytes: Long)
     private data class Warm(val stamp: Stamp, val verified: Verified)
     private val warm = LinkedHashMap<ProfileInventoryKey, Warm>(16, 0.75f, true)
+
+    init {
+        dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.register(this)
+    }
+
+    override fun releaseOptionalMemory(): Long = synchronized(warm) {
+        val weight = warm.values.sumOf { it.verified.bytes * 8 + it.verified.inventory.tools.size * 256L }
+        warm.clear()
+        weight
+    }
 
     suspend fun read(key: ProfileInventoryKey): ProfileInventory? = withContext(Dispatchers.IO) {
         val cached = helper.readableDatabase.transaction { cached(this, key) }

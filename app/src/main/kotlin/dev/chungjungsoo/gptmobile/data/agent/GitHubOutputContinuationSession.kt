@@ -422,6 +422,18 @@ internal class GitHubOutputContinuationSession(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
+                    memoryDeferred(error)?.let { deferred ->
+                        // No physical request was opened. Release only this new
+                        // claim while retaining all earlier continuation work.
+                        if (claimContinuation) {
+                            attempts--
+                            observedContinuationAttempts = maxOf(initialContinuationAttempts, attempts)
+                        }
+                        recovery.localMemoryWait(releaseTransportClaim = interruptedContinuation)
+                        noOutputProgress.releaseRejectedVisibleOutputRequest()
+                        save("WAITING_FOR_MEMORY", resumable = true, failure = ProviderEvent.Failed(deferred.message.orEmpty(), errorCode = "JAVA_HEAP_WORK_DEFERRED", failureDetails = deferred.details()))
+                        throw error
+                    }
                     val (contextBlocked, failure) = classifyReopenFailure(error, draft, providerEvidenceDigest)
                     // Planning failed before a physical request existed. Retain the
                     // prefix and budget so changed evidence can produce one new plan.

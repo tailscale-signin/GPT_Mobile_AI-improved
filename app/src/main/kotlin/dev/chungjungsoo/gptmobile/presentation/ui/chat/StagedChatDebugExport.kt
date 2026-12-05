@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentRedactor
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticDatabaseSource
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportMemory
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticIncidentEnvelope
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticLogSnapshot
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStageSink
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticTimeline
@@ -109,6 +110,7 @@ internal suspend fun writeStagedChatDiagnostics(
             deferArchiveHandoff = !room.isTemporary,
             cooperativeHeapRecovery = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureMemoryPolicy.cooperative(initialMemory, useReducedMemory),
             releaseOptionalCaches = {
+                dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("diagnostic_export")
                 clearChatRenderingCaches()
                 releaseRedactionReuse()
             }
@@ -242,10 +244,46 @@ internal suspend fun writeStagedChatDiagnostics(
         }
         val stages = mutableListOf(
             DiagnosticCaptureStage("latest_state", "latest-state.jsonl", critical = true, lowMemorySafe = true, resumableRecords = true, refreshOnResume = true) { sink ->
+                // Keep the existing stage plan and database cursor format so previously
+                // captured parts remain resumable. Commit the small causal preamble
+                // before any optional snapshot or large workspace hydration can defer.
+                val incidentBoundary = buildJsonObject {
+                    put("schema", 1)
+                    put("section", "latest_state")
+                    put("chatId", room.id)
+                    put("tables", JsonObject(emptyMap()))
+                }
                 database.causalRunIndex(room.id, {
                     authorized()
                     sink.checkBudget()
-                }) { sink.emit(it, evidence = false) }
+                }) { index ->
+                    sink.emit(index, evidence = false)
+                    sink.checkpoint(incidentBoundary)
+                    val runId = (index["run_id"] as JsonPrimitive).content
+                    val summary = database.latestFailureSummary(
+                        room.id,
+                        BuildConfig.VERSION_NAME,
+                        BuildConfig.VERSION_CODE,
+                        BuildConfig.APP_COMMIT,
+                        {
+                            authorized()
+                            sink.checkBudget()
+                        },
+                        { sink.omit(it) },
+                        selectedRunId = runId,
+                        maximumEvidenceBytes = DiagnosticIncidentEnvelope.MAXIMUM_EVIDENCE_BYTES
+                    )
+                    // Commit the selected cause before another guarded read. The
+                    // receipt index may still be unavailable under growing pressure.
+                    sink.emit(summary)
+                    sink.checkpoint(incidentBoundary)
+                    val receipts = database.incidentReceiptIndex(room.id, runId) {
+                        authorized()
+                        sink.checkBudget()
+                    }
+                    sink.emit(DiagnosticIncidentEnvelope.record(index, summary, receipts, memorySampler()))
+                    sink.checkpoint(incidentBoundary)
+                }
                 val latestFailure = database.latestFailureSummary(
                     room.id,
                     BuildConfig.VERSION_NAME,

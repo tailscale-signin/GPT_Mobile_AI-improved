@@ -15,6 +15,7 @@ internal data class TaskProgressPresentation(
 )
 
 internal fun taskProgressPresentation(status: String?, active: Boolean, hasError: Boolean = false, waitKind: ProviderWaitKind? = null): TaskProgressPresentation = when {
+    status == AgentRunStatus.WAITING_MEMORY -> TaskProgressPresentation("Waiting for available memory", "Saved work will resume when the app has enough memory. Completed tool results remain available.", showCollapsed = true)
     status == AgentRunStatus.WAITING_FOR_APPROVAL -> TaskProgressPresentation("Waiting for your choice", "The accepted work is paused until you respond.", showCollapsed = true)
     status == AgentRunStatus.WAITING_PROVIDER_LIMIT && waitKind == ProviderWaitKind.GITHUB_TRANSPORT -> TaskProgressPresentation("Waiting for the GitHub connection", "The saved read will resume after its transport wait within the accepted task deadline.", showCollapsed = true)
     status == AgentRunStatus.WAITING_PROVIDER_LIMIT && waitKind == ProviderWaitKind.PROVIDER -> TaskProgressPresentation("Waiting for the provider", "The saved wait and retry controls show when this request can continue.", showCollapsed = true)

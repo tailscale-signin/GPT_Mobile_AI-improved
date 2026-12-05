@@ -437,7 +437,8 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         omitted: (String) -> Unit,
         projector: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticValueProjector? = null,
         timings: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureTimings? = null,
-        reuse: WorkspaceDiagnosticReuse? = null
+        reuse: WorkspaceDiagnosticReuse? = null,
+        allowOversizeProjection: Boolean = true
     ): WorkspaceDiagnosticPayload {
         if (kind !in setOf("context", "github_evidence", "synthesis_checkpoint", "github_engineering_memory")) {
             return WorkspaceDiagnosticPayload(false)
@@ -469,7 +470,8 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
             omitted = omitted,
             projector = projector,
             timings = timings,
-            compactOnOversize = recordId.startsWith("github-evidence:") &&
+            compactOnOversize = allowOversizeProjection &&
+                recordId.startsWith("github-evidence:") &&
                 listOf(":verification_current_", ":checklist_current_", ":answer_current_").any(recordId::contains),
             reuse = reuse,
             sourceIdentity = "$recordId:$kind:${digest(storedPayload)}",

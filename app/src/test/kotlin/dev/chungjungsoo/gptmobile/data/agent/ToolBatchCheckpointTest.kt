@@ -31,6 +31,32 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
 class ToolBatchCheckpointTest {
+    @Test fun memoryWaitHashesStorageWithoutHydrationAndRetainsUnknownWriteAndLoopBudget() = runBlocking {
+        val directory = kotlin.io.path.createTempDirectory("memory-journal").toFile()
+        val file = File(directory, "checkpoint.json")
+        try {
+            val call = ProviderEvent.ToolCall("uncertain", "write", JsonObject(emptyMap()))
+            val journal = ToolBatchCheckpoint(file, "accepted-authority")
+            journal.enqueue(listOf(call))
+            try {
+                journal.execute(call) { throw CancellationException("lost write response") }
+            } catch (_: CancellationException) { }
+            journal.recordLoopRound("same-run", 7)
+            val retained = requireNotNull(journal.memoryWaitCheckpoint())
+            val reopened = ToolBatchCheckpoint(file, "accepted-authority")
+            assertTrue(reopened.matchesMemoryWait(retained))
+            assertEquals(0L, reopened.storageWork()["disk_reads"])
+            assertEquals(7, reopened.loopRounds("same-run"))
+            assertEquals(1, reopened.recoverySnapshot().unknownCount)
+            val result = reopened.execute(call) { error("memory recovery must not replay an uncertain write") }
+            assertEquals("TOOL_OUTCOME_UNKNOWN", result.errorCode)
+            file.appendText(" ")
+            assertFalse(reopened.matchesMemoryWait(retained))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun missingGitHubInventoryPausesWithoutModelDispatchAndReopensOriginalObjective() = runBlocking {
         val file = File.createTempFile("github-readiness-pause", ".json").apply { delete() }
         try {

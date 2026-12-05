@@ -140,9 +140,16 @@ internal object GitHubAcceptanceReportDiagnostics {
         approval?.get("decision_mode")?.let { IssueReportIncidentCapsule.validValue("fixture_decision_mode", it) }?.let {
             put("fixture_decision_mode", it)
         }
+        val admission = GitHubConformanceAdmissionDiagnostics.project((verdict["stop_reason"] as? JsonObject)?.get("admission_snapshot") as? JsonObject)
+        admission?.let { put("conformance_admission", it) }
         val budget = checklist?.get("stage_budget") as? JsonObject ?: verdict["stage_budget"] as? JsonObject
         for (key in listOf("effective_call_limit", "used_calls", "remaining_calls", "verification_reserve")) {
-            budget?.number(key)?.let { put(key, it) }
+            val value = budget?.number(key) ?: when (key) {
+                "remaining_calls" -> admission?.takeIf { it["remaining_tool_calls_known"] == JsonPrimitive(true) }?.number("remaining_tool_calls")
+                "verification_reserve" -> admission?.number("verification_reserve")
+                else -> null
+            }
+            value?.takeIf { it >= 0 }?.let { put(key, it) }
         }
         (verdict["stop_reason"] as? JsonObject)?.let { stop ->
             for (key in listOf("pending_continuations", "pending_local_fragments", "pending_remote_continuations")) {

@@ -27,6 +27,30 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SharedToolCallBrokerTest {
+    @Test fun coordinatedPressureEvictsIdleResultsWithoutCancelingTheSharedPhysicalRead() = runTest {
+        val broker = SharedToolCallBroker()
+        var reads = 0
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        broker.executeShared("turn", "idle", "idle", buildJsonObject {}) { AgentToolResult("idle", ToolResultContent.Text("cached"), false) }
+        val first = async {
+            broker.executeShared("turn", "active", "first", buildJsonObject {}) {
+                reads++
+                started.complete(Unit)
+                finish.await()
+                AgentToolResult("first", ToolResultContent.Text("retained result"), false)
+            }
+        }
+        started.await()
+        val second = async { broker.executeShared("turn", "active", "second", buildJsonObject {}) { error("one physical read") } }
+        runCurrent()
+        dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("regression_test", force = true)
+        assertEquals(0, broker.retention().entries)
+        finish.complete(Unit)
+        assertEquals(ToolResultContent.Text("retained result"), first.await().content)
+        assertEquals(ToolResultContent.Text("retained result"), second.await().content)
+        assertEquals(1, reads)
+    }
 
     private class HeldDispatcher : CoroutineDispatcher() {
         private val pending = ArrayDeque<Runnable>()

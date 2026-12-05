@@ -252,7 +252,7 @@ class GatewayQueueStore @Inject constructor(
     internal suspend fun externalWorkBlocker(): String? {
         for (pending in dao.unsettledSubmissions()) {
             val run = pending.runId?.let { database.agentRunDao().getById(it) }
-            if (run?.status in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT")) return "Waiting for an existing Gateway request to finish."
+            if (run?.status in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY")) return "Waiting for an existing Gateway request to finish."
             if (pending.state == "RESERVED_ORDINARY") {
                 if (pending.runId?.let { dao.markOrdinaryNotDispatched(pending.commandId, it) } != 1) return "An earlier Gateway admission changed while its status was being checked."
                 continue
@@ -293,7 +293,7 @@ class GatewayQueueStore @Inject constructor(
             dao.markSubmissionSettled(pending.commandId, pending.state)
         }
         for (run in dao.legacyUnsettledRuns()) {
-            if (run.status in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT")) return "Waiting for the original Gateway generation to finish."
+            if (run.status in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY")) return "Waiting for the original Gateway generation to finish."
             val endpoint = run.gatewayBaseUrl ?: return "The original Gateway destination is unavailable. Restore that job's profile before starting new work."
             val route = jobs.originalRoute(run.profileUid, endpoint)
             val result = gateway.getJobResult(requireNotNull(run.gatewayJobId), route.config)
@@ -482,7 +482,7 @@ class GatewayQueueStore @Inject constructor(
         if (run.terminalError == "BACKUP_RESTORED") return false
         val commands = dao.submissionsForRun(run.runId)
         if (run.gatewayJobId == null && commands.any { it.state.startsWith("REJECTED:") } && commands.all { notDispatched(lease, it) }) return true
-        if (run.status in setOf("QUEUED", "RUNNING", "WAITING_REMOTE_JOB", "WAITING_PROVIDER_LIMIT", "INTERRUPTED", "BLOCKED")) return false
+        if (run.status in setOf("QUEUED", "RUNNING", "WAITING_REMOTE_JOB", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "INTERRUPTED", "BLOCKED")) return false
         if (run.status == "CANCELED") return true
         val error = run.terminalError.orEmpty()
         val reconciled = error.contains("GATEWAY_SAVED_RESULT_") || error.contains("GATEWAY_RECOVERED_RESULT_UNVERIFIED")

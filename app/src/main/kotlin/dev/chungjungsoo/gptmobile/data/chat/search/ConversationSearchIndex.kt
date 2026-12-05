@@ -44,7 +44,7 @@ class ConversationSearchIndex @Inject constructor(private val database: ChatData
     internal suspend fun indexBatch(limit: Int = 8): Int = withContext(Dispatchers.IO) {
         indexing.withLock {
             val db = storage()
-            val todo = db.query("SELECT s.message_id,s.revision FROM conversation_search_state s JOIN messages_v2 m ON m.message_id=s.message_id LEFT JOIN agent_runs r ON r.run_id=m.current_run_id WHERE s.indexed_revision IS NOT s.revision AND s.failed_revision IS NOT s.revision AND (r.run_id IS NULL OR r.status NOT IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB')) ORDER BY s.message_id DESC LIMIT ?", arrayOf<Any>(limit.coerceIn(1, 16))).use { rows ->
+            val todo = db.query("SELECT s.message_id,s.revision FROM conversation_search_state s JOIN messages_v2 m ON m.message_id=s.message_id LEFT JOIN agent_runs r ON r.run_id=m.current_run_id WHERE s.indexed_revision IS NOT s.revision AND s.failed_revision IS NOT s.revision AND (r.run_id IS NULL OR r.status NOT IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','WAITING_MEMORY','WAITING_REMOTE_JOB')) ORDER BY s.message_id DESC LIMIT ?", arrayOf<Any>(limit.coerceIn(1, 16))).use { rows ->
                 buildList { while (rows.moveToNext()) add(rows.getInt(0) to requireNotNull(rows.getString(1))) }
             }
             for ((id, revision) in todo) {

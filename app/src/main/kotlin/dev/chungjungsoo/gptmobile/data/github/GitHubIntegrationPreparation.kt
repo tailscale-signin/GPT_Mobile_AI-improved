@@ -81,6 +81,8 @@ internal object GitHubIntegrationPreparation {
         val pending = capabilities.filterIsInstance<JsonObject>().filter { it.text("status") !in setOf("PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED") }
         val blockers = pending.groupBy { it.text("blocker_code").ifBlank { "BLOCKER_DETAIL_NOT_RECORDED" } }
         val fixtureActive = GitHubChecklistBudget.cleanupReserve(receipts) > 0
+        val dependencyPlan = GitHubIntegrationPreflight.snapshot(task, capabilities, revision, acquisitionAllowed, fixtureCall, receipts)
+        val creationAdmissible = canCreate && fixtureCall?.arguments?.get("action") == JsonPrimitive("branch")
         fun call(value: ProviderEvent.ToolCall) = buildJsonObject {
             put("tool", value.name)
             put("arguments", value.arguments)
@@ -138,7 +140,8 @@ internal object GitHubIntegrationPreparation {
                     put("live_execution_authority_required", true)
                 }
             )
-            put("dependency_plan", GitHubIntegrationPreflight.snapshot(task, capabilities, revision, acquisitionAllowed, fixtureCall, receipts))
+            put("dependency_plan", dependencyPlan)
+            put("feasibility", GitHubConformanceFeasibility.snapshot(dependencyPlan, budget, remaining, readCalls.size, minimum, creationAdmissible, GitHubSelfTestWorkflowJobs.dependencyObservation(tools, receipts.values.toList()), fixtureStepPrepared = fixtureCall != null))
             put("automatic_budget_increase", false)
             put("scope", "Prepare exact authorized reads and the supported task-owned content fixture. Missing IDs, approval or cleanup recipes remain explicit prerequisites.")
             put("budget", if (deadlineReached) GitHubChecklistBudget.afterDeadline(budget) else budget)

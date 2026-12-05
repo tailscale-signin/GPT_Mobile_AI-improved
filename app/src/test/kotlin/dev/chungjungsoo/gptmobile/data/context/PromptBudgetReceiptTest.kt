@@ -65,6 +65,20 @@ class PromptBudgetReceiptTest {
         assertTrue(rejection?.message.orEmpty().contains("toolResultReserveTokens=100"))
     }
 
+    @Test fun actual5632TokenEnvelopeRejectsThe32TokenDeficitAndAdmitsAnExactlyFittingPhase() {
+        val payload = "serialized request including current tool schemas and replay"
+        val capacity = CapacitySnapshot(runtime, 5632)
+        val oversized = RequestMeasurement(2049 + 1213L, 807, TokenMeasurementKind.UTF8_ESTIMATE)
+        val budget = PromptBudgets.capture(payload, oversized, 1595, 5632, "template")
+        val rejected = runCatching { RequestAdmission.prepare(payload, "primary", capacity, oversized, 1595, "permission", promptBudget = budget) }.exceptionOrNull()
+        assertTrue(rejected is RequestCapacityException)
+        assertTrue(rejected?.message.orEmpty().contains("CONTEXT_CAPACITY_EXCEEDED"))
+        val phased = oversized.copy(promptTokens = oversized.promptTokens - 32)
+        val admitted = RequestAdmission.prepare(payload, "primary", capacity, phased, 1595, "permission", promptBudget = PromptBudgets.capture(payload, phased, 1595, 5632, "template"))
+        assertEquals(5632L, admitted.receipt.promptTokens + admitted.receipt.safetyTokens + requireNotNull(admitted.receipt.outputTokens))
+        assertEquals(payload, admitted.dispatchPayload(runtime, "permission"))
+    }
+
     @Test fun bridgeSchemasAreAttributedOnceEvenWhenEmbeddedInSystemInstructions() {
         val schema = "Authorized tools\n" + "input properties ".repeat(300)
         val payload = buildJsonObject {

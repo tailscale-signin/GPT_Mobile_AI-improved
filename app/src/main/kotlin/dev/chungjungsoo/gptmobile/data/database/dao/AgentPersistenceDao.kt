@@ -42,10 +42,10 @@ interface AgentPersistenceDao :
     @Insert
     suspend fun insertCombinedFinalMessage(row: dev.chungjungsoo.gptmobile.data.database.entity.CombinedFinalMessage)
 
-    @Query("SELECT w.* FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId WHERE r.status IN ('WAITING_PROVIDER_LIMIT', 'QUEUED', 'RUNNING')")
+    @Query("SELECT w.* FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId WHERE r.status IN ('WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY', 'QUEUED', 'RUNNING')")
     suspend fun providerWaits(): List<dev.chungjungsoo.gptmobile.data.agent.ProviderWait>
 
-    @Query("SELECT w.runId, w.fence, w.retryAt, NULL AS scheduledRetryAt, 'PROVIDER' AS kind FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId JOIN messages_v2 m ON m.message_id = r.assistant_message_id WHERE r.chat_id = :chatId AND r.status = 'WAITING_PROVIDER_LIMIT' AND r.ownership_fence = w.fence AND m.current_run_id = r.run_id AND m.ownership_fence = w.fence ORDER BY w.runId")
+    @Query("SELECT w.runId, w.fence, w.retryAt, NULL AS scheduledRetryAt, CASE WHEN r.status = 'WAITING_MEMORY' THEN 'LOCAL_MEMORY' ELSE 'PROVIDER' END AS kind FROM provider_waits w JOIN agent_runs r ON r.run_id = w.runId JOIN messages_v2 m ON m.message_id = r.assistant_message_id WHERE r.chat_id = :chatId AND r.status IN ('WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY') AND r.ownership_fence = w.fence AND m.current_run_id = r.run_id AND m.ownership_fence = w.fence ORDER BY w.runId")
     fun observeProviderWaitDeadlines(chatId: Int): Flow<List<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline>>
 
     @Query("SELECT * FROM provider_waits WHERE runId IN (:runIds) ORDER BY runId")
@@ -76,6 +76,37 @@ interface AgentPersistenceDao :
         }
         if (markRunningProviderWaiting(row.runId, row.fence) != 1) return false
         saveProviderWait(row)
+        return true
+    }
+
+    @Query("UPDATE agent_runs SET status = 'WAITING_MEMORY', terminal_error = NULL WHERE run_id = :runId AND ownership_fence = :fence AND status = 'RUNNING' AND gateway_job_id IS NULL AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = :fence)")
+    suspend fun markRunningMemoryWaiting(runId: String, fence: Long): Int
+
+    @Transaction
+    suspend fun deferRunningMemory(row: dev.chungjungsoo.gptmobile.data.agent.ProviderWait): Boolean {
+        val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint)
+        require(saved.version == 2 && saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY && saved.decision == null)
+        require(row.scope == dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitCheckpoint.SCOPE_PREFIX + row.runId && saved.localMemory?.valid(System.currentTimeMillis()) == true)
+        if (markRunningMemoryWaiting(row.runId, row.fence) != 1) return false
+        saveProviderWait(row)
+        return true
+    }
+
+    @Transaction
+    suspend fun blockCurrentMemoryWait(row: dev.chungjungsoo.gptmobile.data.agent.ProviderWait, details: kotlinx.serialization.json.JsonObject): Boolean {
+        if (rawProviderWait(row.runId) != row) return false
+        val run = rawRecoveryRun(row.runId) ?: return false
+        val message = rawRecoveryMessage(run.assistantMessageId) ?: return false
+        if (run.status !in setOf("WAITING_MEMORY", "WAITING_PROVIDER_LIMIT", "QUEUED") || run.ownershipFence != row.fence || message.currentRunId != row.runId || message.ownershipFence != row.fence) return false
+        val codec = kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+        val saved = runCatching { codec.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint) }.getOrNull()
+        if (run.status != "WAITING_MEMORY" && saved?.mode != dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY && !row.scope.startsWith(dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) return false
+        updateRunStatus(row.runId, "BLOCKED", run.startedAt, System.currentTimeMillis() / 1000, "LOCAL_MEMORY_RESUME_BLOCKED")
+        if (saved == null) return true
+        saveProviderWait(row.copy(checkpoint = codec.encodeToString(dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint.serializer(), saved.copy(recoveryFailure = details))))
         return true
     }
 
@@ -157,7 +188,7 @@ interface AgentPersistenceDao :
         return true
     }
 
-    @Query("UPDATE agent_runs SET status = 'QUEUED' WHERE run_id = :runId AND ownership_fence = :fence AND status = 'WAITING_PROVIDER_LIMIT' AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = :fence)")
+    @Query("UPDATE agent_runs SET status = 'QUEUED' WHERE run_id = :runId AND ownership_fence = :fence AND status IN ('WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY') AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = :fence)")
     suspend fun claimProviderWait(runId: String, fence: Long): Int
 
     @Transaction
@@ -167,7 +198,9 @@ interface AgentPersistenceDao :
         val run = recoveryRun(expected.runId) ?: return false
         val message = recoveryMessage(run.assistantMessageId) ?: return false
         if (run.ownershipFence != expected.fence || message.currentRunId != run.runId || message.ownershipFence != expected.fence) return false
-        if (run.status == "WAITING_PROVIDER_LIMIT") {
+        val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(expected.checkpoint)
+        val waitingStatus = if (saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY) "WAITING_MEMORY" else "WAITING_PROVIDER_LIMIT"
+        if (run.status == waitingStatus) {
             if (claimProviderWait(run.runId, expected.fence) != 1) return false
         } else if (run.status != "QUEUED") {
             return false
@@ -218,7 +251,7 @@ interface AgentPersistenceDao :
         val saved = codec.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint)
         if (saved.resumeClaimId != claimId) return null
         val released = row.copy(checkpoint = codec.encodeToString(dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint.serializer(), saved.copy(resumeClaimId = null, resumeOwnerId = null, resumeClaimedAtMillis = null, waitStartedAtMillis = System.currentTimeMillis())))
-        updateRunStatus(runId, "WAITING_PROVIDER_LIMIT", run.startedAt, null, null)
+        updateRunStatus(runId, if (saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY) "WAITING_MEMORY" else "WAITING_PROVIDER_LIMIT", run.startedAt, null, null)
         saveProviderWait(released)
         return released
     }
@@ -1396,7 +1429,7 @@ interface AgentPersistenceDao :
             require(accepted.parentRootBudgetId == selectedRoot && target.parentRootBudgetId == selectedRoot) { "The selected answer lineage changed." }
             require(accepted.context.rootBudgetId.isNotBlank() && accepted.context.rootBudgetId != selectedRoot && accepted.context.rootBudgetId != currentRoot) { "An answer revision requires a newly accepted turn." }
         }
-        require(rows.none { row -> row.currentRunId?.let { recoveryRun(it)?.status } in setOf("RUNNING", "QUEUED", "WAITING_PROVIDER_LIMIT") }) { "Stop all current contributors before regenerating." }
+        require(rows.none { row -> row.currentRunId?.let { recoveryRun(it)?.status } in setOf("RUNNING", "QUEUED", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY") }) { "Stop all current contributors before regenerating." }
         require(drafts.all { it.profileUid in room.activePlatform }) { "Combined participants changed before regeneration." }
         val selected = drafts.mapTo(hashSetOf()) { it.profileUid }
         rows.filter { it.platformType !in selected || it.id == finalId }.forEach { old ->
@@ -1459,7 +1492,7 @@ interface AgentPersistenceDao :
         }
         val current = requireNotNull(recoveryMessage(request.assistantMessage.id)) { "The answer slot was deleted." }
         val priorOwner = current.currentRunId?.let { recoveryRun(it) }
-        val activeWait = priorOwner?.takeIf { it.status in setOf("WAITING_PROVIDER_LIMIT", "QUEUED", "RUNNING") }
+        val activeWait = priorOwner?.takeIf { it.status in setOf("WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "QUEUED", "RUNNING") }
             ?.let { owner -> rawProviderWait(owner.runId)?.takeIf { it.fence == owner.ownershipFence && it.fence == current.ownershipFence } }
         check(activeWait == null || request.automaticAppendDecision != null) {
             "PROVIDER_WAIT_ALREADY_SCHEDULED: Saved work already owns this answer and will resume when the provider is eligible."

@@ -58,7 +58,7 @@ internal class GitHubEvidenceBook(
     private data class AttemptHistory(val count: Int, val latest: kotlinx.serialization.json.JsonElement?, val allExcluded: Boolean)
     private val attempts = mutableMapOf<AttemptKey, AttemptHistory>()
     private val mutex = Mutex()
-    private val records = linkedMapOf<String, JsonObject>()
+    private val records = GitHubReceiptLedger()
     private val trustObservations = mutableMapOf<String, GitHubAcceptancePublicationEvidence.TrustFailure>()
     private var bytes = 0L
     private var epoch = 0L
@@ -707,17 +707,12 @@ internal class GitHubEvidenceBook(
     }
 
     suspend fun snapshot(): Pair<Map<String, JsonObject>, Long> {
-        val (saved, currentEpoch) = mutex.withLock { records.toMap() to epoch }
+        val (saved, currentEpoch) = mutex.withLock { records.snapshot() to epoch }
         val resolutions = saved.values.flatMap { receipt ->
             if (GitHubPendingApproval.taskId(receipt) == null) emptyList() else approvalResolution(receipt)
         }
         if (resolutions.isEmpty()) return saved to currentEpoch
-        val augmented = LinkedHashMap(saved)
-        resolutions.forEach { resolution ->
-            val id = (resolution["receipt_id"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
-            augmented.putIfAbsent(id, resolution)
-        }
-        return augmented to currentEpoch
+        return saved.withAdditional(resolutions) to currentEpoch
     }
 
     suspend fun nextPinnedSearchRead(

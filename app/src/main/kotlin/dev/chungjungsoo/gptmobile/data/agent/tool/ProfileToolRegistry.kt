@@ -136,6 +136,7 @@ class ProfileToolRegistry internal constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(failure) != null) throw failure
             val backup = recoveryStore ?: throw failure
             backup.publish(key, prepared, observed, version, protected)
             return
@@ -274,6 +275,7 @@ internal suspend fun <T> inventoryMetadata(block: suspend () -> T): T? = try {
     block()
 } catch (cancelled: CancellationException) {
     throw cancelled
-} catch (_: Exception) {
+} catch (failure: Exception) {
+    if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(failure) != null) throw failure
     null
 }

@@ -3258,6 +3258,7 @@ class ChatRepositoryImpl(
         }
         rebuild || resume
     }.catch { error ->
+        if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(error) != null) throw error
         if (error is CancellationException || error is dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred) throw error
         // Preparation and recovery can fail before a ProviderEvent exists. Bind
         // those failures to this run without inventing an invocation or dispatch.
@@ -6256,8 +6257,10 @@ class ChatRepositoryImpl(
                 maxReplayResultTokens = if (githubTask) minOf(limits.contextTokens / 16, 2_048).coerceAtLeast(64) else delegationSettings.primaryReplayResultTokens
             ),
             checkpoint = latestUser?.let { user ->
-                val binding = outputContinuation?.toolCheckpointBinding ?: "${user.chatId}:${toolBudgetSourceMessageId ?: user.id}:${platform.uid}:${dispatchAuthority.revision}"
-                dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(context.filesDir, user.chatId, binding, persistent = agentPersistenceDao.getChatRoom(user.chatId)?.isTemporary == false, jobContext = checkpointJob, expectedProviderEvidenceDigest = outputContinuation?.toolCheckpointEvidenceDigest, expectedProviderJournalDigest = outputContinuation?.toolCheckpointJournalDigest)
+                val memory = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.LocalMemoryResumeContext]?.saved?.toolCheckpoint
+                val binding = outputContinuation?.toolCheckpointBinding ?: memory?.binding ?: "${user.chatId}:${toolBudgetSourceMessageId ?: user.id}:${platform.uid}:${dispatchAuthority.revision}"
+                check(memory == null || binding.startsWith("${user.chatId}:${toolBudgetSourceMessageId ?: user.id}:${platform.uid}:")) { "MEMORY_WAIT_TASK_CHANGED" }
+                dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(context.filesDir, user.chatId, binding, persistent = agentPersistenceDao.getChatRoom(user.chatId)?.isTemporary == false, jobContext = checkpointJob, expectedProviderEvidenceDigest = outputContinuation?.toolCheckpointEvidenceDigest ?: memory?.evidenceDigest, expectedProviderJournalDigest = outputContinuation?.toolCheckpointJournalDigest ?: memory?.journalDigest)
             },
             healthCatalog = catalog,
             verificationOnlyRequested = verificationOnlyRequested,
@@ -7376,6 +7379,10 @@ class ChatRepositoryImpl(
                 return if (verifiedEvidence != null && latestUser != null) {
                     val checkpointKey = "github-output:${verifiedEvidence.checkpointBinding()}"
                     val expectedCheckpoint = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext]?.checkpoint
+                    val memoryResume = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.LocalMemoryResumeContext]?.saved
+                    val memoryOwner = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitScope]?.takeIf { it.runId == runId }
+                    val continuationRevision = memoryResume?.continuationRevision ?: dev.chungjungsoo.gptmobile.data.research.researchHash("${platform.uid}:${platform.model}:${platform.apiUrl}:${dispatchAuthority.revision}:${limits.contextTokens}:$resolvedOutputCap")
+                    memoryOwner?.continuationRevision = continuationRevision
                     dispatchAuthority.validate()
                     check(validateSavedEvidence())
                     val savedProviderCheckpoint = if (expectedCheckpoint != null || restoreGatewayHandoffRequested) workspace?.protectedSynthesisCheckpoint(checkpointKey) else null
@@ -7388,7 +7395,13 @@ class ChatRepositoryImpl(
                             savedContext["model"] == kotlinx.serialization.json.JsonPrimitive(platform.model)
                     }
                     check(transportResumeContext == null || expectedCheckpoint == null) { "GITHUB_TRANSPORT_WAIT_MODE_CHANGED" }
-                    val resolvedToolCheckpoint = if (transportResumeContext != null) {
+                    val resolvedToolCheckpoint = if (memoryResume?.toolCheckpoint != null) {
+                        val retained = memoryResume.toolCheckpoint
+                        val scope = "${latestUser.chatId}:${toolBudgetSourceMessageId ?: latestUser.id}:${platform.uid}:"
+                        check(retained.binding.startsWith(scope) && retained.binding.length <= 4096) { "MEMORY_WAIT_TASK_CHANGED" }
+                        check(dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(context.filesDir, latestUser.chatId, retained.binding, persistent = true, expectedProviderEvidenceDigest = retained.evidenceDigest, expectedProviderJournalDigest = retained.journalDigest).matchesMemoryWait(retained)) { "MEMORY_WAIT_TOOL_JOURNAL_CHANGED" }
+                        dev.chungjungsoo.gptmobile.data.agent.GitHubProviderToolCheckpoint.Resolved(retained.binding, retained.evidenceDigest, retained.journalDigest)
+                    } else if (transportResumeContext != null) {
                         dev.chungjungsoo.gptmobile.data.agent.GitHubTransportToolCheckpoint.resolve(
                             context.filesDir,
                             latestUser.chatId,
@@ -7495,7 +7508,7 @@ class ChatRepositoryImpl(
                         adaptiveSession,
                         maxCharacters = budgetSettings.responseCharacterLimit.takeIf { it > 0 }?.coerceAtMost(1_048_576) ?: 1_048_576,
                         reopenForVisibleOutput = { draft, exchanges, tools -> reopenGitHubContinuation(draft, exchanges, tools, visibleOutputRepair = true) },
-                        continuationRevision = dev.chungjungsoo.gptmobile.data.research.researchHash("${platform.uid}:${platform.model}:${platform.apiUrl}:${dispatchAuthority.revision}:${limits.contextTokens}:$resolvedOutputCap"),
+                        continuationRevision = continuationRevision,
                         recoveryRevision = runId,
                         initialContinuationAttempts = savedTransportCheckpoint?.let(dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait::continuationAttempts) ?: 0,
                         expectedProviderCheckpoint = expectedCheckpoint,
@@ -7554,7 +7567,9 @@ class ChatRepositoryImpl(
                             check(validateSavedEvidence())
                             // A tool wake restores its settled read journal. It cannot
                             // independently replay an older provider-generation wait.
-                            if (transportResumeContext == null) workspace?.protectedSynthesisCheckpoint(checkpointKey) else null
+                            val saved = if (transportResumeContext == null) workspace?.protectedSynthesisCheckpoint(checkpointKey) else null
+                            memoryOwner?.outputCheckpoint = saved?.let { dev.chungjungsoo.gptmobile.data.agent.MemoryOutputCheckpoint(checkpointKey, dev.chungjungsoo.gptmobile.data.agent.memoryOutputDigest(it)) }
+                            saved
                         },
                         saveCheckpoint = { value ->
                             dispatchAuthority.validate()
@@ -7562,6 +7577,7 @@ class ChatRepositoryImpl(
                             val store = checkNotNull(workspace) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: The continuation checkpoint store is unavailable; no new generation was dispatched." }
                             store.saveProtectedSynthesisCheckpoint(checkpointKey, latestUser.chatId, runId, value)
                             check(store.protectedSynthesisCheckpoint(checkpointKey) == value) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: The continuation boundary could not be verified after saving." }
+                            memoryOwner?.outputCheckpoint = dev.chungjungsoo.gptmobile.data.agent.MemoryOutputCheckpoint(checkpointKey, dev.chungjungsoo.gptmobile.data.agent.memoryOutputDigest(value))
                         },
                         saveRecoveryCheckpoint = { expected, value ->
                             dispatchAuthority.validate()

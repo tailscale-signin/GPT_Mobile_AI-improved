@@ -18,6 +18,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubTerminalDeliveryTest {
+    @Test fun localMemoryWaitReachesTheCoordinatorWithoutTerminalTextOrRetainedModelDispatch() = runTest {
+        val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = 32, estimatedAllocationBytes = 16, observedHeadroomBytes = 8)
+        val delivered = mutableListOf<AgentRunEvent>()
+        var retainedCalls = 0
+        val caught = runCatching {
+            flow<AgentRunEvent> {
+                emit(AgentRunEvent.ToolResultsRestored(103))
+                throw failure
+            }
+                .withGitHubTerminalDelivery(true) {
+                    retainedCalls++
+                    flowOf(it)
+                }.collect { delivered += it }
+        }.exceptionOrNull()
+        assertSame(failure, caught)
+        assertEquals(0, retainedCalls)
+        assertEquals(listOf(AgentRunEvent.ToolResultsRestored(103)), delivered)
+    }
+
     private fun provider(event: ProviderEvent) = AgentRunEvent.Provider(event)
 
     @Test fun terminalRestoreUsesTheAuthorizedUsefulReportBeforeItsGenericFallback() = runTest {

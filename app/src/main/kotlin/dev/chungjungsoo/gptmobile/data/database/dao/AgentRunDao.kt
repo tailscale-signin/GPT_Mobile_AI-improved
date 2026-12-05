@@ -33,7 +33,7 @@ interface AgentRunDao : RunPolicySnapshotAccess {
     )
     suspend fun chatsWithRecordedOutcome(status: String): List<RecordedChatOutcome>
 
-    @Query("SELECT r.run_id AS runId, r.status, r.gateway_job_id AS jobId, r.gateway_last_sequence AS checkpointSequence, r.ownership_fence AS ownershipFence, substr(r.terminal_error,1,4096) AS terminalError FROM agent_runs r JOIN chats_v2 c ON c.chat_id = r.chat_id WHERE c.is_temporary = 0 AND (r.gateway_base_url = :baseUrl OR r.profile_uid = :profileUid) ORDER BY CASE WHEN r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB') THEN 0 ELSE 1 END, r.created_at DESC LIMIT 129")
+    @Query("SELECT r.run_id AS runId, r.status, r.gateway_job_id AS jobId, r.gateway_last_sequence AS checkpointSequence, r.ownership_fence AS ownershipFence, substr(r.terminal_error,1,4096) AS terminalError FROM agent_runs r JOIN chats_v2 c ON c.chat_id = r.chat_id WHERE c.is_temporary = 0 AND (r.gateway_base_url = :baseUrl OR r.profile_uid = :profileUid) ORDER BY CASE WHEN r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY','WAITING_REMOTE_JOB') THEN 0 ELSE 1 END, r.created_at DESC LIMIT 129")
     suspend fun gatewayDiagnosticStates(baseUrl: String, profileUid: String): List<GatewayRunDiagnosticState>
 
     @Query("SELECT run_id AS runId, profile_uid AS profileUid, provider_snapshot AS provider, model_snapshot AS model, status, created_at AS createdAt, started_at AS startedAt, completed_at AS completedAt, input_tokens AS inputTokens, output_tokens AS outputTokens, total_tokens AS totalTokens FROM agent_runs WHERE display_role != 'INTERNAL' ORDER BY created_at DESC, run_id DESC LIMIT :limit")
@@ -60,7 +60,7 @@ interface AgentRunDao : RunPolicySnapshotAccess {
     @Query("SELECT DISTINCT r.* FROM agent_runs r LEFT JOIN agent_run_policy_refs policy_ref ON policy_ref.runId = r.run_id LEFT JOIN run_policy_snapshots policy ON policy.chatId = policy_ref.chatId AND policy.digest = policy_ref.digest WHERE r.chat_id = :chatId ORDER BY r.created_at, r.run_id")
     fun rawObserveByChatId(chatId: Int): Flow<List<AgentRun>>
 
-    @Query("SELECT DISTINCT r.* FROM agent_runs r LEFT JOIN agent_run_policy_refs policy_ref ON policy_ref.runId = r.run_id LEFT JOIN run_policy_snapshots policy ON policy.chatId = policy_ref.chatId AND policy.digest = policy_ref.digest WHERE r.status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_REMOTE_JOB')")
+    @Query("SELECT DISTINCT r.* FROM agent_runs r LEFT JOIN agent_run_policy_refs policy_ref ON policy_ref.runId = r.run_id LEFT JOIN run_policy_snapshots policy ON policy.chatId = policy_ref.chatId AND policy.digest = policy_ref.digest WHERE r.status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY', 'WAITING_REMOTE_JOB')")
     fun rawObserveActive(): Flow<List<AgentRun>>
 
     @Query("SELECT DISTINCT r.* FROM agent_runs r LEFT JOIN agent_run_policy_refs policy_ref ON policy_ref.runId = r.run_id LEFT JOIN run_policy_snapshots policy ON policy.chatId = policy_ref.chatId AND policy.digest = policy_ref.digest ORDER BY r.created_at DESC, r.run_id DESC LIMIT :limit")
@@ -118,7 +118,7 @@ interface AgentRunDao : RunPolicySnapshotAccess {
 
     @Query(
         "UPDATE agent_runs SET status = :status, completed_at = :completedAt, terminal_error = :terminalError " +
-            "WHERE run_id = :runId AND status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_REMOTE_JOB') AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = agent_runs.ownership_fence)"
+            "WHERE run_id = :runId AND status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY', 'WAITING_REMOTE_JOB') AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = agent_runs.ownership_fence)"
     )
     suspend fun finishActive(
         runId: String,

@@ -9,6 +9,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JavaHeapWorkGateTest {
+    @Test fun pressureDeferralKeepsItsResourceRequirementWithoutLeakingAReservation() = runBlocking {
+        val before = JavaHeapWorkGate.reservedBytes
+        JavaHeapWorkGate.observeSystemHeadroom(0)
+        try {
+            val failure = runCatching {
+                JavaHeapWorkGate.run("tool_replay", minimumHeadroomBytes = MIB, estimatedAllocationBytes = 2 * MIB) { error("must not allocate") }
+            }.exceptionOrNull() as JavaHeapWorkDeferred
+            assertEquals("tool_replay", failure.operation)
+            assertEquals(MIB, failure.requiredHeadroomBytes)
+            assertEquals(2 * MIB, failure.estimatedAllocationBytes)
+            assertEquals(0L, failure.observedHeadroomBytes)
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("LOCAL_RESOURCE"), failure.details()["failure_origin"])
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(false), failure.details()["request_replay_allowed"])
+            assertFalse(JavaHeapWorkGate.canResume(MIB, 2 * MIB))
+            assertEquals(before, JavaHeapWorkGate.reservedBytes)
+        } finally {
+            JavaHeapWorkGate.observeSystemHeadroom(Long.MAX_VALUE)
+        }
+        assertTrue(JavaHeapWorkGate.canResume(MIB, 2 * MIB))
+    }
+
     @Test fun preparationReservesItsWorkingSetAndReleasesExactlyOnce() {
         val before = JavaHeapWorkGate.reservedBytes
         val lease = requireNotNull(JavaHeapWorkGate.tryPreparation { true })

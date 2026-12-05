@@ -65,7 +65,7 @@ class ProviderLimitResumeWorker @AssistedInject constructor(
             val work = OneTimeWorkRequestBuilder<ProviderLimitResumeWorker>()
                 .setInputData(workDataOf("scope" to scope))
                 .setInitialDelay((retryAt - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(if (scope.startsWith(LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED).build())
                 .addTag("provider-limit-waits").build()
             return WorkManager.getInstance(context).enqueueUniqueWork("provider-limit:$scope", if (append) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, work)
         }

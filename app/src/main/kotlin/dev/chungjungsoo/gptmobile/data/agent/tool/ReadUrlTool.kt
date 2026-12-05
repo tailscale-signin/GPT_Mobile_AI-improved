@@ -169,7 +169,7 @@ class ReadUrlTool(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred) {
-            error(callId, "JAVA_HEAP_PRESSURE: waiting for Java heap capacity.")
+            throw exception
         } catch (exception: ReadUrlException) {
             if (exception.redirectRefusal != null || exception.message.orEmpty().let { it.contains("binary") || it.contains("HTTP 404") || it.contains("HTTP 405") }) unavailableUrls += start.toASCIIString()
             if (exception.message in setOf("HTTP 404", "HTTP 405", "HTTP 410")) {

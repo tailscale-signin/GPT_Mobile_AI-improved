@@ -1,6 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
-enum class ProviderWaitKind { PROVIDER, GITHUB_TRANSPORT, UNKNOWN }
+enum class ProviderWaitKind { PROVIDER, GITHUB_TRANSPORT, LOCAL_MEMORY, UNKNOWN }
 
 /** Original rejection evidence and the current schedule for the same visible owner. */
 data class ProviderWaitDeadline(

@@ -28,6 +28,10 @@ internal object RepositoryMapReadiness {
         }
         return buildJsonObject {
             put("state", state)
+            // Index coverage and the ability to read an exact source range are
+            // separate. The reader still owns authorization and source admission.
+            put("index_required_for_targeted_read", false)
+            put("targeted_read_recovery", "READ_AUTHORIZED_PINNED_SOURCE")
             put("expected_commit_sha", expectedSha)
             observed?.let { put("observed_commit_sha", it) }
             put(

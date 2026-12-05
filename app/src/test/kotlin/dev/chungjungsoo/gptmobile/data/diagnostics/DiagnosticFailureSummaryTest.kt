@@ -16,6 +16,120 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class DiagnosticFailureSummaryTest {
+    @Test fun blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait() {
+        val cause = DiagnosticFailureEvidence(
+            "provider_waits:run:3",
+            "LOCAL_MEMORY_RECOVERY",
+            Json.parseToJsonElement("""{"failure_code":"LOCAL_MEMORY_RESUME_BLOCKED","failure_origin":"LOCAL_RESOURCE","failed_stage":"tool_replay","task_state":"BLOCKED","task_outcome":"BLOCKED","next_action":"REVIEW_SAVED_RECOVERY","request_replay_allowed":false,"memory_resume_reason":"INPUT_CHANGED"}""").jsonObject
+        )
+        val older = DiagnosticFailureEvidence(
+            "old",
+            "VERIFICATION_CURRENT",
+            buildJsonObject {
+                put("failure_code", "429")
+                put("completion_verified", true)
+            }
+        )
+        val result = diagnosticFailureSummary("run", "BLOCKED", "LOCAL_MEMORY_RESUME_BLOCKED", "test", 153, "build", listOf(older, cause))
+        assertEquals(JsonPrimitive("LOCAL_MEMORY_RESUME_BLOCKED"), result["latest_verdict"])
+        assertEquals(JsonPrimitive("BLOCKED"), result["task_state"])
+        assertEquals(JsonPrimitive("INPUT_CHANGED"), result["memory_resume_reason"])
+        assertEquals(JsonPrimitive("LOCAL_MEMORY_RECOVERY"), result.getValue("field_sources").jsonObject["failure_code"])
+        assertFalse(result.containsKey("observed_headroom_bytes"))
+        val unavailable = diagnosticFailureSummary("run", "BLOCKED", "LOCAL_MEMORY_RESUME_BLOCKED", "test", 153, "build", listOf(older))
+        assertEquals(JsonPrimitive("LOCAL_MEMORY_RESUME_BLOCKED"), unavailable["failure_code"])
+        assertEquals(JsonPrimitive("REVIEW_SAVED_RECOVERY"), unavailable["recovery_action"])
+        assertFalse(unavailable.containsKey("memory_resume_reason"))
+    }
+
+    @Test fun compactSummaryRetainsSanitizedConformanceAdmissionWithSourceIdentity() {
+        val source = DiagnosticFailureEvidence(
+            "verification",
+            "VERIFICATION_CURRENT",
+            buildJsonObject {
+                put("failure_code", "GITHUB_CONFORMANCE_BUDGET_EXHAUSTED")
+                put(
+                    "conformance_admission",
+                    buildJsonObject {
+                        put("schema", "github.conformance-admission-diagnostic.v1")
+                        put("plan_current", true)
+                        put("remaining_tool_calls_known", true)
+                        put("remaining_tool_calls", 2)
+                        put("verification_reserve", 2)
+                        put("receipt_set_digest", "a".repeat(64))
+                        put("selected_call_sha256", "b".repeat(64))
+                    }
+                )
+            }
+        )
+        val result = summary(null, listOf(source))
+        val admission = result.getValue("conformance_admission").jsonObject
+        assertEquals(JsonPrimitive(2), admission["remaining_tool_calls"])
+        assertEquals(JsonPrimitive("a".repeat(64)), admission["receipt_set_digest"])
+        assertEquals(JsonPrimitive("b".repeat(64)), admission["selected_call_sha256"])
+        assertFalse(admission.containsKey("selected_next_call"))
+        assertEquals(JsonPrimitive("VERIFICATION_CURRENT"), result.getValue("field_sources").jsonObject["conformance_admission"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("verification"))), result["source_record_ids"])
+        val unsafe = source.copy(payload = JsonObject(source.payload + ("conformance_admission" to JsonObject(admission + ("selected_next_call" to buildJsonObject { put("private_argument", "not diagnostic evidence") })))))
+        assertFalse(summary(null, listOf(unsafe)).containsKey("conformance_admission"))
+    }
+
+    @Test fun currentFencedMemoryWaitSupersedesOlderVerificationWithoutBorrowingItsInvocation() {
+        val wait = DiagnosticFailureEvidence(
+            "provider_waits:run:3",
+            "LOCAL_MEMORY_WAIT",
+            Json.parseToJsonElement(
+                """{"failure_code":"JAVA_HEAP_WORK_DEFERRED","task_state":"WAITING_MEMORY","task_outcome":"WAITING_FOR_MEMORY","failure_origin":"LOCAL_RESOURCE","failed_stage":"tool_replay","next_action":"WAIT_FOR_MEMORY","request_replay_allowed":false,"required_headroom_bytes":16777216,"observed_headroom_bytes":1024,"memory_wait_created_at_millis":1000,"memory_wait_deadline_millis":30000,"memory_wait_attempts":2}"""
+            ).jsonObject
+        )
+        val older = DiagnosticFailureEvidence(
+            "verification",
+            "VERIFICATION_CURRENT",
+            Json.parseToJsonElement("""{"completion_verified":true,"failure_code":"429","task_state":"COMPLETED","invocation_id":"older-provider-invocation","dispatched":true}""").jsonObject
+        )
+        val result = diagnosticFailureSummary("run", "WAITING_MEMORY", null, "test", 153, "build", listOf(older, wait))
+        assertEquals(JsonPrimitive("WAITING_MEMORY"), result["latest_verdict"])
+        assertEquals(JsonPrimitive("WAITING_MEMORY"), result["task_state"])
+        assertEquals(JsonPrimitive("JAVA_HEAP_WORK_DEFERRED"), result["failure_code"])
+        assertEquals(JsonPrimitive("WAIT_FOR_MEMORY"), result["recovery_action"])
+        assertEquals(JsonPrimitive(1024), result["observed_headroom_bytes"])
+        assertEquals(JsonPrimitive(1000), result["memory_wait_created_at_millis"])
+        assertEquals(JsonPrimitive(30000), result["memory_wait_deadline_millis"])
+        assertEquals(JsonPrimitive(2), result["memory_wait_attempts"])
+        assertEquals(JsonPrimitive("LOCAL_MEMORY_WAIT"), result.getValue("field_sources").jsonObject["failure_code"])
+        assertEquals(JsonNull, result["invocation_id"])
+        assertFalse(result.containsKey("dispatched"))
+    }
+
+    @Test fun memoryAdmissionNumbersBelongOnlyToTheSelectedFailureAndKeepTheirSource() {
+        val wait = DiagnosticFailureEvidence(
+            "memory-wait",
+            "VERIFICATION_CURRENT",
+            Json.parseToJsonElement(
+                """{"failure_code":"JAVA_HEAP_WORK_DEFERRED","failure_details":{"failure_origin":"LOCAL_RESOURCE","failed_stage":"tool_replay_preparation","required_headroom_bytes":16777216,"estimated_allocation_bytes":1048576,"observed_headroom_bytes":670336,"reserved_bytes":0,"next_action":"WAIT_FOR_MEMORY"}}"""
+            ).jsonObject
+        )
+        val result = summary(null, listOf(wait))
+        assertEquals(JsonPrimitive("LOCAL_RESOURCE"), result["failure_origin"])
+        assertEquals(JsonPrimitive(16777216), result["required_headroom_bytes"])
+        assertEquals(JsonPrimitive(1048576), result["estimated_allocation_bytes"])
+        assertEquals(JsonPrimitive(670336), result["observed_headroom_bytes"])
+        assertEquals(JsonPrimitive(0), result["reserved_bytes"])
+        assertEquals(JsonPrimitive("WAIT_FOR_MEMORY"), result["recovery_action"])
+        assertEquals(JsonPrimitive("VERIFICATION_CURRENT"), result.getValue("field_sources").jsonObject["observed_headroom_bytes"])
+
+        val newer = DiagnosticFailureEvidence("newer", "VERIFICATION_CURRENT", buildJsonObject { put("failure_code", "OUTPUT_EVIDENCE_UNAVAILABLE") })
+        val changedCause = summary(null, listOf(newer, wait.copy(source = "OUTPUT_CHECKPOINT")))
+        assertEquals(JsonPrimitive("OUTPUT_EVIDENCE_UNAVAILABLE"), changedCause["failure_code"])
+        assertEquals(JsonNull, changedCause["failed_stage"])
+        assertEquals(JsonNull, changedCause["recovery_action"])
+        assertFalse(changedCause.containsKey("failure_origin"))
+        assertFalse(changedCause.containsKey("observed_headroom_bytes"))
+        val completed = diagnosticFailureSummary("run", "COMPLETED", null, "test", 141, "build", listOf(wait))
+        assertFalse(completed.containsKey("failure_origin"))
+        assertFalse(completed.containsKey("observed_headroom_bytes"))
+    }
+
     @Test fun causalIndexKeepsTheOriginalCodeAndRejectsOtherRunsAndAmbiguousReportIds() {
         val run = requireNotNull(IssueReportContext.identifierHash("run", "run-A"))
         val other = requireNotNull(IssueReportContext.identifierHash("run", "run-B"))

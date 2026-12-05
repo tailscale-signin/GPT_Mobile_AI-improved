@@ -1,15 +1,50 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolResultEnvelopeTest {
+    @Test fun contractAuditChainStaysInTheRetainedReceiptWithoutSpendingModelEvidence() {
+        val definition = AgentToolDefinition("lookup", "Read one result", buildJsonObject { put("type", "object") })
+        val arguments = buildJsonObject {}
+        var result = AgentToolResult(
+            "owned-call",
+            ToolResultContent.Text("Unavailable"),
+            isError = true,
+            errorCode = "READ_FAILED",
+            executionReceipt = buildJsonObject {
+                put("call_id", "owned-call")
+                put("operation_id", "observed-operation")
+                put("replay_safe", true)
+            }
+        )
+        repeat(8) { index ->
+            result = ToolContractIdentity("owner-$index", definition, definition, definition, definition, arguments, arguments, "MODEL_ROUND").attach(result)
+        }
+        val retainedReceipt = requireNotNull(result.executionReceipt)
+        assertEquals(8, (retainedReceipt["tool_contract_chain"] as JsonArray).size)
+        val wire = ToolResultEnvelope.encode("lookup", result)
+        val execution = Json.parseToJsonElement(wire).jsonObject.getValue("execution").jsonObject
+        val receipt = execution.getValue("receipt").jsonObject
+        assertFalse(receipt.containsKey("tool_contract_chain"))
+        assertEquals(JsonPrimitive("owned-call"), receipt["call_id"])
+        assertEquals(JsonPrimitive("observed-operation"), receipt["operation_id"])
+        assertEquals(JsonPrimitive("FAILED"), execution["state"])
+        assertEquals(JsonPrimitive(true), execution["dispatched"])
+        assertTrue(wire.toByteArray().size <= 2048)
+        assertTrue(4096 - wire.toByteArray().size >= 512)
+        assertEquals(retainedReceipt, result.executionReceipt)
+        assertEquals(8, (result.executionReceipt.getValue("tool_contract_chain") as JsonArray).size)
+    }
+
     @Test fun structuredAndWireReceiptsPreserveRawEscapedValuesAndExecutionSemantics() {
         val content = buildJsonObject {
             put("quoted", "Acme \"Special\"")

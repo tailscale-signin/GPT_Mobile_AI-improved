@@ -527,12 +527,13 @@ class ChatRepositoryImplTest {
         assertEquals(3, progress.summarySnapshot().completed)
         assertEquals(1, progress.summarySnapshot().failed)
         assertEquals(0, progress.summarySnapshot().pending)
+        assertEquals(listOf("The source read for src/MainActivity.kt failed."), progress.summarySnapshot().recentSteps)
+        assertTrue(progress.summarySnapshot().next.contains("inspect the source read error"))
         clock = 45_000
         val summary = progress.tick().filterIsInstance<ApiState.ActivitySummary>().single().text
         // Label-only successes stay in the counts; the focused failure owns the summary.
         assertFalse(summary.contains("branch comparison"))
-        assertTrue(summary.contains("source read") && summary.contains("failed") && summary.contains("MainActivity.kt"))
-        assertTrue(summary.contains("inspect the source read error"))
+        assertEquals("I couldn’t read src/MainActivity.kt.", summary)
         assertFalse(summary.contains("identify the pull request associated"))
     }
 

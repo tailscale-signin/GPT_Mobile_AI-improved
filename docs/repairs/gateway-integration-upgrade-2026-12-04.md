@@ -70,3 +70,15 @@ These portable tests execute the changed production boundaries with named
 peripheral fixtures. They do not replace full Android, Room, coordinator, device
 or release qualification. The current-head hosted checks and subsequent main
 publication checks remain required.
+
+## Hosted Android regression reconciliation
+
+The full Android JUnit run on `bb275dc46789db63b4c61fe3337aa5a128704f9f` (workflow `47479487398`, job `145546866145`) exposed 19 failed cases across 12 classes. Production and test compilation succeeded. The subsequent changed-behavior coverage step lacked the JaCoCo XML after the failed unit task; its required-evidence gap list was empty. That is not independent evidence of a coverage-threshold defect.
+
+Two LiteRT failures exposed a production interaction with the new contract provenance. `ToolResultEnvelope` forwarded the complete audit chain on every callback even though the local result reservation was bounded. The correction excludes only `tool_contract_chain` from the model-facing receipt; the complete event/journal receipt, call and operation identities, dispatch state, result and outcome remain intact. The existing 2,048-byte callback limit and retry admission remain unchanged. Focused callback/envelope regressions and a previous-envelope negative control demonstrate the overflow and retry-budget difference.
+
+The other 17 cases needed current fixtures or assertions: per-schema readiness probes; typed baseline selection; purpose-based progress; separately owned model segments; canonical native saved-page digests distinct from delivered projections; scrollable recovery controls; known battery/thermal readings for optional warmup; and the current context-window caption callback. The tests retain original ownership, exact delivery, full frozen-case, approval and no-automatic-action assertions. A negative hardware-telemetry control retains ordinary speech while declining optional inference.
+
+Concurrent `3d9c5017` adaptive evidence work remains preserved. Its source waves, selected-profile synthesis, reserve accounting, scope-bound encrypted evidence and hypothesis checkpoints received focused review. Ninety-nine relevant Gateway tests passed. All 598 Gateway payload hashes match the published source commit; the manifest source label is corrected to that reachable revision.
+
+These host results do not substitute for the integrated Android/Compose suite, coverage, Windows packaging or final main-commit publication gates. The current source must pass those independently before merge and release.

@@ -172,6 +172,12 @@
       "sourceSha": "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
       "details": "Preserved the complete concurrent diagnostic audit and durable transport recovery. Prevent a claimed client read from becoming a new Gateway job when capabilities change, after reconciling any retained command. Lease compact cached-source hydration and parsing so export admission cannot be bypassed by a stale preparation snapshot. Independent reviews found no further concrete checkpoint, budget, source-revision or heap-ownership defect.",
       "verificationBoundary": "Actual production boundaries and repository JUnit tests with explicitly named peripheral host fixtures. Full Android/Room/coordinator and hosted release qualification remain required."
+    },
+    {
+      "state": "HOSTED_ANDROID_REGRESSIONS_REPAIRED_CURRENT_HEAD_QUALIFICATION_REQUIRED",
+      "sourceSha": "3d9c50172aa99f7a0824c1318623a6d8644397f0",
+      "details": "Preserved concurrent adaptive evidence waves, durable review recovery and encrypted Gateway evidence queries. Historical bb275 hosted JUnit identified 19 failures across 12 classes. Corrected the real model-wire regression by retaining full tool-contract audit chains in event/journal receipts while omitting that audit-only field from bounded model envelopes. Updated 17 stale or incomplete fixtures without weakening execution, delivery, recovery, thermal or byte-budget gates. Frozen benchmark readiness now checks three distinct passed probes for every exact schema. Bound the Gateway manifest to published 3d9 after independently verifying all 598 unchanged payload hashes.",
+      "verificationBoundary": "Focused production-source host regressions with explicit Android/native/data boundary fixtures. Full Android/Compose, exact-head coverage and release workflows remain required."
     }
   ],
   "validation": [
@@ -311,6 +317,80 @@
       "failed": 0,
       "status": "PASS",
       "boundary": "Host scripts, metadata, source identities, policy, regex and resources; current-head Android/Room/Windows/runtime checks remain required."
+    },
+    {
+      "kind": "HISTORICAL_HOSTED_ANDROID_DIAGNOSIS",
+      "sourceSha": "bb275dc46789db63b4c61fe3337aa5a128704f9f",
+      "runId": 47479487398,
+      "unitJobId": 145546866145,
+      "failedCases": 19,
+      "failedClasses": 12,
+      "status": "FAILURES_ADDRESSED_REQUALIFICATION_REQUIRED",
+      "coverageFinding": "The only changed-behavior input error was absent JaCoCo XML after the full unit task failed; missing_required_evidence was empty. No separate measured threshold failure was established."
+    },
+    {
+      "kind": "LINEAGE_AND_RECOVERY_FIXTURES_HOST",
+      "scope": "Actual ApiState publication suite (6), shared typed guidance (3) and actual rich presentation (1), with explicit peripheral fixtures. Mixed invocation segments preserve independent lineage and survive serialization.",
+      "tests": 10,
+      "passed": 10,
+      "status": "PASS",
+      "negativeControl": "The original ApiState test reproduces its single-element assumption failure on the same production source. Full Compose and ChatRepository integration remain hosted gates."
+    },
+    {
+      "kind": "CANONICAL_SAVED_PAGE_ENVELOPE_INTEGRATION_HOST",
+      "scope": "Fourteen actual page/journal/proof sources with explicit provider/schema/Android boundary fixtures; repeated against the integrated ToolResultEnvelope correction. Native digest knowledge remains separate from actual delivered bytes.",
+      "tests": 2,
+      "passed": 2,
+      "status": "PASS",
+      "boundary": "Full Android saved-page and Compose recovery execution remains required."
+    },
+    {
+      "kind": "MODEL_RESULT_AUDIT_CHAIN_BUDGET_HOST",
+      "scope": "Actual envelope, contract identity/fingerprint and wire evidence; exact native-callback/projection/failure-normalization method excerpts. Original DTO declarations and explicit peripheral fixtures; outer native runtime and full ToolExecutionBudget integration are not executed.",
+      "tests": 11,
+      "passed": 11,
+      "status": "PASS",
+      "negativeControl": "Replacing only the envelope with its previous implementation reproduces three failures: result-byte overflow, insufficient remaining retry allowance and audit-chain exposure. Existing production byte limits are unchanged.",
+      "measurements": {
+        "reservationBytes": 2048,
+        "previousSuccessCallbackBytes": 2721,
+        "fixedSuccessCallbackBytes": 1118,
+        "retainedOriginalResultBytes": 50000,
+        "previousFirstErrorCallbackBytes": 2006,
+        "fixedErrorCallbackBytes": 406,
+        "previousRemainingBeforeRetry": 42,
+        "fixedRemainingBeforeRetry": 1642,
+        "retryAdmissionFloorBytes": 512,
+        "fixedRemainingAfterSecondRead": 1236
+      }
+    },
+    {
+      "kind": "CONCURRENT_ADAPTIVE_GATEWAY_REVIEW",
+      "sourceSha": "3d9c50172aa99f7a0824c1318623a6d8644397f0",
+      "scope": "Actual workspace_evidence (11), workspace_commands (18), workspace_intelligence (44) and workspace_integration_privacy (26) suites, plus source review of source-wave budgets, synthesis and transport recovery.",
+      "tests": 99,
+      "passed": 99,
+      "status": "PASS",
+      "boundary": "Scoped host and source-review evidence only; current full Android/Gateway/Windows and live provider execution are separate."
+    },
+    {
+      "kind": "VOICE_CORE_AND_CAPTION_RECORDER_HOST",
+      "scope": "Actual silent-warmup protocol (7), hardware-state policy (4), caption worker (19) and current five-language/context-window recorder (1), with explicit peripheral host boundaries.",
+      "tests": 31,
+      "passed": 31,
+      "status": "PASS",
+      "negativeControl": "Restoring the old recorder produces exactly one failed case and an empty language list.",
+      "boundary": "Full Kokoro Android output, native alignment and LiteRT integration remain hosted gates."
+    },
+    {
+      "kind": "HOSTED_REGRESSION_REPAIR_CANONICAL_HOST",
+      "scope": "validate-local.sh fast after all 19-case corrections, exact Gateway source rebinding and source navigation/inventory regeneration.",
+      "tests": 1213,
+      "passed": 1206,
+      "skipped": 7,
+      "failed": 0,
+      "status": "PASS",
+      "boundary": "Host scripts, metadata, policy, source identities, Android regex and resources. Full exact-head Android/Compose, coverage, Gateway matrix, Windows and release workflows remain mandatory."
     }
   ],
   "publication": {

@@ -28,6 +28,7 @@
 - Add one optional no-tools final model explanation from immutable findings, preserve the authoritative verdict, reserve a complete tool cycle and final answer, and checkpoint explanation attempts and canonical saved pages for restart recovery.
 - Prioritize exact pending inventory/page continuations; recognize natural latest-PR review requests and share typed recovery actions across ordinary and Combined chat.
 - Coalesce per-profile source discovery failures, retain revision-bound configuration quarantine and transient backoff, and record selected, advertised, validated and executed tool contracts with normalized argument digests.
+- Retain complete tool-contract audit chains in durable receipts while keeping them outside model-visible result allowances. Preserve execution identity, source delivery and the remaining budget for a later read or retry.
 - Stabilize inventory pagination across health changes, persist background index priorities, report failed/paused maps accurately, recover bounded cursor races with typed failures, and store encrypted graph fragments incrementally with atomic legacy migration.
 - Reserve inference memory from measured host capacity and exact qualified backend evidence. Add isolated stable-prefix reuse only for explicitly qualified model/runtime/template/slot identities, with cold fallback and measured cache receipts.
 - Keep source fixes, exact-revision tests, release publication, issue closure and installed-runtime scenario verification as separate evidence stages.

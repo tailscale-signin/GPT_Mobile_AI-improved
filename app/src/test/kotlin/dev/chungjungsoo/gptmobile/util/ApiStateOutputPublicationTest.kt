@@ -15,7 +15,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ApiStateOutputPublicationTest {
@@ -48,15 +47,29 @@ class ApiStateOutputPublicationTest {
     }
 
     @Test fun mixedInvocationTextDoesNotBorrowTheLatestDrawOwner() = runTest {
+        val first = OutputLineage(OutputOrigin.MODEL_TEXT, "one")
+        val second = OutputLineage(OutputOrigin.MODEL_TEXT, "two")
         var savedTimeline = emptyList<AssistantTimelineItem>()
+        var published = ""
+        var aggregateOwner = OutputLineage(OutputOrigin.MODEL_TEXT, "incorrect")
         flowOf(
-            ApiState.Success("First ", OutputLineage(OutputOrigin.MODEL_TEXT, "one")),
-            ApiState.Success("second ", OutputLineage(OutputOrigin.MODEL_TEXT, "two")),
-            ApiState.Success("third", OutputLineage(OutputOrigin.MODEL_TEXT, "two")),
+            ApiState.Success("First ", first),
+            ApiState.Success("second ", second),
+            ApiState.Success("third", second),
             ApiState.Done
-        ).collectApiStateUpdates(onUpdate = { _, _, timeline -> savedTimeline = timeline })
-        assertEquals("First second third", savedTimeline.single().content)
-        assertNull(savedTimeline.single().outputLineage)
+        ).collectApiStateUpdates(
+            onUpdate = { content, _, timeline ->
+                published = content
+                savedTimeline = timeline
+            },
+            onOutputPublication = { _, lineage, _ -> aggregateOwner = lineage }
+        )
+        assertEquals("First second third", published)
+        assertEquals(OutputLineage(), aggregateOwner)
+        assertEquals(listOf("First ", "second third"), savedTimeline.map { it.content })
+        assertEquals(listOf(first, second), savedTimeline.map { it.outputLineage })
+        val restored = Json.decodeFromString<List<AssistantTimelineItem>>(Json.encodeToString(savedTimeline))
+        assertEquals(savedTimeline, restored)
     }
 
     @Test fun restoredTextIsIdentifiedAsRetainedInsteadOfNewModelOutput() = runTest {

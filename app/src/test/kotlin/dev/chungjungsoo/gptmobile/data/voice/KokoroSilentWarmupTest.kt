@@ -2,10 +2,14 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.os.BatteryManager
 import android.os.Looper
+import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
+import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareGovernor
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
@@ -192,6 +196,21 @@ class KokoroSilentWarmupTest {
         }
     }
 
+    @Test fun missingHardwareTelemetrySkipsOptionalInferenceAndKeepsRealSpeechAvailable() {
+        withOutput(hardwareAvailable = false) { fixture ->
+            fixture.output.prewarm(KokoroVoice.HEART)
+            awaitSynthesis(fixture.output)
+            assertTrue(fixture.warmCalls.isEmpty())
+            val finished = CountDownLatch(1)
+            fixture.speak(finished)
+            awaitMain(finished)
+            assertTrue(fixture.failures.isEmpty())
+            assertEquals(1, fixture.liveCalls.get())
+            assertEquals(1, fixture.completions.get())
+            assertEquals(1, fixture.audioWrites.get())
+        }
+    }
+
     @Test fun nativeAcceleratorsGatewayAndOtherSdkBackendsNeverReceiveASilentInference() {
         listOf(
             VoiceSpeechBackend.QNN_GPU,
@@ -323,8 +342,24 @@ class KokoroSilentWarmupTest {
         }
     }
 
-    private fun withOutput(backend: VoiceSpeechBackend = VoiceSpeechBackend.CPU, provider: String = "cpu", test: (Fixture) -> Unit) {
+    @Suppress("DEPRECATION")
+    private fun withOutput(backend: VoiceSpeechBackend = VoiceSpeechBackend.CPU, provider: String = "cpu", hardwareAvailable: Boolean = true, test: (Fixture) -> Unit) {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val power = shadowOf(requireNotNull(context.getSystemService(PowerManager::class.java)))
+        power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_NONE)
+        power.setIsPowerSaveMode(false)
+        context.sendStickyBroadcast(
+            Intent(Intent.ACTION_BATTERY_CHANGED).apply {
+                if (hardwareAvailable) {
+                    putExtra(BatteryManager.EXTRA_LEVEL, 80)
+                    putExtra(BatteryManager.EXTRA_SCALE, 100)
+                    putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_CHARGING)
+                }
+            }
+        )
+        // Robolectric can reset its clock independently of application singletons.
+        // Force a real sensor read for this fixture without assuming a cache age.
+        DeviceHardwareGovernor::class.java.getDeclaredField("cachedHardwareState").apply { isAccessible = true }.set(DeviceHardwareGovernor, null)
         shadowOf(requireNotNull(context.getSystemService(AudioManager::class.java))).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         val directory = Files.createTempDirectory("silent-warmup-test").toFile()
         File(directory, KokoroVoice.HEART.lexicon).writeText(

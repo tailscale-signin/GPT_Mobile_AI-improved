@@ -81,9 +81,10 @@ internal object ToolResultEnvelope {
                 put("dispatched", result.dispatched)
                 put("state", executionState(result))
                 put("retryable", ToolFailureMetadata.retryable(ToolFailureMetadata.normalize(result)))
-                // Exact GitHub continuation recipes are durable verifier evidence,
-                // not part of the bounded model-visible display page.
-                result.executionReceipt?.let { put("receipt", JsonObject(it - "retained_remote_continuations" - ToolRepeatAdmissionEvidence.REPORT_FIELD_NAMES - ToolInventoryPaginationEvidence.REPORT_FIELD_NAMES - GitHubSearchValidationEvidence.REPORT_FIELD_NAMES)) }
+                // Continuation recipes and contract-chain digests stay in the full
+                // event/journal receipt. Sending that audit chain on every callback
+                // can consume a small local model's entire result reservation.
+                result.executionReceipt?.let { put("receipt", JsonObject(it - "retained_remote_continuations" - "tool_contract_chain" - ToolRepeatAdmissionEvidence.REPORT_FIELD_NAMES - ToolInventoryPaginationEvidence.REPORT_FIELD_NAMES - GitHubSearchValidationEvidence.REPORT_FIELD_NAMES)) }
                 put(
                     "outcome",
                     when {

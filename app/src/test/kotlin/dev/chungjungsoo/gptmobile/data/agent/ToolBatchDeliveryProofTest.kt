@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -361,13 +362,23 @@ class ToolBatchDeliveryProofTest {
         val state = GitHubReplayRecovery.State(wrapped.calls, wrapped.results)
         val pending = state.pendingSavedPageDeliveries(listOf(wrapped), emptyMap())
         assertEquals(setOf(first.callId), pending.keys)
-        assertEquals(null, state.restoreMissingPage(pending, listOf(wrapped), fixture.tools))
-        val reread = requireNotNull(state.restoreMissingPage(pending, listOf(wrapped), fixture.tools, reopenAvailable = true))
+        // The wrapper's hash differs from the native journal body. Its presence
+        // cannot block an exact local restore or satisfy the delivery obligation.
+        val nativeDigest = requireNotNull(wrapped.results.single().executionReceipt).getValue("saved_view_body_sha256").jsonPrimitive.content
+        assertEquals(nativeDigest, pending.getValue(first.callId))
+        assertFalse(proofs.getValue(first.callId) == nativeDigest)
+        assertEquals(pending, state.pendingSavedPageDeliveries(listOf(wrapped), proofs))
+        val reread = requireNotNull(state.restoreMissingPage(pending, listOf(wrapped), fixture.tools))
+        assertEquals(reread, state.restoreMissingPage(pending, listOf(wrapped), fixture.tools, reopenAvailable = true))
         assertEquals(first.arguments, reread.arguments)
         val native = fixture.read(reread)
         assertFalse(native.dispatched)
+        assertEquals(nativeDigest, ToolResultDeliveryProof.digest(native.content))
         state.record(listOf(reread), listOf(native))
         assertEquals(null, state.restoreMissingPage(pending, listOf(wrapped), fixture.tools, reopenAvailable = true))
+        val restored = AgentToolExchange(listOf(reread), listOf(native))
+        assertEquals(setOf(reread.callId), state.pendingSavedPageDeliveries(listOf(wrapped, restored), emptyMap()).keys)
+        assertTrue(state.pendingSavedPageDeliveries(listOf(wrapped, restored), ToolResultDeliveryProof.capture(listOf(native))).isEmpty())
     }
 
     @Test fun legacyConsumptionIdsRemainCompatibleWithoutGrantingIntervalCoverage() = runBlocking {

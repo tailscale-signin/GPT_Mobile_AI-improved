@@ -363,7 +363,7 @@ class GitHubAuditEvidenceTest {
             assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("Baseline: <commit, tag or branch>"))
             assertEquals(JsonPrimitive(true), published?.get("user_input_required"))
             assertEquals(JsonPrimitive("SELECT_REVIEW_BASELINE"), published?.get("next_action"))
-            assertEquals(JsonPrimitive("PROVIDE_MISSING_REVIEW_INPUT"), published?.get("recovery_action"))
+            assertEquals(JsonPrimitive("SELECT_REVIEW_BASELINE"), published?.get("recovery_action"))
         }
         assertEquals(2, book.snapshot().first.size)
     }

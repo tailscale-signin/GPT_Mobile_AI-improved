@@ -47,9 +47,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -777,7 +779,11 @@ class LiteRtLmAdapterTest {
             listOf(lookupTool { id, _ -> AgentToolResult(id, ToolResultContent.Text("x".repeat(50000)), false) })
         ).streamRound(emptyList(), emptyList()).toList()
         assertTrue(runtime.toolExecutorResults.single().toByteArray().size <= 2048)
-        assertFalse(events.filterIsInstance<ProviderEvent.ToolResult>().single().result.outputBudgetExhausted)
+        val retained = events.filterIsInstance<ProviderEvent.ToolResult>().single().result
+        assertFalse(retained.outputBudgetExhausted)
+        assertTrue(retained.executionReceipt?.get("tool_contract_chain") is kotlinx.serialization.json.JsonArray)
+        val wire = Json.parseToJsonElement(runtime.toolExecutorResults.single()).jsonObject
+        assertFalse(wire.getValue("execution").jsonObject.getValue("receipt").jsonObject.containsKey("tool_contract_chain"))
         assertEquals(1, runtime.closeConversationCalls)
         assertTrue(events.last() is ProviderEvent.Completed)
     }

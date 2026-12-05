@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import dev.chungjungsoo.gptmobile.data.agent.GitHubSchemaBudget
 import dev.chungjungsoo.gptmobile.data.agent.GitHubToolContextBudgetException
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
@@ -58,12 +59,12 @@ class ProfileRecoveryPresentationTest {
         }
         compose.onNodeWithText("Context too small for required tools").assertIsDisplayed()
         compose.onNodeWithText(failures.single().reason).assertIsDisplayed()
-        compose.onNodeWithText("Change the rejected configuration before starting a new request. Saved replies and tool results remain.").assertIsDisplayed()
+        compose.onNodeWithText("The required task and protocol do not fit this model's admitted context. Review the selected model's context settings; retained work and exact pending operations remain saved.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Retry Small-context profile").assertDoesNotExist()
         compose.onNodeWithText("Retry checked configuration").assertDoesNotExist()
         compose.onNodeWithText("Retry with checked model").assertDoesNotExist()
         compose.onNodeWithText("Recheck model").assertDoesNotExist()
-        compose.onNodeWithText("Change settings for Small-context profile").performClick()
+        compose.onNodeWithText("Change settings for Small-context profile").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(listOf("small"), settings)
     }
 

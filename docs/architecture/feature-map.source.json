@@ -700,17 +700,17 @@
         "Argument canonicalization is separate from semantic repair and its observed execution outcome.",
         "A native saved-page read and proven provider delivery are separate facts; continuation retains original context, output and attempt limits.",
         "Fixture mutation authority comes from the accepted task policy; general tool auto approval does not grant it.",
-        "Every native-admitted unconsumed saved page receives bounded final-body replay space independently of call-ID spelling; matching context remains native-validated, and projected or unknown bodies cannot establish exact delivery.",
-        "Bounded explicit questions about this conversation use retained local session diagnostics; additional repository actions keep their own request, and historical inspection does not replace the active accepted task or grant new dispatch authority.",
-        "The mandatory PR/main credential-history gate runs the same pinned scanner against intact, missing-object and restored synthetic histories before the unchanged real reachable-history scan; a missing Git object, failed control or malformed mode cannot produce successful qualification.",
-        "Credential-history findings retain only bounded validated rule, commit, path and line identities; scanner detection or invalid/missing report evidence cannot qualify a clean history, and raw match/secret/commit-author content is never published by the identity reporter.",
-        "Verified historical public checksums are exempt only at exact reviewed paths and complete declarations, with a literal frozen receipt line; actual pinned-scanner controls preserve detection for changed values, fields, paths, surrounding content and neighboring credentials, and final reachable-history qualification remains mandatory.",
-        "Both constrained-heap CI invocations retain Gradle worker lifecycle and actual heap command evidence without changing their exact suite selectors, memory limits, retry policy or timeout.",
-        "Cursor-only restoration requires exact issued selectors proof and current schema validity; restored local contents do not imply dispatch.",
-        "A completed private saved-page read requires a fresh provider response for the exact projected exchanges and atomically retains bounded source-bound reading notes with its delivery acknowledgements. Later requests and restart carry those notes as untrusted derived context, never current raw source or verified claims. Legacy delivery receipts without notes replay retained bodies within the original budget; private conversation transport stays admission-gated, and intermediate notes cannot invoke public progress callbacks.",
-        "Provider cooldowns and successful tool handoffs never consume transport-recovery allowance. Every resumed retry preserves original causes, deadlines and uncertain-write reconciliation.",
-        "Complete-frame and streamed-slot tool count rejection can request only the existing bounded correction; charge all observed calls and never dispatch a rejected prefix.",
-        "Display projection preserves structural source and issued continuation recipes within the remaining byte allowance; only admitted bytes are charged, and partial data never becomes a complete source witness."
+        "Reserve bounded final-body replay for every admitted unconsumed native page regardless of call ID. Validate context natively; unknown or projected bodies cannot prove delivery.",
+        "Use retained local diagnostics for bounded explicit conversation questions. Other actions keep their own request; history cannot replace the active task or grant dispatch.",
+        "PR/main gates run the pinned scanner on intact, missing-object and restored controls before real reachable history. Missing objects, failed controls or malformed modes cannot qualify.",
+        "Credential-history reports contain bounded validated rule/commit/path/line identities only. Detection or absent/invalid evidence cannot qualify; omit raw matches, secrets and authors.",
+        "Checksum exemptions require exact reviewed paths, complete declarations and frozen literal receipts. Pinned controls detect changes to values, fields, paths, surroundings and adjacent credentials; real history must still qualify.",
+        "Both constrained-heap CI runs retain worker lifecycle and actual heap commands; exact selectors, memory, retries and timeouts remain unchanged.",
+        "Cursor restore requires exact issued selectors and valid current schemas; local restoration does not imply dispatch.",
+        "Private page completion requires a fresh response for the exact projection and atomic bounded source-bound notes with delivery acknowledgements. Restored notes stay untrusted, never raw source or verified claims. Legacy receipts replay bodies within original budgets. Gate private transport; notes cannot emit public progress.",
+        "Cooldowns and successful handoffs do not spend transport-recovery allowance. Resumed retries preserve original causes, deadlines and uncertain-write reconciliation.",
+        "Complete-frame and streamed-slot count rejection permits only existing bounded correction. Charge every observed call; never dispatch a rejected prefix.",
+        "Preserve structural source and issued continuations within remaining bytes. Charge admitted bytes only; partial data cannot prove complete source."
       ],
       "routing": {
         "role": "executor",
@@ -2926,7 +2926,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounter.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt",
@@ -2943,7 +2944,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderContractWireIdentityTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderContractWireIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelopeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapterTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -2952,11 +2955,12 @@
         "Fresh exact model metadata may establish capabilities. An adaptive target, stale cache or alias spelling guess cannot establish provider capacity.",
         "Supported AUTO visible-delivery reasoning effort is a preference, never proof of a numerical reasoning-token reserve. Explicit fixed settings retain their requested behavior.",
         "Optional memory capture precedes source preparation, while its admitted rendering is bounded to at most one quarter of the residual allowance; unused space returns to pinned source.",
-        "Final serialized request admission reserves useful output and permits at most one schema-annotation compaction; validation keywords, required tool protocols, user content and execution authority remain exact.",
+        "Final wire admission reserves useful output. One schema-annotation compaction may remove prose only; preserve validation, required protocols, user content and authority.",
         "Required round schemas receive the same single annotation-only compaction opportunity before capacity rejection; the exact validation contract, output reserve, safety allowance and authorized action remain unchanged.",
-        "Replay fitting measures serialized result envelopes and rebinds mandatory carried context; optional historical pairs may leave the projection, but pending calls, owed bodies and retained-priority evidence remain exact and only final projected bytes are acknowledged.",
-        "Bound wire/contract schema projections retain exact invocation identity during annotation compaction. Replay preparation measures serialized overhead before admission and preserves current required controls through private source selection.",
-        "Serving token counts qualify only the exact complete request at the selected verified private runtime; stale template, model, permission or wire identity invalidates them."
+        "Replay fitting measures serialized envelopes and binds mandatory context. Optional history may leave; pending calls, owed bodies and priority evidence stay exact. Acknowledge final projected bytes only.",
+        "Annotation compaction preserves exact wire/contract invocation identities. Measure replay overhead before admission; private source selection retains required controls.",
+        "Serving token counts qualify only the complete request at its verified private runtime. Changed template, model, permission or wire identity invalidates them.",
+        "Keep full contract audit chains in events/journals, outside model result envelopes. Preserve execution identity, outcome and unchanged byte limits."
       ],
       "routing": {
         "role": "executor",
@@ -3609,7 +3613,7 @@
         "Hold endpoints until input/EOS resolves source frontier including drained frames; never rewrite heard words/final intervals.",
         "Discard cancelled processors; slow tempo keeps duration ceilings. Residency ignores rate; factory identity rebinds rate callbacks.",
         "Per-device edits need explicit calibration. Hydrate saved values; idle edits await route, route loss clears comparison.",
-        "Volume defaults unity: 0–200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0–100%.",
+        "Volume defaults unity: 0\u2013200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0\u2013100%.",
         "Fresh/invalid/reset rate: 1.00x; retain finite saved rates. Independent benchmark playback stays unity gain."
       ],
       "routing": {
@@ -4017,11 +4021,11 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
+      "title": "Portuguese Android voices, experimental S\u00e3o Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
-        "São Miguel",
+        "S\u00e3o Miguel",
         "pt-PT",
         "PT-20",
         "Portuguese voice candidate",
@@ -4068,7 +4072,7 @@
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
         "Portuguese uses pinned verified assets and real CPU JNI, two voices, full local phonemes, bounded phrases, duration captions and one Sonic tempo owner.",
-        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Azores/S\u00e3o Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
         "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked."

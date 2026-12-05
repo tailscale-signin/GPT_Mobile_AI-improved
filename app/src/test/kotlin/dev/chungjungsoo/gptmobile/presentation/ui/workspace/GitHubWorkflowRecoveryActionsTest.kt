@@ -86,10 +86,14 @@ class GitHubWorkflowRecoveryActionsTest {
         val reviews = mutableListOf<AgentRun>()
         val recoveries = mutableListOf<GitHubRecoveryRequest>()
         compose.setContent {
-            MaterialTheme { GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(mapOf("run" to proof)), recoveries::add, {}, onRefreshAuthority = reviews::add) }
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(mapOf("run" to proof)), recoveries::add, {}, onRefreshAuthority = reviews::add)
+                }
+            }
         }
         compose.runOnIdle { assertEquals(emptyList<AgentRun>(), reviews) }
-        compose.onNodeWithText("Refresh changed authority").assertIsEnabled().performClick()
+        compose.onNodeWithText("Refresh changed authority").assertIsEnabled().performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(listOf(run), reviews)
             assertEquals(emptyList<GitHubRecoveryRequest>(), recoveries)
@@ -103,14 +107,16 @@ class GitHubWorkflowRecoveryActionsTest {
         val actions = mutableListOf<GitHubRecoveryRequest>()
         compose.setContent {
             MaterialTheme {
-                GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(), actions::add, {}, approvalPending)
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(), actions::add, {}, approvalPending)
+                }
             }
         }
-        compose.onNodeWithText("Reconcile saved results").assertIsNotEnabled()
+        compose.onNodeWithText("Reconcile saved results").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
         compose.runOnIdle { approvalPending = false }
         compose.onNodeWithText("Reconcile saved results").assertIsEnabled()
         compose.runOnIdle { assertEquals(emptyList<GitHubRecoveryRequest>(), actions) }
-        compose.onNodeWithText("Reconcile saved results").performClick()
+        compose.onNodeWithText("Reconcile saved results").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf(GitHubRecoveryRequest(13, "run", TaskRecoveryAction.CONTINUE_RUN)), actions) }
     }
 
@@ -121,10 +127,14 @@ class GitHubWorkflowRecoveryActionsTest {
         val state = GitHubProgrammerState(chatId = 13, runs = listOf(run), events = listOf(failed), eventCountsByRun = mapOf("run" to 1))
         val actions = mutableListOf<GitHubRecoveryRequest>()
         compose.setContent {
-            MaterialTheme { GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(mapOf("run" to proof)), actions::add, {}) }
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(mapOf("run" to proof)), actions::add, {})
+                }
+            }
         }
         compose.onNodeWithText("Retry failed stage").assertDoesNotExist()
-        compose.onNodeWithText("Restore saved read").assertIsEnabled().performClick()
+        compose.onNodeWithText("Restore saved read").assertIsEnabled().performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf(GitHubRecoveryRequest(13, "run", TaskRecoveryAction.CONTINUE_RUN)), actions) }
     }
 }

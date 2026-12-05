@@ -673,7 +673,21 @@ class GitHubSavedPageCapacityTest {
         assertTrue(state.hasRead(call.name, call.arguments.getValue("view_cursor").jsonPrimitive.content))
         val pending = state.pendingSavedPageDeliveries(listOf(exchange), ToolResultDeliveryProof.capture(listOf(projected)))
         assertEquals(setOf(call.callId), pending.keys)
-        assertNull(pending.getValue(call.callId))
+        // Modern receipts retain the canonical native hash even when only the
+        // compacted wrapper survives. Knowing that hash is not proof of delivery.
+        val nativeDigest = requireNotNull(original.executionReceipt).getValue("saved_view_body_sha256").jsonPrimitive.content
+        assertEquals(ToolResultDeliveryProof.digest(original.content), nativeDigest)
+        assertEquals(nativeDigest, pending.getValue(call.callId))
+        assertFalse(ToolResultDeliveryProof.digest(projected.content) == nativeDigest)
+        // Older receipts have no native hash. Their projection must still keep
+        // the obligation pending with an unknown body, even after its delivery.
+        val legacy = projected.copy(executionReceipt = JsonObject(requireNotNull(projected.executionReceipt) - "saved_view_body_sha256"))
+        val legacyExchange = AgentToolExchange(listOf(call), listOf(legacy))
+        val legacyState = GitHubReplayRecovery.State(legacyExchange.calls, legacyExchange.results)
+        val legacyPending = legacyState.pendingSavedPageDeliveries(listOf(legacyExchange), ToolResultDeliveryProof.capture(listOf(legacy)))
+        assertEquals(setOf(call.callId), legacyPending.keys)
+        assertNull(legacyPending.getValue(call.callId))
+        assertEquals(call.arguments, legacyState.restoreMissingPage(legacyPending, listOf(legacyExchange), fixture.tools)?.arguments)
         val measured = requireNotNull(original.executionReceipt).getValue("saved_view_body_bytes").jsonPrimitive.int
         val capacity = requireNotNull(GitHubSavedReadProgress.cursor(call.arguments)).bytes
         assertTrue(measured in 1..capacity)

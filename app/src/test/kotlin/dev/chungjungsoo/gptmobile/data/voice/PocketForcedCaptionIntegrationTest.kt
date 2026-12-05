@@ -64,9 +64,9 @@ class PocketForcedCaptionIntegrationTest {
             opens++
             val loaded = aligner(checkActive)
             object : PocketCaptionAlignmentEngine by loaded {
-                override fun align(text: String, samples: FloatArray, languageTag: String?, checkActive: () -> Unit): PocketCaptionAlignment {
+                override fun alignWindow(text: String, samples: FloatArray, languageTag: String?, leadingContextFrames: Int, trailingContextFrames: Int, checkActive: () -> Unit): PocketCaptionAlignment {
                     languages += languageTag
-                    return loaded.align(text, samples, languageTag, checkActive)
+                    return loaded.alignWindow(text, samples, languageTag, leadingContextFrames, trailingContextFrames, checkActive)
                 }
             }
         }

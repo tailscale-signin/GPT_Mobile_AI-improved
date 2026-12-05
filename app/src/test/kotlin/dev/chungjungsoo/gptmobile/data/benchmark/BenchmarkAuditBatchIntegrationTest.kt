@@ -64,6 +64,8 @@ class BenchmarkAuditBatchIntegrationTest {
             val frozen = checkNotNull(store.batch(batch.id))
             val plan = checkNotNull(frozen.caseManifest)
             assertEquals(50, plan.size)
+            val schemaDigests = plan.mapNotNull { it.responseSchemaJson }.map(::benchmarkHash).toSet()
+            assertTrue(schemaDigests.size > 1)
             coEvery { chats.openBenchmarkSession(any(), any(), any(), any(), any(), any(), any()) } coAnswers {
                 assertTrue(InferenceAdmission.isExclusiveBusy)
                 val profile = firstArg<PlatformV2>()
@@ -113,7 +115,16 @@ class BenchmarkAuditBatchIntegrationTest {
             assertEquals(50, completed.samples.size)
             assertEquals(plan, completed.caseManifest)
             assertTrue(completed.readiness!!.ready)
-            assertEquals(6, completed.readiness.probes.size)
+            assertEquals(schemaDigests, completed.readiness.schemaModes.keys)
+            val probesBySchema = completed.readiness.probes.groupBy { it.schemaDigest }
+            assertEquals(schemaDigests, probesBySchema.keys)
+            probesBySchema.values.forEach { probes ->
+                assertEquals(3, probes.size)
+                assertEquals(3, probes.map { it.id }.distinct().size)
+                assertTrue(probes.all { it.passed && it.state == "TERMINAL" && it.sample?.outcome == BenchmarkOutcome.PASSED })
+            }
+            val expectedSuccessfulProbes = 3 * schemaDigests.size
+            assertEquals(expectedSuccessfulProbes, completed.readiness.probes.size)
             assertEquals(BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1, completed.executionPolicy)
             val backup = Json { ignoreUnknownKeys = true }.decodeFromString<BenchmarkBackupPayload>(store.exportJson())
             val attempts = backup.attempts.filter { it.runId == completed.id }
@@ -126,7 +137,7 @@ class BenchmarkAuditBatchIntegrationTest {
             }
             assertEquals(50, backup.attempts.size)
             assertTrue(failed.samples.all { it.dispositionOnly && it.attemptId == null })
-            assertEquals(7, backup.runs.sumOf { it.readiness?.probes?.size ?: 0 })
+            assertEquals(expectedSuccessfulProbes + failed.readiness.probes.size, backup.runs.sumOf { it.readiness?.probes?.size ?: 0 })
             assertNotNull(completed.fixtureManifestHash)
         } finally {
             store.close()

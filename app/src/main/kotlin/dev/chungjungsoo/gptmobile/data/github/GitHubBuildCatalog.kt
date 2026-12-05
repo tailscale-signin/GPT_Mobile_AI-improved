@@ -207,7 +207,7 @@ class GitHubBuildCatalog(
                     header(HttpHeaders.UserAgent, "GPT-Mobile-App")
                     header("X-GitHub-Api-Version", GitHubWorkspaceClient.API_VERSION)
                     if (token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer $token")
-                    cached?.etag?.takeIf { it.isNotBlank() }?.let { header(HttpHeaders.IfNoneMatch, it) }
+                    if (!fresh) cached?.etag?.takeIf { it.isNotBlank() }?.let { header(HttpHeaders.IfNoneMatch, it) }
                 }.execute response@{ response ->
                     rateLimits.record(response.headers, response.status.value)
                     if (response.status.value == 304 && cached != null) {

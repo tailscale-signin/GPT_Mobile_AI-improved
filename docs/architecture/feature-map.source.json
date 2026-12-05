@@ -50,7 +50,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueueTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubImmutableDiffCacheTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHybridRankingTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChangeImpactTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChangeImpactTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactPreparationAdmissionTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -2837,7 +2838,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecisionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseAuthorshipTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidanceTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidanceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayTransportResumeRoutingTest.kt"
       ],
       "documents": [],
       "commands": [],

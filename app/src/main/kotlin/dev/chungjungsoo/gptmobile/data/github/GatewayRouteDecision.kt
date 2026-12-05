@@ -22,7 +22,7 @@ data class GatewayRouteDecision(
         "GATEWAY" -> "Gateway owns this ${scope.replace('_', ' ')} task using the selected model."
         "BLOCKED" -> "Gateway execution is required. ${reasonText()} No client task was started."
         "BLOCKED_PRECHECK" -> "The selected route was rejected before task dispatch. ${reasonText()}"
-        "EXISTING" -> if (reason == "SUBMISSION_UNCONFIRMED") reasonText() else "Continuing the original saved task and its model binding."
+        "EXISTING" -> if (reason in setOf("SUBMISSION_UNCONFIRMED", "BOUND_GITHUB_TRANSPORT")) reasonText() else "Continuing the original saved task and its model binding."
         "APPLICATION" -> "The app produced this report from retained evidence. No new model request was needed."
         else -> "The selected profile owns this task. ${reasonText()}"
     }
@@ -43,6 +43,7 @@ data class GatewayRouteDecision(
         "ROUTE_PRECHECK", "ROUTE_ADMISSION" -> "The required route checks have not completed."
         "ORIGINAL_BINDING_CHECK", "COMMAND_SUBMITTING" -> "Check the original request before starting another submission; remote acceptance is not confirmed."
         "BOUND_CONVERSATION" -> "The original Gateway conversation keeps its accepted route."
+        "BOUND_GITHUB_TRANSPORT" -> "Continuing the exact saved GitHub read with its accepted task, deadline and remaining allowance."
         "SUBMISSION_UNCONFIRMED" -> "The original submission is being reconciled; it must not be repeated."
         else -> reason.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() } + "."
     }

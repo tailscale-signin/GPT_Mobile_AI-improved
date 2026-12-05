@@ -407,7 +407,8 @@
     "Correct top-eight integration paths: retain exact declared symbols separately from lexical search terms for bounded reference expansion, defer optional local work while available memory is unknown, and preserve the linked benchmark repair action after profile settings change. Retain historical evidence, explicit inference policy and controlled-repeat eligibility.",
     "Stabilize the two concurrent candidate-read transport regressions by sharing their virtual test clock with MockEngine and isolating default-bounded request admission. Reproduced hosted failure 47461561764/145488215757 was a test clock race; preserve production concurrency, deadlines, fresh-read policy, branch identities and release gates. Hosted requalification remains required. Preserve concurrent unconditional fresh candidate reads and their assertion from 5eaa361e and 7302c2d9; ordinary catalog caching remains unchanged.",
     "Make saved-page note fitting terminate by halving an original-prefix code-point counter independently of the appended ellipsis. Preserve exact source receipts, replay admission limits and first-usable/original fallback; bound the regression that previously stalled when source identities could not fit.",
-    "Wait up to 30 seconds for measured RAM to meet the unchanged 8960 MiB native compiler budget after KAPT; retain numeric observations and fail on unknown or persistently insufficient capacity before dispatch."
+    "Wait up to 30 seconds for measured RAM to meet the unchanged 8960 MiB native compiler budget after KAPT; retain numeric observations and fail on unknown or persistently insufficient capacity before dispatch.",
+    "Preserve a claimed GitHub transport continuation before new Gateway admission, reconcile any original command first, and lease actual compact cached-source hydration against diagnostic export. Parent-source negative controls reproduce both races; exact-head Android qualification remains required."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
@@ -3058,7 +3059,9 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpointRoundBudgetTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderGenerationAdmissionSessionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViewsContinuationTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAdvisoryReviewRoutingTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAdvisoryReviewRoutingTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayTransportResumeRoutingTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactPreparationAdmissionTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

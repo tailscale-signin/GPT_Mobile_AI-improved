@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -26,18 +27,22 @@ internal object GitHubCompactTaskContext {
             val sha = (entry["sha"] as? JsonPrimitive)?.contentOrNull?.takeIf(blobIdentity::matches) ?: return@firstNotNullOfOrNull null
             val size = (entry["size"] as? JsonPrimitive)?.longOrNull ?: return@firstNotNullOfOrNull null
             if (size !in 1..65_536L) return@firstNotNullOfOrNull null
-            val retained = cachedBlob(sha)?.takeIf { it["sha"] == JsonPrimitive(sha) }
-            (retained?.get("content") as? JsonPrimitive)?.contentOrNull
-                ?.takeIf { it.length <= 65_536 && it.isNotBlank() }?.let { content ->
-                    val location = GitHubTaskContextBundle.requestedLine(path, query) { name ->
-                        tree?.get("truncated") != JsonPrimitive(true) &&
-                            treeEntries.none { row ->
-                                val other = (row["path"] as? JsonPrimitive)?.contentOrNull
-                                row["type"] == JsonPrimitive("blob") && other != path && other?.substringAfterLast('/') == name
-                            }
+            // Metadata preparation may suspend after the caller's initial check.
+            // Admit the actual cache read and parsing together, or retain only hints.
+            DiagnosticExportGate.prepareSource {
+                val retained = cachedBlob(sha)?.takeIf { it["sha"] == JsonPrimitive(sha) }
+                (retained?.get("content") as? JsonPrimitive)?.contentOrNull
+                    ?.takeIf { it.length <= 65_536 && it.isNotBlank() }?.let { content ->
+                        val location = GitHubTaskContextBundle.requestedLine(path, query) { name ->
+                            tree?.get("truncated") != JsonPrimitive(true) &&
+                                treeEntries.none { row ->
+                                    val other = (row["path"] as? JsonPrimitive)?.contentOrNull
+                                    row["type"] == JsonPrimitive("blob") && other != path && other?.substringAfterLast('/') == name
+                                }
+                        }
+                        sourceWindow(path, sha, query, content, location)
                     }
-                    sourceWindow(path, sha, query, content, location)
-                }
+            }
         }
         return buildJsonObject {
             put("repository", hints.getValue("repository"))

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1f9824fe870e4d639950b23c73cd30e58b797892b0ed233b6836fa00443a7c43",
+  "source_digest": "887beb1a47f16ca660ed9e55762def07a1d68756a016442627bb811de1acae80",
   "file_count": 3537,
-  "indexed_line_count": 615997,
+  "indexed_line_count": 616011,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -53,7 +53,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 292,
-      "indexed_line_count": 55073
+      "indexed_line_count": 55081
     },
     {
       "id": "agent_tools",
@@ -107,7 +107,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 398,
-      "indexed_line_count": 76692
+      "indexed_line_count": 76698
     },
     {
       "id": "research",
@@ -1572,8 +1572,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayChatSubmission.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "c0f427705a6ff58bcb465e649038695cc87412635de8c3da088d934ed05d1ace",
-      "indexed_lines": 379
+      "sha256": "878cef538f2ee1071e2eac38000147f07a51c079f01e48e6184707fba6dac7e9",
+      "indexed_lines": 387
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayEfficiency.kt",
@@ -7585,8 +7585,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecision.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "a98e1b159775cf319ac109466027acd7a1aa26754f3a71023fbd78cc75ebeb81",
-      "indexed_lines": 55
+      "sha256": "37b921229b7638afb1f7658c9904c1a31ba81b6788a69392d59094df3a54005d",
+      "indexed_lines": 56
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewaySavedWorkContract.kt",
@@ -8096,8 +8096,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "d39f78a54ed27a89b696ab3956fc5bd1eb2caffed2326629bd01ba5ff7466dbf",
-      "indexed_lines": 100
+      "sha256": "555a7d5b9b59a212278d074e520e2af38b84acdb4e283bec7d1e6f8933250b37",
+      "indexed_lines": 105
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubComparisonCoverage.kt",

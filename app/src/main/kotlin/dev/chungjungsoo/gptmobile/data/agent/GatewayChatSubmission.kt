@@ -107,7 +107,7 @@ class GatewayChatSubmission @Inject constructor(
             decision("EXISTING", "BOUND_CONVERSATION")
             return null
         }
-        if (existing == null && repair == null && context != null) {
+        if (existing == null && repair == null && (context != null || request.providerGitHubTransportCheckpoint != null)) {
             existing = retainedCommand(request, engineering.bindings(request.chatId))
         }
         if (request.stage == null && tools?.combined == null) {
@@ -117,6 +117,14 @@ class GatewayChatSubmission @Inject constructor(
             // A saved command retains ownership even when current settings disable new work.
             decision("EXISTING", if (binding.job != null) "BOUND_CONVERSATION" else "SUBMISSION_UNCONFIRMED", jobId = binding.job?.id, dispatched = binding.job?.let { true })
             return GatewayChatHandoff(binding.job != null)
+        }
+        if (request.providerGitHubTransportCheckpoint != null) {
+            check(!request.providerWaitClaimId.isNullOrBlank()) { "GITHUB_TRANSPORT_CLAIM_REQUIRED: Restore the saved read's claimed owner before continuing." }
+            // Runtime capabilities may change during a saved read wait. The
+            // claimed continuation must restore its journal, deadline and spent
+            // allowance; it cannot become a newly admitted engineering task.
+            decision("EXISTING", "BOUND_GITHUB_TRANSPORT")
+            return null
         }
         if (tools?.combined != null ||
             request.stage != null ||

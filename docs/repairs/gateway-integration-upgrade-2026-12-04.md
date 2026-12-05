@@ -48,3 +48,25 @@ Regression groups include `ProfileDiscoveryCoordinatorTest`, `ToolContractIdenti
 Required repository, Android, Gateway, Windows installer and release checks remain in force. Generated architecture, feature, diagnostic and package identities must match the submitted bytes. Release scope must enumerate the new paths and describe the remaining qualification limits. A new concurrent commit requires reconciliation and exact-head verification before merge; a successful run on an earlier head is retained as historical evidence.
 
 No live provider answer-quality, token-saving percentage, physical handset performance, VRAM measurement or installed Windows-to-phone scenario is inferred from source changes or host regressions. The new controls expose missing evidence rather than substituting issue state or UI color. Publication is complete only after the main-revision release pipeline verifies its tags, signed artifacts, digests and source attestations.
+
+## Concurrent diagnostic recovery integration
+
+The integrated candidate preserves the diagnostic audit and durable GitHub read
+recovery from `cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a`. Two independently reproduced
+integration defects were corrected before renewed hosted qualification.
+
+- A claimed transport wake reconciles any original Gateway command, then restores
+  its accepted client read. A newly available Gateway cannot convert that wake
+  into a new engineering job or replace its journal, deadline or spent allowances.
+  Four actual-boundary tests pass; unchanged parent source fails three controls,
+  including the attempted new submission, while a fresh eligible request passes.
+- Compact cached-source hydration and source-window parsing acquire the shared
+  preparation lease. Metadata and path hints remain available when an export or
+  occupied capacity prevents hydration. The old source reproduces the export
+  interleaving race. Thirteen focused JUnit cases pass at both one-permit and
+  two-permit heap configurations, including cancellation and nested lease reuse.
+
+These portable tests execute the changed production boundaries with named
+peripheral fixtures. They do not replace full Android, Room, coordinator, device
+or release qualification. The current-head hosted checks and subsequent main
+publication checks remain required.

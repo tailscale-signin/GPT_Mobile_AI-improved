@@ -166,6 +166,12 @@
       "sourceSha": "562f08cc8284d0590e831e99f957e9bb32249f0e",
       "details": "Preserved the concurrent byte-for-byte embedded compiler-probe correction. Independently reproduced the old parity failure, then verified the incoming source blob 6d5c969492f1ff36c40c3c2c2eda9f8720eae249 with 63 focused workspace-profile, delivery and memory tests. Refreshed source inventories and the Gateway package manifest bound to 562f08cc.",
       "verificationBoundary": "Focused host regressions and package identities. Full current-head hosted qualification remains required."
+    },
+    {
+      "state": "CONCURRENT_DIAGNOSTIC_RECOVERY_INTEGRATION_REPAIRED",
+      "sourceSha": "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
+      "details": "Preserved the complete concurrent diagnostic audit and durable transport recovery. Prevent a claimed client read from becoming a new Gateway job when capabilities change, after reconciling any retained command. Lease compact cached-source hydration and parsing so export admission cannot be bypassed by a stale preparation snapshot. Independent reviews found no further concrete checkpoint, budget, source-revision or heap-ownership defect.",
+      "verificationBoundary": "Actual production boundaries and repository JUnit tests with explicitly named peripheral host fixtures. Full Android/Room/coordinator and hosted release qualification remain required."
     }
   ],
   "validation": [
@@ -264,6 +270,47 @@
       "skipped": 7,
       "failed": 0,
       "status": "PASS"
+    },
+    {
+      "kind": "CLAIMED_GITHUB_TRANSPORT_ROUTE_REGRESSIONS",
+      "scope": "Actual GatewayChatSubmission, route policy/receipt and checkpoint code with the repository MockK test source; peripheral Android/data repository boundaries are fixtures.",
+      "tests": 4,
+      "passed": 4,
+      "skipped": 0,
+      "status": "PASS",
+      "negativeControl": {
+        "sourceSha": "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
+        "expectedFailures": 3,
+        "passingFreshRequestControl": 1
+      }
+    },
+    {
+      "kind": "COMPACT_HYDRATION_ADMISSION_REGRESSIONS",
+      "scope": "Actual compact hydration, diagnostic export and Java heap gate production code with five new regression cases and eight existing gate cases; metadata/DTO/hash/line-splitting boundaries are host fixtures.",
+      "uniqueTests": 13,
+      "heapConfigurations": [
+        "256 MiB: one preparation permit",
+        "768 MiB: two preparation permits"
+      ],
+      "passedPerConfiguration": 13,
+      "skipped": 0,
+      "status": "PASS",
+      "negativeControl": {
+        "sourceSha": "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
+        "raceReproduced": true,
+        "expectedSourceLoads": 0,
+        "observedSourceLoads": 1
+      }
+    },
+    {
+      "kind": "CONCURRENT_RECOVERY_INTEGRATION_CANONICAL_HOST",
+      "scope": "validate-local.sh fast after preserving cd37 and integrating both independently reproduced recovery/admission fixes, with generated references and diagnostic inventory refreshed.",
+      "tests": 1213,
+      "passed": 1206,
+      "skipped": 7,
+      "failed": 0,
+      "status": "PASS",
+      "boundary": "Host scripts, metadata, source identities, policy, regex and resources; current-head Android/Room/Windows/runtime checks remain required."
     }
   ],
   "publication": {

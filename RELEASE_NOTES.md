@@ -6,6 +6,8 @@
 - Produce incident-scoped source analysis without claiming complete PR coverage. Restore the exact next authorized action before tool-schema fitting and preserve separate call, context, result-byte and final-answer allowances.
 - Persist typed GitHub transport waits with exact read receipts, original deadlines, spent round/output allowances and a single durable wake owner. Revalidate authority and the complete result journal before resuming; display GitHub connection waits separately from provider quotas. Exact saved reads can proceed during a model quota pause, while subsequent generation still checks the original provider gate.
 - Coordinate diagnostic export, optional repository hydration and background warmup through shared heap admission. Retain interrupted index checkpoints and prioritize relevant incident sources.
+- Keep a claimed GitHub read on its original task when Gateway capabilities change during a wait. Reconcile any original accepted or uncertain command before resuming; preserve its journal, deadline and remaining allowances.
+- Admit compact cached-source loading and parsing through the shared preparation lease. A diagnostic export that wins admission keeps compact metadata hints available while deferring source hydration.
 - Enlarge progressing saved-page reads only through issued cursors that fit the admitted context. Reject source requests with unusable result-byte capacity before network dispatch, and continue CI verification through actual observed run/job prerequisites.
 - Preserve output authorship, version-bound repair verification, benchmark admission corrections and honest physical-device qualification boundaries.
 

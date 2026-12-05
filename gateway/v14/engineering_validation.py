@@ -36,14 +36,29 @@ def cancellation_scope(cancel, deadline=None):
         _validation_deadline.reset(deadline_token)
 
 
+def _checkout_relative_parts(relative, *, allow_trailing_separator=False):
+    """Parse a portable repository-relative path before joining it to a checkout."""
+    if (not isinstance(relative, str) or not relative or '\\0' in relative
+            or relative.startswith(('/', '\\\\')) or '\\\\' in relative or ':' in relative):
+        return None
+    candidate = relative[:-1] if allow_trailing_separator and relative.endswith('/') else relative
+    parts = candidate.split('/')
+    if not candidate or any(part in {'', '.', '..'} for part in parts):
+        return None
+    for part in parts:
+        normalized = part.rstrip(' .')
+        if not normalized or normalized in {'.', '..'} or normalized.casefold() == '.git':
+            return None
+    return parts
+
 def _report_path(checkout, relative):
     """A report names one file in the disposable checkout, never a linked target."""
     root = Path(checkout).resolve()
-    if (not isinstance(relative, str) or not relative or Path(relative).is_absolute() or '\\' in relative
-            or any(part in {'', '.', '..', '.git'} for part in relative.split('/'))):
+    parts = _checkout_relative_parts(relative)
+    if parts is None:
         raise ValueError('Unsafe acceptance report path')
     path = root
-    for part in relative.split('/'):
+    for part in parts:
         path /= part
         # Reject symlink ancestors even when they point back inside the checkout:
         # removing the declared output must never remove another named file.
@@ -52,7 +67,6 @@ def _report_path(checkout, relative):
     if not path.resolve().is_relative_to(root):
         raise ValueError('Acceptance report escaped the isolated checkout')
     return path
-
 
 def prepare_behavior_reports(coverage, checkout):
     """Invalidate declared outputs before their command, including tracked reports."""
@@ -290,7 +304,7 @@ def validate_policy_entry(policy, *, allow_unprepared_image=False):
     for item in coverage:
         if not isinstance(item, dict) or set(item) != {'requirement_id', 'case_id', 'command_index', 'scope', 'report_path'} or item['scope'] != 'behavior' or type(item['command_index']) is not int or not 0 <= item['command_index'] < len(commands) or any(not isinstance(item[key], str) or not 1 <= len(item[key]) <= 200 for key in ('requirement_id', 'case_id', 'report_path')):
             raise ValueError('Host acceptance coverage must identify an exact behavior case and approved command')
-        if Path(item['report_path']).is_absolute() or any(part in {'', '.', '..', '.git'} for part in item['report_path'].split('/')) or '\\' in item['report_path']:
+        if _checkout_relative_parts(item['report_path']) is None:
             raise ValueError('Acceptance report must be a bounded checkout-relative path')
     from v14.engineering_release_checks import contract
     contract(policy.get('post_merge'), len(commands))
@@ -360,8 +374,9 @@ def materialize_checkout(job, mirror, changes, root, cancel):
             # archive cannot defer expansion/member admission until getmembers ends.
             if len(members) >= MAX_SOURCE_MEMBERS or expanded_bytes > MAX_SOURCE_EXPANDED_BYTES:
                 raise ValueError('Expanded repository exceeds the validation budget')
-            path = Path(member.name)
-            if path.is_absolute() or '..' in path.parts or '.git' in path.parts or not (member.isfile() or member.isdir()):
+            is_directory = member.isdir()
+            parts = _checkout_relative_parts(member.name, allow_trailing_separator=is_directory)
+            if parts is None or not (member.isfile() or is_directory):
                 raise ValueError('Validation archive contains an unsafe path or link')
             members.append(member)
         def admitted_members():
@@ -370,10 +385,10 @@ def materialize_checkout(job, mirror, changes, root, cancel):
                 yield member
         source.extractall(checkout, members=admitted_members(), filter='data')
     for change in changes:
-        path = Path(change['path'])
-        if path.is_absolute() or '..' in path.parts or '.git' in path.parts:
+        parts = _checkout_relative_parts(change['path'])
+        if parts is None:
             raise ValueError('Unsafe patch path')
-        target = checkout / path
+        target = checkout.joinpath(*parts)
         if change['content'] is None:
             target.unlink()
         else:

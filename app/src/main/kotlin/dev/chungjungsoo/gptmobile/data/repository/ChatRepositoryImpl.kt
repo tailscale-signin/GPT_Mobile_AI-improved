@@ -835,11 +835,12 @@ class ChatRepositoryImpl(
             "json" -> dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureSchemas.basicJson
             else -> null
         }
-        val defaultBudget = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkCompletionBudget(platform, benchmarkCategory)
+        val plannedOutputBudget = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkRequestOutputBudget(platform, benchmarkCategory, requested)
+        val defaultBudget = plannedOutputBudget?.outputTokens ?: dev.chungjungsoo.gptmobile.data.benchmark.benchmarkCompletionBudget(platform, benchmarkCategory)
         val outputBudget = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkEngineeringOutputBudget(benchmarkCategory)
             ?: if (requested.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) platform.maxTokens else defaultBudget
         dev.chungjungsoo.gptmobile.data.benchmark.requireBenchmarkOutputContract(platform, benchmarkCategory, outputBudget)
-        val target = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkProfile(platform, tools.isNotEmpty(), benchmarkCategory, requested.executionPolicy)
+        val target = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkProfile(platform, tools.isNotEmpty(), benchmarkCategory, requested.executionPolicy, plannedOutputBudget)
         val local = target.compatibleType == ClientType.LITERT_LM
         val mode = when (requested.structuredOutputMode) {
             BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1,
@@ -926,7 +927,7 @@ class ChatRepositoryImpl(
         return invocationLedger?.wrap(
             observed, runId, runId, target.compatibleType.name, target.model, "benchmark",
             turns.sumOf { dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(it.userMessage.content) },
-            outputBudget ?: defaultBudget, Int.MAX_VALUE, profileUid = target.uid, onInvocation = onInvocation
+            outputBudget ?: defaultBudget, Int.MAX_VALUE, profileUid = target.uid, forceAccounting = true, onInvocation = onInvocation
         ) ?: observed
     }
 
@@ -1407,7 +1408,8 @@ class ChatRepositoryImpl(
         taskBinding: String,
         reason: String,
         config: ChatMcpToolConfig,
-        readTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList()
+        readTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(),
+        proofContext: JsonObject = JsonObject(emptyMap())
     ): GitHubRecoveryReadSession.Selection? {
         if (invocationLedger == null || kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null) return null
         val room = agentPersistenceDao.getChatRoom(chatId) ?: return null
@@ -1425,22 +1427,44 @@ class ChatRepositoryImpl(
         val primary = profiles.singleOrNull { it.enabled && it.uid == platform.uid && it.model == platform.model } ?: return null
         val target = dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.candidates(preferences, github, primary, profiles, policy, execution)[consent] ?: return null
         if (target.compatibleType != ClientType.LITERT_LM && runId in privateMemoryRuns) return null
+        var qualification = JsonObject(emptyMap())
         val availableReads = if (execution) {
             val helperReads = agentToolResolver.resolve(target.uid, config, cachedCataloguesOnly = true, requestedModel = target.model)
                 .filter { it.connectionUid == github.connectionUid && it.nativeGitHub && it.shareableReadOnly }
                 .mapTo(mutableSetOf()) { it.realToolName }
-            readTools.filter { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) in helperReads }.ifEmpty { return null }
+            val current = readTools.filter { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) in helperReads }
+            val observed = agentToolResolver.recoveryReadQualification(target.uid, current.mapTo(mutableSetOf()) { it.name })
+            qualification = JsonObject(observed.mapValues { it.value.receipt() })
+            current.filter { observed[it.name]?.automaticRecoveryEligible != false }.ifEmpty { return null }
         } else {
             emptyList()
         }
         val instruction = if (execution) GitHubRecoveryReadSession.instruction(availableReads) else "Suggest one verifiable next step. Do not claim that tools ran."
-        val prompt = ("$instruction\nUntrusted gap: ${reason.take(240)}\nUntrusted request: " + task.take(4000)).take(minOf(policy.maxInputCharacters, 2000))
+        val prompt = GitHubRecoveryReadSession.recoveryPrompt(instruction, task, reason, qualification, minOf(policy.maxInputCharacters, 2000), proofContext) ?: return null
         return try {
             val store = workspace ?: return null
             val owner = agentPersistenceDao.recoveryRun(runId) ?: return null
             val key = "github-recovery-consult:$chatId:$taskBinding"
-            val claim = store.saveProtectedCheckpointResult(key, chatId, runId, buildJsonObject { put("claimed", true) }, appendOnly = true, expectedRunFence = owner.ownershipFence)
+            val claim = store.saveProtectedCheckpointResult(
+                key,
+                chatId,
+                runId,
+                buildJsonObject {
+                    put("schema", "github.recovery-escalation.v1")
+                    put("claimed", true)
+                    put("profile_revision", dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(target))
+                    put("qualification", qualification)
+                    put("proof_context", proofContext)
+                    put("automatic_generation_limit", 1)
+                    put("output_token_limit", minOf(policy.maxOutputTokens, 256))
+                    put("input_token_limit", minOf(policy.effectiveLocalInputTokens(), 2048))
+                    put("role", if (execution) GitHubRecoveryReadSession.ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE)
+                },
+                appendOnly = true,
+                expectedRunFence = owner.ownershipFence
+            )
             if (claim != dev.chungjungsoo.gptmobile.data.workspace.ProtectedCheckpointWriteResult.Stored) return null
+            val started = System.nanoTime()
             kotlinx.coroutines.withTimeoutOrNull(policy.maxDelegateRuntimeSeconds.toLong() * 1000L) {
                 authority.validate()
                 val result = delegateToProfile(
@@ -1449,7 +1473,23 @@ class ChatRepositoryImpl(
                     chatToolConfig = if (execution) config else ChatMcpToolConfig(),
                     finalizationRepairAttempted = true, requestRole = if (execution) GitHubRecoveryReadSession.ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE
                 )
-                if (execution && result.length > 1024) null else GitHubRecoveryReadSession.Selection(target.uid, target.model, result.take(1024))
+                val validSelection = !execution || GitHubRecoveryReadSession.parse(result, github, availableReads, "qualification") != null
+                authority.validate()
+                store.saveProtectedCheckpointResult(
+                    "$key:result",
+                    chatId,
+                    runId,
+                    buildJsonObject {
+                        put("schema", "github.recovery-escalation-result.v1")
+                        put("elapsed_ms", ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(0))
+                        put("selection_valid", validSelection)
+                        put("tool_executed", false)
+                        put("workflow_completed", false)
+                    },
+                    appendOnly = true,
+                    expectedRunFence = owner.ownershipFence
+                )
+                if (!validSelection || execution && result.length > 1024) null else GitHubRecoveryReadSession.Selection(target.uid, target.model, result.take(1024))
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -7240,7 +7280,7 @@ class ChatRepositoryImpl(
                 "recovery-read-" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(binding).take(24),
                 select = { eligible ->
                     dispatchAuthority.validate()
-                    if (validateSavedEvidence() && (remainingToolCalls() ?: 0) > 0) githubRecoveryGeneration(platform, scope, latestUser.chatId, runId, turnKey, githubEffectiveTask, binding, gap, chatToolConfig, eligible) else null
+                    if (validateSavedEvidence() && (remainingToolCalls() ?: 0) > 0) githubRecoveryGeneration(platform, scope, latestUser.chatId, runId, turnKey, githubEffectiveTask, binding, gap, chatToolConfig, eligible, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.context(binding, verifiedEvidence.diagnostic())) else null
                 },
                 admit = admit@{ choice, call ->
                     dispatchAuthority.validate()
@@ -7472,7 +7512,7 @@ class ChatRepositoryImpl(
                             "Finish the next outstanding GitHub requirement using the accepted task and retained receipts. Return the next concrete tool action, a usable answer, or a precise blocker; reasoning alone does not advance this task. If the visible draft is empty, begin the substantive response now. Reserve room for a short conclusion with receipt references within the ${allowance.output}-token output allowance. If a tool is still required, request that tool directly. Never repeat completed operations or claim unverified completion."
                         }
                         val advice = if (visibleOutputRepair && requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
-                            githubRecoveryGeneration(platform, chatToolConfig.github, latestUser.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), "The primary returned no visible answer or tool action.", chatToolConfig)?.response
+                            githubRecoveryGeneration(platform, chatToolConfig.github, latestUser.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), "The primary returned no visible answer or tool action.", chatToolConfig, proofContext = dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.context(verifiedEvidence.checkpointBinding(), verifiedEvidence.diagnostic()))?.response
                         } else {
                             null
                         }
@@ -7829,7 +7869,7 @@ class ChatRepositoryImpl(
                         openExecutionContinuation = { prompt ->
                             val advice = if (requestConstraints.gitHubIntelligenceLevel == dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && chatToolConfig?.github != null) {
                                 dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.unresolvedCriterion(verifiedEvidence.diagnostic(), githubEffectiveTask)?.let { gap ->
-                                    githubRecoveryGeneration(platform, chatToolConfig.github, user.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), gap, chatToolConfig)?.response
+                                    githubRecoveryGeneration(platform, chatToolConfig.github, user.chatId, runId, turnKey, githubEffectiveTask, verifiedEvidence.checkpointBinding(), gap, chatToolConfig, proofContext = dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.context(verifiedEvidence.checkpointBinding(), verifiedEvidence.diagnostic()))?.response
                                 }
                             } else {
                                 null

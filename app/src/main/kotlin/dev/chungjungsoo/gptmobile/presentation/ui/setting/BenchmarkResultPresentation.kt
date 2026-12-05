@@ -13,12 +13,10 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueueItem
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreRow
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStopOrigin
-import dev.chungjungsoo.gptmobile.data.benchmark.DynamicScoreEngine
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkCleanupMemoryTrend
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkCoverage
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkDiagnosticScenarioSummary
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIntelligenceSummary
-import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkMetricResults
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkPerformanceSummary
 import dev.chungjungsoo.gptmobile.data.benchmark.primaryFailure
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -62,15 +60,13 @@ internal fun benchmarkResultPresentations(
     profiles: List<PlatformV2>,
     runs: List<BenchmarkRun>,
     batches: List<BenchmarkBatch>,
-    rows: List<BenchmarkScoreRow>
+    rows: List<BenchmarkScoreRow>,
+    cache: BenchmarkPresentationCache = BenchmarkPresentationCache()
 ): List<BenchmarkResultPresentation> = BenchmarkMode.entries.filter { it !in setOf(BenchmarkMode.DELEGATION, BenchmarkMode.AGENT, BenchmarkMode.APP_AUDIT) }.flatMap { mode ->
     val relevantRuns = runs.filter { it.mode == mode }
     val queueEntries = batches.filter { it.mode == mode }.flatMap { batch -> batch.items.map { Triple(it.startedAt ?: batch.createdAt, it, batch.executionPolicy) } }
     val runById = relevantRuns.associateBy { it.id }
-    val attemptScores = mutableMapOf<String, BenchmarkScoreRow?>()
-    fun singleAttemptScore(run: BenchmarkRun): BenchmarkScoreRow? = attemptScores.getOrPut(run.id) {
-        DynamicScoreEngine.snapshot(listOf(run), 0, run.startedAt).rows.singleOrNull()
-    }
+    fun singleAttemptScore(run: BenchmarkRun): BenchmarkScoreRow? = cache.score(run)
     val relevantRows = rows.filter { it.cohort.startsWith(mode.name + "|") }
     val ids = (profiles.map { it.uid } + relevantRuns.map { it.profileUid } + queueEntries.map { it.second.profile.uid }).distinct()
     fun scoreTime(row: BenchmarkScoreRow) = row.sourceRunIds.mapNotNull { runById[it]?.startedAt }.maxOrNull() ?: 0L
@@ -91,7 +87,7 @@ internal fun benchmarkResultPresentations(
             val retained = currentRows.firstOrNull { it.latestAttemptRunId == run?.id }
                 ?: currentRows.filter { it.revision == (run?.configKey ?: queue?.configKey) }.maxByOrNull(::scoreTime)
                 ?: currentRows.maxByOrNull(::scoreTime)
-            val historicalVerified = policyRuns.sortedByDescending { it.startedAt }
+            val historicalVerified = policyRuns.filter { it.mode == BenchmarkMode.FULL && it.finished && !it.canceled && it.stoppedReason == null && it.samples.size == it.plannedTrials }.sortedByDescending { it.startedAt }
                 .firstNotNullOfOrNull { candidate -> singleAttemptScore(candidate)?.takeIf { it.verified } }
             val verified = (currentRows.filter { it.verified } + listOfNotNull(historicalVerified)).maxByOrNull(::scoreTime)
             // Current-attempt qualification never comes from a retained older score.
@@ -99,7 +95,7 @@ internal fun benchmarkResultPresentations(
             BenchmarkResultPresentation(
                 uid,
                 profiles.firstOrNull { it.uid == uid }?.name ?: run?.profileName ?: queue?.profile?.name ?: "Retained profile",
-                mode, run, queue, attemptScore, run?.let { benchmarkMetricResults(listOf(it)) }.orEmpty(), retained, verified,
+                mode, run, queue, attemptScore, run?.let(cache::metrics).orEmpty(), retained, verified,
                 verified?.let(::scoreTime)?.takeIf { it > 0 }, executionPolicy = policy,
                 performance = run?.let { benchmarkPerformanceSummary(it, runs) }
             )

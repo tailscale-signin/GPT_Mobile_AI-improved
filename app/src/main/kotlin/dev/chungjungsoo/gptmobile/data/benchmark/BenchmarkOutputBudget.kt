@@ -1,0 +1,146 @@
+package dev.chungjungsoo.gptmobile.data.benchmark
+
+import dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+
+internal const val BENCHMARK_OUTPUT_FIXED_POLICY = "benchmark-output-fixed-v1"
+internal const val BENCHMARK_VISIBLE_ANSWER_POLICY = "benchmark-visible-answer-v2"
+internal const val BENCHMARK_OUTPUT_BUDGET_EXHAUSTED = "OUTPUT_BUDGET_EXHAUSTED"
+internal const val BENCHMARK_VISIBLE_READINESS = "workload:visible-answer"
+internal const val BENCHMARK_ENGINEERING_READINESS = "workload:engineering-chain"
+
+/** An explicit planning envelope, never a tokenizer measurement or a claim that reasoning was disabled. */
+@Serializable
+data class BenchmarkOutputBudgetDecision(
+    val policy: String,
+    val category: String,
+    val outputTokens: Int,
+    val visibleAnswerReserveTokens: Int,
+    val reasoningReserveTokens: Int,
+    val ceilingTokens: Int,
+    val binding: String,
+    val source: String,
+    val reasoningMandatory: Boolean? = null,
+    val advertisedReasoningEfforts: List<String> = emptyList(),
+    val catalogObservedAtMillis: Long? = null,
+    val previousOutputTokens: Int? = null,
+    val sourceProbeId: String? = null,
+    val estimateBasis: String = "English fixture maximum 220 words; conservative four-token-per-word planning envelope, not measured tokens"
+) {
+    val feasible: Boolean get() = outputTokens >= visibleAnswerReserveTokens && outputTokens <= ceilingTokens
+}
+
+internal fun benchmarkOutputBudgetPolicy(suiteVersion: Int): String =
+    if (suiteVersion >= 16) BENCHMARK_VISIBLE_ANSWER_POLICY else BENCHMARK_OUTPUT_FIXED_POLICY
+
+/** Use the existing application default as the unknown-route ceiling; explicit limits can only reduce it. */
+internal fun benchmarkOutputBudget(profile: PlatformV2, category: String, policy: String): BenchmarkOutputBudgetDecision? {
+    if (policy != BENCHMARK_VISIBLE_ANSWER_POLICY || category != "speed") return null
+    val limits = OpenRouterCatalogLimits.forRequest(profile.compatibleType.name, profile.apiUrl, profile.model.removeSuffix(":batch"), profile.openRouterRouting)
+    val visible = 220 * 4
+    val configuredProviderCap = profile.openRouterRouting?.takeIf { profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.OPENROUTER }?.let { raw ->
+        runCatching { ((Json.parseToJsonElement(raw) as? JsonObject)?.get("max_tokens") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } }.getOrNull()
+    }
+    val ceiling = minOf(
+        EffectiveOutputAllowance.DEFAULT_TOKENS.toInt(),
+        profile.maxTokens?.takeIf { it > 0 } ?: Int.MAX_VALUE,
+        configuredProviderCap ?: Int.MAX_VALUE,
+        limits?.output?.takeIf { it > 0 } ?: Int.MAX_VALUE
+    )
+    // Mandatory reasoning gets an explicit initial reserve. Unknown control support is
+    // qualified with a separate canary; a boolean profile preference is not compliance.
+    val reasoning = if (limits?.reasoningMandatory == true) minOf(visible, (ceiling - visible).coerceAtLeast(0)) else 0
+    val binding = benchmarkHash(listOf(policy, profile.compatibleType.name, profile.model, profile.apiUrl, profile.openRouterRouting, profile.maxTokens, profile.reasoning, limits?.context, limits?.output, limits?.reasoningMandatory, limits?.reasoningEfforts?.sorted()).joinToString("\u0000"))
+    return BenchmarkOutputBudgetDecision(
+        policy, category, minOf(maxOf(benchmarkCompletionBudget(profile, category), visible + reasoning), ceiling), visible, reasoning, ceiling, binding,
+        if (reasoning > 0) "visible-envelope-and-advertised-mandatory-reasoning" else "visible-envelope-requires-workload-canary",
+        limits?.reasoningMandatory, limits?.reasoningEfforts?.sorted().orEmpty(), limits?.observedAtMillis
+    )
+}
+
+/** Revalidate a retained plan against current model/route/limits before every physical session. */
+internal fun benchmarkRequestOutputBudget(profile: PlatformV2, category: String, request: BenchmarkRequestContext): BenchmarkOutputBudgetDecision? {
+    if (request.executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) return null
+    val current = benchmarkOutputBudget(profile, category, request.outputBudgetPolicy) ?: return null
+    val retained = request.outputBudget ?: current
+    if (retained.policy != current.policy ||
+        retained.category != current.category ||
+        retained.binding != current.binding ||
+        retained.ceilingTokens != current.ceilingTokens ||
+        retained.visibleAnswerReserveTokens != current.visibleAnswerReserveTokens ||
+        retained.outputTokens !in current.outputTokens..current.ceilingTokens
+    ) {
+        throw BenchmarkProviderFailureException("The benchmark output budget no longer matches this model, route or limit. Run fresh workload qualification.", "BENCHMARK_OUTPUT_BUDGET_IDENTITY_CHANGED")
+    }
+    if (!retained.feasible) throw BenchmarkUnsupportedConfigurationException("The configured output ceiling cannot reserve the visible answer required by this workload. Increase the explicit limit or choose a compatible profile; no generation was sent.")
+    return retained
+}
+
+/** One fresh readiness attempt may use measured reasoning debt; it never replaces the failed probe. */
+internal fun benchmarkObservedOutputBudget(current: BenchmarkOutputBudgetDecision, probe: BenchmarkSample): BenchmarkOutputBudgetDecision? {
+    if (current.policy != BENCHMARK_VISIBLE_ANSWER_POLICY || current.previousOutputTokens != null || !probe.remoteOutputBudgetRetired()) return null
+    val reasoning = probe.reasoningTokens?.takeIf { it > 0 && probe.reasoningTokenConfidence == "final_reported" } ?: return null
+    val required = reasoning.toLong() + current.visibleAnswerReserveTokens
+    if (required > current.ceilingTokens || required <= current.outputTokens) return null
+    val candidate = required.toInt()
+    return current.copy(
+        outputTokens = candidate,
+        reasoningReserveTokens = reasoning,
+        source = "reported-reasoning-plus-visible-envelope",
+        previousOutputTokens = current.outputTokens,
+        sourceProbeId = probe.attemptId ?: probe.testId
+    )
+}
+
+internal fun benchmarkOutputBudgetFailure(finishReason: String?, visibleCharacters: Int, reasoningTokens: Int?, outputTokens: Int?): BenchmarkFailure? {
+    if (finishReason?.lowercase() !in setOf("length", "max_tokens", "output_limit")) return null
+    val visible = if (visibleCharacters > 0) "The visible answer is incomplete." else "No visible answer was returned."
+    val usage = reasoningTokens?.takeIf { it >= 0 }?.let { " The provider reported $it reasoning tokens${outputTokens?.takeIf { count -> count >= 0 }?.let { count -> " out of $count output tokens" }.orEmpty()}." }.orEmpty()
+    return BenchmarkFailure(
+        BENCHMARK_OUTPUT_BUDGET_EXHAUSTED,
+        "generation",
+        "The benchmark request exhausted its output allowance. $visible$usage This attempt is retained; no automatic continuation is scheduled. Run again after qualifying the output budget.",
+        owner = "request",
+        scope = "request",
+        failureScope = BenchmarkFailureScope.REQUEST,
+        retryable = false,
+        providerFailureDetails = buildJsonObject {
+            put("visible_output", visibleCharacters > 0)
+            put("continuation_scheduled", false)
+            reasoningTokens?.takeIf { it >= 0 }?.let { put("reported_reasoning_tokens", it) }
+            outputTokens?.takeIf { it >= 0 }?.let { put("reported_output_tokens", it) }
+        }
+    )
+}
+
+/** Terminal provider output, not merely a cancelled coroutine, releases an independent remote case. */
+internal fun BenchmarkSample.remoteOutputBudgetRetired(): Boolean =
+    outcome in setOf(BenchmarkOutcome.PARTIAL, BenchmarkOutcome.ERROR, BenchmarkOutcome.FAILED) &&
+        failure?.owner != "user" &&
+        (
+            (failure?.code ?: failureCategory) == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED ||
+                (failure?.code ?: failureCategory) in setOf("NO_VISIBLE_ANSWER", "OUTPUT_LIMIT", "MODEL_QUALITY") &&
+                finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit")
+            ) &&
+        terminalReceived == true &&
+        requestDispatched == true &&
+        requestAdmitted != false &&
+        providerHttpStatus in 200..299 &&
+        cleanupReceipt == "not_required" &&
+        runtimeCleanup == null &&
+        runtimeExecutions.isEmpty() &&
+        reconnectAttempts == 0 &&
+        rounds.none { it.reasoningControlsTruncated } &&
+        rounds.flatMap { it.reasoningControls }.mapNotNull { it.physicalAttemptIdHash }.distinct().size <= 1 &&
+        gatewayJobIdHash == null &&
+        toolCalls == 0 &&
+        failure?.providerFailureDetails?.get("requires_reconciliation") != JsonPrimitive(true) &&
+        failure?.providerFailureDetails?.get("remote_acceptance") != JsonPrimitive("UNKNOWN")

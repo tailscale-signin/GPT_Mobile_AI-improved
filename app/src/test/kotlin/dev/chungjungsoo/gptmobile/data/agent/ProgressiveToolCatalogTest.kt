@@ -23,6 +23,82 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProgressiveToolCatalogTest {
+    @Test fun productionRunnerReportsRejectedProposalsWithoutInventingPhysicalExecution() = runTest {
+        val definition = AgentToolDefinition(
+            "reader",
+            "Read",
+            buildJsonObject {
+                put("type", "object")
+                put("required", JsonArray(listOf(JsonPrimitive("action"))))
+                put("properties", buildJsonObject { put("action", buildJsonObject { put("enum", JsonArray(listOf(JsonPrimitive("read")))) }) })
+            }
+        )
+        var executions = 0
+        val tool = object : AgentTool {
+            override val definition = definition
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                return AgentToolResult(callId, ToolResultContent.Text("source"), false)
+            }
+        }
+        val observed = mutableListOf<Pair<JsonObject, AgentToolResult>>()
+        val catalog = ProgressiveToolCatalog(listOf(definition), "reader", onInvocation = { name, arguments, result ->
+            assertEquals("reader", name)
+            observed += arguments to result
+        })
+        var round = 0
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                if (round++ == 0) emit(ProviderEvent.ToolCall("invalid", "reader", JsonObject(emptyMap()))) else emit(ProviderEvent.TextDelta("No read was dispatched."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        AgentRunner(healthCatalog = catalog).run(session, listOf(tool)).toList()
+        assertEquals(0, executions)
+        assertEquals(JsonObject(emptyMap()), observed.single().first)
+        assertTrue(observed.single().second.isError)
+        assertFalse(observed.single().second.dispatched)
+    }
+
+    @Test fun historicalFailureGuidanceExpiresAndCannotFollowAChangedContractOrGrantAccess() = runTest {
+        val source = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val hidden = source.copy(name = "github_pr__hidden", modelVisible = false)
+        val lesson = dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledge.Lesson(
+            "bound-contract",
+            "list",
+            dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledge.Remedy.REPAIR_ARGUMENTS,
+            2,
+            System.currentTimeMillis()
+        )
+        val catalog = ProgressiveToolCatalog(
+            listOf(source, hidden),
+            "list pull requests",
+            githubMode = true,
+            historicalFailureGuidance = mapOf(source.name to listOf(lesson.receipt(System.currentTimeMillis())), hidden.name to listOf(lesson.receipt(System.currentTimeMillis())))
+        )
+        suspend fun rows(current: ProgressiveToolCatalog = catalog): List<JsonObject> = (
+            current.execute(
+                "lookup",
+                buildJsonObject {
+                    put("query", "github pull requests")
+                    put("catalog_only", true)
+                }
+            ).content as ToolResultContent.Json
+            ).value.jsonObject.getValue("available_next_round").jsonArray.map { it.jsonObject }
+        val before = rows()
+        assertEquals(listOf(source.name), before.map { it.getValue("name").jsonPrimitive.content })
+        assertTrue(before.single().containsKey("recent_failure_guidance"))
+        val properties = source.inputSchema.getValue("properties").jsonObject
+        val changedProperties = JsonObject(properties + ("contract_revision" to buildJsonObject { put("const", 2) }))
+        val changed = source.copy(inputSchema = JsonObject(source.inputSchema + ("properties" to changedProperties)))
+        catalog.bindExecutionContracts(listOf(changed))
+        assertFalse(rows().single().containsKey("recent_failure_guidance"))
+        assertTrue(catalog.selected(emptyList()).isEmpty())
+        val expired = lesson.copy(lastAt = System.currentTimeMillis() - dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledge.MAX_AGE_MS)
+        val old = ProgressiveToolCatalog(listOf(source), "list pull requests", githubMode = true, historicalFailureGuidance = mapOf(source.name to listOf(expired.receipt(System.currentTimeMillis()))))
+        assertFalse(rows(old).single().containsKey("recent_failure_guidance"))
+    }
+
     @Test fun explicitPullDiscoveryCanRepeatTaskTextWithoutOpeningConnections() = runTest {
         val query = "github pull requests list branches commits diff analysis"
         val source = GitHubOperationTool.definition("github_pr", "github_pr__selected")

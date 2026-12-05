@@ -509,6 +509,102 @@ class ProfileToolRegistryTest {
         assertEquals(3, discoveries)
     }
 
+    @Test fun failureKnowledgeSurvivesRestartWithoutCountingPrechecksAsExecution() = runBlocking {
+        val entry = tool("ci").copy(
+            input = buildJsonObject {
+                put("type", "object")
+                put(
+                    "properties",
+                    buildJsonObject {
+                        put(
+                            "action",
+                            buildJsonObject {
+                                put("type", "string")
+                                put("enum", kotlinx.serialization.json.JsonArray(listOf("jobs", "logs").map(::JsonPrimitive)))
+                            }
+                        )
+                    }
+                )
+            }
+        )
+        save(entry)
+        registry.observe(key, entry, "success", null, 100, action = "jobs")
+        repeat(2) { registry.observe(key, entry, "rejected", "INVALID_ARGUMENTS", 200, action = "jobs", dispatched = false) }
+        primary.close()
+        primary = open(dbName)
+        registry = ProfileToolRegistry(primary, backup)
+        val restored = requireNotNull(registry.read(key))
+        val lesson = registry.failureLessons(key, restored.tools, 300).single()
+        assertEquals("jobs", lesson.action)
+        assertEquals(1, lesson.failures)
+        assertEquals(1, registry.health(key)[entry.fingerprint]?.successes)
+        assertEquals(0, registry.health(key)[entry.fingerprint]?.failures)
+        assertTrue(registry.failureLessons(key.copy(authority = "changed-model-or-grant"), restored.tools, 300).isEmpty())
+        assertTrue(registry.failureLessons(key, listOf(tool("ci", 2)), 300).isEmpty())
+        assertTrue(registry.failureLessons(key, restored.tools, 200 + ProfileToolFailureKnowledge.MAX_AGE_MS).isEmpty())
+        registry.observe(key, entry, "other-action", null, 201, action = "logs")
+        assertEquals(1, registry.failureLessons(key, restored.tools, 300).size)
+        registry.observe(key, entry, "corrected", null, 202, action = "jobs")
+        assertTrue(registry.failureLessons(key, restored.tools, 300).isEmpty())
+        registry.observe(key, entry, "unknown-action-failure", "INVALID_ARGUMENTS", 203, dispatched = false)
+        registry.observe(key, entry, "unbound-success", null, 204)
+        assertNull(registry.failureLessons(key, restored.tools, 300).single().action)
+    }
+
+    @Test fun operationalQualificationCountsOnlyCurrentWindowWithoutLosingHistoricalHealth() = runBlocking {
+        val successful = tool("successful")
+        val failed = tool("failed")
+        save(successful, failed)
+        val now = ProfileToolFailureKnowledge.MAX_AGE_MS + 1_000
+        registry.observe(key, successful, "old-one", null, 10)
+        registry.observe(key, successful, "old-two", null, 20)
+        registry.observe(key, successful, "fresh-success", null, now - 1)
+        registry.observe(key, failed, "old-failure", "INVALID_ARGUMENTS", 10)
+        registry.observe(key, failed, "fresh-failure", "INVALID_ARGUMENTS", now - 1)
+        val historical = registry.health(key)
+        val recent = registry.health(key, now)
+        assertEquals(3, historical[successful.fingerprint]?.successes)
+        assertEquals(1, recent[successful.fingerprint]?.successes)
+        assertEquals(2, historical[failed.fingerprint]?.consecutiveFailures)
+        assertEquals(1, recent[failed.fingerprint]?.consecutiveFailures)
+        assertEquals(ProfileOperationalQualification.State.INSUFFICIENT_EVIDENCE, ProfileOperationalQualification.evaluate(true, recent[successful.fingerprint], now).state)
+        assertEquals(ProfileOperationalQualification.State.INSUFFICIENT_EVIDENCE, ProfileOperationalQualification.evaluate(true, recent[failed.fingerprint], now).state)
+    }
+
+    @Test fun v2MigrationPreservesHealthWithoutInventingVersionedFailureKnowledge() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "$dbName.v2"
+        val old = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(
+                object : SupportSQLiteOpenHelper.Callback(2) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        ProfileToolInventoryStorage.create(db)
+                        db.execSQL("DROP TABLE event")
+                        db.execSQL("CREATE TABLE event(profile TEXT,source TEXT,authority TEXT,fingerprint TEXT,name TEXT,call TEXT,error TEXT,at INTEGER NOT NULL,PRIMARY KEY(profile,source,authority,call,name))")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = error("Unexpected")
+                }
+            ).build()
+        )
+        val entry = tool("read")
+        old.writableDatabase.execSQL("INSERT INTO event VALUES(?,?,?,?,?,?,?,?)", arrayOf<Any>(key.profile, key.source, key.authority, entry.fingerprint, entry.name, "original", "INVALID_ARGUMENTS", 100L))
+        old.close()
+        val migrated = open(name)
+        try {
+            val reader = ProfileToolRegistry(migrated)
+            assertEquals(1, reader.health(key)[entry.fingerprint]?.failures)
+            assertTrue(reader.failureLessons(key, listOf(entry), 200).isEmpty())
+            migrated.readableDatabase.query("SELECT dispatched,policy FROM event").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+                assertEquals(0, it.getInt(1))
+            }
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test fun retryingAReceiptIsIdempotentAndDiscoveryNeverCountsAsExecution() = runBlocking {
         val entry = tool("read")
         save(entry)

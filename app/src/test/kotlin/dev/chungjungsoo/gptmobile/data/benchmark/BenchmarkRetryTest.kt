@@ -33,7 +33,7 @@ class BenchmarkRetryTest {
         val ids = listOf("new-batch", "new-run").iterator()
         val next = benchmarkRetryBatch(previous, eligible, 100, "current-environment", policy, currentSuite = true, newId = ids::next)
 
-        assertEquals(15, next.suiteVersion)
+        assertEquals(BenchmarkSuiteRegistry.VERSION, next.suiteVersion)
         assertEquals("new-batch", next.id)
         assertEquals("old-batch", next.retryOfBatchId)
         assertEquals(100L, next.createdAt)

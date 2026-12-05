@@ -43,7 +43,9 @@ class BenchmarkRequestContext(
     val readinessProbe: Boolean = false,
     val structuredOutputMode: BenchmarkStructuredOutputMode = BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1,
     val verifiedStructuredCompatibilityKey: String? = null,
-    val plannedRequestCategories: Set<String> = emptySet()
+    val plannedRequestCategories: Set<String> = emptySet(),
+    val outputBudgetPolicy: String = BENCHMARK_OUTPUT_FIXED_POLICY,
+    val outputBudget: BenchmarkOutputBudgetDecision? = null
 ) : AbstractCoroutineContextElement(Key) {
     init {
         require(requestDeadlineMs == null || requestDeadlineMs > 0)
@@ -92,7 +94,8 @@ data class BenchmarkSettingsReceipt(
     val acknowledged: BenchmarkSettingsEvidence? = null,
     val observed: BenchmarkSettingsEvidence? = null,
     val configuredProviderOverrides: Map<String, String> = emptyMap(),
-    val budgetOverrides: Map<String, String> = emptyMap()
+    val budgetOverrides: Map<String, String> = emptyMap(),
+    val outputBudget: BenchmarkOutputBudgetDecision? = null
 )
 
 internal fun benchmarkProfileSettings(profile: PlatformV2) = BenchmarkProfileSettings(
@@ -129,7 +132,12 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
     val original = benchmarkProfileSettings(profile)
     val local = profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM
     val schemaSafety = local && test.responseSchemaJson != null
-    val requested = benchmarkProfile(profile, test.category == "tools", test.requestCategoryFor(policy), policy)
+    val budget = if (policy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) {
+        null
+    } else {
+        context?.outputBudget ?: benchmarkOutputBudget(profile, test.requestCategoryFor(policy), context?.outputBudgetPolicy ?: BENCHMARK_OUTPUT_FIXED_POLICY)
+    }
+    val requested = benchmarkProfile(profile, test.category == "tools", test.requestCategoryFor(policy), policy, budget)
     val sent = benchmarkProfileSettings(if (schemaSafety) requested.copy(reasoning = false) else requested)
     val changed = buildSet {
         if (original.model != sent.model) add("model")
@@ -177,7 +185,8 @@ internal fun benchmarkSettingsReceipt(profile: PlatformV2, test: BenchmarkCase, 
             "Observed delivery and provider usage do not establish hidden sampling settings or a provider model revision."
         ),
         configuredProviderOverrides = benchmarkProviderSettingOverrides(requested),
-        budgetOverrides = test.engineeringBudget?.let { mapOf("outputTokensPerGeneration" to it.outputTokensPerGeneration.toString(), "maxModelRounds" to it.maxModelRounds.toString(), "maxToolCalls" to it.maxToolCalls.toString(), "taskDeadlineMs" to it.taskDeadlineMs.toString(), "maxRepairAttempts" to it.maxRepairAttempts.toString()) }.orEmpty()
+        budgetOverrides = test.engineeringBudget?.let { mapOf("outputTokensPerGeneration" to it.outputTokensPerGeneration.toString(), "maxModelRounds" to it.maxModelRounds.toString(), "maxToolCalls" to it.maxToolCalls.toString(), "taskDeadlineMs" to it.taskDeadlineMs.toString(), "maxRepairAttempts" to it.maxRepairAttempts.toString()) }.orEmpty(),
+        outputBudget = budget
     )
 }
 
@@ -224,7 +233,11 @@ data class BenchmarkReadinessReceipt(
     val scopedBlockedCheckIds: Set<String> = emptySet(),
     val rootFailure: BenchmarkFailure? = null,
     val reuse: BenchmarkSetupReuse? = null,
-    val setupRefreshReason: String? = null
+    val setupRefreshReason: String? = null,
+    val outputBudgetPolicy: String = BENCHMARK_OUTPUT_FIXED_POLICY,
+    val outputBudgets: Map<String, BenchmarkOutputBudgetDecision> = emptyMap(),
+    /** Capability canaries are unscored observations, not proof of full engineering qualification. */
+    val workloadQualificationPolicy: String? = null
 ) {
     private val checksPassed: Boolean get() = finishedAt != null && requiredCheckIds.isNotEmpty() && requiredCheckIds.all { id -> checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
     val ready: Boolean get() = policy != BENCHMARK_QUICK_READINESS_POLICY && reuse == null && checksPassed
@@ -239,7 +252,7 @@ data class BenchmarkReadinessReceipt(
                 "initialization" in requiredCheckIds &&
                 scopedBlockedCheckIds.all { id ->
                     id in requiredCheckIds &&
-                        (id == "tools" || id.startsWith("json:")) &&
+                        (id == "tools" || id.startsWith("json:") || id in setOf(BENCHMARK_VISIBLE_READINESS, BENCHMARK_ENGINEERING_READINESS)) &&
                         checks.singleOrNull { it.id == id }?.let { check ->
                             check.status == BenchmarkReadinessStatus.FAILED && check.sample?.let { benchmarkCanScopeReadinessFailure(id, it) } == true
                         } == true

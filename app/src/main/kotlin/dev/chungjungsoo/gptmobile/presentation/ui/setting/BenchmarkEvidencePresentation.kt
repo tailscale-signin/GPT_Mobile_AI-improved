@@ -16,7 +16,7 @@ internal fun benchmarkPlanCompletionDescription(metric: BenchmarkMetricResult): 
             "${metric.numerator}/${metric.denominator} successful planned cases" +
                 if (metric.value == null) " · run incomplete or stopped" else ""
     }
-    return "Plan completion: $progress. This is progress, not answer accuracy."
+    return "Strict planned task success: $progress. Counts use retained strict fixture grades; recovered workflows and assisted delivery are reported separately."
 }
 
 /** Admission identifiers do not establish that bytes reached a server. */

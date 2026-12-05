@@ -275,6 +275,26 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpOutputContractTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolResultPreflightTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionCoordinatorTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutputBudgetTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReasoningEvidenceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureRunnerV3Test' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkflowV3Test' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMetricsReplayTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkNormalizedExportTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBookkeepingStoreTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.accounting.SerializedReasoningObservationsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledgeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubProofObligationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryContextPacketTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSessionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.productionRunnerReportsRejectedProposalsWithoutInventingPhysicalExecution' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.historicalFailureGuidanceExpiresAndCannotFollowAChangedContractOrGrantAccess' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubRequirementToolFocusTest.selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubDispatchReceiptTest.lostDispatchResponseRemainsUncertainAcrossClientRestart' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionJournalTest.completedReceiptsSurviveRestartWithoutRetainingSourceArguments' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionJournalTest.durableFenceSurvivesReceiptEvictionRemovalAndRestart' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubProtectedReceiptTest.unresolvedWriteReservesSpaceAndRejectsNewWritesBeforeDispatchWhileReadsContinue' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.service.BenchmarkForegroundServiceTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.home.HomeSearchRefreshTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpAgentToolRecoveryTest' \

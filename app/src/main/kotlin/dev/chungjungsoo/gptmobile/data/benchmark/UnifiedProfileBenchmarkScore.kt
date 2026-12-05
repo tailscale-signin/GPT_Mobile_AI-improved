@@ -61,7 +61,8 @@ data class UnifiedProfileBenchmarkScore(
     val policy: String = "unified-profile-score-v1",
     val evidenceScope: String = UnifiedProfileBenchmarkSuite.SCOPE,
     val limitation: String = UnifiedProfileBenchmarkSuite.LIMITATION,
-    val capabilityTiers: List<BenchmarkCapabilityTier> = emptyList()
+    val capabilityTiers: List<BenchmarkCapabilityTier> = emptyList(),
+    val outcomes: BenchmarkOutcomeSummary? = null
 )
 
 /**
@@ -69,7 +70,7 @@ data class UnifiedProfileBenchmarkScore(
  * interrupted, missing and duplicate samples stay unknown. No best-of history selection.
  */
 internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenchmarkScore? {
-    if (run.mode != BenchmarkMode.STANDARD || run.suiteVersion !in setOf(14, 15)) return null
+    if (run.mode != BenchmarkMode.STANDARD || run.suiteVersion !in setOf(14, 15, 16)) return null
     val expected = BenchmarkWorkloadPlanner.adapt(benchmarkSuiteForVersion(run.suiteVersion, run.mode, run.fixtureRotationSeed ?: 0), run.fixtureContextTokens, 1280)
     val manifest = run.caseManifest.orEmpty()
     val validManifest = manifest.size == expected.size && manifest.associateBy { it.id } == expected.associateBy { it.id }
@@ -222,6 +223,7 @@ internal fun unifiedProfileBenchmarkScore(run: BenchmarkRun): UnifiedProfileBenc
         planned,
         complete,
         if (planned == 0) 0.0 else evaluated * 100.0 / planned,
-        capabilityTiers = tiers
+        capabilityTiers = tiers,
+        outcomes = benchmarkOutcomeSummary(run)
     )
 }

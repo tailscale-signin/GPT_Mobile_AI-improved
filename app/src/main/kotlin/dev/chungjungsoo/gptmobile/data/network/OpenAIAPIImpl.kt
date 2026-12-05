@@ -403,7 +403,9 @@ class OpenAIAPIImpl @Inject constructor(
             val admittedPayload = requestPreparation.prepare(gatewayRequest.payload, config.copy(onSerializedOutputTokens = { admittedOutputTokens = it }), preparedRequest.model, null)
             // The serializer bridge retains intent even when no response arrives. A
             // request observation must not masquerade as a provider response chunk.
-            val reasoningControlReceipt = ReasoningControlReceipt.fromPayload(admittedPayload, config).also { activeControlReceipt = it }
+            val reasoningControlReceipt = ReasoningControlReceipt.fromPayload(admittedPayload, config)
+                .copy(physicalAttemptId = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.receipts?.lastOrNull()?.physicalAttemptId)
+                .also { activeControlReceipt = it }
             // Continuation needs the admitted physical cap in every chat mode,
             // including ordinary Free chats whose profile allows a larger output.
             if (free != null || config.captureGenerationReceipt || config.requestRole == "synthesis") admittedOutputTokens?.let { emit(ChatCompletionChunk(serializedOutputTokens = it)) }

@@ -360,6 +360,9 @@ for test in (
     'corruptCurrentSnapshotRecoversFromPreviousAndIndependentCopy',
     'unchangedLightweightProbeAvoidsListingAndChangedVersionReconciles',
     'retryingAReceiptIsIdempotentAndDiscoveryNeverCountsAsExecution',
+    'failureKnowledgeSurvivesRestartWithoutCountingPrechecksAsExecution',
+    'v2MigrationPreservesHealthWithoutInventingVersionedFailureKnowledge',
+    'operationalQualificationCountsOnlyCurrentWindowWithoutLosingHistoricalHealth',
 ):
     check_instrumentation(folder / 'profile-tool-registry-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolRegistryTest', test)
 for test in ('compactLightSelectionAndAccessibleFavorite', 'compactDarkRtlSelectionAndAccessibleFavorite'):

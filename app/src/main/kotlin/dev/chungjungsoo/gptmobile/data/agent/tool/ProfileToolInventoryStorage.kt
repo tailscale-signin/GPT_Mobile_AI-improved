@@ -282,13 +282,22 @@ internal class ProfileToolInventoryStorage(
         fun create(db: SupportSQLiteDatabase) {
             db.execSQL("CREATE TABLE snapshot(profile TEXT, source TEXT, authority TEXT NOT NULL, slot INTEGER, serial INTEGER NOT NULL, observed INTEGER NOT NULL, digest TEXT NOT NULL, version TEXT, checked INTEGER NOT NULL, PRIMARY KEY(profile,source,authority,slot))")
             declarations(db)
-            db.execSQL("CREATE TABLE event(profile TEXT, source TEXT, authority TEXT, fingerprint TEXT, name TEXT, call TEXT, error TEXT, at INTEGER NOT NULL, PRIMARY KEY(profile,source,authority,call,name))")
+            db.execSQL("CREATE TABLE event(profile TEXT, source TEXT, authority TEXT, fingerprint TEXT, name TEXT, call TEXT, error TEXT, at INTEGER NOT NULL, action TEXT, dispatched INTEGER NOT NULL DEFAULT 1, policy INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(profile,source,authority,call,name))")
             epochs(db)
         }
 
         /** v1 full bodies are preserved verbatim: corrupt legacy generations stay invalid. */
         fun migrate(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            check(oldVersion == 1 && newVersion == 2) { "Unsupported tool inventory version" }
+            check(oldVersion in 1..2 && newVersion in 2..3 && oldVersion < newVersion) { "Unsupported tool inventory version" }
+            if (oldVersion == 1) migrateDeclarations(db)
+            if (newVersion >= 3) {
+                db.execSQL("ALTER TABLE event ADD COLUMN action TEXT")
+                db.execSQL("ALTER TABLE event ADD COLUMN dispatched INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE event ADD COLUMN policy INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        private fun migrateDeclarations(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE entry RENAME TO legacy_entry")
             declarations(db)
             db.query("SELECT profile,source,authority,slot,ordinal,body FROM legacy_entry").use { rows ->

@@ -22,6 +22,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRequirementToolFocusTest {
+    @Test fun selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites() {
+        val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_pr"), "Verify CI before merge", githubMode = true)
+        val checks = JsonObject(row("github_ci:runs") + ("criterion_contract" to buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") }))
+        val merge = JsonObject(row("github_pr:merge") + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("github_ci:runs")))))
+        val decision = catalog.nextAction(checkpoint(checks, merge))
+        assertEquals("github_ci:runs", decision.focus?.criterion)
+        val packet = decision.snapshot(GitHubNextActionMode.ACTIVE, null)["proof_obligation"] as JsonObject
+        assertEquals(JsonPrimitive("EXECUTED_VALIDATION_AT_REVISION"), packet["verification_predicate"])
+        assertEquals(JsonPrimitive(false), packet["completion_authority"])
+        assertEquals(1, decision.deferredCount)
+    }
+
     @Test fun missingResourcePrerequisitesChooseTheirReadBeforeTheBlockedOperation() {
         val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_issue", "github_pr"), "Verify integration", githubMode = true)
         fun blocked(id: String, code: String) = JsonObject(row(id, state = "BLOCKED") + ("blocker_code" to JsonPrimitive(code)))

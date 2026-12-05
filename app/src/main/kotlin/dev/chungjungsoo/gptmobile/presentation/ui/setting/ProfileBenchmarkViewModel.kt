@@ -234,8 +234,12 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
     val engineeringComparisons = history.map(::benchmarkEngineeringComparisons)
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val storageWarning = store.warning
+    private val presentationCache = BenchmarkPresentationCache()
     internal val resultPresentations = combine(profiles, history, batches, scoreSnapshot) { list, runs, batches, snapshot ->
-        benchmarkResultPresentations(list, runs, batches, snapshot?.rows.orEmpty())
+        val started = System.nanoTime()
+        val results = benchmarkResultPresentations(list, runs, batches, snapshot?.rows.orEmpty(), presentationCache)
+        store.recordResultPresentation(runs.maxByOrNull { it.startedAt }?.id, (System.nanoTime() - started).coerceAtLeast(0) / 1_000_000.0)
+        results
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     internal val backendComparisons = history.map { runs -> dev.chungjungsoo.gptmobile.data.benchmark.benchmarkComparisonMatrix(runs).filter { row -> row.cells.any { it.status != dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonStatus.UNMEASURED } } }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

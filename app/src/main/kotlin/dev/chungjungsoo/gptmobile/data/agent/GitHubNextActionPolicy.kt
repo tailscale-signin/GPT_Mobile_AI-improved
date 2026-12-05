@@ -99,7 +99,8 @@ internal object GitHubNextActionPolicy {
         val measurement: RouteMeasurement? = null,
         val verificationOnly: Boolean = false,
         val weightedPriority: Long? = null,
-        val unclassifiedCount: Int = 0
+        val unclassifiedCount: Int = 0,
+        val proofObligation: JsonObject? = null
     ) {
         fun snapshot(mode: GitHubNextActionMode, legacy: GitHubRequirementToolFocus.Focus?): JsonObject = buildJsonObject {
             put("schema", "github.next-action.v1")
@@ -132,6 +133,7 @@ internal object GitHubNextActionPolicy {
             put("deferred_criteria", deferredCount)
             if (unclassifiedCount > 0) put("unclassified_criteria", unclassifiedCount)
             put("unavailable_candidates", unavailableCount)
+            proofObligation?.let { put("proof_obligation", it) }
             focus?.let {
                 put("decision_key", it.identity)
                 put("criterion_digest", GitHubEvidenceBook.digest(it.criterion))
@@ -171,7 +173,8 @@ internal object GitHubNextActionPolicy {
         val blocked: Boolean,
         val retainsEvidence: Boolean,
         val measurement: RouteMeasurement?,
-        val weightedPriority: Long
+        val weightedPriority: Long,
+        val proofObligation: JsonObject
     )
 
     fun activeDecision(report: JsonObject?): JsonObject? = (report?.get("next_action_decision") as? JsonObject)?.takeIf {
@@ -328,7 +331,7 @@ internal object GitHubNextActionPolicy {
             val downstreamCount = downstream(focus.criterion)
             val readOnly = selected.operations.isNotEmpty() && selected.operations.all { proofReadRoute(it, selected.actions[it]) }
             val priority = GitHubOperationPriority.estimate(downstreamCount, measuredRoute, readOnly)
-            Candidate(selected, rank, unlocks, downstreamCount, blocked && !proofRecovery && focus.stage != "PREREQUISITE", reuse, measuredRoute, priority)
+            Candidate(selected, rank, unlocks, downstreamCount, blocked && !proofRecovery && focus.stage != "PREREQUISITE", reuse, measuredRoute, priority, GitHubProofObligation.from(row, selected.stage))
         }
         val next = candidates.minWithOrNull(
             compareBy<Candidate> { it.blocked }.thenBy { it.rank }.thenByDescending { it.weightedPriority }.thenByDescending { it.downstream }.thenByDescending { it.unlocks }
@@ -379,7 +382,8 @@ internal object GitHubNextActionPolicy {
             next.measurement,
             verificationOnly = reserveOnly,
             weightedPriority = next.weightedPriority,
-            unclassifiedCount = unclassifiedCount
+            unclassifiedCount = unclassifiedCount,
+            proofObligation = next.proofObligation
         )
     }
 

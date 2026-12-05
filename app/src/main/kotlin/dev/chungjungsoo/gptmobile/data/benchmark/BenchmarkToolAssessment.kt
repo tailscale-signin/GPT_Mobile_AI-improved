@@ -30,7 +30,19 @@ data class BenchmarkToolAssessment(
     val argumentEvidence: BenchmarkToolArgumentEvidence? = null,
     /** Never conflate a fixture pass with a live repository or Copilot run. */
     val evidenceClass: String = "OFFLINE_TOOL_CONTRACT",
-    val workflowCompleted: Boolean? = null
+    val workflowCompleted: Boolean? = null,
+    val strictContractPassed: Boolean? = null,
+    val firstPassWorkflowCompleted: Boolean? = null,
+    val recoveredWorkflowCompleted: Boolean? = null,
+    val additionalCalls: Int = 0,
+    val verifiedSteps: Int? = null,
+    val requiredSteps: Int? = null,
+    val primaryFailureCode: String? = null,
+    val recoveryAdditionalRounds: Int? = null,
+    val recoveryInputTokens: Int? = null,
+    val recoveryOutputTokens: Int? = null,
+    val recoveryElapsedMs: Long? = null,
+    val recoveryCostScope: String = "subsequent model rounds after first rejected or unhelpful call; includes necessary remaining work, not causal overhead"
 )
 
 /** Field identity only. Never persists model-proposed argument values or private strings. */
@@ -60,12 +72,40 @@ data class BenchmarkFixtureCallReceipt(
     val errorCode: String? = null,
     val resultDigest: String? = null,
     val resultCharacters: Int? = null,
-    val dispatched: Boolean? = null
+    val dispatched: Boolean? = null,
+    val action: String? = null,
+    val argumentEvidence: BenchmarkToolArgumentEvidence? = null,
+    val contractFailureCode: String? = null,
+    val workflowStepBefore: Int? = null,
+    val workflowStepAfter: Int? = null,
+    val relevantProgress: Boolean? = null,
+    val correctionOfCallIdHash: String? = null
 )
 
-internal const val BENCHMARK_FIXTURE_EXECUTION_POLICY = "fixture-execution-v2"
+internal const val BENCHMARK_FIXTURE_EXECUTION_POLICY = "fixture-execution-v3"
+internal fun benchmarkFixtureExecutionPolicy(suiteVersion: Int): String = if (suiteVersion >= 16) BENCHMARK_FIXTURE_EXECUTION_POLICY else "fixture-execution-v2"
 internal const val BENCHMARK_TOOL_CALL_LIMIT = "MODEL_TOOL_CALL_LIMIT"
 internal const val BENCHMARK_TOOL_NO_PROGRESS = "MODEL_TOOL_NO_PROGRESS"
+
+/** Classify the earliest actionable cause, retaining later symptoms in their original receipts. */
+internal fun benchmarkPrimaryToolFailure(receipts: List<BenchmarkFixtureCallReceipt>, formatCompliant: Boolean? = null): String? {
+    for (receipt in receipts.sortedBy { it.ordinal }) {
+        val code = receipt.contractFailureCode ?: receipt.errorCode
+        val cause = when {
+            code == "SIMULATED_AUTHORITY_REJECTED" -> "MODEL_TOOL_AUTHORIZATION_BLOCKED"
+            receipt.schemaValid == false || code in setOf("FIXTURE_SCHEMA_INVALID", "SIMULATED_ACTION_FIELDS_INVALID") -> "MODEL_TOOL_SCHEMA_INVALID"
+            code in setOf("MODEL_TOOL_SELECTION_UNHELPFUL", "FIXTURE_TOOL_SELECTION_INVALID", "FIXTURE_TOOL_UNKNOWN") -> "MODEL_TOOL_SELECTION"
+            code in setOf("FIXTURE_ARGUMENT_VALUE_MISMATCH", "FIXTURE_ARGUMENTS_REJECTED") -> "MODEL_TOOL_ARGUMENT_VALUE_MISMATCH"
+            code == "SIMULATED_ORDER_INVALID" -> "MODEL_TOOL_ORDER_INVALID"
+            code == "SIMULATED_RECEIPT_MISMATCH" -> "MODEL_TOOL_RECEIPT_MISMATCH"
+            code == "SIMULATED_BEHAVIOR_UNMET" -> "MODEL_TOOL_BEHAVIOR_UNMET"
+            code in setOf("SIMULATED_DUPLICATE_CALL", "SIMULATED_WORKFLOW_ALREADY_COMPLETE") -> "MODEL_TOOL_STRICT_CONTRACT"
+            else -> null
+        }
+        if (cause != null) return cause
+    }
+    return "MODEL_OUTPUT_FORMAT".takeIf { formatCompliant == false }
+}
 
 /** Never retain raw argument values or block an intentional retry after an expected fixture error. */
 internal class BenchmarkFixtureProgressGuard(private val maxRepairAttempts: Int) {
@@ -175,7 +215,15 @@ internal data class BenchmarkFixtureReplay(
 internal fun benchmarkFixtureReplay(exchanges: List<AgentToolExchange>, round: Int): BenchmarkFixtureReplay {
     val newestByError = linkedMapOf<Pair<String, String>, String>()
     fun eligible(result: AgentToolResult): Pair<String, String>? {
-        if (!result.isError || result.dispatched || result.errorCode !in setOf("FIXTURE_TOOL_UNKNOWN", "FIXTURE_SCHEMA_INVALID", "FIXTURE_ARGUMENTS_REJECTED", "FIXTURE_REPEATED_NO_PROGRESS", "SIMULATED_PRECHECK_REJECTED")) return null
+        if (!result.isError ||
+            result.dispatched ||
+            result.errorCode !in setOf(
+                "FIXTURE_TOOL_UNKNOWN", "FIXTURE_SCHEMA_INVALID", "FIXTURE_ARGUMENTS_REJECTED", "FIXTURE_REPEATED_NO_PROGRESS", "SIMULATED_PRECHECK_REJECTED",
+                "FIXTURE_ARGUMENT_VALUE_MISMATCH", "SIMULATED_AUTHORITY_REJECTED", "SIMULATED_ORDER_INVALID", "SIMULATED_ACTION_FIELDS_INVALID", "SIMULATED_BEHAVIOR_UNMET", "SIMULATED_RECEIPT_MISMATCH"
+            )
+        ) {
+            return null
+        }
         val body = (result.content as? ToolResultContent.Text)?.text ?: return null
         return requireNotNull(result.errorCode) to body
     }
@@ -217,7 +265,9 @@ data class BenchmarkAssistedOutcome(
     val deliveredAnswerMatches: Boolean,
     val correctedFormat: Boolean,
     val correctedAnswerDigest: String? = null,
-    val policy: String = "benchmark-assisted-delivery-v1"
+    val policy: String = "benchmark-assisted-delivery-v1",
+    val taskValidationPassed: Boolean? = null,
+    val repair: BenchmarkFinalRepairReceipt? = null
 )
 
 internal fun benchmarkAssistedOutcome(

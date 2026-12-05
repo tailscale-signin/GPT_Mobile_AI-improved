@@ -37,6 +37,7 @@ internal fun BenchmarkResultCard(result: BenchmarkResultPresentation) {
             Text("Latest attempt: ${benchmarkAttemptStatus(run, result.status)}", style = MaterialTheme.typography.titleSmall)
             Text("${run?.model ?: result.latestQueueItem?.profile?.model ?: "No recorded attempt"} · ${benchmarkResultDate(run?.startedAt ?: result.latestQueueItem?.startedAt)}", style = MaterialTheme.typography.labelMedium)
             Text("${result.mode.label} · ${result.executionPolicy?.label ?: "Unknown request policy (historical)"}", style = MaterialTheme.typography.labelSmall)
+            run?.let { BenchmarkOutcomeDetails(it) }
             if (result.setupFailure != null) {
                 Text("Setup failed before benchmark cases started.", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
                 Text("Readiness requests are recorded separately. Model quality and speed have not been measured.", style = MaterialTheme.typography.bodySmall)
@@ -132,6 +133,7 @@ private fun BenchmarkRuntimeSummary(run: BenchmarkRun?, expanded: Boolean = fals
 @Composable
 private fun BenchmarkResultDetails(result: BenchmarkResultPresentation, efficiency: BenchmarkTaskEfficiency?) {
     val run = result.latestRun
+    run?.let { BenchmarkOutcomeDetails(it, expanded = true) }
     BenchmarkRuntimeSummary(run, expanded = true)
     efficiency?.let { BenchmarkTaskEfficiencyDetails(it, expanded = true) }
     run?.let { recorded ->
@@ -226,7 +228,7 @@ private fun BenchmarkResultDetails(result: BenchmarkResultPresentation, efficien
 
 @Composable
 private fun BenchmarkMetricDetails(metric: BenchmarkMetricResult) {
-    val label = if (metric.id == "planned_task_success") "plan completion progress" else metric.id.replace('_', ' ')
+    val label = if (metric.id == "planned_task_success") "strict planned task success" else metric.id.replace('_', ' ')
     Text("$label: ${benchmarkMetricText(metric.value, metric.unit)}", style = MaterialTheme.typography.titleSmall)
     val planned = if (metric.plannedKnown) metric.planned.toString() else "not recorded"
     val ratio = if (metric.id == "planned_task_success" && !metric.plannedKnown) "planned population unavailable" else "${metric.numerator}/${metric.denominator}"

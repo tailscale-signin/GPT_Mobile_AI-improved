@@ -6,7 +6,9 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
 import dev.chungjungsoo.gptmobile.data.github.GitHubPaginationJournal
+import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
 import dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist
+import java.nio.file.Files
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +22,93 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubPaginationRuntimeResumeTest {
+    @Test fun reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity() = runTest {
+        val directory = Files.createTempDirectory("github-pagination-runtime").toFile()
+        try {
+            val requestedPages = mutableListOf<Int>()
+            val backend = object : AgentTool {
+                override val definition = AgentToolDefinition("github", "fixture", JsonObject(emptyMap()))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    val page = (arguments["page"] as? JsonPrimitive)?.content?.toInt() ?: 1
+                    requestedPages += page
+                    return AgentToolResult(
+                        callId,
+                        ToolResultContent.Json(
+                            buildJsonObject {
+                                put("items", JsonArray(listOf(buildJsonObject { put("id", page) })))
+                                put("has_more", page == 1)
+                                put("total_count", 2)
+                            }
+                        ),
+                        false
+                    )
+                }
+            }
+            val scope = "same-authorized-scope"
+            val originalJournal = GitHubPaginationJournal(GitHubRepositoryStateStore(directory), scope)
+            val original = GitHubOperationTool(
+                "github_release",
+                backend,
+                scope,
+                loadPaginationCheckpoint = originalJournal::load,
+                savePaginationCheckpoint = originalJournal::save
+            )
+            val first = original.execute(
+                "first",
+                buildJsonObject {
+                    put("action", "list")
+                    put("owner", "o")
+                    put("repo", "r")
+                    put("per_page", 1)
+                }
+            )
+            assertFalse(first.isError)
+            val firstData = ((first.retainedContent ?: first.content) as ToolResultContent.Json).value.jsonObject
+            val firstProgress = firstData.getValue("pagination_progress").jsonObject
+            val queryId = (firstProgress.getValue("query_id") as JsonPrimitive).content
+            assertEquals(JsonPrimitive("RETAINED"), firstData["pagination_checkpoint_state"])
+            assertEquals(JsonPrimitive(false), firstData["complete"])
+            assertEquals(JsonPrimitive(1), firstProgress["unique_records_observed"])
+            val issued = (first.content as ToolResultContent.Json).value.jsonObject.getValue("continuation_call").jsonObject.getValue("arguments").jsonObject
+
+            // Reopen the production store so the continuation cannot use the first instance's cache.
+            val restoredJournal = GitHubPaginationJournal(GitHubRepositoryStateStore(directory), scope)
+            var loadedQuery: String? = null
+            val restored = GitHubOperationTool(
+                "github_release",
+                backend,
+                scope,
+                views = GitHubResultViews(),
+                loadPaginationCheckpoint = { key ->
+                    loadedQuery = key
+                    restoredJournal.load(key)
+                },
+                savePaginationCheckpoint = restoredJournal::save
+            )
+            val second = restored.execute("second", issued)
+            assertFalse(second.isError)
+            assertEquals(queryId, loadedQuery)
+            assertEquals(listOf(1, 2), requestedPages)
+            val secondData = ((second.retainedContent ?: second.content) as ToolResultContent.Json).value.jsonObject
+            val progress = secondData.getValue("pagination_progress").jsonObject
+            assertEquals(firstProgress["query_id"], progress["query_id"])
+            assertEquals(firstProgress["operation_id"], progress["operation_id"])
+            assertEquals(JsonPrimitive(2), progress["completed_pages"])
+            assertEquals(JsonPrimitive(2), progress["unique_records_observed"])
+            assertEquals(JsonPrimitive(true), progress["contiguous_from_first_page"])
+            assertEquals(JsonPrimitive(true), secondData["complete"])
+            assertEquals(JsonPrimitive(false), secondData["has_more"])
+            assertEquals(JsonPrimitive("RETAINED"), secondData["pagination_checkpoint_state"])
+
+            // A further store reconstruction must retain both pages, including the first page's identity.
+            val persisted = requireNotNull(GitHubPaginationJournal(GitHubRepositoryStateStore(directory), scope).load(queryId))
+            assertEquals(JsonPrimitive(queryId), persisted["query_id"])
+            assertEquals(listOf(JsonPrimitive(1), JsonPrimitive(2)), (persisted.getValue("pages") as JsonArray).map { it.jsonObject["page"] })
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun productionRecipesKeepDefaultPageSizesAndResolvedCommitIdentityAcrossRestart() = runTest {
         val sha = "a".repeat(40)
         for ((selection, pageSize) in listOf(

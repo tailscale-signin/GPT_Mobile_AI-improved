@@ -9,11 +9,11 @@ internal object UnifiedProfileBenchmarkSuite {
     val toolCaseIds = setOf("diagnostic-selection", "diagnostic-arguments", "diagnostic-reading", "diagnostic-distractors", "diagnostic-final-handling")
     val recoveryCaseIds = setOf("diagnostic-recovery", "diagnostic-no-retry", "diagnostic-call-limit")
 
-    fun cases(seed: Long): List<BenchmarkCase> = cases(seed, BenchmarkFixtureSchemas.basicJson)
+    fun cases(seed: Long, fixtureExecutionPolicy: String = BENCHMARK_FIXTURE_EXECUTION_POLICY): List<BenchmarkCase> = cases(seed, BenchmarkFixtureSchemas.basicJson, fixtureExecutionPolicy)
 
-    fun historicalV14Cases(seed: Long): List<BenchmarkCase> = cases(seed, BenchmarkFixtureSchemas.LEGACY_BASIC_JSON)
+    fun historicalV14Cases(seed: Long): List<BenchmarkCase> = cases(seed, BenchmarkFixtureSchemas.LEGACY_BASIC_JSON, "fixture-execution-v2")
 
-    private fun cases(seed: Long, basicJsonSchema: String): List<BenchmarkCase> {
+    private fun cases(seed: Long, basicJsonSchema: String, fixtureExecutionPolicy: String): List<BenchmarkCase> {
         val basic = BenchmarkSuite9.quick.filter { it.category in setOf("task", "json") }.map { test ->
             test.copy(validatorVersion = "benchmark-validator-v5", responseSchemaJson = basicJsonSchema.takeIf { test.category == "json" })
         }
@@ -21,7 +21,10 @@ internal object UnifiedProfileBenchmarkSuite {
             it.id in toolCaseIds || it.id in recoveryCaseIds || it.id == "diagnostic-research"
         }
         val timing = BenchmarkSuite9.full.filter { it.id in setOf("speed-short-0", "speed-short-1") }
-        return basic + BenchmarkIntelligenceFixtures.batches(seed) + tools +
-            GitHubEngineeringBenchmarkSuite.cases(autonomous = true) + timing
+        return (
+            basic + BenchmarkIntelligenceFixtures.batches(seed) + tools +
+                GitHubEngineeringBenchmarkSuite.cases(autonomous = true, fixtureExecutionPolicy = fixtureExecutionPolicy) + timing
+            )
+            .map { it.copy(fixtureExecutionPolicy = fixtureExecutionPolicy) }
     }
 }

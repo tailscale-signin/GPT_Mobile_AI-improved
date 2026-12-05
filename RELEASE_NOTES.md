@@ -1,5 +1,17 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Benchmark suite 16 and tool intelligence — 35-item audit
+
+- Plan visible output within the saved profile and advertised model ceilings; retain actual physical reasoning-control receipts and separate output starvation from quality failure. Readiness uses distinct unscored workload canaries and preserves every original failed attempt.
+- Share action-specific fixture contracts between schemas and execution. Separate strict, first-pass, workflow-complete, recovered and assisted results; retain redacted all-call diagnostics, original failures and every additional request. Bound no-progress rounds and the optional no-tools final-format repair.
+- Strengthen exact-revision release/security fixtures, issued pagination, Copilot session readiness, original-job reconciliation and fix_ci-only scope. Require the production restart/journal regressions without inferring live capability from offline fixtures.
+- Retain expiring action-specific failure lessons in the encrypted tool registry. Bind current profile, credential, route, source, authority and tool contract; distinguish unavailable history from an untested setup and qualify only recent observed tool executions.
+- Compile next-action proof obligations from accepted criteria. Give the configured recovery helper bounded verified context and current tool qualification while retaining consent, privacy, original budgets and all uncertain-write fences.
+- Display strict planned success with its denominator, separate conditional quality and raw/qualified timing, bind comparison cohorts to actual source/model/route/cache policies, measure bookkeeping phases, and normalize overlapping exports without changing arbitrary provider metadata.
+- Record all 35 implementations and their exact tests in `docs/repairs/benchmark-intelligence-35-2026-12-05-task.json`. Keep old suites and scores readable with their original contracts.
+
+Benchmark suite 16 and intelligence recovery have source-bound deterministic and host regression evidence. These fixtures do not establish live-provider quality, reasoning-control compliance, complete engineering ability, handset speed or battery gains. Full exact-source Android, main and signed-publication gates remain required; historical suite scores retain their original policies.
+
 ## Shared Pocket word timing repair
 
 - Use the installed shared alignment pack for CPU and compiled English Pocket, with legacy-only English compatibility and factory replacement when pack readiness changes.

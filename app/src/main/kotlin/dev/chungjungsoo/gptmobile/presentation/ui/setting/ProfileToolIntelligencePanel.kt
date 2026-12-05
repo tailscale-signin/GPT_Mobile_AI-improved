@@ -221,6 +221,10 @@ private fun ProfileToolInventoryControls(uid: String, workspace: GitHubConversat
                                     Text("Input schema\n${tool.input}")
                                     tool.output?.let { Text("Output schema\n$it") }
                                     if (tool.dependencies.isNotEmpty()) Text("Dependencies · ${tool.dependencies.joinToString()}")
+                                    Text(source.qualification(tool, System.currentTimeMillis()).summary)
+                                    source.failureLessons.filter { it.fingerprint == tool.fingerprint }.take(3).forEach { lesson ->
+                                        Text("${lesson.action?.let { "$it · " }.orEmpty()}${lesson.remedy.guidance} (${lesson.failures} observed)")
+                                    }
                                     source.health[tool.fingerprint]?.let { history ->
                                         Text("${history.successes} successful · ${history.failures} failed")
                                         history.lastSuccessAt?.let { Text("Last success: ${DateFormat.getDateTimeInstance().format(Date(it))}") }
@@ -264,6 +268,8 @@ private fun inventoryReport(sources: List<ProfileInventoryStatus>, authorized: S
                                     tool.unavailableReason?.let { put("unavailable_reason", it) }
                                     authorized?.let { put("admitted_at_verification", (source.source.key.source to tool.alias) in it) }
                                     val health = source.health[tool.fingerprint]
+                                    put("operational_qualification", source.qualification(tool, System.currentTimeMillis()).receipt())
+                                    put("recent_failure_guidance", JsonArray(source.failureLessons.filter { it.fingerprint == tool.fingerprint }.take(3).map { it.receipt(System.currentTimeMillis()) }))
                                     put("successful_executions", health?.successes ?: 0)
                                     put("failed_executions", health?.failures ?: 0)
                                     health?.lastError?.let { put("last_error", it) }

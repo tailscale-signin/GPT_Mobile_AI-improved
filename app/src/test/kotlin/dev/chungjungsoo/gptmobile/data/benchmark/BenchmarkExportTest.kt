@@ -14,6 +14,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkExportTest {
+    @Test fun legacyMissingDefaultsStillDeduplicateAndRestoreTheExactAttemptSample() {
+        val sample = BenchmarkSample("case", "Case", "task", BenchmarkOutcome.PASSED, 10, outputCharacters = 4, canonicalAnswer = "DONE", attemptId = "attempt")
+        val run = BenchmarkRun("run", "profile", "Profile", "OPENAI", "model", "key", false, BenchmarkMode.QUICK, 1, listOf(sample))
+        val legacy = Json { encodeDefaults = false }
+        val raw = buildJsonObject {
+            put("schemaVersion", 2)
+            put("runs", JsonArray(listOf(legacy.encodeToJsonElement(BenchmarkRun.serializer(), run))))
+            put(
+                "attempts",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("id", "attempt")
+                            put("sample", legacy.encodeToJsonElement(BenchmarkSample.serializer(), sample))
+                        }
+                    )
+                )
+            )
+        }
+        val normalized = Json.parseToJsonElement(benchmarkExport(raw.toString(), false)).jsonObject
+        assertTrue(normalized.getValue("attempts").jsonArray.single().jsonObject.containsKey("benchmarkSampleRef"))
+        val restored = restoreBenchmarkNormalizedExport(normalized)
+        assertEquals(restored.getValue("runs").jsonArray.single().jsonObject.getValue("samples").jsonArray.single(), restored.getValue("attempts").jsonArray.single().jsonObject.getValue("sample"))
+    }
+
     @Test fun coldExportUsesCompleteFixtureEvidenceForScoreEligibility() {
         val plan = UnifiedProfileBenchmarkSuite.cases(0)
         val test = plan.first { it.category == "task" }
@@ -167,8 +192,8 @@ class BenchmarkExportTest {
         assertEquals(7, root.getValue("scoreTable").jsonObject.getValue("generation").jsonPrimitive.content.toInt())
         assertEquals(1, root.getValue("runtimeTrials").jsonArray.size)
         assertFalse(root.containsKey("scoreHistory"))
-        assertEquals("gptmobile.benchmarks.v2", root.getValue("format").jsonPrimitive.content)
-        assertEquals(2, root.getValue("schemaVersion").jsonPrimitive.content.toInt())
+        assertEquals("gptmobile.benchmarks.v3", root.getValue("format").jsonPrimitive.content)
+        assertEquals(3, root.getValue("schemaVersion").jsonPrimitive.content.toInt())
         assertFalse(output.contains("hidden"))
         assertFalse(root.containsKey("perRunScores"))
     }
@@ -188,7 +213,7 @@ class BenchmarkExportTest {
         val output = benchmarkExport(json.encodeToString(BenchmarkBackupPayload.serializer(), payload), false)
         val root = Json.parseToJsonElement(output).jsonObject
         assertEquals("IN_PROGRESS_AT_EXPORT", root.getValue("snapshotState").jsonPrimitive.content)
-        assertEquals("2", root.getValue("schemaVersion").jsonPrimitive.content)
+        assertEquals("3", root.getValue("schemaVersion").jsonPrimitive.content)
         assertEquals("3", root.getValue("storageSchemaVersion").jsonPrimitive.content)
         assertFalse(output.contains("private-secret-token"))
         assertFalse(output.contains("private-vault-reference"))

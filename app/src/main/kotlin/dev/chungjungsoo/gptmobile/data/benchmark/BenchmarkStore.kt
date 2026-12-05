@@ -94,6 +94,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     val batches = mutableBatches.asStateFlow()
     private var mirrorJob: kotlinx.coroutines.Job? = null
     private var scoreJob: kotlinx.coroutines.Job? = null
+    private val bookkeeping = linkedMapOf<String, BenchmarkBookkeepingSummary>()
     private val mutex = Mutex()
     private var activeRevisions: Map<String, String>? = null
     private var enrollmentLoaded = false
@@ -255,13 +256,22 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     suspend fun save(run: BenchmarkRun) = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadLocked()
-            database.withTransaction {
-                revokeRetainedSetupLocked(run)
-                dao.insertRuns(listOf(BenchmarkRunRecord(run.id, run.startedAt, json.encodeToString(run))))
+            val retained = withBookkeeping(run)
+            val persistenceStarted = System.nanoTime()
+            val revoked = database.withTransaction {
+                val revoked = revokeRetainedSetupLocked(retained)
+                dao.insertRuns(listOf(BenchmarkRunRecord(retained.id, retained.startedAt, json.encodeToString(retained))))
+                revoked
             }
+            observeBookkeeping(retained.id, "canonical_persistence", persistenceStarted)
             // Publish canonical state before any optional mirror or score work.
-            mutableHistory.value = dao.runs().map { json.decodeFromString<BenchmarkRun>(it.payload) }
-            if (run.finished) publishBestEffort(mutableHistory.value)
+            val publicationStarted = System.nanoTime()
+            mutableHistory.value = benchmarkUpdatedHistory(mutableHistory.value, revoked + withBookkeeping(retained))
+            observeBookkeeping(retained.id, "state_publication", publicationStarted)
+            if (retained.finished) {
+                publishBestEffort(mutableHistory.value)
+                flushBookkeepingLocked(retained.id)
+            }
             scheduleMirror()
         }
     }
@@ -407,25 +417,27 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     }
 
     private suspend fun checkpointLocked(batch: BenchmarkBatch, run: BenchmarkRun?, attempts: List<BenchmarkAttempt>, event: String) {
+        val retained = run?.let(::withBookkeeping)
+        val persistenceStarted = System.nanoTime()
         val sequence = dao.nextSequence(batch.id)
         val revoked = database.withTransaction {
-            val revoked = run?.let { revokeRetainedSetupLocked(it) }.orEmpty()
+            val revoked = retained?.let { revokeRetainedSetupLocked(it) }.orEmpty()
             dao.checkpoint(
                 BenchmarkBatchRecord(batch.id, batch.createdAt, batch.state.name, json.encodeToString(batch)),
                 batch.items.map { BenchmarkQueueRecord(batch.id, it.ordinal, it.runId, it.state.name, json.encodeToString(it)) },
-                run?.let { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) },
+                retained?.let { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) },
                 attempts.map { BenchmarkAttemptRecord(it.id, it.batchId, it.ordinal, it.caseId, json.encodeToString(it)) },
                 BenchmarkEventRecord(batch.id, sequence, json.encodeToString(BenchmarkBatchEvent(batch.id, sequence, event, System.currentTimeMillis(), run?.id, attempts.lastOrNull()?.id)))
             )
             revoked
         }
+        retained?.let { observeBookkeeping(it.id, "canonical_persistence", persistenceStarted) }
+        val publicationStarted = System.nanoTime()
         mutableBatches.value = (listOf(batch) + mutableBatches.value.filterNot { it.id == batch.id }).sortedByDescending { it.createdAt }
-        if (revoked.isNotEmpty()) {
-            val byId = revoked.associateBy { it.id }
-            mutableHistory.value = mutableHistory.value.map { byId[it.id] ?: it }
-        }
-        if (run != null) mutableHistory.value = (listOf(run) + mutableHistory.value.filterNot { it.id == run.id }).sortedByDescending { it.startedAt }
+        mutableHistory.value = benchmarkUpdatedHistory(mutableHistory.value, revoked + listOfNotNull(retained?.let(::withBookkeeping)))
+        retained?.let { observeBookkeeping(it.id, "state_publication", publicationStarted) }
         if (run?.finished == true) {
+            flushBookkeepingLocked(run.id)
             scoreJob?.cancel()
             scoreJob = scope.launch {
                 delay(100)
@@ -614,12 +626,70 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
 
     private suspend fun publish(runs: List<BenchmarkRun>, prepared: BenchmarkScoreSnapshot? = null) {
         val previous = dao.current()?.generation ?: 0L
+        val aggregationStarted = System.nanoTime()
         val next = prepared?.copy(generation = previous + 1) ?: withContext(Dispatchers.Default) {
             DynamicScoreEngine.snapshot(runs, previous + 1, System.currentTimeMillis(), activeRevisions)
         }
+        val latest = runs.maxByOrNull { it.startedAt }
+        if (prepared == null) latest?.let { observeBookkeeping(it.id, "score_aggregation", aggregationStarted) }
         if (next.rows == mutableSnapshot.value?.rows && next.policy == mutableSnapshot.value?.policy && next.enrollment == mutableSnapshot.value?.enrollment) return
-        dao.publish(runs.map { BenchmarkRunRecord(it.id, it.startedAt, json.encodeToString(it)) }, BenchmarkSnapshotRecord(next.generation, next.createdAt, json.encodeToString(next)))
+        // Canonical run mutations have already committed; score publication never rewrites history.
+        val persistenceStarted = System.nanoTime()
+        dao.publish(emptyList(), BenchmarkSnapshotRecord(next.generation, next.createdAt, json.encodeToString(next)))
+        latest?.let { observeBookkeeping(it.id, "canonical_persistence", persistenceStarted) }
+        val publicationStarted = System.nanoTime()
         mutableSnapshot.value = next
+        latest?.let {
+            observeBookkeeping(it.id, "state_publication", publicationStarted)
+            if (it.finished) flushBookkeepingLocked(it.id)
+        }
+    }
+
+    private fun withBookkeeping(run: BenchmarkRun): BenchmarkRun {
+        if (run.suiteVersion >= 16) bookkeeping.putIfAbsent(run.id, run.bookkeeping ?: mutableHistory.value.firstOrNull { it.id == run.id }?.bookkeeping ?: BenchmarkBookkeepingSummary())
+        return run.copy(bookkeeping = bookkeeping[run.id] ?: mutableHistory.value.firstOrNull { it.id == run.id }?.bookkeeping ?: run.bookkeeping)
+    }
+
+    private fun observeBookkeeping(runId: String, phase: String, startedNanos: Long) {
+        if (runId !in bookkeeping && mutableHistory.value.firstOrNull { it.id == runId }?.suiteVersion?.let { it >= 16 } != true) return
+        val current = bookkeeping.remove(runId) ?: mutableHistory.value.firstOrNull { it.id == runId }?.bookkeeping ?: BenchmarkBookkeepingSummary()
+        bookkeeping[runId] = current.observe(phase, (System.nanoTime() - startedNanos).coerceAtLeast(0) / 1_000_000.0)
+        while (bookkeeping.size > 32) bookkeeping.remove(bookkeeping.keys.first())
+    }
+
+    private suspend fun flushBookkeepingLocked(runId: String) {
+        val run = mutableHistory.value.firstOrNull { it.id == runId } ?: return
+        val measured = withBookkeeping(run)
+        if (measured.bookkeeping == run.bookkeeping) return
+        try {
+            dao.insertRuns(listOf(BenchmarkRunRecord(measured.id, measured.startedAt, json.encodeToString(measured))))
+            // Receipt persistence is not recursively measured; UI timing never emits another state.
+            mutableHistory.value = benchmarkUpdatedHistory(mutableHistory.value, listOf(measured))
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            loadWarning = "Results are saved. Some bookkeeping timing observations could not be retained."
+        }
+    }
+
+    internal suspend fun recordResultPresentation(runId: String?, elapsedMs: Double) = withContext(Dispatchers.IO) {
+        if (runId == null) return@withContext
+        mutex.withLock {
+            val run = mutableHistory.value.firstOrNull { it.id == runId } ?: return@withLock
+            if (run.suiteVersion < 16) return@withLock
+            val current = bookkeeping.remove(runId) ?: run.bookkeeping ?: BenchmarkBookkeepingSummary()
+            bookkeeping[runId] = current.observe("result_presentation", elapsedMs)
+            while (bookkeeping.size > 32) bookkeeping.remove(bookkeeping.keys.first())
+            if (run.finished) {
+                // No StateFlow emission here: recording the UI's own work must not trigger it again.
+                val measured = run.copy(bookkeeping = bookkeeping[runId])
+                try {
+                    dao.insertRuns(listOf(BenchmarkRunRecord(measured.id, measured.startedAt, json.encodeToString(measured))))
+                } catch (failure: Exception) {
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    loadWarning = "Results are saved. Presentation timing could not be retained."
+                }
+            }
+        }
     }
 
     fun close() {
@@ -761,6 +831,7 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                                         BenchmarkBatch.serializer(),
                                         benchmarkExportJson.decodeFromJsonElement(BenchmarkBatch.serializer(), original)
                                     )
+                                BenchmarkExportTable.ATTEMPTS -> normalizeBenchmarkExportAttempt(original)
                                 else -> null
                             }
                         add(if (normalized == null) original else preserveBenchmarkExportUnknown(original, normalized))
@@ -988,13 +1059,14 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
     }
 
     private fun decodeBackup(payload: String): BenchmarkBackupPayload = try {
-        val decoded = json.parseToJsonElement(payload)
+        val parsed = json.parseToJsonElement(payload)
+        val decoded = if (parsed is JsonObject) benchmarkDeduplicateBackupRecords(restoreBenchmarkNormalizedExport(parsed)) else parsed
         val bundle = if (decoded is JsonObject) {
             // Shareable exports represent a redacted endpoint as null. The frozen
             // profile has a non-null URL and its default represents an absent URL.
             val batches = decoded["batches"]
             val normalized = if (batches is JsonArray) {
-                val diagnosticExport = decoded["format"] == JsonPrimitive("gptmobile.benchmarks.v2")
+                val diagnosticExport = decoded["format"] in setOf(JsonPrimitive("gptmobile.benchmarks.v2"), JsonPrimitive("gptmobile.benchmarks.v3"))
                 JsonObject(decoded + ("batches" to JsonArray(batches.map { restoreRedactedBatch(it, diagnosticExport) })))
             } else {
                 decoded
@@ -1125,9 +1197,12 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
         // Do not overwrite the damaged source when its independent recovery copy failed.
         if (mirrorRecoveryBlocked) return
         mirrorJob?.cancel()
+        if (!benchmarkMirrorMayRun(mutableBatches.value)) return
         mirrorJob = scope.launch {
             delay(750)
             mutex.withLock {
+                if (!benchmarkMirrorMayRun(mutableBatches.value)) return@withLock
+                val mirrorStarted = System.nanoTime()
                 writingMirror = true
                 try {
                     if (!preferences.edit().putString("history", json.encodeToString(mutableHistory.value)).putLong("snapshot_generation", mutableSnapshot.value?.generation ?: 0).commit()) {
@@ -1138,6 +1213,10 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                     loadWarning = "Results are saved. The optional backup mirror could not be updated."
                 } finally {
                     writingMirror = false
+                    mutableHistory.value.maxByOrNull { it.startedAt }?.let {
+                        observeBookkeeping(it.id, "backup_mirror", mirrorStarted)
+                        flushBookkeepingLocked(it.id)
+                    }
                 }
             }
         }

@@ -166,7 +166,9 @@ class AgentToolResolver @Inject constructor(
                 failed,
                 inventoryMetadata { intelligence.registry.recentHistory(source.key) }.orEmpty(),
                 inventoryMetadata { intelligence.registry.changes(source.key) },
-                discovery
+                discovery,
+                inventoryMetadata { intelligence.registry.failureLessons(source.key, snapshot?.tools.orEmpty()) }.orEmpty(),
+                inventoryMetadata { intelligence.registry.health(source.key, System.currentTimeMillis()) }
             )
             status.takeIf { intelligence.current(source) }
         }
@@ -179,6 +181,26 @@ class AgentToolResolver @Inject constructor(
         if (!reconcileSource(source, null, true).persisted) return null
         val observed = profileInventory(expected.profile, onlySource = expected.source).singleOrNull { it.source.key == expected }
         return observed?.takeIf { intelligence.current(source) }
+    }
+
+    /** Advice only; resolve and dispatch still revalidate the saved profile and connection grants. */
+    internal suspend fun recoveryReadQualification(profileUid: String, names: Set<String>): Map<String, ProfileOperationalQualification.Result> {
+        fun unavailable() = names.associateWith { ProfileOperationalQualification.Result(ProfileOperationalQualification.State.EVIDENCE_UNAVAILABLE, 0, 0, null) }
+        return inventoryMetadata {
+            val intelligence = profileIntelligence ?: return@inventoryMetadata emptyMap()
+            val source = intelligence.sources(profileUid, onlySource = "native").singleOrNull { it.key.source == "native" } ?: return@inventoryMetadata emptyMap()
+            if (!intelligence.current(source)) return@inventoryMetadata unavailable()
+            // Do not swallow individual storage failures into an apparently untested profile.
+            val history = intelligence.registry.health(source.key)
+            val snapshot = intelligence.registry.read(source.key)
+            if (snapshot?.recovered == true || snapshot == null && history.isNotEmpty()) return@inventoryMetadata unavailable()
+            val now = System.currentTimeMillis()
+            val recent = intelligence.registry.health(source.key, now)
+            val observed = snapshot?.tools.orEmpty().filter { it.alias in names }.associate { entry ->
+                entry.alias to ProfileOperationalQualification.evaluate(entry.unavailableReason == null, recent[entry.fingerprint] ?: history[entry.fingerprint], now)
+            }
+            if (intelligence.current(source)) observed else unavailable()
+        } ?: unavailable()
     }
 
     private suspend fun reconcileSource(source: ProfileInventorySource, model: String?, force: Boolean): ProfileInventory {
@@ -546,28 +568,47 @@ class AgentToolResolver @Inject constructor(
             val native = nativeInventory[tool.modelToolName]?.takeIf { it.input == tool.tool.definition.contractSchema }
             tool.modelToolName to (native?.let { nativeHistory[it.fingerprint]?.reliability } ?: tool.historicalReliability)
         }
-        val recordNative: suspend (String, AgentToolResult) -> Unit = { name, result ->
+        val nativeLessons = if (nativeSource?.settings?.automaticToolRecovery == true) {
+            inventoryMetadata { profileIntelligence?.registry?.failureLessons(nativeSource.key, nativeInventory.values.toList()) }.orEmpty()
+        } else {
+            emptyList()
+        }
+        val failureGuidance = nativeInventory.mapValues { (_, item) -> nativeLessons.filter { it.fingerprint == item.fingerprint }.map { it.receipt(System.currentTimeMillis()) } }.toMutableMap()
+        for (source in profileSources.values.filter { it.connection != null && it.settings.automaticToolRecovery }) {
+            inventoryMetadata {
+                val intelligence = profileIntelligence ?: return@inventoryMetadata
+                val inventory = intelligence.registry.read(source.key) ?: return@inventoryMetadata
+                val lessons = intelligence.registry.failureLessons(source.key, inventory.tools)
+                if (intelligence.current(source, requestedModel)) {
+                    for (entry in inventory.tools) failureGuidance[entry.alias] = lessons.filter { it.fingerprint == entry.fingerprint }.map { it.receipt(System.currentTimeMillis()) }
+                }
+            }
+        }
+        val recordNative: suspend (String, JsonObject, AgentToolResult) -> Unit = { name, arguments, result ->
             val item = nativeInventory[name]
             if (item != null &&
                 nativeSource != null &&
-                result.dispatched &&
+                (result.dispatched || ProfileToolFailureKnowledge.remedy(result.errorCode) != null) &&
                 !result.sharedResult &&
                 statistics?.preferences?.value?.collect != false &&
                 dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active().not()
             ) {
                 val admitted = finalized.firstOrNull { it.modelToolName == name }
                 val evidence = result.executionReceipt
-                if (admitted?.tool?.definition?.contractSchema == item.input && (!admitted.nativeGitHub || item.permission == admitted.connectionUid && evidence?.let(dev.chungjungsoo.gptmobile.data.github.GitHubConformanceSummary::executionObserved) == true)) {
+                if (admitted?.tool?.definition?.contractSchema == item.input &&
+                    (!admitted.nativeGitHub || item.permission == admitted.connectionUid && (!result.dispatched || evidence?.let(dev.chungjungsoo.gptmobile.data.github.GitHubConformanceSummary::executionObserved) == true))
+                ) {
                     inventoryMetadata {
+                        if (profileIntelligence?.current(nativeSource, requestedModel) != true) return@inventoryMetadata
                         val run = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolRunContext]?.runId ?: userMessage?.let { "${it.chatId}/${it.id}" }.orEmpty()
-                        profileIntelligence?.registry?.observe(nativeSource.key, item, "$run/${result.callId}", if (result.isError) result.errorCode ?: "TOOL_FAILURE" else null)
+                        profileIntelligence?.registry?.observe(nativeSource.key, item, "$run/${result.callId}", if (result.isError) result.errorCode ?: "TOOL_FAILURE" else null, action = (arguments["action"] as? JsonPrimitive)?.content, dispatched = result.dispatched)
                     }
                 }
             }
         }
         if (coldBindings.isEmpty()) {
             if (finalized.none { it.nativeGitHub } && finalized.size <= dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog.INITIAL_TOOLS) return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform)
-            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onExecution = recordNative, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
+            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
             return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, progressiveCatalog = directory)
         }
         val discovered = java.util.concurrent.ConcurrentHashMap<String, ResolvedAgentTool>()
@@ -652,7 +693,7 @@ class AgentToolResolver @Inject constructor(
             dev.chungjungsoo.gptmobile.data.agent.GitHubToolInventory.recordDiscovered(userMessage?.chatId, chatToolConfig?.github, admitted)
             recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized + discovered.values)
             aggregateWebSearch(finalized + discovered.values).map { it.tool.definition }
-        }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onExecution = recordNative, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
+        }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
         return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { finalized + discovered.values }, progressiveCatalog = directory)
     }
 
@@ -2400,13 +2441,20 @@ class AgentToolResolver @Inject constructor(
                             }
                         }
                     },
-                    onResult = records[remoteTool.name]?.let { entry ->
-                        { result ->
+                    onInvocation = records[remoteTool.name]?.let { entry ->
+                        { arguments, result ->
                             if (inventorySource != null && dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active().not()) {
-                                inventoryMetadata {
-                                    if (result.dispatched && !result.sharedResult && statistics?.preferences?.value?.collect != false) {
+                                completedMcpInventoryMetadata {
+                                    if ((result.dispatched || ProfileToolFailureKnowledge.remedy(result.errorCode) != null) && !result.sharedResult && statistics?.preferences?.value?.collect != false && inventoryCurrent()) {
                                         val run = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolRunContext]?.runId.orEmpty()
-                                        registry?.observe(inventorySource.key, entry, "$run/${result.callId}", if (result.isError) result.errorCode ?: "TOOL_FAILURE" else null)
+                                        registry?.observe(
+                                            inventorySource.key,
+                                            entry,
+                                            "$run/${result.callId}",
+                                            if (result.isError) result.errorCode ?: "TOOL_FAILURE" else null,
+                                            action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+                                            dispatched = result.dispatched
+                                        )
                                     }
                                     if (inventorySource.settings.automaticToolRecovery &&
                                         result.errorCode in setOf("UNKNOWN_TOOL", "MCP_SCHEMA_CHANGED", "INVALID_ARGUMENTS") &&
@@ -2623,13 +2671,17 @@ internal class McpAgentTool(
     private val expectedDeclaration: JsonObject? = null,
     private val catalogUnavailableReason: String? = null,
     private val selectedContract: JsonObject? = null,
-    private val onResult: (suspend (AgentToolResult) -> Unit)? = null
+    private val onResult: (suspend (AgentToolResult) -> Unit)? = null,
+    private val onInvocation: (suspend (JsonObject, AgentToolResult) -> Unit)? = null
 ) : AgentTool,
     dev.chungjungsoo.gptmobile.data.agent.ApprovedReadOnlyAgentTool {
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
         executeChecked(callId, arguments).let { result ->
             if (selectedContract == null) result else result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("selected_catalog_contract" to selectedContract)))
-        }.also { onResult?.invoke(it) }
+        }.also { result ->
+            onResult?.invoke(result)
+            onInvocation?.invoke(arguments, result)
+        }
 
     private suspend fun executeChecked(callId: String, arguments: JsonObject): AgentToolResult {
         catalogUnavailableReason?.let { reason ->
@@ -2747,6 +2799,21 @@ internal class McpAgentTool(
                 }
             )
         )
+    }
+}
+
+/**
+ * Completed MCP results remain authoritative when optional inventory work is deferred for memory.
+ * This boundary applies only to the production inventory observer; caller callbacks retain their
+ * normal failure behavior. Cancellation and fatal failures still propagate unchanged.
+ */
+internal suspend fun completedMcpInventoryMetadata(block: suspend () -> Unit) {
+    try {
+        inventoryMetadata(block)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(failure) == null) throw failure
     }
 }
 

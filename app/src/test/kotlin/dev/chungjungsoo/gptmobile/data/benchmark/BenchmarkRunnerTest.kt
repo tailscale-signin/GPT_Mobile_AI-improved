@@ -761,7 +761,8 @@ class BenchmarkRunnerTest {
         assertEquals(3, result.toolCalls)
         assertEquals(0, result.successfulToolCalls)
         assertEquals(BenchmarkOutcome.FAILED, result.outcome)
-        assertEquals("MODEL_TOOL_ROUND_LIMIT", result.failureCategory)
+        assertEquals("MODEL_TOOL_SCHEMA_INVALID", result.failureCategory)
+        assertEquals("tool_round_limit", result.completionKind)
         assertEquals(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, result.recoveryAction())
     }
 

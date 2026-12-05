@@ -26,8 +26,14 @@ internal class BenchmarkUnsupportedConfigurationException(message: String) : Ill
 private val unsupportedReasoning = setOf("REASONING_OFF_UNSUPPORTED", "REASONING_ON_UNSUPPORTED")
 private val modelLoadBlockers = setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING", "SELECTED_MODEL_NOT_AVAILABLE")
 private val reasoningChecks = setOf("REASONING_CAPABILITY_UNVERIFIED", "REASONING_CAPABILITY_UNAVAILABLE", "REASONING_CAPABILITY_TIMEOUT")
+private val retiredFixtureFailures = setOf(
+    BENCHMARK_TOOL_CALL_LIMIT, BENCHMARK_TOOL_NO_PROGRESS, "MODEL_TOOL_SELECTION", "MODEL_TOOL_SCHEMA_INVALID",
+    "MODEL_TOOL_ARGUMENT_VALUE_MISMATCH", "MODEL_TOOL_ORDER_INVALID", "MODEL_TOOL_RECEIPT_MISMATCH",
+    "MODEL_TOOL_AUTHORIZATION_BLOCKED", "MODEL_TOOL_STRICT_CONTRACT", "MODEL_OUTPUT_FORMAT"
+)
 
 internal fun BenchmarkFailure.retryCondition(): String = when {
+    code == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED -> "Qualify a sufficient visible-answer budget, then start a new run; the original attempt remains recorded"
     code in setOf("ADMISSION_DEADLINE_EXCEEDED", "ADMISSION_CAPACITY") -> "Let the active inference finish, or stop it, then retry this benchmark"
     code == "BENCHMARK_RESPONSE_SCHEMA_REJECTED" || code == "FIXTURE_INVALID" -> "Run the current benchmark suite after its fixture configuration is corrected"
     code in modelLoadBlockers -> "After the selected model is available and loaded"
@@ -183,8 +189,9 @@ internal fun BenchmarkSample.recoveryAction(allowConfirmedRecovery: Boolean = tr
     if (allowConfirmedRecovery && confirmedSchemaRequestRejection()) return BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES
     if (!executionFailure() || failureCategory == "FIXTURE_INVALID") return BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES
     if (outcome in setOf(BenchmarkOutcome.QUOTA_BLOCKED, BenchmarkOutcome.POLICY_BLOCKED)) return BenchmarkRecoveryAction.STOP_PROFILE
+    if (allowConfirmedRecovery && remoteOutputBudgetRetired()) return BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES
     if (allowConfirmedRecovery &&
-        failureCategory in setOf(BENCHMARK_TOOL_CALL_LIMIT, BENCHMARK_TOOL_NO_PROGRESS) &&
+        failureCategory in retiredFixtureFailures &&
         terminalReceived == true &&
         (runtimeCleanup?.safeForSuccessor == true || fixtureRoundRetired == true && cleanupReceipt == "not_required" && runtimeExecutions.isEmpty() && runtimeCleanup == null)
     ) {

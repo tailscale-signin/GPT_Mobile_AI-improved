@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
 import java.net.URI
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /** Catalog hints are not confirmation of the eventual routed server settings. */
 internal object OpenRouterCatalogLimits {
@@ -72,6 +74,14 @@ internal object OpenRouterCatalogLimits {
         if (monotonicMillis - current.time !in 0..MAX_AGE_MILLIS) return null
         val limits = current.models[model] ?: return null
         // The aggregate context is a ceiling; top-provider output is only a default-route hint.
-        return if (routing.isNullOrBlank() || routing == "{}") limits else limits.copy(output = null, reasoningControlAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null)
+        return if (generationOptionsOnly(routing)) limits else limits.copy(output = null, reasoningControlAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null)
+    }
+
+    /** Sampling/output overrides do not select a different provider; unknown options remain conservative. */
+    internal fun generationOptionsOnly(options: String?): Boolean {
+        if (options.isNullOrBlank()) return true
+        val value = runCatching { Json.parseToJsonElement(options) as? JsonObject }.getOrNull() ?: return false
+        val generation = setOf("stream", "max_tokens", "temperature", "top_p", "top_k", "seed", "repetition_penalty", "frequency_penalty", "presence_penalty")
+        return value.all { (key, field) -> key in generation || key == "provider" && field is JsonObject && field.isEmpty() }
     }
 }

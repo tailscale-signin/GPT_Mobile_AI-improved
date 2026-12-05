@@ -273,7 +273,13 @@ class InvocationLedger @Inject constructor(
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Model", "Request ${record.id} · profileType=$provider · model=$model · runtime=not_resolved_at_dispatch · $kind · input estimate=${record.inputTokens} · parentRunId=$parentRunId · turnKey=$turnKey · requestKind=$kind · profileUid=${profileUid.orEmpty()} · requestedOutputCap=$outputLimit")
             val round = InvocationRoundAccounting(record, price, dispatch, combinedAccounting, dao, retainAccounting, liveRequests, researchTrace, turnKey)
             try {
-                session.streamRound(tools, exchanges).flowOn(dispatch + (combinedAccounting ?: kotlin.coroutines.EmptyCoroutineContext)).collect { event ->
+                val observedStream = session.streamRound(tools, exchanges).flowOn(dispatch + (combinedAccounting ?: kotlin.coroutines.EmptyCoroutineContext))
+                val benchmarkStream = if (kind in setOf("benchmark", "benchmark-readiness")) {
+                    observedStream.withSerializedReasoningObservations(record.id) { dispatch.serializedReasoningControls }
+                } else {
+                    observedStream
+                }
+                benchmarkStream.collect { event ->
                     val observed = round.preservePreflightFailure(event).withInvocationLineage(record.id)
                     round.observe(observed)
                     if (observed is ProviderEvent.Failed) round.recoveredUsageEvent()?.let { emit(it) }

@@ -2288,6 +2288,7 @@ class AgentRunner(
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.completeTool(call: ProviderEvent.ToolCall, result: AgentToolResult, invalidatedAuthority: AtomicReference<AgentToolResult?>): AgentToolResult {
         checkpoint?.complete(call, result)
         healthCatalog?.recordObservation(call.name, result, arguments = call.arguments)
+        healthCatalog?.onInvocation?.invoke(call.name, call.arguments, result)
         healthCatalog?.onExecution?.invoke(call.name, result)
         val observed = try {
             onToolResult?.invoke(call, result)

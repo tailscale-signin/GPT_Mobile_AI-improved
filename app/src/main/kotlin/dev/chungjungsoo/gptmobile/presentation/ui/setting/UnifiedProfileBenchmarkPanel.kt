@@ -65,6 +65,7 @@ internal fun UnifiedProfileBenchmarkPanel(
             }
             run?.let {
                 Text("${it.provider} · ${it.model} · ${benchmarkResultDate(it.startedAt)}", style = MaterialTheme.typography.bodySmall)
+                BenchmarkOutcomeDetails(it, expanded = true)
                 BenchmarkPreparationDetails(it)
                 BenchmarkSetupReuseDetails(it)
                 it.readiness?.takeIf { receipt -> !receipt.ready && receipt.independentCasesReady && receipt.scopedBlockedCheckIds.isNotEmpty() }?.let { receipt ->

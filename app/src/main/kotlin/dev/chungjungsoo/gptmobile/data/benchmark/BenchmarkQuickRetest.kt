@@ -26,7 +26,8 @@ internal data class BenchmarkSchemaCompatibility(
 
 internal data class BenchmarkQuickRetestSource(
     val reuse: BenchmarkSetupReuse,
-    val schemas: Map<String, BenchmarkSchemaCompatibility>
+    val schemas: Map<String, BenchmarkSchemaCompatibility>,
+    val outputBudgets: Map<String, BenchmarkOutputBudgetDecision> = emptyMap()
 )
 
 internal const val BENCHMARK_SETUP_REUSE_MAX_AGE_MS = 30 * 60_000L
@@ -86,6 +87,7 @@ internal fun benchmarkQuickRetestSource(
             run.configKey == current.configKey &&
             run.appCommit == current.appCommit &&
             run.executionPolicy == current.executionPolicy &&
+            run.outputBudgetPolicy == current.outputBudgetPolicy &&
             run.suiteVersion == current.suiteVersion &&
             run.fixtureManifestHash == current.fixtureManifestHash &&
             run.caseManifest == plan &&
@@ -129,7 +131,7 @@ internal fun benchmarkQuickRetestSource(
         schemas[digest] = BenchmarkSchemaCompatibility(mode, keys.singleOrNull(), formats.singleOrNull().orEmpty())
     }
     if (schemas.isEmpty()) return null
-    return BenchmarkQuickRetestSource(BenchmarkSetupReuse(source.id, captured, captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, binding), schemas)
+    return BenchmarkQuickRetestSource(BenchmarkSetupReuse(source.id, captured, captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, binding), schemas, receipt.outputBudgets)
 }
 
 private fun BenchmarkSample.responseSchemaFailure(): Boolean =

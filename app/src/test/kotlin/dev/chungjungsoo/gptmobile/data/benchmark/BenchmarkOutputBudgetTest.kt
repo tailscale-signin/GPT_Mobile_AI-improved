@@ -1,0 +1,156 @@
+package dev.chungjungsoo.gptmobile.data.benchmark
+
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt
+import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoningCapabilities
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterTopProvider
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BenchmarkOutputBudgetTest {
+    private val profile = PlatformV2(name = "Budget fixture", compatibleType = ClientType.OPENROUTER, apiUrl = "https://openrouter.ai/api/v1", model = "audit/visible-budget", openRouterRouting = "{}")
+
+    private fun decision(profile: PlatformV2 = this.profile) = requireNotNull(benchmarkOutputBudget(profile, "speed", BENCHMARK_VISIBLE_ANSWER_POLICY))
+
+    private fun cutoff(visible: Int = 0): BenchmarkSample {
+        val failure = requireNotNull(benchmarkOutputBudgetFailure("length", visible, 768, 768))
+        return BenchmarkSample("probe", "Visible answer", "speed", BenchmarkOutcome.PARTIAL, outputCharacters = visible, outputTokens = 768, reasoningTokens = 768, reasoningTokenConfidence = "final_reported", finishReason = "length", failureCategory = failure.code, failure = failure, terminalReceived = true, requestDispatched = true, requestAdmitted = true, providerHttpStatus = 200, cleanupReceipt = "not_required")
+    }
+
+    @Test fun historicalPoliciesAndSavedProfileCapsRemainSeparateFromTheNewPlan() {
+        assertEquals(BENCHMARK_OUTPUT_FIXED_POLICY, benchmarkOutputBudgetPolicy(15))
+        assertEquals(BENCHMARK_VISIBLE_ANSWER_POLICY, benchmarkOutputBudgetPolicy(16))
+        assertNull(benchmarkOutputBudget(profile, "speed", BENCHMARK_OUTPUT_FIXED_POLICY))
+        assertEquals(768, benchmarkProfile(profile, false).maxTokens)
+        assertEquals(4096, benchmarkProfile(profile.copy(model = "openai/gpt-oss"), false).maxTokens)
+        val saved = profile.copy(maxTokens = 1234, temperature = 0.6f, reasoning = true)
+        assertNull(benchmarkRequestOutputBudget(saved, "speed", BenchmarkRequestContext(BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1, outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY)))
+        assertEquals(saved.maxTokens, benchmarkProfile(saved, false, executionPolicy = BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1, outputBudget = decision()).maxTokens)
+        assertTrue(benchmarkProfile(saved, false, executionPolicy = BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1).reasoning)
+    }
+
+    @Test fun mandatoryReasoningReservesVisibleSpaceWithinExactCatalogAndProfileCeilings() {
+        OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem(profile.model, contextLength = 8192, topProvider = OpenRouterTopProvider(maxCompletionTokens = 1800), supportedParameters = listOf("reasoning"), reasoning = OpenRouterReasoningCapabilities(mandatory = true, supportedEfforts = listOf("low", "high")))))
+        val budget = decision(profile.copy(maxTokens = 1900, openRouterRouting = "{\"temperature\":0,\"stream\":true}"))
+        assertEquals(880, budget.visibleAnswerReserveTokens)
+        assertEquals(880, budget.reasoningReserveTokens)
+        assertEquals(1760, budget.outputTokens)
+        assertEquals(1800, budget.ceilingTokens)
+        assertEquals(true, budget.reasoningMandatory)
+        assertEquals(listOf("high", "low"), budget.advertisedReasoningEfforts)
+        assertTrue(budget.feasible)
+        val applied = benchmarkProfile(profile, false, outputBudget = budget)
+        assertEquals(1760, applied.maxTokens)
+        assertFalse(applied.reasoning)
+        assertTrue(applied.openRouterRouting!!.contains("\"max_tokens\":1760"))
+    }
+
+    @Test fun unknownOrChangedProviderRouteDoesNotBorrowMandatoryReasoningHints() {
+        OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem(profile.model, topProvider = OpenRouterTopProvider(maxCompletionTokens = 1800), reasoning = OpenRouterReasoningCapabilities(mandatory = true))))
+        val pinned = decision(profile.copy(openRouterRouting = "{\"provider\":{\"order\":[\"other\"]}}"))
+        assertNull(pinned.reasoningMandatory)
+        assertEquals(0, pinned.reasoningReserveTokens)
+        assertEquals(4096, pinned.ceilingTokens)
+        assertEquals(880, pinned.outputTokens)
+        assertTrue(pinned.estimateBasis.contains("not measured"))
+    }
+
+    @Test fun configuredCeilingIsNeverRaisedAndRetainedBudgetIsReboundBeforeDispatch() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val restricted = profile.copy(maxTokens = 512)
+        val plan = decision(restricted)
+        assertEquals(512, plan.outputTokens)
+        assertFalse(plan.feasible)
+        assertEquals(512, decision(profile.copy(openRouterRouting = "{\"max_tokens\":512}")).ceilingTokens)
+        assertThrows(BenchmarkUnsupportedConfigurationException::class.java) {
+            benchmarkRequestOutputBudget(restricted, "speed", BenchmarkRequestContext(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, outputBudget = plan))
+        }
+        val valid = decision(profile.copy(maxTokens = 2048))
+        val request = BenchmarkRequestContext(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, outputBudget = valid)
+        assertEquals(valid, benchmarkRequestOutputBudget(profile.copy(maxTokens = 2048), "speed", request))
+        for (changed in listOf(profile.copy(maxTokens = 1024), profile.copy(maxTokens = 2048, model = "other/model"), profile.copy(maxTokens = 2048, openRouterRouting = "{\"provider\":{\"order\":[\"other\"]}}"))) {
+            val failure = assertThrows(BenchmarkProviderFailureException::class.java) { benchmarkRequestOutputBudget(changed, "speed", request) }
+            assertEquals("BENCHMARK_OUTPUT_BUDGET_IDENTITY_CHANGED", failure.errorCode)
+        }
+    }
+
+    @Test fun oneReadinessAdjustmentUsesFinalReportedReasoningAndRetainsOriginalIdentity() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val plan = decision(profile.copy(maxTokens = 1800))
+        val original = cutoff().copy(attemptId = "original-attempt")
+        val adjusted = requireNotNull(benchmarkObservedOutputBudget(plan, original))
+        assertEquals(1648, adjusted.outputTokens)
+        assertEquals(880, adjusted.previousOutputTokens)
+        assertEquals(768, adjusted.reasoningReserveTokens)
+        assertEquals("original-attempt", adjusted.sourceProbeId)
+        assertEquals(plan.binding, adjusted.binding)
+        assertEquals(768, original.outputTokens)
+        assertNull(benchmarkObservedOutputBudget(adjusted, original))
+        assertNull(benchmarkObservedOutputBudget(plan, original.copy(reasoningTokenConfidence = "estimated")))
+        assertNull(benchmarkObservedOutputBudget(plan, original.copy(reasoningTokens = null)))
+        assertNull(benchmarkObservedOutputBudget(plan.copy(ceilingTokens = plan.outputTokens), original))
+        assertNull(benchmarkObservedOutputBudget(plan.copy(ceilingTokens = 1600), original))
+    }
+
+    @Test fun emptyAndPartialTerminationsHaveTypedCauseAndNeverPromiseAutomaticContinuation() {
+        for (visible in listOf(0, 400)) {
+            val sample = cutoff(visible)
+            val failure = requireNotNull(sample.failure)
+            assertEquals(BENCHMARK_OUTPUT_BUDGET_EXHAUSTED, failure.code)
+            assertEquals(BenchmarkFailureScope.REQUEST, failure.failureScope)
+            assertEquals(JsonPrimitive(false), failure.providerFailureDetails?.get("continuation_scheduled"))
+            assertEquals(JsonPrimitive(visible > 0), failure.providerFailureDetails?.get("visible_output"))
+            assertTrue(failure.message.contains("no automatic continuation is scheduled"))
+            assertFalse(failure.retryable)
+            assertEquals(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, sample.recoveryAction())
+            assertEquals(BenchmarkRecoveryAction.STOP_PROFILE, sample.recoveryAction(false))
+        }
+        assertNull(benchmarkOutputBudgetFailure("stop", 0, 768, 768))
+        assertNull(benchmarkOutputBudgetFailure(null, 400, null, null))
+    }
+
+    @Test fun unknownOwnershipAdmissionRejectionAndUserStopsNeverAuthorizeAReadinessRetry() {
+        OpenRouterCatalogLimits.remember(emptyList())
+        val plan = decision()
+        val original = cutoff()
+        val negatives = listOf(
+            original.copy(terminalReceived = false), original.copy(terminalReceived = null),
+            original.copy(requestDispatched = false), original.copy(requestAdmitted = false),
+            original.copy(providerHttpStatus = null), original.copy(providerHttpStatus = 401),
+            original.copy(failure = BenchmarkFailure("AUTHENTICATION_FAILED", "provider_request", "Authentication failed")),
+            original.copy(reconnectAttempts = 1),
+            original.copy(runtimeExecutions = listOf(RuntimeExecutionReceipt(runtimeRequestId = "native", nativeEntered = true, nativeReturned = true, terminalKind = "length"))),
+            original.copy(cleanupReceipt = "cleanup_unconfirmed_local_blocked"),
+            original.copy(gatewayJobIdHash = "pending-job"), original.copy(toolCalls = 1),
+            original.copy(failure = original.failure!!.copy(providerFailureDetails = buildJsonObject { put("requires_reconciliation", true) })),
+            original.copy(failure = original.failure!!.copy(providerFailureDetails = buildJsonObject { put("remote_acceptance", "UNKNOWN") }))
+        )
+        assertNotNull(benchmarkObservedOutputBudget(plan, original))
+        for (sample in negatives) {
+            assertFalse(sample.remoteOutputBudgetRetired())
+            assertNull(benchmarkObservedOutputBudget(plan, sample))
+            assertTrue(sample.recoveryAction() in setOf(BenchmarkRecoveryAction.STOP_PROFILE, BenchmarkRecoveryAction.STOP_BATCH, BenchmarkRecoveryAction.QUARANTINE_RUNTIME))
+        }
+        assertEquals(BenchmarkRecoveryAction.HONOR_USER_STOP, original.copy(outcome = BenchmarkOutcome.CANCELED).recoveryAction())
+        assertEquals(BenchmarkRecoveryAction.STOP_PROFILE, original.copy(outcome = BenchmarkOutcome.QUOTA_BLOCKED).recoveryAction())
+        assertNull(benchmarkObservedOutputBudget(plan, original.copy(outcome = BenchmarkOutcome.CANCELED)))
+        assertNull(benchmarkObservedOutputBudget(plan, original.copy(outcome = BenchmarkOutcome.QUOTA_BLOCKED)))
+    }
+
+    @Test fun ordinaryWordCountFailureCannotIncreaseTheBudget() {
+        val shortButComplete = cutoff(900).copy(outcome = BenchmarkOutcome.FAILED, failureCategory = "MODEL_QUALITY", failure = BenchmarkFailure("MODEL_QUALITY", "validation", "165 words; requires 180–220"), finishReason = "stop")
+        assertNull(benchmarkObservedOutputBudget(decision(), shortButComplete))
+        assertEquals(BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES, shortButComplete.recoveryAction())
+    }
+}

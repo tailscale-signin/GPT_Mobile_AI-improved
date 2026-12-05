@@ -22,7 +22,9 @@ internal class BenchmarkReadinessRunner(
         scopedCapabilities: Boolean = false,
         quickRetest: BenchmarkQuickRetestSource? = null,
         setupRefreshReason: String? = null,
-        revalidateReuse: suspend () -> Boolean = { true }
+        revalidateReuse: suspend () -> Boolean = { true },
+        outputBudgetPolicy: String = BENCHMARK_OUTPUT_FIXED_POLICY,
+        initialOutputBudgets: Map<String, BenchmarkOutputBudgetDecision> = emptyMap()
     ): BenchmarkReadinessReceipt {
         val scoped = scopedCapabilities && !local
         val schemas = plan.filter { it.responseSchemaJson != null }.groupBy { requireNotNull(it.responseSchemaJson) }
@@ -50,7 +52,10 @@ internal class BenchmarkReadinessRunner(
             },
             scopedBlockedCheckIds = emptySet(),
             reuse = quickRetest?.reuse,
-            setupRefreshReason = setupRefreshReason
+            setupRefreshReason = setupRefreshReason,
+            outputBudgetPolicy = outputBudgetPolicy,
+            outputBudgets = quickRetest?.outputBudgets?.ifEmpty { initialOutputBudgets } ?: initialOutputBudgets,
+            workloadQualificationPolicy = "benchmark-workload-readiness-v2".takeIf { outputBudgetPolicy == BENCHMARK_VISIBLE_ANSWER_POLICY }
         )
         receipt = receipt.copy(checks = receipt.checks.filterNot { it.id == "json" }, requiredCheckIds = receipt.requiredCheckIds - "json" + schemas.keys.map { "json:${benchmarkHash(it)}" } + (if (requiresTools) setOf("tools") else emptySet()))
 
@@ -58,7 +63,8 @@ internal class BenchmarkReadinessRunner(
         fun check(id: String, status: BenchmarkReadinessStatus, detail: String? = null, sample: BenchmarkSample? = null) {
             receipt = receipt.copy(checks = receipt.checks.filterNot { it.id == id } + BenchmarkReadinessCheck(id, status, detail, sample?.durationMs, sample))
         }
-        suspend fun probe(test: BenchmarkCase, mode: BenchmarkStructuredOutputMode): BenchmarkReadinessProbe {
+        suspend fun probe(readinessCase: BenchmarkCase, mode: BenchmarkStructuredOutputMode): BenchmarkReadinessProbe {
+            val test = readinessCase.copy(fixtureExecutionPolicy = benchmarkFixtureExecutionPolicy(if (outputBudgetPolicy == BENCHMARK_VISIBLE_ANSWER_POLICY) 16 else 15))
             currentCoroutineContext().ensureActive()
             if (quickRetest != null && (now() !in quickRetest.reuse.observedAt until quickRetest.reuse.expiresAt || !revalidateReuse())) {
                 receipt = receipt.copy(reuse = receipt.reuse?.copy(status = "INVALIDATED"))
@@ -69,7 +75,7 @@ internal class BenchmarkReadinessRunner(
             val pending = BenchmarkReadinessProbe(test.id, mode, null, null, false, schemaDigest, "RUNNING")
             receipt = receipt.copy(probes = receipt.probes + pending)
             save()
-            val context = BenchmarkRequestContext(policy, test.responseSchemaJson, PROBE_DEADLINE_MS, readinessProbe = true, structuredOutputMode = mode)
+            val context = BenchmarkRequestContext(policy, test.responseSchemaJson, PROBE_DEADLINE_MS, readinessProbe = true, structuredOutputMode = mode, outputBudgetPolicy = outputBudgetPolicy, outputBudget = receipt.outputBudgets[test.category])
             suspend fun retain(sample: BenchmarkSample) {
                 val key = sample.runtimeExecutions.takeIf { it.isNotEmpty() && it.all { execution -> !execution.configuration?.structuredOutputCompatibilityKey.isNullOrBlank() } }
                     ?.map { requireNotNull(it.configuration?.structuredOutputCompatibilityKey) }?.distinct()?.singleOrNull()
@@ -214,6 +220,69 @@ internal class BenchmarkReadinessRunner(
             }
         }
         if (!supportsTools && plan.any { it.category == "tools" }) check("tools", BenchmarkReadinessStatus.UNSUPPORTED, "Tool support is unavailable; the main manifest retains unsupported tool cases.")
+        if (outputBudgetPolicy == BENCHMARK_VISIBLE_ANSWER_POLICY &&
+            receipt.requiredCheckIds.all { id -> id in receipt.scopedBlockedCheckIds || receipt.checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
+        ) {
+            if (plan.any { it.category == "speed" }) {
+                receipt = receipt.copy(requiredCheckIds = receipt.requiredCheckIds + BENCHMARK_VISIBLE_READINESS)
+                fun visibleCase(attempt: Int) = BenchmarkCase(
+                    "readiness-visible-answer-$attempt",
+                    "Visible-answer workload readiness",
+                    "speed",
+                    "For a new weather lesson, explain how fog develops over a lake in 180 to 220 plain English words. Include cooling air, water droplets and changing visibility. No heading.",
+                    workload = "visible_answer_canary_v1",
+                    seed = attempt,
+                    validatorVersion = "benchmark-validator-v5"
+                )
+                var result = probe(visibleCase(0), BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
+                val enlarged = receipt.outputBudgets["speed"]?.let { current -> result.sample?.let { benchmarkObservedOutputBudget(current, it) } }
+                if (!result.passed && enlarged != null && quickRetest == null && policy != BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) {
+                    // The failed original probe and its cost remain immutable. This is one
+                    // separate readiness attempt, within the original configured ceiling.
+                    receipt = receipt.copy(outputBudgets = receipt.outputBudgets + ("speed" to enlarged))
+                    save()
+                    result = probe(visibleCase(1), BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
+                }
+                check(
+                    BENCHMARK_VISIBLE_READINESS,
+                    if (result.passed) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED,
+                    if (result.passed) "A fresh independent visible-answer workload completed under this model/route/output policy. Scored prompts and quality remain separate." else "The visible-answer workload did not qualify under the current output bound. Independent supported workloads may continue.",
+                    result.sample
+                )
+                if (scoped && !result.passed && result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_VISIBLE_READINESS, it) } == true) {
+                    receipt = receipt.copy(scopedBlockedCheckIds = receipt.scopedBlockedCheckIds + BENCHMARK_VISIBLE_READINESS)
+                }
+                save()
+            }
+            if (requiresTools &&
+                plan.any { it.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD } &&
+                receipt.checks.singleOrNull { it.id == "tools" }?.status == BenchmarkReadinessStatus.PASSED &&
+                receipt.requiredCheckIds.all { id -> id in receipt.scopedBlockedCheckIds || receipt.checks.singleOrNull { it.id == id }?.status == BenchmarkReadinessStatus.PASSED }
+            ) {
+                receipt = receipt.copy(requiredCheckIds = receipt.requiredCheckIds + BENCHMARK_ENGINEERING_READINESS)
+                val test = BenchmarkCase(
+                    "readiness-engineering-chain",
+                    "Multi-step tool workload readiness",
+                    "tools",
+                    "Use the offline search tool with query=parcel, read the returned record with the offline read tool, and return only its current confirmation code. Do not guess or use prior codes.",
+                    workload = "research_fixture",
+                    seed = 31,
+                    validatorVersion = "benchmark-validator-v5",
+                    outputPolicy = "TYPED_PROGRESS_V1"
+                )
+                val result = probe(test, BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1)
+                check(
+                    BENCHMARK_ENGINEERING_READINESS,
+                    if (result.passed) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED,
+                    if (result.passed) "A fresh two-step offline evidence chain completed. This proves prerequisite readiness only; engineering verification, authorization and live execution require their own results." else "The multi-step prerequisite chain did not qualify. No engineering workflow qualification is implied.",
+                    result.sample
+                )
+                if (scoped && !result.passed && result.sample?.let { benchmarkCanScopeReadinessFailure(BENCHMARK_ENGINEERING_READINESS, it) } == true) {
+                    receipt = receipt.copy(scopedBlockedCheckIds = receipt.scopedBlockedCheckIds + BENCHMARK_ENGINEERING_READINESS)
+                }
+                save()
+            }
+        }
         receipt = receipt.copy(
             structuredOutputMode = receipt.schemaModes.values.distinct().singleOrNull() ?: BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1,
             verifiedStructuredCompatibilityKey = receipt.verifiedStructuredCompatibilityKeys.values.distinct().singleOrNull(),
@@ -251,23 +320,46 @@ internal fun benchmarkRemoteStructuredMode(sample: BenchmarkSample, schemaDigest
 
 /** Only positively retired, host-managed capability failures are scoped. No provider outage is ignored. */
 internal fun benchmarkCanScopeReadinessFailure(checkId: String, sample: BenchmarkSample): Boolean {
-    if (checkId != "tools" && !checkId.startsWith("json:")) return false
+    if (checkId != "tools" && !checkId.startsWith("json:") && checkId !in setOf(BENCHMARK_VISIBLE_READINESS, BENCHMARK_ENGINEERING_READINESS)) return false
     if (sample.cleanupReceipt != "not_required" || sample.runtimeCleanup != null || sample.runtimeExecutions.isNotEmpty() || sample.gatewayJobIdHash != null) return false
     if (checkId.startsWith("json:") && sample.confirmedSchemaRequestRejection()) {
         val digest = (sample.failure?.providerFailureDetails?.get("benchmark_response_schema_digest") as? kotlinx.serialization.json.JsonPrimitive)?.content
         return digest != null && checkId == "json:$digest"
     }
-    if (sample.terminalReceived != true || sample.requestDispatched != true || !sample.knownExecuted()) return false
-    if (checkId == "tools" && sample.fixtureRoundRetired != true) return false
+    // An impossible workload envelope is decided locally before dispatch. It does
+    // not imply that independent workloads or the configured endpoint are broken.
+    if (checkId == BENCHMARK_VISIBLE_READINESS &&
+        sample.failure?.code == "UNSUPPORTED_OUTPUT_CONTRACT" &&
+        sample.outcome == BenchmarkOutcome.UNSUPPORTED &&
+        sample.failure.stage == "admission" &&
+        sample.requestDispatched == false &&
+        sample.terminalReceived != true &&
+        !sample.knownExecuted() &&
+        sample.rounds.isEmpty() &&
+        sample.toolCalls == 0 &&
+        sample.settingsReceipt?.outputBudget?.let { it.policy == BENCHMARK_VISIBLE_ANSWER_POLICY && !it.feasible } == true
+    ) {
+        return true
+    }
+    if (sample.terminalReceived != true ||
+        sample.requestDispatched != true ||
+        !(sample.knownExecuted() || checkId == BENCHMARK_VISIBLE_READINESS && sample.remoteOutputBudgetRetired())
+    ) {
+        return false
+    }
+    if (checkId in setOf("tools", BENCHMARK_ENGINEERING_READINESS) && sample.fixtureRoundRetired != true) return false
     if (sample.recoveryAction() != BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES) return false
     return sample.outcome == BenchmarkOutcome.FAILED ||
-        (checkId == "tools" && sample.failureCategory in setOf(BENCHMARK_TOOL_CALL_LIMIT, BENCHMARK_TOOL_NO_PROGRESS))
+        (checkId == BENCHMARK_VISIBLE_READINESS && sample.remoteOutputBudgetRetired()) ||
+        (checkId in setOf("tools", BENCHMARK_ENGINEERING_READINESS) && sample.fixtureRoundRetired == true)
 }
 
 /** Capability gates apply to the exact fixture, not the entire profile. */
 internal fun benchmarkReadinessDisposition(test: BenchmarkCase, readiness: BenchmarkReadinessReceipt?): BenchmarkSample? {
     if (readiness == null || !readiness.independentCasesReady) return null
     val checkId = when {
+        test.category == "speed" -> BENCHMARK_VISIBLE_READINESS
+        test.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD && BENCHMARK_ENGINEERING_READINESS in readiness.scopedBlockedCheckIds -> BENCHMARK_ENGINEERING_READINESS
         test.category == "tools" -> "tools"
         test.responseSchemaJson != null -> "json:${benchmarkHash(test.responseSchemaJson)}"
         else -> return null
@@ -281,7 +373,12 @@ internal fun benchmarkReadinessDisposition(test: BenchmarkCase, readiness: Bench
         BenchmarkFailure(
             "SKIPPED_CAPABILITY_READINESS",
             "readiness",
-            if (checkId == "tools") "Offline tool readiness failed; this tool fixture was not dispatched." else "Exact-schema readiness failed; this structured fixture was not dispatched.",
+            when (checkId) {
+                "tools" -> "Offline tool readiness failed; this tool fixture was not dispatched."
+                BENCHMARK_VISIBLE_READINESS -> "Visible-answer workload readiness failed; this dependent timing case was not dispatched."
+                BENCHMARK_ENGINEERING_READINESS -> "Multi-step workload readiness failed; this dependent engineering case was not dispatched."
+                else -> "Exact-schema readiness failed; this structured fixture was not dispatched."
+            },
             owner = "benchmark",
             scope = "dependency",
             failureScope = BenchmarkFailureScope.DEPENDENCY,

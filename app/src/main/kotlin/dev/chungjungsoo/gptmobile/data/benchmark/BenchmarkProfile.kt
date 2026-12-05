@@ -40,7 +40,7 @@ internal fun requireBenchmarkOutputContract(profile: PlatformV2, category: Strin
     }
 }
 
-internal fun benchmarkProfile(profile: PlatformV2, allowTools: Boolean, category: String = "speed", executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1): PlatformV2 {
+internal fun benchmarkProfile(profile: PlatformV2, allowTools: Boolean, category: String = "speed", executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1, outputBudget: BenchmarkOutputBudgetDecision? = null): PlatformV2 {
     if (executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) {
         val engineeringBudget = benchmarkEngineeringOutputBudget(category)
         val routing = if (engineeringBudget != null && profile.compatibleType == ClientType.OPENROUTER) {
@@ -52,13 +52,13 @@ internal fun benchmarkProfile(profile: PlatformV2, allowTools: Boolean, category
         }
         return profile.copy(batchMode = false, maxTokens = engineeringBudget ?: profile.maxTokens, openRouterRouting = routing)
     }
-    val outputBudget = benchmarkCompletionBudget(profile, category)
+    val outputTokens = outputBudget?.outputTokens ?: benchmarkCompletionBudget(profile, category)
     fun objectOrNull(value: String?): JsonObject? = value?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
     val openRouter = if (profile.compatibleType == ClientType.OPENROUTER) {
         val saved = objectOrNull(profile.openRouterRouting) ?: objectOrNull(Json.encodeToString(OpenRouterOptions.createDefault()))!!
         val legacyRouting = saved.isNotEmpty() && saved.keys.none { it in setOf("provider", "stream", "max_tokens", "temperature", "top_p", "top_k", "seed", "repetition_penalty", "frequency_penalty", "presence_penalty") }
         val options = if (legacyRouting) mapOf("provider" to saved) else saved
-        JsonObject(options + mapOf("temperature" to JsonPrimitive(0f), "stream" to JsonPrimitive(true), "max_tokens" to JsonPrimitive(outputBudget))).toString()
+        JsonObject(options + mapOf("temperature" to JsonPrimitive(0f), "stream" to JsonPrimitive(true), "max_tokens" to JsonPrimitive(outputTokens))).toString()
     } else {
         profile.openRouterRouting
     }
@@ -82,7 +82,7 @@ internal fun benchmarkProfile(profile: PlatformV2, allowTools: Boolean, category
         // Throughput has a fixed window; correctness reserves enough space for a final answer.
         // Mandatory-reasoning GPT-OSS uses supported low effort, recorded with the sample.
         reasoning = benchmarkReasoningRequested(executionPolicy, category) && profile.reasoning,
-        disableAllTools = !allowTools, temperature = 0f, maxTokens = outputBudget, stream = true,
+        disableAllTools = !allowTools, temperature = 0f, maxTokens = outputTokens, stream = true,
         openRouterRouting = openRouter, ollamaOptions = ollama, batchMode = false,
         systemPrompt = "Follow the benchmark instruction exactly. Use only the provided fixture tool when requested."
     )

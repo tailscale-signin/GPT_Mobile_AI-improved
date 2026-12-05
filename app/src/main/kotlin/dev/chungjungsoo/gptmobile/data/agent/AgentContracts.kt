@@ -88,7 +88,11 @@ sealed interface ProviderEvent {
         val responseSchemaDigest: String? = null,
         val responseSchemaContract: String? = null,
         /** Digest of the actual serialized format selector, absent for prompt-only requests. */
-        val responseFormatDigest: String? = null
+        val responseFormatDigest: String? = null,
+        /** Exact admitted generation controls; independent of usage and provider acceptance. */
+        val reasoningControlReceipt: dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt? = null,
+        /** Invocation owner of this settings observation, including physical retries. */
+        val invocationId: String? = null
     ) : ProviderEvent
 
     // GatewayProgressUpdate is observational only. AgentRunner must never

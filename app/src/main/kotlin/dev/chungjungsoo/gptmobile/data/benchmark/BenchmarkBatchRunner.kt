@@ -338,7 +338,8 @@ class BenchmarkBatchRunner @Inject constructor(
         }
         require(plan.isNotEmpty()) { "FIXTURE_INVALID: Unknown suite ${batch.suiteVersion}" }
         benchmarkManifestIssue(plan)?.let { throw BenchmarkProviderFailureException(it, "FIXTURE_INVALID") }
-        val preflightContext = BenchmarkRequestContext(policy, plannedRequestCategories = plan.map { it.requestCategoryFor(policy) }.toSet())
+        val outputPolicy = benchmarkOutputBudgetPolicy(batch.suiteVersion)
+        val preflightContext = BenchmarkRequestContext(policy, plannedRequestCategories = plan.map { it.requestCategoryFor(policy) }.toSet(), outputBudgetPolicy = outputPolicy)
         // Persist the exact accepted suite before admission. A canceled 14-case smoke
         // audit must never be reconstructed as the default 114-action full audit.
         val previous = if (engineering != null || item.resumeCommittedCases) store.history.value.firstOrNull { it.id == item.runId } else null
@@ -359,7 +360,7 @@ class BenchmarkBatchRunner @Inject constructor(
             cancellationOrigin = if (item.resumeCommittedCases) null else previous?.cancellationOrigin,
             resumedFromCheckpoint = item.resumeCommittedCases || previous?.resumedFromCheckpoint == true,
             engineeringPlan = engineering,
-            fixtureExecutionPolicy = if (previous != null && previous.samples.isNotEmpty() && previous.fixtureExecutionPolicy != BENCHMARK_FIXTURE_EXECUTION_POLICY) "mixed-legacy-fixture-execution" else BENCHMARK_FIXTURE_EXECUTION_POLICY,
+            fixtureExecutionPolicy = if (previous != null && previous.samples.isNotEmpty() && previous.fixtureExecutionPolicy != benchmarkFixtureExecutionPolicy(batch.suiteVersion)) "mixed-legacy-fixture-execution" else benchmarkFixtureExecutionPolicy(batch.suiteVersion),
             fixtureManifestHash = engineering?.fixtureManifestHash ?: benchmarkHash(plan.joinToString("\n") { it.id + it.prompt + it.expected })
         )
         var stage = "preflight"
@@ -456,7 +457,7 @@ class BenchmarkBatchRunner @Inject constructor(
                 val quick = if (batch.setupMode == BenchmarkSetupMode.QUICK_RETEST) benchmarkQuickRetestSource(store.history.value, run, suite, System.currentTimeMillis()) else null
                 checkpointAfterCleanup(batch.id, run, event = "READINESS_BINDING")
                 val readiness = BenchmarkReadinessRunner(
-                    metadata = { tools, schema -> withContext(BenchmarkRequestContext(policy, schema, readinessProbe = true)) { chats.benchmarkReadiness(primary, tools, schema) } },
+                    metadata = { tools, schema -> withContext(BenchmarkRequestContext(policy, schema, readinessProbe = true, outputBudgetPolicy = outputPolicy)) { chats.benchmarkReadiness(primary, tools, schema) } },
                     execute = { test, request, retained ->
                         progress(BenchmarkProgress(item.profile.name, test.label, item.ordinal * suite.size, batch.items.size * suite.size))
                         executeReadinessProbe(batch, item, run.id, primary, test, request, supportsTools, usesLocal, retained)
@@ -474,7 +475,9 @@ class BenchmarkBatchRunner @Inject constructor(
                     scopedCapabilities = batch.mode == BenchmarkMode.STANDARD && item.auditModelBinding == null && primary.compatibleType in setOf(ClientType.OPENAI, ClientType.OPENROUTER, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.NVIDIA),
                     quickRetest = quick,
                     setupRefreshReason = if (batch.setupMode == BenchmarkSetupMode.QUICK_RETEST && quick == null) "No recent compatible setup record. Full readiness refresh is required." else null,
-                    revalidateReuse = { run.readinessBinding != null && currentSetupBinding(batch, primary, requireNotNull(run.fixtureManifestHash)) == run.readinessBinding }
+                    revalidateReuse = { run.readinessBinding != null && currentSetupBinding(batch, primary, requireNotNull(run.fixtureManifestHash)) == run.readinessBinding },
+                    outputBudgetPolicy = outputPolicy,
+                    initialOutputBudgets = if (policy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) emptyMap() else suite.mapNotNull { test -> benchmarkOutputBudget(primary, test.requestCategoryFor(policy), outputPolicy)?.let { it.category to it } }.toMap()
                 )
                 if (!readiness.independentCasesReady) {
                     val cause = readiness.primaryFailure("${run.id}:readiness:failure")
@@ -708,6 +711,7 @@ class BenchmarkBatchRunner @Inject constructor(
                                     },
                                     now = android.os.SystemClock::elapsedRealtime,
                                     onInterrupted = { interruptedSample = it },
+                                    allowAssistedFinalRepair = !usesLocal,
                                     observeRuntime = { if (usesLocal) runtime.latestExecutionReceipt else null }
                                 )
                                 val prepared = prepareTest(test)
@@ -822,7 +826,9 @@ class BenchmarkBatchRunner @Inject constructor(
             test.responseSchemaJson,
             benchmarkCaseDeadlineMs(run.mode, test, run.suiteVersion),
             structuredOutputMode = digest?.let(run.structuredSchemaModes::get) ?: BenchmarkStructuredOutputMode.NATIVE_JSON_SAFE_V1,
-            verifiedStructuredCompatibilityKey = digest?.let(run.verifiedStructuredCompatibilityKeys::get)
+            verifiedStructuredCompatibilityKey = digest?.let(run.verifiedStructuredCompatibilityKeys::get),
+            outputBudgetPolicy = run.outputBudgetPolicy ?: BENCHMARK_OUTPUT_FIXED_POLICY,
+            outputBudget = run.readiness?.outputBudgets?.get(test.requestCategoryFor(policy))
         )
     }
 
@@ -1058,7 +1064,8 @@ class BenchmarkBatchRunner @Inject constructor(
             profile.compatibleType == ClientType.LITERT_LM, batch.mode, startedAt, finished = false,
             suiteVersion = batch.suiteVersion, measurementVersion = batch.measurementVersion, scoringVersion = batch.scoringVersion,
             plannedTrials = planned, appCommit = dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT,
-            fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY,
+            fixtureExecutionPolicy = benchmarkFixtureExecutionPolicy(batch.suiteVersion),
+            outputBudgetPolicy = benchmarkOutputBudgetPolicy(batch.suiteVersion),
             runtimeVersion = "unreported", device = "${Build.MANUFACTURER} ${Build.MODEL}",
             thermalBefore = thermal(), batteryBefore = battery(), engineWasLoaded = false,
             batchId = batch.id, queueOrdinal = item.ordinal, state = "RUNNING", requestedAccelerator = if (batch.mode == BenchmarkMode.CPU_EXPERIMENT) "cpu" else profile.accelerator,

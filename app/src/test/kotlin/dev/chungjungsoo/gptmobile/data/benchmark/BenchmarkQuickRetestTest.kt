@@ -44,6 +44,39 @@ class BenchmarkQuickRetestTest {
         assertTrue(proof.reuse.reusedCheckIds.isEmpty())
     }
 
+    @Test fun calibratedOutputBudgetIsRetainedOnlyWithinTheSameOutputPolicy() {
+        val budget = BenchmarkOutputBudgetDecision(BENCHMARK_VISIBLE_ANSWER_POLICY, "speed", 1648, 880, 768, 2048, "model-route-binding", "reported-reasoning-plus-visible-envelope", previousOutputTokens = 880, sourceProbeId = "original-readiness-probe")
+        val original = source().copy(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, readiness = source().readiness!!.copy(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, outputBudgets = mapOf("speed" to budget)))
+        val next = current().copy(outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY)
+        val proof = requireNotNull(benchmarkQuickRetestSource(listOf(original), next, plan, 300))
+        assertEquals(budget, proof.outputBudgets["speed"])
+        assertNull(benchmarkQuickRetestSource(listOf(original), next.copy(outputBudgetPolicy = BENCHMARK_OUTPUT_FIXED_POLICY), plan, 300))
+        assertNull(benchmarkQuickRetestSource(listOf(original), next.copy(outputBudgetPolicy = null), plan, 300))
+    }
+
+    @Test fun failedFreshVisibleCanaryInvalidatesQuickReuseWithoutAnAdaptiveRetry() = runTest {
+        val speed = BenchmarkCase("speed", "Speed", "speed", "Unseen scored workload")
+        val budget = BenchmarkOutputBudgetDecision(BENCHMARK_VISIBLE_ANSWER_POLICY, "speed", 880, 880, 0, 4096, "model-route-binding", "visible-envelope-requires-workload-canary")
+        val proof = retained().copy(outputBudgets = mapOf("speed" to budget))
+        var visibleCalls = 0
+        val result = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, context, retain ->
+            val attempt = if (test.category == "speed") {
+                visibleCalls++
+                assertEquals(budget, context.outputBudget)
+                val cause = requireNotNull(benchmarkOutputBudgetFailure("length", 0, 880, 880))
+                sample(test).copy(outcome = BenchmarkOutcome.PARTIAL, outputTokens = 880, reasoningTokens = 880, reasoningTokenConfidence = "final_reported", finishReason = "length", providerHttpStatus = 200, failureCategory = cause.code, failure = cause)
+            } else {
+                sample(test)
+            }
+            attempt.also { retain(it) }
+        }, {}, now = { 300 }).run(plan + speed, policy, false, false, quickRetest = proof, outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY)
+        assertEquals(1, visibleCalls)
+        assertFalse(result.independentCasesReady)
+        assertEquals("INVALIDATED", result.reuse?.status)
+        assertEquals(budget, result.outputBudgets["speed"])
+        assertEquals(BENCHMARK_OUTPUT_BUDGET_EXHAUSTED, result.probes.last().sample?.failureCategory)
+    }
+
     @Test fun expiredFutureImportedInterruptedAndChangedSourcesCannotBeReused() {
         val old = source()
         val invalid = listOf(

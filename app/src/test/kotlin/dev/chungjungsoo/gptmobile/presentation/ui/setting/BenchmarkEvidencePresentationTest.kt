@@ -49,6 +49,7 @@ class BenchmarkEvidencePresentationTest {
     @Test fun unavailablePlanIsDifferentFromStoppedProgressAndEmptyPopulation() {
         val metric = BenchmarkMetricResult("planned_task_success", null, "%", 0, 0, 0, listOf("run"), emptyList(), plannedKnown = false)
         val unknown = benchmarkPlanCompletionDescription(metric)
+        assertTrue(unknown.startsWith("Strict planned task success:"))
         assertTrue(unknown.contains("planned population unavailable"))
         assertFalse(unknown.contains("incomplete"))
         assertFalse(unknown.contains("0/0"))
@@ -58,6 +59,11 @@ class BenchmarkEvidencePresentationTest {
         val empty = benchmarkPlanCompletionDescription(metric.copy(plannedKnown = true))
         assertTrue(empty.contains("no supported planned cases"))
         assertFalse(empty.contains("incomplete"))
+        val complete = benchmarkPlanCompletionDescription(metric.copy(value = 87.5, numerator = 112, denominator = 128, planned = 128, plannedKnown = true))
+        assertTrue(complete.contains("112/128 successful planned cases"))
+        assertTrue(complete.contains("retained strict fixture grades"))
+        assertTrue(complete.contains("recovered workflows and assisted delivery are reported separately"))
+        assertFalse(complete.contains("incomplete"))
     }
 
     @Test fun processLossRetainsTheLastObservationWithoutInventingFinalDuration() {

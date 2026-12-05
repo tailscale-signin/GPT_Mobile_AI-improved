@@ -90,6 +90,7 @@ internal fun benchmarkRepeatComparisonIssue(current: BenchmarkRun, previous: Ben
     current.local && (!current.device.recordedBenchmarkIdentity() || current.device != previous.device || !current.deviceBuild.recordedBenchmarkIdentity() || current.deviceBuild != previous.deviceBuild || !current.runtimeVersion.recordedBenchmarkIdentity() || current.runtimeVersion != previous.runtimeVersion) -> "The device or local runtime differs or was not recorded."
     current.local && benchmarkRepeatLocalEvidence(current)?.let { it == benchmarkRepeatLocalEvidence(previous) } != true -> "The observed local model or execution settings differ or were not recorded."
     current.loadRegime != previous.loadRegime || current.cacheRegime != previous.cacheRegime -> "The loading or cache conditions differ."
+    dev.chungjungsoo.gptmobile.data.benchmark.benchmarkComparisonBinding(current).identity != dev.chungjungsoo.gptmobile.data.benchmark.benchmarkComparisonBinding(previous).identity -> "The observed model, provider route, per-case caching or output budget policy differs."
     unifiedProfileBenchmarkScore(current)?.comparable != true || unifiedProfileBenchmarkScore(previous)?.comparable != true -> "Both attempts need a complete qualified score."
     else -> null
 }

@@ -25,6 +25,10 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     val receipts = CopyOnWriteArrayList<RequestAdmissionReceipt>()
     private val serializedSettings = CopyOnWriteArrayList<JsonObject>()
     val serializedRequestSettings: List<JsonObject> get() = serializedSettings.toList()
+    private val reasoningControls = CopyOnWriteArrayList<dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt>()
+
+    /** Typed, content-free admitted controls, available even when no response reaches the adapter. */
+    val serializedReasoningControls: List<dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt> get() = reasoningControls.toList()
 
     @Volatile var latestSerializedRequestSettings: JsonObject? = null
         private set
@@ -186,10 +190,22 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
                     dev.chungjungsoo.gptmobile.data.network.RequestByteBudget.fields(budget).mapValues { it.value }
             )
         }
+        val reasoningControl = config?.let {
+            dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromRequest(parsed as? JsonObject, it, includeSourceRanges = false).copy(physicalAttemptId = receipt.physicalAttemptId)
+        }
+        if (reasoningControl != null) {
+            synchronized(reasoningControls) {
+                if (reasoningControls.size < MAX_RETAINED_REQUEST_SETTINGS) reasoningControls += reasoningControl
+            }
+        }
         if (config?.profileRevision?.matches(Regex("[a-f0-9]{64}")) == true) {
             // Capture immutable, redacted intent from this admitted request. The profile may
             // change before a later attempt; never reconstruct history from current settings.
-            val settings = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromRequest(parsed as? JsonObject, config, includeSourceRanges = inspectGitHubSource).evidence()
+            val settings = if (inspectGitHubSource) {
+                dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromRequest(parsed as? JsonObject, config, includeSourceRanges = true).copy(physicalAttemptId = receipt.physicalAttemptId).evidence()
+            } else {
+                requireNotNull(reasoningControl).evidence()
+            }
             val snapshot = kotlinx.serialization.json.buildJsonObject {
                 put("physical_attempt_id", receipt.physicalAttemptId?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
                 put("evidence_scope", JsonPrimitive("ADMITTED_REQUEST"))

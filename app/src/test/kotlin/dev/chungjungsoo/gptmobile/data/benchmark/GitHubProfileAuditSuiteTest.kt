@@ -110,7 +110,10 @@ class GitHubProfileAuditSuiteTest {
         assertEquals(true, evidence.expectedToolSelected)
         assertEquals(false, evidence.schemaValid)
         assertEquals(false, evidence.exactArguments)
-        assertEquals(listOf("extra_field"), evidence.additionalFieldNames)
+        // Caller-controlled unknown keys can contain private data too. Keep the
+        // count in the call receipt while exporting only declared field names.
+        assertTrue(evidence.additionalFieldNames.isEmpty())
+        assertEquals(1, benchmarkFixtureCallReceipt(1, 0, "wrong-1", fixture.definition, wrong).unexpectedFieldCount)
         assertEquals(listOf("query"), evidence.changedFieldNames)
         assertTrue(evidence.missingFieldNames.isEmpty())
         assertFalse(evidence.toString().contains("PRIVATE_QUERY"))
@@ -276,11 +279,12 @@ class GitHubProfileAuditSuiteTest {
             )
         )
         assertTrue(early.isError)
-        val wrongStatus = handshake.tool.execute(
-            "unrecoverable",
+        val correctedStatus = handshake.tool.execute(
+            "corrected-read",
             engineeringArgs("status", field("session_id", "SESSION-" + code))
         )
-        assertTrue(wrongStatus.isError)
+        assertFalse(correctedStatus.isError)
+        // The rejected early send still prevents a strict pass; safe reads can recover state.
 
         val agentMerge = GitHubEngineeringScenario(
             challenges.single { it.id.endsWith(":agent-merge") },

@@ -32,7 +32,9 @@ data class BenchmarkCase(
     val engineeringLane: BenchmarkEngineeringLane? = null,
     val engineeringTaskId: String? = null,
     val engineeringFamilyId: String? = null,
-    val engineeringBudget: BenchmarkEngineeringBudget? = null
+    val engineeringBudget: BenchmarkEngineeringBudget? = null,
+    /** Missing persisted values preserve the historical fixture contract. */
+    val fixtureExecutionPolicy: String = "fixture-execution-v2"
 ) {
     val requestCategory: String get() = if (engineeringBudget != null) {
         "engineering_tools_output_${engineeringBudget.outputTokensPerGeneration}"
@@ -83,7 +85,8 @@ class BenchmarkRunner(
     private val timeoutMs: Long = STANDARD_BENCHMARK_DEADLINE_MS,
     private val allowReconnect: Boolean = false,
     private val onInterrupted: (BenchmarkSample) -> Unit = {},
-    private val observeRuntime: () -> dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? = { null }
+    private val observeRuntime: () -> dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? = { null },
+    private val allowAssistedFinalRepair: Boolean = false
 ) {
     suspend fun run(test: BenchmarkCase, supportsTools: Boolean): BenchmarkSample {
         val first = runOnce(test, supportsTools, timeoutMs)
@@ -140,7 +143,7 @@ class BenchmarkRunner(
             )
         }
         val assisted = kotlinx.coroutines.currentCoroutineContext()[BenchmarkRequestContext]?.executionPolicy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
-        return BenchmarkCaseExecution(openSession, now, onInterrupted, observeRuntime, test, assisted).run(limitMs)
+        return BenchmarkCaseExecution(openSession, now, onInterrupted, observeRuntime, test, assisted, allowAssistedFinalRepair).run(limitMs)
     }
 }
 
@@ -235,7 +238,7 @@ internal fun invalidBenchmarkEnvelope(answer: String): Boolean {
 internal fun validBenchmarkSpeedAnswer(test: BenchmarkCase, answer: String): Boolean {
     if (invalidBenchmarkEnvelope(answer) || answer.length < 100) return false
     val words = Regex("[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*").findAll(answer).count()
-    if ("180 to 220" in test.prompt && (words !in 180..220 || listOf("evaporation", "condensation", "cloud", "precipitation").any { !answer.contains(it, true) })) return false
+    if ("180 to 220" in test.prompt && (words !in 180..220 || test.workload != "visible_answer_canary_v1" && listOf("evaporation", "condensation", "cloud", "precipitation").any { !answer.contains(it, true) })) return false
     if ("about 120 words" in test.prompt && words !in 90..150) return false
     return true
 }

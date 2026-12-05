@@ -23,10 +23,13 @@ data class ReasoningControlReceipt(
     val requestedAllowReasoning: Boolean? = null,
     val requestedMaximizeReasoning: Boolean? = null,
     val serializedControls: JsonObject? = null,
-    val serializedSourceRanges: JsonArray? = null
+    val serializedSourceRanges: JsonArray? = null,
+    /** Admission identity for this exact serialized body, distinct from provider acceptance. */
+    val physicalAttemptId: String? = null
 ) {
     /** Immutable request evidence; an emitted disable control does not prove backend compliance. */
     fun evidence(): JsonObject = buildJsonObject {
+        put("physical_attempt_id", physicalAttemptId?.takeIf { runCatching { java.util.UUID.fromString(it) }.isSuccess }?.let(::JsonPrimitive) ?: JsonNull)
         put("profile_revision", profileRevision?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let(::JsonPrimitive) ?: JsonNull)
         put("configured_profile_reasoning", configuredProfileReasoning?.let(::JsonPrimitive) ?: JsonNull)
         put("requested_mode", requestedMode?.takeIf { it in setOf("AUTO", "ON", "OFF") }?.let(::JsonPrimitive) ?: JsonNull)

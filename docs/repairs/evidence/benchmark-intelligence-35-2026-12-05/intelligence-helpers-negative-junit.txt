@@ -1,0 +1,14 @@
+JUnit version 4.13.2
+...E.......
+Time: 0.141
+There was 1 failure:
+1) changedSchemasOldPoliciesExpiredAndFutureEventsCannotTeachCurrentCalls(dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledgeTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolFailureKnowledgeTest.changedSchemasOldPoliciesExpiredAndFutureEventsCannotTeachCurrentCalls(ProfileToolFailureKnowledgeTest.kt:22)
+
+FAILURES!!!
+Tests run: 10,  Failures: 1
+

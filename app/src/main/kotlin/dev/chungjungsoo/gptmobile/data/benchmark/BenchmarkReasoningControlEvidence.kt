@@ -1,0 +1,67 @@
+package dev.chungjungsoo.gptmobile.data.benchmark
+
+import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+
+/** Public generation controls only. Identity hashes join a physical admission; they do not prove dispatch. */
+@Serializable
+data class BenchmarkReasoningControlEvidence(
+    val invocationIdHash: String?,
+    val physicalAttemptIdHash: String?,
+    val requestIdHash: String?,
+    val generationIdHash: String?,
+    val disableRequested: Boolean,
+    val transmittedControl: String?,
+    val transmitsDisable: Boolean,
+    val providerSupport: String,
+    val requestedMode: String?,
+    val configuredProfileReasoning: Boolean?,
+    val serializedControls: JsonObject,
+    val profileRevision: String?,
+    val policy: String = "benchmark-reasoning-controls-v1",
+    val effectiveReasoning: String = "UNVERIFIED"
+)
+
+internal fun benchmarkReasoningControlEvidence(event: ProviderEvent.Usage): BenchmarkReasoningControlEvidence? {
+    val receipt = event.reasoningControlReceipt ?: return null
+    return benchmarkReasoningControlEvidence(receipt, event.invocationId, event.providerResponseTiming?.serverRequestId, event.providerResponseTiming?.generationId)
+}
+
+internal fun benchmarkReasoningControlEvidence(event: ProviderEvent.RequestConfigured): BenchmarkReasoningControlEvidence? {
+    val receipt = event.reasoningControlReceipt ?: return null
+    return benchmarkReasoningControlEvidence(receipt, event.invocationId, null, null)
+}
+
+private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, invocationId: String?, requestId: String?, generationId: String?): BenchmarkReasoningControlEvidence {
+    val booleans = setOf("reasoning.enabled", "chat_template_kwargs.enable_thinking", "chat_template_kwargs.thinking", "generationConfig.thinkingConfig.includeThoughts")
+    val efforts = setOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
+    val controls = JsonObject(
+        receipt.serializedControls.orEmpty().filter { (key, value) ->
+            val setting = value as? JsonPrimitive
+            when {
+                setting == null -> false
+                key in booleans -> !setting.isString && setting.booleanOrNull != null
+                key in setOf("reasoning.effort", "reasoning_effort") -> setting.isString && setting.content in efforts
+                key == "thinking.type" -> setting.isString && setting.content in setOf("enabled", "adaptive", "disabled")
+                key == "thinking.budget_tokens" -> !setting.isString && setting.intOrNull?.let { it >= 0 } == true
+                key == "generationConfig.thinkingConfig.thinkingBudget" -> !setting.isString && setting.intOrNull?.let { it >= -1 } == true
+                else -> false
+            }
+        }
+    )
+    fun identity(value: String?) = value?.takeIf { it.isNotBlank() && it.length <= 256 }?.let(::benchmarkHash)
+    return BenchmarkReasoningControlEvidence(
+        identity(invocationId), identity(receipt.physicalAttemptId), identity(requestId), identity(generationId),
+        receipt.disableRequested,
+        controls.entries.joinToString(";") { (key, value) -> "$key=${(value as JsonPrimitive).content}" }.takeIf { it.isNotEmpty() },
+        receipt.transmitsDisable,
+        receipt.providerSupport.takeIf { it in setOf("NOT_TRANSMITTED", "EFFORT_ONLY", "VISIBILITY_ONLY", "UNVERIFIED") } ?: "UNVERIFIED",
+        receipt.requestedMode?.takeIf { it in setOf("AUTO", "ON", "OFF") }, receipt.configuredProfileReasoning, controls,
+        receipt.profileRevision?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+    )
+}

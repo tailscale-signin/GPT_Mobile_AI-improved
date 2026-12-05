@@ -44,6 +44,106 @@ class BenchmarkReadinessRunnerTest {
     }
     private fun failed(test: BenchmarkCase, code: String, safe: Boolean = true) = BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.ERROR, canonicalAnswer = "{\"Math\":", failureCategory = code, failure = BenchmarkFailure(code, "generation", "Retained primary failure"), runtimeCleanup = cleanup(safe))
 
+    private fun visibleBudget() = BenchmarkOutputBudgetDecision(BENCHMARK_VISIBLE_ANSWER_POLICY, "speed", 880, 880, 0, 2048, "bound-model-route-policy", "visible-envelope-requires-workload-canary")
+
+    private fun visibleCutoff(test: BenchmarkCase): BenchmarkSample {
+        val cause = requireNotNull(benchmarkOutputBudgetFailure("length", 0, 880, 880))
+        return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PARTIAL, outputTokens = 880, reasoningTokens = 880, reasoningTokenConfidence = "final_reported", finishReason = "length", failureCategory = cause.code, failure = cause, terminalReceived = true, requestDispatched = true, requestAdmitted = true, providerHttpStatus = 200, cleanupReceipt = "not_required")
+    }
+
+    @Test fun successfulReadyProbeDoesNotQualifyAVisibleAnswerWorkload() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        val plain = BenchmarkCase("plain", "Plain", "task", "Reply READY", "READY")
+        val calls = mutableListOf<BenchmarkCase>()
+        val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+            calls += test
+            val sample = passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200)
+            (if (test.category == "speed") sample.copy(outcome = BenchmarkOutcome.FAILED, canonicalAnswer = "short answer", failureCategory = "MODEL_QUALITY", failure = BenchmarkFailure("MODEL_QUALITY", "validation", "Word count below the required range")) else sample).also { retain(it) }
+        }, {}).run(listOf(speed, plain), policy, false, false, scopedCapabilities = true, outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, initialOutputBudgets = mapOf("speed" to visibleBudget()))
+        assertFalse(result.ready)
+        assertTrue(result.independentCasesReady)
+        assertEquals(setOf(BENCHMARK_VISIBLE_READINESS), result.scopedBlockedCheckIds)
+        assertEquals(listOf("readiness-text", "readiness-visible-answer-0"), calls.map { it.id })
+        assertTrue(calls.none { it.prompt == speed.prompt })
+        assertTrue(calls.all { it.fixtureExecutionPolicy == "fixture-execution-v3" })
+        assertEquals("visible_answer_canary_v1", calls.last().workload)
+        assertEquals("SKIPPED_CAPABILITY_READINESS", benchmarkReadinessDisposition(speed, result)?.failureCategory)
+        assertNull(benchmarkReadinessDisposition(plain, result))
+        assertEquals(visibleBudget(), result.outputBudgets["speed"])
+    }
+
+    @Test fun retiredReasoningOnlyCanaryGetsOneSeparateRecordedBudgetProbe() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        val requested = mutableListOf<Int?>()
+        val saved = mutableListOf<BenchmarkReadinessReceipt>()
+        val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, context, retain ->
+            if (test.category == "speed") requested += context.outputBudget?.outputTokens
+            (if (test.id == "readiness-visible-answer-0") visibleCutoff(test) else passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200)).also { retain(it) }
+        }, { saved += it }).run(listOf(speed), policy, false, false, scopedCapabilities = true, outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, initialOutputBudgets = mapOf("speed" to visibleBudget()))
+        assertTrue(result.ready)
+        assertEquals(listOf(880, 1760), requested)
+        assertEquals(3, result.probes.size)
+        assertEquals(BENCHMARK_OUTPUT_BUDGET_EXHAUSTED, result.probes[1].sample?.failureCategory)
+        assertEquals(880, result.probes[1].sample?.reasoningTokens)
+        assertFalse(result.probes[1].passed)
+        assertEquals("readiness-visible-answer-0", result.outputBudgets["speed"]?.sourceProbeId)
+        assertTrue(saved.any { it.probes.size == 2 && it.outputBudgets["speed"]?.outputTokens == 1760 })
+        assertEquals("benchmark-workload-readiness-v2", result.workloadQualificationPolicy)
+    }
+
+    @Test fun failedSecondBudgetProbeCannotLoopAndUnknownTransportCannotGrowAllowance() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        for (knownTerminal in listOf(true, false)) {
+            var visibleCalls = 0
+            val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+                val sample = if (test.category == "speed") {
+                    visibleCalls++
+                    visibleCutoff(test).copy(terminalReceived = knownTerminal)
+                } else {
+                    passed(test, null, false).copy(cleanupReceipt = "not_required")
+                }
+                sample.also { retain(it) }
+            }, {}).run(listOf(speed), policy, false, false, scopedCapabilities = true, outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY, initialOutputBudgets = mapOf("speed" to visibleBudget()))
+            assertEquals(if (knownTerminal) 2 else 1, visibleCalls)
+            assertFalse(result.ready)
+            assertEquals(knownTerminal, result.independentCasesReady)
+            assertEquals(if (knownTerminal) 1760 else 880, result.outputBudgets["speed"]?.outputTokens)
+        }
+    }
+
+    @Test fun twoStepEngineeringCanaryAddsASeparateGateAfterSingleLookupReadiness() = runTest {
+        val engineering = BenchmarkCase("engineering", "Engineering", "tools", "Hidden engineering task", workload = GitHubEngineeringBenchmarkSuite.WORKLOAD)
+        val singleTool = BenchmarkCase("lookup", "Lookup", "tools", "Use the one-step fixture")
+        val calls = mutableListOf<String>()
+        val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+            calls += test.id
+            val sample = passed(test, null, false).copy(cleanupReceipt = "not_required", providerHttpStatus = 200, fixtureRoundRetired = true)
+            (if (test.id == "readiness-engineering-chain") sample.copy(outcome = BenchmarkOutcome.ERROR, failureCategory = "MODEL_TOOL_ORDER_INVALID", failure = BenchmarkFailure("MODEL_TOOL_ORDER_INVALID", "validation", "Read must follow search")) else sample).also { retain(it) }
+        }, {}).run(listOf(engineering, singleTool), policy, false, true, scopedCapabilities = true, outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY)
+        assertEquals(listOf("readiness-text", "readiness-tools", "readiness-engineering-chain"), calls)
+        assertEquals(BenchmarkReadinessStatus.PASSED, result.checks.single { it.id == "tools" }.status)
+        assertFalse(result.ready)
+        assertTrue(result.independentCasesReady)
+        assertEquals(setOf(BENCHMARK_ENGINEERING_READINESS), result.scopedBlockedCheckIds)
+        assertEquals("SKIPPED_CAPABILITY_READINESS", benchmarkReadinessDisposition(engineering, result)?.failureCategory)
+        assertNull(benchmarkReadinessDisposition(singleTool, result))
+        assertTrue(result.checks.single { it.id == BENCHMARK_ENGINEERING_READINESS }.detail!!.contains("No engineering workflow qualification"))
+    }
+
+    @Test fun legacyOutputPolicyDoesNotAddNewWorkloadProbesOrChangeItsBudget() = runTest {
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        val contexts = mutableListOf<BenchmarkRequestContext>()
+        val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, context, retain ->
+            contexts += context
+            passed(test, null, false).also { retain(it) }
+        }, {}).run(listOf(speed), policy, false, false)
+        assertTrue(result.ready)
+        assertEquals(listOf("readiness-text"), result.probes.map { it.id })
+        assertTrue(contexts.all { it.outputBudget == null && it.outputBudgetPolicy == BENCHMARK_OUTPUT_FIXED_POLICY })
+        assertTrue(result.outputBudgets.isEmpty())
+        assertNull(result.workloadQualificationPolicy)
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
     fun stalledMetadataEndsWithItsOwnFailureWithoutDispatchingAnyProbe() = runTest {

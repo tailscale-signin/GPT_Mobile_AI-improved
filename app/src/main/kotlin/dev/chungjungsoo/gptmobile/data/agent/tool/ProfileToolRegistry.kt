@@ -144,21 +144,31 @@ class ProfileToolRegistry internal constructor(
         recoveryStore?.let { inventoryMetadata { it.publish(key, prepared, observed, version, protected) } }
     }
 
-    internal suspend fun observe(key: ProfileInventoryKey, tool: ProfileToolEntry, callId: String, error: String?, at: Long = System.currentTimeMillis()) = io { db ->
+    internal suspend fun observe(key: ProfileInventoryKey, tool: ProfileToolEntry, callId: String, error: String?, at: Long = System.currentTimeMillis(), action: String? = null, dispatched: Boolean = true) = io { db ->
         val id = GitHubRepositoryStateStore.digest(callId)
         val code = error?.takeIf { it.matches(Regex("[A-Z0-9_]{1,96}")) } ?: error?.let { "TOOL_FAILURE" }
+        if (!dispatched && ProfileToolFailureKnowledge.remedy(code) == null) return@io
+        val actionSchema = (tool.input["properties"] as? kotlinx.serialization.json.JsonObject)?.get("action") as? kotlinx.serialization.json.JsonObject
+        val safeAction = action?.takeIf { value ->
+            value.matches(Regex("[a-z][a-z0-9_]{0,63}")) &&
+                (actionSchema?.get("enum") as? kotlinx.serialization.json.JsonArray)?.contains(kotlinx.serialization.json.JsonPrimitive(value)) == true
+        }
+        // Unknown action identity cannot clear a different action's retained failure.
+        val policy = if (code == null && actionSchema != null && safeAction == null) 0 else ProfileToolFailureKnowledge.VERSION
         db.transaction {
             db.execSQL(
-                "INSERT OR IGNORE INTO event SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM snapshot WHERE profile=? AND source=? AND authority=?)",
-                arrayOf<Any?>(key.profile, key.source, key.authority, tool.fingerprint, tool.name, id, code, at, key.profile, key.source, key.authority)
+                "INSERT OR IGNORE INTO event(profile,source,authority,fingerprint,name,call,error,at,action,dispatched,policy) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM snapshot WHERE profile=? AND source=? AND authority=?)",
+                arrayOf<Any?>(key.profile, key.source, key.authority, tool.fingerprint, tool.name, id, code, at, safeAction, if (dispatched) 1 else 0, policy, key.profile, key.source, key.authority)
             )
             db.execSQL("DELETE FROM event WHERE rowid IN (SELECT rowid FROM event WHERE profile=? AND source=? ORDER BY at DESC,rowid DESC LIMIT -1 OFFSET 2048)", arrayOf(key.profile, key.source))
         }
     }
 
-    internal suspend fun health(key: ProfileInventoryKey): Map<String, ProfileToolHealth> = io { db ->
+    internal suspend fun health(key: ProfileInventoryKey, now: Long? = null): Map<String, ProfileToolHealth> = io { db ->
         val results = mutableMapOf<String, ProfileToolHealth>()
-        db.query("SELECT fingerprint, error, at FROM event WHERE profile=? AND source=? AND authority=? ORDER BY at,rowid", key.args()).use { rows ->
+        val window = if (now == null) "" else " AND at>? AND at<=?"
+        val arguments = if (now == null) key.args() else key.args() + arrayOf<Any>(now - ProfileToolFailureKnowledge.MAX_AGE_MS, now)
+        db.query("SELECT fingerprint, error, at FROM event WHERE profile=? AND source=? AND authority=? AND dispatched=1$window ORDER BY at,rowid", arguments).use { rows ->
             while (rows.moveToNext()) {
                 val fingerprint = rows.getString(0)
                 val error = rows.getString(1)
@@ -167,6 +177,18 @@ class ProfileToolRegistry internal constructor(
             }
         }
         results
+    }
+
+    /** Current source/model/authority and schema only. Old policy, expired and future-dated rows stay inert. */
+    internal suspend fun failureLessons(key: ProfileInventoryKey, tools: List<ProfileToolEntry>, now: Long = System.currentTimeMillis()): List<ProfileToolFailureKnowledge.Lesson> = io { db ->
+        val observations = mutableListOf<ProfileToolFailureKnowledge.Observation>()
+        db.query(
+            "SELECT fingerprint,action,error,at,policy,rowid FROM event WHERE profile=? AND source=? AND authority=? AND policy=? AND at>? AND at<=? ORDER BY at DESC,rowid DESC LIMIT 2048",
+            key.args() + arrayOf<Any>(ProfileToolFailureKnowledge.VERSION, now - ProfileToolFailureKnowledge.MAX_AGE_MS, now)
+        ).use { rows ->
+            while (rows.moveToNext()) observations += ProfileToolFailureKnowledge.Observation(rows.getString(0), rows.getString(1), rows.getString(2), rows.getLong(3), rows.getInt(4), rows.getLong(5))
+        }
+        ProfileToolFailureKnowledge.lessons(observations, tools.mapTo(mutableSetOf()) { it.fingerprint }, now)
     }
 
     /** Bounded execution metadata only; arguments, results and original call IDs are never returned. */
@@ -252,7 +274,7 @@ class ProfileToolRegistry internal constructor(
         internal fun open(context: Context, factory: SupportSQLiteOpenHelper.Factory, name: String = "profile-tool-inventory.db"): SupportSQLiteOpenHelper =
             factory.create(
                 SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(
-                    object : SupportSQLiteOpenHelper.Callback(2) {
+                    object : SupportSQLiteOpenHelper.Callback(3) {
                         override fun onConfigure(db: SupportSQLiteDatabase) = db.setForeignKeyConstraintsEnabled(true)
                         override fun onCreate(db: SupportSQLiteDatabase) = ProfileToolInventoryStorage.create(db)
                         override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = ProfileToolInventoryStorage.migrate(db, oldVersion, newVersion)

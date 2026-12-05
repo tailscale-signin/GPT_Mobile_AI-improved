@@ -1,0 +1,68 @@
+package dev.chungjungsoo.gptmobile.data.benchmark
+
+import kotlinx.serialization.Serializable
+
+/** Axes overlap deliberately: a recovered workflow can still fail its original strict contract. */
+@Serializable
+data class BenchmarkOutcomeSummary(
+    val planned: Int?,
+    val supportedPlanned: Int?,
+    val recorded: Int,
+    val executed: Int,
+    val terminalObserved: Int,
+    val strictPassed: Int,
+    val evaluableAnswers: Int,
+    val evaluablePassed: Int,
+    val plannedSuccessPercent: Double?,
+    val conditionalQualityPercent: Double?,
+    val workflowObserved: Int,
+    val workflowCompleted: Int,
+    val workflowUnknown: Int,
+    val firstPassWorkflowObserved: Int,
+    val firstPassWorkflowCompleted: Int,
+    val recoveredWorkflowObserved: Int,
+    val recoveredWorkflowCompleted: Int,
+    val assistedDelivered: Int,
+    val recoveryAdditionalRounds: Int?,
+    val recoveryInputTokens: Long?,
+    val recoveryOutputTokens: Long?,
+    val recoveryElapsedMs: Long?,
+    val settingsConfirmed: Int,
+    val settingsUnconfirmed: Int,
+    val completePopulation: Boolean,
+    val policy: String = "benchmark-outcome-axes-v1",
+    val recoveryCostScope: String = "subsequent model rounds after the first rejected or unhelpful call; includes necessary remaining work, not causal overhead; assisted final repair is separate"
+)
+
+internal fun benchmarkOutcomeSummary(run: BenchmarkRun): BenchmarkOutcomeSummary {
+    val samples = run.samples.filterNot { it.warmup }.distinctBy { it.testId }
+    val planned = benchmarkPlannedMeasuredTrials(run)
+    val supported = planned?.let { (it - samples.count { sample -> sample.outcome == BenchmarkOutcome.UNSUPPORTED }).coerceAtLeast(0) }
+    val passed = samples.count { it.outcome == BenchmarkOutcome.PASSED }
+    val evaluable = samples.filter {
+        it.completed &&
+            it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) &&
+            (it.outputCharacters > 0 || it.preview.isNotBlank()) &&
+            it.failureCategory != "FIXTURE_INVALID"
+    }
+    val workflow = samples.filter { it.category == "tools" }.map { it.toolAssessment }
+    val recovery = workflow.filterNotNull().filter { it.recoveryAdditionalRounds != null || it.recoveredWorkflowCompleted == true }
+    fun sumKnownInt(values: List<Int?>): Int? = values.takeIf { it.isNotEmpty() && it.all { value -> value != null } }?.sumOf { requireNotNull(it) }
+    fun sumKnownLong(values: List<Long?>): Long? = values.takeIf { it.isNotEmpty() && it.all { value -> value != null } }?.sumOf { requireNotNull(it) }
+    val complete = planned != null && run.finished && !run.canceled && run.stoppedReason == null && samples.size == planned
+    return BenchmarkOutcomeSummary(
+        planned, supported, samples.size, samples.count { it.knownExecuted() }, samples.count { it.terminalReceived == true },
+        passed, evaluable.size, evaluable.count { it.outcome == BenchmarkOutcome.PASSED },
+        if (complete && supported != null && supported > 0) 100.0 * passed / supported else null,
+        evaluable.takeIf { it.isNotEmpty() }?.let { 100.0 * it.count { sample -> sample.outcome == BenchmarkOutcome.PASSED } / it.size },
+        workflow.count { it?.workflowCompleted != null }, workflow.count { it?.workflowCompleted == true }, workflow.count { it?.workflowCompleted == null },
+        workflow.count { it?.firstPassWorkflowCompleted != null }, workflow.count { it?.firstPassWorkflowCompleted == true },
+        workflow.count { it?.recoveredWorkflowCompleted != null }, workflow.count { it?.recoveredWorkflowCompleted == true },
+        samples.count { it.assistedOutcome?.taskValidationPassed == true || it.assistedOutcome?.let { assisted -> assisted.deliveredAnswerMatches && assisted.verifiedWorkflow } == true },
+        sumKnownInt(recovery.map { it.recoveryAdditionalRounds }),
+        sumKnownLong(recovery.map { it.recoveryInputTokens?.toLong() }),
+        sumKnownLong(recovery.map { it.recoveryOutputTokens?.toLong() }),
+        sumKnownLong(recovery.map { it.recoveryElapsedMs }),
+        samples.count { it.effectiveSettingsConfirmed == true }, samples.count { it.effectiveSettingsConfirmed != true }, complete
+    )
+}

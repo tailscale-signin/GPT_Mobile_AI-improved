@@ -32,11 +32,17 @@ data class BenchmarkMetricResult(
     /** Affected cases are not incident counts; legacy failures without causal IDs remain unknown. */
     val rootIncidentCount: Int? = null,
     val rootFailureEventIds: List<String> = emptyList(),
-    val affectedCaseCount: Int = 0
+    val affectedCaseCount: Int = 0,
+    val sampleCount: Int? = null,
+    val p95: Double? = null,
+    val variationPolicy: String? = null,
+    val independentTaskFamilies: Int? = null
 )
 
 internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContexts: Boolean = false): List<BenchmarkMetricResult> {
-    val domains = runs.groupBy { run -> if (operationalContexts) listOf(run.profileUid, run.configKey, run.mode, run.suiteVersion, run.measurementVersion, run.scoringVersion, run.executionPolicy, run.structuredOutputMode, run.structuredSchemaModes.toSortedMap(), run.fixtureExecutionPolicy, run.resumedFromCheckpoint).joinToString("|") else DynamicScoreEngine.cohort(run) }
+    val unique = benchmarkUniqueRuns(runs)
+    if (unique.size != runs.size) return benchmarkMetricResults(unique, operationalContexts)
+    val domains = runs.groupBy { run -> if (operationalContexts && run.suiteVersion < 16) listOf(run.profileUid, run.configKey, run.mode, run.suiteVersion, run.measurementVersion, run.scoringVersion, run.executionPolicy, run.structuredOutputMode, run.structuredSchemaModes.toSortedMap(), run.fixtureExecutionPolicy, run.resumedFromCheckpoint).joinToString("|") else DynamicScoreEngine.cohort(run) }
     if (domains.size > 1) return domains.values.flatMap { benchmarkMetricResults(it, operationalContexts) }
     val runIds = runs.map { it.id }
     val cohorts = runs.map(DynamicScoreEngine::cohort).distinct()
@@ -65,7 +71,7 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
         } else if (id == "delivery_completion") {
             "requests that reached the physical dispatch boundary or produced a provider response; not proof of model execution"
         } else {
-            "planned supported non-warmup trials; progress is not answer accuracy"
+            "planned supported non-warmup trials; retained strict fixture grades"
         }
     )
     val graded = samples.filter { it.completed && it.category !in setOf("speed", "performance", IntelligenceBenchmark.CATEGORY) && (it.outputCharacters > 0 || it.preview.isNotBlank()) && it.failureCategory != "FIXTURE_INVALID" }
@@ -80,10 +86,10 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
     val contextExclusions = runs.mapNotNull(::benchmarkTimingExecutionExclusion).groupingBy { it }.eachCount()
     val speed = qualifiedSamples.filter { it.category == "speed" && it.outcome == BenchmarkOutcome.PASSED && it.timingEligible != false && it.referenceSpeed != null }
     fun timing(id: String, selected: List<BenchmarkSample>, values: List<Double>, unit: String): BenchmarkMetricResult {
-        val mean = values.takeIf { it.isNotEmpty() }?.average()
-        return ratio(id, selected.size, selected.size, selected).copy(value = DynamicScoreEngine.median(values), unit = unit, population = "successful timing trials with a measurable streaming interval", aggregation = "median", minimum = values.minOrNull(), maximum = values.maxOrNull(), standardDeviation = mean?.let { m -> kotlin.math.sqrt(values.map { (it - m) * (it - m) }.average()) }, lowerQuartile = values.sorted().takeIf { it.size >= 4 }?.let { DynamicScoreEngine.median(it.take(it.size / 2)) }, upperQuartile = values.sorted().takeIf { it.size >= 4 }?.let { DynamicScoreEngine.median(it.takeLast(it.size / 2)) })
+        val distribution = benchmarkDistribution(values)
+        return ratio(id, selected.size, selected.size, selected).copy(value = distribution.median, unit = unit, population = "successful timing trials with a measurable streaming interval", aggregation = "median", minimum = distribution.minimum, maximum = distribution.maximum, standardDeviation = distribution.standardDeviation, lowerQuartile = values.sorted().takeIf { it.size >= 4 }?.let { DynamicScoreEngine.median(it.take(it.size / 2)) }, upperQuartile = values.sorted().takeIf { it.size >= 4 }?.let { DynamicScoreEngine.median(it.takeLast(it.size / 2)) }, sampleCount = distribution.count, p95 = distribution.p95, variationPolicy = "sample standard deviation requires 2 observations; descriptive nearest-rank p95 requires 3", policyVersion = "benchmark-timing-distribution-v2")
     }
-    val arrivals = qualifiedSamples.filter { it.category == "speed" && it.outcome == BenchmarkOutcome.PASSED && it.firstTextMs != null }
+    val arrivals = qualifiedSamples.filter { it.category == "speed" && it.outcome == BenchmarkOutcome.PASSED && it.timingEligible != false && it.firstTextMs != null }
     val reasoning = samples.filter { it.category == IntelligenceBenchmark.CATEGORY }
     val reasoningSummaries = runs.map(::benchmarkIntelligenceSummary)
     val reasoningEvidence = runs.flatMap(::benchmarkIntelligenceEvidence)
@@ -91,7 +97,8 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
     val reasoningMetric = ratio("reasoning_fixture_accuracy", reasoningSummaries.sumOf { it.correctQuestions ?: 0 }, reasoningSummaries.sumOf { it.gradedQuestions }, reasoning).copy(
         value = DynamicScoreEngine.median(reasoningScores), aggregation = "median of semantically complete run scores", population = "per-question semantic intelligence; unparseable or incomplete answers remain ungraded; repeats do not add unique questions", uniqueFixtureCount = reasoningEvidence.flatMap { it.questionDigests.values }.distinct().size, minimum = reasoningScores.minOrNull(), maximum = reasoningScores.maxOrNull(), runCount = reasoningScores.size,
         planned = reasoningSummaries.sumOf { it.plannedQuestions }, plannedKnown = reasoningSummaries.all { it.plannedQuestions > 0 },
-        policyVersion = "benchmark-semantic-accuracy-v1", exclusions = mapOf("SEMANTIC_QUESTIONS_UNGRADED" to reasoningSummaries.sumOf { it.unknownQuestions })
+        policyVersion = "benchmark-semantic-accuracy-v1", exclusions = mapOf("SEMANTIC_QUESTIONS_UNGRADED" to reasoningSummaries.sumOf { it.unknownQuestions }),
+        independentTaskFamilies = reasoningEvidence.flatMap { it.questionFamilies.values }.distinct().size
     )
     val formatMetric = ratio("intelligence_format_compliance", reasoningSummaries.sumOf { it.formatPassed }, reasoningSummaries.sumOf { it.formatObserved }, reasoning).copy(population = "intelligence response formatting; separate from semantic correctness", policyVersion = "benchmark-semantic-accuracy-v1")
     val parseMetric = ratio("intelligence_parseability", reasoningSummaries.sumOf { it.parseableCases }, reasoningSummaries.sumOf { it.parseabilityObserved }, reasoning).copy(population = "observed complete intelligence response parseability; malformed text has no invented semantic grade", policyVersion = "benchmark-semantic-accuracy-v1")
@@ -130,14 +137,14 @@ internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContext
         ratio("diagnostic_scenario_quality", graded.count { it.outcome == BenchmarkOutcome.PASSED }, graded.size, graded).copy(population = "non-intelligence evaluable scenarios; not per-question intelligence accuracy"),
         ratio("operational_delivery_including_warmups", operational.count { it.completed && it.completionKind !in setOf("tool_round_limit", "tool_call_limit", "tool_no_progress") && it.outputCharacters > 0 && it.terminalReceived != false && it.failureCategory != "OUTPUT_PROTOCOL_INVALID" }, operational.size, operational).copy(policyVersion = "benchmark-operational-v2", planned = runs.sumOf { benchmarkCoverage(it).planned }, plannedKnown = runs.all { benchmarkCoverage(it).plannedKnown }, population = "logical cases with observed execution, including warmups; complete delivered answer, independent of correctness and native cleanup", exclusions = all.filterNot { it in operational }.groupingBy { benchmarkMetricExclusion("operational_delivery_including_warmups", it) }.eachCount()),
         ratio("physical_generation_terminal_receipt", nativeExecutions.count { it.hasNativeTerminal }, nativeExecutions.size, all.filter { it.runtimeExecutions.any { receipt -> receipt.knownDispatched } }).copy(policyVersion = "benchmark-native-receipts-v1", population = "distinct native generations with confirmed native entry; all native terminal kinds count as returned, not as correct answers; physical generation count is not planned in advance", planned = 0, plannedKnown = false),
-        timing("raw_first_visible_text", rawArrival, rawArrival.mapNotNull { it.firstTextMs?.toDouble() }, "ms").copy(policyVersion = "benchmark-raw-timing-v1", population = "observed non-warmup timing answers, including failed validation and partial delivery; diagnostic only"),
-        timing("raw_reference_decode_rate", rawReference, rawReference.mapNotNull { it.rawReferenceSpeed }, "reference text units/s").copy(policyVersion = "benchmark-raw-timing-v1", population = "observed non-warmup streaming intervals, including failed validation and partial delivery; diagnostic only"),
+        timing("raw_first_visible_text", rawArrival, rawArrival.mapNotNull { it.firstTextMs?.toDouble() }, "ms").copy(policyVersion = "benchmark-raw-timing-v2", population = "observed non-warmup timing answers, including failed validation and partial delivery; diagnostic only"),
+        timing("raw_reference_decode_rate", rawReference, rawReference.mapNotNull { it.rawReferenceSpeed }, "reference text units/s").copy(policyVersion = "benchmark-raw-timing-v2", population = "observed non-warmup streaming intervals, including failed validation and partial delivery; diagnostic only"),
         timing("raw_reported_provider_decode_rate", reportedBackend, reportedBackend.mapNotNull { it.providerDecodeTokensPerSecond }, "provider tokens/s")
-            .copy(policyVersion = "benchmark-provider-timing-v1", population = "provider-reported rates; separate from observed streaming delivery and excluded from normalized speed scoring"),
+            .copy(policyVersion = "benchmark-provider-timing-v2", population = "provider-reported rates; separate from observed streaming delivery and excluded from normalized speed scoring"),
         reportedNativeRate("raw_reported_native_prefill_rate", true),
         reportedNativeRate("raw_reported_native_decode_rate", false),
         ratio("raw_native_decode_rate", rawNative.size, rawNative.size, rawNative.map { it.first }.distinct()).copy(policyVersion = "benchmark-raw-timing-v1", value = if (nativeDuration > 0) nativeTokens * 1000.0 / nativeDuration else null, unit = "native tokens/s", aggregation = "sum of segment tokens / sum of measured decode durations", population = "captured non-warmup native timing segments, including failed validation; model tokenizer dependent and not a normalized model score")
-    ) + benchmarkEngineeringMetricResults(runs)
+    ).sortedBy { if (it.id == "planned_task_success") 0 else 1 } + benchmarkEngineeringMetricResults(runs)
 }
 
 private data class BenchmarkIncidentCounts(val count: Int?, val eventIds: List<String>, val affectedCases: Int)

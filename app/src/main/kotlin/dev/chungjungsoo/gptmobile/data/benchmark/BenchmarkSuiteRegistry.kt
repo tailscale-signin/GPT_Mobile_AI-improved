@@ -1,24 +1,29 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
-/** Version fifteen uses explicit JSON fixture contracts; earlier manifests keep their original schema. */
+/** Version sixteen separates visible-output readiness and recoverable fixture execution from historical scoring. */
 internal object BenchmarkSuiteRegistry {
-    const val VERSION = 15
+    const val VERSION = 16
     const val MIN_TIMING_REFERENCE_UNITS = 128
     val quick: List<BenchmarkCase> by lazy { cases(BenchmarkMode.QUICK, 0) }
     val full: List<BenchmarkCase> by lazy { cases(BenchmarkMode.FULL, 0) }
     fun historical(mode: BenchmarkMode) = BenchmarkSuite7.historical(mode)
     fun legacyStandard(agent: Boolean) = BenchmarkSuite7.legacyStandard(agent)
 
-    fun githubAuditCases(allActions: Boolean): List<BenchmarkCase> = GitHubProfileAuditSuite.cases(allActions) + GitHubEngineeringBenchmarkSuite.cases(autonomous = true)
+    fun githubAuditCases(allActions: Boolean, fixtureExecutionPolicy: String = BENCHMARK_FIXTURE_EXECUTION_POLICY): List<BenchmarkCase> =
+        (GitHubProfileAuditSuite.cases(allActions, fixtureExecutionPolicy) + GitHubEngineeringBenchmarkSuite.cases(autonomous = true, fixtureExecutionPolicy = fixtureExecutionPolicy))
+            .map { it.copy(fixtureExecutionPolicy = fixtureExecutionPolicy) }
 
-    fun cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> = cases(mode, rotationSeed, historicalJson = false)
+    fun cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> =
+        cases(mode, rotationSeed, historicalJson = false, fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY).map { it.copy(fixtureExecutionPolicy = BENCHMARK_FIXTURE_EXECUTION_POLICY) }
 
-    fun historicalV14Cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> = cases(mode, rotationSeed, historicalJson = true)
+    fun historicalV15Cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> = cases(mode, rotationSeed, historicalJson = false, fixtureExecutionPolicy = "fixture-execution-v2")
 
-    private fun cases(mode: BenchmarkMode, rotationSeed: Long, historicalJson: Boolean): List<BenchmarkCase> {
-        if (mode == BenchmarkMode.STANDARD) return if (historicalJson) UnifiedProfileBenchmarkSuite.historicalV14Cases(rotationSeed) else UnifiedProfileBenchmarkSuite.cases(rotationSeed)
+    fun historicalV14Cases(mode: BenchmarkMode, rotationSeed: Long): List<BenchmarkCase> = cases(mode, rotationSeed, historicalJson = true, fixtureExecutionPolicy = "fixture-execution-v2")
+
+    private fun cases(mode: BenchmarkMode, rotationSeed: Long, historicalJson: Boolean, fixtureExecutionPolicy: String): List<BenchmarkCase> {
+        if (mode == BenchmarkMode.STANDARD) return if (historicalJson) UnifiedProfileBenchmarkSuite.historicalV14Cases(rotationSeed) else UnifiedProfileBenchmarkSuite.cases(rotationSeed, fixtureExecutionPolicy)
         if (mode == BenchmarkMode.APP_AUDIT) return emptyList()
-        if (mode == BenchmarkMode.GITHUB_INTEGRATION) return githubAuditCases(allActions = true)
+        if (mode == BenchmarkMode.GITHUB_INTEGRATION) return githubAuditCases(allActions = true, fixtureExecutionPolicy = fixtureExecutionPolicy)
         if (mode == BenchmarkMode.PERFORMANCE) return BenchmarkPerformanceSuite.cases()
         if (mode == BenchmarkMode.CPU_EXPERIMENT) return BenchmarkCpuExperiment.cases()
         if (mode == BenchmarkMode.DELEGATION) return delegationBenchmarkSuite()
@@ -39,15 +44,18 @@ internal object BenchmarkSuiteRegistry {
 }
 
 internal fun benchmarkSuiteForVersion(version: Int, mode: BenchmarkMode, rotationSeed: Long = 0): List<BenchmarkCase> = when {
+    version > BenchmarkSuiteRegistry.VERSION -> emptyList()
+    version == BenchmarkSuiteRegistry.VERSION -> BenchmarkSuiteRegistry.cases(mode, rotationSeed)
     mode == BenchmarkMode.STANDARD && version < 14 -> emptyList()
     mode == BenchmarkMode.APP_AUDIT -> emptyList()
     mode == BenchmarkMode.GITHUB_INTEGRATION -> if (version <= 10) {
-        GitHubProfileAuditSuite.cases(allActions = true)
+        GitHubProfileAuditSuite.cases(allActions = true, fixtureExecutionPolicy = "fixture-execution-v2")
     } else {
-        GitHubProfileAuditSuite.cases(allActions = true) + GitHubEngineeringBenchmarkSuite.cases(legacy = version <= 11, autonomous = version >= 13)
+        val policy = if (version >= 16) BENCHMARK_FIXTURE_EXECUTION_POLICY else "fixture-execution-v2"
+        GitHubProfileAuditSuite.cases(allActions = true, fixtureExecutionPolicy = policy) + GitHubEngineeringBenchmarkSuite.cases(legacy = version <= 11, autonomous = version >= 13, fixtureExecutionPolicy = policy)
     }
     mode == BenchmarkMode.CPU_EXPERIMENT && version >= 9 -> BenchmarkCpuExperiment.cases()
-    version == 15 -> BenchmarkSuiteRegistry.cases(mode, rotationSeed)
+    version == 15 -> BenchmarkSuiteRegistry.historicalV15Cases(mode, rotationSeed)
     version in 10..14 -> BenchmarkSuiteRegistry.historicalV14Cases(mode, rotationSeed)
     version == 9 -> when (mode) {
         BenchmarkMode.QUICK -> BenchmarkSuite9.quick

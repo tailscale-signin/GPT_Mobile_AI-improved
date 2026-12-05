@@ -27,7 +27,9 @@ class ProgressiveToolCatalog(
     private val reliability: Map<String, Int> = emptyMap(),
     internal val onExecution: (suspend (String, AgentToolResult) -> Unit)? = null,
     private val proactiveSelection: Boolean = true,
-    private val adaptiveContext: Boolean = true
+    private val adaptiveContext: Boolean = true,
+    private val historicalFailureGuidance: Map<String, List<JsonObject>> = emptyMap(),
+    internal val onInvocation: (suspend (String, JsonObject, AgentToolResult) -> Unit)? = null
 ) : AgentTool {
     // Local schema selection is not an external evidence operation. Cold acquisitions
     // retain their own wrapped child admission rather than charging this facade too.
@@ -51,6 +53,17 @@ class ProgressiveToolCatalog(
     private val taskFeatureSelection = ReviewedFeatureSelection(task)
     private val namedProducts = if (githubMode) IndexedFeatureToolSelection(task) else null
     private val candidates = definitions.filter { it.modelVisible }.associateBy { it.name }.toMutableMap()
+    private val historicalFailureContracts = candidates.mapValues { contractFingerprint(it.value) }
+    private fun failureGuidance(tool: AgentToolDefinition): JsonArray? {
+        if (historicalFailureContracts[tool.name] != contractFingerprint(tool)) return null
+        val now = System.currentTimeMillis()
+        val rows = historicalFailureGuidance[tool.name].orEmpty().filter { row ->
+            val observed = (row["observed_at"] as? JsonPrimitive)?.content?.toLongOrNull()
+            val expires = (row["expires_at"] as? JsonPrimitive)?.content?.toLongOrNull()
+            row["schema"] == JsonPrimitive("profile.tool-failure-knowledge.v1") && observed != null && expires != null && now >= observed && now < expires
+        }.take(3)
+        return rows.takeIf { it.isNotEmpty() }?.let(::JsonArray)
+    }
     private val schemaProjections = ToolSchemaProjectionCache()
     private val actionSelections = mutableMapOf<String, Pair<String, String>>()
     private val requirementActions = mutableMapOf<String, Pair<String, String>>()
@@ -996,6 +1009,7 @@ class ProgressiveToolCatalog(
                                             it.errorCode?.let { code -> put("observed_error_code", code) }
                                         }
                                         put("schema_fingerprint", schema)
+                                        failureGuidance(tool)?.let { put("recent_failure_guidance", it) }
                                         put("semantic_schema_fingerprint", ToolContractFingerprint.definition(tool))
                                         put("invocation_contract_version", tool.contractVersion.toString())
                                         put("invocation_contract_supported", tool.contractVersion.supported)
@@ -1120,6 +1134,7 @@ class ProgressiveToolCatalog(
                         buildJsonObject {
                             put("name", tool.name)
                             put("description", presented(tool).description.take(800))
+                            failureGuidance(tool)?.let { put("recent_failure_guidance", it) }
                             selectedFeatures.route(tool.name)?.let { feature ->
                                 put("feature_id", feature.id)
                                 put("expected_evidence", feature.proof)

@@ -113,7 +113,9 @@ data class BenchmarkRoundMetrics(
     val requestSettings: List<BenchmarkRoundSettingsObservation> = emptyList(),
     val cacheObservations: List<BenchmarkCacheObservation> = emptyList(),
     val settingsConfirmedByProvider: Boolean? = null,
-    val settingsObservationsTruncated: Boolean = false
+    val settingsObservationsTruncated: Boolean = false,
+    val reasoningControls: List<BenchmarkReasoningControlEvidence> = emptyList(),
+    val reasoningControlsTruncated: Boolean = false
 )
 
 @Serializable
@@ -248,7 +250,9 @@ data class BenchmarkSample(
     val fixtureReplayReceipts: List<BenchmarkFixtureReplayReceipt> = emptyList(),
     val assistedOutcome: BenchmarkAssistedOutcome? = null,
     val firstPublicProgressMs: Long? = null,
-    val firstFinalAnswerMs: Long? = null
+    val firstFinalAnswerMs: Long? = null,
+    val outputBudgetPolicy: String? = null,
+    val fixtureExecutionPolicy: String? = null
 ) {
     val runtimeExecution: dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? get() = runtimeExecutions.lastOrNull()
     val rawReferenceSpeed: Double? get() = firstTextMs?.let { first ->
@@ -375,7 +379,9 @@ data class BenchmarkRun(
     val setupMode: BenchmarkSetupMode = BenchmarkSetupMode.FULL_QUALIFICATION,
     /** Opaque current authority/configuration identity; cleared on backup import. */
     val readinessBinding: String? = null,
-    val firstCaseStartedAt: Long? = null
+    val firstCaseStartedAt: Long? = null,
+    val outputBudgetPolicy: String? = null,
+    val bookkeeping: BenchmarkBookkeepingSummary? = null
 )
 
 data class BenchmarkDimension(val label: String, val score: Double?, val weight: Int, val detail: String)
@@ -416,7 +422,9 @@ fun benchmarkConfigKey(profile: PlatformV2, localEnvironment: String = "", execu
         effective.timeout.toString(), effective.stream.toString(), effective.topP.toString(), effective.topK.toString(),
         effective.openRouterRouting.orEmpty(), effective.ollamaOptions.orEmpty(), effective.providerConnectionUid.orEmpty(),
         effective.systemPrompt.orEmpty(), profile.reasoning.toString(), profile.disableAllTools.toString(),
-        profile.disableLocalTools.toString(), if (profile.compatibleType == ClientType.LITERT_LM) localEnvironment else ""
+        profile.disableLocalTools.toString(), if (profile.compatibleType == ClientType.LITERT_LM) localEnvironment else "",
+        // Fingerprint format only; the actual output policy is bound to each run and request.
+        "benchmark-config-v5"
     )
     val requestIdentity = if (profile.compatibleType == ClientType.LLAMA) values + "llama-benchmark-request-v2" else values
     val identity = if (executionPolicy == BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1) requestIdentity + kotlinx.serialization.json.Json.encodeToString(PlatformV2.serializer(), effective.copy(id = 0, uid = "", name = "", token = null, secretRef = null)) else requestIdentity

@@ -40,8 +40,17 @@ internal data class ProfileInventoryStatus(
     val refreshFailed: Boolean = false,
     val recentHistory: List<ProfileToolObservation> = emptyList(),
     val changes: ProfileToolInventoryChanges? = null,
-    val discovery: dev.chungjungsoo.gptmobile.data.agent.ToolCatalogConnectionDiscovery? = null
-)
+    val discovery: dev.chungjungsoo.gptmobile.data.agent.ToolCatalogConnectionDiscovery? = null,
+    val failureLessons: List<ProfileToolFailureKnowledge.Lesson> = emptyList(),
+    val recentHealth: Map<String, ProfileToolHealth>? = null
+) {
+    fun qualification(tool: ProfileToolEntry, now: Long): ProfileOperationalQualification.Result =
+        if (recentHealth == null) {
+            ProfileOperationalQualification.Result(ProfileOperationalQualification.State.EVIDENCE_UNAVAILABLE, 0, 0, null)
+        } else {
+            ProfileOperationalQualification.evaluate(tool.unavailableReason == null, recentHealth[tool.fingerprint] ?: health[tool.fingerprint], now)
+        }
+}
 
 /** Derive keys from current saved records. No credential, executor, chat or inferred permission is restored. */
 class ProfileToolIntelligence @Inject constructor(
@@ -138,7 +147,7 @@ class ProfileToolIntelligence @Inject constructor(
 
     private suspend fun providerIdentity(profile: PlatformV2, requestedModel: String?): String {
         val secret = profile.providerConnectionUid?.let { settings.getProviderConnection(it)?.secretRef } ?: profile.secretRef
-        return hash(listOf(profile.uid, profile.compatibleType.name, profile.apiUrl, profile.providerConnectionUid.orEmpty(), profile.model, requestedModel?.ifBlank { null } ?: profile.model, secret.orEmpty(), secret?.let { vault.recordRevision(it) }.orEmpty()))
+        return hash(listOf(dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(profile), requestedModel?.ifBlank { null } ?: profile.model, secret.orEmpty(), secret?.let { vault.recordRevision(it) }.orEmpty(), dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.sourceDigest, "failure-knowledge-v${ProfileToolFailureKnowledge.VERSION}"))
     }
 
     companion object {

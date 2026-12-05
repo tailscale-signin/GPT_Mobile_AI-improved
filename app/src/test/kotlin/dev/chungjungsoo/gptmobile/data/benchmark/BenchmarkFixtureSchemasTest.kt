@@ -19,7 +19,7 @@ class BenchmarkFixtureSchemasTest {
     private fun basic() = BenchmarkSuiteRegistry.cases(BenchmarkMode.STANDARD, 0).single { it.id == "json" }
 
     @Test fun everyCurrentManifestAndRotationHasValidOwnedResponseContracts() {
-        assertEquals(15, BenchmarkSuiteRegistry.VERSION)
+        assertEquals(16, BenchmarkSuiteRegistry.VERSION)
         for (mode in BenchmarkMode.entries) {
             for (rotation in 0L until BenchmarkIntelligenceFixtures.ROTATIONS.toLong()) {
                 val manifest = BenchmarkSuiteRegistry.cases(mode, rotation)
@@ -39,6 +39,17 @@ class BenchmarkFixtureSchemasTest {
             assertTrue(json.all { benchmarkJsonMatchesSchema(requireNotNull(it.expected), it.responseSchemaJson) })
             assertTrue(json.all { !benchmarkJsonMatchesSchema("{}", it.responseSchemaJson) })
             assertTrue(json.filter { it.id in setOf("json-1", "json-5") }.all { it.responseSchemaJson.orEmpty().contains("[\"string\",\"null\"]") })
+        }
+    }
+
+    @Test fun versionFifteenRetainsStrictExecutionAndCurrentCasesUseTheVersionedRecoveryPolicy() {
+        for (mode in listOf(BenchmarkMode.STANDARD, BenchmarkMode.GITHUB_INTEGRATION, BenchmarkMode.QUICK)) {
+            val historical = benchmarkSuiteForVersion(15, mode, 0)
+            val current = benchmarkSuiteForVersion(16, mode, 0)
+            assertTrue(historical.isNotEmpty())
+            assertTrue(historical.all { it.fixtureExecutionPolicy == "fixture-execution-v2" })
+            assertTrue(current.all { it.fixtureExecutionPolicy == "fixture-execution-v3" })
+            assertEquals(historical.map { it.id }, current.map { it.id })
         }
     }
 

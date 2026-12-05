@@ -176,6 +176,7 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubProofAllocationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnosticsTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskPersistenceTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.SavedPageNativeExtractionTest' \

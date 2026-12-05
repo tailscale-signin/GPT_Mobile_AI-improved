@@ -60,6 +60,11 @@ internal data class IssueReportDiagnostics(
         }
 
     internal fun requiredServiceFeatures(): Set<String> = buildSet {
+        if ((values["acceptance_evaluator_branch"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.acceptanceProofBranches ||
+            (values["acceptance_mismatch"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.acceptanceProofMismatches
+        ) {
+            add(IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE)
+        }
         if ((values.keys + omittedFields + unavailableFields).any { it in IssueReportIncidentCapsule.provenanceFields }) add(IssueReportIncidentCapsule.PROVENANCE_FEATURE)
         if ((values.keys + omittedFields + unavailableFields).any { it in IssueReportIncidentCapsule.argumentValidatorTypeFields }) {
             add(IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE)

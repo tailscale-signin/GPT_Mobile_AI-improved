@@ -1102,7 +1102,8 @@
         "New application failure causes and required-tool provider-code projections require APPLICATION_FAILURE_CAUSES_V1 from extended readiness before exact approved bytes are submitted; legacy code positions do not gain an unnecessary capability requirement.",
         "Small heaps hydrate capture records cooperatively; frozen log snapshots retain content-mode identity, hashes, redaction and guard enforcement without repeated payload parsing.",
         "Network header detail and compact exchange records retain their original capture epoch across privacy, tracking and setting transitions.",
-        "Bounded criterion/reference child records retain authenticated source identity; overflow has a paged diagnostic-only continuation. Reauthorize every page, redact current credentials before slicing, and reject changed sources or redacted representations."
+        "Bounded criterion/reference child records retain authenticated source identity; overflow has a paged diagnostic-only continuation. Reauthorize every page, redact current credentials before slicing, and reject changed sources or redacted representations.",
+        "Only emitted proof-specific acceptance labels require GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1 from extended readiness; legacy labels remain compatible, and raw proof bodies and task bindings stay private."
       ],
       "routing": {
         "role": "user_control",
@@ -1938,7 +1939,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundRepositoryTool.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchFrontier.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceQueue.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProofObligations.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProofObligations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScoreTest.kt",
@@ -2000,7 +2002,8 @@
         "Claim repair preserves exact payload/schema and bounded attempts across restart. Unsettled or exhausted attempts cannot authorize unchanged replay or erase completed batches.",
         "Learned saved-page success requires exact provider delivery. Bounded encrypted cases expire after seven days and match provider/credential, source, schema, API and authority identity; they can reorder only currently issued valid choices and cannot replenish execution allowance.",
         "Incident/source work packages and independent verification retain exact receipt/revision identity, current profile consent and live user controls. Atomic reservations share the normal durable model/worker ledger and physical request deadline; advisory claims cannot grant evidence or completion authority.",
-        "Proof-directed recovery derives predicates from accepted criteria, retains compact durable references and complete selected contracts, and uses one explicitly configured authorized helper generation within the original request budget."
+        "Proof-directed recovery derives predicates from accepted criteria, retains compact durable references and complete selected contracts, and uses one explicitly configured authorized helper generation within the original request budget.",
+        "Retain evaluated subordinate proof and derived task-source evidence across checklist snapshots only after bounded shape and accepted-child validation; original conditions and dispatch authority stay unchanged."
       ],
       "routing": {
         "role": "executor",

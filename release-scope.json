@@ -460,7 +460,8 @@
     "Original acceptance criteria retain their text, spans and conditions while subordinate diagnosis, report, change and validation proof drives bounded execution and verification reserves.",
     "Focused acquisition consumes exact retained search frontiers and ranked unread source ranges; completed private reads can retain bounded deterministic saved-page observations with exact native delivery provenance.",
     "Typed text presentation and progress separation preserve requested structured output; independent historical rendering keeps stale current claims unqualified and refreshes only validated required claims.",
-    "Closed interrupted-run activity, capture-time microphone ownership and task-source errors negotiate distinct receiver capabilities without altering retry, memory, authority, freshness or signed-publication gates."
+    "Closed interrupted-run activity, capture-time microphone ownership and task-source errors negotiate distinct receiver capabilities without altering retry, memory, authority, freshness or signed-publication gates.",
+    "Preserve evaluated subordinate acceptance proof and the derived latest-PR source observation through encrypted checklist checkpoints, with exact child identity, dependency and receipt validation. Negotiate the five closed proof-specific report labels only when emitted; retain legacy compatibility, privacy limits and the current-head Android/publication gates."
   ],
   "limitations": [
     "Fourth-attempt audio-focus diagnostics require the updated receiver advertising VOICE_FOCUS_RETRY_COUNT_V2. Older receivers retain the approved report without dispatch; no fourth-attempt count is truncated. Playback policy and physical handset qualification remain independent.",
@@ -3839,7 +3840,24 @@
     "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/log-normalization.json",
     "scripts/check_android_unit_compile_memory.py",
     "scripts/tests/test_android_unit_compile_memory.py",
-    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/canonical-fast-integrated-receipt.json"
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/canonical-fast-integrated-receipt.json",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-binding/legacy-ledger-baseline/compile.log",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-binding/legacy-ledger-baseline/junit.log",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-binding/legacy-ledger-baseline/receipt.json",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-binding/legacy-ledger-fixed/compile.log",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-binding/legacy-ledger-fixed/junit.log",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-binding/legacy-ledger-fixed/receipt.json",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-proof-report/README.md",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-proof-report/python-tests.log",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-proof-report/receipt.json",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/follow-up-log-normalization.json",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/published-compatibility/junit.log",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/published-compatibility/receipt.json",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-binding/legacy-ledger-note.md",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/canonical-fast-follow-up-receipt.json",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/canonical-fast-follow-up.log",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/follow-up-ktlint.json",
+    "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/follow-up-ktlint.log"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

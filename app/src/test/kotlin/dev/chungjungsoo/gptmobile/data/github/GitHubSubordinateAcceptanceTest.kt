@@ -118,6 +118,92 @@ class GitHubSubordinateAcceptanceTest {
         assertEquals(JsonPrimitive(false), GitHubRequestCompletion.evaluate(request, listOf(claim), answer, rows, 1000)["completion_verified"])
     }
 
+    @Test fun generatedSubordinateProofSurvivesLedgerRestorationAndKeepsTheNextValidationStep() {
+        val claim = json("""{"kind":"fact","status":"VERIFIED","receipt_id":"source"}""")
+        val answer = buildJsonObject { put("acceptance", buildJsonObject { put(criterion().id, acceptance()) }) }
+        val receipts = linkedMapOf("source" to source(), "change" to publication())
+        val generated = GitHubRequestCompletion.evaluate(request, listOf(claim), answer, receipts, 1000)
+        val original = generated.getValue("requirements").jsonArray.single().jsonObject
+        fun restored(result: JsonObject) = json(GitHubAcceptanceLedger.attach(result, receipts).toString())
+        val durable = restored(generated)
+        val row = GitHubAcceptanceWork.outstanding(durable).single()
+        assertEquals(original["criterion_contract"], row["criterion_contract"])
+        assertEquals(original["proof_obligations"], row["proof_obligations"])
+        assertEquals(JsonPrimitive("SUBORDINATE_PROOF_ACCEPTANCE"), row["acceptance_evaluator_branch"])
+        assertEquals(JsonPrimitive("SUBORDINATE_PROOF_REQUIRED"), row["acceptance_mismatch"])
+        assertEquals(listOf("github_ci"), GitHubAcceptanceWork.step(row)?.tools)
+        assertTrue(GitHubAcceptanceWork.recoverableProofGap(row))
+        val contract = buildJsonObject {
+            put("requested_actions", request)
+            put("request_digest", GitHubEvidenceBook.digest(request))
+            put("acceptance_contract", GitHubAcceptanceContract.json(request, listOf(request)))
+            put("effective_tool_call_limit", 12)
+        }
+        assertEquals(1, GitHubChecklistBudget.pendingProofCriteria(contract, durable))
+        receipts["tests"] = tests()
+        val completed = restored(GitHubRequestCompletion.evaluate(request, listOf(claim), answer, receipts, 1000))
+        assertTrue(GitHubAcceptanceWork.outstanding(completed).isEmpty())
+        assertEquals(0, GitHubChecklistBudget.pendingProofCriteria(contract, completed))
+    }
+
+    @Test fun ledgerProofProjectionRejectsForeignShapeAndBoundsEvaluatedPreviews() {
+        val claim = json("""{"kind":"fact","status":"VERIFIED","receipt_id":"source"}""")
+        val answer = buildJsonObject { put("acceptance", buildJsonObject { put(criterion().id, acceptance()) }) }
+        val receipts = linkedMapOf("source" to source(), "change" to publication())
+        val generated = GitHubRequestCompletion.evaluate(request, listOf(claim), answer, receipts, 1000)
+        val original = generated.getValue("requirements").jsonArray.single().jsonObject
+        val proofs = original.getValue("proof_obligations").jsonArray
+        fun retained(values: JsonArray, parent: JsonObject = original): JsonObject {
+            val row = JsonObject(parent + ("proof_obligations" to values))
+            return GitHubAcceptanceLedger.snapshot(JsonArray(listOf(row))).getValue("requirements").jsonArray.single().jsonObject
+        }
+        for (changed in listOf(
+            "id" to JsonPrimitive("foreign-child"),
+            "execution_authority" to JsonPrimitive(true),
+            "evidence_producer" to JsonPrimitive("VALIDATION_JOBS"),
+            "acceptance_state" to JsonPrimitive("UNKNOWN"),
+            "pending_dependencies" to JsonArray(listOf(JsonPrimitive("foreign-condition"))),
+            "receipt_ids" to JsonArray(listOf(JsonPrimitive("unlinked-proof")))
+        )) {
+            val malformed = JsonArray(listOf(JsonObject(proofs.first().jsonObject + changed)) + proofs.drop(1))
+            assertFalse(changed.first, "proof_obligations" in retained(malformed))
+        }
+        assertFalse("proof_obligations" in retained(JsonArray(List(16) { proofs.first() })))
+        val links = JsonArray(List(65) { JsonPrimitive("proof-$it") })
+        val boundedInput = JsonObject(proofs.first().jsonObject + mapOf("acceptance" to JsonPrimitive("reason".repeat(500)), "receipt_ids" to links, "unvalidated" to JsonPrimitive("ignored")))
+        val parent = JsonObject(original + ("receipt_ids" to JsonArray(original.getValue("receipt_ids").jsonArray + links)))
+        val projected = retained(JsonArray(listOf(boundedInput) + proofs.drop(1)), parent)
+        val first = projected.getValue("proof_obligations").jsonArray.first().jsonObject
+        assertEquals(original["criterion_contract"], projected["criterion_contract"])
+        assertEquals(512, (first["acceptance"] as JsonPrimitive).content.length)
+        assertEquals(64, first.getValue("receipt_ids").jsonArray.size)
+        assertEquals(JsonPrimitive(65), first["receipt_count"])
+        assertEquals(JsonPrimitive(false), first["receipt_ids_complete"])
+        assertFalse("unvalidated" in first)
+        assertEquals(projected["proof_obligations"], retained(projected.getValue("proof_obligations").jsonArray, parent)["proof_obligations"])
+    }
+
+    @Test fun generatedLatestPrBindingSurvivesTheLedgerAsEvidenceWithoutWorkspaceAuthority() {
+        val task = "Examine correctness bugs based on the latest PR branch and update the intelligence system"
+        val receipts = linkedMapOf(
+            "selected-pr" to receipt("github_pr", json("""{"action":"list","state":"open","per_page":100,"page":1,"verify_live":true}"""), json("""{"items":[{"number":12,"state":"open"}],"total_count":1,"has_more":false,"complete":true}""")),
+            "pr-head" to receipt("github_pr", json("""{"action":"context","pull_number":12,"include_files":false,"include_checks":false,"verify_live":true}"""), json("""{"pull_request":{"number":12,"head":{"ref":"feature/repair","sha":"$head","repo":{"full_name":"owner/repo"}},"base":{"ref":"main","sha":"$previous","repo":{"full_name":"owner/repo"}}}}""")),
+            "source" to source(),
+            "change" to publication()
+        )
+        val claim = json("""{"kind":"fact","status":"VERIFIED","receipt_id":"source"}""")
+        val answer = buildJsonObject { put("acceptance", buildJsonObject { put(criterion(task).id, acceptance()) }) }
+        val generated = GitHubRequestCompletion.evaluate(task, listOf(claim), answer, receipts, 1000)
+        val original = generated.getValue("requirements").jsonArray.single().jsonObject
+        val source = requireNotNull(original["task_source_binding"] as? JsonObject)
+        val durable = json(GitHubAcceptanceLedger.attach(generated, receipts).toString())
+        val row = GitHubAcceptanceWork.outstanding(durable).single()
+        assertEquals(source, row["task_source_binding"])
+        assertEquals(JsonPrimitive(false), source["changes_saved_workspace"])
+        val forged = JsonObject(original + ("task_source_binding" to JsonObject(source + ("changes_saved_workspace" to JsonPrimitive(true)))))
+        assertFalse("task_source_binding" in GitHubAcceptanceLedger.snapshot(JsonArray(listOf(forged))).getValue("requirements").jsonArray.single().jsonObject)
+    }
+
     @Test fun conditionsAndClosureRemainUnresolvedUntilTheirOwnProofExists() {
         val task = "Examine correctness bugs and implement the fix only if the diagnosis confirms it is needed"
         val receipts = mapOf("source" to source(), "change" to publication(), "tests" to tests())

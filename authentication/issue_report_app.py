@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .github_broker import https_origin
+from .incident_report_contract import ACCEPTANCE_PROOF_FEATURE
 from .issue_reports import GitHubIssuePublisher, IssueReporter, ReportError
 from .repository_operation_report_contract import TASK_SOURCE_FEATURE
 
@@ -92,6 +93,7 @@ def create_app(public_url, reporter, rate_key):
                 "VISIBLE_OUTPUT_RECOVERY_EVIDENCE_V1", "COMBINED_SINGLE_PASS_EVIDENCE_V1",
                 "REPOSITORY_READ_PROGRESS_V1",
                 TASK_SOURCE_FEATURE,
+                ACCEPTANCE_PROOF_FEATURE,
                 "SAVED_PAGE_REPLAY_EVIDENCE_V1", "SAVED_PAGE_CAPACITY_EVIDENCE_V1", "GRAPH_LOCAL_CONTEXT_FAILURE_V1", "PROVIDER_LIMIT_CAUSE_EVIDENCE_V1",
                 "RECOVERY_REPORT_EVIDENCE_V1",
                 "CATALOG_MISSING_TOOL_IDENTITY_V1",

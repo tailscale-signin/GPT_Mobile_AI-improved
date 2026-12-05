@@ -51,3 +51,27 @@ separate XML/artifacts and is followed by the complete unit suite and coverage;
 none of these host entrypoints replace it. Current PR-head qualification,
 independent merged-main checks, exact-source profiles and actual release asset
 verification are separate requirements.
+
+## Draft checkpoint follow-up
+
+`acceptance-binding/legacy-ledger-baseline` records the immutable published
+`cefd285e79890eb9a969f341b05cc946e3e32e83` source with the first new round-trip
+test overlaid: 79 tests, 78 passing, and the expected missing-proof failure.
+`acceptance-binding/legacy-ledger-fixed` records 81 passing cases, including
+six whole legacy classes and the added shape/source-binding regressions.
+The actual complete Ledger and its dependencies replace no authority owner:
+59 whole inputs, 47 exact declarations and nine declared ports are compiled.
+Omitted authority paths continue to throw when reached. Use `--budget --legacy`
+with the acceptance runner to reproduce this expanded fixed scope; its
+`--revision` and `--overlay-tests` options document immutable source/fixture
+separation for the baseline.
+
+`acceptance-proof-report` records 255 passing receiver, parity, readiness and
+schema tests for the five additional closed values and their value-specific
+capability gate. Native Android/OkHttp cases remain hosted. The independent
+read-only review found no additional compatibility defect.
+
+`source-recovery/published-compatibility` records eight passing existing
+saved-page capacity and frontier cases using the prior actual-source compilation
+after all 70 unique parent hashes matched the published revision. No new ports
+or broader Android execution are claimed. These counts overlap earlier scopes.

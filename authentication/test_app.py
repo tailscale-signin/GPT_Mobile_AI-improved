@@ -1,4 +1,5 @@
 import base64
+import copy
 import hashlib
 import json
 import re
@@ -616,6 +617,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions[additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1:additions.index("CLAIM_EXTRACTION_SCHEMA_HASH_V1") + 1] = ["TLS_TRANSPORT_PHASE_EVIDENCE_V1", "GITHUB_READ_REVISION_EVIDENCE_V1"]
         additions.extend(["VISIBLE_OUTPUT_RECOVERY_EVIDENCE_V1", "COMBINED_SINGLE_PASS_EVIDENCE_V1", "REPOSITORY_READ_PROGRESS_V1"])
         additions.append("GITHUB_TASK_SOURCE_BINDING_V1")
+        additions.append("GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1")
         additions.extend(["SAVED_PAGE_REPLAY_EVIDENCE_V1", "SAVED_PAGE_CAPACITY_EVIDENCE_V1", "GRAPH_LOCAL_CONTEXT_FAILURE_V1", "PROVIDER_LIMIT_CAUSE_EVIDENCE_V1"])
         additions.append("RECOVERY_REPORT_EVIDENCE_V1")
         additions.append("CATALOG_MISSING_TOOL_IDENTITY_V1")
@@ -705,6 +707,47 @@ class IssueReportHttpTest(unittest.TestCase):
         for code in ('GITHUB_TASK_SOURCE_PRIVATE_PATH', 'GITHUB_TASK_SOURCE_REQUIRED private text'):
             report = {**self.metadata(), 'source': 'debug', 'feature': 'tools', 'errorCode': code}
             self.assertEqual(422, self.submit(report).status_code)
+
+    def test_acceptance_proof_capability_preserves_exact_labels_and_legacy_readiness(self):
+        from authentication import incident_report_contract as capsule
+        from authentication.issue_reports import ADMISSION_WINDOW
+        from scripts.check_issue_reporting_configuration import check_readiness
+
+        feature = capsule.ACCEPTANCE_PROOF_FEATURE
+        self.assertEqual('GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1', feature)
+        legacy = self.client.get('/health/ready')
+        extended = self.client.get('/health/ready?capabilities=extended')
+        self.assertEqual(1022, len(legacy.content))
+        self.assertLessEqual(len(extended.content), 4096)
+        self.assertNotIn(feature, legacy.json()['reportDiagnosticFeatures'])
+        self.assertIn(feature, extended.json()['reportDiagnosticFeatures'])
+        older = extended.json()
+        older['reportDiagnosticFeatures'].remove(feature)
+        self.assertIn('ACCEPTANCE_SCOPE_EVIDENCE_V2', older['reportDiagnosticFeatures'])
+        with self.assertRaisesRegex(ValueError, 'reportDiagnosticFeatures'):
+            check_readiness(self.origin, lambda _: json.dumps(older, separators=(',', ':')).encode())
+        check_readiness(self.origin, lambda _: extended.content)
+
+        for field, values in (
+            ('acceptance_evaluator_branch', capsule.ACCEPTANCE_PROOF_BRANCHES),
+            ('acceptance_mismatch', capsule.ACCEPTANCE_PROOF_MISMATCHES),
+        ):
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    self.now += ADMISSION_WINDOW + 1
+                    capture = self.diagnostics('ACCEPTANCE', {field: value})
+                    capture['schemaVersion'] = 3
+                    capture['unavailableFields'] = sorted((CORE_FIELDS['ACCEPTANCE'] | capsule.CORE) - capture['values'].keys())
+                    report = {**self.metadata(), 'source': 'debug', 'feature': 'chat', 'errorCode': 'GITHUB_TASK_INCOMPLETE',
+                              'context': self.context(schemaVersion=7, diagnostics=capture)}
+                    approved = json.dumps(report, separators=(',', ':'))
+                    self.assertEqual(200, self.submit(report).status_code)
+                    self.assertIn(f'| {field} | `{value}` |', self.issued[-1]['body'])
+                    self.assertEqual(approved, json.dumps(report, separators=(',', ':')))
+                    invalid = copy.deepcopy(report)
+                    invalid['reportId'] = str(uuid4())
+                    invalid['context']['diagnostics']['values'][field] = value + ' private proof body'
+                    self.assertEqual(422, self.submit(invalid).status_code)
 
     def test_alignment_install_requires_new_negotiation_and_accepts_only_the_closed_pack_value(self):
         from scripts.check_issue_reporting_configuration import check_readiness

@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "759e513bbb01f288c4c887b2425f6903fcc8166f8203442d487bc8d31bd01fb7"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "ddab1417086fb6b17e684f33740f9ebce95b313c7b74f5d1e7f92c9a33e313b8"
+    val sourceDigest: String = "0e51d698e33ac75e199e98f06e7a2c027ab474a5ffd111f53c293a5e3c8d7cd5"
     val fileCount: Int = 3629
-    val lineCount: Int = 632351
+    val lineCount: Int = 632460
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -37,18 +37,18 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("local_inference", "Local inference and admission", 115, 15218),
         AppAuditSourceArea("gateway_client", "Android gateway client", 40, 7518),
         AppAuditSourceArea("network", "Networking and readiness", 121, 12523),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 418, 80844),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 418, 80937),
         AppAuditSourceArea("research", "Research and source acquisition", 116, 14502),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 48, 5122),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 112, 15475),
-        AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 119, 19189),
+        AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 119, 19198),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 179, 30359),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 56, 8341),
         AppAuditSourceArea("voice_and_media", "Voice and media", 275, 47199),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
         AppAuditSourceArea("gateway_software", "Companion gateway software", 313, 114320),
-        AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3112),
+        AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3119),
         AppAuditSourceArea("external_integrations", "External integration servers", 63, 6507),
         AppAuditSourceArea("other_production", "Additional production source", 62, 2891)
     )

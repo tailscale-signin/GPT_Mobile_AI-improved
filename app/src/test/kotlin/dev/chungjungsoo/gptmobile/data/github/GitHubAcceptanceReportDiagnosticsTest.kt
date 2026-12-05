@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +21,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceReportDiagnosticsTest {
+    @Test fun proofAcceptanceLabelsSurviveCurrentAndRetainedProjectionWithoutPrivateProofBodies() {
+        val labels = IssueReportIncidentCapsule.acceptanceProofBranches.map { "acceptance_evaluator_branch" to it } +
+            IssueReportIncidentCapsule.acceptanceProofMismatches.map { "acceptance_mismatch" to it }
+        for ((field, value) in labels) {
+            val verdict = buildJsonObject {
+                put("completion_verified", false)
+                put(
+                    "acceptance_ledger",
+                    buildJsonObject {
+                        put("task_source_binding", buildJsonObject { put("repository", "private-owner/private-repo") })
+                        put(
+                            "requirements",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("id", "criterion-1")
+                                        put("required", true)
+                                        put("state", "NOT_TESTED")
+                                        put("category", "REQUIREMENT")
+                                        put(field, value)
+                                        put("reason", "private-proof-reason")
+                                        put("proof_obligations", JsonArray(listOf(buildJsonObject { put("body", "private-proof-body") })))
+                                    }
+                                )
+                            )
+                        )
+                    }
+                )
+            }
+            val before = verdict.toString()
+            for (retained in listOf(false, true)) {
+                val fields = GitHubAcceptanceReportDiagnostics.fields(verdict, retained)
+                val diagnostics = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", fields, 1_800_000_000_000L))
+                assertEquals(JsonPrimitive(value), fields[field])
+                assertEquals(JsonPrimitive(value), diagnostics.values[field])
+                assertTrue(IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE in diagnostics.requiredServiceFeatures())
+                assertEquals(JsonPrimitive(if (retained) "RETAINED_VERDICT" else "CURRENT_VERDICT"), diagnostics.values["acceptance_evidence_scope"])
+                assertFalse(fields.toString().contains("private-"))
+                assertFalse(diagnostics.toString().contains("private-"))
+                assertFalse("proof_obligations" in diagnostics.values)
+                assertFalse("task_source_binding" in diagnostics.values)
+                assertEquals(before, verdict.toString())
+            }
+        }
+    }
+
     @Test fun directSmokeTestCommandsRetainIntegrationScope() {
         for (task in listOf("Smoke test all authorized GitHub integration tools", "Smoke-test all authorized GitHub integration tools")) {
             assertTrue(task, GitHubTaskCoverage.matches(task))

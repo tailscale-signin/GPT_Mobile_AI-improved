@@ -14,6 +14,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IssueReportDiagnosticsTest {
+    @Test fun acceptanceProofLabelsNegotiateOnlyObservedClosedValuesAcrossRestoration() {
+        val feature = IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE
+        for ((field, choices) in mapOf(
+            "acceptance_evaluator_branch" to IssueReportIncidentCapsule.acceptanceProofBranches,
+            "acceptance_mismatch" to IssueReportIncidentCapsule.acceptanceProofMismatches
+        )) {
+            for (value in choices) {
+                val captured = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", mapOf("diagnostic_area" to "ACCEPTANCE", field to value), 1_000L))
+                assertEquals(JsonPrimitive(value), captured.values[field])
+                assertTrue(feature in captured.requiredServiceFeatures())
+                val restored = requireNotNull(IssueReportDiagnostics.fromJson(IssueReport.json.encodeToJsonElement(IssueReportDiagnostics.serializer(), captured)))
+                assertEquals(captured, restored)
+                assertTrue(feature in restored.requiredServiceFeatures())
+                val omitted = requireNotNull(captured.copy(values = captured.values - field, omittedFields = listOf(field)).validated())
+                assertFalse(feature in omitted.requiredServiceFeatures())
+                for (invalid in listOf(JsonPrimitive("$value private proof body"), JsonPrimitive(true), JsonPrimitive(1), JsonArray(emptyList()), JsonObject(emptyMap()))) {
+                    assertFalse(captured.copy(values = captured.values + (field to invalid)).isValid())
+                }
+            }
+        }
+        for ((field, value) in listOf("acceptance_evaluator_branch" to "OPERATION_ACCEPTANCE", "acceptance_mismatch" to "NO_EXECUTION_PROOF")) {
+            val legacy = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", mapOf("diagnostic_area" to "ACCEPTANCE", field to value), 1_000L))
+            assertEquals(JsonPrimitive(value), legacy.values[field])
+            assertFalse(feature in legacy.requiredServiceFeatures())
+        }
+        val noCapture = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", mapOf("diagnostic_area" to "ACCEPTANCE", "diagnostic_capture_mode" to "NO_CAPTURE", "acceptance_evaluator_branch" to "SUBORDINATE_PROOF_ACCEPTANCE"), 1_000L))
+        assertFalse(feature in noCapture.requiredServiceFeatures())
+    }
+
     @Test fun missingCatalogToolIdentityNegotiatesSeparatelyFromExistingRecoveryEvidence() {
         val legacy = requireNotNull(
             IssueReportDiagnostics.fromFields(

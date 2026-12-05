@@ -9,7 +9,7 @@
   "source_sha": "8e49f5cf9e09f39162f2dfc7b9d1917a053a686d",
   "intent": "Implement all remaining audit features, preserve concurrent commits, submit draft, verify exact PR head, merge after green, verify exact merged main, publish and verify signed release assets.",
   "authorization": "Explicit user follow-up: every feature; draft then all-green merge then all-green publish; finish after published.",
-  "state": "LOCAL_QUALIFICATION_COMPLETE",
+  "state": "FOLLOW_UP_LOCAL_QUALIFICATION_COMPLETE",
   "prior_repair_commit": "8e49f5cf9e09f39162f2dfc7b9d1917a053a686d",
   "workstreams": [
     {
@@ -60,7 +60,7 @@
     "release_published": false,
     "gateway_version_expected": "18.1.6"
   },
-  "integrated_remote_head": "9b023902d3caedc874ddd4235f80bb31acf740fb",
+  "integrated_remote_head": "cefd285e79890eb9a969f341b05cc946e3e32e83",
   "preserved_concurrent_commits": [
     "fcefc84e400abb5aabe622b7502ef05a83260a6f",
     "d6259e4acee530b5fd3f3d6bc023642f5373334a",
@@ -120,19 +120,52 @@
       "reported": 31,
       "passed": 31,
       "scope": "Actual memory observer/CLI/retry/metrics and five workflow step bodies; only proc reads/compiler process substituted; full Android compilation remains hosted"
+    },
+    "follow_up_acceptance_ledger": {
+      "reported": 81,
+      "passed": 81,
+      "scope": "115 compiled inputs: 59 whole files,47 exact declarations,9 declared ports; actual evaluate/attach/JSON restoration/work/reserve round trip and six whole legacy acceptance classes",
+      "baseline": {
+        "revision": "cefd285e79890eb9a969f341b05cc946e3e32e83",
+        "reported": 79,
+        "passed": 78,
+        "expected_failures": 1,
+        "failure": "New real round-trip test reproduces dropped evaluated proof_obligations"
+      }
+    },
+    "follow_up_receiver_contracts": {
+      "reported": 255,
+      "passed": 255,
+      "scope": "Python report receiver, closed contract parity, deployment readiness and schema generation; native capture/HTTP integration remains hosted"
+    },
+    "published_source_compatibility": {
+      "reported": 8,
+      "passed": 8,
+      "scope": "Whole existing saved-page capacity and search frontier classes; all70 source-parent hashes match the existing passing compilation and prior published head"
+    },
+    "follow_up_canonical_fast": {
+      "reported": 1256,
+      "passed": 1249,
+      "skipped": 7,
+      "exit_code": 0
+    },
+    "follow_up_kotlin_formatting": {
+      "files": 9,
+      "exit_code": 0
     }
   },
-  "checkpoint_scope": "PRE_PUBLICATION_SOURCE_CANDIDATE",
+  "checkpoint_scope": "DRAFT_FOLLOW_UP_SOURCE_CANDIDATE",
   "submission": {
-    "state": "PREPARED_FOR_DRAFT_UPDATE",
-    "expected_remote_head": "9b023902d3caedc874ddd4235f80bb31acf740fb",
+    "state": "PREPARED_FOR_DRAFT_FOLLOW_UP",
+    "expected_remote_head": "cefd285e79890eb9a969f341b05cc946e3e32e83",
     "non_force_update": true,
     "required_after_upload": [
       "Current complete PR-head checks",
       "Current merge policy and expected-head merge",
       "Independent merged-main checks",
       "Exact-source Android/Gateway publication and asset verification"
-    ]
+    ],
+    "prior_draft_commit": "cefd285e79890eb9a969f341b05cc946e3e32e83"
   },
-  "gateway_package_source": "Final package manifest must point to the created implementation commit with identical Gateway payload hashes, before the leased branch update."
+  "gateway_package_source": "2f5e6fea584e686a18b2c493cb3ec2c657f98d1c; all609 payload hashes verified against its exact tree; follow-up does not change Gateway payloads."
 }

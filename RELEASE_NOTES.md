@@ -3,7 +3,7 @@
 ## Task-scoped intelligence and diagnostic follow-through
 
 - Bind mixed latest-PR review and implementation requests to one durable task selection and exact observed head. Preserve explicit compatible base reads and authorized upstream reads; reject conflicting or changed prepared-operation selectors before dispatch.
-- Retain original acceptance text, IDs and conditions while adding subordinate diagnosis, report, change, validation and conditional proof obligations. Plans and reports cannot substitute for verified implementation and tests.
+- Retain original acceptance text, IDs and conditions while adding subordinate diagnosis, report, change, validation and conditional proof obligations. Preserve evaluated proof steps and the selected PR observation through saved checkpoints so resumed work can find the next unfinished proof. Plans and reports cannot substitute for verified implementation and tests.
 - Continue exact pending search frontiers and ranked unread source windows under current authority and original budgets, with a durable focused-read limit. Partial source traversal cannot prove repository-wide absence.
 - Recover bounded untrusted notes from recognized exact delivered saved pages after a completed private read; retain deterministic provenance and the original reader outcome. Failed transport retains its failure and an existing scoped recovery option.
 - Separate progress from substantive candidates and decode exact text-only presentation envelopes only after complete logical response. Preserve requested JSON, code, plans and split output continuations.

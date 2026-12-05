@@ -141,6 +141,7 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubProofAllocationTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest',
+            'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnosticsTest',
             'dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskPersistenceTest',
             'dev.chungjungsoo.gptmobile.data.agent.SavedPageNativeExtractionTest',

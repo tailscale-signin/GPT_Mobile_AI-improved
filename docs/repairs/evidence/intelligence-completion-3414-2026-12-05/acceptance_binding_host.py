@@ -2,7 +2,7 @@ from pathlib import Path
 import hashlib, json, re, subprocess, sys
 
 import argparse
-parser=argparse.ArgumentParser(); parser.add_argument('--repo',type=Path,required=True); parser.add_argument('--deps',type=Path,required=True); parser.add_argument('--out',type=Path,required=True); parser.add_argument('--mutation',choices=['execution-selector','missing-proof','top-level-proof-only']); parser.add_argument('--budget',action='store_true'); args=parser.parse_args()
+parser=argparse.ArgumentParser(); parser.add_argument('--repo',type=Path,required=True); parser.add_argument('--deps',type=Path,required=True); parser.add_argument('--out',type=Path,required=True); parser.add_argument('--mutation',choices=['execution-selector','missing-proof','top-level-proof-only']); parser.add_argument('--budget',action='store_true'); parser.add_argument('--legacy',action='store_true'); parser.add_argument('--revision'); parser.add_argument('--overlay-tests',action='store_true'); args=parser.parse_args()
 repo=args.repo
 args.out.mkdir(parents=True,exist_ok=True)
 here = args.out
@@ -14,10 +14,10 @@ base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
 testbase = 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/'
 hashes, whole, slices, ports = {}, [], [], {}
 def read(path):
-    value = (repo / path).read_text()
+    value = subprocess.check_output(['git','show',args.revision+':'+path],cwd=repo,text=True) if args.revision and not(args.overlay_tests and path.startswith('app/src/test/')) else (repo / path).read_text()
     hashes[path] = hashlib.sha256(value.encode()).hexdigest()
     return value
-exec((repo/'docs/repairs/evidence/github-conformance-delivery-search-2026-11-28/conformance-and-fixtures/helpers.py').read_text())
+exec(read('docs/repairs/evidence/github-conformance-delivery-search-2026-11-28/conformance-and-fixtures/helpers.py'))
 
 # Keep only the final writer for each compiled file, since later whole owners
 # intentionally replace the historical extraction harness's narrow ports.
@@ -190,6 +190,14 @@ if args.budget:
     effective.pop('ReviewUnusedPorts.kt',None)
     part(base+'github/GitHubSelfTestFixtures.kt','GitHubSelfTestFixtures.kt',lambda s:header('github')+'internal object GitHubSelfTestFixtures {\n'+line(s,'private fun root(')+'\n'+line(s,'private fun JsonObject.text(')+'\n'+line(s,'private fun args(')+'\n'+between(s,'    private fun eligible(', '    fun complete(')+'\n}\n','Exact eligibility, lifecycle, retired-read predicate and complete checkpoint function. Fixture lifecycle operations are excluded; no selected input creates an owned fixture.')
     port('ContentFixtureBoundary.kt',header('github')+'internal object GitHubContentFixture { fun isCreation(row:JsonObject):Boolean = error("Unexercised content fixture classification"); fun checkpoint(row:JsonObject,receipts:Map<String,JsonObject>):JsonObject = error("Unexercised content fixture proof") }\n','Throwing content-fixture boundary, unreachable for selected non-fixture budget tests; ordinary cleanup checkpoint owner is actual source.')
+legacy_suites = ['GitHubAcceptanceContractTest','GitHubCriterionAcceptanceRegressionTest','GitHubOperationAcceptanceTest','GitHubRepositoryAcceptanceTest','GitHubReviewWavePlanningTest','GitHubAcceptanceDependenciesTest'] if args.legacy else []
+if args.legacy:
+    for name in ['GitHubAcceptanceLedger','GitHubAcceptanceDiagnostics','GitHubAcceptanceDependencies','GitHubRepositoryKnowledge','GitHubCiDiagnosticEvidence','GitHubEvidenceExcerpts']:
+        add(base+'github/'+name+'.kt')
+    for name in ['DiagnosticRecordChunks','ChatDebugRedactor','DiagnosticJson','DiagnosticSemanticFields']:
+        add(base+'diagnostics/'+name+'.kt')
+    for name in legacy_suites:
+        add(testbase+'github/'+name+'.kt')
 if args.mutation=='top-level-proof-only':
     assert args.budget
     path=src/'GitHubChecklistBudget.kt'; value=path.read_text(); old='        val observed = (reported?.get("proof_obligations") as? JsonArray)'; assert old in value
@@ -205,10 +213,10 @@ files=sorted(src.glob('*.kt'))
 whole = sorted(v['parent'] for v in effective.values() if v['kind']=='whole')
 slices = [{k:v for k,v in row.items() if k!='kind'} for name,row in sorted(effective.items()) if row['kind']=='slice']
 ports = {name:{'scope':row['scope']} for name,row in sorted(effective.items()) if row['kind']=='port'}
-receipt={'observed_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip(),'mutation':args.mutation,'budget_integration':args.budget,'whole':whole,'slices':slices,'ports':ports,'source_hashes':hashes,'compiled_hashes':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files},'limitations':'Portable host JVM only. Android dispatch, Room, durable EvidenceBook methods, initial target admission and current-grant validation remain hosted integration. The selected contract/work/request-completion/criterion evaluator and PR planner owners are actual complete sources. Omitted authority-bearing paths throw if reached; opaque DTO, Compose and unused answer-format ports are declared separately in ports.'}
+receipt={'observed_head':subprocess.check_output(['git','rev-parse',args.revision or 'HEAD'],cwd=repo,text=True).strip(),'mutation':args.mutation,'budget_integration':args.budget,'legacy_suites':legacy_suites,'immutable_revision':args.revision,'test_overlay':args.overlay_tests,'whole':whole,'slices':slices,'ports':ports,'source_hashes':hashes,'compiled_hashes':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files},'limitations':'Portable host JVM only. Android dispatch, Room, durable EvidenceBook methods, initial target admission and current-grant validation remain hosted integration. The selected contract/work/request-completion/criterion evaluator and PR planner owners are actual complete sources. Omitted authority-bearing paths throw if reached; opaque DTO, Compose and unused answer-format ports are declared separately in ports.'}
 cmd=['java','-Xmx768m','-cp',cp,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-jvm-target','17','-Xplugin='+str(tools/'kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar'),'-classpath',cp,'-d',str(here/'classes')]+[str(p) for p in files]
 r=subprocess.run(cmd,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT); (here/'compile.log').write_text(r.stdout); receipt['compile_exit']=r.returncode
 if not r.returncode:
-    suites=['GitHubLatestPullTaskBindingTest','GitHubSubordinateAcceptanceTest','GitHubAdvisoryReviewRoutingTest','GitHubAcceptanceWorkTest'] + (['GitHubProofAllocationTest'] if args.budget else [])
+    suites=['GitHubLatestPullTaskBindingTest','GitHubSubordinateAcceptanceTest','GitHubAdvisoryReviewRoutingTest','GitHubAcceptanceWorkTest'] + (['GitHubProofAllocationTest'] if args.budget else []) + legacy_suites
     r=subprocess.run(['java','-ea','-Xmx512m','-cp',str(here/'classes')+':'+cp,'org.junit.runner.JUnitCore']+['dev.chungjungsoo.gptmobile.data.github.'+suite for suite in suites],text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT); (here/'junit.log').write_text(r.stdout);receipt['junit_exit']=r.returncode
 (here/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n'); print(r.stdout); sys.exit(r.returncode)

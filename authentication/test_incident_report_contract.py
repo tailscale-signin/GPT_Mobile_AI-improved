@@ -12,6 +12,45 @@ from authentication.issue_reports import CONTEXT_ENUMS_V6, CONTEXT_ENUMS_V7, CON
 
 
 class IncidentReportContractTest(unittest.TestCase):
+    def test_acceptance_proof_labels_match_the_closed_native_contract(self):
+        source = (Path(__file__).resolve().parents[1] / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt').read_text(encoding='utf-8')
+        self.assertIn('const val ACCEPTANCE_PROOF_FEATURE = "' + capsule.ACCEPTANCE_PROOF_FEATURE + '"', source)
+        for field, variable, additions in (
+            ('acceptance_evaluator_branch', 'acceptanceProofBranches', capsule.ACCEPTANCE_PROOF_BRANCHES),
+            ('acceptance_mismatch', 'acceptanceProofMismatches', capsule.ACCEPTANCE_PROOF_MISMATCHES),
+        ):
+            declared = re.search(r'val ' + variable + r' = setOf\(([^)]+)\)', source)
+            base = re.search(r'"' + field + r'" to setOf\(([^)]+)\) \+ ' + variable, source)
+            self.assertIsNotNone(declared, field)
+            self.assertIsNotNone(base, field)
+            self.assertEqual(additions, set(re.findall(r'"([^"\n]+)"', declared.group(1))))
+            self.assertEqual(capsule.ENUMS[field], set(re.findall(r'"([^"\n]+)"', base.group(1))) | additions)
+
+    def test_acceptance_proof_labels_roundtrip_without_private_proof_or_authority(self):
+        for field, additions in (
+            ('acceptance_evaluator_branch', capsule.ACCEPTANCE_PROOF_BRANCHES),
+            ('acceptance_mismatch', capsule.ACCEPTANCE_PROOF_MISMATCHES),
+        ):
+            for value in capsule.ENUMS[field]:
+                with self.subTest(field=field, value=value, new=value in additions):
+                    capture = self.capture('ACCEPTANCE', {field: value})
+                    self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+                    report = self.report(capture)
+                    approved = json.dumps(report, separators=(',', ':'))
+                    _, issue = issue_from_report(report)
+                    self.assertIn(f'| {field} | `{value}` |', issue['body'])
+                    self.assertEqual(approved, json.dumps(report, separators=(',', ':')))
+                    self.assertNotIn('dispatched', report['context'])
+                    self.assertNotIn('remoteAcceptance', report['context'])
+            for invalid in ('private proof body', 'SUBORDINATE_PROOF_REQUIRED private text', True, 1, None, [], {}):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(ValueError):
+                    validate_diagnostics(self.capture('ACCEPTANCE', {field: invalid}))
+            with self.subTest(field=field, area='TOOL'), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture('TOOL', {field: next(iter(additions))}))
+        for field in ('proof_obligations', 'task_source_binding'):
+            with self.subTest(private_field=field), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture('ACCEPTANCE', {field: {'body': 'private proof body'}}))
+
     def test_interruption_activity_roundtrips_without_dispatch_or_completion_claims(self):
         values = {
             'github_run_last_observed_stage': 'TOOL_STARTED',

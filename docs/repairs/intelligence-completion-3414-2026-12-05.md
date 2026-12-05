@@ -194,3 +194,54 @@ integration, canonical fast validation passed again: **1,256 reported,
 previous focused Kotlin receipts still match the integrated implementation.
 The package manifest is bound to a created implementation commit with identical
 Gateway payloads before the non-forced expected-head branch update.
+
+### Draft checkpoint integration follow-up
+
+The first complete implementation was published as draft PR #2651 at
+`cefd285e79890eb9a969f341b05cc946e3e32e83`, preserving every incoming commit.
+Its Gateway manifest references implementation commit
+`2f5e6fea584e686a18b2c493cb3ec2c657f98d1c`; all 609 package payload hashes match
+that exact tree. This is a source-submission observation, not a release claim.
+
+A deeper regression exercised the actual acceptance evaluator through ledger
+attachment, JSON serialization/restoration, work selection and proof reserve.
+The published implementation lost evaluated subordinate proof rows during the
+ledger projection. In the immutable pre-fix run, the new round-trip regression
+failed while the other 78 acceptance and legacy cases passed. The follow-up
+retains bounded child evidence only when it matches the unchanged accepted child
+definitions, their parent, dependency order, producer and receipt links. It
+keeps the next unfinished proof step and derived task-source observation across
+restoration without creating dispatch authority. Unknown fields and malformed
+child projections are excluded. Original criterion text and conditions remain
+in their existing contract.
+
+The repaired scope passes **81 of 81 tests** using 59 whole source/test files,
+47 exact declarations and nine explicitly declared boundary ports. The expanded
+cases cover malformed child identity and authority, dependency and receipt
+validation, bounded previews that retain total/incomplete metadata across repeat
+projection, and a real resolver-derived latest-PR binding. The complete ledger
+and its diagnostic, knowledge, excerpt and privacy dependencies are compiled;
+no additional permissive ports were introduced for these legacy suites.
+
+The public report validators also lacked five emitted acceptance labels. Kotlin
+and Python now admit exactly two additional evaluator branches and three mismatch
+values. Only reports that actually contain one require
+`GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1`; legacy values retain their existing
+compatibility. The extended readiness catalogue and deployment probe advertise
+and require this feature. Unsupported receivers cannot receive the approved
+report by POST. Raw proof bodies and task-source bindings remain private, with
+all report limits unchanged. The 255 receiver/configuration/schema tests pass;
+the new native capture, restoration and HTTP submission regressions remain in
+the required Android suite.
+
+The existing saved-page capacity and search-frontier classes also pass all eight
+cases against the published source; all 70 unique source-parent hashes still
+match their prior passing compilation. These compatibility counts overlap prior
+scopes. Current-head hosted validation, merged-main verification and actual
+publication remain distinct gates after this follow-up.
+
+The complete follow-up host gate passes **1,256 reported, 1,249 passed,
+7 declared skips**, with zero regex/resource errors. All **nine changed
+Kotlin files**, including the regenerated inventory owner, pass formatting.
+Final source-parent hashes match the 81-test ledger and 255-test receiver
+receipts. The Gateway package payload is unchanged by this follow-up.

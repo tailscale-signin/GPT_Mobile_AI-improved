@@ -29,6 +29,11 @@ class IssueReportSubmissionTest {
     @Test fun extendedAcceptanceAndValidatorEvidenceRequiresReceiverSupportBeforePosting() {
         val cases = listOf(
             Triple("ACCEPTANCE", "acceptance_pagination_mode" to "BOUNDED_CONFORMANCE", "ACCEPTANCE_SCOPE_EVIDENCE_V2"),
+            Triple("ACCEPTANCE", "acceptance_evaluator_branch" to "CRITERION_SPECIFIC_ACCEPTANCE", IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE),
+            Triple("ACCEPTANCE", "acceptance_evaluator_branch" to "SUBORDINATE_PROOF_ACCEPTANCE", IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE),
+            Triple("ACCEPTANCE", "acceptance_mismatch" to "PINNED_SOURCE_ASSESSMENT_REQUIRED", IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE),
+            Triple("ACCEPTANCE", "acceptance_mismatch" to "DEPENDENCIES_INCOMPLETE", IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE),
+            Triple("ACCEPTANCE", "acceptance_mismatch" to "SUBORDINATE_PROOF_REQUIRED", IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE),
             Triple("TOOL", "validator_names_type" to "STRING", IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE)
         )
         for ((area, evidence, feature) in cases) {
@@ -82,6 +87,31 @@ class IssueReportSubmissionTest {
             assertEquals(1, dispatched)
             assertEquals(listOf(payload), posted)
             assertEquals(payload, approved.approvedPayload())
+        }
+    }
+
+    @Test fun existingAcceptanceLabelsAndUserTextDoNotRequireProofCapability() {
+        for ((field, value) in listOf("acceptance_evaluator_branch" to "OPERATION_ACCEPTANCE", "acceptance_mismatch" to "NO_EXECUTION_PROOF")) {
+            val context = IssueReportContext.fromFields("CHAT_FAILURE", mapOf("diagnostic_area" to "ACCEPTANCE", field to value), 1_000L)
+            val diagnostics = requireNotNull(context.diagnostics)
+            assertEquals(JsonPrimitive(value), diagnostics.values[field])
+            assertFalse(IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE in diagnostics.requiredServiceFeatures())
+            val approved = report.copy(source = "debug", feature = "chat", errorCode = "GITHUB_TASK_INCOMPLETE", context = context, description = "SUBORDINATE_PROOF_REQUIRED")
+            val payload = approved.approvedPayload()
+            val methods = mutableListOf<String>()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                methods += request.method
+                if (request.method == "GET") {
+                    assertEquals("$origin/health/ready", request.url.toString())
+                    response(request, 200, ready(false))
+                } else {
+                    assertEquals(payload, body(request))
+                    response(request, 200, """{"reportId":"${approved.reportId}","number":942}""")
+                }
+            }.build()
+            assertEquals(IssueReportSubmission.Confirmed(942), IssueReportSubmission(origin, client).send(approved.reportId, payload))
+            assertEquals(listOf("GET", "POST"), methods)
         }
     }
 

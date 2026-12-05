@@ -116,6 +116,8 @@ class AgentRunnerRetryAccountingTest {
                 assertEquals(priorAttempts + if (allowed) 1 else 0, physicalAttempts)
                 assertEquals(allowed, result.dispatched)
                 assertEquals(!allowed, result.isError)
+                assertEquals(1, reopened.dispatchedCount())
+                assertEquals(1, ToolBatchCheckpoint(file, "original-task").recoverySnapshot().dispatchedCount)
                 if (allowed) {
                     val receipt = result.executionReceipt?.get("retry_allowance") as JsonObject
                     assertEquals(originalReceipt?.get("root_operation"), receipt["root_operation"])

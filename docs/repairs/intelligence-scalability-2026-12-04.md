@@ -54,6 +54,14 @@ A recovered automatic source read must retain its synthesis boundary. The review
 
 The current envelope integration passed 221 source-bound JVM cases with 155 verified source identities and all compiled slices and shared fixtures matching `b4e7b0ccc7432f4e0527e976e1cded1fa8232a45`. This expands the earlier 219-case suite with the complete current envelope/projection/contract classes and upstream envelope regressions. The model-facing result omits the internal contract chain while the full retained event and journal receipt remain intact. The bounded early Android selectors from concurrent commit `9185e8ba162ab96161c584a69bca55afca05e5f3` are preserved.
 
+## Retained logical-call charge after recovery refusal
+
+Concurrent revisions through `b4df501b2fc9402c36fc4cd1218816ffbd828a50` are preserved, including restored counters, nested scheduling, recovery indexes, cold-history consumers and lost-snapshot journal guards. A further source-bound regression showed that a resumed read ending in a local retry refusal could overwrite an earlier interrupted claim with its current `dispatched=false` result and refund one logical call on the next restart.
+
+The checkpoint now records the interrupted claim before replaying a read. That historical charge survives the retained result, journal replay, snapshot compaction and explicit budget-retry preparation. The current attempt's dispatch receipt remains unchanged. A fresh, proven pre-dispatch refusal still costs zero calls and can use the existing explicit retry path. The new marker cannot be accepted without its original started claim, and an interrupted claim cannot be reopened as a never-dispatched call.
+
+The merged production-source suite passes 236 cases with 155 source hashes, 53 compiled slices and its shared fixture verified. Three supplemental capacity/restart cases pass. The unmodified-source negative control has exactly two targeted failures among twelve journal cases; the fresh-refusal control passes. Full AgentRunner assertions are added for hosted Android execution and are not claimed as portable-runner qualification. The new cold-history suite separately passes 22 cases and the canonical Gateway manifest verifies 609 files; exact-head hosted and publication checks remain required.
+
 ## Release sequence
 
 1. Reconcile the live PR head using a non-forced expected-head update.

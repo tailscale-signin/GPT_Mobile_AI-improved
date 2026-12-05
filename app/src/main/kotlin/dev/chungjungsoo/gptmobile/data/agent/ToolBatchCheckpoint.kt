@@ -112,7 +112,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
 
     @Serializable private data class RetryOperation(val key: String, val argumentsSha256: String)
 
-    @Serializable private data class Entry(val call: Call, val started: Boolean = false, val result: Result? = null, val priorBudgetRejection: Result? = null, val retryOperation: RetryOperation? = null)
+    @Serializable private data class Entry(val call: Call, val started: Boolean = false, val result: Result? = null, val priorBudgetRejection: Result? = null, val retryOperation: RetryOperation? = null, val interruptedDispatchClaim: Boolean = false)
 
     @Serializable private data class State(val binding: String, val schemaVersion: Int = 2, val pending: List<String> = emptyList(), val entries: Map<String, Entry> = emptyMap(), val jobContext: ToolBatchJobContext? = null, val consumedCallIds: Set<String> = emptySet(), val batches: List<List<String>> = emptyList(), val deliveredResultDigests: Map<String, String> = emptyMap(), val savedPageReading: JsonObject? = null, val journalSequence: Long = 0, val journalDigest: String = "", val loopOwner: String? = null, val loopRoundsUsed: Int = 0)
 
@@ -226,6 +226,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         require(saved.schemaVersion in setOf(1, 2, 3)) { "Unsupported tool recovery checkpoint version." }
         require(saved.binding == binding) { "Tool recovery authorization changed." }
         require(saved.entries.values.all { entry -> entry.retryOperation?.let { ToolResultDeliveryProof.valid(it.key) && ToolResultDeliveryProof.valid(it.argumentsSha256) } != false }) { "Tool recovery journal has an invalid retry operation binding." }
+        require(saved.entries.values.none { it.interruptedDispatchClaim && !it.started }) { "Tool recovery journal lost an interrupted dispatch claim." }
         require(saved.loopRoundsUsed >= 0 && (saved.loopOwner?.isNotBlank() ?: (saved.loopRoundsUsed == 0))) { "Tool recovery journal has an invalid loop allowance." }
         require(saved.entries.size <= 1024 && saved.pending.distinct().size == saved.pending.size && saved.pending.all(saved.entries::containsKey)) { "Tool recovery journal has invalid call identities." }
         require(saved.entries.all { (id, entry) -> id.isNotBlank() && id == entry.call.id }) { "Tool recovery journal has inconsistent receipts." }
@@ -683,9 +684,10 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         true
     }
 
-    // A claimed call with no receipt may have executed. A saved pre-dispatch
-    // rejection, however, must not consume the executable-call budget on resume.
-    private fun Entry.countsAsDispatched(): Boolean = result?.dispatched ?: started
+    // An interrupted claim may already have executed. A later attempt's local
+    // refusal cannot refund that logical charge or prove the original never ran.
+    // A fresh, completed pre-dispatch rejection still costs no executable call.
+    private fun Entry.countsAsDispatched(): Boolean = interruptedDispatchClaim || (result?.dispatched ?: started)
     suspend fun dispatchedCount(): Int = locked { read().entries.values.count { it.countsAsDispatched() } }
     suspend fun pendingDispatchedIds(): Set<String> = locked {
         val state = read()
@@ -699,7 +701,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         state.pending.forEach { id ->
             val entry = entries.getValue(id)
             val result = entry.result ?: return@forEach
-            entries[id] = if (result.error && !result.dispatched && !result.requiresReconciliation() && result.code in setOf("BUDGET_EXHAUSTED", "DEPENDENCY_DEFERRED")) {
+            entries[id] = if (!entry.interruptedDispatchClaim && result.error && !result.dispatched && !result.requiresReconciliation() && result.code in setOf("BUDGET_EXHAUSTED", "DEPENDENCY_DEFERRED")) {
                 // Keep the old refusal for audit, but let ordinary admission decide
                 // whether this still-unexecuted call fits the current allowance.
                 entry.copy(started = false, result = null, priorBudgetRejection = result)
@@ -821,7 +823,10 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 entry.started && !replayableRead -> AgentToolResult(call.callId, ToolResultContent.Text("Execution was interrupted after dispatch. Its outcome is unknown; inspect the external state before requesting a new operation. This call was not dispatched again."), true, sharedResult = true, errorCode = "TOOL_OUTCOME_UNKNOWN", dispatched = false)
                 else -> {
                     freshClaim = !entry.started
-                    write(state.copy(entries = state.entries + (call.callId to entry.copy(started = true))))
+                    // Preserve the earlier unknown claim before retrying a read.
+                    // Its charge is independent of this attempt's dispatch receipt
+                    // and survives a second interruption or a retained local refusal.
+                    write(state.copy(entries = state.entries + (call.callId to entry.copy(started = true, interruptedDispatchClaim = entry.interruptedDispatchClaim || entry.started))))
                     null
                 }
             }

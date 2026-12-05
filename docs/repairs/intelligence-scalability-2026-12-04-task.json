@@ -180,6 +180,18 @@
       "sharedContractFixtureRows": 34,
       "checkoutRevision": "b4e7b0ccc7432f4e0527e976e1cded1fa8232a45",
       "qualification": "Full envelope/projection/contract identity classes and upstream envelope cases execute alongside the earlier 219 cases. All recorded source, slice and fixture hashes match. Complete Android lifecycle, runner, wait-store and review-session orchestration remain hosted gates."
+    },
+    {
+      "scope": "retained logical call charge across a refused recovery attempt",
+      "result": "PASSED_SCOPED_HOST_QUALIFICATION",
+      "cases": 236,
+      "supplementalCases": 3,
+      "sourceHashesVerified": 155,
+      "compiledSlicesVerified": 53,
+      "sharedResourcesVerified": 1,
+      "baseRevision": "b4df501b2fc9402c36fc4cd1218816ffbd828a50",
+      "negativeControl": "Two targeted regressions fail among twelve journal cases against unchanged 6b7 source; the fresh local refusal remains zero-cost.",
+      "qualification": "Actual checkpoint/journal/retry/scheduler classes preserve prior charge across reopen and compaction without changing the current dispatched=false receipt. Full AgentRunner durable-count assertions remain hosted Android scope."
     }
   ],
   "release": {
@@ -204,6 +216,15 @@
     "94cf1da65e46d116276eb7d3384294c56306b54b",
     "3d9c50172aa99f7a0824c1318623a6d8644397f0",
     "ec5f0081f4adb5a054d3f9df0bffd4baaa76abc3",
-    "9185e8ba162ab96161c584a69bca55afca05e5f3"
+    "9185e8ba162ab96161c584a69bca55afca05e5f3",
+    "5cee7f057f8f1069f1db74588d39131a6b257d92",
+    "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
+    "ac024e657050c23dc55b74b5637a2c788d19505c",
+    "e0f8efd07948c8fe5767bc772c42c6c896aa8fa0",
+    "562b8c9726dd73d80b964c92babcecb68f39798c",
+    "d80fb1e3910a198b7f742738f12db7f438a94583",
+    "7947bd7122deaeb6ad32abb9f89b82f0f35cc21a",
+    "6b7bb757b8b3487d303e1f2bba70d07b9f3c317a",
+    "b4df501b2fc9402c36fc4cd1218816ffbd828a50"
   ]
 }

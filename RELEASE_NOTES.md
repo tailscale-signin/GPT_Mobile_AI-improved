@@ -74,6 +74,7 @@ This update implements the ten reviewed intelligence scalability improvements:
 
 ## Adaptive evidence execution
 
+- Preserve a previously interrupted logical tool-call charge when a resumed read ends in a local retry or budget refusal. Keep the current no-dispatch receipt truthful, retain the charge across journal/snapshot recovery, and keep fresh pre-dispatch refusals zero-cost.
 - Check the repaired Android failure cases and new review-wave integration cases in the bounded early validation step, followed by the complete unit suite and coverage gates. Keep per-profile readiness exports and concrete baseline recovery under explicit assertions.
 - Alternate bounded, revision-pinned source waves with evidence synthesis. Admit every read against verification and cleanup reserves, scale source windows to context, and preserve a no-tools reasoning path when acquisition is exhausted.
 - Continue independent reads after a wholly failed source wave before requesting model synthesis. Preserve synthesis for successful observations and the original connection wait when remaining reads are exhausted.

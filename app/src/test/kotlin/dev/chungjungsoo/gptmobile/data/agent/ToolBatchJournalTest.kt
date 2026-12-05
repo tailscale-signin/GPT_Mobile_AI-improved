@@ -53,21 +53,126 @@ class ToolBatchJournalTest {
                 assertEquals(operation.rootOperationKey, retainedKey)
                 assertEquals(setOf(original.callId), reopened.pendingDispatchedIds())
                 var physicalRequests = 0
-                val attempt = runCatching {
-                    reopened.execute(original, replayableRead = true) {
+                val retainedLedger = reopened.retryStorageFile?.takeIf { it.isFile }?.readBytes()
+                val result = reopened.execute(original, replayableRead = true) {
+                    try {
                         val restored = GitHubRetryAllowance(reopened.retryStorageFile, reopened.taskBinding) { 2_000L }.resumeOperation(retainedKey, 60_000)
                         reopened.retainRetryOperation(original, canonical, restored.rootOperationKey)
                         assertEquals(JsonPrimitive(61_000L), restored.receipt()["deadline_ms"])
                         assertEquals(3, restored.claim("/jobs"))
                         physicalRequests++
                         AgentToolResult(original.callId, ToolResultContent.Text("Observed jobs"), false)
+                    } catch (_: GitHubRetryAllowanceExhausted) {
+                        AgentToolResult(original.callId, ToolResultContent.Text("Retained retry allowance is unavailable"), true, errorCode = "RETRY_ALLOWANCE_EXHAUSTED", dispatched = false)
                     }
                 }
                 val allowed = keepLedger && priorAttempts == 2
                 assertEquals(if (allowed) 1 else 0, physicalRequests)
-                assertEquals(allowed, attempt.isSuccess)
-                if (!allowed) assertTrue(attempt.exceptionOrNull() is GitHubRetryAllowanceExhausted)
+                assertEquals(allowed, result.dispatched)
+                assertEquals(!allowed, result.isError)
+                if (!allowed) {
+                    assertEquals("RETRY_ALLOWANCE_EXHAUSTED", result.errorCode)
+                    if (retainedLedger != null) assertTrue(retainedLedger.contentEquals(requireNotNull(reopened.retryStorageFile).readBytes()))
+                }
+                // The current refusal is truthful, but it cannot refund the call
+                // already claimed by the interrupted original execution.
+                for (compact in listOf(false, true)) {
+                    if (compact) reopened.compact()
+                    val restored = ToolBatchCheckpoint(file, "accepted-task")
+                    assertEquals(1, restored.dispatchedCount())
+                    assertEquals(1, restored.recoverySnapshot().dispatchedCount)
+                    assertEquals(setOf(original.callId), restored.pendingDispatchedIds())
+                    val receipt = restored.execute(original, replayableRead = true) { error("A retained result cannot dispatch again") }
+                    assertEquals(result.dispatched, receipt.dispatched)
+                    assertEquals(result.errorCode, receipt.errorCode)
+                }
                 if (!keepLedger) assertFalse(requireNotNull(reopened.retryStorageFile).exists())
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test fun restoredLocalBudgetRefusalsCannotReopenAnInterruptedClaimAsFreshWork() = runBlocking {
+        for (code in listOf("BUDGET_EXHAUSTED", "DEPENDENCY_DEFERRED")) {
+            for (bindRetry in listOf(false, true)) {
+                val directory = Files.createTempDirectory("interrupted-budget-refusal").toFile()
+                try {
+                    val file = directory.resolve("batch.json")
+                    val checkpoint = ToolBatchCheckpoint(file, "accepted-task")
+                    val original = call("interrupted-read")
+                    val scope = GitHubRetryAllowance(checkpoint.retryStorageFile, checkpoint.taskBinding) { 1_000L }.operation("original-operation", 60_000)
+                    checkpoint.enqueue(listOf(original))
+                    val interrupted = runCatching {
+                        checkpoint.execute(original, replayableRead = true) {
+                            if (bindRetry) checkpoint.retainRetryOperation(original, original.arguments, scope.rootOperationKey)
+                            scope.claim("/contents")
+                            throw CancellationException("Interrupted after the original request")
+                        }
+                    }
+                    assertTrue(interrupted.exceptionOrNull() is CancellationException)
+                    assertTrue(requireNotNull(checkpoint.retryStorageFile).delete())
+                    val resumed = ToolBatchCheckpoint(file, "accepted-task")
+                    val result = resumed.execute(original, replayableRead = true) {
+                        AgentToolResult(original.callId, ToolResultContent.Text("Current attempt refused locally"), true, errorCode = code, dispatched = false, toolCallBudgetExhausted = true)
+                    }
+                    assertFalse(result.dispatched)
+                    for (compact in listOf(false, true)) {
+                        if (compact) resumed.compact()
+                        val restored = ToolBatchCheckpoint(file, "accepted-task")
+                        restored.prepareExplicitBudgetRetry()
+                        assertEquals(1, restored.dispatchedCount())
+                        val snapshot = ToolBatchCheckpoint(file, "accepted-task").recoverySnapshot()
+                        assertEquals(1, snapshot.dispatchedCount)
+                        assertEquals(0, snapshot.queuedCount)
+                        if (bindRetry) {
+                            assertEquals(scope.rootOperationKey, restored.retainedRetryOperation(original))
+                        } else {
+                            assertTrue(runCatching { restored.retainedRetryOperation(original) }.exceptionOrNull() is GitHubRetryAllowanceExhausted)
+                        }
+                        val retained = restored.execute(original, replayableRead = true) { error("A later local refusal cannot reopen the interrupted operation") }
+                        assertEquals(code, retained.errorCode)
+                        assertFalse(retained.dispatched)
+                        assertFalse(retained.toolCallBudgetExhausted)
+                        assertFalse(requireNotNull(restored.retryStorageFile).exists())
+                    }
+                } finally {
+                    directory.deleteRecursively()
+                }
+            }
+        }
+    }
+
+    @Test fun freshLocalBudgetRefusalsStillReopenWithNoInterruptedCharge() = runBlocking {
+        for (code in listOf("BUDGET_EXHAUSTED", "DEPENDENCY_DEFERRED")) {
+            val directory = Files.createTempDirectory("fresh-budget-refusal").toFile()
+            try {
+                val file = directory.resolve("batch.json")
+                val checkpoint = ToolBatchCheckpoint(file, "accepted-task")
+                val original = call("unstarted-read")
+                checkpoint.enqueue(listOf(original))
+                for (compact in listOf(false, true)) {
+                    val current = ToolBatchCheckpoint(file, "accepted-task")
+                    current.execute(original, replayableRead = true) {
+                        assertEquals(null, current.retainedRetryOperation(original))
+                        AgentToolResult(original.callId, ToolResultContent.Text("No call allowance"), true, errorCode = code, dispatched = false, toolCallBudgetExhausted = true)
+                    }
+                    assertEquals(0, current.dispatchedCount())
+                    if (compact) current.compact()
+                    val restored = ToolBatchCheckpoint(file, "accepted-task")
+                    restored.prepareExplicitBudgetRetry()
+                    val snapshot = ToolBatchCheckpoint(file, "accepted-task").recoverySnapshot()
+                    assertEquals(0, snapshot.dispatchedCount)
+                    assertEquals(1, snapshot.queuedCount)
+                    assertEquals(listOf(original), snapshot.pending)
+                    assertTrue(snapshot.pendingDispatchedIds.isEmpty())
+                }
+                val admitted = ToolBatchCheckpoint(file, "accepted-task")
+                admitted.execute(original, replayableRead = true) {
+                    assertEquals(null, admitted.retainedRetryOperation(original))
+                    AgentToolResult(original.callId, ToolResultContent.Text("First execution"), false)
+                }
+                assertEquals(1, ToolBatchCheckpoint(file, "accepted-task").dispatchedCount())
             } finally {
                 directory.deleteRecursively()
             }

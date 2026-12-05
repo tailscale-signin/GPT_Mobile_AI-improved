@@ -339,7 +339,7 @@ private class StreamingMessageBuffer(
     private val contentLineage = OutputLineageAccumulator()
     private val githubPrefixLineage = OutputLineageAccumulator()
     private val outputPublications = OutputPublicationTracker()
-    private val timeline = mutableListOf<AssistantTimelineItem>()
+    private val timeline = restoredTimeline.filter { it.gatewayRoute != null }.toMutableList()
     private val privacyRanges = mutableListOf<dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectedRange>()
     private var hasPrivacyReceipt = false
     private var githubProgress = false
@@ -573,7 +573,7 @@ private class StreamingMessageBuffer(
                 val restored = chunk.substring(offset, offset + length)
                 val retainedOwner = OutputLineage(OutputOrigin.RETAINED_CONTENT)
                 observeOutput(restored, retainedOwner)
-                appendTimelineText(AssistantTimelineItemType.TEXT, restored, prior.responseSource, retainedOwner)
+                appendTimelineText(AssistantTimelineItemType.TEXT, restored, prior.responseSource, retainedOwner, prior.retainedOutputLineage ?: prior.outputLineage)
                 offset += length
                 restoredOffset += length
                 if (restoredOffset == prior.content.length) {
@@ -837,11 +837,11 @@ private class StreamingMessageBuffer(
         lastPublishedAtNanos = publishedAtNanos
     }
 
-    private fun appendTimelineText(type: AssistantTimelineItemType, chunk: String, source: dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource? = null, lineage: OutputLineage? = null) {
+    private fun appendTimelineText(type: AssistantTimelineItemType, chunk: String, source: dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource? = null, lineage: OutputLineage? = null, retainedLineage: OutputLineage? = null) {
         val last = timeline.lastOrNull()
-        if (last?.type != type || last.toolSequence != null || last.responseSource != source) {
+        if (last?.type != type || last.toolSequence != null || last.responseSource != source || type == AssistantTimelineItemType.TEXT && (last.outputLineage != lineage || last.retainedOutputLineage != retainedLineage)) {
             flushTimelineText()
-            timeline += AssistantTimelineItem(type = type, content = "", responseSource = source)
+            timeline += AssistantTimelineItem(type = type, content = "", responseSource = source, retainedOutputLineage = retainedLineage)
         }
         if (pendingTimelineIndex != timeline.lastIndex) {
             flushTimelineText()

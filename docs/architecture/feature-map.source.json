@@ -863,7 +863,10 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt",
         "gateway/v14/code_graph/maintenance.py",
-        "gateway/v14/code_graph/sync.py"
+        "gateway/v14/code_graph/sync.py",
+        "gateway/v14/code_graph/fragments.py",
+        "gateway/v14/code_graph/index_errors.py",
+        "gateway/v14/code_graph/index_priority.py"
       ],
       "tests": [
         "gateway/tests/test_gateway_workspace_guidance.py",
@@ -878,7 +881,8 @@
         "gateway/tests/test_gateway_engineering_always_on.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirrorTest.kt",
-        "gateway/tests/test_gateway_repository_index_sync.py"
+        "gateway/tests/test_gateway_repository_index_sync.py",
+        "gateway/tests/test_gateway_graph_fragments.py"
       ],
       "commands": [
         "python3 gateway/check_gateway.py"
@@ -2007,7 +2011,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsent.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledge.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileDiscoveryCoordinator.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScoreTest.kt",
@@ -2029,7 +2034,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestProjectionTest.kt",
         "gateway/tests/test_github_intelligence_receipt_qualification.py",
         "gateway/tests/test_gateway_github_intelligence.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledgeTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryKnowledgeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileDiscoveryCoordinatorTest.kt"
       ],
       "documents": [
         "docs/architecture/intelligence-system-7.0.md",
@@ -2037,7 +2043,8 @@
         "docs/repairs/github-intelligence-issue-recovery-2026-11-28.md",
         "docs/architecture/intelligent-execution-2026-11-28.md",
         "docs/architecture/feature-map-navigation-archive.json",
-        "docs/architecture/github-review-report-recovery.md"
+        "docs/architecture/github-review-report-recovery.md",
+        "docs/repairs/gateway-integration-upgrade-2026-12-04.md"
       ],
       "commands": [
         "python3 -m unittest discover -s gateway/tests -p test_gateway_github_intelligence.py"
@@ -2847,7 +2854,11 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntent.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistry.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ChatReadinessCoordinator.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayExecutionPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecision.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseAuthorship.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspacePickerTest.kt",
@@ -2864,7 +2875,10 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundRepositoryToolTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCopilotDefaultsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SettingRepositoryCopilotDefaultsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecisionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseAuthorshipTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidanceTest.kt"
       ],
       "documents": [
         "docs/architecture/feature-map-navigation-archive.json"
@@ -2969,7 +2983,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayEnvelopeBudget.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LlamaServingTokenCounter.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt",
@@ -2983,7 +2998,10 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveToolCatalogContextTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderContractWireIdentityTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3137,7 +3155,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecovery.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPartialReadProgress.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentFailureEvidence.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentFailureEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanation.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptCompletionPipelineTest.kt",
@@ -3151,7 +3170,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRetainedSourceDeliveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationReserveTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCallBudgetCheckpointTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCallBudgetCheckpointTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationSessionTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -3256,7 +3277,9 @@
         "gateway/v14/generation_outcomes.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffQueueBinding.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffQueuePolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffSelection.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffSelection.kt",
+        "gateway/v14/inference_resources.py",
+        "gateway/v14/prefix_cache.py"
       ],
       "tests": [
         "gateway/tests/test_gateway_checkpoint_capacity.py",
@@ -3273,10 +3296,15 @@
         "gateway/tests/test_gateway_message_contract.py",
         "gateway/tests/test_gateway_generation_outcomes.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffQueuePolicyTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffSelectionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GatewayHandoffSelectionTest.kt",
+        "gateway/tests/test_gateway_inference_resources.py",
+        "gateway/tests/test_gateway_prefix_cache.py"
       ],
       "commands": [],
-      "documents": [],
+      "documents": [
+        "docs/repairs/gateway-integration-upgrade-2026-12-04.md",
+        "gateway/INFERENCE_QUALIFICATION.md"
+      ],
       "invariants": [
         "New admissions use ACTIVE next actions; accepted policy and original request/rejection identities are retained.",
         "Evidence-capacity refusal preserves the prior checkpoint and independent mutation receipts under the current lease.",
@@ -3842,11 +3870,13 @@
         "release publication evidence"
       ],
       "paths": [
-        "gateway/v14/engineering_acceptance.py"
+        "gateway/v14/engineering_acceptance.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepairVerificationLedger.kt"
       ],
       "tests": [
         "gateway/tests/test_gateway_typed_acceptance.py",
-        "gateway/tests/test_gateway_conversations.py"
+        "gateway/tests/test_gateway_conversations.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepairVerificationLedgerTest.kt"
       ],
       "commands": [
         "python3 gateway/check_gateway.py"

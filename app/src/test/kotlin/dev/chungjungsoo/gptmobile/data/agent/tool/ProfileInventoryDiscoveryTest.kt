@@ -130,6 +130,44 @@ class ProfileInventoryDiscoveryTest {
         }
     }
 
+    @Test fun failedRefreshCannotPublishCachedInventoryAfterAuthorityChanges() = runBlocking {
+        var selected = source(connection)
+        var rejectRefresh = false
+        HttpClient(
+            MockEngine { request ->
+                if (rejectRefresh) {
+                    selected = source(connection.copy(endpointUrl = "https://replacement.example/mcp"))
+                    throw ConnectException("Old authority was replaced during refresh")
+                }
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                val result = when (body.getValue("method").jsonPrimitive.content) {
+                    "server/discover" -> """{"resultType":"complete","supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}"""
+                    "tools/list" -> """{"resultType":"complete","tools":[{"name":"echo","inputSchema":{"type":"object"}}]}"""
+                    else -> error("Unexpected metadata request")
+                }
+                respond(
+                    buildJsonObject {
+                        put("jsonrpc", "2.0")
+                        put("id", body.getValue("id"))
+                        put("result", Json.parseToJsonElement(result))
+                    }.toString(),
+                    HttpStatusCode.OK,
+                    headersOf("Content-Type", "application/json")
+                )
+            }
+        ).use { client ->
+            val manager = McpClientManager(client, modern = ModernMcpTransport(client))
+            val resolver = resolver(manager) { selected }
+            try {
+                assertEquals(listOf("echo"), resolver.profileInventory("profile", initialize = true).single().snapshot?.tools?.map { it.name })
+                rejectRefresh = true
+                assertTrue(resolver.profileInventory("profile", refresh = true).isEmpty())
+            } finally {
+                manager.closeAll()
+            }
+        }
+    }
+
     @Test fun sourceRepairReturnsCompleteInventoryWithoutCallingATool() = runBlocking {
         val methods = mutableListOf<String>()
         HttpClient(

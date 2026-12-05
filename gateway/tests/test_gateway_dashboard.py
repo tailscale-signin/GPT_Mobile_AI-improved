@@ -22,6 +22,26 @@ from gateway_security import DeviceStore, current_device
 
 
 class ActivityTests(unittest.TestCase):
+    def test_inventory_cursor_survives_live_health_and_execution_but_rejects_route_changes(self):
+        health = {'authorized': True, 'schemaKnown': True, 'connectionHealthy': True,
+                  'executionTool': 'one', 'executionAvailable': True}
+        runtime = SimpleNamespace(
+            get_all_mcp_tools=lambda: [{'function': {'name': name, 'parameters': {}}} for name in ('one', 'two')],
+            load_mcp_config=lambda: {'repo': {}},
+            gateway_catalogue=SimpleNamespace(key=lambda name, config: name, health={'repo': health}),
+            mcp_tool_metadata={name: {'server': 'repo', 'tool': name} for name in ('one', 'two')})
+        tracker = ActivityTracker()
+        first = capability_inventory(runtime, tracker, 'owner', page_size=1, now=lambda: 1)
+        health.update(executionTool='two', connectionHealthy=False, reasonCode='TRANSPORT_UNAVAILABLE')
+        second = capability_inventory(runtime, tracker, 'owner', page_size=1, cursor=first['nextCursor'], now=lambda: 2)
+        self.assertEqual('two', second['tools'][0]['name'])
+        self.assertTrue(second['tools'][0]['executableNow'])
+        self.assertEqual('PARTIAL', second['catalogStatus'])
+        self.assertEqual(2, second['readinessObservedAt'])
+        runtime.mcp_tool_metadata['two']['tool'] = 'replacement_route'
+        with self.assertRaises(InventoryChanged):
+            capability_inventory(runtime, tracker, 'owner', page_size=1, cursor=first['nextCursor'])
+
     def test_normalized_inventory_ids_and_metrics_are_shared_without_claiming_completeness(self):
         clock = [100.0]
         tracker = ActivityTracker(now=lambda: clock[0])

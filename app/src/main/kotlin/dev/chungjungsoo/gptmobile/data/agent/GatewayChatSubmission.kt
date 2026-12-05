@@ -7,7 +7,10 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepository
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRequestRejected
+import dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayOwnedTurnPolicy
+import dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision
+import dev.chungjungsoo.gptmobile.data.github.GatewayRouteRequiredException
 import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
 import dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
@@ -41,17 +44,38 @@ class GatewayChatSubmission @Inject constructor(
     private val workspace: GatewayWorkspacePreflight
 ) {
     /** Null leaves the turn on its selected client inference route, before any engineering submission. */
-    suspend fun submitIfSupported(request: AgentRunRequest): GatewayChatHandoff? {
+    suspend fun submitIfSupported(request: AgentRunRequest, onDecision: suspend (GatewayRouteDecision) -> Unit = {}): GatewayChatHandoff? {
         val tools = request.chatToolConfig
-        if (dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(request.userMessages, tools?.voiceResponsePolicy)?.translationOnly == true) return null
-        if (!chats.researchPersistenceAllowed(request.chatId)) return null
+        val context = tools?.github
+        val features = settings.getFeatureSettings()
+        val preferences = features.githubProfileOverrides[request.platform.uid] ?: GitHubChatProfileOverride.newProfile
+        val policy = preferences.gatewayExecutionPolicy
+        val scope = GatewayChatScope.from(request.userMessages.lastOrNull()?.content.orEmpty())
+        suspend fun decision(owner: String, reason: String, verified: Boolean = false, jobId: String? = null, dispatched: Boolean? = false) {
+            onDecision(GatewayRouteDecision(request.runId, request.platform.uid, request.platform.model, policy, scope, owner, reason, preferences.engineeringGatewayProfileUid, verified, jobId, dispatched))
+        }
+        suspend fun unavailable(reason: String): GatewayChatHandoff? {
+            val required = context != null && policy == GatewayExecutionPolicy.GATEWAY_REQUIRED
+            decision(if (required) "BLOCKED" else "CLIENT", reason)
+            if (required) throw GatewayRouteRequiredException(reason)
+            return null
+        }
+        suspend fun retained(failure: Exception): GatewayChatHandoff = retainedHandoff(request, failure) { binding ->
+            decision("EXISTING", if (binding.job != null) "BOUND_CONVERSATION" else "SUBMISSION_UNCONFIRMED", jobId = binding.job?.id, dispatched = true.takeIf { binding.job != null })
+        }
+        decision("CHECKING", "ROUTE_PRECHECK")
+        if (dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(request.userMessages, tools?.voiceResponsePolicy)?.translationOnly == true) {
+            decision("CLIENT", "VOICE_TRANSLATION")
+            return null
+        }
+        if (!chats.researchPersistenceAllowed(request.chatId)) return unavailable("PRIVATE_PERSISTENCE_DISABLED")
         if (GitHubTaskContinuity.localAuditTopic(request.userMessages, tools, request.platform.uid, staged = request.stage != null) != null) {
             // A resumed run may already belong to the Gateway even if its text now qualifies for a local report.
             val bound = retainedCommand(request, engineering.bindingHeaders(request.chatId))
+            decision(if (bound != null) "EXISTING" else "APPLICATION", if (bound != null) "BOUND_CONVERSATION" else "LOCAL_AUDIT", jobId = bound?.job?.id, dispatched = if (bound == null) false else bound.job?.let { true })
             return bound?.let { GatewayChatHandoff(it.job != null) }
         }
         val repair = tools?.githubDraftRepair
-        val context = tools?.github
         // Repair admission must reconcile its retained command before any new work,
         // but ordinary Gateway conversations are not engineering jobs and must not
         // probe the engineering binding store merely because GitHub context exists.
@@ -63,7 +87,6 @@ class GatewayChatSubmission @Inject constructor(
                 check(existing.request.draftRepair == repair) { "The saved Gateway job belongs to a different repair." }
             }
         }
-        val features = settings.getFeatureSettings()
         if (request.chatId !in features.conversationGateway && request.platform.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA && tools?.combined == null && request.stage == null) {
             conversations.pendingClientHandoff(request.chatId, request.platform.uid, request.platform.apiUrl, request.platform.model)?.let { handoff ->
                 val descriptor = request.assistantMessage.timeline.mapNotNull { it.recovery }.lastOrNull { it.generationId == request.runId }
@@ -73,6 +96,7 @@ class GatewayChatSubmission @Inject constructor(
                 }
                 // This is an ordinary generation handoff even if the source prompt
                 // requested implementation. Never convert it into a new host job.
+                decision("EXISTING", "BOUND_CONVERSATION")
                 return null
             }
         }
@@ -80,6 +104,7 @@ class GatewayChatSubmission @Inject constructor(
         // engineering override cannot turn their queued ordinary turn into another job.
         if (request.chatId in features.conversationGateway) {
             conversations.conversationWriteBlocker(request.chatId)?.let { error(it) }
+            decision("EXISTING", "BOUND_CONVERSATION")
             return null
         }
         if (existing == null && repair == null && context != null) {
@@ -88,41 +113,62 @@ class GatewayChatSubmission @Inject constructor(
         if (request.stage == null && tools?.combined == null) {
             engineering.conversationWriteBlocker(request.chatId)?.let { error(it) }
         }
+        existing?.let { binding ->
+            // A saved command retains ownership even when current settings disable new work.
+            decision("EXISTING", if (binding.job != null) "BOUND_CONVERSATION" else "SUBMISSION_UNCONFIRMED", jobId = binding.job?.id, dispatched = binding.job?.let { true })
+            return GatewayChatHandoff(binding.job != null)
+        }
         if (tools?.combined != null ||
             request.stage != null ||
             request.platform.disableAllTools ||
             request.platform.disableRemoteTools ||
             !GitHubAutonomousEngineeringPolicy.supportsSavedJobs(request.platform)
         ) {
-            return null
+            return unavailable(if (request.platform.disableAllTools || request.platform.disableRemoteTools) "TOOLS_DISABLED" else "PROFILE_UNSUPPORTED")
         }
-        val preferences = features.githubProfileOverrides[request.platform.uid] ?: GitHubChatProfileOverride.newProfile
-        if (!preferences.githubTools || tools?.allToolsDisabled == true) return null
-        val user = request.userMessages.lastOrNull() ?: return null
-        if (existing == null && repair == null && GatewayOwnedTurnPolicy.intent(user.content) == GatewayOwnedTurnPolicy.Intent.INTEGRATION_TEST) return null
-        val newJob = GatewayOwnedTurnPolicy.configured(request.platform, context, features) && (repair != null || GatewayOwnedTurnPolicy.startsNewJob(user.content))
+        if (!preferences.githubTools || tools?.allToolsDisabled == true) return unavailable("TOOLS_DISABLED")
+        val user = request.userMessages.lastOrNull() ?: return unavailable("EMPTY_REQUEST")
+        if (existing == null && repair == null && GatewayOwnedTurnPolicy.intent(user.content) == GatewayOwnedTurnPolicy.Intent.INTEGRATION_TEST) {
+            return unavailable("INTEGRATION_HARNESS")
+        }
+        val newJob = GatewayOwnedTurnPolicy.configured(request.platform, context, features) && (repair != null || GatewayOwnedTurnPolicy.startsNewJob(user.content, policy))
         if (repair == null && user.attachments.isEmpty() && (context == null || newJob || existing != null)) {
+            decision("CHECKING", "ORIGINAL_BINDING_CHECK", dispatched = null)
             try {
                 engineering.submitBoundTurn(
                     request.chatId, request.platform.uid, request.platform.model, user.content, request.runId,
                     user.id, request.assistantMessage.id, request.runId, GatewayChatScope.from(user.content),
                     admissionAllowed = { request.gatewayAdmissionAllowed?.invoke() != false }
-                )?.let { return GatewayChatHandoff(it.job != null) }
+                )?.let {
+                    decision(if (it.job != null) "GATEWAY" else "EXISTING", if (it.job != null) "BOUND_JOB_ACCEPTED" else "SUBMISSION_UNCONFIRMED", jobId = it.job?.id, dispatched = true.takeIf { _ -> it.job != null })
+                    return GatewayChatHandoff(it.job != null)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                return retainedHandoff(request, failure)
+                return retained(failure)
             }
         }
-        if (existing != null) return GatewayChatHandoff(existing.job != null)
-        if (context == null || !newJob) return null
-        if (!engineering.supportsDurableChat(request.platform.uid)) return null
+        if (context == null) {
+            decision("CLIENT", "SELECTED_PROFILE_POLICY")
+            return null
+        }
+        if (!newJob) {
+            if (policy != GatewayExecutionPolicy.SELECTED_PROFILE && preferences.engineeringGatewayProfileUid.isNullOrBlank()) return unavailable("GATEWAY_UNSELECTED")
+            if (policy != GatewayExecutionPolicy.SELECTED_PROFILE && context.mainProfileUid != request.platform.uid) return unavailable("WORKSPACE_PROFILE_MISMATCH")
+            if (policy == GatewayExecutionPolicy.GATEWAY_REQUIRED) return unavailable("REQUEST_SCOPE_UNRESOLVED")
+            decision("CLIENT", if (policy == GatewayExecutionPolicy.SELECTED_PROFILE) "READ_OR_PLAN_CLIENT" else "NOT_REPOSITORY_TASK")
+            return null
+        }
+        decision("CHECKING", "ROUTE_ADMISSION")
+        if (!engineering.supportsDurableChat(request.platform.uid)) return unavailable("DURABLE_CHAT_UNSUPPORTED")
         check(user.attachments.isEmpty()) { "Saved gateway GitHub jobs accept text requests. Remove attachments before starting this server job." }
         val base = repair?.baseBranch ?: workspace.defaultBranch(context)
         val taskScope = if (repair != null) "implement" else GatewayChatScope.from(user.content)
         check(taskScope != "implement" || !GatewayChatScope.forbidsCommit(user.content)) {
             "Gateway implementation jobs include commits. This request explicitly forbids them; revise the task or use a read/planning request."
         }
+        decision("CHECKING", "COMMAND_SUBMITTING", verified = true, dispatched = null)
         return try {
             val accepted = engineering.submitTurn(
                 chatId = request.chatId,
@@ -139,13 +185,14 @@ class GatewayChatSubmission @Inject constructor(
                 draftRepair = repair,
                 admissionAllowed = { request.gatewayAdmissionAllowed?.invoke() != false }
             )
+            decision(if (accepted.job != null) "GATEWAY" else "EXISTING", if (accepted.job != null) "JOB_ACCEPTED" else "SUBMISSION_UNCONFIRMED", verified = true, jobId = accepted.job?.id, dispatched = true.takeIf { accepted.job != null })
             GatewayChatHandoff(accepted.job != null)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             // A saved command may have reached the host even when its reply was lost.
             // Its original identity is reconciled by the read-only observer, never a phone run.
-            retainedHandoff(request, failure)
+            retained(failure)
         }
     }
 
@@ -180,11 +227,16 @@ class GatewayChatSubmission @Inject constructor(
         return binding
     }
 
-    private suspend fun retainedHandoff(request: AgentRunRequest, failure: Exception): GatewayChatHandoff {
+    private suspend fun retainedHandoff(request: AgentRunRequest, failure: Exception, onRetained: suspend (GatewayEngineeringBinding) -> Unit): GatewayChatHandoff {
         val retained = retainedCommand(request, engineering.bindings(request.chatId))
-        if (retained?.job != null) return GatewayChatHandoff(true)
+        if (retained?.job != null) {
+            onRetained(retained)
+            return GatewayChatHandoff(true)
+        }
         if (failure is GatewayEngineeringRequestRejected && !failure.commandOutcomeUnknown) throw failure
-        return if (retained != null) GatewayChatHandoff(false) else throw failure
+        if (retained == null) throw failure
+        onRetained(retained)
+        return GatewayChatHandoff(false)
     }
 
     suspend fun refresh(chatId: Int) {

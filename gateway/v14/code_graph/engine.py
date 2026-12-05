@@ -13,7 +13,8 @@ from urllib.parse import quote
 
 from v14.engineering_crypto import EngineeringCipher
 from . import SCHEMA_VERSION, EXTRACTOR_VERSION
-from .extract import identity, compact_fragment
+from .extract import identity
+from . import fragments as fragment_storage
 
 MAX_GRAPH_BYTES = 128 * 1024 * 1024
 MAX_IMPACT_NODES = 10000
@@ -30,6 +31,7 @@ def scope(principal, actor, repository, branch):
 class GraphStore:
     def __init__(self, store):
         self.store = store
+        self.last_storage_write = None
 
     @staticmethod
     def schema(db):
@@ -43,6 +45,7 @@ class GraphStore:
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_note_terms (scope TEXT NOT NULL, id TEXT NOT NULL, term TEXT NOT NULL, weight INTEGER NOT NULL, PRIMARY KEY(scope,id,term))')
         db.execute('CREATE INDEX IF NOT EXISTS code_graph_note_term_lookup ON code_graph_note_terms(scope,term)')
         db.execute('CREATE TABLE IF NOT EXISTS code_graph_metrics (scope TEXT NOT NULL, operation TEXT NOT NULL, count INTEGER NOT NULL, total_ms REAL NOT NULL, output_bytes INTEGER NOT NULL, PRIMARY KEY(scope,operation))')
+        fragment_storage.schema(db)
 
     def load(self, namespace, sha=None, exclude_sha=None, *, refresh_summary=False):
         def read(db):
@@ -61,6 +64,8 @@ class GraphStore:
                 value = json.loads(raw)
             else:
                 value = decoded
+            if value.get('storage_version') == 2:
+                value = fragment_storage.load(db, namespace, row[0], value, MAX_GRAPH_BYTES)
             if value.get('schema_version') != SCHEMA_VERSION:
                 raise ValueError('Unsupported graph schema; rebuild required')
             # A parser change invalidates old fragments even at the same commit.
@@ -112,14 +117,9 @@ class GraphStore:
         return value
 
     def save(self, namespace, snapshot):
-        for fragment in snapshot['fragments'].values():
-            compact_fragment(fragment)
-        raw = encoded(snapshot)
-        if len(raw.encode()) > MAX_GRAPH_BYTES:
-            raise ValueError('Graph storage limit reached; narrow the repository scope')
         def write(db):
             self.schema(db)
-            compressed = encoded({'compression': 'zlib', 'data': base64.b64encode(zlib.compress(raw.encode())).decode()})
+            compressed, observation = fragment_storage.save(db, namespace, snapshot, MAX_GRAPH_BYTES)
             payload = EngineeringCipher.encrypt(db, 'graph:' + namespace + ':' + snapshot['sha'], compressed)
             updated = time.time()
             db.execute('INSERT OR REPLACE INTO code_graph_snapshots VALUES(?,?,?,?)', (namespace, snapshot['sha'], updated, payload))
@@ -131,7 +131,9 @@ class GraphStore:
                 db.execute("""DELETE FROM code_graph_metrics WHERE scope GLOB 'public:*' AND scope NOT IN (
                     SELECT scope FROM code_graph_snapshots WHERE scope GLOB 'public:*')""")
             db.execute('DELETE FROM code_graph_snapshot_summaries WHERE (scope,sha) NOT IN (SELECT scope,sha FROM code_graph_snapshots)')
-        self.store.tx(write)
+            fragment_storage.collect(db)
+            return observation
+        self.last_storage_write = self.store.tx(write)
 
     @staticmethod
     def _note_term(key, namespace, term):

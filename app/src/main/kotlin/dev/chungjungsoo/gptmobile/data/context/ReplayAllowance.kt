@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.context
 /** Allocate reply and actionable evidence within the resolved route ceiling. */
 internal object ReplayAllowance {
     const val MINIMUM_TOOL_REPLAY = 128
+    const val MINIMUM_GITHUB_CYCLE_REPLAY = 640
+    const val MINIMUM_GITHUB_FINAL_REPLY = 256
     private const val MAX_TARGET_TOOL_REPLAY = 1024
     const val MINIMUM_TOOL_REPLY = 128
     data class Allocation(val output: Int, val replay: Int, val ceiling: Int, val input: Int, val safety: Int)
@@ -32,17 +34,28 @@ internal object ReplayAllowance {
     }
 
     /** Reserve tool receipts only for contracts that can actually be called in this plan. */
-    fun forAdmittedTools(plan: ContextPlan, context: Int, output: Int, fallback: Int): Allocation? =
-        if (plan.tools.any { it.modelVisible }) forToolTurn(context, plan.promptTokens, output, fallback) else null
+    fun forAdmittedTools(plan: ContextPlan, context: Int, output: Int, fallback: Int, githubTask: Boolean = false): Allocation? {
+        if (plan.tools.none { it.modelVisible }) return null
+        val github = githubTask || plan.tools.any { it.modelVisible && dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) != null }
+        return forToolTurn(
+            context,
+            plan.promptTokens,
+            output,
+            fallback,
+            minimumReplayTokens = if (github) MINIMUM_GITHUB_CYCLE_REPLAY else MINIMUM_TOOL_REPLAY,
+            minimumOutputTokens = if (github) MINIMUM_GITHUB_FINAL_REPLY else MINIMUM_TOOL_REPLY
+        )
+    }
 
     /** Keep an ordinary exact call/result envelope usable before any operation is dispatched. */
-    fun forToolTurn(context: Int, input: Int, output: Int, fallback: Int): Allocation {
+    fun forToolTurn(context: Int, input: Int, output: Int, fallback: Int, minimumReplayTokens: Int = MINIMUM_TOOL_REPLAY, minimumOutputTokens: Int = MINIMUM_TOOL_REPLY): Allocation {
+        require(minimumReplayTokens > 0 && minimumOutputTokens > 0)
         val original = allocate(context, input, output, fallback)
-        val minimumReply = minOf(output.coerceAtLeast(0), MINIMUM_TOOL_REPLY)
+        val minimumReply = minOf(output.coerceAtLeast(0), minimumOutputTokens)
         val available = RequestAdmission.maximumEstimatedPrompt(original.ceiling.toLong() - minimumReply) - original.input
         // Reserve a larger exact replay only from existing context headroom.
         val target = minOf(MAX_TARGET_TOOL_REPLAY.toLong(), available)
-        if (target < MINIMUM_TOOL_REPLAY || original.replay >= target) return original
+        if (target < minimumReplayTokens || original.replay >= target && original.output >= minimumReply) return original
         val requiredPrompt = original.input.toLong() + target
         val replyHeadroom = original.ceiling.toLong() - requiredPrompt - RequestAdmission.estimateSafety(requiredPrompt)
         val reply = minOf(output.toLong().coerceAtLeast(0), replyHeadroom.coerceAtLeast(0)).toInt()

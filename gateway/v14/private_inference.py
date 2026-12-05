@@ -1,13 +1,20 @@
 """Stateless local text inference. This path never enters the job, tool or conversation runtimes."""
 import ipaddress
+import asyncio
 import json
 import os
 import re
+import threading
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from v14.execution_binding import ExecutionBindingError
+from v14.inference_resources import admission
+from v14.inference_scheduler import install_scheduler
+from v14.prefix_cache import invalidate_unbound
 
 BASE = "/gateway/privacy/inference"
 MAX_BYTES = 2 * 1024 * 1024
@@ -87,6 +94,36 @@ def text_request(payload, models):
     return dict(payload, stream=False, cache_prompt=False)
 
 
+@asynccontextmanager
+async def private_model_lease(runtime, payload):
+    """Share capacity without storing a conversation, prompt, or job receipt."""
+    scheduler, cancelled = install_scheduler(runtime), threading.Event()
+    size = len(json.dumps(payload, ensure_ascii=False).encode())
+    values = admission(runtime, size, size + 64 + payload['max_tokens'])
+    ownership, lock = {}, threading.Lock()
+    def acquire():
+        ticket = scheduler.acquire('interactive', timeout=120, cancelled=cancelled.is_set, **values)
+        with lock:
+            if cancelled.is_set():
+                scheduler.release(ticket)
+                raise InterruptedError('Private inference cancelled before admission')
+            ownership['ticket'] = ticket
+        return ticket
+    pending = asyncio.create_task(asyncio.to_thread(acquire))
+    try:
+        await asyncio.shield(pending)
+        invalidate_unbound()
+        yield
+    finally:
+        cancelled.set()
+        with lock:
+            ticket = ownership.pop('ticket', None)
+            if ticket is not None:
+                scheduler.release(ticket)
+        # Retrieve a late queue cancellation without retaining request content.
+        pending.add_done_callback(lambda future: None if future.cancelled() else future.exception())
+
+
 def install_private_inference(app, runtime):
     @app.api_route(BASE, methods=["GET", "POST"])
     async def private_inference(request: Request):
@@ -101,17 +138,19 @@ def install_private_inference(app, runtime):
                 if request.method == "GET":
                     return {"protocol": "private-local-text-v1", "provider_kind": kind, "models": models}
                 payload = text_request(await bounded_json(request.stream()), models)
-                if ollama:
-                    message = await local_ollama_text(client, root, payload)
-                else:
-                    answer = await backend_json(client, "POST", root + "/v1/chat/completions", payload)
-                    choice = answer["choices"][0]
-                    if answer.get("model", payload["model"]) != payload["model"] or choice.get("finish_reason", "stop") != "stop":
-                        raise ValueError()
-                    message = choice["message"]
+                async with private_model_lease(runtime, payload):
+                    if ollama:
+                        message = await local_ollama_text(client, root, payload)
+                    else:
+                        answer = await backend_json(client, "POST", root + "/v1/chat/completions", payload)
+                        choice = answer["choices"][0]
+                        if answer.get("model", payload["model"]) != payload["model"] or choice.get("finish_reason", "stop") != "stop":
+                            raise ValueError()
+                        message = choice["message"]
                 if (message.get("role", "assistant") != "assistant" or message.get("tool_calls") or message.get("function_call")
                         or not isinstance(message["content"], str) or not message["content"].strip()):
                     raise ValueError()
                 return {"text": message["content"]}
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, httpx.HTTPError):
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, httpx.HTTPError,
+                ExecutionBindingError, TimeoutError, InterruptedError):
             return JSONResponse({"error": "PRIVATE_LOCAL_ROUTE_UNAVAILABLE"}, status_code=409)

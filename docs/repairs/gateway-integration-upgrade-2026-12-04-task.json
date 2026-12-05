@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "task": "gateway-integration-upgrade-2026-12-04",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "startingHead": "ba5163df48b0c56cdeb9f379b61071094596e6eb",
+  "state": "IMPLEMENTATION_COMPLETE_PRE_PUBLICATION_CHECKPOINT",
+  "authorization": "Implement every audited feature on the latest PR branch, preserve concurrent work, publish the draft, wait for all required checks, merge to main, wait for main checks, and publish the release.",
+  "constraints": [
+    "Preserve concurrent commits with a guarded non-force branch update.",
+    "Do not turn source review, issue closure or CI into installed-device execution evidence.",
+    "Preserve exact model/profile/account/repository authority and uncertain-write reconciliation.",
+    "Keep release signing, integrity checks and required verification gates unchanged.",
+    "Do not commit private diagnostics or credentials."
+  ],
+  "features": [
+    {
+      "id": 1,
+      "title": "Response authorship and gateway participation",
+      "owner": "routing",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 2,
+      "title": "Saved gateway route policy and per-turn decision receipts",
+      "owner": "routing",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 3,
+      "title": "Bounded natural final explanation from immutable evidence",
+      "owner": "intelligence",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 4,
+      "title": "Complete tool-cycle and final-answer context reserves",
+      "owner": "intelligence",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 5,
+      "title": "Canonical saved-page delivery identities and recovery",
+      "owner": "intelligence",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 6,
+      "title": "Deterministic pagination and prerequisite scheduling",
+      "owner": "intelligence",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 7,
+      "title": "Stable capability inventory pagination",
+      "owner": "gateway",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 8,
+      "title": "Per-profile source discovery coalescing and failure backoff",
+      "owner": "root",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 9,
+      "title": "Persisted priority indexing with fair subsystem coverage",
+      "owner": "gateway",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 10,
+      "title": "Truthful failed and paused map status",
+      "owner": "gateway",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 11,
+      "title": "Typed index failure and bounded cursor reconciliation",
+      "owner": "gateway",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 12,
+      "title": "Incremental encrypted graph fragment persistence",
+      "owner": "gateway",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 13,
+      "title": "Natural latest-PR and baseline resolution",
+      "owner": "routing",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 14,
+      "title": "Typed recovery actions across UI and checkpoints",
+      "owner": "routing",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 15,
+      "title": "Selected-to-executed tool contract and argument provenance",
+      "owner": "root",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 16,
+      "title": "Durable continuation and explanation checkpoints",
+      "owner": "intelligence",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 17,
+      "title": "Measured inference memory admission",
+      "owner": "gateway",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 18,
+      "title": "Qualified isolated stable-prefix caching",
+      "owner": "gateway",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 19,
+      "title": "Causal route and failure diagnostics",
+      "owner": "routing",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    },
+    {
+      "id": 20,
+      "title": "Source, CI, publication and installed-runtime verification ledger",
+      "owner": "root",
+      "state": "IMPLEMENTED_INTEGRATED_VERIFICATION_PENDING"
+    }
+  ],
+  "checkpoints": [
+    {
+      "state": "REMOTE_RECONCILED",
+      "sourceSha": "ba5163df48b0c56cdeb9f379b61071094596e6eb",
+      "details": "Preserved four concurrent candidate cache/read and saved-page loop commits after the audit. PR converted to draft before implementation."
+    },
+    {
+      "state": "REMOTE_RECONCILED",
+      "sourceSha": "96fad32076c7579b0cebcc09df4acb6da6bf4a61",
+      "details": "Preserved the concurrent benchmark per-round remote-inference lease fix. Integrated all 20 implementation items. Draft PR and exact-head CI remain pending publication."
+    }
+  ],
+  "validation": [
+    {
+      "kind": "ACTUAL_SOURCE_HOST_JVM",
+      "scope": "ProfileDiscoveryCoordinator plus repository JUnit tests",
+      "tests": 9,
+      "status": "PASS"
+    },
+    {
+      "kind": "FOCUSED_HOST_JVM_WITH_DATA_BOUNDARY_STUBS",
+      "scope": "Actual ToolContractIdentity, ToolContractFingerprint, ProviderToolReplay and GitHubRepairVerificationLedger helpers with unrelated data boundary fixtures; full Android wiring awaits CI",
+      "tests": 14,
+      "status": "PASS"
+    },
+    {
+      "kind": "FOCUSED_HOST_JVM_WITH_DATA_BOUNDARY_STUBS",
+      "scope": "Actual route policy, route receipt, response authorship and recovery guidance helpers; full Android UI wiring awaits CI",
+      "tests": 9,
+      "status": "PASS"
+    },
+    {
+      "kind": "FOCUSED_HOST_JVM_WITH_DATA_BOUNDARY_STUBS",
+      "scope": "Actual GitHubFinalExplanation helper and TextTokenEstimate; full session integration awaits CI",
+      "tests": 6,
+      "status": "PASS"
+    },
+    {
+      "kind": "GATEWAY_ACTUAL_LEGACY_HTTP_DELIVERY",
+      "scope": "Full incremental_delivery suite after correcting legacy memory admission; full integrated Gateway run pending",
+      "tests": 11,
+      "status": "PASS"
+    },
+    {
+      "kind": "CANONICAL_HOST_VALIDATION",
+      "scope": "validate-local.sh fast; generated source identities, release policy, scripts, Android regex and resources",
+      "tests": 1206,
+      "skipped": 7,
+      "status": "PASS"
+    },
+    {
+      "kind": "INTEGRATED_GATEWAY",
+      "scope": "Fresh canonical check_gateway.py after source manifest regeneration",
+      "status": "RUNNING_AT_CHECKPOINT"
+    },
+    {
+      "kind": "EXACT_HEAD_HOSTED_CI",
+      "scope": "Full Android, Gateway, Windows and required repository workflows",
+      "status": "REQUIRED_BEFORE_MERGE"
+    }
+  ],
+  "publication": {
+    "state": "PENDING",
+    "androidCandidate": "0.9.66.19",
+    "gatewayCandidate": "18.1.6",
+    "installedDeviceValidation": "NOT_PERFORMED"
+  }
+}

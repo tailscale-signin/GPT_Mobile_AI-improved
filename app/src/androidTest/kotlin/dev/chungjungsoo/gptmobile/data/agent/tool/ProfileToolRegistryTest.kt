@@ -163,6 +163,31 @@ class ProfileToolRegistryTest {
         assertEquals(active.await(), registry.read(key))
     }
 
+    @Test fun forgettingDuringSuspendedAuthorityCheckCannotReturnCachedInventory() = runBlocking {
+        save(tool("old"))
+        val checking = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        var checks = 0
+        val cached = async {
+            runCatching {
+                registry.reconcile(key, false, false, {
+                    checks++
+                    if (checks == 3) {
+                        checking.complete(Unit)
+                        resume.await()
+                    }
+                    true
+                }) { error("A cached read must not rediscover") }
+            }
+        }
+        checking.await()
+        registry.forget(key.profile)
+        resume.complete(Unit)
+        assertTrue(cached.await().isFailure)
+        assertNull(registry.read(key))
+        assertEquals("new", save(tool("new")).tools.single().name)
+    }
+
     @Test fun completeReconciliationReplacesChangedAndRemovedContracts() = runBlocking {
         val old = tool("read")
         save(old, tool("removed"))

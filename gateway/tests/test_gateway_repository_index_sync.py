@@ -124,6 +124,24 @@ class RepositoryIndexSyncTests(unittest.TestCase):
         self.service.maintenance.tick()
         self.assertEqual('CANCELLED', self.jobs.status('principal', request)['state'])
         self.assertIsNone(self.jobs._take())
+        status = self.service.maintenance.status(self.namespace())
+        self.assertEqual('CANCELLED', status['state'])
+        self.assertEqual('START_INDEX', status['recovery_action'])
+
+    def test_failed_index_reports_failure_without_claiming_active_work(self):
+        self.call('status')
+        self.service.maintenance.tick()
+        claimed = self.jobs._take()
+        self.jobs._failure(claimed, ValueError('private failure text'))
+        self.clock += 90
+        self.service.maintenance.tick()
+        status = self.service.maintenance.status(self.namespace())
+        self.assertEqual('FAILED', status['state'])
+        self.assertEqual('INDEX_REQUEST_REJECTED', status['index_error_code'])
+        self.assertEqual('RETRY_INDEX', status['recovery_action'])
+        self.assertEqual(claimed['id'], status['index_job_id'])
+        self.assertNotIn('private failure', json.dumps(status))
+        self.assertIsNone(self.jobs._take())
 
     def test_completed_job_does_not_hide_an_evicted_snapshot(self):
         self.call('status')

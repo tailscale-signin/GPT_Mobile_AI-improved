@@ -200,12 +200,25 @@ class ToolExecutionBudget(
                 return { withBudgetState(ToolResultEnvelope.error(callId, code, "This tool's permission or authentication failed earlier in this turn. Review its grants or credentials before starting a new turn; changing arguments will not retry it.")) }
             }
             val (validatedDefinition, invalid) = ToolArgumentValidator.admission(arguments, definition, tool.definition)
+            val contractRound = currentCoroutineContext()[ToolContractRound]
+            val contractWire = currentCoroutineContext()[ToolContractInvocation]?.evidence(callId, definition.name)
+            val contractIdentity = ToolContractIdentity(
+                callId,
+                tool.definition,
+                contractRound?.definition(definition.name) ?: definition.takeIf { contractRound == null },
+                validatedDefinition,
+                tool.definition,
+                submittedArguments,
+                arguments,
+                ToolContractIdentity.presentation(contractRound, contractWire),
+                contractWire
+            )
             if (invalid.isNotEmpty()) {
                 val repairs = currentCoroutineContext()[ToolArgumentRepairScope]?.budget ?: argumentRepairs
                 if (repairs !== argumentRepairs) repairs.restore(argumentRepairs.snapshot())
                 val rejected = repairs.rejection(callId, validatedDefinition, arguments, invalid, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog())
                 argumentRepairs.restore(listOfNotNull(rejected.executionReceipt))
-                return { withBudgetState(rejected) }
+                return { withBudgetState(contractIdentity.attach(rejected, executed = false)) }
             }
             semanticArgumentRejections[signature]?.let { previous ->
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
@@ -356,6 +369,7 @@ class ToolExecutionBudget(
                     // A prepared call may have waited behind another invocation.
                     // Validate before any physical tool work or shared reservation.
                     currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
+                    if (contractIdentity.changed(tool.definition)) return contractIdentity.rejection()
                     if (executionContext != null && !alreadyBudgeted) {
                         val store = combinedBudgets ?: CombinedTurnBudgetStore.installedOrNull()
                             ?: throw CombinedBudgetExceeded("Combined budget store is unavailable; no tool was dispatched.")
@@ -393,7 +407,7 @@ class ToolExecutionBudget(
                     }
                     // A receipt with another call ID cannot establish this call's outcome,
                     // even if that unrelated receipt claims it was not dispatched.
-                    val receipt = AgentContractValidation.receipt(callId, observed)
+                    val receipt = contractIdentity.attach(AgentContractValidation.receipt(callId, observed))
                     val result = if (arguments != submittedArguments) {
                         ToolArgumentNormalization.retain(receipt, arguments, ToolArgumentNormalization.Kind.SCHEMA_CANONICALIZATION)
                     } else {

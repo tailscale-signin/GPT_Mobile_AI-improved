@@ -3959,7 +3959,10 @@ def http_post(url, **kwargs):
             raw_size = len(json.dumps(payload, ensure_ascii=False).encode('utf-8'))
             # Conservative byte bound for unbound legacy chat. Bound jobs carry
             # selected-tokenizer counts from the shared admission planner.
-            marker = admission_context.set({'byte_length': raw_size, 'tokens': raw_size + 64, 'memory_bytes': 0})
+            from v14.inference_resources import admission as memory_admission
+            # Legacy requests have no exact capability observation qualifying
+            # backend allocations. Reserve host buffers and keep KV unknown.
+            marker = admission_context.set(memory_admission(None, raw_size, raw_size + 64))
         try:
             return _post_llama_model_http(
                 url,

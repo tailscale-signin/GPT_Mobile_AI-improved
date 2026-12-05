@@ -226,6 +226,11 @@ internal object GitHubIntegrationReport {
         append("\nThese categories separate remote responses, completed mutations, saved/cache results, suppressed duplicates and pending approval. A successful local tool response is not proof that a remote write occurred.\n")
         append("\n### Independent acceptance criteria\n\n| Criterion | Result | Evidence / remaining prerequisite |\n| --- | --- | --- |\n")
         criteria.forEach { row -> append("| ${safe(row.text("requirement"))} | ${row.text("acceptance_state")} | ${safe(row.text("acceptance"))} ${ids(row["evidence_receipt_ids"] as? JsonArray)} |\n") }
+        val repairVerification = criteria.mapNotNull { it["repair_verification"] as? JsonObject }
+        if (repairVerification.isNotEmpty()) {
+            append("\n### Repair verification by installed version\n\n| Issue | Independently observed stages |\n| --- | --- |\n")
+            repairVerification.forEach { row -> append("| #${row.text("issue_number")} | ${safe(GitHubRepairVerificationLedger.summary(row))} |\n") }
+        }
         if (GitHubChecklistScope.supportedFixturePlan(task)) {
             append("\nThis run uses the supported fixture test matrix. Operations outside the preset remain untested.\n")
         } else if (requiredCapabilities.any { it.text("blocker_code") == "OWNED_FIXTURE_REQUIRED" }) {

@@ -743,7 +743,13 @@ internal object GitHubTestChecklist {
         continuation(task, tools, receipts, localOnly = false, workflowDependencyOnly = true)?.takeIf(::eligible)?.let { return it }
         // Complete the requested read phase before creating more resources. Existing
         // owned cleanup is selected above and retains its independent reserve.
-        if (GitHubChecklistScope.exhaustive(task)) continuation(task, tools, receipts, localOnly = false)?.takeIf(::eligible)?.let { return it }
+        if (GitHubChecklistScope.exhaustive(task) || GitHubChecklistScope.boundedConformance(task)) {
+            // A conformance run owes one actual advancing sample for each issued
+            // collection protocol. Finish that bounded queue before rotating to
+            // optional metadata or acquiring another unrelated action schema.
+            // continuation() retains the exact recipe and durable per-chain cap.
+            continuation(task, tools, receipts, localOnly = false)?.takeIf(::eligible)?.let { return it }
+        }
         // A fixture is bounded and must leave capacity for its verification and
         // cleanup; optional inventory sampling runs only after this decision.
         val fixtureAllowed = !independentReadsOnly &&

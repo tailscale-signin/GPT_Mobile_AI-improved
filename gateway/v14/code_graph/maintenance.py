@@ -79,7 +79,8 @@ class GraphMaintenance:
         watch = self._transaction(lambda db: self._read(db, namespace))
         if not watch:
             return {'enabled': False, 'state': 'NOT_REGISTERED'}
-        return {key: watch.get(key) for key in ('enabled', 'state', 'observed_head', 'last_checked_at', 'next_at', 'retry_at')}
+        return {key: watch.get(key) for key in ('enabled', 'state', 'observed_head', 'last_checked_at', 'next_at', 'retry_at',
+                                               'index_job_id', 'index_error_code', 'recovery_action')}
 
     def _take(self):
         now = self.now()
@@ -128,6 +129,7 @@ class GraphMaintenance:
             request = dict(watch['request'], commit_sha=head)
             saved = self.service.store.summary(namespace, head)
             complete = saved is not None and saved['graph'].get('processing_complete') is True
+            job = None
             if not complete:
                 job = self.service.index_jobs.status(principal, request)
                 # Explicit cancellation/pause is sticky for this exact revision.
@@ -145,8 +147,14 @@ class GraphMaintenance:
             if not self.service.authorized(principal):
                 raise PermissionError('Repository maintenance access was revoked')
             state = 'UP_TO_DATE' if complete and saved['graph'].get('coverage_complete') is True else 'PARTIAL_INDEX' if complete else 'UPDATING'
+            stopped = job and job['state'] in {'FAILED', 'PAUSED', 'CANCELLED'}
+            if stopped:
+                state = job['state']
+            recovery = ('RESUME_INDEX' if job['state'] == 'PAUSED' else 'RETRY_INDEX' if job['state'] == 'FAILED' else 'START_INDEX') if stopped else None
             self._finish(watch, request=request, observed_head=head, last_checked_at=now,
-                         next_at=now + interval, state=state, failures=0, retry_at=0)
+                         next_at=now + interval, state=state, failures=0, retry_at=0,
+                         index_job_id=job.get('id') if job else None,
+                         index_error_code=job.get('error_code') if stopped else None, recovery_action=recovery)
         except Exception as error:
             response = error.response if isinstance(error, requests.HTTPError) else None
             wait = GitHubApiGovernor.retry_delay(response.status_code, response.headers, now) if response is not None else None

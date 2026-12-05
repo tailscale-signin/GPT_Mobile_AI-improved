@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubDecisionMode
 import dev.chungjungsoo.gptmobile.data.github.GitHubLookupRoute
 import dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryRead
+import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
 import dev.chungjungsoo.gptmobile.data.github.githubDecisionMode
 import dev.chungjungsoo.gptmobile.data.memory.MemoryGraphRepository
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
@@ -129,7 +130,8 @@ class AgentToolResolver @Inject constructor(
 
     internal suspend fun profileInventory(profileUid: String, refresh: Boolean = false, initialize: Boolean = false, onlySource: String? = null): List<ProfileInventoryStatus> {
         val intelligence = profileIntelligence ?: return emptyList()
-        return intelligence.sources(profileUid, onlySource = onlySource).filter { onlySource == null || it.key.source == onlySource }.map { source ->
+        return intelligence.sources(profileUid, onlySource = onlySource).filter { onlySource == null || it.key.source == onlySource }.mapNotNull { source ->
+            if (!intelligence.current(source)) return@mapNotNull null
             var failed = false
             val snapshot = if (refresh || initialize) {
                 try {
@@ -151,7 +153,7 @@ class AgentToolResolver @Inject constructor(
                 inventoryMetadata { intelligence.registry.read(source.key) }
             }
             val discovery = source.connection?.let { mcpClientManager.catalogueDiscovery(it.connectionUid) }
-            ProfileInventoryStatus(
+            val status = ProfileInventoryStatus(
                 source,
                 snapshot,
                 inventoryMetadata { intelligence.registry.health(source.key) }.orEmpty(),
@@ -166,6 +168,7 @@ class AgentToolResolver @Inject constructor(
                 inventoryMetadata { intelligence.registry.changes(source.key) },
                 discovery
             )
+            status.takeIf { intelligence.current(source) }
         }
     }
 
@@ -2304,10 +2307,13 @@ class AgentToolResolver @Inject constructor(
         inventorySource: ProfileInventorySource? = null,
         inventoryModel: String? = null
     ): List<ResolvedAgentTool> {
+        suspend fun inventoryCurrent() = inventorySource == null || profileIntelligence?.current(inventorySource, inventoryModel) == true
+        if (!inventoryCurrent()) return emptyList()
         val selectedNames = bindings.map { it.binding.toolName }.toSet()
         val inventoryOnly = workspaceContext != null && GitHubCapabilityRequest.from(userMessage?.content.orEmpty()) != null
         val registry = profileIntelligence?.registry
         val cached = inventorySource?.let { inventoryMetadata { registry?.read(it.key) } }
+        if (!inventoryCurrent()) return emptyList()
         val census = when {
             inventorySource == null || registry == null -> null
             inventoryOnly -> cached
@@ -2322,6 +2328,7 @@ class AgentToolResolver @Inject constructor(
                 cached
             }
         }
+        if (!inventoryCurrent()) return emptyList()
         val remoteTools = if (census != null) {
             census.tools.map { kotlinx.serialization.json.Json.decodeFromJsonElement(Tool.serializer(), requireNotNull(it.remote)) }
         } else {
@@ -2354,6 +2361,7 @@ class AgentToolResolver @Inject constructor(
         }
         val records = census?.tools.orEmpty().associateBy { it.name }
         val history = if (inventorySource != null && inventorySource.settings.toolReliabilityRanking) inventoryMetadata { registry?.health(inventorySource.key) }.orEmpty() else emptyMap()
+        if (!inventoryCurrent()) return emptyList()
         val janNafta = AmazonJanNaftaTool.recognizes(connection, remoteTools.map { it.name }.toSet())
         return remoteTools
             .filter { it.name in selectedNames }
@@ -2376,6 +2384,21 @@ class AgentToolResolver @Inject constructor(
                     connectionUid = connection.connectionUid,
                     expectedTool = remoteTool,
                     expectedDeclaration = records[remoteTool.name]?.declaration,
+                    selectedContract = records[remoteTool.name]?.let { entry ->
+                        buildJsonObject {
+                            put("schema", "gptmobile.selected-tool-contract.v1")
+                            put("real_tool_name", entry.name)
+                            put("model_tool_name", definition.name)
+                            put("entry_sha256", entry.recordDigest)
+                            put("input_schema_sha256", dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint.exact(entry.input))
+                            inventorySource?.let {
+                                put("profile_sha256", GitHubRepositoryStateStore.digest(it.key.profile))
+                                put("source_sha256", GitHubRepositoryStateStore.digest(it.key.source))
+                                put("authority_sha256", it.key.authority)
+                                it.revision?.let { revision -> put("configuration_revision", revision) }
+                            }
+                        }
+                    },
                     onResult = records[remoteTool.name]?.let { entry ->
                         { result ->
                             if (inventorySource != null && dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active().not()) {
@@ -2597,11 +2620,14 @@ internal class McpAgentTool(
     private val argumentAdmission: (suspend (JsonObject) -> Unit)? = null,
     private val expectedTool: Tool? = null,
     private val expectedDeclaration: JsonObject? = null,
+    private val selectedContract: JsonObject? = null,
     private val onResult: (suspend (AgentToolResult) -> Unit)? = null
 ) : AgentTool,
     dev.chungjungsoo.gptmobile.data.agent.ApprovedReadOnlyAgentTool {
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
-        executeChecked(callId, arguments).also { onResult?.invoke(it) }
+        executeChecked(callId, arguments).let { result ->
+            if (selectedContract == null) result else result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("selected_catalog_contract" to selectedContract)))
+        }.also { onResult?.invoke(it) }
 
     private suspend fun executeChecked(callId: String, arguments: JsonObject): AgentToolResult {
         val isFileTool = isFileReadingTool(remoteToolName)

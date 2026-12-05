@@ -262,7 +262,10 @@ interface AgentProviderSession {
     /**
      * A receipt-only terminal response, checked before replay or another provider request.
      * Implementations must revalidate authority and use retained source proofs. They must
-     * not dispatch tools, invoke a model, or acknowledge source delivery to a model.
+     * not dispatch tools or acknowledge source delivery to a model. An explicitly
+     * selected final-explanation policy may invoke an independently admitted,
+     * no-tools model stage after the receipt verdict is frozen; that interpretation
+     * must never replace or extend the authoritative verdict.
      */
     suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = null
 

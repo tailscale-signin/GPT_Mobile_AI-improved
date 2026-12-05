@@ -77,7 +77,17 @@ internal object GitHubReplayRecovery {
                             val completeBody = body?.get("schema") == JsonPrimitive("github.operation.v1") &&
                                 body["replay_compacted"] != JsonPrimitive(true) &&
                                 body["observationTruncated"] != JsonPrimitive(true)
-                            val deliveryDigest = if (completeBody) ToolResultDeliveryProof.digest(result.content) else previous?.deliveryDigest
+                            // Runner control text may decorate a complete native page after
+                            // its journal was committed. Never replace the native body witness
+                            // with a presentation hash: that body cannot be acknowledged by
+                            // the journal, even though its source/cursor are unchanged.
+                            val nativeDigest = result.executionReceipt?.get("saved_view_body_sha256")
+                            val nativeBytes = (result.executionReceipt?.get("saved_view_body_bytes") as? JsonPrimitive)?.intOrNull
+                            val deliveryDigest = when {
+                                nativeDigest != null -> (nativeDigest as? JsonPrimitive)?.takeIf { it.isString && ToolResultDeliveryProof.valid(it.content) }?.content
+                                completeBody && (nativeBytes == null || ToolHandoffReceipt.payload(result.content).toByteArray().size == nativeBytes) -> ToolResultDeliveryProof.digest(result.content)
+                                else -> previous?.deliveryDigest
+                            }
                             verifiedReads[call.callId] = VerifiedRead(call, page, savedResultIdentity(result), deliveryDigest)
                         }
                         previous != null -> readPages[call.callId] = previous.page
@@ -291,11 +301,24 @@ internal object GitHubReplayRecovery {
         put("is_error", result.isError)
         put("dispatched", result.dispatched)
         result.errorCode?.let { put("error_code", it) }
-        result.executionReceipt?.let { put("execution_receipt", it) }
+        result.executionReceipt?.let { execution ->
+            // Journal/provenance decorations can change during Android/Gateway
+            // handoff. Only native admission identity participates in page reuse.
+            // Source, scope, exact cursor capacity, selectors and original body
+            // remain bound; no completed mutation is reopened by this identity.
+            put("execution_receipt", JsonObject(execution.filterKeys { it in SAVED_PAGE_IDENTITY_FIELDS }))
+        }
         put("shared_result", result.sharedResult)
         put("tool_call_budget_exhausted", result.toolCallBudgetExhausted)
         put("output_budget_exhausted", result.outputBudgetExhausted)
     }
+
+    private val SAVED_PAGE_IDENTITY_FIELDS = setOf(
+        "saved_view_id", "saved_view_source_sha256", "saved_view_source_hash", "saved_view_scope_hash",
+        "saved_view_cursor_hash", "saved_view_cursor_issued", "saved_view_cursor_ids", "saved_view_owner_operation",
+        "saved_view_selectors_hash", "saved_view_body_bytes", "saved_view_body_sha256", "saved_view_expired",
+        "saved_view_original_error_code", "requires_reconciliation", "requiresReconciliation"
+    )
 
     /** A bounded admitted page is the replay payload, even when a long provider call would crowd it out of a prompt. */
     fun checkpointPage(call: ProviderEvent.ToolCall, result: AgentToolResult): ToolResultContent.Json? {
@@ -312,6 +335,7 @@ internal object GitHubReplayRecovery {
         val scope = (receipt["saved_view_scope_hash"] as? JsonPrimitive)?.content ?: return null
         val size = (receipt["saved_view_body_bytes"] as? JsonPrimitive)?.intOrNull ?: return null
         if (!ToolResultDeliveryProof.valid(scope) || size !in 1..8192 || page.toString().encodeToByteArray().size != size) return null
+        if ("saved_view_body_sha256" in receipt && receipt["saved_view_body_sha256"] != JsonPrimitive(ToolResultDeliveryProof.digest(content))) return null
         return content
     }
 

@@ -2071,7 +2071,7 @@ class ChatRepositoryImpl(
                 val counts = longest?.let { agentPersistenceDao.sessionAuditToolCounts(it.runId) }.orEmpty()
                 dev.chungjungsoo.gptmobile.data.github.GitHubSessionAudit.render(runs, failures, journal, suggestChanges = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.sessionAdvice(auditTopic), longestRunTools = counts)
             }
-            emit(ApiState.Success(report))
+            emit(ApiState.Success(report, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
             emit(ApiState.Done)
             return@privateChat
         }
@@ -5846,9 +5846,9 @@ class ChatRepositoryImpl(
         val capKey = "${platform.compatibleType}|${platform.apiUrl}|${platform.model}|${platform.openRouterRouting.orEmpty()}"
         val routeOutputCap = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.output(platform, effectiveOutputCap)
         val requestedCap = if (writerPlan != null) routeOutputCap else dev.chungjungsoo.gptmobile.data.agent.responseOutputAllowance(limits.copy(outputTokens = requestedOutputTokens ?: limits.outputTokens), routeOutputCap)
-        val toolContext = dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.forAdmittedTools(contextPlan, limits.contextTokens, requestedCap, 4096)?.also {
+        val toolContext = dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.forAdmittedTools(contextPlan, limits.contextTokens, requestedCap, 4096, githubTask = taskScope.requiresAcceptance)?.also {
             val observation = dev.chungjungsoo.gptmobile.data.context.ToolEvidenceContextBudgetException.Observation.capture(platform.uid, platform.model, platform.maxTokens, capacityDecision, limits.contextTokens, contextPlan.capacity?.provenance)
-            dev.chungjungsoo.gptmobile.data.context.ToolEvidenceContextBudgetException.requireAllocation(it, limits.contextTokens, requestedCap, observation, minimumReplayTokens = dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLAY, minimumOutputTokens = minOf(requestedCap, dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLY).coerceAtLeast(1))
+            dev.chungjungsoo.gptmobile.data.context.ToolEvidenceContextBudgetException.requireAllocation(it, limits.contextTokens, requestedCap, observation, minimumReplayTokens = if (taskScope.requiresAcceptance) dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_GITHUB_CYCLE_REPLAY else dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLAY, minimumOutputTokens = if (taskScope.requiresAcceptance) dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_GITHUB_FINAL_REPLY else minOf(requestedCap, dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLY).coerceAtLeast(1))
         }
         val resolvedOutputCap = toolContext?.output ?: requestedCap
         val restoredGatewayJob = if (restoreGatewayHandoffRequested && latestUser != null && toolBudgetSourceMessageId != null) {
@@ -7407,6 +7407,24 @@ class ChatRepositoryImpl(
             val verifiedSession = if (verifiedEvidence != null) {
                 val user = requireNotNull(latestUser)
                 dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession(
+                    finalAnswerPolicy = settingRepository.getFeatureSettings().githubProfileOverrides[platform.uid]?.finalAnswerPolicy ?: dev.chungjungsoo.gptmobile.data.github.FinalGitHubAnswerPolicy.APPLICATION_REPORT,
+                    finalExplanationInputLimit = {
+                        val overhead = dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.INSTRUCTION + dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.responseSchemaJson())
+                        (githubStageBudget("github-final-explanation").input - overhead).coerceAtLeast(0)
+                    },
+                    finalExplanationOutputAllowance = { githubStageBudget("github-final-explanation").output.coerceAtMost(768).takeIf { it >= 256 } },
+                    openFinalExplanation = { prompt ->
+                        dispatchAuthority.validate()
+                        check(validateSavedEvidence()) { "Saved evidence permission changed before the explanation" }
+                        openPrimarySession(
+                            listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
+                            kind = "github-final-explanation",
+                            textOnly = true,
+                            passOutputTokens = githubStageBudget("github-final-explanation").output.coerceAtMost(768).takeIf { it >= 256 } ?: error("GITHUB_FINAL_EXPLANATION_CAPACITY: No explanation allowance remains."),
+                            extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.INSTRUCTION,
+                            responseSchemaJson = dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.responseSchemaJson()
+                        )
+                    },
                     sourceDeliveryRecords = { invocationLedger?.sourceDeliveryForRun(turnKey, runId).orEmpty() },
                     continuationBudget = { continuationBudget() },
                     delegate = reviewedSession,

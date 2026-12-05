@@ -69,7 +69,10 @@ class SelectedExecutionTests(unittest.TestCase):
                     return self.reply({'data': [{'id': 'A', 'context_length': 1048576}]})
                 if self.path.startswith('/props'):
                     return self.reply({'model_alias': 'A', 'model_sha256': 'weights-A', 'chat_template': 'template-A',
-                                       'default_generation_settings': {'n_ctx': 32768}})
+                                       'default_generation_settings': {'n_ctx': 32768}, **getattr(fixture, 'props_overrides', {})})
+                if self.path.startswith('/slots') and hasattr(fixture, 'slot_task'):
+                    return self.reply([{'id': 0, 'id_task': fixture.slot_task, 'n_ctx': 32768,
+                                        'is_processing': getattr(fixture, 'slot_busy', False)}])
                 return self.reply({}, 404)
 
             def do_POST(self):
@@ -79,13 +82,24 @@ class SelectedExecutionTests(unittest.TestCase):
                 if self.path != '/v1/chat/completions':
                     return self.reply({}, 404)
                 fixture.calls.append({'path': self.path, 'body': body, 'headers': dict(self.headers)})
+                if hasattr(fixture, 'slot_task'):
+                    fixture.slot_task += 1
+                if getattr(fixture, 'disconnect_once', False):
+                    fixture.disconnect_once = False
+                    self.close_connection = True
+                    return
                 if fixture.template_failure:
                     return self.reply({'error': {'code': 500, 'type': 'server_error',
                                                 'message': 'Jinja Exception: System message must be at the beginning.'}}, 500)
                 content = '' if fixture.empty_once else '{"plan":"checked","paths":[],"approved":true,"issues":[]}'
                 fixture.empty_once = False
-                return self.reply({'model': fixture.answer_model, 'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': content}}],
-                                   'usage': {'prompt_tokens': 300, 'completion_tokens': 10, 'total_tokens': 310}})
+                result = {'model': fixture.answer_model, 'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': content}}],
+                          'usage': {'prompt_tokens': 300, 'completion_tokens': 10, 'total_tokens': 310}}
+                if getattr(fixture, 'cache_metrics', False):
+                    cached = getattr(fixture, 'cache_metric_override', 128 if body.get('cache_prompt') is True else 0)
+                    result['usage']['prompt_tokens_details'] = {'cached_tokens': cached}
+                    result['timings'] = {'cache_n': cached, 'prompt_n': 172 if cached else 300, 'prompt_ms': 12.5 if cached else 30.0}
+                return self.reply(result)
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()

@@ -354,7 +354,7 @@ private fun ChatMarkdownContent(
             }
             .toMap()
     }
-    val gatewaySource = ResponseSourceAppearance.isGateway(LocalAnswerSource.current)
+    val gatewaySource = ResponseSourceAppearance.isGatewayModel(LocalAnswerSource.current, LocalAnswerOrigin.current)
     val answerForeground = if (gatewaySource) ResponseSourceAppearance.gatewayForeground(MaterialTheme.colorScheme.primary, LocalAnswerSurface.current) else proseColor
     val normalTextColor = answerForeground ?: MaterialTheme.colorScheme.onSurface
     // One timestamp per arriving chunk, rather than one boxed Long per character.

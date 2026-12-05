@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.code_graph.extract import extract, permitted
 from v14.code_graph.engine import Graph, GraphStore, bounded, encoded, scope
 from v14.code_graph.service import GraphService, validate
+from v14.code_graph.index_priority import batch_paths
 from v14.engineering import EngineeringService, EngineeringStore
 from v14.engineering_backend import GitHubEngineeringBackend, blob_sha
 from v14.github_api_governor import GitHubApiRateWait
@@ -27,6 +28,17 @@ def snapshot(files, sha='a' * 40):
 
 
 class ExtractionTests(unittest.TestCase):
+    def test_index_priority_is_task_first_then_balanced_across_directories(self):
+        manifest = {f'app/source{i}.kt': {} for i in range(200)}
+        manifest.update({f'gateway/module{i}.py': {} for i in range(20)})
+        manifest['AGENTS.md'] = {}
+        result = batch_paths(manifest, {}, ['gateway/module19.py'], 24)
+        self.assertEqual(['gateway/module19.py', 'AGENTS.md'], result[:2])
+        self.assertGreater(sum(path.startswith('gateway/') for path in result), 1)
+        existing = {path: {} for path in manifest if path.startswith('app/')}
+        result = batch_paths(manifest, existing, [], 24)
+        self.assertEqual(20, sum(path.startswith('gateway/') for path in result))
+
     def test_python_structure_preserves_nested_owners_and_call_direction(self):
         graph = Graph(snapshot({'service.py': 'class Service:\n    def send(self):\n        return 1\n    def run(self):\n        return self.send()\n'}))
         result = graph.path('Service.run', 'Service.send')

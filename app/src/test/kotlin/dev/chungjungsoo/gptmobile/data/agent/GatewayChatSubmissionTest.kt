@@ -27,6 +27,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Test
 
 class GatewayChatSubmissionTest {
@@ -54,6 +55,10 @@ class GatewayChatSubmissionTest {
         localAssistantMessageId = 9,
         localRunId = "stable-command"
     )
+
+    @Before fun savedRoutePolicyIsAvailableForLocalDecisions() {
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings()
+    }
 
     private fun supported() {
         coEvery { conversations.pendingClientHandoff(any(), any(), any(), any()) } returns null
@@ -312,7 +317,7 @@ class GatewayChatSubmissionTest {
     fun temporaryChatAndLegacyEndpointNeverCreateDurableEngineeringWork() = runTest {
         coEvery { chats.researchPersistenceAllowed(4) } returns false
         assertNull(service.submitIfSupported(request))
-        coVerify(exactly = 0) { settings.getFeatureSettings() }
+        coVerify(exactly = 1) { settings.getFeatureSettings() }
         coVerify(exactly = 0) { engineering.conversationWriteBlocker(any()) }
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
         supported()
@@ -444,6 +449,59 @@ class GatewayChatSubmissionTest {
         } catch (expected: IllegalStateException) {
             assertEquals(true, expected.message.orEmpty().contains("explicitly forbids"))
         }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun requiredGatewayRejectsUnsupportedProtocolWithoutClientFallback() = runTest {
+        supported()
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf("profile" to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway", gatewayExecutionPolicy = dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_REQUIRED)))
+        coEvery { engineering.supportsDurableChat("profile") } returns false
+        val decisions = mutableListOf<dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision>()
+        val error = runCatching { service.submitIfSupported(request) { decisions += it } }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("GATEWAY_REQUIRED_DURABLE_CHAT_UNSUPPORTED"))
+        assertEquals("BLOCKED", decisions.last().owner)
+        assertEquals(false, decisions.last().dispatched)
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun preferredGatewayUnsupportedProtocolRecordsFallbackBeforeDispatch() = runTest {
+        supported()
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf("profile" to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway", gatewayExecutionPolicy = dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_PREFERRED)))
+        coEvery { engineering.supportsDurableChat("profile") } returns false
+        val decisions = mutableListOf<dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision>()
+        assertNull(service.submitIfSupported(request) { decisions += it })
+        assertEquals("DURABLE_CHAT_UNSUPPORTED", decisions.last().reason)
+        assertEquals("CLIENT", decisions.last().owner)
+        assertEquals(request.platform.model, decisions.last().modelId)
+        assertEquals(false, decisions.last().dispatched)
+    }
+
+    @Test fun preferredReadKeepsItsScopeAndSelectedModelAtHostSubmission() = runTest {
+        supported()
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf("profile" to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway", gatewayExecutionPolicy = dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_PREFERRED)))
+        val prompt = "What is the repository status?"
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns binding.copy(request = binding.request.copy(objective = prompt))
+        assertNotNull(service.submitIfSupported(request.copy(userMessages = listOf(request.userMessages.single().copy(content = prompt)))))
+        coVerify(exactly = 1) { engineering.submitTurn(4, context, "trunk", "fix/selected", prompt, "stable-command", 8, 9, "stable-command", "read", "chat-selected-model", null, null, any()) }
+    }
+
+    @Test fun requiredPrivateTurnCannotFallBackOrCreateSavedHostWork() = runTest {
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf("profile" to GitHubChatProfileOverride(gatewayExecutionPolicy = dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_REQUIRED)))
+        coEvery { chats.researchPersistenceAllowed(4) } returns false
+        val decisions = mutableListOf<dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision>()
+        assertTrue(runCatching { service.submitIfSupported(request) { decisions += it } }.exceptionOrNull() is dev.chungjungsoo.gptmobile.data.github.GatewayRouteRequiredException)
+        assertEquals("BLOCKED", decisions.last().owner)
+        assertEquals(false, decisions.last().dispatched)
+        coVerify(exactly = 0) { engineering.bindings(any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun requiredGatewayCannotLoseAuthorityWhenTheRepositorySubjectIsImplicit() = runTest {
+        supported()
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(githubProfileOverrides = mapOf("profile" to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway", gatewayExecutionPolicy = dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_REQUIRED)))
+        val turn = request.copy(userMessages = listOf(request.userMessages.single().copy(content = "Check everything again")))
+        val error = runCatching { service.submitIfSupported(turn) }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("GATEWAY_REQUIRED_REQUEST_SCOPE_UNRESOLVED"))
         coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 }

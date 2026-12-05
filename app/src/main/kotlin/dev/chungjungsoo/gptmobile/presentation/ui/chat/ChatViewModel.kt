@@ -1209,7 +1209,7 @@ class ChatViewModel @Inject constructor(
             acceptedTools.combined == null &&
             !acceptedTools.allToolsDisabled &&
             GatewayOwnedTurnPolicy.configured(gatewayProfile, acceptedTools.github, featureSettings.value) &&
-            GatewayOwnedTurnPolicy.startsNewJob(questionText)
+            GatewayOwnedTurnPolicy.startsNewJob(questionText, featureSettings.value.githubProfileOverrides[gatewayProfile?.uid]?.gatewayExecutionPolicy ?: dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.SELECTED_PROFILE)
         if (!gatewayQueued && !localAcknowledgement && !newEngineeringJob && !reasoningAdmissionChecked && reasoningCapabilities != null) {
             val selected = _platformsInApp.value.filter { it.enabled && it.uid in acceptedProfiles && (acceptedTools.combined != null || it.uid !in _disabledPlatformUids.value) }
                 .map { it.copy(model = acceptedModels[it.uid] ?: it.model) }
@@ -1339,7 +1339,7 @@ class ChatViewModel @Inject constructor(
                         !localAcknowledgement &&
                         acceptedTools.github?.mainProfileUid == gatewayProfile?.uid &&
                         !acceptedTools.allToolsDisabled &&
-                        GatewayOwnedTurnPolicy.startsNewJob(questionText) &&
+                        GatewayOwnedTurnPolicy.startsNewJob(questionText, featureSettings.value.githubProfileOverrides[gatewayProfile?.uid]?.gatewayExecutionPolicy ?: dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.SELECTED_PROFILE) &&
                         gatewayProfile != null
                     ) {
                         gatewayEngineeringDefaults?.discover(gatewayProfile)
@@ -2892,6 +2892,30 @@ class ChatViewModel @Inject constructor(
         val run = _agentRunsById.value.values.filter { it.userMessageId == userId && it.terminalError?.contains("QUEUE_JOB_PENDING") == true }.maxByOrNull { it.createdAt } ?: return
         checkQueuedJob(run.runId)
     }
+
+    /** Read-only inspection of this conversation's retained execution; never polls or resubmits a provider. */
+    fun inspectSavedTask(runId: String) {
+        val run = _agentRunsById.value[runId]?.takeIf { it.chatId == _chatRoom.value.id } ?: return
+        val message = _groupedMessages.value.assistantMessages.flatten().firstOrNull { it.currentRunId == runId }
+        val route = message?.timeline?.lastOrNull { it.gatewayRoute?.runId == runId }?.gatewayRoute
+        val recovery = message?.timeline?.lastOrNull { it.recovery?.generationId == runId }?.recovery
+        val guidance = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(null, run.terminalError.orEmpty())
+        _queuedJobInspection.value = buildString {
+            append("Task: ${run.status}\nModel: ${run.modelSnapshot}\n")
+            route?.let { append(it.explanation()).append('\n') }
+            run.terminalError?.let { append("\nStopped because: ").append(it).append('\n') }
+            guidance?.let { append("\n").append(it.explanation).append('\n') }
+            if (message == null) {
+                append("\nThe saved message is outside the currently loaded history.")
+            } else {
+                append("\nRetained tool entries: ").append(message.timeline.count { it.type == dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.TOOL })
+            }
+            recovery?.let { append("\nSaved recovery action: ").append(it.action.name.lowercase().replace('_', ' ')) }
+            run.gatewayJobId?.let { append("\nOriginal Gateway job: ").append(it) }
+            append("\n\nThis inspection did not execute or retry an operation.")
+        }
+    }
+
     fun checkQueuedJob(runId: String) {
         if (_agentRunsById.value[runId]?.chatId != _chatRoom.value.id) return
         viewModelScope.launch {

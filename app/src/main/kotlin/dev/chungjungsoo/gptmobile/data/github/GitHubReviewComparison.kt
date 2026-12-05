@@ -129,8 +129,8 @@ internal object GitHubReviewComparison {
         val selector = "(?:(?:the|my|our|this|selected)\\s+)?(?:repo(?:sitory)?['’]s\\s+)?(?:latest|newest|most recent)\\s+(?:open\\s+)?(?:pr|pull request)(?:\\s+branch)?\\b"
         val review = "(?:review|inspect|compare|analy[sz]e|audit|investigate|examine|assess)"
         return Regex("(?i)^$review\\s+$selector").containsMatchIn(text) ||
-            Regex("(?i)\\b(?:$review|analysis)\\b").containsMatchIn(text) &&
-            Regex("(?i)\\b(?:compared?\\s+(?:to|with|against)|compare.{1,180}?\\s+(?:to|with|against)|against|versus|vs\\.?)\\s+$selector").containsMatchIn(text)
+            Regex("(?i)\\b(?:$review|analysis|improvements?|upgrades?|recommendations?)\\b").containsMatchIn(text) &&
+            Regex("(?i)\\b(?:based\\s*(?:off|on)|compared?\\s+(?:to|with|against)|compare.{1,180}?\\s+(?:to|with|against)|against|versus|vs\\.?)\\s+$selector").containsMatchIn(text)
     }
 
     fun matches(task: String): Boolean {

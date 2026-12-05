@@ -2017,7 +2017,8 @@ class AgentRunner(
             },
             progress = { emit(AgentRunEvent.BatchProgress(it)) },
             dependencyPlan = dependencyPlan,
-            restoredCompleted = restoredCompleted
+            restoredCompleted = restoredCompleted,
+            contractRound = ToolContractRound(roundDefinitions, restoringBatch)
         ).map { deliveredResults[it.callId] ?: it }
         invalidatedAuthority.get()?.let { failure ->
             val deferred = deferredCalls.map { call -> completeTool(call, ToolFailureMetadata.authorityBlocked(call.callId, call.name, failure), invalidatedAuthority) }
@@ -3437,7 +3438,8 @@ class AgentRunner(
         completed: suspend (ProviderEvent.ToolCall, AgentToolResult) -> Unit,
         progress: suspend (ToolBatchProgress) -> Unit,
         dependencyPlan: List<ToolBatchNode>,
-        restoredCompleted: Map<String, AgentToolResult>
+        restoredCompleted: Map<String, AgentToolResult>,
+        contractRound: ToolContractRound
     ): List<AgentToolResult> {
         val intelligent = limits.githubTask ||
             limits.researchAcquisition ||
@@ -3449,7 +3451,7 @@ class AgentRunner(
             // Keep undispatched later chunks out of the cancellation race. The
             // dependency-aware scheduler below still owns one complete DAG.
             for (batch in calls.chunked(limits.maxToolCallsPerRound.coerceIn(1, 32))) {
-                val receipts = executeLegacyToolBatch(batch, tools, unknownOutcomes, invalidatedAuthority, restoredCompleted, completed)
+                val receipts = executeLegacyToolBatch(batch, tools, unknownOutcomes, invalidatedAuthority, restoredCompleted, completed, contractRound)
                 results += receipts
             }
             return results
@@ -3478,7 +3480,7 @@ class AgentRunner(
                     ToolReconciliationEvidence.blocked(call.callId, requireNotNull(unknownOutcomes[signature]))
                 } else {
                     invalidatedAuthority.get()?.let { ToolFailureMetadata.authorityBlocked(call.callId, call.name, it) }
-                        ?: executeBounded(call, tools[call.name]).also { if (ToolFailureMetadata.authorityCode(it) != null) invalidatedAuthority.compareAndSet(null, it) }
+                        ?: executeBounded(call, tools[call.name], contractRound).also { if (ToolFailureMetadata.authorityCode(it) != null) invalidatedAuthority.compareAndSet(null, it) }
                 }
                 val interaction = AgentToolCapability.USER_DECISION in tools[call.name]?.definition?.capabilities.orEmpty()
                 val result = if (interaction) dispatch().also { checkpoint?.complete(call, it) } else checkpoint?.execute(call, replayableRead = replayableRead(call, tools[call.name])) { dispatch() } ?: dispatch()
@@ -3498,7 +3500,8 @@ class AgentRunner(
         unknownOutcomes: MutableMap<String, JsonObject>,
         invalidatedAuthority: AtomicReference<AgentToolResult?>,
         restoredCompleted: Map<String, AgentToolResult>,
-        completed: suspend (ProviderEvent.ToolCall, AgentToolResult) -> Unit
+        completed: suspend (ProviderEvent.ToolCall, AgentToolResult) -> Unit,
+        contractRound: ToolContractRound
     ): List<AgentToolResult> {
         val semaphore = Semaphore(limits.maxConcurrentTools.coerceIn(1, 32))
         val perTool = calls.map { it.name }.distinct().associateWith { Semaphore(1) }
@@ -3524,7 +3527,7 @@ class AgentRunner(
                                                 ToolReconciliationEvidence.blocked(call.callId, requireNotNull(unknownOutcomes[signature]))
                                             } else {
                                                 invalidatedAuthority.get()?.let { ToolFailureMetadata.authorityBlocked(call.callId, call.name, it) }
-                                                    ?: executeBounded(call, tools[call.name])
+                                                    ?: executeBounded(call, tools[call.name], contractRound)
                                             }
                                             if (ToolFailureMetadata.authorityCode(result) != null) invalidatedAuthority.compareAndSet(null, result)
                                             // The observer already has the authorized full receipt.
@@ -3614,7 +3617,8 @@ class AgentRunner(
 
     private suspend fun executeBounded(
         call: ProviderEvent.ToolCall,
-        tool: AgentTool?
+        tool: AgentTool?,
+        contractRound: ToolContractRound
     ): AgentToolResult {
         if (tool == null) {
             return AgentToolResult(
@@ -3641,9 +3645,21 @@ class AgentRunner(
         } else {
             call.arguments
         }
+        val contractWire = call.contractWireIdentity()
+        val contractIdentity = ToolContractIdentity(
+            call.callId,
+            tool.definition,
+            contractRound.definition(call.name),
+            tool.definition,
+            tool.definition,
+            call.arguments,
+            arguments,
+            ToolContractIdentity.presentation(contractRound, contractWire),
+            contractWire
+        )
         if (!tool.managesExecutionBudget) {
             val errors = ToolArgumentValidator.errors(arguments, tool.definition.inputSchema)
-            if (errors.isNotEmpty()) return requireNotNull(kotlinx.coroutines.currentCoroutineContext()[ToolArgumentRepairScope]).budget.rejection(call.callId, tool.definition, call.arguments, errors, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog())
+            if (errors.isNotEmpty()) return contractIdentity.attach(requireNotNull(kotlinx.coroutines.currentCoroutineContext()[ToolArgumentRepairScope]).budget.rejection(call.callId, tool.definition, call.arguments, errors, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog()), executed = false)
         }
         val replayableRead = replayableRead(call.copy(arguments = arguments), tool)
         val phoneInterruption = PhoneIndexInterruption(call)
@@ -3652,13 +3668,14 @@ class AgentRunner(
             // A delegated child can have different data permissions. Capture only
             // this call's authorized receipt, never its private intermediate calls.
             val result = kotlinx.coroutines.withContext(
-                phoneInterruption + ToolReceiptObserver { observedCall, receipt ->
+                contractRound + ToolContractInvocation(call.callId, call.name, contractWire) + phoneInterruption + ToolReceiptObserver { observedCall, receipt ->
                     if (observedCall.callId == call.callId && observedCall.name == call.name && observedCall.arguments == arguments) {
                         observedReceipt = ToolFailureMetadata.receipt(AgentContractValidation.receipt(call.callId, receipt), call.name, replaySafe = replayableRead)
                         onToolResult?.invoke(call, receipt)
                     }
                 }
             ) {
+                if (contractIdentity.changed(tool.definition)) return@withContext contractIdentity.rejection()
                 if (!tool.managesExecutionBudget && limits.toolTimeoutMillis < Long.MAX_VALUE) {
                     withTimeoutOrNull(limits.toolTimeoutMillis) {
                         tool.execute(call.callId, arguments)
@@ -3673,6 +3690,7 @@ class AgentRunner(
                 }
             }
             val receipt = ToolFailureMetadata.receipt(AgentContractValidation.receipt(call.callId, result), call.name, replaySafe = replayableRead)
+                .let { if (tool.managesExecutionBudget) it else contractIdentity.attach(it) }
                 .let { if (limits.githubTask) ToolHandoffReceipt.identifySource(it) else it }
                 .let { if (arguments != call.arguments) ToolArgumentNormalization.retain(it, arguments, ToolArgumentNormalization.Kind.SCHEMA_CANONICALIZATION) else it }
             observedReceipt = receipt

@@ -165,14 +165,15 @@ def capability_inventory(runtime, tracker, principal=None, now=time.time, *, pag
     discovered_count = len(descriptors)
     # Bind continuations to the configured source and permissions even when two servers
     # report the same names and argument schemas. Configuration values stay local.
-    states = [(s, config_keys[s], source_health[s].get('authorized'), source_health[s].get('schemaKnown'),
-               source_health[s].get('connectionHealthy'), source_health[s].get('catalogRejected'),
-               source_health[s].get('executionTool'), source_health[s].get('executionAvailable'),
-               source_health[s].get('reasonCode')) for s in sorted(configured)]
+    # A successful tool call or a new liveness observation does not change the
+    # catalog. Keep those live facts out of the page identity, while every page
+    # still rechecks configuration, authorization and rejected source contracts.
+    states = [(s, config_keys[s], source_health[s].get('authorized'),
+               source_health[s].get('catalogRejected')) for s in sorted(configured)]
     fingerprint = hashlib.sha256(json.dumps([principal, states, discovery_error], separators=(',', ':')).encode())
     for _, _, stable, _, function, metadata, _ in descriptors:
         fingerprint.update(stable.encode())
-        fingerprint.update(json.dumps(metadata.get('outputSchema'), sort_keys=True).encode())
+        fingerprint.update(json.dumps({key: metadata.get(key) for key in ('server', 'tool', 'outputSchema')}, sort_keys=True).encode())
         fingerprint.update(hashlib.sha256(str(function.get('description') or '').encode()).digest())
     lineage = fingerprint.hexdigest()
     offset = 0
@@ -226,6 +227,8 @@ def capability_inventory(runtime, tracker, principal=None, now=time.time, *, pag
         'visibleCount': len(rows),
         'hasMore': has_more,
         'cursorLineage': lineage,
+        'cursorScope': 'SCHEMAS_SOURCE_AND_CURRENT_AUTHORITY',
+        'readinessObservedAt': observed_at,
         'reason': reason,
         'sources': source_rows,
         'tools': rows,

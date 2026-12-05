@@ -171,6 +171,32 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 },
                 style = MaterialTheme.typography.bodySmall
             )
+            var routeMenu by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { routeMenu = true }, enabled = state.profileUid != null, modifier = Modifier.testTag("github_gateway_execution_policy")) {
+                Text(state.profileSettings.gatewayExecutionPolicy.title)
+            }
+            DropdownMenu(routeMenu, { routeMenu = false }) {
+                dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.entries.forEach { policy ->
+                    DropdownMenuItem(text = { Text(policy.title) }, onClick = {
+                        routeMenu = false
+                        onSettings(state.profileSettings.copy(gatewayExecutionPolicy = policy))
+                    })
+                }
+            }
+            Text(state.profileSettings.gatewayExecutionPolicy.description, style = MaterialTheme.typography.bodySmall)
+            var answerMenu by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { answerMenu = true }, enabled = state.profileUid != null, modifier = Modifier.testTag("github_final_answer_policy")) {
+                Text(state.profileSettings.finalAnswerPolicy.title)
+            }
+            DropdownMenu(answerMenu, { answerMenu = false }) {
+                dev.chungjungsoo.gptmobile.data.github.FinalGitHubAnswerPolicy.entries.forEach { policy ->
+                    DropdownMenuItem(text = { Text(policy.title) }, onClick = {
+                        answerMenu = false
+                        onSettings(state.profileSettings.copy(finalAnswerPolicy = policy))
+                    })
+                }
+            }
+            Text(state.profileSettings.finalAnswerPolicy.description, style = MaterialTheme.typography.bodySmall)
             val inference = state.profiles.singleOrNull { it.enabled && it.uid == state.profileUid }
             val account = workspace.connection?.connectionUid
             val repository = workspace.selection?.fullName

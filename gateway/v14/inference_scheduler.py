@@ -9,6 +9,7 @@ from collections import deque
 from dataclasses import dataclass
 
 from v14.execution_binding import ExecutionBindingError
+from v14.inference_resources import MemoryObserver, admission, integer
 
 
 admission_context = contextvars.ContextVar('gateway_inference_admission', default=None)
@@ -23,6 +24,7 @@ class Ticket:
     byte_length: int
     tokens: int
     memory_bytes: int
+    memory_reservation: dict | None = None
     state: str = 'QUEUED'
 
 
@@ -57,24 +59,60 @@ class FairInferenceScheduler:
             return oldest
         return interactive[0]
 
-    def _memory_available(self, ticket):
-        if self.memory is None:
-            return True
-        observed = self.memory()
-        if not isinstance(observed, dict) or observed.get('origin') != 'MEASURED' or self.clock() - observed.get('observed_monotonic', 0) > 5:
-            return ticket.memory_bytes == 0 and not self.active
-        available, reserve = observed.get('available_bytes'), observed.get('reserve_bytes', 0)
-        if type(available) is not int or type(reserve) is not int or min(available, reserve) < 0:
-            return False
-        active = sum(value.memory_bytes for value in self.active.values())
-        return ticket.memory_bytes + active + reserve <= available
+    def _observation(self):
+        try:
+            observed = self.memory() if self.memory else None
+        except Exception:
+            observed = None
+        if not isinstance(observed, dict):
+            return {'host': {}, 'backend': {}}
+        # Existing host observers can retain their public callable contract.
+        return observed if 'host' in observed else {'host': observed, 'backend': {}}
 
-    def acquire(self, mode, *, byte_length=0, tokens=0, memory_bytes=0, timeout=20,
+    def _measured(self, value):
+        if not isinstance(value, dict) or value.get('origin') != 'MEASURED':
+            return False
+        stamp = value.get('observed_monotonic')
+        return (type(stamp) in {int, float} and 0 <= self.clock() - stamp <= 5
+                and integer(value.get('available_bytes')) and integer(value.get('reserve_bytes', 0)))
+
+    def _memory_available(self, ticket):
+        if self.memory is None and ticket.memory_reservation is None:
+            return True  # Standalone scheduler callers, not the production adapter.
+        observed = self._observation()
+        host, backend = observed.get('host', {}), observed.get('backend', {})
+        measured_host = self._measured(host)
+        active = list(self.active.values())
+        if measured_host:
+            required = ticket.memory_bytes + sum(value.memory_bytes for value in active)
+            if required + host.get('reserve_bytes', 0) > host['available_bytes']:
+                return False
+        elif active:
+            return False
+        reservations = [value.memory_reservation or {} for value in active] + [ticket.memory_reservation or {}]
+        if any(value.get('backend_origin') != 'QUALIFIED_RUNTIME_MEASUREMENT' or not integer(value.get('backend_bytes')) for value in reservations):
+            return not active  # Unknown KV/device allocation never licenses overlap.
+        current = reservations[-1]
+        if current.get('memory_domain') == 'HOST' and measured_host:
+            if any(value.get('memory_domain') != 'HOST' for value in reservations):
+                return not active
+            required = sum(value['backend_bytes'] for value in reservations) + ticket.memory_bytes + sum(value.memory_bytes for value in active)
+            return required + host.get('reserve_bytes', 0) <= host['available_bytes']
+        matching = ('backend_endpoint_identity', 'requested_model_id', 'profile_digest')
+        if (current.get('memory_domain') != 'DEVICE' or not self._measured(backend)
+                or any(backend.get(key) != current.get(key) or current.get(key) is None for key in matching)
+                or any(any(value.get(key) != current.get(key) for key in matching) for value in reservations)):
+            return not active
+        return sum(value['backend_bytes'] for value in reservations) + backend.get('reserve_bytes', 0) <= backend['available_bytes']
+
+    def acquire(self, mode, *, byte_length=0, tokens=0, memory_bytes=0, memory_reservation=None, timeout=20,
                 cancelled=lambda: False, progress=lambda value: None, validate=lambda: None):
         lane = 'background' if str(mode).lower() in {'background', 'long', 'review'} else 'interactive'
         if any(type(value) is not int or value < 0 for value in (byte_length, tokens, memory_bytes)):
             raise ValueError('Invalid inference reservation')
-        ticket = Ticket(uuid.uuid4().hex, lane, self.clock(), byte_length, tokens, memory_bytes)
+        if memory_reservation is not None and (not isinstance(memory_reservation, dict) or memory_reservation.get('host_bytes') != memory_bytes):
+            raise ValueError('Invalid inference memory reservation')
+        ticket = Ticket(uuid.uuid4().hex, lane, self.clock(), byte_length, tokens, memory_bytes, memory_reservation)
         deadline = ticket.created + timeout
         with self.condition:
             queued = list(self.queues['interactive']) + list(self.queues['background'])
@@ -102,7 +140,9 @@ class FairInferenceScheduler:
                         raise InterruptedError('Inference cancelled while queued; no model request was sent')
                     if self.clock() >= deadline:
                         raise TimeoutError('The selected backend inference queue deadline expired')
-                    if len(self.active) < self.slots and self._next() is ticket and self._memory_available(ticket):
+                    slot_ready = len(self.active) < self.slots and self._next() is ticket
+                    memory_ready = self._memory_available(ticket) if slot_ready else False
+                    if slot_ready and memory_ready:
                         self.queues[lane].popleft()
                         ticket.state = 'PREFLIGHT'
                         self.active[ticket.id] = ticket
@@ -110,7 +150,8 @@ class FairInferenceScheduler:
                         break
                     if self.clock() - last_progress >= 1:
                         progress({'phase': 'model_queue', 'state': 'QUEUED', 'lane': lane,
-                                  'queue_ms': int((self.clock() - ticket.created) * 1000), 'active_slots': len(self.active)})
+                                  'queue_ms': int((self.clock() - ticket.created) * 1000), 'active_slots': len(self.active),
+                                  'queue_reason': 'memory_capacity' if slot_ready and not memory_ready else 'model_capacity'})
                         last_progress = self.clock()
                     self.condition.wait(.05)
             except BaseException:
@@ -135,6 +176,28 @@ class FairInferenceScheduler:
             if ticket.id in self.active:
                 ticket.state = state
 
+    def reserve(self, ticket, reservation):
+        """Fence changed physical payloads against the same held model lease."""
+        if not isinstance(reservation, dict) or not integer(reservation.get('host_bytes')):
+            raise ValueError('Invalid physical memory reservation')
+        with self.condition:
+            if ticket.id not in self.active:
+                raise ExecutionBindingError('INFERENCE_LEASE_UNAVAILABLE', 'The model admission lease is no longer active.')
+            prior_bytes, prior = ticket.memory_bytes, ticket.memory_reservation
+            self.active.pop(ticket.id)
+            ticket.memory_bytes, ticket.memory_reservation = reservation['host_bytes'], reservation
+            try:
+                if not self._memory_available(ticket):
+                    error = ExecutionBindingError('INFERENCE_MEMORY_PRESSURE',
+                        'The physical request no longer fits the observed memory reservation. Retry when capacity is available.', 429)
+                    error.retryable = True
+                    raise error
+            except BaseException:
+                ticket.memory_bytes, ticket.memory_reservation = prior_bytes, prior
+                raise
+            finally:
+                self.active[ticket.id] = ticket
+
     def release(self, ticket):
         with self.condition:
             if self.active.pop(ticket.id, None) is not None:
@@ -145,12 +208,23 @@ class FairInferenceScheduler:
     def snapshot(self):
         with self.condition:
             queued = list(self.queues['interactive']) + list(self.queues['background'])
+            observed = self._observation()
+            host, backend = self._measured(observed.get('host')), self._measured(observed.get('backend'))
+            memory_status = 'HOST_' + ('MEASURED' if host else 'UNKNOWN') + '_BACKEND_' + ('MEASURED' if backend else 'UNKNOWN')
+            allocations = [value.memory_reservation or {} for value in self.active.values()]
             return {'schema_version': 1, 'qualified_slots': self.slots, 'active': len(self.active),
                     'queued': len(queued), 'queued_bytes': sum(value.byte_length for value in queued),
                     'queued_tokens': sum(value.tokens for value in queued),
                     'active_states': [value.state for value in self.active.values()],
                     'completed': self.completed, 'cancelled_before_dispatch': self.cancelled,
-                    'rejected': self.rejected, 'memory_observation': 'AVAILABLE' if self.memory else 'NOT_MEASURED',
+                    'rejected': self.rejected, 'memory_observation': memory_status,
+                    'memory': {'host_status': 'MEASURED' if host else 'UNKNOWN', 'backend_status': 'MEASURED' if backend else 'UNKNOWN',
+                               'host_available_bytes': observed['host']['available_bytes'] if host else None,
+                               'host_reserve_bytes': observed['host'].get('reserve_bytes', 0) if host else None,
+                               'active_host_reserved_bytes': sum(value.memory_bytes for value in self.active.values()),
+                               'active_backend_reserved_bytes': (sum(value['backend_bytes'] for value in allocations)
+                                    if all(integer(value.get('backend_bytes')) for value in allocations) else None),
+                               'unknown_backend_policy': 'SERIAL'},
                     'preemption_supported': False}
 
 
@@ -160,13 +234,18 @@ def install_scheduler(runtime):
         return existing
     requested = max(1, int(getattr(runtime, 'LLAMA_SLOT_COUNT', 1)))
     qualified = max(1, min(8, int(getattr(runtime, 'GATEWAY_QUALIFIED_LOCAL_SLOTS', 1))))
-    scheduler = FairInferenceScheduler(min(requested, qualified), memory=getattr(runtime, 'inference_memory_snapshot', None))
+    observer = getattr(runtime, 'inference_memory_snapshot', None)
+    if not callable(observer):
+        observer = runtime.inference_memory_snapshot = MemoryObserver(runtime)
+    scheduler = FairInferenceScheduler(min(requested, qualified), memory=observer)
     runtime.selected_model_scheduler = scheduler
     if not callable(getattr(runtime, '_acquire_llama_model_gate', None)):
         return scheduler
     local = threading.local()
     def acquire(mode, cancel_event=None, hard_cancel_event=None, progress_callback=None, round_number=None):
         metadata = admission_context.get() or {}
+        if not isinstance(metadata.get('memory_reservation'), dict):
+            metadata = admission(runtime, metadata.get('byte_length', 0), metadata.get('tokens', 0))
         invocation = bound_invocation.get()
         timeout = getattr(runtime, 'LLAMA_LONG_MODEL_QUEUE_TIMEOUT_SECONDS', 45) if mode == 'long' else getattr(runtime, 'LLAMA_MODEL_QUEUE_TIMEOUT_SECONDS', 20)
         from v14.actions import current_gateway_job_id
@@ -178,9 +257,9 @@ def install_scheduler(runtime):
         cancelled = lambda: any(signal is not None and signal.is_set() for signal in (cancel_event, hard_cancel_event))
         def progress(event):
             if progress_callback:
-                progress_callback(dict(event, event='model_queue_wait', status='running', scheduling_state='queued', queue_reason='model_capacity', round=round_number))
+                progress_callback(dict(event, event='model_queue_wait', status='running', scheduling_state='queued', round=round_number))
         ticket = scheduler.acquire(mode, byte_length=metadata.get('byte_length', 0), tokens=metadata.get('tokens', 0),
-                                   memory_bytes=metadata.get('memory_bytes', 0), timeout=timeout, cancelled=cancelled,
+                                   memory_bytes=metadata['memory_bytes'], memory_reservation=metadata['memory_reservation'], timeout=timeout, cancelled=cancelled,
                                    progress=progress, validate=(invocation.validate_queue if invocation else lambda: None))
         local.ticket = ticket
         try:

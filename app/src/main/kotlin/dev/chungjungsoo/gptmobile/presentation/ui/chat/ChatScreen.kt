@@ -476,7 +476,7 @@ private fun ChatScreenContent(
     val attachmentNotice by chatViewModel.attachmentNotice.collectAsStateWithLifecycle()
     val queuedJobInspection by chatViewModel.queuedJobInspection.collectAsStateWithLifecycle()
     queuedJobInspection?.let { result ->
-        dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog(onDismissRequest = chatViewModel::dismissQueuedJobInspection, title = { Text("Saved queued job") }, text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(result) } }, confirmButton = { TextButton(onClick = chatViewModel::dismissQueuedJobInspection) { Text("Close") } })
+        dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog(onDismissRequest = chatViewModel::dismissQueuedJobInspection, title = { Text("Saved task details") }, text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(result) } }, confirmButton = { TextButton(onClick = chatViewModel::dismissQueuedJobInspection) { Text("Close") } })
     }
     val needsLocalNetworkAccess by chatViewModel.needsLocalNetworkAccess.collectAsStateWithLifecycle()
     val appEnabledPlatforms by chatViewModel.enabledPlatformsInApp.collectAsStateWithLifecycle()
@@ -1187,6 +1187,7 @@ private fun ChatScreenContent(
                             onRegenerateWithSelectedPrimary = chatViewModel::regenerateWithSelectedPrimary,
                             onCheckCombinedQueuedJob = chatViewModel::checkCombinedQueuedJob,
                             onCheckQueuedRun = chatViewModel::checkQueuedJob,
+                            onInspectSavedTask = chatViewModel::inspectSavedTask,
                             onUseCombinedReply = chatViewModel::useCombinedReply,
                             onInspectContext = onInspectContext?.let { inspect ->
                                 { run -> inspect(chatRoom.id, run) }
@@ -1825,6 +1826,7 @@ private fun ChatCombinedFailuresDialog(
             canContinue = chatViewModel.canCombineAvailable(failureTurn),
             onExclude = chatViewModel::excludeCombinedFailureForTurn,
             onCheckQueuedJob = chatViewModel::checkQueuedJob,
+            onInspectSavedTask = chatViewModel::inspectSavedTask,
             recoveryStates = reasoningRecoveries,
             billingProfiles = combinedFailures.mapNotNull { it.profileUid.takeIf { uid -> chatViewModel.billingUrlForProfile(uid) != null } }.toSet(),
             onChangeSettings = onProfileSettings,
@@ -1955,6 +1957,7 @@ internal fun ChatMessagePair(
     onRegenerateWithSelectedPrimary: (Int) -> Unit = {},
     onCheckCombinedQueuedJob: (Int) -> Unit = {},
     onCheckQueuedRun: (String) -> Unit = {},
+    onInspectSavedTask: (String) -> Unit = {},
     onUseCombinedReply: (Int, String) -> Unit = { _, _ -> },
     onInspectContext: ((String) -> Unit)? = null,
     onFavoriteClick: (Int, Int) -> Unit,
@@ -2511,7 +2514,9 @@ internal fun ChatMessagePair(
                                     onRecheck = { onRecheckReasoning(messageIndex, displayPlatformIndex) },
                                     onSwitchToAuto = { onSwitchToAuto(selectedPlatformUid) },
                                     onRetry = { onRetry(messageIndex, displayPlatformIndex) },
-                                    enabled = isIdle && canUseChat
+                                    enabled = isIdle && canUseChat,
+                                    failureDetail = error,
+                                    onInspectCheckpoint = selectedRunId?.let { id -> { onInspectSavedTask(id) } }
                                 )
                             }
                         }

@@ -1106,6 +1106,44 @@ internal class GitHubEvidenceBook(
         return GitHubChecklistBudget.checkpoint(receipts, current, fixtureCalls, contract, retained, verificationReport ?: diagnostic())
     }
 
+    /** One automatic attempt per frozen input/profile; an explicit retry is fenced by its user-message key. */
+    suspend fun reserveFinalExplanation(inputDigest: String, expectedEpoch: Long, expectedReceiptIds: Set<String>, explicitRetryKey: String? = null): Pair<Boolean, JsonObject> = mutex.withLock {
+        require(inputDigest.matches(Regex("[a-f0-9]{64}")))
+        if (epoch != expectedEpoch || records.keys != expectedReceiptIds) return@withLock false to buildJsonObject { put("status", "EVIDENCE_CHANGED") }
+        val receiptSet = digest(expectedReceiptIds.sorted().joinToString("\n"))
+        val profile = inferenceProfile?.let { "${it.uid}|${it.compatibleType}|${it.apiUrl}|${it.model}" }.orEmpty()
+        val identity = digest("$binding|$inputDigest|$epoch|$receiptSet|$profile|${authorizationDigest.orEmpty()}")
+        val previous = load("final_explanation_current_" + digest(binding).take(24))
+        val retry = explicitRetryKey?.takeIf(String::isNotBlank)?.let(::digest)
+        if (previous?.get("identity") == JsonPrimitive(identity) && previous["binding"] == JsonPrimitive(binding)) {
+            val failed = previous["status"] in setOf(JsonPrimitive("STARTED"), JsonPrimitive("INVALID_RESPONSE"))
+            if (!failed || retry == null || previous["retry_key_sha256"] == JsonPrimitive(retry)) return@withLock false to previous
+        }
+        val record = buildJsonObject {
+            put("schema", "github.final-explanation-checkpoint.v1")
+            put("binding", binding)
+            put("identity", identity)
+            put("input_sha256", inputDigest)
+            put("epoch", epoch)
+            put("receipt_set_digest", receiptSet)
+            put("status", "STARTED")
+            retry?.let { put("retry_key_sha256", it) }
+        }
+        saveCurrent("final_explanation", record)
+        true to record
+    }
+
+    /** The checkpoint contains presentation only; it never enters the receipt/acceptance store. */
+    suspend fun finishFinalExplanation(reservation: JsonObject, result: JsonObject, expectedEpoch: Long, expectedReceiptIds: Set<String>): Boolean = mutex.withLock {
+        if (epoch != expectedEpoch || records.keys != expectedReceiptIds) return@withLock false
+        val previous = load("final_explanation_current_" + digest(binding).take(24))
+        if (previous != reservation || reservation["binding"] != JsonPrimitive(binding) || reservation["status"] != JsonPrimitive("STARTED")) return@withLock false
+        require(result.keys.all { it in setOf("status", "raw", "raw_sha256", "invocation_id", "reported_model_id") })
+        require(result.toString().toByteArray().size <= GitHubFinalExplanation.MAXIMUM_OUTPUT_BYTES * 2 + 1024)
+        saveCurrent("final_explanation", JsonObject(reservation + result))
+        true
+    }
+
     /** One bounded delivery snapshot, separate from immutable operation receipts and their verdict. */
     suspend fun retainAnswerIfCurrent(
         text: String,

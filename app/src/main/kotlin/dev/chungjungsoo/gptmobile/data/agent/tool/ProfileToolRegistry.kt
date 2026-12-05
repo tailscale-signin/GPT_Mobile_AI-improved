@@ -6,7 +6,6 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
 import dev.chungjungsoo.gptmobile.data.security.EncryptedChatDatabase
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -21,12 +20,14 @@ import kotlinx.serialization.json.Json
 class ProfileToolRegistry internal constructor(private val helper: SupportSQLiteOpenHelper, private val recovery: SupportSQLiteOpenHelper? = null) {
     @Inject constructor(@ApplicationContext context: Context) : this(open(context, encryptedFactory(context)), open(context, encryptedFactory(context), "profile-tool-recovery.db"))
 
-    private class RefreshSlot {
-        val mutex = Mutex()
-        val serial = AtomicLong()
-        var completed: ProfileInventoryKey? = null
-    }
-    private val locks = Array(32) { RefreshSlot() }
+    private val discovery = ProfileDiscoveryCoordinator<ProfileInventoryKey>(classify = { failure ->
+        val presentation = mcpFailurePresentation(failure, McpConnectionHealth())
+        ProfileDiscoveryFailurePolicy(
+            presentation.errorCode ?: "PROFILE_CATALOG_DISCOVERY_FAILED",
+            presentation.retryable != false,
+            (failure as? McpBackoffException)?.retryAtMs
+        )
+    })
     private val mutation = Mutex()
     private val profileLifetimes = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
@@ -72,21 +73,31 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
     ): ProfileInventory {
         val lifetime = profileLifetimes.computeIfAbsent(key.profile) { Any() }
         val requestedAt = System.currentTimeMillis()
-        val slot = locks[(key.hashCode() and Int.MAX_VALUE) % locks.size]
-        val ticket = slot.serial.get()
-        return slot.mutex.withLock {
+        suspend fun requireCurrent() {
+            check(profileLifetimes[key.profile] === lifetime && current() && profileLifetimes[key.profile] === lifetime) { "Profile inventory authority changed" }
+        }
+        requireCurrent()
+        return discovery.refresh(key, force) { coalesced ->
+            requireCurrent()
             val previous = read(key)
+            requireCurrent()
             if (previous != null && !previous.recovered) {
-                if (ticket != slot.serial.get() && slot.completed == key || !force && !autoUpdate && previous.observedAt > 0 && previous.checkedAt >= 0) return@withLock previous
+                if (coalesced && previous.checkedAt >= requestedAt || !force && !autoUpdate && previous.observedAt > 0 && previous.checkedAt >= 0) return@refresh previous
                 if (!force && previous.fresh(requestedAt)) {
-                    if (previous.providerVersion == null || probeVersion == null || requestedAt - previous.checkedAt in 0 until 15 * 60_000L) return@withLock previous
+                    if (previous.providerVersion == null || probeVersion == null || requestedAt - previous.checkedAt in 0 until 15 * 60_000L) return@refresh previous
                     val version = probeVersion()
+                    requireCurrent()
                     if (version == previous.providerVersion) {
-                        io { db -> db.execSQL("UPDATE snapshot SET checked=? WHERE profile=? AND source=? AND authority=? AND observed=?", arrayOf<Any>(requestedAt, key.profile, key.source, key.authority, previous.observedAt)) }
-                        return@withLock previous.copy(checkedAt = requestedAt)
+                        mutation.withLock {
+                            requireCurrent()
+                            io { db -> db.execSQL("UPDATE snapshot SET checked=? WHERE profile=? AND source=? AND authority=? AND observed=?", arrayOf<Any>(requestedAt, key.profile, key.source, key.authority, previous.observedAt)) }
+                        }
+                        requireCurrent()
+                        return@refresh previous.copy(checkedAt = requestedAt)
                     }
                 }
             }
+            requireCurrent()
             val tools = discover().groupBy { it.name }.values.map { group ->
                 require(group.all { it == group.first() }) { "Conflicting tool definitions" }
                 group.first().also { it.validate() }
@@ -95,13 +106,10 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
             val observed = System.currentTimeMillis()
             val version = providerVersion()
             val saved = mutation.withLock {
-                check(profileLifetimes[key.profile] === lifetime && current()) { "Profile inventory authority changed" }
+                requireCurrent()
                 inventoryMetadata { publish(key, tools, observed, version) } != null
             }
-            if (saved) {
-                slot.completed = key
-                slot.serial.incrementAndGet()
-            }
+            requireCurrent()
             ProfileInventory(tools, observed, providerVersion = version, persisted = saved)
         }
     }
@@ -272,6 +280,7 @@ class ProfileToolRegistry internal constructor(private val helper: SupportSQLite
 
     internal suspend fun forget(profile: String) = mutation.withLock {
         profileLifetimes.remove(profile)
+        discovery.forget { it.profile == profile }
         synchronized(recoveryAttempts) { recoveryAttempts.keys.removeAll { it.profile == profile } }
         withContext(Dispatchers.IO) {
             var failure: Exception? = null

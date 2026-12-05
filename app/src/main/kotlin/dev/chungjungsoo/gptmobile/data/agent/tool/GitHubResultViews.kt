@@ -422,6 +422,8 @@ internal class GitHubResultViews(
             executionReceipt = JsonObject(
                 sourceIdentity(entry) + savedViewDiagnostics(scope, cursor, entry.operation, true, false, entry.sourceSha256) + buildJsonObject {
                     put("saved_view_body_bytes", page.toString().encodeToByteArray().size)
+                    // Bind the native page separately from later replay/control annotations.
+                    put("saved_view_body_sha256", GitHubRepositoryStateStore.digest(page.toString()))
                     if (entry.originalError) entry.originalErrorCode?.let { put("saved_view_original_error_code", it) }
                     if (context.isNotEmpty()) put("saved_view_selectors_hash", selectorsHash(cursor, context))
                 }

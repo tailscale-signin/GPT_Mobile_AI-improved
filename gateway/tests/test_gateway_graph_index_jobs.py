@@ -14,6 +14,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.code_graph.engine import GraphStore
 from v14.code_graph.index_jobs import GraphIndexJobs
+from v14.code_graph.index_errors import IndexFailure
 from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
 from v14.github_api_governor import GitHubApiRateWait
@@ -79,6 +80,47 @@ class IndexJobTests(unittest.TestCase):
         self.assertIsNotNone(job)
         self.jobs._step(job)
         return self.jobs.status('principal', self.request)
+
+    def test_durable_priority_paths_survive_restart_and_are_identity_bound(self):
+        self.enqueue(paths=['gateway/v14/health.py'])
+        self.enqueue(request_id='second-focus', paths=['gateway/v14/jobs.py'])
+        with self.assertRaises(ValueError):
+            self.enqueue(paths=['different.py'])
+        restored = GraphIndexJobs(self.service, now=lambda: self.clock)
+        claimed = restored._take()
+        self.assertEqual(['gateway/v14/jobs.py', 'gateway/v14/health.py'], claimed['request']['paths'])
+        original = self.service.execute
+        observed = []
+        def execute(principal, request, **kwargs):
+            observed.append(request.get('paths'))
+            return original(principal, request, **kwargs)
+        self.service.execute = execute
+        restored._step(claimed)
+        self.assertEqual([claimed['request']['paths']] * 2, observed)
+        restored.close()
+
+    def test_changed_cursor_reconciles_without_reset_and_repeated_stall_is_bounded(self):
+        self.enqueue()
+        for attempt in range(1, 5):
+            claimed = self.jobs._take()
+            self.jobs._failure(claimed, IndexFailure('INDEX_CURSOR_CHANGED', cursor='private-cursor'))
+            saved = self.jobs.status('principal', self.request)
+            self.assertEqual('QUEUED' if attempt <= 3 else 'FAILED', saved['state'])
+            self.assertEqual('INDEX_CURSOR_CHANGED', saved['failure']['code'])
+            self.assertEqual('a' * 40, saved['failure']['commit_sha'])
+            self.assertNotIn('private-cursor', json.dumps(saved))
+            self.clock += 6
+        self.assertEqual(0, self.batches)
+        self.assertIsNone(self.jobs._take())
+
+    def test_storage_capacity_failure_is_typed_and_never_blindly_retried(self):
+        self.enqueue()
+        self.jobs._failure(self.jobs._take(), IndexFailure('INDEX_STORAGE_CAPACITY'))
+        saved = self.jobs.status('principal', self.request)
+        self.assertEqual('FAILED', saved['state'])
+        self.assertEqual('index_storage', saved['failure']['stage'])
+        self.assertFalse(saved['failure']['retryable'])
+        self.assertIsNone(self.jobs._take())
 
     def test_saved_acceptance_and_continuation_survive_observer_disconnection(self):
         ack = self.enqueue()

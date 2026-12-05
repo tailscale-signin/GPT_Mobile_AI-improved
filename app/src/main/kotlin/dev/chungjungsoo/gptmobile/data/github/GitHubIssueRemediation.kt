@@ -448,6 +448,20 @@ internal object GitHubIssueRemediation {
             put("issue_cohort_digest", cohortDigest)
             put("issue_acceptance", mapping)
             put("issue_verification_attempted", acceptance != null || claimsCovered || prior?.get("issue_verification_attempted") == JsonPrimitive(true))
+            put(
+                "repair_verification",
+                GitHubRepairVerificationLedger.snapshot(
+                    issue,
+                    repository,
+                    revisions.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                    if (context.closureOnly) GitHubAcceptanceLedger.State.NOT_TESTED else change.state,
+                    if (context.closureOnly) GitHubAcceptanceLedger.State.NOT_TESTED else tests.state,
+                    closure.state,
+                    receipts.values.filter(::good),
+                    GitHubRuntimeIdentity.current(),
+                    now
+                )
+            )
             if (!context.closureOnly) put("diagnosis_proof", buildJsonObject { if (diagnosis.state == GitHubAcceptanceLedger.State.PASS) diagnosisIds.forEach { put(it, diagnosisDigest(receipts.getValue(it))) } })
             put(
                 "issue_phases",

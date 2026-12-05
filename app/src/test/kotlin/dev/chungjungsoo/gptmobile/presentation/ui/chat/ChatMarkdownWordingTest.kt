@@ -56,16 +56,18 @@ class ChatMarkdownWordingTest {
         compose.waitUntil(5000) { colours().none { it == Color.Red || it == Color.Blue } }
     }
 
-    @Test fun restoredMixedHistoryColoursOnlyTheVerifiedGatewayText() {
+    @Test fun restoredMixedHistoryColoursOnlyVerifiedGatewayModelText() {
         val legacyText = "Legacy remote response."
         val gatewayText = "Verified gateway response."
         val directText = "Direct remote response."
         val unknownText = "Unattributed saved response."
+        val reportText = "The app prepared this verified report."
         val legacy = ResponseSource(ResponseTransport.GATEWAY, profileUid = "same-profile")
         val saved = listOf(
             AssistantTimelineItem(AssistantTimelineItemType.NOTICE, "Earlier gateway progress.", responseSource = legacy.copy(gatewayVerified = true)),
             AssistantTimelineItem(AssistantTimelineItemType.TEXT, legacyText, responseSource = legacy),
-            AssistantTimelineItem(AssistantTimelineItemType.TEXT, gatewayText, responseSource = legacy.copy(gatewayVerified = true)),
+            AssistantTimelineItem(AssistantTimelineItemType.TEXT, gatewayText, responseSource = legacy.copy(gatewayVerified = true), outputLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT, "invocation")),
+            AssistantTimelineItem(AssistantTimelineItemType.TEXT, reportText, responseSource = legacy.copy(gatewayVerified = true), outputLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)),
             AssistantTimelineItem(AssistantTimelineItemType.TEXT, directText, responseSource = ResponseSource(ResponseTransport.DIRECT, profileUid = "same-profile")),
             AssistantTimelineItem(AssistantTimelineItemType.TEXT, unknownText)
         )
@@ -108,17 +110,20 @@ class ChatMarkdownWordingTest {
                 }
             }.toSet()
         }
-        fun ordinaryTextRetainsItsColour(): Boolean = listOf(legacyText, directText, unknownText).all { colours(it) == setOf(ordinary) }
+        fun ordinaryTextRetainsItsColour(): Boolean = listOf(legacyText, directText, unknownText, reportText).filter { text -> timeline.any { it.content == text } }.all { colours(it) == setOf(ordinary) }
         compose.waitUntil(5000) {
             ordinaryTextRetainsItsColour() && colours(gatewayText) == setOf(ResponseSourceAppearance.gatewayForeground(accent, surface))
         }
-        compose.onNodeWithText("Gateway").assertExists()
+        compose.onNodeWithText("Mixed response · Gateway used").assertExists()
         compose.runOnIdle { accent = Color(0xff006a60) }
         compose.waitUntil(5000) {
             ordinaryTextRetainsItsColour() && colours(gatewayText) == setOf(ResponseSourceAppearance.gatewayForeground(accent, surface))
         }
         compose.runOnIdle { timeline = timeline.filterNot { it.content == gatewayText } }
         compose.waitUntil(5000) { ordinaryTextRetainsItsColour() }
-        compose.onNodeWithText("Gateway").assertDoesNotExist()
+        compose.onNodeWithText("Mixed response · Gateway used").assertExists()
+        compose.runOnIdle { timeline = timeline.filterNot { it.responseSource?.gatewayVerified == true } }
+        compose.waitUntil(5000) { ordinaryTextRetainsItsColour() }
+        compose.onNodeWithText("Gateway used", substring = true).assertDoesNotExist()
     }
 }

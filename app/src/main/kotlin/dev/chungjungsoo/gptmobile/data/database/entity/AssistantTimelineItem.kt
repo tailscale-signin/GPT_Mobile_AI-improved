@@ -56,9 +56,14 @@ data class AssistantTimelineItem(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val responseSource: ResponseSource? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val gatewayRoute: dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val progressSequence: Long? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val outputLineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage? = null,
+    // Replayed bytes keep their observed authorship without claiming a new model invocation.
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val retainedOutputLineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val privacyProtection: dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectionReceipt? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
@@ -100,12 +105,12 @@ internal fun rebuildAssistantTimelineForEdit(
 internal fun List<AssistantTimelineItem>.appendChronologicalText(text: String): List<AssistantTimelineItem> {
     if (text.isEmpty()) return this
     val last = lastOrNull()
-    return if (last?.type == AssistantTimelineItemType.TEXT && last.toolSequence == null) {
-        // This helper appends unowned application text; it cannot inherit the
-        // provider attribution of the preceding fragment.
-        dropLast(1) + last.copy(content = last.content + text, outputLineage = null)
+    return if (last?.type == AssistantTimelineItemType.TEXT && last.toolSequence == null && last.outputLineage?.origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT) {
+        // Application text can share transport participation, never model authorship.
+        dropLast(1) + last.copy(content = last.content + text)
     } else {
-        this + AssistantTimelineItem(AssistantTimelineItemType.TEXT, content = text, responseSource = lastOrNull { it.generation?.responseSource != null }?.generation?.responseSource)
+        val participant = lastOrNull { it.generation?.responseSource != null || it.responseSource != null }?.let { it.generation?.responseSource ?: it.responseSource }
+        this + AssistantTimelineItem(AssistantTimelineItemType.TEXT, content = text, responseSource = participant, outputLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT))
     }
 }
 

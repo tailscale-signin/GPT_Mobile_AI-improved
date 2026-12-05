@@ -314,4 +314,32 @@ class GitHubChecklistScheduleTest {
         assertNull(GitHubChecklistSchedule.current(plan, mapOf("same-id" to json("""{"success":true}"""))))
         assertFalse(plan.getValue("candidates").jsonArray.isEmpty())
     }
+
+    @Test fun nineSchemaLookupsCannotStarveTheFirstAuthorizedInventoryPage() {
+        val receipts = linkedMapOf("read" to json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"resolve"}}"""))
+        repeat(9) { index ->
+            receipts["schema-$index"] = json("""{"trusted":true,"success":true,"tool":"discover_available_tools","arguments":{"names":["github_pr"],"action":"schema_$index"}}""")
+        }
+        val catalog = ProviderEvent.ToolCall("first-catalog", discovery.name, json("{}"))
+        val plan = GitHubChecklistSchedule.select(listOf(context, discovery), listOf(context, discovery), receipts, listOf(call()), null, catalog, true)
+        assertEquals(catalog, plan.next)
+        assertEquals(JsonPrimitive("FIRST_CATALOG_PAGE"), plan.snapshot["selection_reason"])
+        val reserve = GitHubChecklistSchedule.select(listOf(context, discovery), listOf(context, discovery), receipts, listOf(call()), null, catalog, false)
+        assertNull(reserve.next)
+    }
+
+    @Test fun exactIssuedPagePrecedesFreshMetadataAndReconstructsTheSameQueue() {
+        val release = GitHubOperationTool.definition("github_release")
+        val page = ProviderEvent.ToolCall("tags-two", release.name, json("""{"action":"tags","page":2,"per_page":10}"""))
+        val issuer = json("""{"trusted":true,"success":true,"tool":"github_release","arguments":{"action":"tags","page":1,"per_page":10},"result":{"continuation_call":{"tool":"github_release","arguments":${page.arguments}},"local_page_complete":true}}""")
+        val receipts = mapOf("tags-one" to issuer)
+        fun plan(rows: Map<String, JsonObject>) = GitHubChecklistSchedule.select(listOf(context, release), listOf(context, release), rows, listOf(call(), page), call(), null, true)
+        val first = plan(receipts)
+        assertEquals(page, first.next)
+        assertEquals(JsonPrimitive("ISSUED_PENDING_PAGE"), first.snapshot["selection_reason"])
+        val restored = plan(Json.parseToJsonElement(JsonObject(receipts).toString()).jsonObject.mapValues { it.value.jsonObject })
+        assertEquals(first.next, restored.next)
+        assertEquals(first.snapshot["pending_queue_sha256"], restored.snapshot["pending_queue_sha256"])
+        assertEquals(JsonPrimitive(1), first.snapshot["pending_ready_count"])
+    }
 }

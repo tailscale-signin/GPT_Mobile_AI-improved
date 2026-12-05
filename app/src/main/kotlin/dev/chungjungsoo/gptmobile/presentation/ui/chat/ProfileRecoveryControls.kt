@@ -23,12 +23,15 @@ internal enum class ProfileRecoveryKind {
     MODEL,
     REASONING,
     BILLING,
-    SETTINGS;
+    SETTINGS,
+    CHECKPOINT;
 
     val requiresModelRecheck: Boolean get() = this == MODEL || this == REASONING
 }
 
 internal fun profileRecoveryKind(category: String, details: String): ProfileRecoveryKind = when {
+    dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(category, details)?.action == dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.Action.SETTINGS -> ProfileRecoveryKind.SETTINGS
+    dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(category, details) != null -> ProfileRecoveryKind.CHECKPOINT
     category in setOf("BILLING_UNAVAILABLE", "SOURCE_PAYMENT_REQUIRED") || Regex("\\bBILLING_UNAVAILABLE\\b").containsMatchIn(details) -> ProfileRecoveryKind.BILLING
     category == "GITHUB_TOOL_CONTEXT_BUDGET" -> ProfileRecoveryKind.SETTINGS
     category.isSelectedModelBlocker() -> ProfileRecoveryKind.MODEL
@@ -99,7 +102,9 @@ internal fun ProfileRecoveryActions(
     onRecheck: () -> Unit,
     onSwitchToAuto: () -> Unit,
     onRetry: () -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    failureDetail: String = "",
+    onInspectCheckpoint: (() -> Unit)? = null
 ) {
     val now by dev.chungjungsoo.gptmobile.presentation.common.freeProviderClock()
     val qualified = state?.qualified == true && state.qualifiedAtMillis?.let { now - it in 0 until 20_000L } == true
@@ -143,8 +148,15 @@ internal fun ProfileRecoveryActions(
                 TextButton(onClick = onSettings, enabled = enabled) { Text("Change settings for $profileName") }
             }
             ProfileRecoveryKind.SETTINGS -> {
-                Text("Change the rejected configuration before starting a new request. Saved replies and tool results remain.", style = MaterialTheme.typography.bodySmall)
+                val advice = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(null, failureDetail)
+                Text(advice?.explanation ?: "Change the rejected configuration before starting a new request. Saved replies and tool results remain.", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = onSettings, enabled = enabled) { Text("Change settings for $profileName") }
+            }
+            ProfileRecoveryKind.CHECKPOINT -> {
+                val advice = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(null, failureDetail)
+                Text(advice?.title ?: "Review saved work", style = MaterialTheme.typography.labelMedium)
+                Text(advice?.explanation ?: "Inspect the retained task and its supported recovery action before continuing.", style = MaterialTheme.typography.bodySmall)
+                onInspectCheckpoint?.let { inspect -> TextButton(onClick = inspect, enabled = enabled) { Text("Inspect saved task") } }
             }
             ProfileRecoveryKind.NONE -> Unit
         }

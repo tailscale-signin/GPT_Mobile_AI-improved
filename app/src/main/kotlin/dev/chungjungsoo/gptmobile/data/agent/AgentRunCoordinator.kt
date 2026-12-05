@@ -1271,7 +1271,12 @@ class AgentRunCoordinator @Inject constructor(
             if (!ownsExecution) return false
             observeClaimedProviderWait()
             val gatewayHandoff = try {
-                gatewayChatSubmission?.submitIfSupported(request)
+                gatewayChatSubmission?.submitIfSupported(request) { decision ->
+                    val retained = assistantMessage.timeline.filterNot { it.gatewayRoute?.runId == request.runId }
+                    assistantMessage = assistantMessage.copy(timeline = retained + dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE, gatewayRoute = decision))
+                    chatRepository.updateAgentMessage(assistantMessage)
+                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "ROUTE_DECISION · runId=${decision.runId} · policy=${decision.policy} · scope=${decision.scope} · owner=${decision.owner} · reason=${decision.reason} · capabilityVerified=${decision.capabilityVerified} · dispatched=${decision.dispatched}")
+                }
             } catch (failure: dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionException) {
                 if (failure.phase == dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionPhase.PRECHECK &&
                     failure.dispatchState == dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionDispatchState.NOT_DISPATCHED
@@ -1282,6 +1287,14 @@ class AgentRunCoordinator @Inject constructor(
                         throw cancelled
                     } catch (_: Exception) {
                         false
+                    }
+                    if (gatewayPreflightKnownUnsent) {
+                        val prior = assistantMessage.timeline.lastOrNull { it.gatewayRoute?.runId == request.runId }?.gatewayRoute
+                        prior?.copy(owner = "BLOCKED_PRECHECK", reason = failure.reason.name, dispatched = false)?.let { decision ->
+                            assistantMessage = assistantMessage.copy(timeline = assistantMessage.timeline.filterNot { it.gatewayRoute?.runId == request.runId } + dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE, gatewayRoute = decision))
+                            chatRepository.updateAgentMessage(assistantMessage)
+                            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "ROUTE_PRECHECK_REJECTED · runId=${request.runId} · reason=${failure.reason.name} · surface=${failure.surface.name} · dispatched=false")
+                        }
                     }
                 }
                 throw failure
@@ -1326,7 +1339,7 @@ class AgentRunCoordinator @Inject constructor(
                 )
             }
             return response.flowOn(researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext).collectApiStateUpdates(
-                restoredTimeline = request.assistantMessage.timeline,
+                restoredTimeline = assistantMessage.timeline,
                 diagnosticRunId = request.runId,
                 diagnosticProvider = request.platform.compatibleType.name,
                 onOutputPublication = { content, lineage, first ->
@@ -1578,6 +1591,7 @@ class AgentRunCoordinator @Inject constructor(
                 val typedFailure = originalFailure?.let { failure -> providerWaitScheduling?.retain(failure) ?: failure }
                 val status = when {
                     revokedWait -> AgentRunStatus.INTERRUPTED
+                    terminalFailure is dev.chungjungsoo.gptmobile.data.github.GatewayRouteRequiredException -> AgentRunStatus.BLOCKED
                     providerWaitScheduling?.persisted == null && providerWaitScheduling != null -> AgentRunStatus.BLOCKED
                     typedFailure?.category in ProviderRecoveryFailure.CODES -> AgentRunStatus.BLOCKED
                     typedFailure?.isUnsentSetup == true -> AgentRunStatus.BLOCKED
@@ -1723,6 +1737,9 @@ internal fun coordinatorFailureRecord(message: MessageV2, error: Throwable, gate
     priorFailures.lastOrNull { it.category in setOf(GatewayOutcomeRecovery.ERROR_CODE, "TOOL_OUTCOME_UNKNOWN") }?.let {
         return it.copy(retryAllowed = false, recoveryDetails = (error as? ProviderRecoveryFailure)?.event()?.failureDetails?.let(ProviderRecoveryFailure::retainedDetails) ?: it.recoveryDetails)
     }
+    if (error is dev.chungjungsoo.gptmobile.data.github.GatewayRouteRequiredException) {
+        return ProfileFailureRecord(category = "INCOMPATIBLE_CONFIGURATION", retryAllowed = false, dispatched = false, remoteAcceptance = RemoteRequestAcceptance.NO, phase = "gateway_routing", requestReplayAllowed = false)
+    }
     val partial = message.content.isNotBlank() || message.thoughts.isNotBlank()
     val bindingFailure = AgentFailureEvidence.exception(error, partial)
     val detail = (error as? Exception)?.let { dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(it, partial) }
@@ -1730,7 +1747,8 @@ internal fun coordinatorFailureRecord(message: MessageV2, error: Throwable, gate
     val pristine = message.content.isBlank() &&
         message.thoughts.isBlank() &&
         message.timeline.all {
-            it.profileFailure?.let { failure -> failure.dispatched == false && failure.remoteAcceptance == RemoteRequestAcceptance.NO } == true &&
+            (it.gatewayRoute?.dispatched == false || it.profileFailure?.let { failure -> failure.dispatched == false && failure.remoteAcceptance == RemoteRequestAcceptance.NO } == true) &&
+                it.content.isBlank() &&
                 it.generation == null &&
                 it.toolSequence == null &&
                 it.recovery == null

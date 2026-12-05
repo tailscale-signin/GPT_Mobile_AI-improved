@@ -98,7 +98,7 @@ class ProfileRecoveryControlsTest {
         assertEquals(ProfileRecoveryKind.BILLING, profileRecoveryKind("SOURCE_PAYMENT_REQUIRED", "provider quota"))
         assertEquals(ProfileRecoveryKind.BILLING, profileRecoveryKind("INCOMPLETE", "BILLING_UNAVAILABLE"))
         assertEquals(ProfileRecoveryKind.SETTINGS, profileRecoveryKind("INCOMPLETE", "GATEWAY_REMOTE_SURFACE_NOT_ADMITTED"))
-        assertEquals(ProfileRecoveryKind.NONE, profileRecoveryKind("GATEWAY_OUTCOME_UNKNOWN", "Reconcile the original command"))
+        assertEquals(ProfileRecoveryKind.CHECKPOINT, profileRecoveryKind("GATEWAY_OUTCOME_UNKNOWN", "Reconcile the original command"))
         assertEquals(ProfileRecoveryKind.SETTINGS, profileRecoveryKind("REQUEST_REJECTED", "invalid configuration"))
         assertEquals(ProfileRecoveryKind.SETTINGS, profileRecoveryKind("DISPATCH_POLICY_CHANGED", "selected profile tools changed"))
         assertEquals(ProfileRecoveryKind.NONE, profileRecoveryKind("DNS_FAILURE", "Unrelated quoted SOURCE_PAYMENT_REQUIRED and DISPATCH_POLICY_CHANGED codes"))

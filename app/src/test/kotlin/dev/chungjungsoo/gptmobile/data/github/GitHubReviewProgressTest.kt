@@ -704,4 +704,12 @@ class GitHubReviewProgressTest {
         assertFalse(acceptance[JsonPrimitive(correctness)]?.get("status") == JsonPrimitive("PASSED"))
         assertEquals(JsonPrimitive(false), completion["completion_verified"])
     }
+
+    @Test fun naturalLatestPrRecommendationsSelectTheLiveComparison() {
+        for (task in listOf("Examine gateway and list improvements based off the latest PR", "List Intelligence System Upgrades based on the latest PR branch", "List improvements basedoff the latest open PR")) {
+            assertTrue(task, GitHubReviewComparison.latestPullRequested(task))
+        }
+        assertFalse(GitHubReviewComparison.latestPullRequested("Implement all improvements based off the latest PR"))
+        assertFalse(GitHubReviewComparison.latestPullRequested("The report said: \"List improvements based off the latest PR\""))
+    }
 }

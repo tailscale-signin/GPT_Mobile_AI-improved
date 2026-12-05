@@ -186,6 +186,20 @@ internal object GitHubChecklistSchedule {
         // A required schema, job prerequisite or first directory page can still make progress.
         val roomForCatalog = discoveryCalls == 0 || (discoveryCalls.toLong() + 1) * 4 <= readCalls
         val catalogReady = catalog?.takeIf { it.name == GitHubAuthorizedCatalog.TOOL && acquisitionAllowed && authorizedCall(it) && executable(it) }
+        val firstCatalog = catalogReady?.takeIf { candidate ->
+            (candidate.arguments.isEmpty() || candidate.arguments == buildJsonObject { put("catalog_only", true) }) &&
+                observations.none { receipt ->
+                    receipt.text("tool") == GitHubAuthorizedCatalog.TOOL &&
+                        GitHubInventoryObservation.planningRoot(receipt)?.get("authorized_inventory") is JsonArray
+                }
+        }
+        // These exact recipes were issued by trusted retained results. The normal
+        // planner already applies task sampling/attempt limits; this is priority,
+        // never new authorization or an invented page/selector.
+        val issuedPages = GitHubTestChecklist.pendingPages(receipts.filterValues { it["repository_role"] != JsonPrimitive("READ_SOURCE") })
+        val pendingReads = ready.filter { candidate ->
+            issuedPages.any { recipe -> recipe["tool"] == JsonPrimitive(candidate.name) && recipe["arguments"] == candidate.arguments }
+        }
         val unconsumedSchema = observations.lastOrNull(::schemaAcquisition)?.takeIf { readsSinceSchema == 0 && it["success"] == JsonPrimitive(true) }
         val acquiredRead = unconsumedSchema?.let { receipt ->
             val args = receipt["arguments"] as JsonObject
@@ -219,6 +233,8 @@ internal object GitHubChecklistSchedule {
             cleanupPrerequisite != null -> cleanupPrerequisite to "FIXTURE_CLEANUP_PREREQUISITE"
             acquiredRead != null -> acquiredRead to "ACQUIRED_SCHEMA_READ"
             jobRead != null -> jobRead to "WORKFLOW_JOB_PREREQUISITE"
+            pendingReads.isNotEmpty() -> pendingReads.first() to "ISSUED_PENDING_PAGE"
+            firstCatalog != null && observations.any { it["success"] == JsonPrimitive(true) && authorizedRead(it) } -> firstCatalog to "FIRST_CATALOG_PAGE"
             readBeforeRediscovery != null -> readBeforeRediscovery to "READY_READ_BEFORE_REDISCOVERY"
             discover != null && scoped != null -> discover to "PENDING_ACTION_SCHEMA"
             discover != null && (ready.isEmpty() || readsSinceSchema >= 2) -> discover to "BOUNDED_SCHEMA_ACQUISITION"
@@ -240,6 +256,9 @@ internal object GitHubChecklistSchedule {
             put("acquisition_allowed", acquisitionAllowed)
             put("observed_discovery_calls", discoveryCalls)
             put("observed_authorized_reads", readCalls)
+            put("pending_ready_count", pendingReads.size)
+            put("pending_queue", JsonArray(pendingReads.map(::call)))
+            put("pending_queue_sha256", GitHubEvidenceBook.digest(JsonArray(pendingReads.map(::call)).toString()))
             put("catalog_denominator_unchanged", true)
             selected?.second?.let { put("selection_reason", it) }
             next?.let { put("next_call", call(it)) }

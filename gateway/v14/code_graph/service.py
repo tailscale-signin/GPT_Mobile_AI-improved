@@ -16,6 +16,8 @@ from . import EXTRACTOR_VERSION, SCHEMA_VERSION
 from .engine import Graph, GraphStore, bounded, encoded, scope, import_matches, snapshot_metadata, snapshot_fingerprint, index_cursor
 from .extract import extract, identity, permitted, MAX_SOURCE_BYTES, metadata_fragment
 from .paging import graph_page
+from .index_errors import IndexFailure
+from .index_priority import batch_paths
 from .jvm_impact import CompilerEvidence
 from v14.engineering_backend import blob_sha
 from v14.github_api_governor import GitHubApiGovernor
@@ -225,7 +227,7 @@ class GraphService:
             snapshot['fragments'] = {p: f for p, f in snapshot['fragments'].items() if f['status'] != 'failed' and not f.get('retryable')}
         expected_cursor = index_cursor(namespace, snapshot)
         if request.get('index_cursor') and request['index_cursor'] != expected_cursor:
-            raise ValueError('Index cursor changed; inspect status before continuing')
+            raise IndexFailure('INDEX_CURSOR_CHANGED', cursor=request['index_cursor'])
         if snapshot.get('tree_frontier'):
             self.discover(snapshot, request, root)
         pending = sorted(set(snapshot['manifest']) - snapshot['fragments'].keys())
@@ -234,10 +236,7 @@ class GraphService:
         batch_size = 24
         if self.public and pending and self.backend.prepare_sources(request['repository'], snapshot['sha']):
             batch_size = 1024
-        preferred = set(request.get('paths', []))
-        essential = {'readme.md', 'agents.md', 'build.gradle', 'build.gradle.kts', 'settings.gradle.kts',
-                     'package.json', 'pyproject.toml', 'cargo.toml', 'go.mod', 'androidmanifest.xml', 'mainactivity.kt', 'cmakelists.txt'}
-        batch = sorted(pending, key=lambda p: (p not in preferred, p.rsplit('/', 1)[-1].lower() not in essential, p))[:batch_size]
+        batch = batch_paths(snapshot['manifest'], snapshot['fragments'], request.get('paths', []), batch_size)
         cancelled = getattr(self._cancellation, 'check', lambda: False)
 
         def read(path):

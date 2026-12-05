@@ -71,7 +71,7 @@
     }
   ],
   "validation": {
-    "status": "local_passed_hosted_pending",
+    "status": "hosted_repair_under_qualification",
     "observed_results": [
       "Root integrated JVM slice: 29 passed",
       "Voice source-host suites: 196 passed across three declared scopes",
@@ -84,7 +84,7 @@
   },
   "delivery": {
     "draft": true,
-    "pushed_commit": null,
+    "pushed_commit": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
     "merged_commit": null,
     "release_url": null
   },
@@ -96,7 +96,10 @@
     "9b4650c2c13dd00e3504f505fe6c15594705aeb7",
     "e1035bbd44d6d478704c9b35f7158ece75a83589",
     "2ad6f4dee08c88cb1dd093c23263b06f3153eba7",
-    "5cee7f057f8f1069f1db74588d39131a6b257d92"
+    "5cee7f057f8f1069f1db74588d39131a6b257d92",
+    "ac024e657050c23dc55b74b5637a2c788d19505c",
+    "bf976957a48e69608afdf1f7c530160bc18b1e91",
+    "e0f8efd07948c8fe5767bc772c42c6c896aa8fa0"
   ],
   "local_validation": {
     "root_jvm_tests": 29,
@@ -130,7 +133,7 @@
       "boundary": "Source-host Kotlin and Python behavior tests; full Room transactions, AGP, generated device profiles and physical measurements pending CI",
       "integrated_source_result": "58 passed, no source drift"
     },
-    "root_integrated_tests": 29,
+    "root_integrated_tests": 30,
     "admission_integration_tests": {
       "tests": 36,
       "result": "passed",
@@ -150,6 +153,14 @@
       "python_tests": 1224,
       "conditional_skips": 7,
       "boundary": "All final production changes included; two concurrent retained-log whitespace-only commits integrated during this run. Exact immutable delivery head receives a fresh fast gate and hosted checks before merge."
+    },
+    "accepted_navigation_integration": {
+      "fast_tests": 1224,
+      "conditional_skips": 7,
+      "fast_result": "passed",
+      "cache_startup_ranking_jvm_tests": 30,
+      "jvm_result": "passed",
+      "accepted_turn_android_tests": "two regressions added, hosted execution pending"
     }
   },
   "integrated_feature_commits": [
@@ -160,6 +171,17 @@
     "c4ec7710c15a35a9d63a9c39d2126d92479d28b1",
     "720ea0d8e8f6e21175c2f3ba9a0e649903cf3596",
     "1da3de434f3ccf114b152bca63119bd0f8943677",
-    "4f58b9ea4a02c68d07ef64453ce82135cf809515"
+    "4f58b9ea4a02c68d07ef64453ce82135cf809515",
+    "fa712cb4392fd8a27dcf41470706bce0d43b9f7b"
+  ],
+  "hosted_followups": [
+    {
+      "head": "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
+      "run": 47488303700,
+      "job": 145575010274,
+      "observed": "CompileDebugKotlin rejected three calls to a missing followAcceptedTurn helper",
+      "repair": "Preserve concurrent direct-call compilation repair and guard the three calls so historical windows return to 40, while an expanded current tail retains its bounded window",
+      "tests": "Two accepted-persistence/coordinator Robolectric regressions added; hosted execution pending"
+    }
   ]
 }

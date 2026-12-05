@@ -37,3 +37,9 @@ No physical-device speedup, battery saving, speech accuracy, GPU/NPU execution o
 ## Reference navigation budget
 
 The active generated feature map reached its existing 512 KiB reader bound. Uniquely referenced auxiliary source/test links after each feature’s first eight entries were moved into the existing exact-identity navigation archive only when byte-identical to the starting head. References changed by subsequent concurrent commits were restored to the active map. Every feature, routing entry, positive/negative fixture, invariant, validation command, source file and current/concurrent change remains intact. The compact active map remains within its unchanged bound.
+
+## First hosted integration follow-up
+
+The initial delivery at `e21b9c0d5b172c85e7ff47467379e73b6c22f631` matched the locally validated source tree. CodeQL production compilation then exposed three unresolved accepted-turn navigation calls. The concurrent repair in `ac024e657050c23dc55b74b5637a2c788d19505c` restored direct navigation calls; the follow-up guards those calls to preserve the prior behavior of an already-current expanded tail. Two real accepted-persistence/coordinator tests cover a 120-turn historical window returning to the latest 40 and a 120-turn current window retaining its expansion. They remain pending Android execution. Further concurrent scanner, MCP, evidence and review-wave repairs through `e0f8efd07948c8fe5767bc772c42c6c896aa8fa0` are preserved. Cancelled runs on replaced heads are diagnostic evidence only.
+
+The combined follow-up passed the canonical fast gate (1,224 tests reported, seven conditional skips) and 30 source-host cache/startup/ranking regressions, including the concurrent cache freshness correction. The new accepted-turn Android tests remain selected for the full hosted unit suite; host results do not establish their execution.

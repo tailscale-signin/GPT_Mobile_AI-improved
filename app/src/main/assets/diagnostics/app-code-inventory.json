@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a8e557efd3602e5130f497a7e12881f2d2e66a393c96110ee896666a0d90fd49",
+  "source_digest": "c5b9ada883c60f33b9f841c227d3e50562dc2474ffdb69a1e623aa09696df914",
   "file_count": 3583,
   "indexed_line_count": 623139,
   "line_coverage_available": false,
@@ -17238,7 +17238,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "efad4d52fe0698ac0688cc6f7c6705a326d5f15ccf8fdbb9510f6b450e3da2da",
+      "sha256": "5e3856458229eab635e32f5afd28c350980cf45526a57d37813bf1598a18c10e",
       "indexed_lines": 5416
     },
     {

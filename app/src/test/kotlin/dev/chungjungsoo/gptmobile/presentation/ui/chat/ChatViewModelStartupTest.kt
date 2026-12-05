@@ -408,6 +408,14 @@ class ChatViewModelStartupTest {
         verifyGatewayCoordinatorHandoff(backgroundScope, paged = true, deepLink = true)
     }
 
+    @Test fun acceptingANewTurnFromMaximumOlderHistoryReturnsToTheLatestFortyTurns() = runTest(dispatcher) {
+        verifyGatewayCoordinatorHandoff(backgroundScope, paged = true, deepLink = true, expandedWindow = true)
+    }
+
+    @Test fun acceptingANewTurnAtTheLatestWindowPreservesItsExpansionWithoutAnotherJump() = runTest(dispatcher) {
+        verifyGatewayCoordinatorHandoff(backgroundScope, paged = true, expandedWindow = true)
+    }
+
     @Test fun combinedPreflightResolvesAnOriginalObjectiveOutsideTheDisplayWindow() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         messages.value = longConversation()
@@ -454,19 +462,23 @@ class ChatViewModelStartupTest {
         assertEquals("Evidence 1", handoff.assistantMessages.first().first().content)
     }
 
-    private suspend fun verifyGatewayCoordinatorHandoff(scope: CoroutineScope, disabledTools: Boolean = false, pendingSubmission: Boolean = false, imported: Boolean = false, paged: Boolean = false, scroll: Boolean = false, deepLink: Boolean = false) {
+    private suspend fun verifyGatewayCoordinatorHandoff(scope: CoroutineScope, disabledTools: Boolean = false, pendingSubmission: Boolean = false, imported: Boolean = false, paged: Boolean = false, scroll: Boolean = false, deepLink: Boolean = false, expandedWindow: Boolean = false) {
         StartupRecoveryGate.start(scope) {}
         profiles = listOf(profiles.first().copy(compatibleType = dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA, apiUrl = "http://127.0.0.1:8090"))
         val profile = profiles.single()
-        if (paged) messages.value = longConversation()
-        if (deepLink) coEvery { repository.centeredWindowEnd(7, 4, 40) } returns 79
+        val historyTurns = if (expandedWindow) 200 else 45
+        val target = if (expandedWindow) 280 else 4
+        val historicalEnd = if (expandedWindow) 319 else 79
+        val newUserId = if (paged) historyTurns * 2 + 1 else 71
+        if (paged) messages.value = longConversation(historyTurns)
+        if (deepLink) coEvery { repository.centeredWindowEnd(7, target, 40) } returns historicalEnd
         val workspace = GitHubConversationContext("github", "owner", "repository", "feature/original", "a".repeat(40), profile.uid)
         coEvery { coordinator.hasUnconfirmedGatewayAdmission(7, profile.uid) } returns pendingSubmission
         val persisted = CompletableDeferred<PersistAgentTurnResult>()
         coEvery { repository.persistAgentTurn(any()) } answers {
             val request = firstArg<PersistAgentTurnRequest>()
             val draft = request.runs.single()
-            val user = request.userMessage.copy(id = if (paged) 91 else 71)
+            val user = request.userMessage.copy(id = newUserId)
             val assistant = MessageV2(id = user.id + 1, chatId = 7, content = "", platformType = profile.uid, linkedMessageId = user.id, currentRunId = draft.runId)
             val run = AgentRun(draft.runId, 7, user.id, assistant.id, profile.uid, profile.compatibleType.name, profile.model, AgentRunStatus.QUEUED)
             PersistAgentTurnResult(request.chatRoom, user, listOf(assistant), listOf(run)).also {
@@ -478,7 +490,7 @@ class ChatViewModelStartupTest {
         val model = createViewModel(
             combined = false,
             windowed = paged,
-            targetMessageId = if (deepLink) 4 else -1,
+            targetMessageId = if (deepLink) target else -1,
             testFeatures = features.copy(
                 conversationGitHub = if (imported) emptyMap() else mapOf(7 to workspace),
                 githubProfileOverrides = if (imported) emptyMap() else mapOf(profile.uid to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway"))
@@ -493,7 +505,15 @@ class ChatViewModelStartupTest {
         if (paged) {
             withTimeout(5_000) { model.isLoaded.first { it } }
             assertEquals(40, model.groupedMessages.value.userMessages.size)
-            assertEquals(if (deepLink) 1 else 11, model.groupedMessages.value.userMessages.first().id)
+            assertEquals(if (deepLink) historicalEnd - 78 else (historyTurns - 40) * 2 + 1, model.groupedMessages.value.userMessages.first().id)
+            if (expandedWindow) {
+                for (expectedTurns in listOf(80, 120)) {
+                    model.loadOlderMessages()
+                    withTimeout(5_000) { model.groupedMessages.first { it.userMessages.size == expectedTurns } }
+                }
+                assertEquals(if (deepLink) historicalEnd else newUserId - 2, model.groupedMessages.value.userMessages.last().id)
+                assertEquals(0, model.latestHistoryJump.value)
+            }
             if (scroll) {
                 model.loadOlderMessages()
                 withTimeout(5_000) { model.groupedMessages.first { it.userMessages.size == 45 } }
@@ -515,14 +535,24 @@ class ChatViewModelStartupTest {
         assertEquals(accepted.userMessage.id, handoff.userMessages.last().id)
         assertEquals(accepted.assistantMessages.single().id, handoff.assistantMessage.id)
         if (paged) {
-            assertEquals((1..91 step 2).toList(), handoff.userMessages.map(MessageV2::id))
+            assertEquals((1..newUserId step 2).toList(), handoff.userMessages.map(MessageV2::id))
             assertEquals("Evidence 1", handoff.assistantMessages.first().first().content)
             if (deepLink) {
                 withTimeout(5_000) { model.latestHistoryJump.first { it > 0 } }
                 assertFalse(model.newerHistoryAvailable.value)
-                assertEquals(91, model.groupedMessages.value.userMessages.last().id)
+                assertEquals(newUserId, model.groupedMessages.value.userMessages.last().id)
+                assertEquals(40, model.groupedMessages.value.userMessages.size)
+                assertEquals(newUserId - 78, model.groupedMessages.value.userMessages.first().id)
+                assertEquals(1, model.latestHistoryJump.value)
             } else {
                 coVerify(exactly = 0) { repository.centeredWindowEnd(any(), any(), any()) }
+                if (expandedWindow) {
+                    withTimeout(5_000) { model.groupedMessages.first { it.userMessages.lastOrNull()?.id == newUserId } }
+                    assertEquals(120, model.groupedMessages.value.userMessages.size)
+                    assertEquals(newUserId - 238, model.groupedMessages.value.userMessages.first().id)
+                    assertEquals(0, model.latestHistoryJump.value)
+                    assertFalse(model.newerHistoryAvailable.value)
+                }
             }
         }
         assertEquals(workspace, handoff.chatToolConfig?.github)

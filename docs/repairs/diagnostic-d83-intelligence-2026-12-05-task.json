@@ -111,10 +111,10 @@
     {
       "kind": "canonical_fast",
       "result": "PASS",
-      "tests": 1258,
+      "tests": 1261,
       "skipped": 7,
-      "revalidation": "Recheck affected gates after the final Gateway archive repair and scanner control extension.",
-      "source_revision": "b5e9adda8145379123c3e59d0f57a5874e8aacb2"
+      "revalidation": "The remote implementation tree exactly matches the local tree that passed canonical fast validation after the compiler, scanner, archive consumer, host EOL, and generated-reference repairs. Current-head Android and publication gates remain required.",
+      "source_revision": "6a7867486d7954745456d51e46db89416328fd7a"
     },
     {
       "kind": "focused_native",
@@ -255,6 +255,6 @@
     "eecb160f6cb932b1eccee873fa506c34df9419bf"
   ],
   "checkpoint_scope": "This tracked checkpoint records source preparation. Later immutable current-head workflow and published release receipts establish delivery; implementation does not claim captured-device reproduction.",
-  "remote_implementation_commit": "8599c5efd52ee4e9f2364f693557eae7b5b2e447",
+  "remote_implementation_commit": "6a7867486d7954745456d51e46db89416328fd7a",
   "initial_remote_implementation_commit": "f654afc1b6445da6eac602bfad9017685c082e8c"
 }

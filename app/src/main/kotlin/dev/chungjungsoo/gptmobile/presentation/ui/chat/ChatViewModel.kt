@@ -1416,7 +1416,7 @@ class ChatViewModel @Inject constructor(
                             cancelVoiceRuns(durablePromptQueue.stopVoiceRequest(roomId, attempt.requestId))
                             return@launch
                         }
-                        followAcceptedTurn()
+                        returnToLatest()
                         attempt.finish("DURABLY_QUEUED")
                         if (nextMessageProfileUid.value == oneMessageUid) savedStateHandle["nextMessageProfileUid"] = null
                         if (question.text.toString() == questionText) question.clearText()
@@ -1444,7 +1444,7 @@ class ChatViewModel @Inject constructor(
             _queuedPromptCount.value = queuedPrompts.size
             question.clearText()
             _selectedAttachments.value = emptyList()
-            followAcceptedTurn()
+            returnToLatest()
             attempt.finish("SESSION_QUEUED")
             return
         }
@@ -3863,7 +3863,7 @@ class ChatViewModel @Inject constructor(
                             return@start
                         }
                         onSaved()
-                        followAcceptedTurn()
+                        returnToLatest()
                         attempt.accepted(acceptedRunIds, persisted.chatRoom.id, persisted.userMessage.id)
                         _agentRunsById.update { it + persisted.runs.associateBy(AgentRun::runId) }
                         val wasNewConversation = _chatRoom.value.id <= 0
